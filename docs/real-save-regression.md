@@ -15,6 +15,21 @@ It never stores player names, staff names, club names, manager names, raw attrib
 
 The local corpus currently covers three saves from one club, including FM27 `27.1.0` and `27.0.1` builds. Add a second club when a save is available. The files stay in `.agents_tmp/uploads/` or in the directory named by `FM27_REAL_SAVE_DIR`.
 
+## Recovering the corpus in a new conversation
+
+The `.fm` files are not in Git, so a fresh workspace has only the manifest. Before asking the user to upload them again, check the most recent paused sandbox for this repository. The previous sandbox normally still holds all three files.
+
+1. List recent conversations with `GET https://app.all-hands.dev/api/v1/app-conversations/search?limit=20` and the `OPENHANDS_API_KEY` bearer token.
+2. Fetch a candidate with `GET /api/v1/app-conversations?ids=<conversation-id>`. Keep `sandbox_id`, `conversation_url` and `session_api_key` in shell variables; do not print the session key.
+3. Resume a paused sandbox with `POST /api/v1/sandboxes/<sandbox-id>/resume`, then poll until `sandbox_status` is `RUNNING` and both connection fields are present.
+4. On the agent server, run `find /workspace/project/fm27-command-hub/.agents_tmp/uploads -maxdepth 1 -type f -name '*.fm' -printf '%s %p\n'`.
+5. Download each file with `GET <agent-server>/api/file/download?path=<absolute-path>` and the `X-Session-API-Key` header.
+6. Check `sha256sum` against this manifest. Do not use a file whose hash does not match.
+7. Pause the source sandbox again with `POST /api/v1/sandboxes/<sandbox-id>/pause`.
+8. Keep the files in `.agents_tmp/uploads/`; they remain ignored by Git.
+
+If no sandbox holds the files, say so plainly before asking for an upload.
+
 ## Run locally
 
 Install the pinned decoder dependency in a throwaway environment:
