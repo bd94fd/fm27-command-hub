@@ -29,16 +29,16 @@ request before it can merge.
 
 | Measure | Floor | Measured 28 Nov 2026 |
 | --- | ---: | ---: |
-| Lines | 92% | 93.28% |
-| Branches | 79% | 80.30% |
-| Functions | 89% | 89.76% |
+| Lines | 92% | 93.25% |
+| Branches | 79% | 80.25% |
+| Functions | 89% | 89.80% |
 
 The floors sit about one point below the measured totals so an ordinary change
 does not fail on rounding alone, while a real loss of covered behaviour does.
 Raise them when the totals move up and the extra headroom is no longer needed.
 
-Verified on Node 22.23.5, the version CI installs, and on Node 24.22.2. The
-threshold flags need Node 22.8 or newer.
+Measured on Node 22.23.5, the version CI installs. The threshold flags need
+Node 22.8 or newer.
 
 ## First pass: the four weakest engines
 
@@ -53,8 +53,9 @@ the user, not private helpers.
 | `cardIntelligenceEngine.ts` | 87.53% | 98.28% | 87.65% | Division-median blend and benchmark value, every promise status, injury and contract risk order, all wage tags, all DNA bands and transfer verdicts, last-tactic wording, and scout upgrade/pass/stocked/value/U23 paths. |
 | `restDefenseEngine.ts` | 87.17% | 91.18% | 85.50% | Every role family maps to one transition category, the rear and screen flags, and the fallback explanation for an unknown category. |
 
-The suite went from 952 to 981 tests. No test asserts a private helper; each
-calls the exported engine the screens call.
+The suite went from 952 to 981 tests in this pass, then to 986 when R42 added
+five release-note tests. No test asserts a private helper; each calls the
+exported engine the screens call.
 
 ## What is still low
 

@@ -11,9 +11,13 @@ trigger: always_on
 - **Pre-Push Verification (in order):**
   1. `python3 -m py_compile public/*.py`
   2. `python3 -m unittest discover -s tests/python -v`
-  3. `npm run lint` (`tsc --noEmit`)
-  4. `npm test`
-  5. `npm run build`
+  3. `npm run lint` (TypeScript plus `oxlint` correctness rules)
+  4. `npm run format:check`
+  5. `npm test`
+  6. `npm run test:coverage`
+  7. `npm run build`
+  8. `npm run verify:precache`
+- **UI and save-flow gates:** Add `npm run ui:audit` for a screen change, `npm run smoke:e2e` and `npm run offline:check` for a save-flow change, and the parity pair for a refactor that must not move the layout. Run one browser gate at a time.
 - **Delivery Policy:** Work on a feature branch, open a ready-for-review PR against `main`, wait for required checks, then merge. Never push failing code directly to `main`. If `npm install` hits `ERESOLVE`, run `npm install --legacy-peer-deps`.
 - **Scope Permission:** Python decoder files and cache busters are editable when the roadmap item needs them. A task-level file ban applies only to that task; state the conflict once if a background summary disagrees, and follow the current user message.
 
@@ -26,5 +30,5 @@ trigger: always_on
 - **Read `ARCHITECTURE.md` First:** Jump straight to exact subsystem paths instead of exploring directories or scanning the whole repository.
 - **Never Read Large/Generated Files:** Never open `package-lock.json`, `dist/`, `node_modules/`, `src/utils/__fixtures__/`, or `public/fm-save-mapper.py` wholesale. Always locate symbols with `rg -n` / `grep -n` first, then read bounded 40–120 line slices.
 - **Batch Independent Reads:** Issue read-only lookups in parallel in a single turn. Do not spawn multi-agent swarms for small or medium tasks.
-- **Targeted Tests While Iterating:** Run only the relevant test file (`node --experimental-strip-types --test <file>` or `python3 -m unittest <module>`) during iteration, then run the full verification sequence once before pushing.
+- **Targeted Tests While Iterating:** Run only the relevant test file (`node --import tsx --test <file>` or `python3 -m unittest <module>`) during iteration, then run the full verification sequence once before pushing.
 - **Keep Context Tight:** Avoid pasting whole files or verbose logs into responses; preserve `"strict": true` in `tsconfig.json`.
