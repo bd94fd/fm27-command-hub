@@ -94,7 +94,9 @@ On 28 November 2026:
 - **R58** — Done. Added a built-in sticky one-thumb 44px Done footer on mobile sheets in `MobileSheetFrame` (covering Share, Staff, Player, and Match sheets) with safe-area padding, `overscroll-contain`, and focus return via `useModalDialog`.
 - **R59** — Done. Ran `npm run bug:hunt` on the production build with `auto_save.fm` at `390×844` and `1440×900` (both CLEAN: 0 open P0/P1/P2 bugs, 0 uncaught errors) and recorded the ledger in `docs/known-issues.md`.
 - **R61** — Done. Audited all destructive clears/resets across the app and added an explicit two-step confirmation stating the exact count of decisions to be cleared in `ContractExpiryCentre` (matching `TransferPlanSandbox`, `AutoSyncWorkspace`, and `AppHeader`/`MobileMoreSheet`).
-- **Wave 3 remaining (need user/physical inputs):** **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass), **R63** (real Android phone offline proof).
+- **R64** — Done. Wired `npm run mobile:gate` (`--enforce` mode on `mobile-ux-audit.mjs`) guarding median scroll depth (`<= 5.0` at `390×844`, `<= 4.5` at `412×915`), first-action-in-1-screen (`6/6`), horizontal overflow (`0`), and overlay stacking (`0`).
+- **Wave 3 remaining (need user/physical inputs):** **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
+- **R65** is next.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

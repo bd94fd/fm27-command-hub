@@ -28,6 +28,7 @@
     "profile:decode": "node --import tsx scripts/profile-decode-stages.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
     "mobile:audit": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs",
+    "mobile:gate": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs --enforce",
     "bug:hunt": "node .agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs",
     "device:matrix": "node scripts/device-matrix.mjs",
     "offline:check": "node scripts/offline-check.mjs",
