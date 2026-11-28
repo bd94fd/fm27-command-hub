@@ -9,7 +9,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +46,7 @@ jobs:
             curl -sf http://localhost:12000/api/health >/dev/null && break
             sleep 0.5
           done
-          npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml --output eval-results.json
+          npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml --max-concurrency 6 --output eval-results.json
 
       - name: Publish scorecard summary
         if: always()
