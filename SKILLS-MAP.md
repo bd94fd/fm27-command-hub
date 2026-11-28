@@ -2,7 +2,7 @@
 
 Last updated: 25 November 2026
 
-This map links each roadmap item to the skills that should be used. Every skill below lives in `.agents/skills`, so OpenHands and Google Antigravity read the same files.
+This map links each roadmap item to the skills that should be used. Every skill below lives in `.agents/skills` for Google Antigravity (and stays portable across any agent runner).
 
 ## How to use this map
 
