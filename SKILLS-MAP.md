@@ -15,7 +15,7 @@ This map links each roadmap item to the skills that should be used. Every skill 
 
 | Skill | Use it for | Active items |
 | --- | --- | --- |
-| `fm27-mobile-ux-audit` (planned) | Measured scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow. | R54, R57, R58, R64 |
+| `fm27-mobile-ux-audit` | Measured scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow. | R54, R57, R58, R64 |
 | `fm27-bug-hunt` (planned) | Real-save bug walk, console and request capture, triage and regression discipline. | R55, R59, R65 |
 | `fm27-ui-ux-review` | Existing mobile layout, touch, overlay and flow rules. | R54, R56, R57, R58 |
 | `fm27-data-parity` | Save data, share rows and report totals stay consistent with the UI and Analyst. | R56, R59, R60 |

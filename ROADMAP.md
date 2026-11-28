@@ -87,7 +87,8 @@ On 28 November 2026:
 
 ## Status
 
-No item has started yet. R54 is next.
+- **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
+- **R55** is next.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
