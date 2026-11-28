@@ -12,10 +12,9 @@ Checked 28 November 2026 against the production deployment at
   More sheet, the command palette and the Tab order.
 - Read console messages and API requests after each pass.
 
-No real `.fm` save was present in the workspace. This check covers first-run and
-empty states only. It does not prove the screens that need a loaded save:
-squad rows, finances, populated transfers, matches, staff, Analyst replies,
-share or export.
+No real `.fm` save was present in the workspace at the time of the first pass.
+This check covers first-run and empty states. A loaded-state follow-up appears
+below after the three reference saves were recovered.
 
 ## What passed
 
@@ -98,9 +97,24 @@ sheet still say **Playbook v2.0**, and the command palette and knowledge base us
 the same words. This may be an intentional product name. It is recorded here so
 the wording is a decision rather than an accident. No follow-up was opened.
 
+## Loaded-state follow-up
+
+The three saves named in `tests/fixtures/real-saves/manifest.json` were still in
+the previous conversation's paused sandbox. They were copied into this
+workspace, and all three SHA-256 hashes matched the manifest.
+
+- `npm run smoke:e2e -- --save=.agents_tmp/uploads/auto_save.fm` passed 52
+  checks across desktop and mobile. It covered import, all six sections, the
+  Analyst fallback, backup, restore and reload.
+- The three-save real-save regression passed 4 tests in 54 seconds. Every
+  decoder fingerprint matched.
+- The local server had no `fmsave`, so the smoke run used the phone decoder on
+  both profiles. The server upload path was not exercised.
+
 ## Limits
 
-- No real save, so the loaded-state screens were not exercised.
+- The first pass covered first-run and empty states. The loaded-state screens
+  were covered by the smoke run above, not by a manual walk.
 - Headless Chromium only. No physical phone, iPhone Safari, Firefox or installed
   PWA.
 - No screen-reader run. The keyboard order was checked, but a real screen reader
