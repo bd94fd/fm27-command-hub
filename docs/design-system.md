@@ -67,6 +67,26 @@ mistake next to 8px controls. Both now resolve to `rounded-md`.
 The app had four `font-extrabold` headings; they are now `font-bold` like every
 other heading.
 
+## Type roles
+
+The scale gives sizes; these roles say which size carries which job. They are
+deliberately close, because this is an Operate surface where scanability beats
+drama.
+
+| Role | Classes | Use |
+| --- | --- | --- |
+| Page title | `text-base sm:text-lg font-bold` | The one `h2` at the top of a section |
+| Panel title | `text-sm font-bold` | A card or sheet title above its content |
+| Sub-section heading | `text-xs font-bold uppercase tracking-wider` | A block inside a dense workspace, such as player attributes or a staff detail section |
+| Panel or stat label | `text-micro font-bold uppercase tracking-wider` | A label above a value, KPI or small group |
+| Dense label | `text-2xs uppercase tracking-wider` | A label inside a fixed-width card, table cell or badge |
+| Metadata | `text-micro text-slate-400` | Helper lines, footnotes and secondary facts |
+| Body | `text-xs` or `text-sm` | Explanations, empty-state copy and prose |
+
+Two label sizes are intentional, not drift: 12px marks a block heading, while
+11px and 10px mark labels above values or inside dense cards. Keep a label on
+one row of this table when you touch it.
+
 ## Spacing
 
 Stays on the Tailwind scale (`0.5` steps). Pixel literals such as `p-[13px]`
@@ -111,12 +131,29 @@ the six tabs at 360 and 390px), and Lighthouse accessibility 1.00 on Squad,
 Staff, Transfers and Hub after the change. No horizontal overflow at 1440px
 either. Screenshots reviewed at 390×844 and 1440×900.
 
-## Not covered
+## Loaded-save verification
 
-Screens that need a loaded save (player table rows, match cards, charts with
-data) were not rendered in this session, so their exact combinations are
-unverified even though they use the same tokens. That belongs with R28, where a
-save is loaded on a real device.
+The original R26 pass did not render screens that need a save. That gap is now
+closed. On 28 November 2026 the production build loaded the real 252.29 MB
+`auto_save.fm` for KVV Zelzate and rendered all six sections at 390×844 and
+1440×900:
+
+- Hub & Analyst, Squad, Tactics & Corners, Transfers, Matches and Staff all
+  showed their loaded content, including player rows, staff rows, finance cards
+  and the empty match state.
+- The player profile sheet was opened and its Overview and Attributes tabs were
+  checked. The type roles above held: block headings stayed at 12px, labels
+  above values at 11px or 10px, and no new pixel, radius or surface literal
+  appeared.
+- `npm test` passed 1006 tests. `npm run ui:audit` passed with no overflow and no
+  touch target under 36px. `npm run a11y:audit -- --save=…` passed 43 checks and
+  `npm run smoke:e2e -- --save=…` passed 52 checks across desktop and mobile.
+- `impeccable detect --scope type src/components` returned no findings.
+
+This is a visual and structural check, not a pixel-diff regression. The browser
+gates and the guard test remain the repeatable proof.
+
+## Still not covered
 
 Light theme is still not a shipped state: `index.html` hard-codes
 `class="dark"`. Tokens here are written so a light theme would only need a
