@@ -42,6 +42,7 @@ function parseArgs(argv) {
     viewports: DEFAULT_VIEWPORTS,
     out: '.agents_tmp/mobile-ux-audit',
     compare: null,
+    enforce: false,
     json: false,
     timeout: 420000,
     help: false,
@@ -62,7 +63,8 @@ function parseArgs(argv) {
         if (!w || !h) throw new Error(`Invalid viewport: ${item}`);
         return { name: `${w}x${h}`, width: w, height: h, deviceScaleFactor: 2 };
       });
-    } else if (key === '--json') args.json = true;
+    } else if (key === '--enforce') args.enforce = true;
+    else if (key === '--json') args.json = true;
     else if (key === '--help' || key === '-h') args.help = true;
     else throw new Error(`Unknown argument: ${raw}`);
   }
@@ -603,6 +605,37 @@ async function main() {
     } else {
       console.log(markdown);
       console.log(`Saved report to ${join(outDir, 'report.json')} and ${join(outDir, 'report.md')}`);
+    }
+
+    if (args.enforce) {
+      const failures = [];
+      for (const vp of report.viewports) {
+        const s = vp.summary;
+        const maxMedian = vp.width <= 390 ? 5.0 : 4.5;
+        if (s.medianScreens > maxMedian) {
+          failures.push(
+            `${vp.name}: median scroll depth ${s.medianScreens} exceeds gate ceiling ${maxMedian} screens`,
+          );
+        }
+        if (s.tabsWithFirstActionInScreen < s.totalTabs) {
+          failures.push(
+            `${vp.name}: only ${s.tabsWithFirstActionInScreen}/${s.totalTabs} tabs have first action in 1 screen`,
+          );
+        }
+        if (s.totalOverflowTabs > 0) {
+          failures.push(`${vp.name}: ${s.totalOverflowTabs} tab(s)/overlay(s) have horizontal overflow`);
+        }
+        if (s.totalOverlayStackingIssues > 0) {
+          failures.push(`${vp.name}: ${s.totalOverlayStackingIssues} overlay stacking issue(s)`);
+        }
+      }
+      if (failures.length > 0) {
+        console.error('FAIL: mobile UX regression gate breached:');
+        for (const f of failures) console.error(`  - ${f}`);
+        process.exitCode = 1;
+      } else {
+        console.log('PASS: mobile UX regression gate clean across all viewports');
+      }
     }
   } finally {
     client?.close();
