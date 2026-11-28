@@ -69,6 +69,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   trackedTargets,
 }) => {
   const { clubProfile } = audit;
+  const hasPlayers = players.length > 0;
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
@@ -139,7 +140,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       </div>
 
       {/* Club Size & Debt Strategy Banner */}
-      {players.length > 0 && (
+      {hasPlayers && (
         <div
           className={`rounded-xl border p-3 space-y-1.5 ${
             clubProfile.isInDebt
@@ -183,7 +184,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       )}
 
       {/* Pass 1 Tier-1: Competition Registration Compliance Strip */}
-      {competitionRules && registrationCheck && players.length > 0 && (
+      {competitionRules && registrationCheck && hasPlayers && (
         <div
           className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
             registrationCheck.overLimit
@@ -244,33 +245,37 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
           <div className="text-micro text-slate-400">Renew / Youth Protection</div>
           <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
-            {players.length > 0
+            {hasPlayers
               ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
               : '--'}
           </div>
-          <div className="text-micro text-slate-400 mt-0.5">
-            {audit.countsByVerdict['Protect Youth Asset']} U21 protected ·{' '}
-            {audit.expiringWithin12mCount} exp &le;12m
-          </div>
+          {hasPlayers && (
+            <div className="text-micro text-slate-400 mt-0.5">
+              {audit.countsByVerdict['Protect Youth Asset']} U21 protected ·{' '}
+              {audit.expiringWithin12mCount} exp &le;12m
+            </div>
+          )}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
           <div className="text-micro text-slate-400">Projected Savings (Unbanked)</div>
           <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-300 mt-0.5">
-            {players.length > 0
+            {hasPlayers
               ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk`
               : '--'}
           </div>
-          <div className="text-micro text-slate-400 mt-0.5">
-            Banked: £{audit.actualBankedWeeklySavings.toLocaleString()}/wk ·{' '}
-            {audit.countsByVerdict['Sell / Transfer List'] +
-              audit.countsByVerdict['Replace Before Selling']}{' '}
-            sell · {audit.countsByVerdict['Let Expire']} exit
-          </div>
+          {hasPlayers && (
+            <div className="text-micro text-slate-400 mt-0.5">
+              Banked: £{audit.actualBankedWeeklySavings.toLocaleString()}/wk ·{' '}
+              {audit.countsByVerdict['Sell / Transfer List'] +
+                audit.countsByVerdict['Replace Before Selling']}{' '}
+              sell · {audit.countsByVerdict['Let Expire']} exit
+            </div>
+          )}
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
           <div className="text-micro text-slate-400">Senior Depth &amp; Succession</div>
           <div className="text-sm sm:text-base font-bold font-mono text-sky-300 mt-0.5 break-words">
-            {players.length > 0
+            {hasPlayers
               ? thinPositions.length > 0
                 ? thinPositions.map((b) => b.code).join(', ')
                 : successionGapPositions.length > 0
@@ -278,10 +283,12 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   : 'Balanced'
               : '--'}
           </div>
-          <div className="text-micro text-slate-400 mt-0.5">
-            {audit.squadTierCounts.senior} Senior · {audit.squadTierCounts.youthReserve} U21/Res
-            {audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''}
-          </div>
+          {hasPlayers && (
+            <div className="text-micro text-slate-400 mt-0.5">
+              {audit.squadTierCounts.senior} Senior · {audit.squadTierCounts.youthReserve} U21/Res
+              {audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''}
+            </div>
+          )}
         </div>
       </div>
 
