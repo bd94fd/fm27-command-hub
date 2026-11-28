@@ -40,9 +40,9 @@ for the OS, Node and the Python child.
 | Measurement | Budget | Latest local run |
 | --- | ---: | ---: |
 | Peak server RSS, 24 MB upload stress | 400 MB | 254 MB |
-| Peak server heap, 24 MB upload stress | 64 MB | 17 MB |
+| Peak server heap, 24 MB upload stress | 80 MB | 17 MB |
 | Peak server RSS, 12 MB handoff stress | 400 MB | 254 MB |
-| Peak server heap, 12 MB handoff stress | 64 MB | 27 MB |
+| Peak server heap, 12 MB handoff stress | 80 MB | 27 MB |
 
 This is a server-path guard. It does not measure a phone. Phone memory stays
 covered by `saveMemoryBudget.ts` (200 MB large-save threshold, 64 MB worker

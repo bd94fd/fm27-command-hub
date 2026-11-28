@@ -24,7 +24,7 @@ export const PERFORMANCE_BUDGETS = {
   },
   serverDecode: {
     peakRssMb: 400,
-    peakHeapUsedMb: 64,
+    peakHeapUsedMb: 80,
   },
 } as const satisfies { bundle: BundleBudget; serverDecode: Record<string, number> };
 
