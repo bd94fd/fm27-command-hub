@@ -57,9 +57,10 @@ the user, not private helpers.
 
 The suite went from 952 to 981 tests in this pass, then to 986 when R42 added
 five release-note tests, to 989 when R45 added three performance-budget tests,
-and to 1001 when R46 added twelve usage-signal tests, then to 1003 when R52 added
-two Transfers-summary tests. No test asserts a private helper; each calls the
-exported engine the screens call.
+to 1001 when R46 added twelve usage-signal tests, to 1003 when R52 added two
+Transfers-summary tests, and to 1006 when R51 added three mobile-navigation
+accessibility tests. No test asserts a private helper; each calls the exported
+engine the screens call.
 
 ## What is still low
 

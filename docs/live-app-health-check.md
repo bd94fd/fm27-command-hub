@@ -61,7 +61,10 @@ A mouse works. A keyboard or screen-reader user on desktop has no tested way to
 open the file picker. Mobile keeps the visible **Sync .fm** button, so the phone
 path is not blocked in the same way.
 
-Follow-up: R51.
+Resolved in R51 on 28 November 2026: both visible import controls are real
+buttons that open their hidden file inputs, and the header **Sync .fm** button is
+visible on desktop. Tab reached both import buttons at 390 and 1440, and Enter
+opened the picker and imported the real save.
 
 ### 2. The Transfers empty state prints zero money
 
@@ -91,7 +94,9 @@ background classes, so sighted users can see it. Its DOM has `aria-expanded`
 but no `aria-current`. A screen reader is not told that the current section sits
 inside More.
 
-Follow-up: R51, which covers keyboard and screen-reader access together.
+Resolved in R51 on 28 November 2026: `isMobileNavItemCurrent` maps Staff and
+Matches to More, so the button carries `aria-current="page"` there while
+`aria-expanded` still reports the sheet.
 
 ### 4. Low observation: old shorthand remains in two places
 
@@ -127,8 +132,8 @@ workspace, and all three SHA-256 hashes matched the manifest.
 
 ## Follow-ups
 
-- R51: make import reachable by keyboard, give desktop a visible import path and
-  announce the active mobile section.
-- R52: stop the no-save Transfers summary printing zero money.
+- R51: done. Import is reachable by keyboard, desktop has a visible import path
+  and the active mobile section is announced.
+- R52: done. The no-save Transfers summary no longer prints zero money.
 
-No application code changed in this check.
+No application code changed during this audit; R51 and R52 fixed the findings afterwards.

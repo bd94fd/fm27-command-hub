@@ -4,6 +4,7 @@ import {
   buildLocalCacheStatusSummary,
   formatCacheBytes,
   getMobileTabAction,
+  isMobileNavItemCurrent,
   resolveMobileNavHighlight,
 } from './mobileNavHelpers';
 
@@ -19,6 +20,21 @@ test('resolveMobileNavHighlight highlights primary tabs and maps secondary tabs 
   // While More sheet is open, More stays highlighted regardless of active tab
   assert.equal(resolveMobileNavHighlight('squad', true), 'more');
   assert.equal(resolveMobileNavHighlight('sync', true), 'more');
+});
+
+test('isMobileNavItemCurrent marks the page behind More, not the open sheet', () => {
+  assert.equal(isMobileNavItemCurrent('sync', 'sync'), true);
+  assert.equal(isMobileNavItemCurrent('squad', 'squad'), true);
+  assert.equal(isMobileNavItemCurrent('tactics', 'setpieces'), true);
+  assert.equal(isMobileNavItemCurrent('tactics', 'tactics'), true);
+  assert.equal(isMobileNavItemCurrent('recruitment', 'recruitment'), true);
+
+  assert.equal(isMobileNavItemCurrent('more', 'matches'), true);
+  assert.equal(isMobileNavItemCurrent('more', 'staff'), true);
+  assert.equal(isMobileNavItemCurrent('more', 'squad'), false);
+
+  assert.equal(isMobileNavItemCurrent('sync', 'staff'), false);
+  assert.equal(isMobileNavItemCurrent('squad', 'matches'), false);
 });
 
 test('getMobileTabAction scrolls to top when tapping active primary tab and switches otherwise', () => {
