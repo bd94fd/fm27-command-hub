@@ -86,6 +86,14 @@ On 28 November 2026:
 | 12 | R65 | Bug queue and recurring sweep | Keep `docs/known-issues.md` with severity, steps, status and the test that guards each fix. Run the bug sweep after each release and before a new roadmap item starts. | S |
 | 13 | R66 | AI Analyst evaluation suite (Promptfoo) | Test AI Analyst replies against 20 real FM27 manager questions with deterministic checks (zero raw CA/PA, zero retired FM24 roles, finance parity, no hallucinated names) and model-graded football-sense rubrics comparing Fast vs Deep. | S |
 
+## Wave 5: Sense-check, data gaps, and upstream health
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 14 | R67 | Tabs, cards, text and data sense-check | Walk all 6 tabs and every detail sheet on a real `.fm` save to verify numbers agree everywhere, wording is plain FM27 football English (no retired FM24 terms or developer jargon), and cards do not duplicate or truncate key facts. Lock in an automated `npm run sanity:check` gate so drift cannot return. | M |
+| 15 | R68 | Close remaining decoded data-parity gaps | Surface Scouting Budget (already decoded from `.fm` saves) and align the Journey Report squad wage subtotal with the Hub Finances card, updating `docs/data-parity-contract-map.md` and unit tests. | S |
+| 16 | R69 | Upstream GitHub repos, `fmsave` update and weekly auto-check | Review and bump `rhiever/fmsave` (`0.14.5` → `0.14.7`), audit pinned GitHub tools and npm packages, add a single `npm run check:upstream` command, and wire a weekly scheduled GitHub Actions workflow so upstream updates are always checked automatically. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -98,6 +106,7 @@ On 28 November 2026:
 - **R64** — Done. Wired `npm run mobile:gate` (`--enforce` mode on `mobile-ux-audit.mjs`) guarding median scroll depth (`<= 5.0` at `390×844`, `<= 4.5` at `412×915`), first-action-in-1-screen (`6/6`), horizontal overflow (`0`), and overlay stacking (`0`).
 - **R65** — Done. Established the recurring post-release and pre-item sweep cadence (`npm run bug:hunt` + `npm run mobile:gate`) and full severity/repro/test ledger in `docs/known-issues.md`.
 - **R66** — Done. Added the Promptfoo AI Analyst evaluation suite (`evals/analyst/promptfooconfig.yaml`, `fm27-provider.mjs`, `npm run eval:analyst`) and unit-tested deterministic graders (`src/utils/analystEvalAssertions.ts`).
+- **R67–R69** — Planned (Wave 5). Next up: **R67**.
 - **Waves 1, 2, and 4 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in

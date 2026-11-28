@@ -67,6 +67,19 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `nextlevelbuilder/ui-ux-pro-max-skill` | R26, for new design work | Design generation and styling intelligence. | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill | MIT | It generates designs; it does not audit an existing screen. |
 | `Nutlope/hallmark` | R22 or R26 | Anti-AI-slop design guidance. | https://github.com/Nutlope/hallmark | MIT | A style skill, not a measured audit. |
 
+## FM27 ecosystem GitHub watchlist (R69)
+
+External Football Manager 26/27 repositories tracked for decoder updates, schema research, and read-only UX ideas. We never adopt live memory editors or expose raw CA/PA.
+
+| Repository | Role / Why track it | Source | Safety / Adoption note |
+| --- | --- | --- | --- |
+| `rhiever/fmsave` | Core `.fm` save decoder (currently pinned `0.14.5`, latest PyPI `0.14.7`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:fmsave`). |
+| `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
+| `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
+| `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |
+| `caiograco289/Fm-Match-Lab` | FM27 match engine lab and `.fmf` tactic/set-piece parser. | https://github.com/caiograco289/Fm-Match-Lab | Reference only; macOS local simulator. |
+| `barak14/fm-editor` | Detailed FM27 contract and staff layout documentation. | https://github.com/barak14/fm-editor | Docs reference only if a future FM27 patch shifts fields; never adopt memory writing. |
+
 ## MCP status (Google Antigravity)
 
 - `playwright` / `chrome-devtools` MCP servers are optional in Google Antigravity and not required for browser gates.
