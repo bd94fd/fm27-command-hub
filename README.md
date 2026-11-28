@@ -54,7 +54,7 @@ npm run lint          # TypeScript plus oxlint correctness rules
 npm run format:check  # Prettier on workflows, configs, scripts and server
 npm run audit:security # high or critical dependency advisories
 npm run licenses:check # production licence allow list
-npm test              # 989 unit tests
+npm test              # 1001 unit tests
 npm run test:coverage # coverage floors
 npm run build         # Production Vite bundle (dist/)
 npm run budget:check  # bundle, first-load weight and memory budgets
@@ -76,6 +76,7 @@ need a production build and, except for `ui:audit`, a real `.fm` save. See
 - [docs/test-coverage.md](./docs/test-coverage.md) — coverage floors and the engines under test.
 - [docs/release-process.md](./docs/release-process.md) — lint, formatting, previews and releases.
 - [docs/performance-budgets.md](./docs/performance-budgets.md) — bundle, first-load and decode-memory limits.
+- [docs/privacy-usage-signals.md](./docs/privacy-usage-signals.md) — what usage signals collect, opt-out and how to read them.
 - [docs/data-parity-contract-map.md](./docs/data-parity-contract-map.md) — the UI-to-Analyst data contract.
 - [docs/component-map.md](./docs/component-map.md) — which component file owns what.
 - [docs/mcp-setup.md](./docs/mcp-setup.md) — browser and performance tooling.

@@ -8,6 +8,7 @@ import {
   rememberLastErrorReport,
 } from './errorReport.ts';
 import { redactForLog, redactSensitiveText } from './errorRedaction.ts';
+import { resetUsageSignalStateForTests, trackSectionView } from './usageSignals.ts';
 
 describe('error report redaction', () => {
   beforeEach(() => {
@@ -62,6 +63,21 @@ describe('error report redaction', () => {
     assert.equal(report.error.message.includes('auto_save.fm'), false);
     assert.equal(JSON.stringify(report).includes('John Smith'), false);
     assert.equal(JSON.stringify(report).includes('secret-value'), false);
+  });
+
+  it('attaches the current section to an error report when no tab was given', () => {
+    resetUsageSignalStateForTests();
+    trackSectionView('matches');
+    try {
+      const report = buildErrorReport({
+        error: new Error('boom'),
+        scope: 'window.error',
+        context: { stage: 'render' },
+      });
+      assert.deepEqual(report.context, { stage: 'render', tab: 'matches' });
+    } finally {
+      resetUsageSignalStateForTests();
+    }
   });
 
   it('formats a report that states what was excluded', () => {

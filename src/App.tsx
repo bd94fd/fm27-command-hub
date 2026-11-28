@@ -25,6 +25,15 @@ import { useCampaignState } from './hooks/useCampaignState';
 import { useRecruitmentState } from './hooks/useRecruitmentState';
 import { useBackupTransfer } from './hooks/useBackupTransfer';
 import { useSquadDeltaUpdates } from './hooks/useSquadDeltaUpdates';
+import type { CalibrationLabTab } from './components/Fm27BinaryCalibrationLab';
+import {
+  isUsageSignalsEnabled,
+  setUsageSignalsEnabled as writeUsageSignalsEnabled,
+  subscribeUsageSignalsPreference,
+  trackFeatureOpen,
+  trackSectionView,
+} from './utils/usageSignals';
+import type { UsageSection } from './types/usageSignals';
 import { PwaStatusBanners } from './components/PwaStatusBanners';
 import { FmHubPersistedState } from './services/fmStorage';
 import type { DeepJourneyReport } from './services/saveCache';
@@ -32,6 +41,16 @@ import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
 import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
+
+const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
+  sync: 'hub',
+  squad: 'squad',
+  tactics: 'tactics',
+  recruitment: 'transfers',
+  matches: 'matches',
+  staff: 'staff',
+  setpieces: 'setpieces',
+};
 
 
 export default function App() {
@@ -112,6 +131,10 @@ export default function App() {
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] =
     useState<boolean>(false);
+  const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
+    isUsageSignalsEnabled()
+  );
+  const sharedViewTrackedRef = useRef<boolean>(false);
   const { shareToken, sharedSummary, openOwnHub: handleOpenOwnHub } = useShareSummary();
   const [dictionaryVersion, setDictionaryVersion] = useState<number>(0);
   const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
@@ -174,6 +197,31 @@ export default function App() {
   // raised from a deep component without threading a callback through every layer.
   useEffect(() => subscribeFeedback(setFeedbackMessage), []);
 
+  useEffect(() => {
+    trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
+  }, [activeTab]);
+
+  useEffect(() => {
+    return subscribeUsageSignalsPreference(() => {
+      setUsageSignalsEnabledState(isUsageSignalsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (selectedPlayer) trackFeatureOpen('player_detail_open');
+  }, [selectedPlayer?.id]);
+
+  useEffect(() => {
+    if (selectedStaff) trackFeatureOpen('staff_detail_open');
+  }, [selectedStaff?.id]);
+
+  useEffect(() => {
+    if (sharedSummary && !sharedViewTrackedRef.current) {
+      sharedViewTrackedRef.current = true;
+      trackFeatureOpen('shared_view_open');
+    }
+  }, [sharedSummary]);
+
   // Handle Android home-screen shortcut URLs (?tab=tactics, ?tab=squad, ?action=sync).
   // The active tab is seeded from the launch URL above, so this only handles the toast.
   useEffect(() => {
@@ -205,9 +253,50 @@ export default function App() {
   };
 
   const handleAskAnalystPrompt = (prompt: string) => {
+    trackFeatureOpen('analyst_prompt');
     setPendingAnalystPrompt(prompt);
     handleSelectTab('sync');
   };
+
+  const handleSetShareOpen = useCallback(
+    (open: boolean) => {
+      if (open) trackFeatureOpen('share_open');
+      setShowShareModal(open);
+    },
+    [setShowShareModal]
+  );
+
+  const handleSetKnowledgeBaseOpen = useCallback(
+    (open: boolean) => {
+      if (open) trackFeatureOpen('knowledge_base_open');
+      setShowKnowledgeBase(open);
+    },
+    [setShowKnowledgeBase]
+  );
+
+  const handleSetCommandPaletteOpen = useCallback(
+    (open: boolean) => {
+      setShowCommandPalette(open);
+    },
+    [setShowCommandPalette]
+  );
+
+  const handleOpenCalibrationLab = useCallback(
+    (tab?: CalibrationLabTab) => {
+      trackFeatureOpen('calibration_open');
+      openCalibrationLab(tab);
+    },
+    [openCalibrationLab]
+  );
+
+  const handleToggleUsageSignals = useCallback(() => {
+    writeUsageSignalsEnabled(!isUsageSignalsEnabled());
+    const nowEnabled = isUsageSignalsEnabled();
+    setUsageSignalsEnabledState(nowEnabled);
+    if (nowEnabled) {
+      trackSectionView(USAGE_SECTION_BY_TAB[activeTab], { force: true });
+    }
+  }, [activeTab]);
 
   const applyPersistedSnapshot = useCallback(
     (saved: FmHubPersistedState) => {
@@ -270,8 +359,18 @@ export default function App() {
     onImportFailed: () =>
       emitFeedback({ text: 'Invalid FM27 backup file format.', tone: 'error' }),
   });
-  const handleExportBackup = exportBackup;
-  const handleImportBackup = importBackup;
+  const handleExportBackup = useCallback(() => {
+    trackFeatureOpen('backup_export');
+    exportBackup();
+  }, [exportBackup]);
+
+  const handleImportBackup = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (event.target.files?.[0]) trackFeatureOpen('backup_restore');
+      importBackup(event);
+    },
+    [importBackup]
+  );
 
   const handleAddMatch = (newMatch: MatchLogEntry) => {
     setMatches((prev) => [newMatch, ...prev]);
@@ -365,9 +464,9 @@ export default function App() {
         onQuickSync={handleMobileQuickSyncClick}
         onQuickFmPicked={handleQuickFmFilePicked}
         onImportBackup={handleImportBackup}
-        onOpenSearch={() => setShowCommandPalette(true)}
-        onOpenKnowledgeBase={() => setShowKnowledgeBase(true)}
-        onOpenShare={() => setShowShareModal(true)}
+        onOpenSearch={() => handleSetCommandPaletteOpen(true)}
+        onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
+        onOpenShare={() => handleSetShareOpen(true)}
         onExportBackup={handleExportBackup}
         onResetMemory={requestClear}
       />
@@ -458,7 +557,7 @@ export default function App() {
           onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
           onSubTabChange={handleTacticsSubTabChange}
           onAskAnalystPrompt={handleAskAnalystPrompt}
-          onOpenCalibrationLab={openCalibrationLab}
+          onOpenCalibrationLab={handleOpenCalibrationLab}
           onToggleTrackTarget={handleToggleTrackTarget}
           onAddCase={handleAddRecruitmentCase}
           onUpdateCase={handleUpdateRecruitmentCase}
@@ -510,10 +609,12 @@ export default function App() {
         sharedSummary={sharedSummary}
         hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
         hasBackupableData={players.length > 0 || recruitmentCases.length > 0}
+        usageSignalsEnabled={usageSignalsEnabled}
+        onToggleUsageSignals={handleToggleUsageSignals}
         onSetMoreOpen={setShowMoreSheet}
-        onSetShareOpen={setShowShareModal}
-        onSetKnowledgeBaseOpen={setShowKnowledgeBase}
-        onSetCommandPaletteOpen={setShowCommandPalette}
+        onSetShareOpen={handleSetShareOpen}
+        onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
+        onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
         onSetCalibrationLabOpen={setCalibrationLabOpen}
         onSetSelectedPlayer={setSelectedPlayer}
         onSetSelectedStaff={setSelectedStaff}

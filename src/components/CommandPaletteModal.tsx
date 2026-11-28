@@ -10,6 +10,7 @@ import {
   Command,
   Search,
   Shield,
+  ShieldCheck,
   User,
   UserCheck,
   X,
@@ -23,6 +24,7 @@ import {
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge } from '../utils/squadViewHelpers';
 import { rankPaletteItems } from '../utils/paletteSearch';
+import { trackFeatureOpen } from '../utils/usageSignals';
 import type { RecentView } from '../utils/viewPreferences';
 
 export type CommandTabId =
@@ -42,7 +44,8 @@ export interface CommandPaletteItem {
     | 'Squad Player'
     | 'Staff'
     | 'Scout Target'
-    | 'Recent';
+    | 'Recent'
+    | 'Settings';
   title: string;
   subtitle: string;
   badge?: string;
@@ -61,6 +64,8 @@ export interface CommandPaletteModalProps {
   onSelectStaff: (staffMember: StaffRecord) => void;
   onChangeShape: (shape: FormationPresetKey) => void;
   onOpenKnowledgeBase: () => void;
+  usageSignalsEnabled: boolean;
+  onToggleUsageSignals: () => void;
   /** Most recent sections, newest first. Shown when nothing is typed. */
   recentViews?: RecentView[];
   onOpenRecentView?: (href: string) => void;
@@ -78,12 +83,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onSelectStaff,
   onChangeShape,
   onOpenKnowledgeBase,
+  usageSignalsEnabled,
+  onToggleUsageSignals,
   recentViews = [],
   onOpenRecentView,
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // The palette is mounted only while open, so this counts every opening path,
+  // including the Cmd/Ctrl+K shortcut that bypasses the parent handler.
+  useEffect(() => {
+    trackFeatureOpen('command_palette_open');
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -192,6 +205,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onClose();
         },
       },
+      {
+        id: 'settings-usage-signals',
+        category: 'Settings',
+        title: usageSignalsEnabled ? 'Usage signals: On' : 'Usage signals: Off',
+        subtitle: usageSignalsEnabled
+          ? 'Only section and feature names are sent. Tap to turn usage signals off.'
+          : 'Usage signals are off on this device. Tap to turn them on.',
+        badge: 'Privacy',
+        onSelect: () => {
+          onToggleUsageSignals();
+          onClose();
+        },
+      },
     ];
 
     (Object.keys(FORMATION_PRESETS) as FormationPresetKey[]).forEach((shape) => {
@@ -267,6 +293,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onSelectStaff,
     onChangeShape,
     onOpenKnowledgeBase,
+    usageSignalsEnabled,
+    onToggleUsageSignals,
     onClose,
   ]);
 
@@ -347,6 +375,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         return <Briefcase className="h-4 w-4 text-teal-300 shrink-0" />;
       case 'Recent':
         return <Clock3 className="h-4 w-4 text-slate-300 shrink-0" />;
+      case 'Settings':
+        return <ShieldCheck className="h-4 w-4 text-emerald-300 shrink-0" />;
     }
   };
 

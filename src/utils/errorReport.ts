@@ -9,6 +9,7 @@
 
 import { hubAuthFetch } from './hubAuth';
 import { redactSensitiveText } from './errorRedaction.ts';
+import { getCurrentUsageSection } from './usageSignals.ts';
 
 export const ERROR_REPORT_VERSION = 1;
 
@@ -143,6 +144,9 @@ function sanitizeContext(
 }
 
 export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
+  const context = sanitizeContext(input.context);
+  const tab = getCurrentUsageSection();
+  if (tab && !('tab' in context)) context.tab = tab;
   return {
     reportVersion: ERROR_REPORT_VERSION,
     createdAtIso: new Date().toISOString(),
@@ -154,7 +158,7 @@ export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
     route: safeRoute(input.route ?? currentRoute()),
     userAgent: safeText(input.userAgent ?? currentUserAgent(), 300),
     error: normalizeError(input.error),
-    context: sanitizeContext(input.context),
+    context,
   };
 }
 

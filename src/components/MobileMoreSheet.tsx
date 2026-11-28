@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Share,
   Share2,
+  ShieldCheck,
   Smartphone,
   Trash2,
   Trophy,
@@ -42,6 +43,8 @@ interface MobileMoreSheetProps {
   playersCount: number;
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
+  usageSignalsEnabled: boolean;
+  onToggleUsageSignals: () => void;
   clubName: string;
   saveDate: string;
   isOnline: boolean;
@@ -77,6 +80,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   playersCount,
   hasLoadedSave,
   hasBackupableData,
+  usageSignalsEnabled,
+  onToggleUsageSignals,
   clubName,
   saveDate,
   isOnline,
@@ -450,7 +455,59 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             </div>
           </section>
 
-          {/* 3. App & Data Tools (Install, Update, Backup/Restore, Reset) */}
+          {/* 3. Privacy: first-party usage signals can be turned off on this device */}
+          <section aria-label="Privacy" className="space-y-2">
+            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
+              Privacy
+            </h3>
+            <div className="rounded-xl border border-slate-700/80 bg-slate-950/60 p-3.5 space-y-2.5">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={usageSignalsEnabled}
+                aria-describedby="usage-signals-note"
+                onClick={onToggleUsageSignals}
+                className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-white">
+                      Usage signals
+                    </span>
+                    <span className="block text-micro text-slate-400">
+                      Tab and feature names only
+                    </span>
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                    usageSignalsEnabled
+                      ? 'bg-emerald-500/80 border-emerald-400/70'
+                      : 'bg-slate-700 border-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      usageSignalsEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
+              <p
+                id="usage-signals-note"
+                className="text-micro text-slate-400 leading-snug"
+              >
+                Only section and feature names, an app version and a time. Never
+                save files, club or player names, prompts or a device ID. Off
+                automatically when your browser sends Do Not Track or Global
+                Privacy Control.
+              </p>
+            </div>
+          </section>
+
+          {/* 4. App & Data Tools (Install, Update, Backup/Restore, Reset) */}
           <section aria-label="App and data tools" className="space-y-2">
             <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
               App &amp; Data
