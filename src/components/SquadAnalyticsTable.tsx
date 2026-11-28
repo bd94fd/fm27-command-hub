@@ -233,12 +233,19 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     ]
   );
 
-  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(35);
+  const defaultRowLimit = () =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 12 : 35;
+
+  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(defaultRowLimit);
 
   // Keep the mobile DOM cap effective: a new search/filter/sort starts from the
   // first page of results instead of retaining an expanded "Show All" limit.
   useEffect(() => {
-    setVisibleRowLimit(35);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setVisibleRowLimit(12);
+    } else {
+      setVisibleRowLimit(35);
+    }
   }, [
     search,
     effectiveUnitFilter,

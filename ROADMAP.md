@@ -90,7 +90,8 @@ On 28 November 2026:
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
 - **R55** — Done. Built `fm27-bug-hunt` with `scripts/bug-hunt-walk.mjs` and proved it on the production build with a real `.fm` save.
 - **R56** — Done. Share & export now drives preview, PNG filename, CSV and print from the selected report, places all five reports and four actions above the fold on mobile, and labels the read-only link as a club summary.
-- **R57** is next.
+- **R57** — Done. Cut median mobile scroll depth by 44.6% at `390×844` (7.55 → 4.18 screens) and 46.2% at `412×915` (6.89 → 3.71 screens) with denser mobile defaults and Show More/All controls on Squad and Staff, keeping 6/6 tabs with first action in 1 screen and 0 overflow.
+- **R58** is next.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
