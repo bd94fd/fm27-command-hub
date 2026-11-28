@@ -73,7 +73,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (currently pinned `0.14.5`, latest PyPI `0.14.7`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:fmsave`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.7`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |
