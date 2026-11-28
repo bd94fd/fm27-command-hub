@@ -18,6 +18,8 @@ providers:
       mode: deep
 
 defaultTest:
+  options:
+    provider: google:gemini-3.5-flash-lite
   assert:
     - type: not-regex
       value: '\\b(?:CA|PA|current ability|potential ability)\\s*[:=]?\\s*\\d{2,3}\\b'
