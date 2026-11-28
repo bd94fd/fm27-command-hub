@@ -102,6 +102,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] =
     useState<StaffDirectoryFilter>('all');
+  const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [activeView, setActiveView] =
     useState<StaffDirectoryView>('directory');
 
@@ -357,7 +358,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
               <>
                 {/* Mobile staff cards (< md) — zero horizontal scrolling at 360px */}
                 <div className="md:hidden divide-y divide-slate-800/80">
-                  {filtered.map((s) => {
+                  {filtered.slice(0, mobileStaffLimit).map((s) => {
                     const headline = getStaffHeadlineDisplay(s);
                     const dept = classifyStaffDepartment(s);
                     const expiringSoon = isStaffContractExpiringSoon(
@@ -433,6 +434,29 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       </button>
                     );
                   })}
+                  {filtered.length > mobileStaffLimit && (
+                    <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
+                      <span className="text-xs text-slate-400">
+                        Showing {mobileStaffLimit} of {filtered.length} staff
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMobileStaffLimit((n) => n + 8)}
+                          className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                        >
+                          Show 8 more
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMobileStaffLimit(filtered.length)}
+                          className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                        >
+                          Show all
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Desktop table (md:+) */}
