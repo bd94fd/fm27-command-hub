@@ -25,6 +25,12 @@ import {
 } from '../schemas.ts';
 import { createSecurityGuard } from '../middleware/securityGuard.ts';
 import { buildClientErrorEvent, buildServerErrorEvent, logServerError } from '../errorReporting.ts';
+import {
+  getUsageSummary,
+  recordUsageEvent,
+  sanitizeUsageEvent,
+  type UsageEvent,
+} from '../usageSignals.ts';
 import { extractStructuredJsonObject, normalizeTacticalChatHistory } from '../jsonExtractor.ts';
 import { mergeAnalystCitations } from '../../src/utils/analystCitations.ts';
 
@@ -128,6 +134,39 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     });
     logServerError(event);
     return res.status(202).json({ ok: true, requestId: event.requestId });
+  });
+
+  router.post('/fm27/usage', guard, (req, res) => {
+    const events = (req.body as { events?: unknown } | undefined)?.events;
+    if (!Array.isArray(events) || events.length === 0 || events.length > 20) {
+      return res.status(400).json({ error: 'Send between 1 and 20 usage events.' });
+    }
+    let serialized = '';
+    try {
+      serialized = JSON.stringify(events);
+    } catch {
+      return res.status(400).json({ error: 'The usage events could not be read.' });
+    }
+    if (serialized.length > 8_000) {
+      return res.status(413).json({ error: 'The usage events are too large.' });
+    }
+
+    const accepted = events
+      .map((event) => sanitizeUsageEvent(event))
+      .filter((event): event is UsageEvent => event !== null);
+    if (accepted.length === 0) {
+      return res.status(400).json({ error: 'No valid usage events were found.' });
+    }
+    for (const event of accepted) recordUsageEvent(event);
+    return res.status(202).json({
+      accepted: accepted.length,
+      rejected: events.length - accepted.length,
+    });
+  });
+
+  router.get('/fm27/usage-summary', guard, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json(getUsageSummary());
   });
 
   router.post('/fm27/analyze-screenshot', guard, async (req, res) => {

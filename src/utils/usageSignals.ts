@@ -1,0 +1,256 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * First-party usage signals: which section was opened and which feature was
+ * used. The payload is an allow-listed name plus an app version and a time.
+ * There is no device id, session id, cookie, IP address, user agent, club,
+ * player, save, prompt or file name. Events are batched in memory only.
+ */
+
+import { hubAuthFetch } from './hubAuth';
+import {
+  USAGE_SIGNAL_VERSION,
+  type UsageFeature,
+  type UsageSection,
+  type UsageSignal,
+  type UsageTransport,
+} from '../types/usageSignals';
+
+export const USAGE_PREFERENCE_STORAGE_KEY = 'fm27_usage_signals_v1';
+export const USAGE_ENDPOINT = '/api/fm27/usage';
+export const USAGE_QUEUE_LIMIT = 20;
+
+const FLUSH_DELAY_MS = 5_000;
+const FLUSH_AT_COUNT = 10;
+
+const APP_VERSION =
+  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+    ?.VITE_APP_VERSION || '1.0.0';
+
+export interface UsageStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type UsageSignalInput =
+  | { name: 'section_view'; section: UsageSection }
+  | { name: 'feature_open'; feature: UsageFeature; transport?: UsageTransport };
+
+export type UsageSender = (events: UsageSignal[]) => Promise<boolean>;
+
+let currentSection: UsageSection | null = null;
+let lastTrackedSection: UsageSection | null = null;
+let queue: UsageSignal[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+const preferenceListeners = new Set<() => void>();
+
+function browserStorage(): UsageStorage | null {
+  if (typeof localStorage === 'undefined') return null;
+  return localStorage;
+}
+
+export function hasPrivacyOptOutSignal(): boolean {
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { globalPrivacyControl?: boolean; doNotTrack?: string })
+      : null;
+  const win =
+    typeof window !== 'undefined'
+      ? (window as Window & { doNotTrack?: string })
+      : null;
+  return (
+    nav?.globalPrivacyControl === true ||
+    nav?.doNotTrack === '1' ||
+    win?.doNotTrack === '1'
+  );
+}
+
+export function isUsageSignalsEnabled(
+  storage: UsageStorage | null = browserStorage()
+): boolean {
+  if (hasPrivacyOptOutSignal()) return false;
+  if (!storage) return false;
+  try {
+    return storage.getItem(USAGE_PREFERENCE_STORAGE_KEY) !== 'off';
+  } catch {
+    return false;
+  }
+}
+
+function notifyPreferenceListeners(): void {
+  for (const listener of preferenceListeners) listener();
+}
+
+export function setUsageSignalsEnabled(
+  enabled: boolean,
+  storage: UsageStorage | null = browserStorage()
+): void {
+  try {
+    storage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // A blocked localStorage is treated as an opt-out on the next read.
+  }
+  lastTrackedSection = null;
+  if (!enabled) clearUsageSignalQueue();
+  notifyPreferenceListeners();
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.dispatchEvent === 'function' &&
+    typeof CustomEvent !== 'undefined'
+  ) {
+    window.dispatchEvent(new CustomEvent('fm27-usage-preference', { detail: { enabled } }));
+  }
+}
+
+export function subscribeUsageSignalsPreference(listener: () => void): () => void {
+  preferenceListeners.add(listener);
+  return () => preferenceListeners.delete(listener);
+}
+
+export function getCurrentUsageSection(): UsageSection | null {
+  return currentSection;
+}
+
+export function buildUsageSignal(input: UsageSignalInput): UsageSignal {
+  const base = {
+    v: USAGE_SIGNAL_VERSION,
+    name: input.name,
+    appVersion: APP_VERSION,
+  } satisfies Pick<UsageSignal, 'v' | 'name' | 'appVersion'>;
+
+  if (input.name === 'section_view') {
+    return { ...base, section: input.section };
+  }
+  return {
+    ...base,
+    feature: input.feature,
+    ...(input.transport ? { transport: input.transport } : {}),
+  };
+}
+
+function scheduleFlush(): void {
+  if (flushTimer !== null) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flushUsageSignals();
+  }, FLUSH_DELAY_MS);
+}
+
+function enqueue(signal: UsageSignal): void {
+  queue.push(signal);
+  if (queue.length > USAGE_QUEUE_LIMIT) {
+    queue.splice(0, queue.length - USAGE_QUEUE_LIMIT);
+  }
+  if (queue.length >= FLUSH_AT_COUNT) {
+    void flushUsageSignals();
+    return;
+  }
+  scheduleFlush();
+}
+
+export function trackSectionView(
+  section: UsageSection,
+  options: { force?: boolean } = {}
+): void {
+  currentSection = section;
+  if (!isUsageSignalsEnabled()) return;
+  if (!options.force && lastTrackedSection === section) return;
+  lastTrackedSection = section;
+  enqueue(buildUsageSignal({ name: 'section_view', section }));
+}
+
+export function trackFeatureOpen(
+  feature: UsageFeature,
+  options: { transport?: UsageTransport; immediate?: boolean } = {}
+): void {
+  if (!isUsageSignalsEnabled()) return;
+  enqueue(buildUsageSignal({ name: 'feature_open', feature, transport: options.transport }));
+  if (options.immediate) void flushUsageSignals();
+}
+
+export function takeQueuedUsageSignals(): UsageSignal[] {
+  const batch = queue;
+  queue = [];
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  return batch;
+}
+
+export function clearUsageSignalQueue(): void {
+  queue = [];
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+}
+
+export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> {
+  if (
+    events.length === 0 ||
+    typeof window === 'undefined' ||
+    typeof window.fetch !== 'function'
+  ) {
+    return false;
+  }
+  try {
+    const response = await hubAuthFetch(
+      USAGE_ENDPOINT,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events }),
+        keepalive: true,
+      },
+      { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false }
+    );
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function flushUsageSignals(
+  sender: UsageSender = sendUsageSignals
+): Promise<boolean> {
+  if (!isUsageSignalsEnabled()) {
+    clearUsageSignalQueue();
+    return false;
+  }
+  const batch = takeQueuedUsageSignals();
+  if (batch.length === 0) return true;
+  return sender(batch);
+}
+
+export function installUsageSignalLifecycle(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+
+  const flushOnHide = () => {
+    void flushUsageSignals();
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flushOnHide();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === USAGE_PREFERENCE_STORAGE_KEY) notifyPreferenceListeners();
+  };
+
+  window.addEventListener('pagehide', flushOnHide);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener('pagehide', flushOnHide);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+export function resetUsageSignalStateForTests(): void {
+  currentSection = null;
+  lastTrackedSection = null;
+  clearUsageSignalQueue();
+  preferenceListeners.clear();
+}

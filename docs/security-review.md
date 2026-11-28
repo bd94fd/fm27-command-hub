@@ -2,7 +2,7 @@
 
 Where a save file can go, what the server keeps, and what is still open. Roadmap item R32.
 
-Last reviewed: 26 November 2026.
+Last reviewed: 28 November 2026.
 
 ## The short version
 
@@ -20,8 +20,8 @@ Two real defects were found and fixed:
 | Phone decode (default on mobile) | Nothing | Nowhere | Always |
 | Server decode (opt-in) | The whole `.fm` file, in 2 MB chunks | This app's own server | Only when the server route is chosen |
 | AI Analyst | About 18,000 characters of save-derived context, plus the question and any screenshot | Google Gemini, through this server | Only when a question is asked |
-| Error reports | Small, redacted summary: scope, route, status, size bucket | This app's own server log | Only on a failure |
-| Usage analytics | Nothing. There is no analytics library. | Nowhere | Never |
+| Error reports | Small, redacted summary: scope, route, current section, status, size bucket | This app's own server log | Only on a failure |
+| Usage signals | A tab or feature name, app version and server time. No save data, player, prompt, cookie or device id. | This app's own server log, until the user turns it off | On a section change or listed feature use |
 
 The Analyst is the only third party that sees save-derived text. That is inherent to asking a cloud model a question about the save, and it is bounded by the 18,000-character context cap in `server/config.ts`.
 
@@ -48,6 +48,8 @@ The server reads an optional `HUB_ACCESS_TOKEN`. When it is set, these endpoints
 - `POST /api/fm27/journey-report`
 - `POST /api/fm27/analyze-screenshot`
 - `POST /api/fm27/client-error`
+- `POST /api/fm27/usage`
+- `GET /api/fm27/usage-summary`
 - every `/api/fm27/decode-save/*` route (init, chunk, status, finish, job read, delete)
 
 Two endpoints stay open by design: `/api/health`, which Render polls as a health check, and `/api/fm27/decode-status`, which only reports whether server decoding is available. Neither touches a save.
@@ -60,7 +62,9 @@ Verified live against a token-protected server: the Analyst request returned 401
 
 ## Logs and error reports
 
-The server logs three kinds of line: startup and shutdown messages, and structured error events. It never logs a request body, a prompt, a save payload, or an API key. Client error reports are reduced to an allowlist of keys (scope, route, tab, status, size bucket and similar) and re-redacted on the server before they are logged, so a report cannot carry a player name even if one is injected into it. `server/errorReporting.test.ts` covers both directions.
+The server logs three kinds of line: startup and shutdown messages, structured error events, and one line per accepted usage signal. It never logs a raw request body, a prompt, a save payload, or an API key. Client error reports are reduced to an allowlist of keys (scope, route, tab, status, size bucket and similar) and re-redacted on the server before they are logged, so a report cannot carry a player name even if one is injected into it. `server/errorReporting.test.ts` covers both directions.
+
+Usage signals are validated against the shared allow list in `src/types/usageSignals.ts` and rebuilt field by field on the server, so an unknown club, player, save name or prompt is dropped rather than logged. The event carries no cookie, device id, session id, IP-address field or user agent. `server/usageSignals.test.ts` and `server/routes.test.ts` check this. The full data map and opt-out are in `docs/privacy-usage-signals.md`.
 
 Uploaded file names are not logged. A file name can contain a manager's name, so this matters.
 

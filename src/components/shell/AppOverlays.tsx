@@ -92,6 +92,8 @@ export interface AppOverlaysProps {
   sharedSummary: ComponentProps<typeof SharedReportView>['summary'];
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
+  usageSignalsEnabled: boolean;
+  onToggleUsageSignals: () => void;
   onSetMoreOpen: (open: boolean) => void;
   onSetShareOpen: (open: boolean) => void;
   onSetKnowledgeBaseOpen: (open: boolean) => void;
@@ -149,6 +151,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     sharedSummary,
     hasLoadedSave,
     hasBackupableData,
+    usageSignalsEnabled,
+    onToggleUsageSignals,
     onSetMoreOpen,
     onSetShareOpen,
     onSetKnowledgeBaseOpen,
@@ -202,6 +206,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             playersCount={players.length}
             hasLoadedSave={hasLoadedSave}
             hasBackupableData={hasBackupableData}
+            usageSignalsEnabled={usageSignalsEnabled}
+            onToggleUsageSignals={onToggleUsageSignals}
             clubName={clubName}
             saveDate={saveDate}
             isOnline={pwa.isOnline}
@@ -339,6 +345,8 @@ export function AppOverlays(props: AppOverlaysProps) {
               onToast(`Switched active formation to ${shape}`);
             }}
             onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
+            usageSignalsEnabled={usageSignalsEnabled}
+            onToggleUsageSignals={onToggleUsageSignals}
           />
         </Suspense>
       )}

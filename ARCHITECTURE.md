@@ -23,7 +23,7 @@ Quick file index so developers and AI agents can jump directly to the right modu
 ## 3. Server AI & Prompts
 - `server/config.ts` — Env loading (`GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FAST_MODEL`, `45s`/`60s` timeouts).
 - `server/geminiService.ts` — `gemini-3.5-flash-lite` (Fast/Fallback) and `gemini-3.6-flash` (Deep), retired-model filter, discovery cache, 503/429 retry and Fast failover.
-- `server/routes/fm27Routes.ts` — `/tactical-chat` (strict user/model alternation), `/analyze-screenshot`, `/match-debrief`, `/journey-report`.
+- `server/routes/fm27Routes.ts` — `/client-error`, `/usage`, `/usage-summary`, `/tactical-chat` (strict user/model alternation), `/analyze-screenshot`, `/match-debrief`, `/journey-report`.
 - `server/middleware/securityGuard.ts` — Rate limiting, optional `HUB_ACCESS_TOKEN`, payload checks.
 - `server/prompts.ts` & `server/schemas.ts` — FM27 Patch 27.1.0 prompts and structured JSON response schemas.
 - `src/utils/analystResponse.ts` — The only reader of model output. It parses and repairs the answer, and its `issues` list is part of the contract.
@@ -36,6 +36,7 @@ Quick file index so developers and AI agents can jump directly to the right modu
 - `src/utils/tacticalAnalystContext.ts`, `analystPayload.ts` & `offlineBriefingEngine.ts` — Live AI Analyst prompt builder, diagnostics and pre-flight validation, and the offline tactical briefing fallback. Imports run one way: `analystPayload` may import the context, never the reverse.
 - `src/utils/squadViewHelpers.ts`, `progressionDiff.ts`, `saveSnapshotDiff.ts`, `seasonInsights.ts`, `restDefenseEngine.ts`, `playerComparisonEngine.ts` — Squad filtering, progression and Journey diffs, season insights, rest defence and comparison.
 - `src/utils/transferPlan.ts`, `src/services/contractPlan.ts`, `reportExport.ts`, `shareSummary.ts`, `staffOrgChart.ts` — User-intent plans, report rows, read-only sharing and the staff org view. See the matching `docs/` page before changing one.
+- `src/utils/errorReport.ts` & `src/utils/usageSignals.ts` — Redacted error reports with the current section, and opt-out first-party tab/feature signals that never carry save data. See `docs/privacy-usage-signals.md`.
 
 ## 5. Persistence, Bridge & UI (`src/services/` & `src/components/`)
 - `src/services/fmStorage.ts` & `src/services/saveCache.ts` / `saveCacheDb.ts` — `localStorage` + IndexedDB persistence, cache pruning, quota handling and the IndexedDB store plumbing.

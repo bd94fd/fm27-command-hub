@@ -7,6 +7,7 @@ import { loadServerConfig } from './config.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import { createFmDecodeRouter } from './routes/fmDecodeRoutes.ts';
+import { resetUsageCountersForTests } from './usageSignals.ts';
 
 async function startTestServer(app: Awaited<ReturnType<typeof createApp>>) {
   const server = http.createServer(app);
@@ -88,6 +89,75 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ report: 'not-an-object' }),
     });
     assert.equal(invalidRes.status, 400);
+  });
+
+  it('accepts allow-listed usage signals and returns aggregate counts only', async () => {
+    resetUsageCountersForTests();
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const reportRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        events: [
+          {
+            v: 1,
+            name: 'section_view',
+            section: 'squad',
+            appVersion: '1.0.0',
+            clubName: 'Secret FC',
+            player: 'John Smith',
+          },
+          {
+            v: 1,
+            name: 'feature_open',
+            feature: 'save_import',
+            transport: 'server',
+            appVersion: '1.0.0',
+            saveName: 'auto_save.fm',
+          },
+        ],
+      }),
+    });
+    assert.equal(reportRes.status, 202);
+    const reportJson = (await reportRes.json()) as Record<string, unknown>;
+    assert.equal(reportJson.accepted, 2);
+    assert.equal(reportJson.rejected, 0);
+
+    const summaryRes = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`);
+    assert.equal(summaryRes.status, 200);
+    assert.equal(summaryRes.headers.get('cache-control'), 'no-store');
+    const summary = (await summaryRes.json()) as Record<string, unknown>;
+    assert.equal(summary.total, 2);
+    assert.deepEqual(summary.bySection, { squad: 1 });
+    assert.deepEqual(summary.byFeature, { save_import: 1 });
+    assert.deepEqual(summary.byTransport, { server: 1 });
+    assert.equal('events' in summary, false);
+    assert.equal(JSON.stringify(summary).includes('Secret FC'), false);
+    assert.equal(JSON.stringify(summary).includes('John Smith'), false);
+
+    const invalidRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: [{ v: 1, name: 'feature_open', feature: 'secrets' }] }),
+    });
+    assert.equal(invalidRes.status, 400);
+
+    const tooManyRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        events: Array.from({ length: 21 }, () => ({
+          v: 1,
+          name: 'section_view',
+          section: 'hub',
+        })),
+      }),
+    });
+    assert.equal(tooManyRes.status, 400);
   });
 
   it('returns structured JSON (never HTML) for /api root, malformed JSON, and rate limits', async () => {

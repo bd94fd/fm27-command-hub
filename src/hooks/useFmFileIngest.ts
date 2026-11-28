@@ -28,6 +28,7 @@ import {
   startSaveLoadBenchmark,
 } from '../utils/saveLoadBenchmark';
 import { recordFm27BuildRun } from '../utils/fm27BuildMemory';
+import { trackFeatureOpen } from '../utils/usageSignals';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import type {
   FmImportScope,
@@ -320,6 +321,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             : undefined;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
           recordFm27BuildRun(decoded);
+          trackFeatureOpen('save_import', {
+            transport: routeTarget === 'server' ? 'server' : 'phone',
+          });
           onBackgroundSyncStatusChange?.(null);
 
           // Wait for snapshot persistence & Save-to-Save Journey diff BEFORE dispatching to Analyst
