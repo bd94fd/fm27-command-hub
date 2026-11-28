@@ -37,6 +37,7 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `prettier` | Dev dependency | Formatting gate for workflows, configs, scripts and `server/`. | 28 Nov 2026 |
 | `fm27-mobile-ux-audit` | Project skill | Measured mobile scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow on the real build. | 28 Nov 2026 |
 | `fm27-bug-hunt` | Project skill | Real-save CDP bug walk, console/request/broken-state capture, P0/P1/P2 triage, and regression-test discipline. | 28 Nov 2026 |
+| `promptfoo` | On-demand CLI (`npx`) | Local LLM evaluation suite (`npm run eval:analyst`) grading AI Analyst factual grounding, FM27 tactical sense, and Fast vs Deep quality (R66). | 28 Nov 2026 |
 
 ## Add at a specific roadmap item
 

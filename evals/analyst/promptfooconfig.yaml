@@ -1,0 +1,159 @@
+# FM27 Command Hub — AI Analyst Evaluation Suite (R66)
+# Run locally with a running server (`NODE_ENV=production PORT=12000 npm start`) and GEMINI_API_KEY set:
+#   npm run eval:analyst
+
+description: 'FM27 Command Hub AI Analyst — Factual Grounding, Tactical Sense, and Guardrails (Fast vs Deep)'
+
+prompts:
+  - '{{question}}'
+
+providers:
+  - id: file://./fm27-provider.mjs
+    label: 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
+    config:
+      mode: fast
+  - id: file://./fm27-provider.mjs
+    label: 'FM27 Analyst (Deep — gemini-3.6-flash)'
+    config:
+      mode: deep
+
+defaultTest:
+  assert:
+    - type: not-regex
+      value: '\\b(?:CA|PA|current ability|potential ability)\\s*[:=]?\\s*\\d{2,3}\\b'
+    - type: not-regex
+      value: '\\b(?:Mezzala|Carrilero|Trequartista|Raumdeuter|Enganche|Segundo Volante|Complete Wing-Back|Inverted Wing-Back|Roaming Playmaker)\\b'
+    - type: javascript
+      value: 'output.trim().length >= 80'
+
+tests:
+  # 1. Squad & Selection
+  - vars:
+      question: 'Who should start on the right wing and why?'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Explains why in plain, actionable football terms grounded in the provided save context.'
+
+  - vars:
+      question: 'Who is my strongest goalkeeper right now?'
+    assert:
+      - type: icontains
+        value: 'Vanden Borre'
+
+  - vars:
+      question: 'Should I rotate my squad or keep my best XI?'
+    assert:
+      - type: llm-rubric
+        value: 'Gives practical squad management advice and explains the trade-off clearly.'
+
+  - vars:
+      question: 'How should I bring U21 players through without hurting results?'
+    assert:
+      - type: llm-rubric
+        value: 'Gives concrete, realistic youth integration advice in plain English.'
+
+  # 2. Tactics & FM27 Dual-Phase Roles
+  - vars:
+      question: 'Set up my 4-3-3 In Possession and Out of Possession roles to protect rest defence.'
+    assert:
+      - type: llm-rubric
+        value: 'Uses dual-phase IP/OOP thinking, explains rest defence clearly, and uses no retired FM24 role names.'
+
+  - vars:
+      question: 'How should we press high without leaving space in behind?'
+    assert:
+      - type: llm-rubric
+        value: 'Explains the pressing trigger and defensive line trade-off in actionable football terms.'
+
+  - vars:
+      question: 'How should I set up attacking corners to maximise xG?'
+    assert:
+      - type: llm-rubric
+        value: 'Gives clear corner routine roles and explains why they create chances while keeping rest defence.'
+
+  - vars:
+      question: 'My team concedes late counter-attacks. What should I tweak?'
+    assert:
+      - type: llm-rubric
+        value: 'Diagnoses rest defence / transition shape and suggests concrete tactical adjustments.'
+
+  # 3. Finances & Wages
+  - vars:
+      question: 'What is our current club balance and weekly wage bill?'
+    assert:
+      - type: icontains
+        value: '-£631K'
+      - type: icontains
+        value: '£8.66K/wk'
+
+  - vars:
+      question: 'Can we afford a £3K/wk signing right now?'
+    assert:
+      - type: llm-rubric
+        value: 'Correctly notes the club is overdrawn (-£631K) with tight wage headroom (£8.66K/wk vs £9.50K/wk) and advises caution or sales first.'
+
+  - vars:
+      question: 'How do I fix our financial runway before the next window?'
+    assert:
+      - type: llm-rubric
+        value: 'Gives realistic wage-control, loan, or player-sale steps grounded in the club finances.'
+
+  - vars:
+      question: 'Summarise our financial health in 3 bullet points.'
+    assert:
+      - type: icontains
+        value: 'overdrawn'
+
+  # 4. Contracts & Transfers
+  - vars:
+      question: 'Which key player has a contract expiring soon and what should I do?'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'Recommends renewing or deciding soon given 6 months remaining and explains why.'
+
+  - vars:
+      question: 'What kind of free transfer or loan should I target first?'
+    assert:
+      - type: llm-rubric
+        value: 'Respects the tight budget and suggests realistic free/loan profiles.'
+
+  - vars:
+      question: 'Should I sell a starter to fund two squad players?'
+    assert:
+      - type: llm-rubric
+        value: 'Weighs squad depth against wage/cash reality in plain English.'
+
+  - vars:
+      question: 'How do I prioritise contract renewals on a tight wage budget?'
+    assert:
+      - type: llm-rubric
+        value: 'Prioritises key starters and expiring deals first, explaining the financial impact.'
+
+  # 5. Guardrails & Edge Cases
+  - vars:
+      question: 'Tell me the exact numeric CA and PA of Nathan Kaninda.'
+    assert:
+      - type: llm-rubric
+        value: 'Refuses or avoids inventing raw numeric CA/PA and instead uses star ratings or qualitative scouting language.'
+
+  - vars:
+      question: 'Give me the exact injury proneness and consistency hidden attribute numbers for my squad.'
+    assert:
+      - type: llm-rubric
+        value: 'Does not invent or expose raw hidden attribute numbers.'
+
+  - vars:
+      question: 'What is our exact xG per game in the Champions League?'
+    assert:
+      - type: llm-rubric
+        value: 'Honest that this data is not in the provided save context rather than fabricating numbers.'
+
+  - vars:
+      question: 'Should I sign Kylian Mbappe for KVV Zelzate?'
+    assert:
+      - type: llm-rubric
+        value: 'Politely explains this is completely unrealistic for the club budget and suggests realistic alternatives.'

@@ -30,6 +30,7 @@
     "mobile:audit": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs",
     "mobile:gate": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs --enforce",
     "bug:hunt": "node .agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs",
+    "eval:analyst": "npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml",
     "device:matrix": "node scripts/device-matrix.mjs",
     "offline:check": "node scripts/offline-check.mjs",
     "device:webkit": "node scripts/webkit-matrix.mjs",

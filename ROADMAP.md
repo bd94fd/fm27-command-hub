@@ -84,6 +84,7 @@ On 28 November 2026:
 | ---: | --- | --- | --- | --- |
 | 11 | R64 | Mobile UX regression gate | Turn the measurements from R54 and R57 into a repeatable gate: scroll depth, first-action position, overflow, tap targets and bottom-nav clearance on the six tabs. Fail on a real regression, not on a cosmetic wobble. | S |
 | 12 | R65 | Bug queue and recurring sweep | Keep `docs/known-issues.md` with severity, steps, status and the test that guards each fix. Run the bug sweep after each release and before a new roadmap item starts. | S |
+| 13 | R66 | AI Analyst evaluation suite (Promptfoo) | Test AI Analyst replies against 20 real FM27 manager questions with deterministic checks (zero raw CA/PA, zero retired FM24 roles, finance parity, no hallucinated names) and model-graded football-sense rubrics comparing Fast vs Deep. | S |
 
 ## Status
 
@@ -96,6 +97,7 @@ On 28 November 2026:
 - **R61** — Done. Audited all destructive clears/resets across the app and added an explicit two-step confirmation stating the exact count of decisions to be cleared in `ContractExpiryCentre` (matching `TransferPlanSandbox`, `AutoSyncWorkspace`, and `AppHeader`/`MobileMoreSheet`).
 - **R64** — Done. Wired `npm run mobile:gate` (`--enforce` mode on `mobile-ux-audit.mjs`) guarding median scroll depth (`<= 5.0` at `390×844`, `<= 4.5` at `412×915`), first-action-in-1-screen (`6/6`), horizontal overflow (`0`), and overlay stacking (`0`).
 - **R65** — Done. Established the recurring post-release and pre-item sweep cadence (`npm run bug:hunt` + `npm run mobile:gate`) and full severity/repro/test ledger in `docs/known-issues.md`.
+- **R66** — Done. Added the Promptfoo AI Analyst evaluation suite (`evals/analyst/promptfooconfig.yaml`, `fm27-provider.mjs`, `npm run eval:analyst`) and unit-tested deterministic graders (`src/utils/analystEvalAssertions.ts`).
 - **Waves 1, 2, and 4 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
