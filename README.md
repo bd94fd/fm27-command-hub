@@ -75,6 +75,7 @@ need a production build and, except for `ui:audit`, a real `.fm` save. See
 - [AGENTS.md](./AGENTS.md) — repository rules, data-safety contract and verification notes.
 - [docs/test-coverage.md](./docs/test-coverage.md) — coverage floors and the engines under test.
 - [docs/release-process.md](./docs/release-process.md) — lint, formatting, previews and releases.
+- [docs/github-repository-health.md](./docs/github-repository-health.md) — branch protection, required checks, Dependabot and repository settings.
 - [docs/performance-budgets.md](./docs/performance-budgets.md) — bundle, first-load and decode-memory limits.
 - [docs/privacy-usage-signals.md](./docs/privacy-usage-signals.md) — what usage signals collect, opt-out and how to read them.
 - [docs/data-parity-contract-map.md](./docs/data-parity-contract-map.md) — the UI-to-Analyst data contract.
