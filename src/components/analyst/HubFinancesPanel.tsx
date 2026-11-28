@@ -108,6 +108,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 : 'text-emerald-600 dark:text-emerald-300'
           }
         />
+        {financesPanel.cash.scoutingBudgetLabel &&
+          financesPanel.cash.scoutingBudgetLabel !== '--' && (
+            <FinancesStat
+              label="Scouting Budget"
+              value={financesPanel.cash.scoutingBudgetLabel}
+            />
+          )}
       </div>
       {financesPanel.cash.runwayWarning && (
         <p
