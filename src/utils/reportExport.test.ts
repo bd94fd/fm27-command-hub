@@ -359,8 +359,22 @@ test('no report builder mutates the save it reads', () => {
   for (const kind of REPORT_KINDS) {
     buildReportRows(kind, context);
     buildReportCsv(kind, context);
+    buildReportCardModel(context, kind);
   }
   buildReportCardModel(context);
   buildShareSummary(context);
   assert.equal(JSON.stringify({ players, staff, matches, finances }), snapshot);
 });
+
+test('buildReportCardModel and SVG reflect every selected report kind (R56)', () => {
+  for (const kind of REPORT_KINDS) {
+    const model = buildReportCardModel(context, kind);
+    const svg = buildReportCardSvg(model);
+    assert.match(model.title.toLowerCase(), new RegExp(kind));
+    assert.ok(svg.includes(model.title.toUpperCase()), `SVG should include ${model.title}`);
+    assert.equal(model.headline.length, 8, `${kind} card should have 8 headline tiles`);
+    const pngName = buildReportFileName(kind, context, 'png');
+    assert.ok(pngName.endsWith(`-${kind}.png`), `${kind} PNG filename should end with -${kind}.png`);
+  }
+});
+

@@ -340,37 +340,119 @@ export interface ReportCardModel {
   footer: string;
 }
 
-export function buildReportCardModel(context: ReportContext): ReportCardModel {
+export function buildReportCardModel(
+  context: ReportContext,
+  kind?: ReportKind
+): ReportCardModel {
   const finances = context.finances ?? null;
-  const expiring = context.players.filter(
+  const staff = context.staff ?? [];
+  const matches = context.matches ?? [];
+  const expiringPlayers12m = context.players.filter(
     (player) =>
       typeof player.contractExpiryMonths === 'number' &&
       Number.isFinite(player.contractExpiryMonths) &&
       player.contractExpiryMonths <= 12
   ).length;
+  const expiringPlayers6m = context.players.filter(
+    (player) =>
+      typeof player.contractExpiryMonths === 'number' &&
+      Number.isFinite(player.contractExpiryMonths) &&
+      player.contractExpiryMonths <= 6
+  ).length;
   const wageBill = finances?.payroll.wagePayrollWeekly ?? null;
-  const headline: Array<{ label: string; value: string }> = [
-    { label: 'Squad', value: String(context.players.length) },
-    { label: 'Staff', value: String((context.staff ?? []).length) },
-    {
-      label: 'Wage bill',
-      value: wageBill === null ? '--' : `${formatClubMoney(wageBill)}/wk`,
-    },
-    {
-      label: 'Wage budget',
-      value:
-        finances?.payroll.wageBudgetWeekly === null || finances?.payroll.wageBudgetWeekly === undefined
-          ? '--'
-          : `${formatClubMoney(finances.payroll.wageBudgetWeekly)}/wk`,
-    },
-    { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
-    { label: 'Monthly net', value: finances?.cash.monthlyNetLabel ?? '--' },
-    { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
-    { label: 'Expiring in 12 months', value: String(expiring) },
-  ];
+  const wageBillLabel = wageBill === null ? '--' : `${formatClubMoney(wageBill)}/wk`;
+  const wageBudgetLabel =
+    finances?.payroll.wageBudgetWeekly === null || finances?.payroll.wageBudgetWeekly === undefined
+      ? '--'
+      : `${formatClubMoney(finances.payroll.wageBudgetWeekly)}/wk`;
+
+  let headline: Array<{ label: string; value: string }>;
+  if (kind === 'staff') {
+    const depts = new Set(staff.map((s) => classifyStaffDepartment(s)).filter(Boolean)).size;
+    headline = [
+      { label: 'Staff', value: String(staff.length) },
+      { label: 'Departments', value: String(depts) },
+      { label: 'Staff payroll', value: finances?.payroll.staffPayrollLabel ?? '--' },
+      { label: 'Wage bill', value: wageBillLabel },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      { label: 'Monthly net', value: finances?.cash.monthlyNetLabel ?? '--' },
+      { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
+      { label: 'Squad', value: String(context.players.length) },
+    ];
+  } else if (kind === 'matches') {
+    const wins = matches.filter((m) => m.result === 'W').length;
+    const draws = matches.filter((m) => m.result === 'D').length;
+    const losses = matches.filter((m) => m.result === 'L').length;
+    const xGForTotal = matches.reduce(
+      (sum, m) => sum + (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor) ? m.xGFor : 0),
+      0
+    );
+    const xGAgainstTotal = matches.reduce(
+      (sum, m) =>
+        sum + (typeof m.xGAgainst === 'number' && Number.isFinite(m.xGAgainst) ? m.xGAgainst : 0),
+      0
+    );
+    const shotsFor = matches.reduce(
+      (sum, m) =>
+        sum + (typeof m.shotsFor === 'number' && Number.isFinite(m.shotsFor) ? m.shotsFor : 0),
+      0
+    );
+    const shotsAgainst = matches.reduce(
+      (sum, m) =>
+        sum +
+        (typeof m.shotsAgainst === 'number' && Number.isFinite(m.shotsAgainst)
+          ? m.shotsAgainst
+          : 0),
+      0
+    );
+    headline = [
+      { label: 'Matches', value: String(matches.length) },
+      { label: 'Record (W-D-L)', value: `${wins}-${draws}-${losses}` },
+      { label: 'Total xG for', value: matches.length ? xGForTotal.toFixed(1) : '--' },
+      { label: 'Total xG against', value: matches.length ? xGAgainstTotal.toFixed(1) : '--' },
+      { label: 'Shots for', value: String(shotsFor) },
+      { label: 'Shots against', value: String(shotsAgainst) },
+      { label: 'Squad', value: String(context.players.length) },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+    ];
+  } else if (kind === 'finances') {
+    headline = [
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      { label: 'Monthly net', value: finances?.cash.monthlyNetLabel ?? '--' },
+      { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
+      { label: 'Wage bill', value: wageBillLabel },
+      { label: 'Wage budget', value: wageBudgetLabel },
+      { label: 'Wage headroom', value: finances?.payroll.wageHeadroomLabel ?? '--' },
+      { label: 'Staff payroll', value: finances?.payroll.staffPayrollLabel ?? '--' },
+      { label: 'Compliance', value: finances?.payroll.wageComplianceLabel ?? '--' },
+    ];
+  } else if (kind === 'contracts') {
+    headline = [
+      { label: 'Expiring <= 12m', value: String(expiringPlayers12m) },
+      { label: 'Expiring <= 6m', value: String(expiringPlayers6m) },
+      { label: 'Squad', value: String(context.players.length) },
+      { label: 'Staff', value: String(staff.length) },
+      { label: 'Wage bill', value: wageBillLabel },
+      { label: 'Wage budget', value: wageBudgetLabel },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
+    ];
+  } else {
+    headline = [
+      { label: 'Squad', value: String(context.players.length) },
+      { label: 'Staff', value: String(staff.length) },
+      { label: 'Wage bill', value: wageBillLabel },
+      { label: 'Wage budget', value: wageBudgetLabel },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      { label: 'Monthly net', value: finances?.cash.monthlyNetLabel ?? '--' },
+      { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
+      { label: 'Expiring in 12 months', value: String(expiringPlayers12m) },
+    ];
+  }
+
   const generated = context.generatedAt ?? new Date();
   return {
-    title: 'Club report',
+    title: kind ? `${REPORT_LABELS[kind]} report` : 'Club report',
     clubName: context.clubName || 'FM27 save',
     saveDate: context.saveDate || 'Save date not decoded',
     generatedLabel: `Exported ${generated.toISOString().slice(0, 10)}`,
@@ -407,13 +489,15 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   const parts: string[] = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(
-      `${model.clubName} club report`
+      `${model.clubName} ${model.title.toLowerCase()}`
     )}">`
   );
   parts.push('<rect width="100%" height="100%" fill="#0f172a"/>');
   parts.push(`<rect x="0" y="0" width="100%" height="10" fill="#10b981"/>`);
   parts.push(
-    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#64748b">FM27 COMMAND HUB</text>`
+    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#64748b">${escapeXml(
+      `FM27 COMMAND HUB · ${model.title.toUpperCase()}`
+    )}</text>`
   );
   parts.push(
     `<text x="${pad}" y="${pad + 116}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f8fafc">${escapeXml(

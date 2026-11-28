@@ -82,7 +82,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     [clubName, saveDate, players, staff, matches, finances]
   );
 
-  const cardModel = useMemo(() => buildReportCardModel(context), [context]);
+  const cardModel = useMemo(() => buildReportCardModel(context, kind), [context, kind]);
   const cardSvg = useMemo(() => buildReportCardSvg(cardModel), [cardModel]);
   const previewSrc = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
@@ -103,8 +103,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const handlePng = async () => {
     setBusy('png');
     try {
-      const ok = await downloadReportCardPng(cardSvg, buildReportFileName('squad', context, 'png').replace('-squad', '-card'));
-      notify(ok ? 'Report card saved as PNG.' : 'Could not build the PNG in this browser.');
+      const ok = await downloadReportCardPng(cardSvg, buildReportFileName(kind, context, 'png'));
+      notify(
+        ok
+          ? `${REPORT_LABELS[kind]} card saved as PNG.`
+          : 'Could not build the PNG in this browser.'
+      );
     } finally {
       setBusy(null);
     }
@@ -131,12 +135,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       const url = buildShareUrl(window.location.origin, window.location.pathname, token);
       setShareUrl(url);
       const outcome = await shareReportLink({
-        title: `${shareSummary.club} — FM27 report`,
+        title: `${shareSummary.club} — FM27 club summary`,
         text: 'Read-only FM27 club summary.',
         url,
       });
-      if (outcome === 'shared') notify('Shared.');
-      else if (outcome === 'copied') notify('Read-only link copied to your clipboard.');
+      if (outcome === 'shared') notify('Club summary link shared.');
+      else if (outcome === 'copied') notify('Read-only club summary link copied to your clipboard.');
       else if (outcome === 'failed') notify('Could not copy the link. Select it below instead.');
     } finally {
       setBusy(null);
@@ -159,15 +163,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-slate-100">Share &amp; export</h2>
           <p className="text-micro text-slate-400">
-            A clean report you can send, print or file away.
+            Pick a report below — CSV, PNG and Print all export that report.
           </p>
         </div>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
         <section className="space-y-2" aria-label="Choose a report">
           <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
-            Report
+            1. Choose report
           </h3>
           <div
             role="group"
@@ -196,43 +200,17 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           <p className="text-micro text-slate-400">{REPORT_HINTS[kind]}</p>
         </section>
 
-        <section className="space-y-2" aria-label="Report card preview">
-          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
-            Card preview
-          </h3>
-          <div className="flex items-start gap-3">
-            <img
-              src={previewSrc}
-              alt={`Preview of the ${cardModel.clubName} report card`}
-              width={180}
-              height={225}
-              className="w-[150px] sm:w-[180px] rounded-xl border border-slate-700 bg-slate-900 shrink-0"
-            />
-            <div className="min-w-0 space-y-1 text-micro text-slate-400">
-              <p className="text-sm font-semibold text-slate-200">{cardModel.clubName}</p>
-              <p>{cardModel.saveDate}</p>
-              <p>
-                {cardModel.headline
-                  .slice(0, 3)
-                  .map((stat) => `${stat.label}: ${stat.value}`)
-                  .join(' · ')}
-              </p>
-              <p>Saved as a 1080 × 1350 PNG, ready for a group chat or a post.</p>
-            </div>
-          </div>
-        </section>
-
         <section className="space-y-2" aria-label="Export actions">
           <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
-            Export
+            2. Export {REPORT_LABELS[kind]}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button type="button" onClick={handleCsv} className={actionClass}>
               <Download className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="min-w-0">
-                Download CSV
+                Download {REPORT_LABELS[kind]} CSV
                 <span className="block text-micro font-normal text-slate-400">
-                  {REPORT_LABELS[kind]} · opens in a spreadsheet
+                  Spreadsheet file ({buildReportFileName(kind, context, 'csv')})
                 </span>
               </span>
             </button>
@@ -244,18 +222,18 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             >
               <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="min-w-0">
-                {busy === 'png' ? 'Building PNG…' : 'Save card as PNG'}
+                {busy === 'png' ? 'Building PNG…' : `Save ${REPORT_LABELS[kind]} PNG`}
                 <span className="block text-micro font-normal text-slate-400">
-                  Image for a chat or a post
+                  1080 × 1350 card for chat or posts
                 </span>
               </span>
             </button>
             <button type="button" onClick={handlePrint} className={actionClass}>
               <Printer className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="min-w-0">
-                Print or save as PDF
+                Print / PDF {REPORT_LABELS[kind]}
                 <span className="block text-micro font-normal text-slate-400">
-                  A4 sheet with the card and the {REPORT_LABELS[kind].toLowerCase()} table
+                  A4 sheet with the {REPORT_LABELS[kind].toLowerCase()} card &amp; table
                 </span>
               </span>
             </button>
@@ -267,18 +245,46 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             >
               <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
               <span className="min-w-0">
-                {busy === 'link' ? 'Preparing link…' : 'Share read-only link'}
+                {busy === 'link' ? 'Preparing link…' : 'Share club summary link'}
                 <span className="block text-micro font-normal text-slate-400">
-                  Opens in the phone share sheet
+                  Read-only club overview (not {REPORT_LABELS[kind].toLowerCase()}-only)
                 </span>
               </span>
             </button>
           </div>
         </section>
 
+        <section className="space-y-2" aria-label="Report card preview">
+          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+            {cardModel.title} preview
+          </h3>
+          <div className="flex items-start gap-3">
+            <img
+              src={previewSrc}
+              alt={`Preview of the ${cardModel.clubName} ${cardModel.title.toLowerCase()}`}
+              width={180}
+              height={225}
+              className="w-[120px] sm:w-[160px] rounded-xl border border-slate-700 bg-slate-900 shrink-0"
+            />
+            <div className="min-w-0 space-y-1 text-micro text-slate-400">
+              <p className="text-sm font-semibold text-slate-200">
+                {cardModel.clubName} · {cardModel.title}
+              </p>
+              <p>{cardModel.saveDate}</p>
+              <p>
+                {cardModel.headline
+                  .slice(0, 3)
+                  .map((stat) => `${stat.label}: ${stat.value}`)
+                  .join(' · ')}
+              </p>
+              <p>Saved as {buildReportFileName(kind, context, 'png')}.</p>
+            </div>
+          </div>
+        </section>
+
         <section className="space-y-2" aria-label="What the shared link contains">
           <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
-            What the link shows
+            What the club summary link shows
           </h3>
           <ul className="space-y-1 text-micro text-slate-300 list-disc pl-4">
             {shareContents.map((line) => (
