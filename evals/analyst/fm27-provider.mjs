@@ -34,8 +34,10 @@ export default class Fm27AnalystProvider {
       headers,
       body: JSON.stringify({
         message: prompt,
-        liveContext: saveContext,
-        modelPreference: mode === 'deep' ? 'deep' : 'fast',
+        liveAppContext: saveContext,
+        reasoningMode: mode === 'deep' ? 'deep' : 'fast',
+        clubName: 'KVV Zelzate',
+        currentSaveDate: '15/09/2027',
         history: [],
       }),
     });
