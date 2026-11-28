@@ -88,7 +88,8 @@ On 28 November 2026:
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
-- **R55** is next.
+- **R55** — Done. Built `fm27-bug-hunt` with `scripts/bug-hunt-walk.mjs` and proved it on the production build with a real `.fm` save.
+- **R56** is next.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

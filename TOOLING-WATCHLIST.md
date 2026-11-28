@@ -36,6 +36,7 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `oxlint` | Dev dependency | Correctness linting for `src/`, `server/` and `scripts/`. | 28 Nov 2026 |
 | `prettier` | Dev dependency | Formatting gate for workflows, configs, scripts and `server/`. | 28 Nov 2026 |
 | `fm27-mobile-ux-audit` | Project skill | Measured mobile scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow on the real build. | 28 Nov 2026 |
+| `fm27-bug-hunt` | Project skill | Real-save CDP bug walk, console/request/broken-state capture, P0/P1/P2 triage, and regression-test discipline. | 28 Nov 2026 |
 
 ## Add at a specific roadmap item
 
@@ -56,7 +57,8 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | Sentry or OpenTelemetry | R06 Error reporting | Real error reports with redaction. | https://github.com/getsentry/sentry-javascript | MIT for the SDK | Do a privacy review before sending any save data. |
 | `verify-regression-tests` | R60 and R64 | Counterfactual check that a regression guard fails for the intended drift and passes again after restore. | https://github.com/aiopshwang/verify-regression-tests | MIT | Skill-only, no runtime dependency. Use when a new regression guard is added; the manual known-bad check is enough for the current fingerprint test. |
 | `emilkowalski/skills` | R61 Motion and feedback | Motion review, animation performance and mobile-native guidance. | https://github.com/emilkowalski/skills | MIT | Add only the motion skills, not the whole design set. |
-| `fm27-bug-hunt` | R55 | Project skill for a real-save bug walk, console and request capture, triage and regression discipline. | Local authoring, guided by `skill-creator` | n/a | Clear storage from the browser side before import. Never close a bug without a regression test or a written exception. |
+| `obra/superpowers` (`systematic-debugging`) | R55 / R59 (reference only) | Four-phase root-cause and failing-regression-test-first discipline; distilled into `fm27-bug-hunt`. | https://github.com/obra/superpowers | MIT | Guidance-only; no runtime dependency needed. |
+| `danpeg/bug-hunt` | R55 / R59 (reference only) | Adversarial Hunter/Skeptic/Referee false-positive filter; skeptic check distilled into `fm27-bug-hunt`. | https://github.com/danpeg/bug-hunt | MIT | Full 3-subagent swarm is too heavy for routine sweeps. |
 | Vercel `react-best-practices` | R18, R39 and R40 | React performance and bundle rules from Vercel Engineering. | https://github.com/vercel-labs/agent-skills | MIT | Some rules target Next.js and do not apply to Vite. Filter them. |
 | Vercel `composition-patterns` | R39 and R40 | Compound components and cleaner component APIs. | https://github.com/vercel-labs/agent-skills | MIT | Useful during the large-component split. |
 | Vercel `react-view-transitions` | R27, if we add page transitions | Native view transitions without a heavy animation library. | https://github.com/vercel-labs/agent-skills | MIT | Only use where motion communicates a real spatial change. |
