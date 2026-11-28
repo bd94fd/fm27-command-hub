@@ -1,0 +1,69 @@
+# Performance budgets
+
+Date: 28 November 2026. Roadmap: R45.
+
+The build fails when the production bundle grows past these limits. They were
+set from the R44 build, with enough headroom for normal feature work and not
+enough to hide a new heavy dependency or a broken code split.
+
+## Bundle budget
+
+Measured by `npm run budget:check` after `npm run build`. Gzip sizes use level 9,
+so the result does not depend on the browser's compression settings.
+
+| Measurement | Budget | Build on 28 Nov 2026 |
+| --- | ---: | ---: |
+| Total `dist/` size | 3.05 MB | 2.58 MB |
+| App JavaScript, all chunks, gzip | 537.1 KiB | 484.9 KiB |
+| Initial JavaScript, gzip | 131.8 KiB | 120.9 KiB |
+| Initial CSS, gzip | 29.3 KiB | 23.5 KiB |
+| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB |
+| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB |
+| Font files | 244.1 KiB | 184.3 KiB |
+| Service-worker precache entries | 120 | 101 |
+
+The "initial shell transfer" is the gzip size of `index.html` plus every script
+and stylesheet that `index.html` references. It is a transfer-weight proxy for
+first load, not a timing. CI has no representative phone or network, so it
+cannot claim an LCP number. The phone timing path is the separate benchmark in
+`scripts/benchmark-save-load.mjs` and the device gates.
+
+The largest lazy chunk stops one screen from quietly becoming the new entry
+bundle; the total app JavaScript budget stops code split chunks from adding up.
+
+## Server decode memory budget
+
+The two memory stress tests in `server/fmDecodeStress.test.ts` now assert the
+peak they already measured. The limit leaves room under the 512 MB Render host
+for the OS, Node and the Python child.
+
+| Measurement | Budget | Latest local run |
+| --- | ---: | ---: |
+| Peak server RSS, 24 MB upload stress | 400 MB | 254 MB |
+| Peak server heap, 24 MB upload stress | 64 MB | 17 MB |
+| Peak server RSS, 12 MB handoff stress | 400 MB | 254 MB |
+| Peak server heap, 12 MB handoff stress | 64 MB | 27 MB |
+
+This is a server-path guard. It does not measure a phone. Phone memory stays
+covered by `saveMemoryBudget.ts` (200 MB large-save threshold, 64 MB worker
+buffer, 4 GB low-memory device) and the Fast Sync fallback; a real Android run
+is still the only proof for the phone.
+
+## Changing a budget
+
+Raise a number only with a measured reason, in the same pull request as the
+change that needs it. Update this table too. Do not raise a budget to make a red
+build green without saying what grew and why.
+
+The constants live in `src/utils/performanceBudget.ts`; `performanceBudget.test.ts`
+covers the comparison and keeps the memory limits below the 512 MB host. The
+measurement script is `scripts/check-bundle-budget.mjs`.
+
+## What is not covered
+
+- Real first-load timing, LCP, INP and CLS. Those need a field signal or a lab
+  trace on the target device; use the `fm27-performance-audit` skill and the
+  `chrome-devtools` MCP for that work.
+- Phone memory under a real save. The stress tests use synthetic payloads.
+- Bundle size on a branch compared with `main`. The gate checks the current
+  build against a fixed ceiling, not a regression delta.

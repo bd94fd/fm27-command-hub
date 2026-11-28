@@ -8,8 +8,8 @@ Quick file index so developers and AI agents can jump directly to the right modu
 - `src/hooks/` — App-level logic: `useAppNavigation`, `useSavePersistence`, `useFmSaveImport`, `useFmFileIngest`, `useAnalystDispatch`, `useOverlayState`, `useCampaignSummaries`, `useLiveGovernance`, `usePwaLifecycle`, `useUploadWakeLock` and the other state hooks.
 - `src/components/shell/` — `AppHeader`, `AppMainContent`, `AppOverlays`, `BackgroundSyncPill` and `ClubBaselineStrip`. `docs/component-map.md` records ownership.
 - `Dockerfile` / `render.yaml` — 2-stage container with `/opt/fmsave-venv` (`fmsave==0.14.5`), `PORT=8080`, `GET /api/health`.
-- `.github/workflows/ci.yml` — Python compile and tests, `npm run lint` (TypeScript plus `oxlint`), `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run verify:precache`, then a bundle size summary.
-- `.github/workflows/release.yml` — A `v*` tag runs lint, tests and build, writes notes from commits since the previous tag, and creates or updates the GitHub release. See `docs/release-process.md`.
+- `.github/workflows/ci.yml` — Python compile and tests, `npm run lint` (TypeScript plus `oxlint`), `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, then a bundle size summary.
+- `.github/workflows/release.yml` — A `v*` tag runs lint, tests, build and `budget:check`, writes notes from commits since the previous tag, and creates or updates the GitHub release. See `docs/release-process.md`.
 - Vercel — Pull-request previews and the production deploy after merge. No deploy config lives in the repository.
 
 ## 2. `.fm` Save Decoding Pipeline (Mobile-First & Large-Save Safe)
@@ -52,6 +52,6 @@ Quick file index so developers and AI agents can jump directly to the right modu
 - `tests/python/` — Python tests for `fm-save-mapper.py`, `fm_layout_patcher.py`, the real-save manifest and decode stress cases. Local private `.fm` cases skip when the save corpus is absent.
 - `server/*.test.ts` — Server config, Gemini failover, decode and AI route tests.
 - `src/**/*.test.ts` — Engine, hydrator, storage, planner and regression tests (`npm test`).
-- `npm run lint`, `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run verify:precache` — the command gate. `npm run test:coverage` covers every `.ts` file under `src/` and `server/` except tests and `.tsx`.
+- `npm run lint`, `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache` — the command gate. `npm run test:coverage` covers every `.ts` file under `src/` and `server/` except tests and `.tsx`; `npm run budget:check` reads the built `dist/` and fails on a size or decode-memory regression.
 - Browser gates: `npm run smoke:e2e`, `a11y:audit`, `keyboard:audit`, `device:matrix`, `device:webkit`, `offline:check`, `ui:audit`, `parity:snapshot` / `parity:compare`. See `docs/` for the one that matches the change.
 - `README.md` is the quick start. `AGENTS.md` holds the working rules. `ROADMAP.md` is the only work queue. `docs/component-map.md`, `docs/test-coverage.md` and `docs/release-process.md` cover the rest.

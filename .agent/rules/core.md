@@ -16,7 +16,8 @@ trigger: always_on
   5. `npm test`
   6. `npm run test:coverage`
   7. `npm run build`
-  8. `npm run verify:precache`
+  8. `npm run budget:check`
+  9. `npm run verify:precache`
 - **Dependency changes:** Run `npm run audit:security` and `npm run licenses:check` after any install or lockfile change. CI runs both after install.
 - **UI and save-flow gates:** Add `npm run ui:audit` for a screen change, `npm run smoke:e2e` and `npm run offline:check` for a save-flow change, and the parity pair for a refactor that must not move the layout. Run one browser gate at a time.
 - **Delivery Policy:** Work on a feature branch, open a ready-for-review PR against `main`, wait for required checks, then merge. Never push failing code directly to `main`. If `npm install` hits `ERESOLVE`, run `npm install --legacy-peer-deps`.

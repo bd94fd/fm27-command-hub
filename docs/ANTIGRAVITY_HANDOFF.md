@@ -31,12 +31,14 @@ Read these first:
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
   `gemini-3.6-flash` (Deep), with 45 s / 60 s timeouts and automatic failover.
-- The unit suite is 986 TypeScript tests plus 57 Python tests (44 run, 13 local
-  private-save cases skip without the corpus). Coverage is 93.25% lines,
-  80.25% branches and 89.80% functions on Node 22, the CI version.
+- The unit suite is 989 TypeScript tests plus 57 Python tests (44 run, 13 local
+  private-save cases skip without the corpus). Coverage is 93.28% lines,
+  80.35% branches and 89.82% functions on Node 24; the previous Node 22 run
+  measured 93.25 / 80.25 / 89.80, and CI uses Node 22.
 - CI runs Python compile/tests, `npm run lint` (TypeScript plus `oxlint`),
   `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`,
-  `npm run verify:precache` and publishes a bundle size summary.
+  `npm run budget:check`, `npm run verify:precache` and publishes a bundle size
+  summary.
 - A `v*` tag runs `.github/workflows/release.yml`, which tests, builds and
   creates or updates the GitHub release from the commits since the last tag.
 - Vercel provides pull-request previews and the production deploy. The Render
@@ -71,6 +73,7 @@ npm run format:check
 npm test
 npm run test:coverage
 npm run build
+npm run budget:check
 npm run verify:precache
 ```
 
