@@ -31,7 +31,7 @@ Read these first:
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
   `gemini-3.6-flash` (Deep), with 45 s / 60 s timeouts and automatic failover.
-- The unit suite is 1003 TypeScript tests plus 57 Python tests (44 run, 13 local
+- The unit suite is 1006 TypeScript tests plus 57 Python tests (44 run, 13 local
   private-save cases skip without the corpus). Coverage is 93.24% lines,
   80.30% branches and 89.85% functions on Node 24; the previous Node 22 run
   measured 93.25 / 80.25 / 89.80, and CI uses Node 22.

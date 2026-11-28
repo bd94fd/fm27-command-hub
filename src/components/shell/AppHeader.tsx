@@ -143,7 +143,7 @@ export function AppHeader({
             className="hidden"
           />
 
-          {/* Always-visible 1-tap mobile Sync .fm CTA (44px+ touch target) */}
+          {/* Always-visible Sync .fm CTA, 44px on touch and compact on desktop */}
           <button
             type="button"
             onClick={onQuickSync}
@@ -152,7 +152,7 @@ export function AppHeader({
                 ? 'View active .fm save upload progress'
                 : 'Pick a .fm save file to sync immediately'
             }
-            className={`md:hidden inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[38px] px-3 md:px-2.5 py-2 md:py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               backgroundSync
                 ? backgroundSync.paused
                   ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'

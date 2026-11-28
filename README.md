@@ -54,7 +54,7 @@ npm run lint          # TypeScript plus oxlint correctness rules
 npm run format:check  # Prettier on workflows, configs, scripts and server
 npm run audit:security # high or critical dependency advisories
 npm run licenses:check # production licence allow list
-npm test              # 1003 unit tests
+npm test              # 1006 unit tests
 npm run test:coverage # coverage floors
 npm run build         # Production Vite bundle (dist/)
 npm run budget:check  # bundle, first-load weight and memory budgets

@@ -14,6 +14,7 @@ import {
 import {
   AppActiveTabId,
   getMobileTabAction,
+  isMobileNavItemCurrent,
   MobileNavButtonId,
   PrimaryMobileTabId,
   resolveMobileNavHighlight,
@@ -98,7 +99,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             key={item.id}
             type="button"
             onClick={() => handlePress(item.id)}
-            aria-current={isHighlighted && !isMoreButton ? 'page' : undefined}
+            aria-current={isMobileNavItemCurrent(item.id, activeTab) ? 'page' : undefined}
             aria-expanded={isMoreButton ? isMoreOpen : undefined}
             aria-controls={isMoreButton ? 'mobile-more-sheet' : undefined}
             className={`relative min-w-0 min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-micro leading-tight font-medium transition-colors cursor-pointer select-none whitespace-nowrap ${

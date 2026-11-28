@@ -363,6 +363,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const uploadControlRef = useRef<UploadController | null>(null);
+  const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -688,6 +689,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     const files = Array.from(e.target.files || []);
     await processIncomingFiles(files);
     e.target.value = '';
+  };
+
+  const handleWelcomeImportClick = () => {
+    if (decodeTarget === 'local') {
+      void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
+    }
+    welcomeFileInputRef.current?.click();
   };
 
   useEffect(() => {
@@ -1022,27 +1030,23 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               </p>
             </div>
 
-            <label
-              htmlFor="welcome-fm-upload"
-              onClick={() => {
-                if (decodeTarget !== 'local') return;
-                void import('../services/fmSaveReader').then((mod) =>
-                  mod.warmBrowserDecoder()
-                );
-              }}
+            <button
+              type="button"
+              onClick={handleWelcomeImportClick}
               className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
             >
               <Upload className="w-4 h-4" />
               <span>Import .fm Save File</span>
-              <input
-                id="welcome-fm-upload"
-                type="file"
-                accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
-                multiple
-                onChange={handleFilesSelected}
-                className="hidden"
-              />
-            </label>
+            </button>
+            <input
+              ref={welcomeFileInputRef}
+              id="welcome-fm-upload"
+              type="file"
+              accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
+              multiple
+              onChange={handleFilesSelected}
+              className="hidden"
+            />
 
             <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
               <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">

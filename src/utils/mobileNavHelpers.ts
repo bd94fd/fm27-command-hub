@@ -36,6 +36,20 @@ export function resolveMobileNavHighlight(
 }
 
 /**
+ * Whether a bottom-bar button represents the page currently shown. The More
+ * sheet opening changes the highlight, not the current page, so this ignores
+ * `isMoreOpen`.
+ */
+export function isMobileNavItemCurrent(
+  itemId: MobileNavButtonId,
+  activeTab: AppActiveTabId
+): boolean {
+  if (itemId === 'more') return activeTab === 'matches' || activeTab === 'staff';
+  if (itemId === 'tactics') return activeTab === 'tactics' || activeTab === 'setpieces';
+  return itemId === activeTab;
+}
+
+/**
  * Resolves what should happen when a user taps one of the 5 bottom-bar tabs:
  * - Tapping `more` toggles the slide-up More sheet.
  * - Tapping the already-active primary tab smoothly scrolls to the top without
