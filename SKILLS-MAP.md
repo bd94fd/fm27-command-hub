@@ -11,6 +11,25 @@ This map links each roadmap item to the skills that should be used. Every skill 
 - If an item has no good match, do not force a skill. Use the closest one and record the gap.
 - When a new skill is added, update this map and the roadmap.
 
+## Active roadmap (R54–R65)
+
+| Skill | Use it for | Active items |
+| --- | --- | --- |
+| `fm27-mobile-ux-audit` (planned) | Measured scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow. | R54, R57, R58, R64 |
+| `fm27-bug-hunt` (planned) | Real-save bug walk, console and request capture, triage and regression discipline. | R55, R59, R65 |
+| `fm27-ui-ux-review` | Existing mobile layout, touch, overlay and flow rules. | R54, R56, R57, R58 |
+| `fm27-data-parity` | Save data, share rows and report totals stay consistent with the UI and Analyst. | R56, R59, R60 |
+| `fm27-save-safety` | Real-save import, storage clearing, backup and restore checks. | R55, R60 |
+| `qa-changes` | Exercise the real app and browser, not just the unit suite. | R56, R58, R59, R62 |
+| `accessibility` | Screen-reader, focus and WCAG checks. | R54, R62 |
+| `playwright-skill` | Repeatable screenshots and mobile flow scripts. | R54, R55, R56, R57, R58, R59, R64 |
+| `impeccable` | Design critique and polish on the fixed mobile flows. | R57, R58 |
+| `skill-creator` | Author the two new project skills. | R54, R55 |
+| `fm27-release-check` | The full gate before every merge. | All items |
+
+The detailed item-by-item map below was built for the closed 28 November roadmap.
+It is kept as history. Use `ROADMAP.md` for current items.
+
 ## Skills added for the roadmap
 
 | Skill | Why it is useful | Roadmap items |

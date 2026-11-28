@@ -10,7 +10,8 @@ not re-run them against the current tree.
 Read these first:
 
 - `AGENTS.md` — working rules, data-safety contract and verification commands.
-- `ROADMAP.md` — the only work queue and the current item.
+- `ROADMAP.md` — the active work queue and the current item. The closed
+  28 November roadmap is in `docs/roadmap-2026-11-28.md`.
 - `ARCHITECTURE.md` — subsystem map and file ownership.
 - `README.md` — quick start and documentation index.
 - `docs/component-map.md`, `docs/test-coverage.md`, `docs/release-process.md` —

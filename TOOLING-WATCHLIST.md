@@ -13,6 +13,7 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 - Do not add a tool just because it is popular. Add it when a roadmap item needs it.
 - When the roadmap item needs a repo-level tool, install it and test it in the same PR or a small prep PR. A watchlist entry alone is not completion.
 - For host-level tools such as MCP servers, record the exact setup and tell the user once if the environment does not provide it.
+- R54–R65 are the active roadmap items. Older IDs below point to the closed 28 November roadmap and are kept as history.
 
 ## In use
 
@@ -39,8 +40,8 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 
 | Tool or skill | Add when | Why | Source | Licence | Risk or note |
 | --- | --- | --- | --- | --- | --- |
-| `axe-core` | R30 Accessibility audit | Adopted: a dev dependency driven over the DevTools protocol by `scripts/a11y-audit.mjs`, so no Playwright runtime is needed. | https://github.com/dequelabs/axe-core | MPL-2.0 | Run against the shipped build, never mocks. `@axe-core/playwright` was not needed because the repo drives Chromium directly. |
-| `Pa11y` or `pa11y-ci` | R30, if axe is not enough | Not adopted. One engine is enough; the remaining gaps are manual screen-reader checks, which Pa11y cannot do either. | https://github.com/pa11y/pa11y | LGPL-3.0 | Revisit only if CI needs HTML reports. |
+| `axe-core` | R62 Accessibility audit | Adopted: a dev dependency driven over the DevTools protocol by `scripts/a11y-audit.mjs`, so no Playwright runtime is needed. | https://github.com/dequelabs/axe-core | MPL-2.0 | Run against the shipped build, never mocks. `@axe-core/playwright` was not needed because the repo drives Chromium directly. |
+| `Pa11y` or `pa11y-ci` | R62, if axe is not enough | Not adopted. One engine is enough; the remaining gaps are manual screen-reader checks, which Pa11y cannot do either. | https://github.com/pa11y/pa11y | LGPL-3.0 | Revisit only if CI needs HTML reports. |
 | Lighthouse CI | R45 Performance budgets | Fails CI when performance or accessibility drops below a budget. | https://github.com/GoogleChrome/lighthouse-ci | Apache-2.0 | Needs a stable preview URL and a budget file. |
 | `size-limit` | R45 Performance budgets | Fails CI when the bundle grows past a limit. | https://github.com/ai/size-limit | MIT | Set limits after the R18 baseline, not before. |
 | `web-vitals` | R05 and R45 | Real-user LCP, INP and CLS from the app. | https://github.com/GoogleChrome/web-vitals | Apache-2.0 | Needs a privacy-safe reporting endpoint. |
@@ -49,15 +50,17 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `knip` | R38 Dead code audit | Finds unused files, exports and dependencies. | https://github.com/webpro-nl/knip | ISC | Expect noise in a large app. Review findings, do not delete blindly. |
 | `dependency-cruiser` | R38 and R40 | Shows dependency cycles and layering problems. | https://github.com/sverweij/dependency-cruiser | MIT | Add rules only after the first graph review. |
 | `unlighthouse` | R18 or R45 | Runs Lighthouse across many routes. | https://github.com/harlan-zw/unlighthouse | MIT | Useful after the single-page baseline is stable. |
-| Chromatic, Percy or BackstopJS | R30 | Visual regression across screens and states. R29 shipped a flow smoke test with CDP instead, because the flows were where the breakage was. Screenshot diffing is still open and moves to the accessibility and polish pass. | https://github.com/garris/BackstopJS | MIT for BackstopJS | Hosted tools cost money. Start with Playwright screenshots if possible. |
+| Chromatic, Percy or BackstopJS | R62 | Visual regression across screens and states. R29 shipped a flow smoke test with CDP instead, because the flows were where the breakage was. Screenshot diffing is still open and moves to the accessibility and polish pass. | https://github.com/garris/BackstopJS | MIT for BackstopJS | Hosted tools cost money. Start with Playwright screenshots if possible. |
 | Storybook and its a11y addon | R26, if a component library grows | Component states and accessibility in one place. | https://storybook.js.org/addons/@storybook/addon-a11y | MIT | Only worth it if shared components become a real system. |
 | Sentry or OpenTelemetry | R06 Error reporting | Real error reports with redaction. | https://github.com/getsentry/sentry-javascript | MIT for the SDK | Do a privacy review before sending any save data. |
-| `verify-regression-tests` | R03 and R41 | Counterfactual check that a regression guard fails for the intended drift and passes again after restore. | https://github.com/aiopshwang/verify-regression-tests | MIT | Skill-only, no runtime dependency. Use when a new regression guard is added; the manual known-bad check is enough for the current fingerprint test. |
-| `emilkowalski/skills` | R27 Motion and feedback | Motion review, animation performance and mobile-native guidance. | https://github.com/emilkowalski/skills | MIT | Add only the motion skills, not the whole design set. |
+| `verify-regression-tests` | R60 and R64 | Counterfactual check that a regression guard fails for the intended drift and passes again after restore. | https://github.com/aiopshwang/verify-regression-tests | MIT | Skill-only, no runtime dependency. Use when a new regression guard is added; the manual known-bad check is enough for the current fingerprint test. |
+| `emilkowalski/skills` | R61 Motion and feedback | Motion review, animation performance and mobile-native guidance. | https://github.com/emilkowalski/skills | MIT | Add only the motion skills, not the whole design set. |
+| `fm27-mobile-ux-audit` | R54 | Project skill for measured mobile scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow. | Local authoring, guided by `skill-creator` | n/a | Must drive the shipped build with a real save. Do not copy generic checklists; every rule needs a measurement. |
+| `fm27-bug-hunt` | R55 | Project skill for a real-save bug walk, console and request capture, triage and regression discipline. | Local authoring, guided by `skill-creator` | n/a | Clear storage from the browser side before import. Never close a bug without a regression test or a written exception. |
 | Vercel `react-best-practices` | R18, R39 and R40 | React performance and bundle rules from Vercel Engineering. | https://github.com/vercel-labs/agent-skills | MIT | Some rules target Next.js and do not apply to Vite. Filter them. |
 | Vercel `composition-patterns` | R39 and R40 | Compound components and cleaner component APIs. | https://github.com/vercel-labs/agent-skills | MIT | Useful during the large-component split. |
 | Vercel `react-view-transitions` | R27, if we add page transitions | Native view transitions without a heavy animation library. | https://github.com/vercel-labs/agent-skills | MIT | Only use where motion communicates a real spatial change. |
-| `plugin87/ux-ui-agent-skills` | R26 or R30, only if we adopt the full kit | Strong design QA and accessibility gates. | https://github.com/plugin87/ux-ui-agent-skills | MIT | The copied skill alone is guidance-only. The gates need the full kit. |
+| `plugin87/ux-ui-agent-skills` | R54 or R62, only if we adopt the full kit | Strong design QA and accessibility gates. | https://github.com/plugin87/ux-ui-agent-skills | MIT | The copied skill alone is guidance-only. The gates need the full kit. |
 | `nextlevelbuilder/ui-ux-pro-max-skill` | R26, for new design work | Design generation and styling intelligence. | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill | MIT | It generates designs; it does not audit an existing screen. |
 | `Nutlope/hallmark` | R22 or R26 | Anti-AI-slop design guidance. | https://github.com/Nutlope/hallmark | MIT | A style skill, not a measured audit. |
 

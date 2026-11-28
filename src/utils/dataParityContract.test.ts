@@ -246,11 +246,13 @@ describe('data parity contract map', () => {
     }
   });
 
-  it('links the contract map from the roadmap and records R04 as done', () => {
-    const roadmap = read('ROADMAP.md');
+  it('keeps the closed roadmap archive and records R04 as done there', () => {
+    const active = read('ROADMAP.md');
+    const archive = read('docs/roadmap-2026-11-28.md');
 
-    assert.match(roadmap, /R04 Data parity contract map/);
-    assert.ok(roadmap.includes('docs/data-parity-contract-map.md'));
-    assert.match(roadmap, /R04 Data parity contract map: Done/);
+    assert.ok(active.includes('docs/roadmap-2026-11-28.md'));
+    assert.match(archive, /R04 Data parity contract map/);
+    assert.ok(archive.includes('docs/data-parity-contract-map.md'));
+    assert.match(archive, /R04 Data parity contract map: Done/);
   });
 });

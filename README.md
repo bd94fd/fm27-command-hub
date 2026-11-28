@@ -71,7 +71,8 @@ need a production build and, except for `ui:audit`, a real `.fm` save. See
 ## Documentation
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — subsystem map and file ownership.
-- [ROADMAP.md](./ROADMAP.md) — the only work queue, with the current item.
+- [ROADMAP.md](./ROADMAP.md) — the active work queue, with the current item.
+- [docs/roadmap-2026-11-28.md](./docs/roadmap-2026-11-28.md) — the closed 28 November roadmap, kept for history.
 - [AGENTS.md](./AGENTS.md) — repository rules, data-safety contract and verification notes.
 - [docs/test-coverage.md](./docs/test-coverage.md) — coverage floors and the engines under test.
 - [docs/release-process.md](./docs/release-process.md) — lint, formatting, previews and releases.
