@@ -13,7 +13,7 @@ The audit used the authenticated GitHub CLI and the repository files. No secret 
 | Branch protection | Ruleset `1` is active on the default branch and blocks deletions and force-pushes. Required checks are enforced. A required pull-request rule is still missing; the automation token cannot add it. See the 28 November re-audit below. | Partially fixed; owner action |
 | Required checks | `roadmap` and `verify` are required status checks on the default branch. | Fixed |
 | Secrets | The repository-secrets API returned 403 with the available token. No `.env*` file is tracked except `.env.example`. A tracked-file pattern scan found no obvious API keys, tokens, or private keys. | Cannot fully verify; no leak found |
-| Dependabot | `.github/dependabot.yml` covers npm, GitHub Actions, and Docker. GraphQL reports vulnerability alerts enabled and 0 open alerts on 28 November. `npm audit` reports 4 moderate advisories and no high or critical advisories; R44 owns remediation. Dependabot security-update state is still unreadable. | Alerts confirmed; security updates unverified |
+| Dependabot | `.github/dependabot.yml` covers npm, GitHub Actions, and Docker. GraphQL says vulnerability alerts are enabled, but its count returned 0 while GitHub's push banner reported 2 moderate vulnerabilities on the default branch. `npm audit` reports 4 moderate advisories and no high or critical advisories; R44 owns remediation. Alert detail and Dependabot security-update state are not readable. | Enabled; 2 moderate reported; detail unverified |
 | Issue templates | No issue templates existed. Bug report, feature request, and template chooser were added. | Fixed |
 | Pull request template | A roadmap gate existed. Verification steps now cover type-check, tests, build, UI audit, and diff hygiene. | Fixed |
 | Release notes | There are no tags or releases. `.github/release.yml` groups manual GitHub-generated notes by labels, and the missing `breaking-change` label was added on 28 November. The tag-triggered workflow from R42 builds notes from conventional commits. | Fixed configuration; no release yet |
@@ -63,7 +63,7 @@ read or printed.
 | Pull-request rule | Absent. A ruleset update returned 403 `Resource not accessible by integration`. |
 | Merge methods | `allow_merge_commit: false`, `allow_squash_merge: true`, `allow_rebase_merge: false` |
 | `delete_branch_on_merge` | `true` |
-| Dependabot alerts | `hasVulnerabilityAlertsEnabled: true`; `vulnerabilityAlerts.totalCount: 0` |
+| Dependabot alerts | `hasVulnerabilityAlertsEnabled: true`. The GraphQL count returned 0, but the push banner reported 2 moderate alerts on the default branch, so the count is not reliable with this token. |
 | Release-note label | `breaking-change` created, so the `.github/release.yml` category resolves |
 | Actions and secret scanning | Endpoints return 403; account-level default unverified |
 | Tags and releases | None |
@@ -89,7 +89,7 @@ What remains:
 
 The most important gap at the first audit was that `main` had no protection and no required checks: the CI checks were useful, but GitHub did not block a merge when they failed. That is fixed for checks and force-pushes. Merge commits and rebase merging are also off, so squash is the only merge method. The remaining protection gap is a required pull-request rule, which also turns on conversation resolution.
 
-The automation token has repository admin read access, but it is a GitHub App token with a limited permission set. It can read the ruleset, merge settings and Dependabot alerts through GraphQL, and it can create labels. It cannot write rulesets, read Actions permissions, list secrets, or read code-scanning and secret-scanning alerts. Those endpoints return 403 `Resource not accessible by integration`, so the owner must make the remaining settings changes in the GitHub UI.
+The automation token has repository admin read access, but it is a GitHub App token with a limited permission set. It can read the ruleset and merge settings, and it can create labels. It can also read a Dependabot alert *count* through GraphQL, but that count returned 0 while the push banner reported 2 moderate alerts, so the count cannot be trusted. It cannot write rulesets, read Actions permissions, list secrets, or read code-scanning and secret-scanning alerts. Those endpoints return 403 `Resource not accessible by integration`, so the owner must make the remaining settings changes in the GitHub UI.
 
 ## Owner-only settings
 
@@ -101,8 +101,8 @@ These steps need a GitHub account with repository administration permission. The
    - Remaining: require a pull request before merging and require conversation resolution. Set required approvals to `0` for this single-maintainer repository.
    - Remaining: decide whether to keep the repository roles and integrations on the bypass list.
 2. Open `Settings > Code security and analysis`.
-   - Done: Dependabot alerts are enabled and GraphQL reports 0 open alerts.
-   - Confirm: Dependabot security updates.
+   - Done: Dependabot alerts are enabled.
+   - Confirm: the 2 moderate alerts currently reported on `main`, and Dependabot security updates.
    - Confirm: secret scanning and push protection if the repository plan offers them.
 3. Open `Settings > General > Pull Requests`.
    - Done: automatic deletion of head branches after merge.
@@ -140,7 +140,7 @@ These steps need a GitHub account with repository administration permission. The
 - `git diff --check`
 - `gh api repos/bd94fd/fm27-command-hub --jq '{allow_merge_commit,allow_squash_merge,allow_rebase_merge,delete_branch_on_merge}'`
 - `gh api repos/bd94fd/fm27-command-hub/rules/branches/main`
-- `gh api graphql` for `hasVulnerabilityAlertsEnabled` and `vulnerabilityAlerts.totalCount`
+- `gh api graphql` for `hasVulnerabilityAlertsEnabled` and `vulnerabilityAlerts.totalCount`. The count returned 0, but the push banner reported 2 moderate alerts; treat the count as unverified.
 - `gh label list` to confirm every `.github/release.yml` category label exists
 - A tracked-file scan for `.env*`, key files, and high-confidence token patterns. The only matches are deliberately fake test keys.
 
