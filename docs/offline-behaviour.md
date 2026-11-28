@@ -10,7 +10,7 @@ Measured with `npm run offline:check` against the production build on an emulate
 
 | Thing | How |
 | --- | --- |
-| Opening the app | The worker precaches the shell: 102 files, ~2 MB. A cold open offline still renders. |
+| Opening the app | The worker precaches the shell: 101 files, ~2 MB. A cold open offline still renders. |
 | Every section | Squad, Tactics & Corners, Transfers, Matches and Staff all render from the save in IndexedDB. |
 | The Analyst | Falls back to the local briefing engine, with a notice saying the answer is offline. |
 | Backup export | Writes the file with no network. |

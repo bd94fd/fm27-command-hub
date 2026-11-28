@@ -9,6 +9,8 @@ Run these before pushing. CI runs the same commands in the `verify` job.
 ```sh
 npm run lint          # TypeScript and oxlint
 npm run format:check  # Prettier on scripts, server, workflows and configs
+npm run audit:security # high or critical dependency advisories
+npm run licenses:check # production licence allow list
 npm test              # 986 unit tests
 npm run test:coverage # coverage floors
 npm run build         # production bundle
@@ -68,7 +70,7 @@ git push origin v1.2.3
 `.github/workflows/release.yml` then:
 
 1. checks out the full history so the previous tag is visible,
-2. runs `npm run lint`, `npm test` and `npm run build`,
+2. runs `npm run lint`, `npm run audit:security`, `npm run licenses:check`, `npm test` and `npm run build`,
 3. builds release notes from the commits since the previous `v*` tag,
 4. creates the GitHub release, or updates it if the tag is re-run.
 

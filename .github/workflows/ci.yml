@@ -55,6 +55,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Check dependency security (high and critical only)
+        run: npm run audit:security
+
+      - name: Check production dependency licences
+        run: npm run licenses:check
+
       - name: Compile-check Python .fm save scripts
         run: python3 -m py_compile public/*.py
 

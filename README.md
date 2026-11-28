@@ -52,6 +52,8 @@ python3 -m py_compile public/*.py
 python3 -m unittest discover -s tests/python -v
 npm run lint          # TypeScript plus oxlint correctness rules
 npm run format:check  # Prettier on workflows, configs, scripts and server
+npm run audit:security # high or critical dependency advisories
+npm run licenses:check # production licence allow list
 npm test              # 986 unit tests
 npm run test:coverage # coverage floors
 npm run build         # Production Vite bundle (dist/)
