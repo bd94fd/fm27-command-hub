@@ -19,43 +19,29 @@ Read these first:
 
 ## Pick up here
 
-Active item: **R54 — build the `fm27-mobile-ux-audit` project skill.** It has
-not started. The next item is R55, the `fm27-bug-hunt` skill. Do not start R56,
-share and export, until the two skills exist and have been tried against the
-real build.
+Active item: **R56 — Share and export, end to end.** Wave 1 (**R54** `fm27-mobile-ux-audit` and **R55** `fm27-bug-hunt`) is complete and merged on `main`.
 
-The new roadmap replaces the closed feature list. Its first job is the phone
-experience the user reported: share and export feel like they only do the club,
-and the app needs too much scrolling on mobile.
+Before changing code in Google Antigravity (`/home/antigravity/bd94fd/fm27-command-hub`):
 
-Before changing code:
-
-1. Run `git pull --ff-only` and confirm `main` is at or after `2ade9ba`.
-2. Read `ROADMAP.md`, `AGENTS.md`, `SKILLS-MAP.md` and
-   `TOOLING-WATCHLIST.md`.
-3. Start the app with `npm run dev`, load a real save from
-   `.agents_tmp/uploads/`, and keep the browser tools to one gate at a time.
-4. For R54 and R55, use `skill-creator`. Write the skill, add its script and
-   prove it on the shipped build, not on mocks.
-5. Open the pull request as ready for review, with `Roadmap: R54` or
-   `Roadmap: R55`. Merge after CI passes unless the user says otherwise.
+1. Run `git pull --ff-only` on `main`.
+2. Read `ROADMAP.md`, `AGENTS.md`, `SKILLS-MAP.md` and `TOOLING-WATCHLIST.md`.
+3. If `.agents_tmp/uploads/auto_save.fm` is not present in the VM, fetch it via `gdrive readonly download 1x9_iKKyOkJbXhQ9_eODeJyzYxRQYCMlo --out .agents_tmp/uploads/auto_save.fm` (never commit `.fm` files).
+4. Build `dist/` (`npm run build`), serve on port `12000`, and run one browser gate at a time (`npm run mobile:audit`, `npm run bug:hunt`, `npm run ui:audit`, `npm run smoke:e2e`).
+5. Open a ready-for-review PR with `Roadmap: Rxx` and merge after CI passes unless the user says otherwise.
 
 ## Recent work
 
-- `2ade9ba` — new active roadmap R54–R65. The old roadmap is archived at
-  `docs/roadmap-2026-11-28.md`.
-- `721b74c` — closed the 28 November roadmap as complete.
-- `989207e` — closed R26 after a loaded-save typography check.
-- `7d7d9ea` — R51 made save import reachable by keyboard and screen reader.
-- `main` was clean and level with `origin/main` when this handoff was written.
+- `3b91329` — R55: built and proved `fm27-bug-hunt` (`npm run bug:hunt`).
+- `6ee665a` — R54: built and proved `fm27-mobile-ux-audit` (`npm run mobile:audit`).
+- `2ade9ba` — new active roadmap R54–R65. The old roadmap is archived at `docs/roadmap-2026-11-28.md`.
 
 ## Roadmap at a glance
 
 | ID | Item | Status |
 | --- | --- | --- |
-| R54 | Build `fm27-mobile-ux-audit` | Next |
-| R55 | Build `fm27-bug-hunt` | Queued |
-| R56 | Share and export, end to end | Queued |
+| R54 | Build `fm27-mobile-ux-audit` | Done |
+| R55 | Build `fm27-bug-hunt` | Done |
+| R56 | Share and export, end to end | Next |
 | R57 | Mobile scroll depth and reachability | Queued |
 | R58 | Mobile detail views and overlays | Queued |
 | R59 | Known-bug zero pass | Queued |

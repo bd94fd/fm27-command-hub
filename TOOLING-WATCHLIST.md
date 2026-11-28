@@ -66,11 +66,10 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `nextlevelbuilder/ui-ux-pro-max-skill` | R26, for new design work | Design generation and styling intelligence. | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill | MIT | It generates designs; it does not audit an existing screen. |
 | `Nutlope/hallmark` | R22 or R26 | Anti-AI-slop design guidance. | https://github.com/Nutlope/hallmark | MIT | A style skill, not a measured audit. |
 
-## MCP status
+## MCP status (Google Antigravity)
 
-- `playwright` — enabled, pinned to `@playwright/mcp@0.0.86`, headless and isolated, smoke-tested with 25 tools.
-- `chrome-devtools` — enabled, pinned to `chrome-devtools-mcp@1.14.0`, headless and isolated, CrUX/usage reporting disabled, tool list smoke-tested. It needs `--chromeArg=--no-sandbox` in the server arguments, because Chromium cannot start as root in this sandbox; without it every tool call fails with `Target closed`. See `docs/mcp-setup.md`.
-- MCP settings are account-level. Changes apply to new conversations only. See `docs/mcp-setup.md`.
+- `playwright` / `chrome-devtools` MCP servers are optional in Google Antigravity and not required for browser gates.
+- All repo browser scripts (`mobile:audit`, `bug:hunt`, `ui:audit`, `smoke:e2e`, `a11y:audit`, `keyboard:audit`, `offline:check`) drive headless Google Chrome (`/usr/bin/google-chrome`) directly over CDP via `scripts/lib/browser.mjs`. See `docs/mcp-setup.md`.
 
 ## Decision log
 
