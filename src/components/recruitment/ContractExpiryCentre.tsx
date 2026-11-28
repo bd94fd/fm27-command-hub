@@ -43,6 +43,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 }) => {
   const plannedCount = summary.renewedCount + summary.soldCount + summary.releasedCount;
   const [expanded, setExpanded] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const visibleRows = expanded ? summary.rows : summary.rows.slice(0, COLLAPSED_ROW_COUNT);
   const hiddenCount = summary.rows.length - visibleRows.length;
 
@@ -65,15 +66,43 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               : `${summary.playerCount} player${summary.playerCount === 1 ? '' : 's'} and ${summary.staffCount} staff member${summary.staffCount === 1 ? '' : 's'} are inside 12 months. Pick Renew, Sell or Release and the money below updates.`}
           </p>
         </div>
-        {plannedCount > 0 && (
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="min-h-11 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            Clear plan ({plannedCount})
-          </button>
-        )}
+        {plannedCount > 0 &&
+          (confirmClear ? (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Confirm clearing contract plan"
+            >
+              <span className="text-xs text-rose-300 font-medium">
+                Clear {plannedCount} decision{plannedCount === 1 ? '' : 's'}?
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAll();
+                  setConfirmClear(false);
+                }}
+                className="min-h-11 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+              >
+                Confirm clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="min-h-11 shrink-0 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="min-h-11 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Clear plan ({plannedCount})
+            </button>
+          ))}
       </div>
 
       {summary.rows.length === 0 ? null : (
