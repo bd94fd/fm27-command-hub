@@ -91,6 +91,9 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Check performance budgets
+        run: npm run budget:check
+
       - name: Service worker precaches the app shell
         run: npm run verify:precache
 

@@ -14,9 +14,22 @@ import {
   mergeByteRanges,
   sweepOrphanedTempUploads,
 } from './routes/fmDecodeRoutes.ts';
+import { PERFORMANCE_BUDGETS } from '../src/utils/performanceBudget.ts';
 
 function toMb(bytes: number): number {
   return Number((bytes / (1024 * 1024)).toFixed(2));
+}
+
+function assertMemoryBudget(mem: { peakRssMb: number; peakHeapUsedMb: number }): void {
+  const { peakRssMb, peakHeapUsedMb } = PERFORMANCE_BUDGETS.serverDecode;
+  assert.ok(
+    mem.peakRssMb <= peakRssMb,
+    `peak RSS ${mem.peakRssMb} MB exceeds the ${peakRssMb} MB decode budget`,
+  );
+  assert.ok(
+    mem.peakHeapUsedMb <= peakHeapUsedMb,
+    `peak heap ${mem.peakHeapUsedMb} MB exceeds the ${peakHeapUsedMb} MB decode budget`,
+  );
 }
 
 function createMemoryTracker() {
@@ -312,6 +325,7 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       console.log(
         `[Phase 4 Stress] 24 MB Upload + Retries/Overlaps: ${elapsedMs}ms | peakRSS=${mem.peakRssMb} MB | peakHeapUsed=${mem.peakHeapUsedMb} MB`,
       );
+      assertMemoryBudget(mem);
     } finally {
       await srv.close();
     }
@@ -407,6 +421,7 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       console.log(
         `[Phase 4 Stress] 12 MB Python->Node Streaming Handoff: ${elapsedMs}ms | peakRSS=${mem.peakRssMb} MB | peakHeapUsed=${mem.peakHeapUsedMb} MB`,
       );
+      assertMemoryBudget(mem);
     } finally {
       await srv.close();
     }

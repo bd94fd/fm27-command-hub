@@ -11,9 +11,10 @@ npm run lint          # TypeScript and oxlint
 npm run format:check  # Prettier on scripts, server, workflows and configs
 npm run audit:security # high or critical dependency advisories
 npm run licenses:check # production licence allow list
-npm test              # 986 unit tests
+npm test              # 989 unit tests
 npm run test:coverage # coverage floors
 npm run build         # production bundle
+npm run budget:check  # bundle, first-load weight and memory budgets
 npm run verify:precache
 ```
 
@@ -70,7 +71,7 @@ git push origin v1.2.3
 `.github/workflows/release.yml` then:
 
 1. checks out the full history so the previous tag is visible,
-2. runs `npm run lint`, `npm run audit:security`, `npm run licenses:check`, `npm test` and `npm run build`,
+2. runs `npm run lint`, `npm run audit:security`, `npm run licenses:check`, `npm test`, `npm run build` and `npm run budget:check`,
 3. builds release notes from the commits since the previous `v*` tag,
 4. creates the GitHub release, or updates it if the tag is re-run.
 
@@ -90,6 +91,9 @@ and `--repo-url=<url>` when the remote is not a GitHub HTTPS URL.
 
 ## Bundle budgets
 
-R42 keeps the existing CI bundle summary and does not fail on size. Enforcing a
-limit is R45, which owns the budget file and the performance measurement. The
-watchlist already names `size-limit` and Lighthouse CI for that item.
+`npm run budget:check` runs after the build in CI and in the release workflow.
+It fails when total `dist/`, app JavaScript, the initial shell transfer, the
+largest lazy chunk, fonts or the precache count crosses an agreed limit. The
+server decode stress tests assert the two peak-memory limits too. The constants
+are in `src/utils/performanceBudget.ts`, and the current numbers, headroom and
+what is deliberately not covered are in `docs/performance-budgets.md` (R45).

@@ -29,16 +29,17 @@ request before it can merge.
 
 | Measure | Floor | Measured 28 Nov 2026 |
 | --- | ---: | ---: |
-| Lines | 92% | 93.25% |
-| Branches | 79% | 80.25% |
-| Functions | 89% | 89.80% |
+| Lines | 92% | 93.28% |
+| Branches | 79% | 80.35% |
+| Functions | 89% | 89.82% |
 
 The floors sit about one point below the measured totals so an ordinary change
 does not fail on rounding alone, while a real loss of covered behaviour does.
 Raise them when the totals move up and the extra headroom is no longer needed.
 
-Measured on Node 22.23.5, the version CI installs. The threshold flags need
-Node 22.8 or newer.
+Measured on Node 24.22.2 after R45 added three performance-budget tests. The
+previous full run on Node 22.23.5, the version CI installs, measured 93.25 /
+80.25 / 89.80; the threshold flags need Node 22.8 or newer.
 
 ## First pass: the four weakest engines
 
@@ -54,8 +55,9 @@ the user, not private helpers.
 | `restDefenseEngine.ts` | 87.17% | 91.18% | 85.50% | Every role family maps to one transition category, the rear and screen flags, and the fallback explanation for an unknown category. |
 
 The suite went from 952 to 981 tests in this pass, then to 986 when R42 added
-five release-note tests. No test asserts a private helper; each calls the
-exported engine the screens call.
+five release-note tests, and to 989 when R45 added three performance-budget
+tests. No test asserts a private helper; each calls the exported engine the
+screens call.
 
 ## What is still low
 

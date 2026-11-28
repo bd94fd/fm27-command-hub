@@ -16,6 +16,7 @@
     "release:notes": "node --import tsx scripts/release-notes.mjs",
     "audit:security": "npm audit --audit-level=high",
     "licenses:check": "node scripts/check-licenses.mjs",
+    "budget:check": "node --import tsx scripts/check-bundle-budget.mjs",
     "test": "node --import tsx --test src/**/*.test.ts server/**/*.test.ts",
     "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include='src/**/*.ts' --test-coverage-include='server/**/*.ts' --test-coverage-exclude='**/*.test.ts' --test-coverage-lines=92 --test-coverage-branches=79 --test-coverage-functions=89 'src/**/*.test.ts' 'server/**/*.test.ts'",
     "test:python": "python3 -m unittest discover -s tests/python -v",
