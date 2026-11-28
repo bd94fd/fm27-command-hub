@@ -168,8 +168,8 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
           {children}
         </div>
 
-        {/* Optional sticky footer */}
-        {footer && (
+        {/* Sticky footer: custom footer when provided, or built-in one-thumb Close bar on mobile */}
+        {footer ? (
           <div
             className={`shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 sm:px-5 pt-3 backdrop-blur ${footerClassName}`}
             style={{
@@ -177,6 +177,21 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
             }}
           >
             {footer}
+          </div>
+        ) : (
+          <div
+            className="sm:hidden shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 pt-2.5 backdrop-blur"
+            style={{
+              paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+            }}
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-sm font-semibold text-slate-100 transition-colors cursor-pointer"
+            >
+              Done
+            </button>
           </div>
         )}
       </div>
