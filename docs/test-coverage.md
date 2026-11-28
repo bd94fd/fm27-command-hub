@@ -29,8 +29,8 @@ request before it can merge.
 
 | Measure | Floor | Measured 28 Nov 2026 |
 | --- | ---: | ---: |
-| Lines | 92% | 93.23% |
-| Branches | 79% | 80.36% |
+| Lines | 92% | 93.24% |
+| Branches | 79% | 80.30% |
 | Functions | 89% | 89.85% |
 
 The floors sit about one point below the measured totals so an ordinary change
@@ -57,8 +57,9 @@ the user, not private helpers.
 
 The suite went from 952 to 981 tests in this pass, then to 986 when R42 added
 five release-note tests, to 989 when R45 added three performance-budget tests,
-and to 1001 when R46 added twelve usage-signal tests. No test asserts a private
-helper; each calls the exported engine the screens call.
+and to 1001 when R46 added twelve usage-signal tests, then to 1003 when R52 added
+two Transfers-summary tests. No test asserts a private helper; each calls the
+exported engine the screens call.
 
 ## What is still low
 

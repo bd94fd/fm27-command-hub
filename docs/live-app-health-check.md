@@ -77,7 +77,10 @@ The main values beside these summaries are `--`, and the page also says
 **Awaiting .fm Save**. The zero money label is therefore not a real figure. A
 value the save lacks must print blank or be explained, never zero.
 
-Follow-up: R52.
+Resolved in R52 on 28 November 2026: the three sub-labels are hidden until a
+save supplies at least one player, so the cards keep `--` and no invented zeros.
+A loaded save keeps real zero values. Two server-rendered tests cover both
+states.
 
 ### 3. Mobile More has no announced active state
 
