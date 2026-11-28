@@ -35,6 +35,7 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | Chrome DevTools MCP (`chrome-devtools`) | MCP server | Performance traces, long tasks, memory and network diagnostics. | 26 Nov 2026 |
 | `oxlint` | Dev dependency | Correctness linting for `src/`, `server/` and `scripts/`. | 28 Nov 2026 |
 | `prettier` | Dev dependency | Formatting gate for workflows, configs, scripts and `server/`. | 28 Nov 2026 |
+| `fm27-mobile-ux-audit` | Project skill | Measured mobile scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow on the real build. | 28 Nov 2026 |
 
 ## Add at a specific roadmap item
 
@@ -55,7 +56,6 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | Sentry or OpenTelemetry | R06 Error reporting | Real error reports with redaction. | https://github.com/getsentry/sentry-javascript | MIT for the SDK | Do a privacy review before sending any save data. |
 | `verify-regression-tests` | R60 and R64 | Counterfactual check that a regression guard fails for the intended drift and passes again after restore. | https://github.com/aiopshwang/verify-regression-tests | MIT | Skill-only, no runtime dependency. Use when a new regression guard is added; the manual known-bad check is enough for the current fingerprint test. |
 | `emilkowalski/skills` | R61 Motion and feedback | Motion review, animation performance and mobile-native guidance. | https://github.com/emilkowalski/skills | MIT | Add only the motion skills, not the whole design set. |
-| `fm27-mobile-ux-audit` | R54 | Project skill for measured mobile scroll depth, first-action position, bottom-nav clearance, overlay stacking, one-hand reach, tap targets and overflow. | Local authoring, guided by `skill-creator` | n/a | Must drive the shipped build with a real save. Do not copy generic checklists; every rule needs a measurement. |
 | `fm27-bug-hunt` | R55 | Project skill for a real-save bug walk, console and request capture, triage and regression discipline. | Local authoring, guided by `skill-creator` | n/a | Clear storage from the browser side before import. Never close a bug without a regression test or a written exception. |
 | Vercel `react-best-practices` | R18, R39 and R40 | React performance and bundle rules from Vercel Engineering. | https://github.com/vercel-labs/agent-skills | MIT | Some rules target Next.js and do not apply to Vite. Filter them. |
 | Vercel `composition-patterns` | R39 and R40 | Compound components and cleaner component APIs. | https://github.com/vercel-labs/agent-skills | MIT | Useful during the large-component split. |
