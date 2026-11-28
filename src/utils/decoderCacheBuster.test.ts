@@ -16,7 +16,7 @@ import { WORKER_CACHE_BUSTER } from './fmSaveHydrator';
  */
 const EXPECTED = {
   'public/fm-save-worker.js':
-    '7ed9e9b21518dd5a8906b97449d1591eaa84e94c9397e267d63a99b3fb479f19',
+    '8cbef89fa264f039dee23ae58b0e778915b12aafd641526232bffa7220946c6c',
   'public/fm-save-mapper.py':
     '7173776196d6cf3518317d617cd938d5f521e78b9f0f68b6fb13f7914e88abbc',
   'public/fm_layout_patcher.py':
