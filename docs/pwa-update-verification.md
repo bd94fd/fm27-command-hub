@@ -43,7 +43,7 @@ Results on the branch build:
 
 - Banner appeared without a reload.
 - Refresh loaded build B and the worker was controlling again.
-- `fm-save-worker.js` still fetched with `?v=25` after the update, and the mapper body was unchanged.
+- `fm-save-worker.js` still fetched with `?v=26` after the update, and the mapper body was unchanged.
 
 Two harness traps worth remembering, because both produced false results first:
 

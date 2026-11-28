@@ -4,7 +4,7 @@
 [![Live App](https://img.shields.io/badge/Live_App-Render-46E3B7?logo=render&logoColor=white)](https://fm27-command-hub.onrender.com)
 
 A production-ready Football Manager 27 web application unifying:
-- **Server-First Chunked `.fm` Save Decoder + Local Pyodide Fallback**: Handles `.fm` saves up to **1 GB** via 4 MB chunked streaming to native Python `fmsave` (`0.14.4+`) on Render / Cloud Run, with automatic fallback to in-browser **Pyodide 3.14 (`314.0.8`) + zero-copy `WORKERFS` (`?v=25`)** on static/serverless hosts.
+- **On-Phone Decode First, Server Decode on Request**: Full Sync on Android Chrome decodes the `.fm` on the phone by default with **Pyodide 3.14 (`314.0.8`) + zero-copy `WORKERFS` (`?v=26`)**. A 1 GB server route is opt-in when the user chooses it or the phone cannot finish: 2 MB slices sent four at a time (8 MB per-request cap) to native Python `fmsave` 0.14.5 on Render / Cloud Run.
 - **Verified FM27 (Patch 27.1.0) Knowledge Base & Dual-Phase IP/OOP Engine**: Grounded in Patch 27.1.0 Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) roles—never retired FM24 roles or legacy duties.
 - **AI Tactical Analyst (Fast vs. Deep) & Multi-Save Journey Diffs**: Multi-turn tactical co-pilot powered by `gemini-3.5-flash-lite` (Fast / Fallback) and `gemini-3.6-flash` (Deep), with automatic failover, offline tactical briefings, and same-club save-to-save Journey diffs.
 - **Dynamic Tactical War Room, Set Pieces, Training Planner (`fm27-trainer` JSON/CSV), Squad Analytics, Recruitment Pipeline, Staff Ratings & Local `fm-cli` Live Bridge (`http://127.0.0.1:7777`)**.
@@ -50,10 +50,31 @@ Open `http://localhost:3000`.
 ```bash
 python3 -m py_compile public/*.py
 python3 -m unittest discover -s tests/python -v
-npm run lint   # TypeScript type-check (tsc --noEmit)
-npm test       # Full unit test suite (src/ + server/)
-npm run build  # Production Vite bundle (dist/)
+npm run lint          # TypeScript plus oxlint correctness rules
+npm run format:check  # Prettier on workflows, configs, scripts and server
+npm test              # 986 unit tests
+npm run test:coverage # coverage floors
+npm run build         # Production Vite bundle (dist/)
+npm run verify:precache
 ```
+
+The full browser gates are `npm run smoke:e2e`, `npm run a11y:audit`,
+`npm run keyboard:audit`, `npm run ui:audit` and `npm run offline:check`. They
+need a production build and, except for `ui:audit`, a real `.fm` save. See
+`docs/release-process.md` for the release gate and tag workflow.
+
+---
+
+## Documentation
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — subsystem map and file ownership.
+- [ROADMAP.md](./ROADMAP.md) — the only work queue, with the current item.
+- [AGENTS.md](./AGENTS.md) — repository rules, data-safety contract and verification notes.
+- [docs/test-coverage.md](./docs/test-coverage.md) — coverage floors and the engines under test.
+- [docs/release-process.md](./docs/release-process.md) — lint, formatting, previews and releases.
+- [docs/data-parity-contract-map.md](./docs/data-parity-contract-map.md) — the UI-to-Analyst data contract.
+- [docs/component-map.md](./docs/component-map.md) — which component file owns what.
+- [docs/mcp-setup.md](./docs/mcp-setup.md) — browser and performance tooling.
 
 ---
 
@@ -69,8 +90,8 @@ npm run build  # Production Vite bundle (dist/)
 - Health check endpoint: `GET /api/health` • Native decoder probe: `GET /api/fm27/decode-status`.
 
 ### Option B: Vercel / Static-Only Hosting (Browser Pyodide Fallback)
-- When native Python `fmsave` is not available on the server (`503` from `/api/fm27/decode-save/init`), the client automatically falls back to local in-browser **Pyodide 3.14 (`314.0.8`) + `WORKERFS`** (`public/fm-save-worker.js?v=25`).
-- On mobile browsers, Full Sync is the default with automatic Fast Sync fallback if memory pressure triggers a worker or server OOM (`507`).
+- When native Python `fmsave` is not available on the server (`503` from `/api/fm27/decode-save/init`), the client falls back to local in-browser **Pyodide 3.14 (`314.0.8`) + `WORKERFS`** (`public/fm-save-worker.js?v=26`).
+- On mobile browsers, Full Sync stays on the phone by default. The server upload is a user choice, not a silent default, and Fast Sync is the fallback when memory pressure triggers a worker or server OOM (`507`).
 
 ---
 
