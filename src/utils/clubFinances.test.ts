@@ -9,6 +9,7 @@ import {
   computeSquadWageSubtotal,
   filterUsableSponsorshipDeals,
   formatClubMoney,
+  formatScoutingBudgetLabel,
   formatSignedClubMoney,
   formatWageComplianceSummary,
   formatWeeklyAmount,
@@ -333,4 +334,11 @@ test('money and attribute formatting stay in one place', () => {
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+test('formatScoutingBudgetLabel formats total and remaining scouting budget cleanly (R68)', () => {
+  assert.equal(formatScoutingBudgetLabel(12000, 4500), '£5K left of £12K');
+  assert.equal(formatScoutingBudgetLabel(null, 3000), '£3K left');
+  assert.equal(formatScoutingBudgetLabel(8000, null), '£8K');
+  assert.equal(formatScoutingBudgetLabel(null, null), '--');
 });

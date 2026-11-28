@@ -105,10 +105,10 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 52 | Finances | Financial runway | `monthlyFinances[]` | `calculateFinancialRunway` | Hub Finances | `club_snapshot` runway | Shared state |
 | 53 | Finances | Player Wage Bill (canonical) | `finances.wagePayrollWeekly` | `buildFinancesPanelFromSave` (which calls `buildClubFinancesPanel`), `resolveCanonicalClubFinances`, `formatWageComplianceSummary`, `wageComplianceLabel` | Hub Finances, Transfers | `club_snapshot` | Shared state |
 | 54 | Finances | Player wage budget and headroom | `finances.wageBudgetWeekly` | `classifyWageCompliance`, `formatWageComplianceSummary` | Hub Finances, Transfers | `club_snapshot` | Shared state |
-| 55 | Finances | Squad wage subtotal | `players[].wagePw` | `computeSquadWageSubtotal` | Hub Finances | `journey_report` uses its own sum | Gap: R10 |
+| 55 | Finances | Squad wage subtotal | `players[].wagePw` | `computeSquadWageSubtotal` | Hub Finances, Journey Report | `journey_report` | Shared selector |
 | 56 | Finances | Sponsorship deals | `sponsorships[].name`, `type`, `annualValue`, `expires`, `dates_reordered` | `filterUsableSponsorshipDeals`, `buildSponsorshipPanelRows` | Hub Finances | `club_snapshot` sponsorship summary | Shared selector |
 | 57 | Finances | Transfer budget remaining | `finances.transferBudgetRemaining` | `resolveCanonicalClubFinances.transferBudgetRemaining` | Transfers | `recruitment` budget verdicts | Shared state |
-| 58 | Finances | Scouting budget | `meta.scoutingBudget`, `meta.scoutingBudgetRemaining` | Typed on `decoded.meta`; no selector | Not shown | Not sent | Gap: R07 |
+| 58 | Finances | Scouting budget | `meta.scoutingBudget`, `meta.scoutingBudgetRemaining` | `formatScoutingBudgetLabel` (`buildFinancesPanelFromSave`) | Hub Finances | `club_snapshot` | Shared selector |
 | 59 | Matches | Result and scoreline | `playedMatches[].result`, `score` | `MatchLogEntry` | Matches | `recent_matches` | Shared state |
 | 60 | Matches | Competition and season scope | `playedMatches[].competition`, `dateIso`, `dateDmy` | `classifyMatchEntryBucket`, `classifyMatchCompetitionBucket`, `deriveFootballSeasonLabel` | Matches filters and KPI scope | `recent_matches` | Shared selector |
 | 61 | Matches | xG for and against | `playedMatches[].xGFor`, `xGAgainst` | `MatchLogEntry` | Matches | `recent_matches` | Shared state |

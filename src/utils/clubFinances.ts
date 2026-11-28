@@ -342,6 +342,8 @@ export interface ClubFinancesPanelInput extends CanonicalClubFinancesInput {
   staff?: ReadonlyArray<{ wagePw?: number | null }> | null;
   playerWages?: ReadonlyArray<number | null | undefined> | null;
   sponsorships?: SponsorshipDeal[] | null;
+  scoutingBudget?: number | null;
+  scoutingBudgetRemaining?: number | null;
 }
 
 export interface SponsorshipPanelRow {
@@ -366,6 +368,8 @@ export interface ClubFinancesPanelData {
     runwayMonths: number | null;
     runwayLabel: string;
     runwayWarning: string | null;
+    scoutingBudgetLabel?: string;
+    scoutingBudgetRemaining?: number | null;
   };
   payroll: {
     clubPayrollLabel: string;
@@ -521,7 +525,11 @@ export interface FinancesPanelSaveSources {
         wageBudgetWeekly?: number | null;
         transferBudgetRemaining?: number | null;
       } | null;
-      meta?: { balance?: number | null } | null;
+      meta?: {
+        balance?: number | null;
+        scoutingBudget?: number | null;
+        scoutingBudgetRemaining?: number | null;
+      } | null;
       monthlyFinances?: MonthlyFinance[] | null;
       sponsorships?: ReadonlyArray<SponsorshipDeal> | null;
     } | null;
@@ -530,6 +538,26 @@ export interface FinancesPanelSaveSources {
   staff?: ReadonlyArray<{ wagePw?: number | null }> | null;
   balanceLabel?: string | null;
   wageSpendLabel?: string | null;
+}
+
+/** Formats decoded club scouting budget & remaining headroom cleanly; returns `--` when absent. */
+export function formatScoutingBudgetLabel(
+  scoutingBudget?: number | null,
+  scoutingBudgetRemaining?: number | null,
+  currencySymbol = '£',
+): string {
+  const hasTotal = typeof scoutingBudget === 'number' && Number.isFinite(scoutingBudget) && scoutingBudget > 0;
+  const hasRemaining = typeof scoutingBudgetRemaining === 'number' && Number.isFinite(scoutingBudgetRemaining);
+  if (hasRemaining && hasTotal) {
+    return `${formatClubMoney(scoutingBudgetRemaining, currencySymbol)} left of ${formatClubMoney(scoutingBudget, currencySymbol)}`;
+  }
+  if (hasRemaining) {
+    return `${formatClubMoney(scoutingBudgetRemaining, currencySymbol)} left`;
+  }
+  if (hasTotal) {
+    return formatClubMoney(scoutingBudget, currencySymbol);
+  }
+  return '--';
 }
 
 export function buildFinancesPanelFromSave(
@@ -552,6 +580,8 @@ export function buildFinancesPanelFromSave(
         : sources.hydratedSave?.updatedStaff) ?? [],
     playerWages: sources.players.map((player) => player.wagePw),
     sponsorships: filterUsableSponsorshipDeals(decoded?.sponsorships),
+    scoutingBudget: decoded?.meta?.scoutingBudget ?? null,
+    scoutingBudgetRemaining: decoded?.meta?.scoutingBudgetRemaining ?? null,
   });
 }
 
@@ -604,6 +634,15 @@ export function buildClubFinancesPanel(
         : `${currencySymbol}${Math.abs(canonical.wageHeadroomWeekly).toLocaleString()}/wk over cap`;
 
   const sponsorships = buildSponsorshipPanelRows(input.sponsorships, currencySymbol);
+  const scoutingBudgetRemaining =
+    typeof input.scoutingBudgetRemaining === 'number' && Number.isFinite(input.scoutingBudgetRemaining)
+      ? Math.round(input.scoutingBudgetRemaining)
+      : null;
+  const scoutingBudgetLabel = formatScoutingBudgetLabel(
+    input.scoutingBudget,
+    scoutingBudgetRemaining,
+    currencySymbol,
+  );
 
   return {
     currencySymbol,
@@ -618,6 +657,8 @@ export function buildClubFinancesPanel(
       runwayMonths,
       runwayLabel,
       runwayWarning,
+      scoutingBudgetLabel,
+      scoutingBudgetRemaining,
     },
     payroll: {
       clubPayrollLabel: formatWeeklyAmount(canonical.wagePayrollWeekly, currencySymbol),

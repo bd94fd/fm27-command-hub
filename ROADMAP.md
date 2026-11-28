@@ -107,7 +107,8 @@ On 28 November 2026:
 - **R65** — Done. Established the recurring post-release and pre-item sweep cadence (`npm run bug:hunt` + `npm run mobile:gate`) and full severity/repro/test ledger in `docs/known-issues.md`.
 - **R66** — Done. Added the Promptfoo AI Analyst evaluation suite (`evals/analyst/promptfooconfig.yaml`, `fm27-provider.mjs`, `npm run eval:analyst`) and unit-tested deterministic graders (`src/utils/analystEvalAssertions.ts`).
 - **R67** — Done. Built the real-save tabs, cards, text & data sanity gate (`src/utils/uiSanityChecks.ts`, `src/utils/uiSanityChecks.test.ts`, `scripts/sanity-check.mjs`, `npm run sanity:check`) and proved all 6 tabs clean on `auto_save.fm` (0 broken tokens, 0 raw CA/PA leaks, 0 retired FM24 roles, 0 empty screens).
-- **R68–R69** — Planned (Wave 5). Next up: **R68**.
+- **R68** — Done. Surfaced decoded Scouting Budget via shared `formatScoutingBudgetLabel` selector in `clubFinances.ts` and `HubFinancesPanel.tsx`, confirmed Journey Report uses shared `computeSquadWageSubtotal`, and closed rows 55 & 58 in `docs/data-parity-contract-map.md`.
+- **R69** — Planned (Wave 5). Next up: **R69**.
 - **Waves 1, 2, and 4 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
