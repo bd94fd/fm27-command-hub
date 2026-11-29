@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
 import {
   ANALYTICS_DECK_TABS,
+  buildFinishingDumbbellRows,
   buildPitchZoneHeatmap,
   resolveInitialAnalyticsDeckTab,
 } from './mobileAnalyticsSelectors';
@@ -96,4 +97,42 @@ test('buildPitchZoneHeatmap returns clean gap zones for an empty squad (zero fak
   const zones = buildPitchZoneHeatmap([]);
   assert.equal(zones.length, 10);
   assert.ok(zones.every((z) => z.count === 0 && z.topStars === null && z.health === 'gap'));
+});
+
+test('buildFinishingDumbbellRows ranks Goals vs xG and Assists vs xA and classifies trends (R87)', () => {
+  const squad = [
+    makePlayer({ id: 'hot', name: 'Clinical Nine', goals: 8, xG: 5.2, assists: 2, xA: 1.9 }),
+    makePlayer({ id: 'cold', name: 'Cold Striker', goals: 2, xG: 4.5, assists: 1, xA: 3.0 }),
+    makePlayer({ id: 'par', name: 'Steady Mid', goals: 3, xG: 3.1, assists: 5, xA: 2.1 }),
+    makePlayer({ id: 'zero', name: 'Backup GK', goals: 0, xG: 0, assists: 0, xA: 0 }),
+  ];
+
+  const goalRows = buildFinishingDumbbellRows(squad, 'goals');
+  assert.equal(goalRows.length, 3);
+  assert.equal(goalRows[0].player.id, 'hot');
+  assert.equal(goalRows[0].trend, 'hot');
+  assert.equal(goalRows[0].delta, 2.8);
+
+  assert.equal(goalRows[1].player.id, 'cold');
+  assert.equal(goalRows[1].trend, 'cold');
+  assert.equal(goalRows[1].delta, -2.5);
+
+  assert.equal(goalRows[2].player.id, 'par');
+  assert.equal(goalRows[2].trend, 'par');
+
+  const assistRows = buildFinishingDumbbellRows(squad, 'assists');
+  assert.equal(assistRows.length, 3);
+  assert.equal(assistRows[0].player.id, 'par');
+  assert.equal(assistRows[0].trend, 'hot');
+  assert.equal(assistRows[1].player.id, 'cold');
+  assert.equal(assistRows[1].trend, 'cold');
+});
+
+test('buildFinishingDumbbellRows returns empty array in pre-season with zero output (zero fake data)', () => {
+  const preSeasonSquad = [
+    makePlayer({ id: 'p1', goals: 0, xG: 0, assists: 0, xA: 0 }),
+    makePlayer({ id: 'p2', goals: 0, xG: 0, assists: 0, xA: 0 }),
+  ];
+  assert.deepEqual(buildFinishingDumbbellRows(preSeasonSquad, 'goals'), []);
+  assert.deepEqual(buildFinishingDumbbellRows(preSeasonSquad, 'assists'), []);
 });
