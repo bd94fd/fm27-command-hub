@@ -18,6 +18,7 @@ import {
   summarizeMatchesByScope,
 } from '../utils/matchScopeHelpers';
 import { MatchXgMomentumChart } from './charts/MatchXgMomentumChart';
+import { MatchdayXgPulseRibbon } from './charts/WageValueAndPulseCharts';
 import { MatchLogCard } from './MatchLogCard';
 import {
   MOBILE_LIST_PAGE_SIZE,
@@ -617,6 +618,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       )}
 
       <div className={mobileSection === 'trends' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+      <MatchdayXgPulseRibbon matches={matches} />
       {matches.length >= 2 && (
         <MatchXgMomentumChart
           matches={matches}

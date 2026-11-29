@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { PlayerRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   ANALYTICS_DECK_TABS,
   buildAgeMinutesProfile,
   buildFinishingDumbbellRows,
+  buildMatchdayXgPulse,
   buildPitchZoneHeatmap,
+  buildWageValueRows,
   resolveInitialAnalyticsDeckTab,
 } from './mobileAnalyticsSelectors';
 
@@ -178,4 +180,71 @@ test('buildAgeMinutesProfile handles pre-season zero minutes and empty squads cl
   assert.equal(preSeason.totalMinutes, 0);
   assert.equal(preSeason.bands.find((b) => b.id === 'peak')?.squadSharePct, 50);
   assert.match(preSeason.verdict, /Pre-season/i);
+});
+
+test('buildWageValueRows excludes £0/missing wages and classifies bargain/fair/heavy (R89)', () => {
+  const squad = [
+    makePlayer({ id: 'bargain', name: 'Bargain Gem', wagePw: 200, rating: 7.4 }),
+    makePlayer({ id: 'fair', name: 'Fair Starter', wagePw: 500, rating: 7.0 }),
+    makePlayer({ id: 'heavy', name: 'Heavy Earner', wagePw: 1500, rating: 6.7 }),
+    makePlayer({ id: 'star-fallback', name: 'Unplayed Star', wagePw: 400, rating: null, ability: 4.0 }),
+    makePlayer({ id: 'zero-wage', name: 'Youth Amateur', wagePw: 0, rating: 7.5 }),
+  ];
+
+  const rows = buildWageValueRows(squad);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((r) => r.player.id !== 'zero-wage'));
+  assert.equal(rows[0].player.id, 'bargain');
+  assert.equal(rows[0].tier, 'bargain');
+  assert.equal(rows[rows.length - 1].player.id, 'heavy');
+  assert.equal(rows[rows.length - 1].tier, 'heavy');
+  assert.ok(rows.some((r) => r.player.id === 'star-fallback' && r.impactLabel === '4.0★'));
+});
+
+function makeMatch(overrides: Partial<MatchLogEntry>): MatchLogEntry {
+  return {
+    id: overrides.id ?? 'm-1',
+    eventNumber: overrides.eventNumber ?? 1,
+    date: overrides.date ?? '2026-09-12',
+    competition: overrides.competition ?? 'Belgian National 1',
+    opponent: overrides.opponent ?? 'KVK Tienen',
+    venue: overrides.venue ?? 'H',
+    result: overrides.result ?? 'W',
+    score: overrides.score ?? '2-0',
+    xGFor: overrides.xGFor ?? 1.8,
+    xGAgainst: overrides.xGAgainst ?? 0.6,
+    possession: 55,
+    shotsFor: '14 (6)',
+    shotsAgainst: '7 (2)',
+    cccFor: 2,
+    cccAgainst: 0,
+    passCompletion: 84,
+    goalTimeline: '',
+    potm: '',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  };
+}
+
+test('buildMatchdayXgPulse keeps competitive League/Cup fixtures only and excludes friendlies (R89)', () => {
+  const matches = [
+    makeMatch({ id: 'fr1', competition: 'Friendly', opponent: 'Preseason XI', xGFor: 3.5, xGAgainst: 0.2 }),
+    makeMatch({ id: 'lg1', competition: 'Belgian National 1', opponent: 'Tienen', result: 'W', xGFor: 2.1, xGAgainst: 0.7 }),
+    makeMatch({ id: 'lg2', competition: 'Belgian National 1', opponent: 'Knokke', result: 'D', xGFor: 1.1, xGAgainst: 1.0 }),
+    makeMatch({ id: 'cup1', competition: 'Croky Cup', opponent: 'Gent', result: 'L', xGFor: 0.5, xGAgainst: 1.9 }),
+    makeMatch({ id: 'no-xg', competition: 'Belgian National 1', opponent: 'Missing', xGFor: null, xGAgainst: null }),
+  ];
+
+  const pulse = buildMatchdayXgPulse(matches, 10);
+  assert.equal(pulse.length, 3);
+  assert.deepEqual(
+    pulse.map((p) => p.match.id),
+    ['lg1', 'lg2', 'cup1']
+  );
+  assert.equal(pulse[0].xgDiff, 1.4);
+  assert.equal(pulse[0].dominance, 'dominated');
+  assert.equal(pulse[1].dominance, 'even');
+  assert.equal(pulse[2].xgDiff, -1.4);
+  assert.equal(pulse[2].dominance, 'outplayed');
 });
