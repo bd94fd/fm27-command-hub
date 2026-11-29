@@ -13,6 +13,7 @@ import {
 } from './hooks/usePwaLifecycle';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
+import type { HubPanel } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
 import { useAnalystHandoff } from './hooks/useAnalystHandoff';
 import { useCampaignSummaries } from './hooks/useCampaignSummaries';
@@ -242,20 +243,35 @@ export default function App() {
 
   const handleScrollToTop = scrollToTop;
   const handleOpenRecentView = openRecentView;
+  const [mobileHomeOpen, setMobileHomeOpen] = useState(true);
+
   const handleHubPanelChange = changeHubPanel;
   const handleTacticsSubTabChange = changeTacticsSubTab;
 
-  // Choosing a tab from the strip closes the More sheet first, so the sheet never
-  // stays open over a section the user has already left.
+  // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
   const handleSelectTab = (tab: ActiveTab) => {
     setShowMoreSheet(false);
+    setMobileHomeOpen(false);
     selectTab(tab);
+  };
+
+  const handleOpenMobileHome = () => {
+    setShowMoreSheet(false);
+    setMobileHomeOpen(true);
+    handleScrollToTop();
+  };
+
+  const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel) => {
+    if (tab === 'sync' && panel) {
+      handleHubPanelChange(panel);
+    }
+    handleSelectTab(tab);
   };
 
   const handleAskAnalystPrompt = (prompt: string) => {
     trackFeatureOpen('analyst_prompt');
     setPendingAnalystPrompt(prompt);
-    handleSelectTab('sync');
+    handleOpenMobileSection('sync', 'analyst');
   };
 
   const handleSetShareOpen = useCallback(
@@ -456,11 +472,14 @@ export default function App() {
         matchCount={matches.length}
         staffCount={staff.length}
         hasData={players.length > 0 || recruitmentCases.length > 0}
+        isMenuOpen={showMoreSheet}
         backgroundSync={backgroundSyncStatus}
         confirmResetPending={confirmResetPending}
         quickFmInputRef={quickFmFileInputRef}
         backupInputRef={backupFileInputRef}
         onSelectTab={handleSelectTab}
+        onOpenHome={handleOpenMobileHome}
+        onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
         onQuickSync={handleMobileQuickSyncClick}
         onQuickFmPicked={handleQuickFmFilePicked}
         onImportBackup={handleImportBackup}
@@ -493,9 +512,10 @@ export default function App() {
         onDismissInstall={pwa.dismissInstallBanner}
       />
 
-      {/* Main Content Container (extra bottom padding on mobile for fixed 5-tab bar + safe area) */}
+      {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
         <AppMainContent
           activeTab={activeTab}
+          mobileHomeOpen={mobileHomeOpen}
           isKeyboardOpen={isKeyboardOpen}
           backgroundSyncStatus={backgroundSyncStatus}
           hydratedFmSave={hydratedFmSave}
@@ -532,6 +552,11 @@ export default function App() {
           externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
           getLatestJourneyReportAsync={getLatestJourneyReportAsync}
           onSelectTab={handleSelectTab}
+          onOpenMobileHome={handleOpenMobileHome}
+          onOpenMobileSection={handleOpenMobileSection}
+          onQuickSync={handleMobileQuickSyncClick}
+          onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
+          onOpenShare={() => handleSetShareOpen(true)}
           onPanelChange={handleHubPanelChange}
           onJourneyReportChange={setLatestJourneyReport}
           onUpdateSaveDate={setSaveDate}
@@ -619,6 +644,7 @@ export default function App() {
         onSetSelectedPlayer={setSelectedPlayer}
         onSetSelectedStaff={setSelectedStaff}
         onSelectTab={handleSelectTab}
+        onOpenMobileHome={handleOpenMobileHome}
         onScrollToTop={handleScrollToTop}
         onExportBackup={handleExportBackup}
         onRequestRestore={() => backupFileInputRef.current?.click()}

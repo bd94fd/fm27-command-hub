@@ -191,10 +191,14 @@ const PROBE = `(() => {
 })()`;
 
 async function clickTab(evaluate, label) {
+  const shortLabel = label.split(/\s*[&·]\s*/)[0].trim();
   const clicked = await evaluate(`(() => {
     const wanted = ${JSON.stringify(label)};
     const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-    const button = [...document.querySelectorAll('button')]
+    const nav = document.querySelector('nav[aria-label="Primary sections"]');
+    const scope = nav && isVisible(nav) ? nav : null;
+    if (!scope) return false;
+    const button = [...scope.querySelectorAll('button')]
       .find((b) => isVisible(b) && b.textContent.trim().startsWith(wanted));
     if (!button) return false;
     button.click();
@@ -202,18 +206,34 @@ async function clickTab(evaluate, label) {
   })()`);
   if (clicked) return true;
 
-  // Narrow layouts keep secondary tabs behind the "More" sheet.
+  // Mobile uses the top-left Menu quick-switcher drawer (aria-controls="mobile-more-sheet").
   const opened = await evaluate(`(() => {
+    if (document.getElementById('mobile-more-sheet')) return true;
+    const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+    if (menuBtn && menuBtn.getClientRects().length > 0) {
+      menuBtn.click();
+      return true;
+    }
     const more = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More');
     if (!more) return false;
     more.click();
     return true;
   })()`);
   if (!opened) return false;
-  await sleep(600);
+  for (let i = 0; i < 25; i += 1) {
+    const hasSheet = await evaluate(`Boolean(document.getElementById('mobile-more-sheet'))`);
+    if (hasSheet) break;
+    await sleep(100);
+  }
   return evaluate(`(() => {
     const wanted = ${JSON.stringify(label)};
-    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(wanted));
+    const shortWanted = ${JSON.stringify(shortLabel)};
+    const sheet = document.getElementById('mobile-more-sheet');
+    if (!sheet) return false;
+    const buttons = [...sheet.querySelectorAll('button')];
+    const button =
+      buttons.find((b) => b.textContent.trim().startsWith(wanted)) ||
+      buttons.find((b) => b.textContent.trim().startsWith(shortWanted));
     if (!button) return false;
     button.click();
     return true;

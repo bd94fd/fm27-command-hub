@@ -67,15 +67,19 @@ export function useSheetHistory(isOpen: boolean, onClose: () => void): void {
     window.addEventListener('popstate', handlePopState);
     return () => {
       window.removeEventListener('popstate', handlePopState);
-      // Closing from the UI removes the entry this sheet owns. A popstate close already
-      // points at the previous entry, so it must not call back again.
-      if (readHistoryState()[SHEET_STATE_KEY] === layerId) {
-        try {
-          window.history.back();
-        } catch {
-          // ignore history errors in restricted frames
+      // Defer history.back() by a microtask so that when one sheet closes and
+      // another opens in the same click (e.g. menu -> Knowledge Base), the new
+      // sheet's pushState has already updated the top layer ID and we do not
+      // pop the newly opened sheet back off the stack.
+      queueMicrotask(() => {
+        if (readHistoryState()[SHEET_STATE_KEY] === layerId) {
+          try {
+            window.history.back();
+          } catch {
+            // ignore history errors in restricted frames
+          }
         }
-      }
+      });
     };
   }, [isOpen]);
 }

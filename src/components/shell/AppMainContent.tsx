@@ -9,10 +9,12 @@
 
 import { Suspense, lazy } from 'react';
 import type { ComponentProps } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
 import { BackgroundSyncPill } from './BackgroundSyncPill';
 import { ClubBaselineStrip } from './ClubBaselineStrip';
+import { MobileClubHome } from './MobileClubHome';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -33,6 +35,16 @@ import type { PersistedCustomSlot } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
+
+const MOBILE_SECTION_TITLES: Record<ActiveTab, string> = {
+  sync: 'Hub & AI Analyst',
+  squad: 'Squad',
+  tactics: 'Tactics & Corners',
+  setpieces: 'Set Pieces & Training',
+  recruitment: 'Transfers',
+  matches: 'Matches',
+  staff: 'Staff',
+};
 
 const AutoSyncWorkspace = lazy(() =>
   import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace }))
@@ -55,6 +67,7 @@ const MatchLogArchive = lazy(() =>
 
 export interface AppMainContentProps {
   activeTab: ActiveTab;
+  mobileHomeOpen: boolean;
   isKeyboardOpen: boolean;
   backgroundSyncStatus: BackgroundSyncStatus | null;
   hydratedFmSave: HydratedSaveState | null;
@@ -91,6 +104,11 @@ export interface AppMainContentProps {
   externalFmFile: File | null;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
   onSelectTab: (tab: ActiveTab) => void;
+  onOpenMobileHome: () => void;
+  onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
+  onQuickSync: () => void;
+  onOpenKnowledgeBase: () => void;
+  onOpenShare: () => void;
   onPanelChange: (panel: HubPanel) => void;
   onJourneyReportChange: (report: DeepJourneyReport | null) => void;
   onUpdateSaveDate: (date: string) => void;
@@ -123,6 +141,7 @@ export interface AppMainContentProps {
 export function AppMainContent(props: AppMainContentProps) {
   const {
     activeTab,
+    mobileHomeOpen,
     isKeyboardOpen,
     backgroundSyncStatus,
     hydratedFmSave,
@@ -159,6 +178,11 @@ export function AppMainContent(props: AppMainContentProps) {
     externalFmFile,
     getLatestJourneyReportAsync,
     onSelectTab,
+    onOpenMobileHome,
+    onOpenMobileSection,
+    onQuickSync,
+    onOpenKnowledgeBase,
+    onOpenShare,
     onPanelChange,
     onJourneyReportChange,
     onUpdateSaveDate,
@@ -188,6 +212,13 @@ export function AppMainContent(props: AppMainContentProps) {
     onRemoveFromShortlist,
   } = props;
 
+  const hasSave = Boolean(hydratedFmSave || players.length > 0);
+  const leagueRecordLabel =
+    (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
+    (summary.played > 0
+      ? `${summary.played} GP · ${summary.wins}W-${summary.draws}D-${summary.losses}L · ${summary.points} Pts`
+      : '--');
+
   return (
       <main
         id="main-content"
@@ -196,19 +227,55 @@ export function AppMainContent(props: AppMainContentProps) {
         className={`flex-1 max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 ${
           isKeyboardOpen
             ? 'pb-4'
-            : 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
         } md:pb-8 space-y-4 sm:space-y-5`}
       >
         {activeTab !== 'sync' && (
           <BackgroundSyncPill
             status={backgroundSyncStatus}
-            onOpenSync={() => onSelectTab('sync')}
+            onOpenSync={() => onOpenMobileSection('sync', 'analyst')}
           />
+        )}
+
+        {mobileHomeOpen ? (
+          <MobileClubHome
+            clubName={clubName}
+            saveDate={saveDate}
+            hasSave={hasSave}
+            leagueRecordLabel={leagueRecordLabel}
+            leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
+            nextFixture={nextFixture}
+            balance={balance}
+            wageSpend={wageSpend}
+            squadCount={players.length}
+            matchCount={matches.length}
+            staffCount={staff.length}
+            activeShape={activeShape}
+            hasJourneyReport={Boolean(latestJourneyReport)}
+            onOpenSection={onOpenMobileSection}
+            onQuickSync={onQuickSync}
+            onOpenKnowledgeBase={onOpenKnowledgeBase}
+            onOpenShare={onOpenShare}
+          />
+        ) : (
+          <div className="md:hidden flex items-center justify-between gap-2 pb-1">
+            <button
+              type="button"
+              onClick={onOpenMobileHome}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Home</span>
+            </button>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 truncate">
+              {MOBILE_SECTION_TITLES[activeTab]}
+            </span>
+          </div>
         )}
 
         <ClubBaselineStrip
           hydrated={hydratedFmSave}
-          hasSave={Boolean(hydratedFmSave || players.length > 0)}
+          hasSave={hasSave}
           saveDate={saveDate}
           nextFixture={nextFixture}
           managerName={managerName}
@@ -228,7 +295,8 @@ export function AppMainContent(props: AppMainContentProps) {
           onOpenCalibrationLab={onOpenCalibrationLab}
         />
 
-        {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across tabs) */}
+        {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
+        <div className={mobileHomeOpen ? 'hidden md:block space-y-4 sm:space-y-5' : 'space-y-4 sm:space-y-5'}>
         <div className={activeTab === 'sync' ? '' : 'hidden'}>
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
@@ -517,6 +585,7 @@ export function AppMainContent(props: AppMainContentProps) {
             </Suspense>
           </AppErrorBoundary>
         )}
+        </div>
       </main>
   );
 }

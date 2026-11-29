@@ -114,6 +114,16 @@ On 28 November 2026:
 | 25 | R78 | Analyst chat quality, deep default & clean rendering | Upgrade Analyst chat to match Save Journey AI depth and presentation: default chat to Deep Analyst (`deep_high`), remove robotic inline `[Hub · ...]` bracket spam while preserving `Grounded in` chips, stop prepending unrequested Save-to-Save Journey audits to focused tactical questions, and render headings, dividers, italics, inline code, and numbered lists cleanly. | S |
 | 26 | R79 | Mobile flow, endless-scroll elimination & quick-find polish | Eliminate endless mobile scroll on Transfers (paginate Squad Advice & Shortlist to 10-card pages, collapse mobile Strategy/Registration banner, 2-up KPIs) and Matches (mobile Matches vs Trends & xG switcher + 10-match page size), make MobileHubTabs sticky, and add direct quick-jump destinations (Finances, Save Journey, Contracts, Loans) to Quick Search. | M |
 
+## Wave 8: Mobile-First UI/UX Overhaul (Tab-Free Shell)
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 27 | R80 | Tab-free mobile shell, Club Home tile hub & Knowledge Base fix | Remove the frustrating mobile bottom tab bar, More tab, and Club KPIs dropdown. Open mobile on a clean Club Home (2×2 live snapshot + 1-tap tile launcher for every section), add a `← Home` bar and top-left `☰` quick-switcher drawer on inner screens, and fix the `useSheetHistory` race condition that prevented FM27 Knowledge Base from popping up from the mobile menu (BUG-006). | M |
+| 28 | R81 | Single-row scrollable chips & mobile Filter sheet | Replace wrapping multi-row sub-tab and filter button grids on Squad, Transfers, Tactics, and Staff with crisp single-row horizontal scrollable chips and a compact Filters button/sheet. | M |
+| 29 | R82 | Consistent medium 3-line mobile cards | Standardise Squad, Transfers, Matches, and Staff mobile cards to scannable 3-line cards (keeping wages, contract expiry, and xG visible at a glance, showing 3–4 per screen). | M |
+| 30 | R83 | Dedicated full-height mobile AI Analyst chat | Give AI Analyst a clean full-screen mobile chat layout with a sticky bottom input bar and a single compact pill for model, persona, and sync settings. | M |
+| 31 | R84 | Impeccable mobile critique & full regression gate | Run `impeccable` critique plus full mobile UI, accessibility, and keyboard audits across the new tab-free mobile shell and lock in regression tests. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -139,7 +149,8 @@ On 28 November 2026:
 - **R77** — Done. Expanded AI Analyst deterministic Promptfoo graders with `assertDualPhaseTacticalClarity` (`src/utils/analystEvalAssertions.ts`, `src/utils/analystEvalAssertions.test.ts`) enforcing both In Possession and Out of Possession / Rest Defence coverage.
 - **R78** — Done. Upgraded Analyst chat default reasoning mode to `deep_high` (matching Save Journey), removed inline `[Hub · ...]` bracket spam from prompt/render/copy while keeping `Grounded in` chips, scoped Save-to-Save Journey recaps to progression/review queries only, and added `src/utils/analystMarkdown.ts` + `src/utils/analystMarkdown.test.ts` so dividers, italics, headings, inline code, and numbered lists render cleanly.
 - **R79** — Done. Eliminated endless mobile scroll on Transfers (10-card pagination in `SquadAdviceView` and `ShortlistView`, collapsible mobile Strategy & Registration drawer and 2-up KPIs in `RecruitmentHeader`) and Matches (mobile `Matches` vs `Trends & xG` 2-tab switcher and 10-match page size in `MatchLogArchive`), made `MobileHubTabs` sticky on mobile, and added direct quick-jump entries for Finances, Save Journey, Contracts, and Loans to `CommandPaletteModal`.
-- **Waves 1, 2, 4, 5, 6, and 7 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
+- **R80** — Done. Removed the mobile bottom tab bar, More tab, and Club KPIs dropdown; added `MobileClubHome` (2×2 live snapshot + 1-tap tile launcher for every section), `← Home` back bar on inner mobile screens, top-left `☰` quick-switcher drawer (`AppHeader` + `MobileMoreSheet`), and fixed the `useSheetHistory` microtask race so FM27 Knowledge Base and Share open reliably from the mobile menu (BUG-006).
+- **Next up:** **R81** (Single-row scrollable chips & mobile Filter sheet). Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass), **R63** (real Android phone offline proof).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

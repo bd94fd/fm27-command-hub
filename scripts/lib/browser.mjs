@@ -248,20 +248,28 @@ export async function clickTab(evaluate, sleep, label) {
   const target = TAB_TARGETS[label];
   if (!target) throw new Error(`No navigation target for tab ${label}`);
 
-  if (target.nav) {
-    const clicked = await evaluate(`(() => {
-      const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
-      if (!nav) return false;
-      const label = ${JSON.stringify(target.nav)};
-      const buttons = [...nav.querySelectorAll('button')];
-      const button = buttons.find((b) => b.textContent.trim() === label) || buttons.find((b) => b.textContent.trim().startsWith(label));
-      if (!button) return false;
-      button.click();
-      return true;
-    })()`);
-    if (!clicked) return false;
-  } else {
+  const desktopOrBarClicked = target.nav
+    ? await evaluate(`(() => {
+        const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
+        if (!nav) return false;
+        const label = ${JSON.stringify(target.nav)};
+        const buttons = [...nav.querySelectorAll('button')];
+        const button = buttons.find((b) => b.textContent.trim() === label) || buttons.find((b) => b.textContent.trim().startsWith(label));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`)
+    : false;
+
+  if (!desktopOrBarClicked) {
+    const sheetLabel = target.sheet || target.nav;
     const opened = await evaluate(`(() => {
+      if (document.getElementById('mobile-more-sheet')) return true;
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        return true;
+      }
       const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
       const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
       if (!more) return false;
@@ -269,10 +277,15 @@ export async function clickTab(evaluate, sleep, label) {
       return true;
     })()`);
     if (!opened) return false;
-    await sleep(600);
+    for (let i = 0; i < 25; i += 1) {
+      const hasSheet = await evaluate(`Boolean(document.getElementById('mobile-more-sheet'))`);
+      if (hasSheet) break;
+      await sleep(100);
+    }
     const picked = await evaluate(`(() => {
-      const sheet = document.getElementById('mobile-more-sheet') || document;
-      const button = [...sheet.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(target.sheet)}));
+      const sheet = document.getElementById('mobile-more-sheet');
+      if (!sheet) return false;
+      const button = [...sheet.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(sheetLabel)}));
       if (!button) return false;
       button.click();
       return true;
