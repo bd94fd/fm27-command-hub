@@ -111,6 +111,7 @@ On 28 November 2026:
 | 22 | R75 | Next-match opponent briefing card | Surface the next decoded opponent's venue, date, competition, and league standing in a compact Hub card with a one-tap button to generate a tailored FM27 match plan in the AI Analyst. | S |
 | 23 | R76 | Multi-save season story highlights | Distil biggest attribute risers/fallers, points-per-game swing, and bank-balance trend between two saves into a glanceable mobile summary helper and test suite. | S |
 | 24 | R77 | AI Analyst evaluation coverage & tuning | Expand deterministic Promptfoo eval assertions (tactical dual-phase IP/OOP check, finance parity, zero raw CA/PA) and verify 100% pass across all 20 FM27 manager questions. | S |
+| 25 | R78 | Analyst chat quality, deep default & clean rendering | Upgrade Analyst chat to match Save Journey AI depth and presentation: default chat to Deep Analyst (`deep_high`), remove robotic inline `[Hub · ...]` bracket spam while preserving `Grounded in` chips, stop prepending unrequested Save-to-Save Journey audits to focused tactical questions, and render headings, dividers, italics, inline code, and numbered lists cleanly. | S |
 
 ## Status
 
@@ -135,6 +136,7 @@ On 28 November 2026:
 - **R75** — Done. Added `buildNextMatchBriefing` (`src/utils/nextMatchBriefing.ts`, `src/utils/nextMatchBriefing.test.ts`) and `NextMatchBriefingCard.tsx` on the Hub with a one-tap **Build Match Plan** button wired to the AI Analyst.
 - **R76** — Done. Added `buildSeasonStoryHighlights` (`src/utils/seasonStoryHighlights.ts`, `src/utils/seasonStoryHighlights.test.ts`) using shared `formatSignedClubMoney` to distil cash trend, league climb, PPG swing, and top riser/faller between two saves.
 - **R77** — Done. Expanded AI Analyst deterministic Promptfoo graders with `assertDualPhaseTacticalClarity` (`src/utils/analystEvalAssertions.ts`, `src/utils/analystEvalAssertions.test.ts`) enforcing both In Possession and Out of Possession / Rest Defence coverage.
+- **R78** — Done. Upgraded Analyst chat default reasoning mode to `deep_high` (matching Save Journey), removed inline `[Hub · ...]` bracket spam from prompt/render/copy while keeping `Grounded in` chips, scoped Save-to-Save Journey recaps to progression/review queries only, and added `src/utils/analystMarkdown.ts` + `src/utils/analystMarkdown.test.ts` so dividers, italics, headings, inline code, and numbered lists render cleanly.
 - **Waves 1, 2, 4, 5, 6, and 7 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in

@@ -33,6 +33,7 @@ Rules:
 | BUG-002 | P2 | Mobile Scroll Depth | Open Squad or Staff on `390×844` with a real save; previously Squad was 11.02 screens and Staff 8.35 screens (7.55-screen median). | Fixed (R57, PR #166) | `npm run mobile:gate` (`390×844`: 4.18 screens, -44.6%; `412×915`: 3.71 screens, -46.2%) |
 | BUG-003 | P2 | Mobile Overlays | Open a detail sheet without a custom footer on mobile; previously only a top-right `X` close button existed out of thumb reach. | Fixed (R58, PR #167) | `MobileSheetFrame` built-in sticky `sm:hidden` 44px **Done** footer + `npm run bug:hunt` |
 | BUG-004 | P1 | Contract Plan Safety | Tap `Clear plan (N)` in Transfers → Contracts; previously wiped all planned decisions without confirmation. | Fixed (R61, PR #169) | Two-step inline confirmation in `ContractExpiryCentre.tsx` |
+| BUG-005 | P1 | Analyst Chat | Ask a tactical or match-plan question in Analyst chat with 2+ saves loaded; previously defaulted to `fast_lite`, stuffed `[Hub · ...]` inline brackets into every heading/sentence, leaked raw `*italics*` and `---` dividers, and prepended an unrequested Save-to-Save Journey Audit. | Fixed (R78) | `src/utils/analystMarkdown.test.ts`, `src/utils/analystCitations.test.ts`, `src/services/chatStorage.test.ts` |
 
 ## Sweep History
 

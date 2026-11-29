@@ -110,7 +110,10 @@ import {
   buildFinancesPanelFromSave,
 } from '../utils/clubFinances';
 import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
-import { mergeAnalystCitations } from '../utils/analystCitations';
+import {
+  mergeAnalystCitations,
+  stripInlineCitations,
+} from '../utils/analystCitations';
 import { SaveCompatibilityPanel } from './SaveCompatibilityPanel';
 
 export { isUsableSponsorshipDeal, filterUsableSponsorshipDeals } from '../utils/clubFinances';
@@ -769,7 +772,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       return turn.userText || '';
     }
     const parts: string[] = [];
-    if (turn.analysisMarkdown) parts.push(turn.analysisMarkdown.trim());
+    const cleanedMarkdown = stripInlineCitations(turn.analysisMarkdown).trim();
+    if (cleanedMarkdown) parts.push(cleanedMarkdown);
     if (turn.immediateClicks && turn.immediateClicks.length > 0) {
       parts.push(
         `Immediate In-Game Clicks:\n${turn.immediateClicks
