@@ -160,3 +160,41 @@ export function recordFm27BuildRun(
   saveFm27BuildMemory(memory, storage);
   return profile;
 }
+
+export type Fm27LayoutBase = '27.0' | '27.1';
+
+function normalizeLayoutBase(value: string | null | undefined): Fm27LayoutBase | null {
+  return value === '27.0' || value === '27.1' ? value : null;
+}
+
+/**
+ * Return the remembered layout base ('27.0' or '27.1') for a given FM27 build
+ * when a previous decode completed with zero unavailable sections, so repeat
+ * imports do not pay a double-decode auto-try penalty (R104).
+ */
+export function getRememberedLayoutBase(
+  build: string,
+  fmsaveVersion = 'unknown',
+  storage: BuildMemoryStorage | null | undefined = undefined
+): Fm27LayoutBase | null {
+  const profile = getFm27BuildProfile(build, fmsaveVersion, storage);
+  if (!profile || profile.unavailableCount > 0) return null;
+  return normalizeLayoutBase(profile.layoutBase);
+}
+
+/**
+ * Return the most recently verified layout base recorded on this device.
+ */
+export function getLatestRememberedLayoutBase(
+  storage: BuildMemoryStorage | null | undefined = undefined
+): { build: string; layoutBase: Fm27LayoutBase } | null {
+  const memory = loadFm27BuildMemory(storage);
+  const candidates = Object.values(memory.profiles)
+    .filter((p) => p.unavailableCount === 0 && normalizeLayoutBase(p.layoutBase) !== null)
+    .sort((a, b) => b.lastSeenIso.localeCompare(a.lastSeenIso));
+  const best = candidates[0];
+  if (!best) return null;
+  const layoutBase = normalizeLayoutBase(best.layoutBase);
+  return layoutBase ? { build: best.build, layoutBase } : null;
+}
+

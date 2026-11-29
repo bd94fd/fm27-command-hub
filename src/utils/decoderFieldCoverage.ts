@@ -375,7 +375,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
   row('Tactics', 'mentoring[].members', 'Mentoring members', true, 'decoder'),
   row('Tactics', 'squadPlanner[].seasonOffset', 'Planner season offset', true, 'decoder'),
   row('Tactics', 'squadPlanner[].slot', 'Planner slot', true, 'decoder'),
-  row('Tactics', 'squadPlanner[].positionCode', 'Planner position code', false, 'stale', 'Emitted by the decoder but missing from the DecodedFmSavePayload type.'),
+  row('Tactics', 'squadPlanner[].positionCode', 'Planner position code', false, 'decoder-optional', 'Typed on DecodedFmSavePayload (R104).'),
   row('Tactics', 'squadPlanner[].playerUids', 'Planner player UIDs', true, 'decoder'),
   row('Tactics', 'squadPlanner[].playerNames', 'Planner player names', true, 'decoder'),
 
