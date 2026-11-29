@@ -118,3 +118,51 @@ npm run profile:decode -- \
 ```
 
 The benchmark and profile JSON stay local and are not committed. They contain timings, sizes and counts only, never player or save content.
+
+---
+
+## Browser Pyodide Stage Profile (R97)
+
+Date: 29 November 2026
+Status: measured in mobile-emulated Google Chrome (`412×915`, Android Pixel 7 UA, Linux VM proxy); physical Android phone confirmation still required under **R63**.
+
+Unlike R14 above (which measured server-side native Python), R97 measured the **primary phone path**: Pyodide `314.0.8` + `fmsave 0.14.9` + zero-copy `WORKERFS` inside `public/fm-save-worker.js` on `auto_save.fm` (252.3 MB, FM27 `27.1.0+2505117`, Full Sync, 0 console errors, 0 HTTP errors).
+
+### Whole-load breakdown (Browser Pyodide, cold boot)
+
+| Stage | Time (ms) | Share | Notes |
+| --- | ---: | ---: | --- |
+| Pyodide WASM boot (`Init 1/2`) | 11,403 | 13.4% | Cached via Workbox `CacheFirst` (`cdn.jsdelivr.net/pyodide/`) after first run |
+| `micropip.install('fmsave==0.14.9')` (`Init 2/2`) | 4,351 | 5.1% | **Uncached in Workbox** (`pypi.org` / `files.pythonhosted.org`); hit a transient `Failed to fetch` on an earlier cold run |
+| Save fingerprint (`fingerprintMs`) | 8,762 | — | 4 MB chained SHA-256 over 264.5 MB; overlaps partially with worker boot |
+| First useful screen (`stage_1_squad`) | 52,508 | — | Squad (47 players) rendered before Stage 2–4 complete |
+| Python WASM decode (`totalDecodeMs`) | 74,632 | 87.5% | Zero-copy `WORKERFS`, `fmsave 0.14.9`, 0 warnings |
+| Hydrate + React state + render | 78 | 0.1% | 47 ms hydrate + 5 ms state + 26 ms render |
+| **Full tab ready** | **85,252** | **100%** | Main-thread JS heap settled at 12 MB used / 21 MB total |
+
+### Pyodide decoder stages (`auto_save.fm`, `fmsave 0.14.9`)
+
+| Stage | Browser Pyodide (ms) | Native Python 3.12 (ms) | Share of Pyodide decode |
+| --- | ---: | ---: | ---: |
+| `step_1_open` (`game_db` decompress + clubs) | **20,877** | 16,092 | 28.0% |
+| `step_2_players` (`player_records` + `name_pools`) | **16,446** | 11,659 | 22.0% |
+| `step_5_fixtures` (`span` decompress + scan) | **15,302** | 10,607 | 20.5% |
+| `step_3_2_staff` | 3,508 | 2,435 | 4.7% |
+| `step_3_4_market_scan` | 2,741 | 987 | 3.7% |
+| `step_4_1_season_stats` | 2,299 | 1,264 | 3.1% |
+| `step_4_3_season_history` | 1,556 | 499 | 2.1% |
+| `step_4_team_match_stats` | 1,443 | 1,364 | 1.9% |
+| `step_3_3_secondary_ops` | 1,186 | 613 | 1.6% |
+| `step_3_3_transfer_windows` | 1,134 | 569 | 1.5% |
+| `step_5_2_league_table` | 736 | 405 | 1.0% |
+| All other stages (`finances`, `tactics`, `injuries`, `facilities`, `player_match_stats`) | 772 | 230 | 1.0% |
+| 5× `emitCheckpoint()` (`step_snapshot_payload` + `JSON.parse` + `gc.collect()`) | **~2,443** | — | 3.3% |
+| **Total decode** | **74,632** | **46,820** | **100%** |
+
+### Key R97 takeaways (queued as R101)
+
+1. **The Big 3 (`step_1_open` + `step_2_players` + `step_5_fixtures`) are 70.5% (52.6 s) of Pyodide decode.** Hydration and React render are negligible (78 ms).
+2. **Cache the `fmsave` wheel in Workbox:** `fmsave-0.14.9-py3-none-any.whl` is only **537 KB** with zero extra dependencies on Python 3.14. Installing directly from the pinned `files.pythonhosted.org` wheel URL with a Workbox `CacheFirst` route costs **0 KB** of `dist/`, eliminates the PyPI JSON round-trip, cuts warm/offline `Init 2/2` from ~4.35 s to < 0.5 s, and fixes cold-boot offline fragility.
+3. **Overlap fingerprinting with worker warmup:** Running `computeSaveFileFingerprint` in parallel with `worker.warmup()` hides cold-boot latency without relaxing full-file byte-sensitivity.
+4. **Trim checkpoints from 5 to 2:** Dropping intermediate checkpoints (`stage_2_club_core`, `stage_3_club_ops`, `stage_4_player_stats`) while keeping `stage_1_squad` (fast first paint) and `stage_4_fixtures_league` saves ~1.7 s and cuts WASM GC spikes.
+
