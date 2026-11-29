@@ -94,6 +94,16 @@ On 28 November 2026:
 | 15 | R68 | Close remaining decoded data-parity gaps | Surface Scouting Budget (already decoded from `.fm` saves) and align the Journey Report squad wage subtotal with the Hub Finances card, updating `docs/data-parity-contract-map.md` and unit tests. | S |
 | 16 | R69 | Upstream GitHub repos, `fmsave` update and weekly auto-check | Review and bump `rhiever/fmsave` (`0.14.5` → `0.14.7`), audit pinned GitHub tools and npm packages, add a single `npm run check:upstream` command, and wire a weekly scheduled GitHub Actions workflow so upstream updates are always checked automatically. | S |
 
+## Wave 6: Full `fmsave 0.14.7` data integration
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 17 | R70 | 8 new FM27 Staff Preferred Job ratings | `fmsave 0.14.7` now exports 14 staff preferred job ratings (up from 6). Surface all 14 in `public/fm-save-mapper.py`, `staffRatings.ts`, `StaffDetailModal.tsx`, and the AI Analyst `backroom_staff` summary. | S |
+| 18 | R71 | Transfer window dates and countdown (`transfer_windows()`) | Decode league transfer window open/close dates from `fmsave`, hydrate them, show a live transfer window countdown on the Transfers tab, and pass window status to the AI Analyst. | M |
+| 19 | R72 | In-game Squad Planner (`squad_planner()`) | Decode the manager's FM27 Squad Planner depth slots from `fmsave`, hydrate them, surface them on the Squad tab, and feed them to the AI Analyst. | M |
+| 20 | R73 | Club training and mentoring (`training()`, `mentoring()`) | Decode current club training focus and mentoring groups from `fmsave`, hydrate them, show them in the app, and feed them to the AI Analyst for youth-development advice. | M |
+| 21 | R74 | Affiliate clubs (`affiliates()`) | Decode parent/feeder affiliate clubs from `fmsave`, hydrate them, show them on the Transfers tab for loan pathways, and feed them to the AI Analyst. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -109,6 +119,7 @@ On 28 November 2026:
 - **R67** — Done. Built the real-save tabs, cards, text & data sanity gate (`src/utils/uiSanityChecks.ts`, `src/utils/uiSanityChecks.test.ts`, `scripts/sanity-check.mjs`, `npm run sanity:check`) and proved all 6 tabs clean on `auto_save.fm` (0 broken tokens, 0 raw CA/PA leaks, 0 retired FM24 roles, 0 empty screens).
 - **R68** — Done. Surfaced decoded Scouting Budget via shared `formatScoutingBudgetLabel` selector in `clubFinances.ts` and `HubFinancesPanel.tsx`, confirmed Journey Report uses shared `computeSquadWageSubtotal`, and closed rows 55 & 58 in `docs/data-parity-contract-map.md`.
 - **R69** — Done. Bumped `rhiever/fmsave` from `0.14.5` to `0.14.7` across Dockerfile, Pyodide worker, and CI workflows; added unified `npm run check:upstream` (`scripts/check-upstream.mjs`) and weekly scheduled GitHub Actions workflow (`.github/workflows/weekly-upstream-check.yml`).
+- **R70–R74** — Planned (Wave 6). Next up: **R70**.
 - **Waves 1, 2, 4, and 5 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
