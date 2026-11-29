@@ -153,6 +153,8 @@ const finances: ClubFinancesPanelData = {
     staffMissingWageCount: 0,
     squadWageSubtotalLabel: '£8.09K/wk',
     squadWageMissingCount: 0,
+    combinedKnownWeeklyPayroll: 19_260,
+    combinedKnownWeeklyPayrollLabel: '£19,260/wk',
   },
   sponsorships: [
     {

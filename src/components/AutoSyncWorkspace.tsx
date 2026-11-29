@@ -101,6 +101,7 @@ import {
   shouldPrewarmLocalDecoder,
   type DecodeTarget,
 } from '../utils/decodeTarget';
+import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
 import { AnalystChatFeed } from './analyst/AnalystChatFeed';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -971,11 +972,19 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const cleanedNotes = sanitizeReaderNotes(extractionWarnings);
   const hasTimingOrNotes =
     Object.keys(lastStepTimingsMs).length > 0 || cleanedNotes.length > 0;
-  const activePreFlightValidation = hasLoadedSave
-    ? preFlightDispatchValidation ?? livePreFlightValidation
-    : null;
+  const isFmImportInProgress = Boolean(fmDecodeStage);
+  const activePreFlightValidation =
+    hasLoadedSave && !isFmImportInProgress
+      ? preFlightDispatchValidation ?? livePreFlightValidation
+      : null;
 
   const composerSyncStatus = useMemo(() => {
+    if (isFmImportInProgress) {
+      return {
+        label: 'Syncing remaining save data…',
+        warning: false,
+      };
+    }
     if (activePreFlightValidation && !activePreFlightValidation.valid) {
       return {
         label: `Sync Status: ${activePreFlightValidation.missingFields.length} core field(s) missing — re-import advised`,
@@ -991,15 +1000,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             : 'Local Reader Ready',
       warning: false,
     };
-  }, [activePreFlightValidation, decodeTarget, serverDecodeAvailable]);
+  }, [activePreFlightValidation, decodeTarget, isFmImportInProgress, serverDecodeAvailable]);
   const preFlightSignature = activePreFlightValidation
     ? `${activePreFlightValidation.missingFields.join(',')}:${currentSaveDate}:${players.length}`
     : null;
-  const showPreFlightWarningBanner = Boolean(
-    activePreFlightValidation &&
-      !activePreFlightValidation.valid &&
-      dismissedPreFlightSignature !== preFlightSignature
-  );
+  const showPreFlightWarningBanner = shouldShowPreFlightWarningBanner({
+    validation: activePreFlightValidation,
+    isImportInProgress: isFmImportInProgress,
+    dismissedSignature: dismissedPreFlightSignature,
+    currentSignature: preFlightSignature,
+  });
   const showSyncStatusControl = hasLoadedSave || hasTimingOrNotes;
   const localDecodeLabel =
     typeof navigator !== 'undefined' && isMobileUserAgent(navigator.userAgent)

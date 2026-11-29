@@ -489,3 +489,25 @@ test('buildCashflowLedgerSummary degrades cleanly when legacy save lacks detaile
   assert.deepEqual(ledger.lumpSumMonths, []);
 });
 
+test('buildClubFinancesPanel computes combinedKnownWeeklyPayroll when both player and staff wages are known (R95)', () => {
+  const panel = buildClubFinancesPanel({
+    wagePayrollWeekly: 10_257,
+    wageBudgetWeekly: 10_203,
+    staff: [{ wagePw: 6_000 }, { wagePw: 5_171 }, { wagePw: null }],
+    playerWages: [4_000, 3_975, null],
+  });
+  assert.equal(panel.payroll.combinedKnownWeeklyPayroll, 21_428);
+  assert.equal(panel.payroll.combinedKnownWeeklyPayrollLabel, '£21,428/wk');
+  assert.equal(panel.payroll.staffMissingWageCount, 1);
+
+  const missingStaff = buildClubFinancesPanel({
+    wagePayrollWeekly: 10_257,
+    wageBudgetWeekly: 10_203,
+    staff: [],
+    playerWages: [4_000],
+  });
+  assert.equal(missingStaff.payroll.combinedKnownWeeklyPayroll, null);
+  assert.equal(missingStaff.payroll.combinedKnownWeeklyPayrollLabel, '--');
+});
+
+

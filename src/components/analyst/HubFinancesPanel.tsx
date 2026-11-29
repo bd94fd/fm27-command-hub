@@ -338,14 +338,36 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Weekly Payroll Breakdown
-        </h4>
+        <div className="space-y-0.5">
+          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Weekly Payroll Breakdown
+          </h4>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            In FM27, your Wage Budget only caps players. Backroom staff wages are paid
+            separately from club cash.
+          </p>
+        </div>
+        {financesPanel.payroll.combinedKnownWeeklyPayroll !== null && (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <span className="text-micro font-semibold text-slate-700 dark:text-slate-300">
+              Combined Weekly Wages (Players + Known Staff)
+            </span>
+            <span className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums">
+              ~{financesPanel.payroll.combinedKnownWeeklyPayrollLabel}
+            </span>
+            <span className="w-full text-micro text-slate-500 dark:text-slate-400">
+              Player Wage Bill ({financesPanel.payroll.clubPayrollLabel}) + known backroom staff
+              {financesPanel.payroll.staffMissingWageCount > 0
+                ? ` (${financesPanel.payroll.staffMissingWageCount} staff without a listed wage excluded)`
+                : ''}
+            </span>
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <FinancesStat
-            label="Player Wage Bill (Canonical)"
+            label="Player Wage Bill"
             value={financesPanel.payroll.clubPayrollLabel}
-            hint="FM27 finance table player wage spend — staff wages are separate and not included"
+            hint="Official player spend counted against your FM27 wage budget — staff wages are separate and not included"
           />
           <FinancesStat
             label="Player Wage Budget"
@@ -355,12 +377,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <FinancesStat
             label="Weekly Staff Payroll"
             value={financesPanel.payroll.staffPayrollLabel}
-            hint="Backroom staff contracts only — separate from the player wage bill; board/executives without contracts excluded"
+            hint="Paid on top of player wages — separate from the player wage bill; board/executives without contracts excluded"
           />
           <FinancesStat
             label="Squad Wage Subtotal"
             value={financesPanel.payroll.squadWageSubtotalLabel}
-            hint="Sum of individual player contracts — a subset of the player wage bill, not a club total"
+            hint="Included inside the Player Wage Bill above (not extra). Sum of individual player contracts — a subset of the player wage bill, lower because youth, loan, and bonus commitments are separate"
           />
         </div>
       </div>
@@ -376,7 +398,19 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         ) : (
           <>
             <ul className="space-y-1.5">
-              {financesPanel.sponsorships.map((deal, idx) => (
+              {financesPanel.sponsorships.map((deal, idx) => {
+                const showDealType =
+                  deal.type.trim().toLowerCase() !== deal.name.trim().toLowerCase();
+                const dateRange =
+                  deal.start && deal.start !== '--'
+                    ? `${deal.start}${deal.expires && deal.expires !== '--' ? ` to ${deal.expires}` : ''}`
+                    : deal.expires && deal.expires !== '--'
+                      ? `Ends ${deal.expires}`
+                      : '';
+                const subtitle = [showDealType ? deal.type : '', dateRange]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
                 <li
                   key={`${deal.name}-${idx}`}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs"
@@ -385,15 +419,11 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     <div className="font-semibold text-slate-900 dark:text-white truncate">
                       {deal.name}
                     </div>
-                    <div className="text-slate-500 dark:text-slate-400 truncate">
-                      {deal.type}
-                      {deal.start && deal.start !== '--'
-                        ? ` · ${deal.start}`
-                        : ''}
-                      {deal.expires && deal.expires !== '--'
-                        ? ` to ${deal.expires}`
-                        : ''}
-                    </div>
+                    {subtitle && (
+                      <div className="text-slate-500 dark:text-slate-400 truncate">
+                        {subtitle}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {deal.datesReordered && (
@@ -412,7 +442,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     </span>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Annual deals normally pay as a lump sum around their start/renewal date and
