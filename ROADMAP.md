@@ -124,6 +124,16 @@ On 28 November 2026:
 | 30 | R83 | Dedicated full-height mobile AI Analyst chat | Give AI Analyst a clean full-screen mobile chat layout with a sticky bottom input bar and a single compact pill for model, persona, and sync settings. | M |
 | 31 | R84 | Impeccable mobile critique & full regression gate | Run `impeccable` critique plus full mobile UI, accessibility, and keyboard audits across the new tab-free mobile shell and lock in regression tests. | S |
 
+## Wave 9: Mobile-First Football Analytics
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 32 | R85 | Mobile Analytics Deck (1 visual at a time) | Replace the tall vertical chart stack in `Squad → Analytics` on mobile with a clean single-row scrollable deck switcher so one focused, full-width visual owns the screen at a time. | S |
+| 33 | R86 | Pitch Zone Strength Heatmap | Interactive vertical pitch showing squad depth and star-rating quality across all 10 tactical zones (`GK` to `ST`), colour-coded emerald/amber/rose with 1-tap player drill-down. | M |
+| 34 | R87 | xG vs Goals & xA vs Assists Finishing Dumbbell Chart | Clean horizontal two-dot dumbbell bars (`○ Expected —— ● Actual`) highlighting clinical overperformers vs cold streaks without scatter-plot squinting on phones. | M |
+| 35 | R88 | Age-Curve & Minutes Peak-Window Strip | Four football age bands (`16–20 Developing`, `21–24 Rising`, `25–28 Peak`, `29+ Veteran`) with tappable player pills sized by season minutes played and a plain-English balance verdict. | M |
+| 36 | R89 | Wage Value-for-Money & Matchday xG Pulse | Ranked wage-efficiency bars (impact/rating per £100/wk) and a compact diverging Matchday xG Pulse ribbon across recent competitive fixtures (also surfaced in Matches → Trends & xG). | M |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -154,7 +164,8 @@ On 28 November 2026:
 - **R82** — Done. Standardised mobile cards across Staff (`StaffDirectory`), Transfers (`SquadAdviceView`), Squad (`SquadCardsList`), and Matches (`MatchLogCard`) to crisp 3-line medium cards (keeping wages, contract expiry, and xG visible at a glance without nested mini-card bloat).
 - **R83** — Done. Upgraded mobile AI Analyst chat with a taller 62dvh message feed (`AnalystChatFeed`), a sticky bottom chat composer with a compact `Sync options` toggle pill (`AnalystComposer`), and a single-row scrollable `MobileHubTabs` bar.
 - **R84** — Done. Locked in Wave 8 mobile invariants with `src/utils/wave8MobileShell.test.ts` and verified clean `npm run lint`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, and `npm run ui:audit` (`0px` overflow, `0` touch targets under 36px across all 6 sections on mobile & desktop).
-- **Waves 1, 2, 4, 5, 6, 7, and 8 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
+- **R85** — Done. Turned `Squad → Analytics` into a focused single-row **Mobile Analytics Deck** (`SquadAnalyticsView.tsx`, `mobileAnalyticsSelectors.ts`) so one full-width visual owns the phone screen at a time.
+- **Next up:** **R86** (Pitch Zone Strength Heatmap). Remaining Wave 3 items require user/physical inputs: **R60**, **R62**, **R63**.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
