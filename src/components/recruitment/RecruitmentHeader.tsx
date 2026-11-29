@@ -329,8 +329,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         </div>
       </div>
 
-      {/* 5 Focused View Switchers (Unified In-Game Shortlist, Zero Generic Market Dump) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-1">
+      {/* 5 Focused View Switchers (single-row horizontal scroll on mobile, grid on sm+) */}
+      <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-1 pb-1">
         {(
           [
             {
@@ -374,7 +374,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               key={t.id}
               type="button"
               onClick={() => setView(t.id)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 sm:px-2.5 py-2.5 min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 view === t.id
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border border-slate-800 hover:text-slate-200'

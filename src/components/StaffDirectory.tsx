@@ -304,14 +304,14 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                 className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               />
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-1 sm:pb-0 w-full sm:w-auto">
               {FILTER_ORDER.map((id) => (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={directoryFilter === id}
                   onClick={() => setDirectoryFilter(id)}
-                  className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                     directoryFilter === id
                       ? id === 'expiring'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/45'

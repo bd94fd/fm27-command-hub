@@ -58,7 +58,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
     <div className="space-y-3">
       {/* Filter Pills + Search */}
       <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-1 sm:pb-0">
           {(
             [
               { id: 'ALL', label: `All (${scopedPlayerAdvice.length})` },

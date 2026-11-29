@@ -97,11 +97,11 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         </div>
       )}
 
-      {/* View Preset Tabs (wrap cleanly on mobile so Overview is never clipped) */}
+      {/* View Preset Tabs (single-row horizontal scroll on mobile, wrap on sm+) */}
       <div
         role="tablist"
         aria-label="Squad view presets"
-        className="flex flex-wrap items-center gap-1.5"
+        className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pb-1 sm:pb-0"
       >
         {SQUAD_VIEW_PRESETS.map((preset) => {
           const isActive = preset.id === activePresetId;
