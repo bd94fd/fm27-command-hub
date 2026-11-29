@@ -176,7 +176,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     <div className="space-y-4">
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-4 gap-1.5 pb-1 sm:pb-0">
           {(
             [
               { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
@@ -195,7 +195,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   setSubTab(tab.id);
                   onSubTabChange?.(tab.id);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[36px] rounded-lg px-2.5 py-2 text-xs font-semibold border transition cursor-pointer ${
+                className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg px-3 sm:px-2.5 py-2 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
