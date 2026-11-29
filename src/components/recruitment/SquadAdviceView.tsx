@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, GitCompare, Search, Sparkles } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -9,6 +9,11 @@ import {
   formatCompactCurrency,
   formatContractExpiry,
 } from '../../utils/squadViewHelpers';
+import {
+  MOBILE_LIST_PAGE_SIZE,
+  nextWindowLimit,
+  takeLeadingWindow,
+} from '../../utils/listWindow';
 import { verdictBadgeClass } from './recruitmentBadges';
 import type { PlayerAdviceItem } from './recruitmentTypes';
 
@@ -39,6 +44,16 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   onOpenShortlistTarget,
   onCompareShortlistTarget,
 }) => {
+  const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
+  useEffect(() => {
+    setVisibleLimit(MOBILE_LIST_PAGE_SIZE);
+  }, [verdictFilter, search]);
+
+  const visibleAdvice = useMemo(
+    () => takeLeadingWindow(filteredAdvice, visibleLimit),
+    [filteredAdvice, visibleLimit]
+  );
+
   return (
     <div className="space-y-3">
       {/* Filter Pills + Search */}
@@ -106,7 +121,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
 
       {/* Player Advice Cards */}
       <div className="space-y-2.5">
-        {filteredAdvice.map((item) => {
+        {visibleAdvice.map((item) => {
           const p = item.player;
           const marketValueText =
             p.marketValueCapped || p.marketValueState === 'capped'
@@ -329,6 +344,33 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
             </div>
           );
         })}
+        {filteredAdvice.length > visibleAdvice.length && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            <span className="text-micro text-slate-400">
+              Showing {visibleAdvice.length} of {filteredAdvice.length} players
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setVisibleLimit((prev) =>
+                    nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length)
+                  )
+                }
+                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+              >
+                Show {MOBILE_LIST_PAGE_SIZE} More
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit(filteredAdvice.length)}
+                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
+              >
+                Show All ({filteredAdvice.length})
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

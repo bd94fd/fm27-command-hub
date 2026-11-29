@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextWindowLimit, takeLeadingWindow, takeTrailingWindow } from './listWindow';
+import {
+  MOBILE_LIST_PAGE_SIZE,
+  nextWindowLimit,
+  takeLeadingWindow,
+  takeTrailingWindow,
+} from './listWindow';
 
 const items = Array.from({ length: 120 }, (_, i) => i + 1);
+
+test('MOBILE_LIST_PAGE_SIZE bounds initial mobile card lists to a concise page', () => {
+  assert.equal(MOBILE_LIST_PAGE_SIZE, 10);
+  assert.equal(takeLeadingWindow(items, MOBILE_LIST_PAGE_SIZE).length, 10);
+  assert.equal(nextWindowLimit(MOBILE_LIST_PAGE_SIZE, MOBILE_LIST_PAGE_SIZE, 25), 20);
+});
 
 test('leading window trims to the limit and keeps order', () => {
   assert.deepEqual(takeLeadingWindow(items, 30), items.slice(0, 30));

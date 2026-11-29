@@ -195,6 +195,50 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         },
       },
       {
+        id: 'nav-finances',
+        category: 'Navigation',
+        title: 'Club Finances, Wages & Runway',
+        subtitle: 'Hub · Bank balance, wage cap, sponsorships, and what-if budget sandbox',
+        badge: 'Hub',
+        onSelect: () => {
+          onSelectTab('sync');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-journey',
+        category: 'Navigation',
+        title: 'Save-to-Save Journey & AI Briefing',
+        subtitle: 'Hub · Compare career saves, stat risers/fallers, and season narrative',
+        badge: 'Hub',
+        onSelect: () => {
+          onSelectTab('sync');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-contracts',
+        category: 'Navigation',
+        title: 'Contract Expiry & Renewals',
+        subtitle: 'Transfers · Expiring deals, renewal priorities, and wage savings',
+        badge: 'Transfers',
+        onSelect: () => {
+          onSelectTab('recruitment');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-loans',
+        category: 'Navigation',
+        title: 'Loan Strategy & Positional Depth',
+        subtitle: 'Transfers · Incoming loans, U21 development loans, and squad depth gaps',
+        badge: 'Transfers',
+        onSelect: () => {
+          onSelectTab('recruitment');
+          onClose();
+        },
+      },
+      {
         id: 'nav-kb',
         category: 'Navigation',
         title: 'FM27 Patch 27.1.0 Verified Knowledge Base',

@@ -6,6 +6,8 @@
  * phone, so each list shows a page and grows on request.
  */
 
+export const MOBILE_LIST_PAGE_SIZE = 10;
+
 export function takeLeadingWindow<T>(items: readonly T[], limit: number): readonly T[] {
   if (!Number.isFinite(limit) || limit >= items.length) return items;
   return items.slice(0, Math.max(0, limit));

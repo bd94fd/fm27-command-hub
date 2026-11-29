@@ -16,7 +16,11 @@ import type {
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import { getPositionRelevantAttributes } from '../../utils/recruitmentHelpers';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
-import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import {
+  MOBILE_LIST_PAGE_SIZE,
+  nextWindowLimit,
+  takeLeadingWindow,
+} from '../../utils/listWindow';
 
 type ShortlistFilterKey =
   | 'ALL'
@@ -25,7 +29,7 @@ type ShortlistFilterKey =
   | 'LOAN'
   | 'PINNED';
 
-const SHORTLIST_PAGE_SIZE = 30;
+const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
 interface ShortlistViewProps {
   shortlistAudit: ShortlistAuditSummary;

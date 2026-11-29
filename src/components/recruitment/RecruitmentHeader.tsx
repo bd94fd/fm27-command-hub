@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Bookmark,
   Briefcase,
   CalendarClock,
+  ChevronDown,
+  ChevronUp,
   Layers,
   Sparkles,
   TrendingDown,
@@ -71,9 +73,10 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 }) => {
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
+  const [showMobileStrategy, setShowMobileStrategy] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-5 space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -82,7 +85,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               ? `${clubName} · Transfers, Contracts & Squad Audit`
               : 'Transfers, Contracts & Squad Audit'}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
             Club-aware transfer &amp; contract strategy factoring in finances, financial runway, youth potential, personalities &amp; positional depth ({saveDate})
           </p>
         </div>
@@ -140,96 +143,129 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         </div>
       </div>
 
-      {/* Club Size & Debt Strategy Banner */}
+      {/* Mobile 1-tap Strategy & Registration drawer toggle so sub-tabs appear near top of screen 1 */}
       {hasPlayers && (
-        <div
-          className={`rounded-xl border p-3 space-y-1.5 ${
+        <button
+          type="button"
+          onClick={() => setShowMobileStrategy((prev) => !prev)}
+          aria-expanded={showMobileStrategy}
+          className={`md:hidden w-full min-h-[44px] rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold transition cursor-pointer ${
             clubProfile.isInDebt
-              ? 'border-rose-500/40 bg-rose-950/25'
+              ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
               : clubProfile.isMateriallyOverWageBudget
-                ? 'border-amber-500/40 bg-amber-950/20'
-                : 'border-emerald-500/30 bg-emerald-950/20'
+                ? 'border-amber-500/40 bg-amber-950/20 text-amber-200'
+                : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200'
           }`}
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+          <span className="flex items-center gap-1.5 min-w-0">
             {clubProfile.isInDebt && (
               <TrendingDown className="h-4 w-4 text-rose-400 shrink-0" />
             )}
-            <span
-              className={
-                clubProfile.isInDebt
-                  ? 'text-rose-300'
-                  : clubProfile.isMateriallyOverWageBudget
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
-              }
-            >
-              {clubProfile.strategyHeadline}
-            </span>
-          </div>
-          <ul className="space-y-0.5 text-micro text-slate-300">
-            {clubProfile.strategyBullets.map((b, idx) => (
-              <li key={idx} className="flex items-start gap-1.5">
-                <span className="text-slate-500">•</span>
-                <span>{b}</span>
-              </li>
-            ))}
-            {audit.tierBenchmarks.divisionDeficits.map((def, idx) => (
-              <li key={`div-${idx}`} className="flex items-start gap-1.5 text-amber-300">
-                <span className="text-amber-400">•</span>
-                <span>Division Benchmark Gap: {def}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+            <span className="truncate">{clubProfile.strategyHeadline}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-slate-300">
+            {showMobileStrategy ? 'Hide' : 'Details'}
+            {showMobileStrategy ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </span>
+        </button>
       )}
 
-      {/* Pass 1 Tier-1: Competition Registration Compliance Strip */}
-      {competitionRules && registrationCheck && hasPlayers && (
-        <div
-          className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
-            registrationCheck.overLimit
-              ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
-              : 'border-sky-500/30 bg-sky-950/20 text-sky-200'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-2 font-semibold">
-            <span className="uppercase tracking-wider text-2xs px-1.5 py-0.5 rounded-md bg-slate-900/70 border border-slate-700 text-slate-200">
-              Registration Compliance · {competitionRules.competitionName || 'League'}
-            </span>
-            {competitionRules.maxSquadSize !== null && (
-              <span className="font-mono">
-                {registrationCheck.countableSenior} / {competitionRules.maxSquadSize} Senior Slots
-                {competitionRules.u21Exempt
-                  ? ` (${registrationCheck.u21Count} U21 Exempt)`
-                  : ''}
+      {/* Club Size & Debt Strategy Banner + Registration Strip (always shown on md+, toggleable on mobile) */}
+      <div className={showMobileStrategy ? 'space-y-3' : 'hidden md:block space-y-3'}>
+        {hasPlayers && (
+          <div
+            className={`rounded-xl border p-3 space-y-1.5 ${
+              clubProfile.isInDebt
+                ? 'border-rose-500/40 bg-rose-950/25'
+                : clubProfile.isMateriallyOverWageBudget
+                  ? 'border-amber-500/40 bg-amber-950/20'
+                  : 'border-emerald-500/30 bg-emerald-950/20'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              {clubProfile.isInDebt && (
+                <TrendingDown className="h-4 w-4 text-rose-400 shrink-0" />
+              )}
+              <span
+                className={
+                  clubProfile.isInDebt
+                    ? 'text-rose-300'
+                    : clubProfile.isMateriallyOverWageBudget
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                }
+              >
+                {clubProfile.strategyHeadline}
               </span>
-            )}
-            {registrationCheck.overLimit && (
-              <span className="text-rose-300 font-bold">
-                OVER LIMIT — trim or loan senior squad before registration lock
-              </span>
-            )}
+            </div>
+            <ul className="space-y-0.5 text-micro text-slate-300">
+              {clubProfile.strategyBullets.map((b, idx) => (
+                <li key={idx} className="flex items-start gap-1.5">
+                  <span className="text-slate-500">•</span>
+                  <span>{b}</span>
+                </li>
+              ))}
+              {audit.tierBenchmarks.divisionDeficits.map((def, idx) => (
+                <li key={`div-${idx}`} className="flex items-start gap-1.5 text-amber-300">
+                  <span className="text-amber-400">•</span>
+                  <span>Division Benchmark Gap: {def}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-micro font-mono text-slate-300">
-            {competitionRules.minHomegrownClub !== null && (
-              <span>Min HGC: {competitionRules.minHomegrownClub}</span>
-            )}
-            {competitionRules.minHomegrownNation !== null && (
-              <span>Min HGN: {competitionRules.minHomegrownNation}</span>
-            )}
-            {competitionRules.maxForeignPlayers !== null && (
-              <span>Max Foreign: {competitionRules.maxForeignPlayers}</span>
-            )}
-            {competitionRules.matchdaySubsLimit !== null && (
-              <span>Matchday Subs: {competitionRules.matchdaySubsLimit}</span>
-            )}
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* 4 Compact Financial & Action KPIs (Single Canonical Financial Source of Truth) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {/* Pass 1 Tier-1: Competition Registration Compliance Strip */}
+        {competitionRules && registrationCheck && hasPlayers && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+              registrationCheck.overLimit
+                ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
+                : 'border-sky-500/30 bg-sky-950/20 text-sky-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <span className="uppercase tracking-wider text-2xs px-1.5 py-0.5 rounded-md bg-slate-900/70 border border-slate-700 text-slate-200">
+                Registration Compliance · {competitionRules.competitionName || 'League'}
+              </span>
+              {competitionRules.maxSquadSize !== null && (
+                <span className="font-mono">
+                  {registrationCheck.countableSenior} / {competitionRules.maxSquadSize} Senior Slots
+                  {competitionRules.u21Exempt
+                    ? ` (${registrationCheck.u21Count} U21 Exempt)`
+                    : ''}
+                </span>
+              )}
+              {registrationCheck.overLimit && (
+                <span className="text-rose-300 font-bold">
+                  OVER LIMIT — trim or loan senior squad before registration lock
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-micro font-mono text-slate-300">
+              {competitionRules.minHomegrownClub !== null && (
+                <span>Min HGC: {competitionRules.minHomegrownClub}</span>
+              )}
+              {competitionRules.minHomegrownNation !== null && (
+                <span>Min HGN: {competitionRules.minHomegrownNation}</span>
+              )}
+              {competitionRules.maxForeignPlayers !== null && (
+                <span>Max Foreign: {competitionRules.maxForeignPlayers}</span>
+              )}
+              {competitionRules.matchdaySubsLimit !== null && (
+                <span>Matchday Subs: {competitionRules.matchdaySubsLimit}</span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4 Compact Financial & Action KPIs (2-up on mobile, 4-up on desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
           <div className="text-micro text-slate-400">Bank Balance &amp; Wage Cap</div>
           <div
