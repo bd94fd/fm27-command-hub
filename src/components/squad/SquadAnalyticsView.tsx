@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type {
@@ -9,6 +9,11 @@ import type {
 } from '../../types/fmSave';
 import type { SquadTransferAuditSummary, TransferActionVerdict } from '../../utils/transferAudit';
 import { evaluateSquadPlayerCard } from '../../utils/cardIntelligenceEngine';
+import {
+  ANALYTICS_DECK_TABS,
+  type AnalyticsDeckTabId,
+  resolveInitialAnalyticsDeckTab,
+} from '../../utils/mobileAnalyticsSelectors';
 import {
   AttributeRadarChart,
   PercentilePizzaChart,
@@ -48,98 +53,143 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   squadTransferAudit,
   transferVerdictById,
 }) => {
-  return (
-    <div className="space-y-4 mt-4">
-      {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-semibold text-white">
-              Player Radar &amp; Position Percentile Pizza
-            </span>
-            <p className="text-micro text-slate-400">
-              Compare attributes and division-benchmarked percentiles side-by-side
-            </p>
-          </div>
-          <select
-            aria-label="Select player for attribute radar"
-            value={activeRadarPlayer?.id || ''}
-            onChange={(e) => setRadarPlayerId(e.target.value)}
-            className="w-full sm:w-auto sm:max-w-[260px] min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-200"
-          >
-            {players.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.position})
-              </option>
-            ))}
-          </select>
-        </div>
+  const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
+    resolveInitialAnalyticsDeckTab(matches.length >= 2)
+  );
 
-        {activeRadarPlayer && (() => {
-          const radarIntel = evaluateSquadPlayerCard(activeRadarPlayer, players, {
-            divisionBenchmarks,
-            activeTactic: lastMatchTactic,
-            governance,
-            transferVerdict: transferVerdictById.get(activeRadarPlayer.id) ?? null,
-          });
+  const deckTabs = ANALYTICS_DECK_TABS.filter(
+    (tab) => tab.id !== 'xg' || matches.length >= 2
+  );
+  const effectiveDeckTab: AnalyticsDeckTabId =
+    activeDeckTab === 'xg' && matches.length < 2 ? 'radar' : activeDeckTab;
+
+  return (
+    <div className="space-y-4 mt-3">
+      {/* Focused Single-Row Analytics Deck Switcher (1 visual at a time on mobile; all visible on md+ or selectable) */}
+      <div
+        role="tablist"
+        aria-label="Squad analytics deck"
+        className="md:hidden flex flex-nowrap overflow-x-auto gap-1.5 pb-1"
+      >
+        {deckTabs.map((tab) => {
+          const active = effectiveDeckTab === tab.id;
           return (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex justify-center min-w-0">
-                  <AttributeRadarChart player={activeRadarPlayer} size={265} />
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex justify-center min-w-0">
-                  <PercentilePizzaChart
-                    slices={radarIntel.pizzaSlices}
-                    playerName={activeRadarPlayer.name}
-                    subtitle={`Club DNA ${radarIntel.dnaFitPct}% · ${radarIntel.verdictLabel}`}
-                    size={265}
-                  />
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-200 min-w-0">
-                  <strong className="text-emerald-300">{radarIntel.verdictLabel}:</strong>{' '}
-                  {radarIntel.inlineRationale}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onSelectPlayer?.(activeRadarPlayer)}
-                  className="min-h-[40px] sm:min-h-[32px] px-2.5 rounded-lg text-micro font-semibold text-sky-300 hover:text-sky-200 bg-sky-500/10 border border-sky-500/30 shrink-0 cursor-pointer"
-                >
-                  Open Deep Profile →
-                </button>
-              </div>
-            </div>
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveDeckTab(tab.id)}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                active
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              {tab.shortLabel}
+            </button>
           );
-        })()}
+        })}
+      </div>
+
+      {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}
+      <div className={effectiveDeckTab === 'radar' ? 'block' : 'hidden md:block'}>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                Player Radar &amp; Position Percentile Pizza
+              </span>
+              <p className="text-micro text-slate-500 dark:text-slate-400">
+                Compare attributes and division-benchmarked percentiles side-by-side
+              </p>
+            </div>
+            <select
+              aria-label="Select player for attribute radar"
+              value={activeRadarPlayer?.id || ''}
+              onChange={(e) => setRadarPlayerId(e.target.value)}
+              className="w-full sm:w-auto sm:max-w-[260px] min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-200"
+            >
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.position})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {activeRadarPlayer && (() => {
+            const radarIntel = evaluateSquadPlayerCard(activeRadarPlayer, players, {
+              divisionBenchmarks,
+              activeTactic: lastMatchTactic,
+              governance,
+              transferVerdict: transferVerdictById.get(activeRadarPlayer.id) ?? null,
+            });
+            return (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex justify-center min-w-0">
+                    <AttributeRadarChart player={activeRadarPlayer} size={265} />
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex justify-center min-w-0">
+                    <PercentilePizzaChart
+                      slices={radarIntel.pizzaSlices}
+                      playerName={activeRadarPlayer.name}
+                      subtitle={`Club DNA ${radarIntel.dnaFitPct}% · ${radarIntel.verdictLabel}`}
+                      size={265}
+                    />
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-200 min-w-0">
+                    <strong className="text-emerald-300">{radarIntel.verdictLabel}:</strong>{' '}
+                    {radarIntel.inlineRationale}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPlayer?.(activeRadarPlayer)}
+                    className="min-h-[40px] sm:min-h-[32px] px-2.5 rounded-lg text-micro font-semibold text-sky-300 hover:text-sky-200 bg-sky-500/10 border border-sky-500/30 shrink-0 cursor-pointer"
+                  >
+                    Open Deep Profile →
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </div>
 
       {/* Row 2: Interactive Multi-Preset Scatter Explorer */}
-      <InteractiveScatterExplorer
-        players={players}
-        selectedPlayerId={activeRadarPlayer?.id || null}
-        onSelectPlayer={(p) => {
-          setRadarPlayerId(p.id);
-          onSelectPlayer?.(p);
-        }}
-      />
+      <div className={effectiveDeckTab === 'scatter' ? 'block' : 'hidden md:block'}>
+        <InteractiveScatterExplorer
+          players={players}
+          selectedPlayerId={activeRadarPlayer?.id || null}
+          onSelectPlayer={(p) => {
+            setRadarPlayerId(p.id);
+            onSelectPlayer?.(p);
+          }}
+        />
+      </div>
 
       {/* Row 3: Match xG Momentum & Finishing Trends */}
       {matches.length >= 2 && (
-        <MatchXgMomentumChart
-          matches={matches}
-          saveDate={saveDate}
-          title="Season xG Momentum & Finishing Variance"
-        />
+        <div className={effectiveDeckTab === 'xg' ? 'block' : 'hidden md:block'}>
+          <MatchXgMomentumChart
+            matches={matches}
+            saveDate={saveDate}
+            title="Season xG Momentum & Finishing Variance"
+          />
+        </div>
       )}
 
       {/* Row 4: Primary Positional Depth + FM27 Squad Planner */}
-      <SquadDepthAndPlannerChart
-        positionalNeeds={squadTransferAudit.positionalNeeds}
-        squadPlanner={squadPlanner}
-        lastMatchTactic={lastMatchTactic}
-      />
+      <div className={effectiveDeckTab === 'depth' ? 'block' : 'hidden md:block'}>
+        <SquadDepthAndPlannerChart
+          positionalNeeds={squadTransferAudit.positionalNeeds}
+          squadPlanner={squadPlanner}
+          lastMatchTactic={lastMatchTactic}
+        />
+      </div>
     </div>
   );
 };
