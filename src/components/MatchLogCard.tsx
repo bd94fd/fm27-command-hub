@@ -61,7 +61,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
   return (
     <div
-      className={`rounded-xl border ${resultHairlineBorder} bg-white dark:bg-slate-950/60 p-3.5 space-y-2.5`}
+      className={`rounded-xl border ${resultHairlineBorder} bg-white dark:bg-slate-950/60 p-3 sm:p-3.5 space-y-2`}
     >
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">

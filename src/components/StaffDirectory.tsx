@@ -370,27 +370,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                         key={`m-${s.id}`}
                         type="button"
                         onClick={() => onSelectStaff(s)}
-                        className="w-full text-left p-3.5 hover:bg-slate-800/70 active:bg-slate-800/70 transition space-y-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="w-full min-h-[44px] text-left px-3.5 py-2.5 hover:bg-slate-800/70 active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-white truncate">
-                              {s.name}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                              <span className="text-xs text-sky-300 truncate">
-                                {s.role}
-                              </span>
-                              <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-micro uppercase tracking-wider text-slate-400">
-                                {dept}
-                              </span>
-                              {s.secondaryJob && (
-                                <span className="rounded-md bg-slate-800/70 px-1.5 py-0.5 text-micro text-slate-300 truncate max-w-full">
-                                  2nd job: {s.secondaryJob}
-                                </span>
-                              )}
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-white truncate">
+                            {s.name}
+                          </span>
                           {headline.stars === null ? (
                             <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-400 shrink-0">
                               --
@@ -402,30 +387,23 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5 text-xs">
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-800/80 px-2 py-1.5 min-w-0">
-                            <div className="text-micro uppercase text-slate-400">
-                              Dept Role Rating
-                            </div>
-                            <div className="text-slate-200 font-medium break-words">
-                              {headline.label}
-                            </div>
-                          </div>
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-800/80 px-2 py-1.5 min-w-0">
-                            <div className="text-micro uppercase text-slate-400">
-                              Weekly Wage
-                            </div>
-                            <div className="font-mono text-slate-200 tabular-nums">
-                              {formatWeeklyWage(s.wagePw)}
-                            </div>
-                          </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-micro min-w-0">
+                          <span className="text-sky-300 font-medium truncate">
+                            {s.role}
+                          </span>
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 uppercase tracking-wider text-slate-400">
+                            {dept}
+                          </span>
+                          <span className="text-slate-300 truncate">
+                            <span className="sr-only">Dept Role Rating: </span>· {headline.label}
+                          </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-mono text-slate-400">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-300 tabular-nums">
                           <span className="truncate">
-                            Exp {formatContractExpiry(s.expires)}
+                            {formatWeeklyWage(s.wagePw)} · Exp {formatContractExpiry(s.expires)}
                           </span>
                           {expiringSoon && (
-                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-micro font-sans font-semibold text-amber-300">
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-300">
                               <Clock className="h-2.5 w-2.5" />
                               Expiring
                             </span>
