@@ -71,7 +71,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             <button
               type="button"
               onClick={() => onSelectPlayer?.(p)}
-              className="w-full min-h-[44px] text-left p-3.5 cursor-pointer"
+              className="w-full min-h-[44px] text-left p-3 sm:p-3.5 cursor-pointer"
             >
               {/* Top line: Shirt #, Name, Pos, Age, Stars */}
               <div className="flex items-start justify-between gap-2">

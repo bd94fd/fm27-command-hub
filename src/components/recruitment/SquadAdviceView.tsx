@@ -136,7 +136,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
           return (
             <div
               key={p.id}
-              className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-2.5 hover:border-slate-700 transition"
+              className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-2 hover:border-slate-700 transition"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <button
@@ -158,7 +158,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                     </span>
                   </div>
-                  <div className="text-micro text-emerald-400/80 mt-0.5">
+                  <div className="hidden sm:block text-micro text-emerald-400/80 mt-0.5">
                     Tap for full Player Card →
                   </div>
                 </button>
@@ -192,8 +192,22 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 </div>
               </div>
 
-              {/* Complete 4-KPI Block (2×2 on phones, 4-across on sm+) */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {/* Compact 1-line mobile stat strip (wage, contract, mins, value) */}
+              <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw)}</span>
+                <span className="text-slate-600">·</span>
+                <span className={contractUrgencyCls}>
+                  Exp {formatContractExpiry(p.expires)}
+                  {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span>{p.apps || 0}g/{p.minutes}m</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-emerald-300">{marketValueText}</span>
+              </div>
+
+              {/* Complete 4-KPI Block (desktop/tablet sm+) */}
+              <div className="hidden sm:grid sm:grid-cols-4 gap-1.5">
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
                   <div className="text-2xs uppercase tracking-wider text-slate-400">
                     Wage
