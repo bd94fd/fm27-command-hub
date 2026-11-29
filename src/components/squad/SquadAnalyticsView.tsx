@@ -26,6 +26,10 @@ import {
 import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
 import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
 import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
+import {
+  MatchdayXgPulseRibbon,
+  WageValueChart,
+} from '../charts/WageValueAndPulseCharts';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -110,6 +114,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
         <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
+      {/* Row 0d: Wage Value-for-Money Ranking (R89) */}
+      <div className={effectiveDeckTab === 'value' ? 'block' : 'hidden md:block'}>
+        <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
+      </div>
+
       {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}
       <div className={effectiveDeckTab === 'radar' ? 'block' : 'hidden md:block'}>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3">
@@ -189,9 +198,10 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
         />
       </div>
 
-      {/* Row 3: Match xG Momentum & Finishing Trends */}
+      {/* Row 3: Match xG Momentum & Finishing Trends + Competitive xG Pulse (R89) */}
       {matches.length >= 2 && (
-        <div className={effectiveDeckTab === 'xg' ? 'block' : 'hidden md:block'}>
+        <div className={effectiveDeckTab === 'xg' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+          <MatchdayXgPulseRibbon matches={matches} />
           <MatchXgMomentumChart
             matches={matches}
             saveDate={saveDate}

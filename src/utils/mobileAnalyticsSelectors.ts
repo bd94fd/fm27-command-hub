@@ -6,12 +6,14 @@
  * Zero fake data, zero raw CA/PA, strict TypeScript, and shared formatters only.
  */
 
-import type { PlayerRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { classifyMatchEntryBucket } from './matchScopeHelpers';
 
 export type AnalyticsDeckTabId =
   | 'pitch'
   | 'finishing'
   | 'age'
+  | 'value'
   | 'radar'
   | 'scatter'
   | 'xg'
@@ -27,6 +29,7 @@ export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'pitch', label: 'Pitch Zone Heatmap', shortLabel: 'Pitch Map' },
   { id: 'finishing', label: 'Finishing & Creativity', shortLabel: 'Finishing' },
   { id: 'age', label: 'Age & Minutes Curve', shortLabel: 'Age Curve' },
+  { id: 'value', label: 'Wage Value-for-Money', shortLabel: 'Wage Value' },
   { id: 'radar', label: 'Radar & Pizza', shortLabel: 'Radar' },
   { id: 'scatter', label: 'Scatter Explorer', shortLabel: 'Scatter' },
   { id: 'xg', label: 'xG Momentum', shortLabel: 'xG Trend' },
@@ -308,4 +311,128 @@ export function buildAgeMinutesProfile(
     verdict,
     bands,
   };
+}
+
+export type WageValueTier = 'bargain' | 'fair' | 'heavy';
+
+export interface WageValueRow {
+  player: PlayerRecord;
+  wagePw: number;
+  impactMetric: number;
+  impactLabel: string;
+  valueScore: number;
+  tier: WageValueTier;
+}
+
+/**
+ * Ranks squad players by impact per £100/wk (R89).
+ * Strictly excludes players with missing or £0 wages (zero counts as missing)
+ * and uses real season avg rating (falling back to relative star rating).
+ */
+export function buildWageValueRows(
+  players: readonly PlayerRecord[]
+): WageValueRow[] {
+  const scored: Array<Omit<WageValueRow, 'tier'>> = [];
+
+  for (const player of players) {
+    const wagePw = player.wagePw;
+    if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
+      continue;
+    }
+
+    let impactMetric = 0;
+    let impactLabel = '';
+    if (typeof player.rating === 'number' && Number.isFinite(player.rating) && player.rating > 0) {
+      impactMetric = player.rating;
+      impactLabel = `${player.rating.toFixed(2)} avg`;
+    } else if (typeof player.ability === 'number' && Number.isFinite(player.ability) && player.ability > 0) {
+      impactMetric = player.ability * 1.5;
+      impactLabel = `${player.ability.toFixed(1)}★`;
+    } else {
+      continue;
+    }
+
+    const valueScore = Number((impactMetric / (wagePw / 100)).toFixed(2));
+    scored.push({
+      player,
+      wagePw,
+      impactMetric,
+      impactLabel,
+      valueScore,
+    });
+  }
+
+  if (scored.length === 0) return [];
+
+  const sortedScores = scored.map((r) => r.valueScore).sort((a, b) => a - b);
+  const mid = Math.floor(sortedScores.length / 2);
+  const median =
+    sortedScores.length % 2 === 0
+      ? (sortedScores[mid - 1] + sortedScores[mid]) / 2
+      : sortedScores[mid];
+
+  return scored
+    .map((row): WageValueRow => {
+      let tier: WageValueTier = 'fair';
+      if (row.valueScore >= median * 1.25) {
+        tier = 'bargain';
+      } else if (row.valueScore <= median * 0.7) {
+        tier = 'heavy';
+      }
+      return { ...row, tier };
+    })
+    .sort((a, b) => {
+      if (b.valueScore !== a.valueScore) return b.valueScore - a.valueScore;
+      return a.player.name.localeCompare(b.player.name);
+    });
+}
+
+export type MatchdayXgDominance = 'dominated' | 'even' | 'outplayed';
+
+export interface MatchdayXgPulseItem {
+  match: MatchLogEntry;
+  xGFor: number;
+  xGAgainst: number;
+  xgDiff: number;
+  dominance: MatchdayXgDominance;
+}
+
+/**
+ * Builds a compact diverging Matchday xG Pulse across recent competitive
+ * (League + Cup) fixtures only (R89). Friendlies are always excluded.
+ */
+export function buildMatchdayXgPulse(
+  matches: readonly MatchLogEntry[],
+  limit = 10
+): MatchdayXgPulseItem[] {
+  const competitive = matches.filter((m) => {
+    const bucket = classifyMatchEntryBucket(m, matches);
+    if (bucket !== 'league' && bucket !== 'cup') return false;
+    return (
+      typeof m.xGFor === 'number' &&
+      Number.isFinite(m.xGFor) &&
+      typeof m.xGAgainst === 'number' &&
+      Number.isFinite(m.xGAgainst)
+    );
+  });
+
+  if (competitive.length === 0) return [];
+
+  const recent = competitive.slice(-Math.max(1, limit));
+
+  return recent.map((match) => {
+    const xGFor = Number((match.xGFor as number).toFixed(2));
+    const xGAgainst = Number((match.xGAgainst as number).toFixed(2));
+    const xgDiff = Number((xGFor - xGAgainst).toFixed(2));
+    const dominance: MatchdayXgDominance =
+      xgDiff >= 0.35 ? 'dominated' : xgDiff <= -0.35 ? 'outplayed' : 'even';
+
+    return {
+      match,
+      xGFor,
+      xGAgainst,
+      xgDiff,
+      dominance,
+    };
+  });
 }

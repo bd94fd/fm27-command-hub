@@ -168,7 +168,8 @@ On 28 November 2026:
 - **R86** — Done. Built the interactive 10-zone **Pitch Zone Strength Heatmap** (`PitchZoneHeatmap.tsx`, `buildPitchZoneHeatmap` in `mobileAnalyticsSelectors.ts`) colour-coded by real depth and relative star rating with 1-tap player drill-down, wired as the default mobile analytics deck view.
 - **R87** — Done. Added the **xG vs Goals & xA vs Assists Finishing Dumbbell Chart** (`FinishingDumbbellChart.tsx`, `buildFinishingDumbbellRows` in `mobileAnalyticsSelectors.ts`) with horizontal two-dot dumbbell bars, Goals/Assists toggle, 1-tap player drill-down, and clean pre-season empty state.
 - **R88** — Done. Added the **Age-Curve & Minutes Peak-Window Strip** (`AgeMinutesCurveChart.tsx`, `buildAgeMinutesProfile` in `mobileAnalyticsSelectors.ts`) grouping the squad into four football age bands with minutes-weighted tappable player pills and a plain-English balance verdict.
-- **Next up:** **R89** (Wage Value-for-Money & Matchday xG Pulse). Remaining Wave 3 items require user/physical inputs: **R60**, **R62**, **R63**.
+- **R89** — Done. Added **Wage Value-for-Money** (`WageValueChart`, `buildWageValueRows` excluding missing/£0 wages and using shared `formatWeeklyWage`) and the competitive-only **Matchday xG Pulse** ribbon (`MatchdayXgPulseRibbon`, `buildMatchdayXgPulse` via `classifyMatchEntryBucket`) across both `Squad → Analytics` and `Matches → Trends & xG`. **Wave 9 complete.**
+- **Next up:** Remaining Wave 3 items require user/physical inputs: **R60** (physical Android PWA re-test), **R62** (second distinct `.fm` save), **R63** (real phone decode timing & memory).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
