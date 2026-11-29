@@ -67,6 +67,7 @@ import {
   classifyMatchCompetitionBucket,
   deriveFootballSeasonLabel,
   extractMatchSeasons,
+  formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
   formatCompetitionBucketTag,
   formatSignedCurrency,
@@ -1546,11 +1547,12 @@ export function buildLiveTacticalAnalystContext(
     const matchLines = recentToList.map((m) => {
       const tag = formatCompetitionBucketTag(classifyMatchCompetitionBucket(m.competition));
       const seasonTag = deriveFootballSeasonLabel(m.date);
+      const outcomeSuffix = formatAnalystMatchOutcomeSuffix(m, matches);
       const xgPart =
         m.xGFor !== null && m.xGAgainst !== null
           ? ` xG ${m.xGFor.toFixed(2)}-${m.xGAgainst.toFixed(2)}`
           : '';
-      return `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${xgPart}`;
+      return `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${outcomeSuffix}${xgPart}`;
     });
     const matchHeader = '=== RECENT MATCHES & XG ANALYTICS (BY SEASON & COMPETITION) ===';
     const scopeBody = scopeLines.join('\n') || `Season Record: ${summary.played}GP`;

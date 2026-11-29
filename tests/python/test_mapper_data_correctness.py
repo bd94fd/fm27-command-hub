@@ -220,5 +220,53 @@ class TestMissingDecodedDefaults(unittest.TestCase):
             self.assertNotIn(forced, source)
 
 
+class TestExtraTimeDetection(unittest.TestCase):
+    def test_marks_match_aet_when_player_logs_100_plus_minutes(self) -> None:
+        played = [
+            {
+                "dateIso": "2027-09-12",
+                "competition": "Croky Cup",
+                "opponent": "Club Brugge",
+                "result": "D",
+                "score": "1 - 1",
+            },
+            {
+                "dateIso": "2027-09-19",
+                "competition": "Challenger Pro League",
+                "opponent": "KRC Genk",
+                "result": "D",
+                "score": "0 - 0",
+            },
+        ]
+        pms = {
+            "101": [
+                {"date": "2027-09-12", "opponent": "Club Brugge", "minutes": 120},
+                {"date": "2027-09-19", "opponent": "KRC Genk", "minutes": 90},
+            ],
+        }
+        mapper._enrich_played_matches_extra_time(played, pms)
+        self.assertTrue(played[0].get("wentToExtraTime"))
+        self.assertNotIn("wentToExtraTime", played[1])
+
+    def test_does_not_flag_aet_when_opponent_mismatches_or_stats_absent(self) -> None:
+        played = [
+            {
+                "dateIso": "2027-09-12",
+                "competition": "Croky Cup",
+                "opponent": "Anderlecht",
+                "result": "D",
+                "score": "2 - 2",
+            },
+        ]
+        mapper._enrich_played_matches_extra_time(played, {})
+        self.assertNotIn("wentToExtraTime", played[0])
+
+        pms_wrong_opp = {
+            "101": [{"date": "2027-09-12", "opponent": "Club Brugge", "minutes": 120}],
+        }
+        mapper._enrich_played_matches_extra_time(played, pms_wrong_opp)
+        self.assertNotIn("wentToExtraTime", played[0])
+
+
 if __name__ == "__main__":
     unittest.main()

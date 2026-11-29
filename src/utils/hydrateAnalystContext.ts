@@ -12,6 +12,7 @@ import {
   formatClubMoney,
 } from './clubFinances';
 import { formatAge, formatNation } from './squadViewHelpers';
+import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -122,13 +123,20 @@ export function buildAnalystSaveContext({
   const nextFixtureCompetition = decoded.upcomingFixtures[0]?.competition || null;
 
   const playedLines = decoded.playedMatches
-    .map(
-      (m) =>
-        `- ${m.dateDmy || m.dateIso} [${m.competition}] vs ${m.opponent} (${m.venue}): ${m.result} ${m.score}` +
+    .map((m) => {
+      const outcomeSuffix = formatAnalystMatchOutcomeSuffix({
+        competition: m.competition,
+        date: m.dateDmy || m.dateIso || '',
+        result: m.result,
+        wentToExtraTime: m.wentToExtraTime,
+      });
+      return (
+        `- ${m.dateDmy || m.dateIso} [${m.competition}] vs ${m.opponent} (${m.venue}): ${m.result} ${m.score}${outcomeSuffix}` +
         (typeof m.xGFor === 'number'
           ? ` | xG ${m.xGFor.toFixed(2)} - ${(m.xGAgainst ?? 0).toFixed(2)} | Poss ${m.possession ?? '?'}% | Shots ${m.shotsFor ?? '?'} vs ${m.shotsAgainst ?? '?'} | CCC ${m.cccFor ?? '?'}-${m.cccAgainst ?? '?'}`
           : '')
-    )
+      );
+    })
     .join('\n');
 
   const upcomingLines = decoded.upcomingFixtures

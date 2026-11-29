@@ -6,9 +6,13 @@ import {
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
   extractMatchSeasons,
+  formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
   formatCompetitionBucketTag,
+  formatMatchScoreBadgeLabel,
   formatSignedCurrency,
+  getCupOutcomeNote,
+  isKnockoutCupDraw,
   matchesEntryCompetitionFilter,
   parseScoreGoals,
   summarizeMatchesByScope,
@@ -110,3 +114,56 @@ test('summarizeMatchesByScope and extractMatchSeasons keep seasons and friendlie
   assert.equal(formatSignedCurrency(0), '£0');
   assert.match(formatBucketCompactSummary(scope.competitive), /2 GP \(1W-1D-0L, 3:2\)/);
 });
+
+test('R96: cup AET badge, knockout-draw shootout note, and Analyst suffix stay in parity', () => {
+  const cupDrawAet = makeMatch({
+    competition: 'Croky Cup',
+    result: 'D',
+    score: '1 - 1',
+    wentToExtraTime: true,
+  });
+  const cupDraw90 = makeMatch({
+    competition: 'FA Cup',
+    result: 'D',
+    score: '0 - 0',
+  });
+  const cupWinAet = makeMatch({
+    competition: 'Croky Cup',
+    result: 'W',
+    score: '2 - 1',
+    wentToExtraTime: true,
+  });
+  const uclDraw = makeMatch({
+    competition: 'UEFA Champions League',
+    result: 'D',
+    score: '1 - 1',
+  });
+  const leagueDraw = makeMatch({
+    competition: 'Challenger Pro League',
+    result: 'D',
+    score: '1 - 1',
+  });
+
+  assert.equal(isKnockoutCupDraw(cupDrawAet), true);
+  assert.equal(isKnockoutCupDraw(cupDraw90), true);
+  assert.equal(isKnockoutCupDraw(cupWinAet), false);
+  assert.equal(isKnockoutCupDraw(uclDraw), false);
+  assert.equal(isKnockoutCupDraw(leagueDraw), false);
+
+  assert.equal(formatMatchScoreBadgeLabel(cupDrawAet), 'D 1 - 1 AET');
+  assert.equal(formatMatchScoreBadgeLabel(cupDraw90), 'D 0 - 0');
+  assert.equal(formatMatchScoreBadgeLabel(cupWinAet), 'W 2 - 1 AET');
+
+  assert.match(getCupOutcomeNote(cupDrawAet) || '', /extra time \(AET\).*Penalty shootout winner not exported/i);
+  assert.match(getCupOutcomeNote(cupDraw90) || '', /Cup tie level.*penalty shootout outcome not exported/i);
+  assert.equal(getCupOutcomeNote(cupWinAet), 'Decided after extra time (AET)');
+  assert.equal(getCupOutcomeNote(uclDraw), null);
+  assert.equal(getCupOutcomeNote(leagueDraw), null);
+
+  assert.match(formatAnalystMatchOutcomeSuffix(cupDrawAet), /AET; penalty shootout winner not exported/);
+  assert.match(formatAnalystMatchOutcomeSuffix(cupDraw90), /cup tie level; extra time\/penalties not exported/);
+  assert.equal(formatAnalystMatchOutcomeSuffix(cupWinAet), ' (AET)');
+  assert.equal(formatAnalystMatchOutcomeSuffix(uclDraw), '');
+  assert.equal(formatAnalystMatchOutcomeSuffix(leagueDraw), '');
+});
+

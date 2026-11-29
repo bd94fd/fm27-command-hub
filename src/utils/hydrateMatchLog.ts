@@ -62,6 +62,41 @@ export function buildMatchLog({ decoded, currentMatches }: MatchLogBuildInput): 
       0
     );
 
+    // Build AET index from playerMatchStats (>= 100 minutes logged on match date)
+    // so both newly-decoded saves and previously-cached payloads surface AET accurately.
+    const aetOppsByDate = new Map<string, Set<string>>();
+    const rawPlayerMatchStats = decoded.playerMatchStats || {};
+    for (const entries of Object.values(rawPlayerMatchStats)) {
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        if (!entry || typeof entry.minutes !== 'number' || entry.minutes < 100) continue;
+        const dIso = (entry.date || '').trim();
+        if (!dIso) continue;
+        let oppSet = aetOppsByDate.get(dIso);
+        if (!oppSet) {
+          oppSet = new Set<string>();
+          aetOppsByDate.set(dIso, oppSet);
+        }
+        oppSet.add((entry.opponent || '').trim().toLowerCase());
+      }
+    }
+
+    const resolveWentToExtraTime = (pm: DecodedFmSaveMatch): boolean | undefined => {
+      if (pm.wentToExtraTime) return true;
+      const dIso = (pm.dateIso || '').trim();
+      if (!dIso) return undefined;
+      const oppSet = aetOppsByDate.get(dIso);
+      if (!oppSet || oppSet.size === 0) return undefined;
+      const pmOpp = (pm.opponent || '').trim().toLowerCase();
+      if (!pmOpp || oppSet.has('')) return true;
+      for (const o of oppSet) {
+        if (o === pmOpp || (o.length >= 4 && (o.includes(pmOpp) || pmOpp.includes(o)))) {
+          return true;
+        }
+      }
+      return undefined;
+    };
+
     const chronologicalPlayed = [...decoded.playedMatches].reverse();
     let newlyAddedCount = 0;
     const fmHydratedMatches: MatchLogEntry[] = [];
@@ -85,6 +120,7 @@ export function buildMatchLog({ decoded, currentMatches }: MatchLogBuildInput): 
             ? `${tms.shots} (${tms.shotsOnTarget})`
             : String(tms.shots)
           : '—');
+      const wentToExtraTime = resolveWentToExtraTime(pm);
 
       const decodedComp = (pm.competition || '').trim();
       const resolvedCompetition =
@@ -106,6 +142,7 @@ export function buildMatchLog({ decoded, currentMatches }: MatchLogBuildInput): 
           competition: nextComp,
           score: safeScore,
           result: pm.result,
+          wentToExtraTime: wentToExtraTime ?? existing.wentToExtraTime,
           xGFor: existing.xGFor ?? enrichedXgFor,
           xGAgainst: existing.xGAgainst ?? enrichedXgAgainst,
           possession: existing.possession ?? enrichedPoss,
@@ -127,6 +164,7 @@ export function buildMatchLog({ decoded, currentMatches }: MatchLogBuildInput): 
         venue: pm.venue,
         result: pm.result,
         score: safeScore,
+        ...(wentToExtraTime ? { wentToExtraTime: true } : {}),
         xGFor: enrichedXgFor,
         xGAgainst: enrichedXgAgainst,
         possession: enrichedPoss,
@@ -140,7 +178,7 @@ export function buildMatchLog({ decoded, currentMatches }: MatchLogBuildInput): 
         defensiveWatchpoints: pm.distanceKm
           ? `Team distance: ${pm.distanceKm} km`
           : '—',
-        tacticalAudit: `Verified directly from ${decoded.meta.fileName || decoded.meta.saveName || '.fm save'} (${pm.result} ${safeScore}${enrichedXgFor !== null ? `, xG ${enrichedXgFor.toFixed(2)}-${(enrichedXgAgainst ?? 0).toFixed(2)}` : ''}).`,
+        tacticalAudit: `Verified directly from ${decoded.meta.fileName || decoded.meta.saveName || '.fm save'} (${pm.result} ${safeScore}${wentToExtraTime ? ' AET' : ''}${enrichedXgFor !== null ? `, xG ${enrichedXgFor.toFixed(2)}-${(enrichedXgAgainst ?? 0).toFixed(2)}` : ''}).`,
         source: 'FM_SAVE',
       });
     }

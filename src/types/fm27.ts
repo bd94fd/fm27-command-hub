@@ -234,6 +234,7 @@ export interface MatchLogEntry {
   venue: 'H' | 'A';
   result: 'W' | 'D' | 'L';
   score: string;
+  wentToExtraTime?: boolean;
   xGFor: number | null;
   xGAgainst: number | null;
   possession: number | null;
