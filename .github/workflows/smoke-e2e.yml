@@ -43,7 +43,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install pinned fmsave so the server can decode
-        run: python -m pip install --disable-pip-version-check fmsave==0.14.7
+        run: python -m pip install --disable-pip-version-check fmsave==0.14.9
 
       - name: Install dependencies
         run: npm ci

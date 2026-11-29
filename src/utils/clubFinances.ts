@@ -350,8 +350,55 @@ export interface SponsorshipPanelRow {
   name: string;
   type: string;
   annualValueLabel: string;
+  start: string;
   expires: string;
   datesReordered: boolean;
+}
+
+export interface CashflowLedgerMonth {
+  month: string;
+  monthLabel: string;
+  balance: number;
+  balanceLabel: string;
+  netCashflow: number;
+  netLabel: string;
+  totalIncome: number | null;
+  totalIncomeLabel: string;
+  totalExpenditure: number | null;
+  totalExpenditureLabel: string;
+  incomeExTransfers: number | null;
+  incomeExTransfersLabel: string;
+  expenditureExTransfers: number | null;
+  netTransfers: number | null;
+  netTransfersLabel: string;
+  monthlyWageBill: number | null;
+  monthlyWageBillLabel: string;
+  nonWageCosts: number | null;
+  nonWageCostsLabel: string;
+  isLumpSumMonth: boolean;
+}
+
+export interface CashflowLumpSumMonth {
+  monthLabel: string;
+  totalIncome: number;
+  totalIncomeLabel: string;
+  netLabel: string;
+}
+
+export interface CashflowLedgerSummary {
+  monthCount: number;
+  hasDetailedBreakdown: boolean;
+  latest: CashflowLedgerMonth | null;
+  months: CashflowLedgerMonth[];
+  totalNet: number | null;
+  totalNetLabel: string;
+  averageMonthlyNet: number | null;
+  averageMonthlyNetLabel: string;
+  ordinaryMonthsAvgNet: number | null;
+  ordinaryMonthsAvgNetLabel: string;
+  lumpSumMonths: CashflowLumpSumMonth[];
+  /** Concise single-source-of-truth summary for the AI Analyst prompt. */
+  analystSummaryLine: string | null;
 }
 
 export interface ClubFinancesPanelData {
@@ -364,6 +411,8 @@ export interface ClubFinancesPanelData {
     monthlyNetAmount: number | null;
     monthlyBurnRate: number | null;
     monthlyNetLabel: string;
+    averageMonthlyNetAmount: number | null;
+    averageMonthlyNetLabel: string;
     runwayStatus: 'Critical' | 'Warning' | 'Healthy' | null;
     runwayMonths: number | null;
     runwayLabel: string;
@@ -371,6 +420,7 @@ export interface ClubFinancesPanelData {
     scoutingBudgetLabel?: string;
     scoutingBudgetRemaining?: number | null;
   };
+  cashflowLedger: CashflowLedgerSummary;
   payroll: {
     clubPayrollLabel: string;
     wagePayrollWeekly: number | null;
@@ -381,6 +431,7 @@ export interface ClubFinancesPanelData {
     wageHeadroomWeekly: number | null;
     wageSeverity: WageComplianceSeverity;
     staffPayrollLabel: string;
+    staffPayrollWeekly: number | null;
     staffMissingWageCount: number;
     squadWageSubtotalLabel: string;
     squadWageMissingCount: number;
@@ -407,7 +458,238 @@ export function formatSignedClubMoney(
   return `${sign}${formatClubMoney(Math.abs(amount), currencySymbol)}`;
 }
 
+const SHORT_MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+/** Formats an ISO month date (`2027-08-01`) as `Aug 2027`. Leaves non-ISO labels unchanged. */
+export function formatFinanceMonthLabel(month: string): string {
+  const m = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(month.trim());
+  if (!m) return month || '--';
+  const idx = Number(m[2]) - 1;
+  if (idx < 0 || idx > 11) return month;
+  return `${SHORT_MONTH_NAMES[idx]} ${m[1]}`;
+}
+
+function finiteOrNull(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+}
+
+/**
+ * Builds the 12-month Money In vs Money Out cashflow ledger used by both the Hub Finances
+ * panel and the AI Analyst context. Never invents missing income/expenditure numbers: when
+ * an older cached save lacks detailed fields, `hasDetailedBreakdown` is false and missing
+ * figures remain null / `--`.
+ */
+export function buildCashflowLedgerSummary(
+  monthlyFinances: ReadonlyArray<MonthlyFinance> | null | undefined,
+  currencySymbol = '£'
+): CashflowLedgerSummary {
+  const rawList = (monthlyFinances ?? []).filter(
+    (m) => m && Number.isFinite(m.balance) && Number.isFinite(m.netCashflow)
+  );
+  if (rawList.length === 0) {
+    return {
+      monthCount: 0,
+      hasDetailedBreakdown: false,
+      latest: null,
+      months: [],
+      totalNet: null,
+      totalNetLabel: '--',
+      averageMonthlyNet: null,
+      averageMonthlyNetLabel: '--',
+      ordinaryMonthsAvgNet: null,
+      ordinaryMonthsAvgNetLabel: '--',
+      lumpSumMonths: [],
+      analystSummaryLine: null,
+    };
+  }
+
+  const incomeSamples = rawList
+    .map((m) => finiteOrNull(m.totalIncome))
+    .filter((v): v is number => v !== null && v >= 0)
+    .sort((a, b) => a - b);
+  const medianIncome =
+    incomeSamples.length >= 3
+      ? incomeSamples[Math.floor(incomeSamples.length / 2)]
+      : null;
+  const lumpSumThreshold =
+    medianIncome !== null ? Math.max(medianIncome * 3, medianIncome + 50_000) : null;
+
+  let hasDetailedBreakdown = false;
+  const months: CashflowLedgerMonth[] = rawList.map((m) => {
+    const totalIncome = finiteOrNull(m.totalIncome);
+    const totalExpenditure = finiteOrNull(m.totalExpenditure);
+    const incomeExTransfers = finiteOrNull(m.incomeExTransfers);
+    const expenditureExTransfers = finiteOrNull(m.expenditureExTransfers);
+    const netTransfers = finiteOrNull(m.netTransfers);
+    const monthlyWageBill = finiteOrNull(m.monthlyWageBill);
+    if (totalIncome !== null || totalExpenditure !== null || monthlyWageBill !== null) {
+      hasDetailedBreakdown = true;
+    }
+
+    const baseExpForNonWage = expenditureExTransfers ?? (
+      totalExpenditure !== null && (netTransfers === null || netTransfers === 0)
+        ? totalExpenditure
+        : null
+    );
+    const nonWageCosts =
+      baseExpForNonWage !== null && monthlyWageBill !== null
+        ? Math.max(0, baseExpForNonWage - monthlyWageBill)
+        : null;
+
+    const isLumpSumMonth =
+      lumpSumThreshold !== null &&
+      totalIncome !== null &&
+      totalIncome > 0 &&
+      totalIncome >= lumpSumThreshold;
+
+    const netCashflow = Math.round(m.netCashflow);
+    const balance = Math.round(m.balance);
+
+    return {
+      month: m.month,
+      monthLabel: formatFinanceMonthLabel(m.month),
+      balance,
+      balanceLabel: formatClubMoney(balance, currencySymbol),
+      netCashflow,
+      netLabel: formatSignedClubMoney(netCashflow, currencySymbol),
+      totalIncome,
+      totalIncomeLabel: formatClubMoney(totalIncome, currencySymbol),
+      totalExpenditure,
+      totalExpenditureLabel: formatClubMoney(totalExpenditure, currencySymbol),
+      incomeExTransfers,
+      incomeExTransfersLabel: formatClubMoney(incomeExTransfers, currencySymbol),
+      expenditureExTransfers,
+      netTransfers,
+      netTransfersLabel:
+        netTransfers === null
+          ? '--'
+          : netTransfers === 0
+            ? `${currencySymbol}0`
+            : netTransfers > 0
+              ? `-${formatClubMoney(netTransfers, currencySymbol)} spend`
+              : `+${formatClubMoney(Math.abs(netTransfers), currencySymbol)} in`,
+      monthlyWageBill,
+      monthlyWageBillLabel: formatClubMoney(monthlyWageBill, currencySymbol),
+      nonWageCosts,
+      nonWageCostsLabel: formatClubMoney(nonWageCosts, currencySymbol),
+      isLumpSumMonth,
+    };
+  });
+
+  const latest = months[months.length - 1] ?? null;
+  const totalNet = months.reduce((sum, m) => sum + m.netCashflow, 0);
+  const averageMonthlyNet = Math.round(totalNet / months.length);
+  const averageMonthlyNetLabel = `${formatSignedClubMoney(averageMonthlyNet, currencySymbol)}/mo`;
+
+  const lumpSumMonths: CashflowLumpSumMonth[] = months
+    .filter((m) => m.isLumpSumMonth && m.totalIncome !== null)
+    .map((m) => ({
+      monthLabel: m.monthLabel,
+      totalIncome: m.totalIncome as number,
+      totalIncomeLabel: m.totalIncomeLabel,
+      netLabel: m.netLabel,
+    }));
+
+  const ordinaryMonths = months.filter((m) => !m.isLumpSumMonth);
+  const ordinaryMonthsAvgNet =
+    lumpSumMonths.length > 0 && ordinaryMonths.length > 0
+      ? Math.round(
+          ordinaryMonths.reduce((sum, m) => sum + m.netCashflow, 0) / ordinaryMonths.length
+        )
+      : null;
+  const ordinaryMonthsAvgNetLabel =
+    ordinaryMonthsAvgNet !== null
+      ? `${formatSignedClubMoney(ordinaryMonthsAvgNet, currencySymbol)}/mo`
+      : '--';
+
+  let analystSummaryLine: string | null = null;
+  if (latest) {
+    const parts: string[] = [];
+    if (hasDetailedBreakdown && latest.totalIncome !== null && latest.totalExpenditure !== null) {
+      const wageBits = [
+        latest.monthlyWageBill !== null ? `Total Wages ${latest.monthlyWageBillLabel} (players+staff)` : null,
+        latest.nonWageCosts !== null ? `Other Costs ${latest.nonWageCostsLabel}` : null,
+      ].filter(Boolean);
+      parts.push(
+        `Cashflow (${latest.monthLabel}): In ${latest.totalIncomeLabel}, Out ${latest.totalExpenditureLabel}${
+          wageBits.length > 0 ? ` [${wageBits.join(', ')}]` : ''
+        }, Net ${latest.netLabel}`
+      );
+    } else {
+      parts.push(`Cashflow (${latest.monthLabel}): Net ${latest.netLabel}`);
+    }
+    parts.push(`${months.length}m Avg Net ${averageMonthlyNetLabel}`);
+    if (lumpSumMonths.length > 0) {
+      parts.push(
+        `Lump-Sum Income Months (already in balance): ${lumpSumMonths
+          .map((l) => `${l.monthLabel} (${l.totalIncomeLabel})`)
+          .join(', ')}`
+      );
+    }
+    analystSummaryLine = parts.join(' | ');
+  }
+
+  return {
+    monthCount: months.length,
+    hasDetailedBreakdown,
+    latest,
+    months,
+    totalNet,
+    totalNetLabel: formatSignedClubMoney(totalNet, currencySymbol),
+    averageMonthlyNet,
+    averageMonthlyNetLabel,
+    ordinaryMonthsAvgNet,
+    ordinaryMonthsAvgNetLabel,
+    lumpSumMonths,
+    analystSummaryLine,
+  };
+}
+
 const SPONSOR_PLACEHOLDERS = new Set(['', '--', 'unknown', 'n/a', 'none']);
+
+const SPONSOR_TYPE_BY_CODE: Record<number, string> = {
+  1: 'Main Kit',
+  3: 'Stadium',
+  4: 'General',
+  8: 'Away Kit',
+  9: 'Additional Kit Sponsor',
+  11: 'Back of Shirt',
+  12: 'Shorts',
+  22: 'Kit Manufacturer',
+};
+
+const SPONSOR_TYPE_BY_NAME: Record<string, string> = {
+  MAIN_KIT: 'Main Kit',
+  STADIUM: 'Stadium',
+  GENERAL: 'General',
+  AWAY_KIT: 'Away Kit',
+  ADDITIONAL_KIT_SPONSOR: 'Additional Kit Sponsor',
+  BACK_OF_SHIRT: 'Back of Shirt',
+  SHORTS: 'Shorts',
+  KIT_MANUFACTURER: 'Kit Manufacturer',
+};
+
+/** Maps fmsave's `SponsorType` IntEnum code or string label into plain English. */
+export function formatSponsorKindLabel(kind: unknown): string | null {
+  if (typeof kind === 'number' && Number.isFinite(kind)) {
+    return SPONSOR_TYPE_BY_CODE[kind] ?? null;
+  }
+  if (typeof kind === 'string') {
+    const trimmed = kind.trim();
+    if (!trimmed || SPONSOR_PLACEHOLDERS.has(trimmed.toLowerCase())) return null;
+    const mapped = SPONSOR_TYPE_BY_NAME[trimmed.toUpperCase()];
+    if (mapped) return mapped;
+    return trimmed;
+  }
+  if (kind && typeof kind === 'object') {
+    const rec = kind as { label?: unknown; raw?: unknown };
+    return formatSponsorKindLabel(rec.label) ?? formatSponsorKindLabel(rec.raw);
+  }
+  return null;
+}
 
 function isSponsorPlaceholder(value: unknown): boolean {
   return typeof value !== 'string' || SPONSOR_PLACEHOLDERS.has(value.trim().toLowerCase());
@@ -442,17 +724,15 @@ export function normalizeSponsorshipDeal(
         ? raw.start
         : null;
   const sponsor = typeof raw.sponsor === 'string' ? raw.sponsor.trim() : '';
-  const kindLabel =
-    raw.kind && typeof raw.kind === 'object'
-      ? (raw.kind as { label?: unknown }).label
-      : null;
-  const type =
-    deal.type ||
-    (typeof kindLabel === 'string' && kindLabel.trim() ? kindLabel : 'Sponsorship');
+  const decodedKind = formatSponsorKindLabel(raw.kind);
+  const rawType = formatSponsorKindLabel(deal.type);
+  const type = rawType || decodedKind || 'Sponsorship';
+  const defaultName =
+    type !== 'Sponsorship' ? type : `Sponsorship ${index + 1}`;
 
   return {
     ...deal,
-    name: deal.name || sponsor || `Sponsorship ${index + 1}`,
+    name: deal.name || sponsor || defaultName,
     type,
     annualValue,
     expires,
@@ -501,6 +781,7 @@ export function buildSponsorshipPanelRows(
       name: normalized.name || `Sponsorship ${index + 1}`,
       type: normalized.type || 'Sponsorship',
       annualValueLabel: formatClubMoney(normalized.annualValue ?? null, currencySymbol),
+      start: typeof normalized.start === 'string' && normalized.start.trim() ? normalized.start : '--',
       expires: normalized.expires || '--',
       datesReordered: Boolean(normalized.dates_reordered),
     };
@@ -595,6 +876,7 @@ export function buildClubFinancesPanel(
 ): ClubFinancesPanelData {
   const canonical = resolveCanonicalClubFinances(input);
   const currencySymbol = canonical.currencySymbol;
+  const cashflowLedger = buildCashflowLedgerSummary(input.monthlyFinances, currencySymbol);
   const latestMonth = input.monthlyFinances?.[input.monthlyFinances.length - 1] ?? null;
   const monthlyNetAmount =
     latestMonth && Number.isFinite(latestMonth.netCashflow)
@@ -653,6 +935,8 @@ export function buildClubFinancesPanel(
       monthlyNetAmount,
       monthlyBurnRate: canonical.monthlyBurnRate,
       monthlyNetLabel,
+      averageMonthlyNetAmount: cashflowLedger.averageMonthlyNet,
+      averageMonthlyNetLabel: cashflowLedger.averageMonthlyNetLabel,
       runwayStatus,
       runwayMonths,
       runwayLabel,
@@ -660,6 +944,7 @@ export function buildClubFinancesPanel(
       scoutingBudgetLabel,
       scoutingBudgetRemaining,
     },
+    cashflowLedger,
     payroll: {
       clubPayrollLabel: formatWeeklyAmount(canonical.wagePayrollWeekly, currencySymbol),
       wagePayrollWeekly: canonical.wagePayrollWeekly,
@@ -670,6 +955,7 @@ export function buildClubFinancesPanel(
       wageHeadroomWeekly: canonical.wageHeadroomWeekly,
       wageSeverity: canonical.wageComplianceSeverity,
       staffPayrollLabel: formatWeeklyStaffPayroll(staffPayroll),
+      staffPayrollWeekly: staffPayroll.knownWeekly > 0 ? staffPayroll.knownWeekly : null,
       staffMissingWageCount: staffPayroll.missingWageCount,
       squadWageSubtotalLabel: squadWages.label,
       squadWageMissingCount: squadWages.missingWageCount,

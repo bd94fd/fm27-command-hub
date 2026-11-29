@@ -171,8 +171,9 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
             What if…
           </h4>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            One change at a time, on top of the decoded figures. Nothing else is assumed to
-            move, and nothing is sent anywhere.
+            One change at a time, on top of your latest month (which includes staff wages
+            and club running costs, so player wage cuts alone will not clear a non-player
+            deficit). Nothing is sent anywhere.
           </p>
         </div>
         {hasInput && (
@@ -204,7 +205,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
         <ScenarioField
           id="scenario-sponsorship"
           label="Sponsorship change a year"
-          hint="A new deal, or a deal you would lose."
+          hint="Spread over 12 months here; in FM27 most deals pay as one annual lump sum."
           currencySymbol={currencySymbol}
           formattedValue={
             deltas.sponsorshipDeltaAnnual === 0

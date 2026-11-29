@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=28"
+MAPPER_CACHE_BUSTER = "?v=29"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -4080,7 +4080,7 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
     try:
         from fmsave._save import GAME_DB_SECTION, HUMANS_SECTION
         from fmsave.readers.contracts import CHAIN_RECORD_CLUB_UID, CHAIN_RECORD_HAS_TERMS, build_contract_decoder
-        from fmsave.readers.managed import first_human_selector
+        from fmsave.readers.managed import first_human
         from fmsave.readers.persons import build_person_block_decoder
         from fmsave.readers.staff import (
             _AMBIGUOUS,
@@ -4147,7 +4147,8 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             contract_decoder = build_contract_decoder(layouts.contracts, ci, clock, save_info.file_name)
             person_decoder = build_person_block_decoder(layouts.person_blocks, np, ci, clock, save_info.file_name)
             with ctx.section(HUMANS_SECTION) as humans:
-                human_selector = first_human_selector(humans, layouts.humans, save_info.file_name)
+                human_info = first_human(humans, layouts.humans, save_info.file_name)
+                human_selector = human_info[1] if human_info is not None else None
 
             # 2. Targeted contract & no-contract role scan ONLY for our club's ~5 team_ids!
             tag = layouts.contracts.tag
@@ -4475,16 +4476,37 @@ def step_3_1_finances() -> str:
                         or getattr(fn, "wage_spend", None),
                         0.0,
                     ) or 0.0
-                    net_cf = _float(getattr(fn, "net_cashflow", None), None)
+                    net_cf = _float(getattr(fn, "net", None), None)
+                    if net_cf is None:
+                        net_cf = _float(getattr(fn, "net_cashflow", None), None)
                     if net_cf is None:
                         net_cf = (bal - prev_bal) if prev_bal is not None else 0.0
                     prev_bal = bal
-                    monthly_finances.append({
+                    tot_inc = _float(getattr(fn, "total_income", None), None)
+                    tot_exp = _float(getattr(fn, "total_expenditure", None), None)
+                    inc_ex_tr = _float(getattr(fn, "income_excluding_transfers", None), None)
+                    exp_ex_tr = _float(getattr(fn, "expenditure_excluding_transfers", None), None)
+                    net_tr = _float(getattr(fn, "net_transfers", None), None)
+                    wage_bill = _float(getattr(fn, "wage_bill", None), None)
+                    row: dict[str, Any] = {
                         "month": _iso(getattr(fn, "month", None)) or "Month",
                         "balance": round(bal, 2),
                         "wageSpend": round(wage_w, 2),
                         "netCashflow": round(net_cf, 2),
-                    })
+                    }
+                    if tot_inc is not None:
+                        row["totalIncome"] = round(tot_inc, 2)
+                    if tot_exp is not None:
+                        row["totalExpenditure"] = round(tot_exp, 2)
+                    if inc_ex_tr is not None:
+                        row["incomeExTransfers"] = round(inc_ex_tr, 2)
+                    if exp_ex_tr is not None:
+                        row["expenditureExTransfers"] = round(exp_ex_tr, 2)
+                    if net_tr is not None:
+                        row["netTransfers"] = round(net_tr, 2)
+                    if wage_bill is not None:
+                        row["monthlyWageBill"] = round(wage_bill, 2)
+                    monthly_finances.append(row)
                 f_last = club_finances[-1]
                 wage_budget_weekly = _int(getattr(f_last, "wage_budget_weekly", None))
                 latest_finance = {
@@ -9621,12 +9643,30 @@ def extract_pass_0_data(save_instance: Any, target_club_uid: int | None = None) 
             finances_history.append(f)
     monthly_finances = []
     for f in finances_history[-12:]:
-        monthly_finances.append({
+        net_val = _float(_get_attr(f, "net", None), None)
+        if net_val is None:
+            net_val = _float(_get_attr(f, "net_cashflow", 0.0), 0.0) or 0.0
+        row: dict[str, Any] = {
             "month": _iso(_get_attr(f, "month", "Jan")) or "Jan",
             "balance": _float(_get_attr(f, "balance", 0.0), 0.0) or 0.0,
-            "wageSpend": _float(_get_attr(f, "wage_spend", 0.0), 0.0) or 0.0,
-            "netCashflow": _float(_get_attr(f, "net_cashflow", 0.0), 0.0) or 0.0,
-        })
+            "wageSpend": _float(
+                _get_attr(f, "wage_payroll_weekly", None) or _get_attr(f, "wage_spend", 0.0),
+                0.0,
+            ) or 0.0,
+            "netCashflow": round(net_val, 2),
+        }
+        for attr_name, key_name in (
+            ("total_income", "totalIncome"),
+            ("total_expenditure", "totalExpenditure"),
+            ("income_excluding_transfers", "incomeExTransfers"),
+            ("expenditure_excluding_transfers", "expenditureExTransfers"),
+            ("net_transfers", "netTransfers"),
+            ("wage_bill", "monthlyWageBill"),
+        ):
+            val = _float(_get_attr(f, attr_name, None), None)
+            if val is not None:
+                row[key_name] = round(val, 2)
+        monthly_finances.append(row)
 
     recruitment_targets = _extract_manager_shortlist(save_instance, user_club_uid, None)
 

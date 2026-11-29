@@ -506,6 +506,18 @@ export interface MonthlyFinance {
   balance: number;
   wageSpend: number;
   netCashflow: number;
+  /** Month's total income (including transfer fees). */
+  totalIncome?: number | null;
+  /** Month's total expenditure (including transfer fees). */
+  totalExpenditure?: number | null;
+  /** Month's income excluding transfer fees. */
+  incomeExTransfers?: number | null;
+  /** Month's expenditure excluding transfer fees. */
+  expenditureExTransfers?: number | null;
+  /** Month's net transfer flow (positive = net spend, negative = net transfer income). */
+  netTransfers?: number | null;
+  /** Month's total wage expenditure paid (players, staff, and bonuses combined). */
+  monthlyWageBill?: number | null;
 }
 
 export interface FinancialRunway {
