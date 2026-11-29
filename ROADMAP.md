@@ -166,7 +166,8 @@ On 28 November 2026:
 - **R84** — Done. Locked in Wave 8 mobile invariants with `src/utils/wave8MobileShell.test.ts` and verified clean `npm run lint`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, and `npm run ui:audit` (`0px` overflow, `0` touch targets under 36px across all 6 sections on mobile & desktop).
 - **R85** — Done. Turned `Squad → Analytics` into a focused single-row **Mobile Analytics Deck** (`SquadAnalyticsView.tsx`, `mobileAnalyticsSelectors.ts`) so one full-width visual owns the phone screen at a time.
 - **R86** — Done. Built the interactive 10-zone **Pitch Zone Strength Heatmap** (`PitchZoneHeatmap.tsx`, `buildPitchZoneHeatmap` in `mobileAnalyticsSelectors.ts`) colour-coded by real depth and relative star rating with 1-tap player drill-down, wired as the default mobile analytics deck view.
-- **Next up:** **R87** (xG vs Goals & xA vs Assists Finishing Dumbbell Chart). Remaining Wave 3 items require user/physical inputs: **R60**, **R62**, **R63**.
+- **R87** — Done. Added the **xG vs Goals & xA vs Assists Finishing Dumbbell Chart** (`FinishingDumbbellChart.tsx`, `buildFinishingDumbbellRows` in `mobileAnalyticsSelectors.ts`) with horizontal two-dot dumbbell bars, Goals/Assists toggle, 1-tap player drill-down, and clean pre-season empty state.
+- **Next up:** **R88** (Age-Curve & Minutes Peak-Window Strip). Remaining Wave 3 items require user/physical inputs: **R60**, **R62**, **R63**.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

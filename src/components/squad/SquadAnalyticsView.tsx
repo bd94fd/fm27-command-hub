@@ -24,6 +24,7 @@ import {
   SquadDepthAndPlannerChart,
 } from '../charts/SquadScatterAndPlannerCharts';
 import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
+import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -96,6 +97,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       {/* Row 0: Interactive Vertical Pitch Zone Strength Heatmap (R86) */}
       <div className={effectiveDeckTab === 'pitch' ? 'block' : 'hidden md:block'}>
         <PitchZoneHeatmap players={players} onSelectPlayer={onSelectPlayer} />
+      </div>
+
+      {/* Row 0b: xG vs Goals & xA vs Assists Finishing Dumbbell Chart (R87) */}
+      <div className={effectiveDeckTab === 'finishing' ? 'block' : 'hidden md:block'}>
+        <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}
