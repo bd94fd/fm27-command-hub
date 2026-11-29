@@ -42,6 +42,7 @@ import {
   Clock,
   Copy,
   Check,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   MatchLogEntry,
@@ -337,6 +338,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
   const [cacheHitNotice, setCacheHitNotice] = useState<string | null>(null);
   const [showSyncDetails, setShowSyncDetails] = useState<boolean>(false);
+  const [showMobileHeaderActions, setShowMobileHeaderActions] = useState<boolean>(false);
   const [lastStepTimingsMs, setLastStepTimingsMs] = useState<Record<string, number>>({});
   const [preFlightDispatchValidation, setPreFlightDispatchValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
@@ -1207,14 +1209,18 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       ) : (
         /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE */
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="px-3 py-2 md:px-4 md:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 AI Tactical Analyst
               </h2>
-              <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              <div
+                className={`${
+                  turns.length > 0 ? 'hidden md:block' : 'block'
+                } text-micro text-slate-500 dark:text-slate-400 truncate`}
+              >
                 {players.length > 0
                   ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`
                   : 'Ask any FM27 tactical question'}
@@ -1222,25 +1228,49 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <select
               aria-label="Analyst Reasoning Depth"
               value={reasoningMode}
               onChange={(e) =>
                 setReasoningMode(e.target.value as AnalystReasoningMode)
               }
-              className="min-h-[44px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-base md:text-micro font-medium bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="min-h-[40px] md:min-h-[32px] px-2 py-1 text-xs md:text-micro font-medium bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg"
             >
               <option value="fast_lite">Fast Co-Pilot</option>
               <option value="deep_high">Deep Analyst</option>
               <option value="max_xhigh">Max Synthesis</option>
             </select>
 
+            {(showSyncStatusControl || turns.length > 0) && (
+              <button
+                type="button"
+                aria-label="Chat tools and sync status"
+                aria-expanded={showMobileHeaderActions || clearChatArmed}
+                onClick={() => setShowMobileHeaderActions((prev) => !prev)}
+                className="md:hidden relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+                {activePreFlightValidation && !activePreFlightValidation.valid && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
+                  />
+                )}
+              </button>
+            )}
+          </div>
+
+          <div
+            className={`${
+              showMobileHeaderActions || clearChatArmed ? 'flex' : 'hidden md:flex'
+            } flex-wrap items-center gap-1.5 w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-200/70 dark:border-slate-800/70 md:border-0`}
+          >
             {showSyncStatusControl && (
               <button
                 type="button"
                 onClick={() => setShowSyncDetails((v) => !v)}
-                className={`min-h-[44px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
+                className={`min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
                   activePreFlightValidation && !activePreFlightValidation.valid
                     ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
@@ -1272,7 +1302,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               !activePreFlightValidation.fields.boardPromises.present && (
                 <span
                   title={activePreFlightValidation.fields.boardPromises.detail}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-micro font-medium text-slate-500 dark:text-slate-400"
+                  className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-micro font-medium text-slate-500 dark:text-slate-400"
                 >
                   <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
                   Board Promises · None active
@@ -1285,7 +1315,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   type="button"
                   onClick={handleCopyFullChat}
                   title="Copy the entire Analyst conversation to your clipboard"
-                  className="min-h-[44px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                  className="min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
                 >
                   {copiedId === 'full-chat' ? (
                     <>
@@ -1304,14 +1334,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleConfirmClearChat}
-                      className="min-h-[44px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-bold text-rose-200 bg-rose-500/20 border border-rose-500/50 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-bold text-rose-200 bg-rose-500/20 border border-rose-500/50 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                     >
                       Confirm Clear
                     </button>
                     <button
                       type="button"
                       onClick={disarmClearChat}
-                      className="min-h-[44px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                      className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                     >
                       Cancel
                     </button>
@@ -1320,7 +1350,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={armClearChat}
-                    className="min-h-[44px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   >
                     Clear Chat
                   </button>
@@ -1546,10 +1576,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       <div
         className={`${
           mobileHubView === 'chat' ? 'block' : 'hidden md:block'
-        } p-3.5 sm:p-5 space-y-3.5`}
+        } p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5`}
       >
-        {/* Compact Horizontal Quick-Prompt Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
+        <div
+          className={`${
+            turns.length > 0 ? 'hidden md:flex' : 'flex'
+          } items-center gap-1.5 overflow-x-auto pb-1`}
+        >
           {[
             {
               label: players.length > 0 ? 'Next Match Plan' : 'Dual-Phase 4-3-3',
@@ -1693,12 +1727,18 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         />
       </div>
 
-      {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) */}
+      {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
       {(() => {
         const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
         if (!nextBriefing) return null;
         return (
-          <div className="px-3.5 md:px-0">
+          <div
+            className={
+              mobileHubView === 'chat' && turns.length === 0
+                ? 'block px-3.5 md:px-0'
+                : 'hidden md:block md:px-0'
+            }
+          >
             <NextMatchBriefingCard
               briefing={nextBriefing}
               onAskAnalyst={(prompt) => {
