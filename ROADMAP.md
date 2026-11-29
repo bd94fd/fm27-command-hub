@@ -104,6 +104,14 @@ On 28 November 2026:
 | 20 | R73 | Club training and mentoring (`training()`, `mentoring()`) | Decode current club training focus and mentoring groups from `fmsave`, hydrate them, show them in the app, and feed them to the AI Analyst for youth-development advice. | M |
 | 21 | R74 | Affiliate clubs (`affiliates()`) | Decode parent/feeder affiliate clubs from `fmsave`, hydrate them, show them on the Transfers tab for loan pathways, and feed them to the AI Analyst. | S |
 
+## Wave 7: Matchday & Manager Intelligence
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 22 | R75 | Next-match opponent briefing card | Surface the next decoded opponent's venue, date, competition, and league standing in a compact Hub card with a one-tap button to generate a tailored FM27 match plan in the AI Analyst. | S |
+| 23 | R76 | Multi-save season story highlights | Distil biggest attribute risers/fallers, points-per-game swing, and bank-balance trend between two saves into a glanceable mobile summary helper and test suite. | S |
+| 24 | R77 | AI Analyst evaluation coverage & tuning | Expand deterministic Promptfoo eval assertions (tactical dual-phase IP/OOP check, finance parity, zero raw CA/PA) and verify 100% pass across all 20 FM27 manager questions. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -124,6 +132,8 @@ On 28 November 2026:
 - **R72** — Done (verified already integrated end-to-end). `squad_planner()` is decoded in `public/fm-save-mapper.py` (`_extract_squad_planner`), hydrated into `hydratedFmSave.squadPlanner`, rendered in `SquadAnalyticsTable.tsx` / `SquadScatterAndPlannerCharts.tsx`, and sent to the AI Analyst (`squad_planner`).
 - **R73** — Done (verified already integrated end-to-end). `training()` and `mentoring()` are decoded in `public/fm-save-mapper.py` (`step_3_3_tactics_and_mentoring`), surfaced in `ClubGovernanceBanner.tsx` / `LiveFmSaveProofCard.tsx`, and sent to the AI Analyst.
 - **R74** — Closed (Not Adopted). Verified against `rhiever/fmsave` `src/fmsave/models/affiliates.py`: `affiliates()` returns unconfirmed club groupings (multi-club ownership), NOT the club's in-game Affiliated Clubs / loan feeder list. Skipped to preserve strict zero-fake-data accuracy.
+- **R75** — Done. Added `buildNextMatchBriefing` (`src/utils/nextMatchBriefing.ts`, `src/utils/nextMatchBriefing.test.ts`) and `NextMatchBriefingCard.tsx` on the Hub with a one-tap **Build Match Plan** button wired to the AI Analyst.
+- **R76–R77** — Planned (Wave 7). Next up: **R76**.
 - **Waves 1, 2, 4, 5, and 6 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
