@@ -173,10 +173,10 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   ]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
-        <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-4 gap-1.5 pb-1 sm:pb-0">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4 gap-1.5">
           {(
             [
               { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
@@ -195,7 +195,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   setSubTab(tab.id);
                   onSubTabChange?.(tab.id);
                 }}
-                className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg px-3 sm:px-2.5 py-2 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -209,14 +209,14 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         </div>
 
         {hasSquad && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-            <div className="text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+            <div className="hidden sm:block text-slate-600 dark:text-slate-300">
               <strong className="text-slate-900 dark:text-white">{displayClub}:</strong>{' '}
               {includeYouthInWarRoom || youthReservesCount === 0
                 ? `All ${players.length} players`
                 : `First Team (${firstTeamPlayers.length})`}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
               {youthReservesCount > 0 && (
                 <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <button
@@ -248,7 +248,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <button
                   type="button"
                   onClick={() => setCompanionMode((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
                     companionMode
                       ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
                       : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'

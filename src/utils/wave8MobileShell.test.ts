@@ -6,7 +6,7 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('Wave 8 (R80): mobile shell is tab-free with Club Home tile hub, Menu quick-switcher, and no Club KPIs dropdown', () => {
+test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club Home tile hub, Menu quick-switcher, and no bottom tab bar or redundant Home back-bar', () => {
   const overlays = readSrc('src/components/shell/AppOverlays.tsx');
   const baseline = readSrc('src/components/shell/ClubBaselineStrip.tsx');
   const main = readSrc('src/components/shell/AppMainContent.tsx');
@@ -17,8 +17,9 @@ test('Wave 8 (R80): mobile shell is tab-free with Club Home tile hub, Menu quick
   assert.doesNotMatch(baseline, /Club KPIs/);
   assert.match(baseline, /hidden md:block/);
   assert.match(main, /<MobileClubHome\b/);
-  assert.match(main, /onClick=\{onOpenMobileHome\}/);
+  assert.doesNotMatch(main, /MOBILE_SECTION_TITLES/);
   assert.match(header, /aria-controls="mobile-more-sheet"/);
+  assert.match(header, /aria-label="Mobile sections"/);
   assert.match(home, /Ask Analyst/);
   assert.match(home, /Playbook KB/);
   assert.match(home, /Share/);
@@ -43,13 +44,17 @@ test('Wave 8 (R81): mobile sub-tabs and filter bars use single-row horizontal sc
   }
 });
 
-test('Wave 8 (R82 & R83): Staff/Transfers mobile cards stay compact and mobile Analyst composer stays sticky', () => {
+test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile and Analyst composer stays sticky', () => {
   const staff = readSrc('src/components/StaffDirectory.tsx');
+  const staffPlan = readSrc('src/components/staff/StaffActionPlanPanel.tsx');
+  const matches = readSrc('src/components/MatchLogArchive.tsx');
   const advice = readSrc('src/components/recruitment/SquadAdviceView.tsx');
   const composer = readSrc('src/components/analyst/AnalystComposer.tsx');
   const feed = readSrc('src/components/analyst/AnalystChatFeed.tsx');
 
   assert.match(staff, /sr-only">Dept Role Rating:/);
+  assert.match(staffPlan, /window\.innerWidth >= 768/);
+  assert.match(matches, /grid-cols-3 gap-1\.5 sm:gap-2/);
   assert.match(advice, /sm:hidden flex flex-wrap items-center/);
   assert.match(composer, /sticky bottom-0/);
   assert.match(composer, /Sync options/);

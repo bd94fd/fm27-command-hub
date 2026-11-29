@@ -395,25 +395,25 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
 
   return (
-    <div className="space-y-4">
-      <div className="p-3.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+    <div className="space-y-2.5 sm:space-y-4">
+      <div className="p-2.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
     {/* Compact Header + 4-Tab Bar */}
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 border-b border-slate-200 dark:border-slate-800">
-      <div className="flex items-center gap-2 min-w-0">
-        <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+        <h2 className="text-sm sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
           {clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database'}
         </h2>
         <div className="flex shrink-0 items-center gap-1">
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-micro font-mono font-semibold text-emerald-800 dark:text-emerald-300">
+          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-emerald-800 dark:text-emerald-300">
             {firstTeamCount} 1st Team
           </span>
-          <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-micro font-mono font-semibold text-slate-600 dark:text-slate-300">
+          <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-slate-600 dark:text-slate-300">
             {squadPoolCounts.fullPool} Pool
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-full sm:w-auto">
+      <div className="grid grid-cols-4 sm:flex items-center gap-1 p-0.5 sm:p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-full sm:w-auto">
         {(
           [
             { id: 'table', label: 'Squad', icon: Table2 },
@@ -426,7 +426,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             key={id}
             type="button"
             onClick={() => setViewMode(id)}
-            className={`min-w-0 min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 text-micro sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-w-0 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1 sm:py-1.5 text-micro sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === id
                 ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
