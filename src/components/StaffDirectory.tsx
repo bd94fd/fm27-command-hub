@@ -395,7 +395,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                             {dept}
                           </span>
                           <span className="text-slate-300 truncate">
-                            · {headline.label}
+                            <span className="sr-only">Dept Role Rating: </span>· {headline.label}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-300 tabular-nums">
