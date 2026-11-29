@@ -471,12 +471,14 @@ test('buildLiveTacticalAnalystContext exposes full season stats (G/xG/A/xA/mins)
     hydratedFmSave: null,
   });
 
-  // Authoritative Transfers Action Plan block present
+  // Authoritative Transfers Action Plan block present with explicit positions (BUG-007)
   assert.ok(ctx.includes('TRANSFERS & SQUAD ADVICE ACTION PLAN (MUST MATCH TRANSFERS TAB)'));
   assert.ok(ctx.includes('SURPLUS TO REQUIREMENTS (Active Sale Targets'));
-  assert.ok(ctx.includes('Wolf Ackx(£541/wk,730m,0G/1.42xG,1A)'));
+  assert.ok(ctx.includes('Wolf Ackx(ST (C), AM (L),£541/wk,730m,0G/1.42xG,1A)'));
+  assert.ok(ctx.includes('Wolf Ackx(ST (C), AM (L),£541/wk,IN-GAME SURPLUS, promote Mauricio Jr Ndefe [ST (C), AM (L)])'));
   assert.ok(ctx.includes('Promote to Backup (DO NOT LOAN OUT)'));
-  assert.ok(ctx.includes('Mauricio Jr Ndefe'));
+  assert.ok(ctx.includes('Mauricio Jr Ndefe(ST (C), AM (L),'));
+  assert.ok(ctx.includes('WageRelief50-100%[Wolf Ackx(ST (C), AM (L),£541/wk)'));
 
   // Full season stats & standing exposed on player profile lines
   assert.ok(ctx.includes('8 (3)/730m 0G(1.42xG) 1A(1.80xA) 6.63rt'));
@@ -485,6 +487,103 @@ test('buildLiveTacticalAnalystContext exposes full season stats (G/xG/A/xA/mins)
   // Non-surplus backup Ndefe beats Surplus Wolf Ackx for the B-Team ST slot
   const bTeamLine = ctx.split('\n').find((l) => l.startsWith('B-Team:')) || '';
   assert.ok(bTeamLine.includes('ST:Mauricio Jr Ndefe'), `Expected Ndefe as B-Team ST, got: ${bTeamLine}`);
+});
+
+test('BUG-007: transfers_action_plan and WageRelief include exact player and successor positions so forwards are never conflated with CM', () => {
+  const wolfForward: PlayerRecord = {
+    ...samplePlayers[1],
+    id: 'p-wolf-bug007',
+    name: 'Wolf Ackx',
+    position: 'STC, AML',
+    ability: 3.5,
+    potential: 5.0,
+    wagePw: 541,
+    expires: '30/06/2029',
+    status: 'Surplus',
+    contractDetails: {
+      promisedPlayingTime: 'Surplus To Requirements',
+      optionalExtensionYears: 0,
+      releaseClauses: [],
+      bonuses: {},
+      loanWageContributionPct: null,
+    },
+    positionRatings: { ST: 20, AML: 19, AMR: 15, MC: 1 },
+  };
+  const dubrovnyi: PlayerRecord = {
+    ...samplePlayers[1],
+    id: 'p-dubrovnyi-bug007',
+    name: 'Mykhailo Dubrovnyi',
+    position: 'STC',
+    age: 22,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 383,
+    expires: '30/06/2030',
+    status: 'Starter',
+    positionRatings: { ST: 20, MC: 1 },
+  };
+  const epolo: PlayerRecord = {
+    ...samplePlayers[1],
+    id: 'p-epolo-bug007',
+    name: 'Mbey Epolo',
+    position: 'STC',
+    age: 26,
+    ability: 4.0,
+    potential: 4.0,
+    wagePw: 413,
+    expires: '30/06/2029',
+    status: 'Starter',
+    positionRatings: { ST: 20, MC: 1 },
+  };
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs KSV Cercle Brugge U23 (A)',
+    leagueStandingSub: '#6 of 16',
+    wageSpend: '£10,257 / £10,203 p/w',
+    balance: '-£749K',
+    players: [...samplePlayers, epolo, wolfForward, dubrovnyi],
+    matches: sampleMatches,
+    hydratedFmSave: null,
+  });
+
+  const wolfActionAndProfileLines = ctx
+    .split('\n')
+    .filter(
+      (line) =>
+        line.includes('Wolf Ackx') &&
+        !line.startsWith('GK:') &&
+        !line.startsWith('GK[') &&
+        !line.startsWith('XI:') &&
+        !line.startsWith('B-Team:')
+    );
+  assert.ok(
+    wolfActionAndProfileLines.length >= 4,
+    'Expected Wolf Ackx in Loans, Surplus, Sell, Promote, and Squad Profiles'
+  );
+  for (const line of wolfActionAndProfileLines) {
+    assert.ok(
+      line.includes('STC, AML') || line.includes('Promote to Backup (Wolf Ackx)'),
+      `Every Wolf Ackx action/profile line must carry his decoded position (STC, AML), got: ${line}`
+    );
+  }
+  const depthLine = ctx.split('\n').find((line) => line.startsWith('GK[')) || '';
+  const stDepthSegment = depthLine.split('|').find((seg) => seg.trim().startsWith('ST[')) || '';
+  assert.ok(stDepthSegment.includes('Wolf Ackx'), `Expected Wolf Ackx under ST[...] depth bucket, got: ${stDepthSegment}`);
+  assert.ok(
+    ctx.includes('WageRelief50-100%[Wolf Ackx(STC, AML,£541/wk)'),
+    'WageRelief50-100% must show Wolf Ackx position (STC, AML)'
+  );
+  assert.ok(
+    ctx.includes('Wolf Ackx(STC, AML,£541/wk,IN-GAME SURPLUS, promote Mykhailo Dubrovnyi [STC])'),
+    'Sell / Transfer List must show both Wolf Ackx (STC, AML) and promoted successor Mykhailo Dubrovnyi [STC]'
+  );
+  assert.ok(
+    ctx.includes('Mykhailo Dubrovnyi(STC,3.5★/4.0★,£383/wk,Promote to Backup (Wolf Ackx))'),
+    'Promote to Backup line must show successor position (STC)'
+  );
 });
 
 test('accuracy audit: userQuery surfaces player #35, dynamic staff expiry works in 2030, negative journey deltas are signed, and server MAX_CONTEXT_CHARS never truncates liveAppContext', async () => {
