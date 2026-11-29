@@ -22,21 +22,21 @@ export const MobileHubTabs: React.FC<MobileHubTabsProps> = ({
   <div
     role="tablist"
     aria-label="Mobile Hub view"
-    className="md:hidden sticky top-0 z-20 px-3.5 pt-2.5 pb-2 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur"
+    className="md:hidden px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95"
   >
-    <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
+    <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4 gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
       <button
         type="button"
         role="tab"
         aria-selected={view === 'chat'}
         onClick={() => onViewChange('chat')}
-        className={`min-h-[44px] inline-flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[38px] inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-2 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           view === 'chat'
             ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 shadow-xs'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
         }`}
       >
-        <MessageSquare className="w-4 h-4 shrink-0" />
+        <MessageSquare className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">Analyst Chat</span>
         {turnCount > 0 && (
           <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-mono text-2xs leading-none text-emerald-800 dark:text-emerald-300 tabular-nums">
@@ -49,13 +49,13 @@ export const MobileHubTabs: React.FC<MobileHubTabsProps> = ({
         role="tab"
         aria-selected={view === 'finances'}
         onClick={() => onViewChange('finances')}
-        className={`min-h-[44px] inline-flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[38px] inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-2 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           view === 'finances'
             ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 shadow-xs'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
         }`}
       >
-        <Wallet className="w-4 h-4 shrink-0" />
+        <Wallet className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">Finances</span>
       </button>
       <button
@@ -63,13 +63,13 @@ export const MobileHubTabs: React.FC<MobileHubTabsProps> = ({
         role="tab"
         aria-selected={view === 'journey'}
         onClick={() => onViewChange('journey')}
-        className={`min-h-[44px] inline-flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[38px] inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-2 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           view === 'journey'
             ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/40 shadow-xs'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
         }`}
       >
-        <History className="w-4 h-4 shrink-0" />
+        <History className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">Save Journey</span>
         {hasJourneyReport && (
           <span
@@ -83,13 +83,13 @@ export const MobileHubTabs: React.FC<MobileHubTabsProps> = ({
         role="tab"
         aria-selected={view === 'data'}
         onClick={() => onViewChange('data')}
-        className={`min-h-[44px] inline-flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[38px] inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-2 text-micro sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           view === 'data'
             ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/40 shadow-xs'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
         }`}
       >
-        <ShieldCheck className="w-4 h-4 shrink-0" />
+        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">Data Quality</span>
         {dataQualityMissing !== null && dataQualityMissing > 0 && (
           <span

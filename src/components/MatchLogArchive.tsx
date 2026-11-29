@@ -418,31 +418,31 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const leagueOnlyCountInSeason = seasonBucketCounts.league;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       {/* Synced Analytics Scope Overview: League vs Cup vs Friendlies + Key Performance KPIs */}
       {matches.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-4 space-y-2 sm:space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <div>
-              <div className="text-sm font-bold text-white flex flex-wrap items-center gap-2">
-                <span>Match Analytics Overview</span>
-                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
+              <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span>Match Analytics</span>
+                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
                   {activeScopeLabel}
                 </span>
               </div>
-              <p className="text-micro text-slate-400 mt-0.5">
+              <p className="hidden sm:block text-micro text-slate-400 mt-0.5">
                 Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and match log together.
               </p>
             </div>
             {liveLeagueRecord && (
-              <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-micro font-mono text-emerald-300 font-semibold">
-                League Table: {liveLeagueRecord}
+              <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 sm:px-2.5 sm:py-1 text-2xs sm:text-micro font-mono text-emerald-300 font-semibold">
+                {liveLeagueRecord}
               </span>
             )}
           </div>
 
-          {/* Clickable Competition Scope Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          {/* Clickable Competition Scope Cards (3-up compact row on mobile & desktop) */}
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
             {(
               [
                 {
@@ -481,18 +481,18 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       curr === card.id ? 'competitive' : card.id
                     )
                   }
-                  className={`rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
+                  className={`rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
                     isActive ? card.activeCls : card.idleCls
                   }`}
                 >
-                  <div className="flex items-center justify-between text-2xs font-bold uppercase tracking-wider">
-                    <span className={card.accent}>{card.label}</span>
-                    <span className="font-mono text-slate-300">{card.rec.played} GP</span>
+                  <div className="flex items-center justify-between gap-1 text-2xs font-bold uppercase tracking-wider">
+                    <span className={`truncate ${card.accent}`}>{card.label}</span>
+                    <span className="font-mono text-slate-300 shrink-0">{card.rec.played}</span>
                   </div>
                   {card.rec.played === 0 ? (
-                    <div className="mt-1 text-micro text-slate-400">0 matches</div>
+                    <div className="mt-1 text-micro text-slate-400">0 GP</div>
                   ) : (
-                    <div className="mt-1 flex items-baseline justify-between gap-2 font-mono tabular-nums text-micro">
+                    <div className="mt-0.5 sm:mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-2xs sm:text-micro">
                       <span className="text-white font-semibold">
                         {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:{card.rec.goalsAgainst})
                       </span>

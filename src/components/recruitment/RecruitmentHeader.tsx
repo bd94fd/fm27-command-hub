@@ -76,14 +76,17 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-5 space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-5 space-y-2 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
         <div>
-          <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-            <Briefcase className="h-5 w-5 text-emerald-400" />
-            {clubName && clubName !== '--'
-              ? `${clubName} · Transfers, Contracts & Squad Audit`
-              : 'Transfers, Contracts & Squad Audit'}
+          <h2 className="text-sm sm:text-lg font-bold text-white flex items-center gap-1.5 sm:gap-2">
+            <Briefcase className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
+            <span className="sm:hidden">Transfers &amp; Audit</span>
+            <span className="hidden sm:inline">
+              {clubName && clubName !== '--'
+                ? `${clubName} · Transfers, Contracts & Squad Audit`
+                : 'Transfers, Contracts & Squad Audit'}
+            </span>
           </h2>
           <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
             Club-aware transfer &amp; contract strategy factoring in finances, financial runway, youth potential, personalities &amp; positional depth ({saveDate})
@@ -95,7 +98,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIncludeYouthInAudit(false)}
-                className={`min-h-[44px] sm:min-h-[32px] px-2.5 sm:px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-[32px] px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
                   !includeYouthInAudit
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
@@ -106,7 +109,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIncludeYouthInAudit(true)}
-                className={`min-h-[44px] sm:min-h-[32px] px-2.5 sm:px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-[32px] px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
                   includeYouthInAudit
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
@@ -118,7 +121,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           )}
           {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
             <span
-              className={`rounded-md border px-2 py-0.5 text-micro font-mono font-semibold ${
+              className={`rounded-md border px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold ${
                 transferWindows.isOpen
                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -129,7 +132,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           )}
           {financialRunway && (
             <span
-              className={`rounded-md border px-2 py-0.5 text-micro font-mono font-semibold tabular-nums ${
+              className={`hidden sm:inline-flex rounded-md border px-2 py-0.5 text-micro font-mono font-semibold tabular-nums ${
                 financialRunway.status === 'Critical'
                   ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
                   : financialRunway.status === 'Warning'
@@ -149,7 +152,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           type="button"
           onClick={() => setShowMobileStrategy((prev) => !prev)}
           aria-expanded={showMobileStrategy}
-          className={`md:hidden w-full min-h-[44px] rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold transition cursor-pointer ${
+          className={`md:hidden w-full min-h-[38px] rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition cursor-pointer ${
             clubProfile.isInDebt
               ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
               : clubProfile.isMateriallyOverWageBudget
@@ -159,7 +162,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         >
           <span className="flex items-center gap-1.5 min-w-0">
             {clubProfile.isInDebt && (
-              <TrendingDown className="h-4 w-4 text-rose-400 shrink-0" />
+              <TrendingDown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
             )}
             <span className="truncate">{clubProfile.strategyHeadline}</span>
           </span>
@@ -265,43 +268,43 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       </div>
 
       {/* 4 Compact Financial & Action KPIs (2-up on mobile, 4-up on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
-          <div className="text-micro text-slate-400">Bank Balance &amp; Wage Cap</div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5">
+        <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
+          <div className="text-2xs sm:text-micro text-slate-400">Bank Balance &amp; Wage Cap</div>
           <div
-            className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
+            className={`text-xs sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
               clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400'
             }`}
           >
             {clubProfile.balanceLabel}
           </div>
-          <div className="text-micro font-mono tabular-nums text-slate-300 mt-0.5 break-words">
+          <div className="text-2xs sm:text-micro font-mono tabular-nums text-slate-300 mt-0.5 break-words">
             {clubProfile.wageComplianceLabel}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
-          <div className="text-micro text-slate-400">Renew / Youth Protection</div>
-          <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
+        <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
+          <div className="text-2xs sm:text-micro text-slate-400">Renew / Youth Protection</div>
+          <div className="text-xs sm:text-base font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
             {hasPlayers
               ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
               : '--'}
           </div>
           {hasPlayers && (
-            <div className="text-micro text-slate-400 mt-0.5">
+            <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
               {audit.countsByVerdict['Protect Youth Asset']} U21 protected ·{' '}
               {audit.expiringWithin12mCount} exp &le;12m
             </div>
           )}
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
-          <div className="text-micro text-slate-400">Projected Savings (Unbanked)</div>
-          <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-300 mt-0.5">
+        <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
+          <div className="text-2xs sm:text-micro text-slate-400">Projected Savings (Unbanked)</div>
+          <div className="text-xs sm:text-base font-bold font-mono tabular-nums text-amber-300 mt-0.5">
             {hasPlayers
               ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk`
               : '--'}
           </div>
           {hasPlayers && (
-            <div className="text-micro text-slate-400 mt-0.5">
+            <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
               Banked: £{audit.actualBankedWeeklySavings.toLocaleString()}/wk ·{' '}
               {audit.countsByVerdict['Sell / Transfer List'] +
                 audit.countsByVerdict['Replace Before Selling']}{' '}
@@ -309,9 +312,9 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             </div>
           )}
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 min-w-0">
-          <div className="text-micro text-slate-400">Senior Depth &amp; Succession</div>
-          <div className="text-sm sm:text-base font-bold font-mono text-sky-300 mt-0.5 break-words">
+        <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
+          <div className="text-2xs sm:text-micro text-slate-400">Senior Depth &amp; Succession</div>
+          <div className="text-xs sm:text-base font-bold font-mono text-sky-300 mt-0.5 break-words">
             {hasPlayers
               ? thinPositions.length > 0
                 ? thinPositions.map((b) => b.code).join(', ')
@@ -321,7 +324,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               : '--'}
           </div>
           {hasPlayers && (
-            <div className="text-micro text-slate-400 mt-0.5">
+            <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
               {audit.squadTierCounts.senior} Senior · {audit.squadTierCounts.youthReserve} U21/Res
               {audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''}
             </div>
@@ -330,7 +333,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       </div>
 
       {/* 5 Focused View Switchers (single-row horizontal scroll on mobile, grid on sm+) */}
-      <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-1 pb-1">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-0.5">
         {(
           [
             {
@@ -374,7 +377,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               key={t.id}
               type="button"
               onClick={() => setView(t.id)}
-              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 sm:px-2.5 py-2.5 min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg sm:rounded-xl px-2.5 py-1.5 sm:py-2.5 min-h-[38px] sm:min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 view === t.id
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border border-slate-800 hover:text-slate-200'

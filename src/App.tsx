@@ -468,6 +468,8 @@ export default function App() {
       <AppHeader
         clubName={clubName}
         activeTab={activeTab}
+        mobileHomeOpen={mobileHomeOpen}
+        hubPanel={hubPanel}
         squadCount={players.length}
         matchCount={matches.length}
         staffCount={staff.length}
@@ -479,6 +481,7 @@ export default function App() {
         backupInputRef={backupFileInputRef}
         onSelectTab={handleSelectTab}
         onOpenHome={handleOpenMobileHome}
+        onOpenMobileSection={handleOpenMobileSection}
         onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
         onQuickSync={handleMobileQuickSyncClick}
         onQuickFmPicked={handleQuickFmFilePicked}
@@ -552,7 +555,6 @@ export default function App() {
           externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
           getLatestJourneyReportAsync={getLatestJourneyReportAsync}
           onSelectTab={handleSelectTab}
-          onOpenMobileHome={handleOpenMobileHome}
           onOpenMobileSection={handleOpenMobileSection}
           onQuickSync={handleMobileQuickSyncClick}
           onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
