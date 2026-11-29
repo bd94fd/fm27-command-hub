@@ -198,6 +198,9 @@ def _resolve_staff_job_ratings(s_obj: Any) -> dict[str, int | None] | None:
         "loan_manager",
         "physio",
         "sports_scientist",
+    ):
+        out[key] = _int(getattr(raw_ratings, key, None), None)
+    for key in (
         "director_of_football",
         "technical_director",
         "manager",
@@ -207,7 +210,8 @@ def _resolve_staff_job_ratings(s_obj: Any) -> dict[str, int | None] | None:
         "scout",
         "chief_data_analyst",
     ):
-        out[key] = _int(getattr(raw_ratings, key, None), None)
+        if hasattr(raw_ratings, key):
+            out[key] = _int(getattr(raw_ratings, key, None), None)
     return out if any(v is not None for v in out.values()) else None
 
 # Detect native server Python vs browser Pyodide (emscripten) for realistic budgets
