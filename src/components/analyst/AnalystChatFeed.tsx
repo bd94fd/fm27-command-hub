@@ -9,7 +9,44 @@ import {
 } from 'lucide-react';
 import type { ChatTurnPayload } from '../../services/chatStorage';
 import { mergeAnalystCitations } from '../../utils/analystCitations';
+import {
+  parseAnalystInlineTokens,
+  parseAnalystMarkdownBlocks,
+} from '../../utils/analystMarkdown';
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
+
+function renderInlineMarkdown(text: string): React.ReactNode {
+  return parseAnalystInlineTokens(text).map((token, idx) => {
+    if (token.type === 'bold') {
+      return (
+        <strong
+          key={idx}
+          className="font-semibold text-slate-950 dark:text-white"
+        >
+          {token.text}
+        </strong>
+      );
+    }
+    if (token.type === 'italic') {
+      return (
+        <em key={idx} className="italic text-slate-700 dark:text-slate-300">
+          {token.text}
+        </em>
+      );
+    }
+    if (token.type === 'code') {
+      return (
+        <code
+          key={idx}
+          className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1 py-0.5 font-mono text-micro text-emerald-700 dark:text-emerald-300"
+        >
+          {token.text}
+        </code>
+      );
+    }
+    return <span key={idx}>{token.text}</span>;
+  });
+}
 
 export interface AnalystChatFeedProps {
   turns: ChatTurnPayload[];
@@ -153,64 +190,82 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
           })()}
 
           <div className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed min-w-0 break-words">
-            {(turn.analysisMarkdown || '')
-              .split('\n')
-              .map((rawLine, lineIdx) => {
-                const line = rawLine.trim();
-                if (!line) return <div key={lineIdx} className="h-1" />;
-
-                const renderInlineBold = (text: string) => {
-                  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-                  return parts.map((part, pIdx) => {
-                    if (part.startsWith('**') && part.endsWith('**')) {
-                      return (
-                        <strong
-                          key={pIdx}
-                          className="font-semibold text-slate-950 dark:text-white"
-                        >
-                          {part.slice(2, -2)}
-                        </strong>
-                      );
-                    }
-                    return <span key={pIdx}>{part}</span>;
-                  });
-                };
-
-                if (line.startsWith('### ')) {
+            {parseAnalystMarkdownBlocks(turn.analysisMarkdown).map(
+              (block, blockIdx) => {
+                if (block.type === 'spacer') {
+                  return <div key={blockIdx} className="h-1" />;
+                }
+                if (block.type === 'divider') {
+                  return (
+                    <hr
+                      key={blockIdx}
+                      className="my-2 border-t border-slate-200 dark:border-slate-800"
+                    />
+                  );
+                }
+                if (block.type === 'h2') {
+                  return (
+                    <h2
+                      key={blockIdx}
+                      className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
+                    >
+                      {renderInlineMarkdown(block.text)}
+                    </h2>
+                  );
+                }
+                if (block.type === 'h3') {
                   return (
                     <h3
-                      key={lineIdx}
-                      className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1"
+                      key={blockIdx}
+                      className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
                     >
-                      {renderInlineBold(line.replace(/^###\s+/, ''))}
+                      {renderInlineMarkdown(block.text)}
                     </h3>
                   );
                 }
-                if (line.startsWith('#### ')) {
+                if (block.type === 'h4') {
                   return (
                     <h4
-                      key={lineIdx}
+                      key={blockIdx}
                       className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
                     >
-                      {renderInlineBold(line.replace(/^####\s+/, ''))}
+                      {renderInlineMarkdown(block.text)}
                     </h4>
                   );
                 }
-                if (line.startsWith('* ') || line.startsWith('- ')) {
+                if (block.type === 'bullet') {
                   return (
                     <div
-                      key={lineIdx}
+                      key={blockIdx}
                       className="flex items-start gap-2 pl-1.5"
                     >
                       <span className="text-emerald-500 font-bold">•</span>
                       <div className="flex-1">
-                        {renderInlineBold(line.replace(/^[*-]\s+/, ''))}
+                        {renderInlineMarkdown(block.text)}
                       </div>
                     </div>
                   );
                 }
-                return <p key={lineIdx}>{renderInlineBold(line)}</p>;
-              })}
+                if (block.type === 'numbered') {
+                  return (
+                    <div
+                      key={blockIdx}
+                      className="flex items-start gap-2 pl-1.5"
+                    >
+                      <span className="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
+                        {block.index}.
+                      </span>
+                      <div className="flex-1">
+                        {renderInlineMarkdown(block.text)}
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>
+                );
+              }
+            )}
           </div>
 
           {turn.immediateClicks && turn.immediateClicks.length > 0 && (

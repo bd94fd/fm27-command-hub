@@ -142,12 +142,12 @@ test('fmSaveUiHelpers formats analyst modes cleanly, trims double periods, and k
   assert.doesNotMatch(delta, /docEventBulletBlock|sheetRowValues/);
 });
 
-test('resolveChatTurnReasoningMode uses Deep Analyst for .fm imports and save comparisons, and Fast Co-Pilot by default for regular chat', async () => {
+test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in Fast Co-Pilot while upgrading .fm imports and save comparisons', async () => {
   const { DEFAULT_CHAT_REASONING_MODE, resolveChatTurnReasoningMode } =
     await import('../utils/fmSaveUiHelpers.ts');
 
-  assert.equal(DEFAULT_CHAT_REASONING_MODE, 'fast_lite');
-  // Everyday chat respects default fast_lite and manual switches
+  assert.equal(DEFAULT_CHAT_REASONING_MODE, 'deep_high');
+  // Everyday chat respects default deep_high and manual switches
   assert.equal(resolveChatTurnReasoningMode('fast_lite'), 'fast_lite');
   assert.equal(resolveChatTurnReasoningMode('deep_high'), 'deep_high');
   assert.equal(resolveChatTurnReasoningMode('max_xhigh'), 'max_xhigh');

@@ -32,13 +32,13 @@ const INLINE_CITATION_PATTERN = new RegExp(
 
 export function buildAnalystCitationPromptRules(): string {
   return `CITATION & GROUNDING LAW (MANDATORY):
-- Every factual sentence — any number, player/staff name, role, fixture, wage, finance figure, date, table position, or decoded field — MUST end with an inline citation in square brackets naming the exact UI card/section it came from, e.g. [Hub · Finances] or [Squad · Player Detail].
-- Use ONLY these exact UI section labels in citations:
+- Ground every factual claim — every number, player/staff name, role, fixture, wage, finance figure, date, table position, or decoded field — strictly in the live app context or Knowledge Base.
+- Write clean, natural coaching prose WITHOUT cluttering headings or sentences with inline [Section · Card] bracket tags.
+- Return every UI section you relied on in sourceCitations[], de-duplicated, using ONLY these exact UI section labels:
 ${ANALYST_CITATION_SECTIONS.map((section) => `  - ${section}`).join('\n')}
-- Return the same labels in sourceCitations[], de-duplicated. Do not return a citation that is not in the list above.
-- A fact from a previous Analyst answer cites [Analyst · Prior Conversation]. Pure FM27 mechanics from the verified Knowledge Base cite [Knowledge Base].
-- If a fact is not exposed in this save, write "not exposed in this save" and cite the UI section that would hold it. NEVER invent a number or name to fill the gap.
-- Every answer MUST return at least one source citation. An answer with no citation is invalid.`;
+- A fact from a previous Analyst answer cites "Analyst · Prior Conversation". Pure FM27 mechanics from the verified Knowledge Base cite "Knowledge Base".
+- If a fact is not exposed in this save, state clearly that it is not exposed in this save. NEVER invent a number or name to fill the gap.
+- Every answer MUST return at least one source citation in sourceCitations[]. An answer with no sourceCitations is invalid.`;
 }
 
 export function normalizeAnalystCitations(raw: unknown, limit = 10): string[] {
@@ -64,6 +64,25 @@ export function extractInlineCitations(markdown?: string | null): string[] {
     if (label) found.push(label);
   }
   return normalizeAnalystCitations(found);
+}
+
+/**
+ * Removes redundant inline `[Hub · Finances]` / `[Squad · Player Detail]` tags
+ * from rendered prose so the Analyst reads naturally while the same sources
+ * remain visible in the structured "Grounded in" footer chips.
+ */
+export function stripInlineCitations(markdown?: string | null): string {
+  if (!markdown) return '';
+  return markdown
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(INLINE_CITATION_PATTERN, '')
+        .replace(/\s+([.,;:!?])/g, '$1')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trimEnd()
+    )
+    .join('\n');
 }
 
 export function mergeAnalystCitations(

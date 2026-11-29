@@ -42,14 +42,15 @@ export function formatStepTimingLabel(stepKey: string): string {
 
 export type ChatReasoningModeOption = 'fast_lite' | 'deep_high' | 'max_xhigh';
 
-export const DEFAULT_CHAT_REASONING_MODE: ChatReasoningModeOption = 'fast_lite';
+export const DEFAULT_CHAT_REASONING_MODE: ChatReasoningModeOption = 'deep_high';
 
 /**
- * Quota-smart routing for Free-tier Gemini keys:
- * - First .fm save import audits and Save-to-Save Journey comparisons automatically
- *   use the best model (`deep_high`, or `max_xhigh` if explicitly selected).
- * - Everyday interactive chat defaults to `fast_lite` (Fast Co-Pilot) for higher
- *   Free-tier quota and faster replies while still honouring manual mode switches.
+ * Reasoning mode routing for the Tactical Analyst:
+ * - Everyday chat, first .fm save import audits, and Save-to-Save Journey
+ *   comparisons all default to `deep_high` (Deep Analyst) for executive-grade
+ *   tactical reasoning matching the Save Journey briefing.
+ * - Managers can still opt into `fast_lite` (Fast Co-Pilot) for quicker replies,
+ *   and the client automatically fails over to `fast_lite` on 429/503/timeout.
  */
 export function resolveChatTurnReasoningMode(
   selectedMode: ChatReasoningModeOption,
