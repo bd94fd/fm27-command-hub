@@ -149,3 +149,16 @@ export function assertExplainsWhy(text: string): EvalAssertionResult {
   }
   return { pass: true, reason: 'Response explains why in actionable football terms.' };
 }
+
+/** Ensures FM27 tactical plans address both In Possession and Out of Possession / Rest Defence phases (R77). */
+export function assertDualPhaseTacticalClarity(text: string): EvalAssertionResult {
+  const hasInPossession = /\b(in possession|IP\b|build-?up|attacking shape|with the ball)\b/i.test(text);
+  const hasOutOfPossession = /\b(out of possession|OOP\b|rest defen[cs]e|without the ball|pressing|defensive block)\b/i.test(text);
+  if (!hasInPossession || !hasOutOfPossession) {
+    return {
+      pass: false,
+      reason: 'Tactical answer must address both In Possession and Out of Possession / Rest Defence phases.',
+    };
+  }
+  return { pass: true, reason: 'Tactical answer covers both In Possession and Out of Possession phases.' };
+}

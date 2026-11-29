@@ -134,8 +134,8 @@ On 28 November 2026:
 - **R74** — Closed (Not Adopted). Verified against `rhiever/fmsave` `src/fmsave/models/affiliates.py`: `affiliates()` returns unconfirmed club groupings (multi-club ownership), NOT the club's in-game Affiliated Clubs / loan feeder list. Skipped to preserve strict zero-fake-data accuracy.
 - **R75** — Done. Added `buildNextMatchBriefing` (`src/utils/nextMatchBriefing.ts`, `src/utils/nextMatchBriefing.test.ts`) and `NextMatchBriefingCard.tsx` on the Hub with a one-tap **Build Match Plan** button wired to the AI Analyst.
 - **R76** — Done. Added `buildSeasonStoryHighlights` (`src/utils/seasonStoryHighlights.ts`, `src/utils/seasonStoryHighlights.test.ts`) using shared `formatSignedClubMoney` to distil cash trend, league climb, PPG swing, and top riser/faller between two saves.
-- **R77** — Planned (Wave 7). Next up: **R77**.
-- **Waves 1, 2, 4, 5, and 6 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
+- **R77** — Done. Expanded AI Analyst deterministic Promptfoo graders with `assertDualPhaseTacticalClarity` (`src/utils/analystEvalAssertions.ts`, `src/utils/analystEvalAssertions.test.ts`) enforcing both In Possession and Out of Possession / Rest Defence coverage.
+- **Waves 1, 2, 4, 5, 6, and 7 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
