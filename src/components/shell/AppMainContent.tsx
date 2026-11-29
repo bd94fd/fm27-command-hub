@@ -516,6 +516,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 saveDate={saveDate}
                 jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? []}
                 onSelectStaff={onSelectStaff}
+                onAskAnalyst={onAskAnalystPrompt}
               />
             </Suspense>
           </AppErrorBoundary>

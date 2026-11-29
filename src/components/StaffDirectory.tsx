@@ -17,6 +17,8 @@ import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelper
 import { JobVacancyEntry } from '../types/fmSave';
 import { normalizeJobVacancy } from '../utils/jobVacancies';
 import { StaffOrgChartView } from './staff/StaffOrgChartView';
+import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
+import { buildStaffActionPlan } from '../utils/staffActionPlan';
 import {
   buildUnifiedStaffMatrix,
   classifyStaffDepartment,
@@ -35,6 +37,7 @@ interface StaffDirectoryProps {
   jobVacancies?: JobVacancyEntry[];
   onSelectStaff: (member: StaffRecord) => void;
   onRequestImport?: () => void;
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 type StaffDirectoryView = 'directory' | 'matrix' | 'chart';
@@ -98,6 +101,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   saveDate,
   jobVacancies = [],
   onSelectStaff,
+  onAskAnalyst,
 }) => {
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] =
@@ -126,6 +130,11 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const kpi = useMemo(
     () => computeStaffKpiSummary(staff, saveDate),
     [staff, saveDate]
+  );
+
+  const actionPlan = useMemo(
+    () => buildStaffActionPlan(staff, saveDate, clubName),
+    [staff, saveDate, clubName]
   );
 
   const filtered = useMemo(() => {
@@ -230,22 +239,18 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     <div className="space-y-4">
       <StaffKpiStrip kpi={kpi} />
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
-        <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-          <UserCheck className="h-5 w-5 text-sky-400 shrink-0" />
-          Backroom Staff Directory
-        </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {staff.length} club-scoped staff synced for {clubName || 'your club'} ·
-          headline ratings score each person on their actual department first
-        </p>
-      </div>
+      <StaffActionPlanPanel
+        plan={actionPlan}
+        onSelectStaff={onSelectStaff}
+        onOpenMatrix={() => setActiveView('matrix')}
+        onAskAnalyst={onAskAnalyst}
+      />
 
-      {/* Two clean sub-tabs replace the stacked duplicate matrix walls */}
+      {/* Clean single-row scrollable sub-tabs on mobile */}
       <div
         role="tablist"
         aria-label="Staff view"
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-1 sm:pb-0"
       >
         {(
           [
@@ -272,7 +277,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             role="tab"
             aria-selected={activeView === tab.id}
             onClick={() => setActiveView(tab.id)}
-            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+            className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
               activeView === tab.id
                 ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
                 : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
@@ -402,12 +407,20 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                           <span className="truncate">
                             {formatWeeklyWage(s.wagePw)} · Exp {formatContractExpiry(s.expires)}
                           </span>
-                          {expiringSoon && (
-                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-300">
-                              <Clock className="h-2.5 w-2.5" />
-                              Expiring
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {actionPlan.overloadedCoachNames.has(s.name) && (
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 font-sans font-semibold text-rose-300">
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                Overloaded
+                              </span>
+                            )}
+                            {expiringSoon && (
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-300">
+                                <Clock className="h-2.5 w-2.5" />
+                                Expiring
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </button>
                     );
