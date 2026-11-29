@@ -20,6 +20,7 @@ import {
 } from './fmSaveHydrator';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
+import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
 import {
   CustomSlotOverride,
   FormationPresetKey,
@@ -243,6 +244,7 @@ export interface LiveAnalystStateInput {
   trackedTargets?: RecruitmentTarget[];
   latestJourneyReport?: DeepJourneyReport | null;
   userQuery?: string;
+  recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
   activeShape?: FormationPresetKey;
   customSlots?: CustomSlotOverride[];
   applyToAnalystOnly?: boolean;
@@ -1441,64 +1443,17 @@ export function buildLiveTacticalAnalystContext(
       lastMatchTactic: lastTactic ?? null,
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
     });
-    const recLines: string[] = [
-      `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${shortlistAudit.actionableCount} BUDGET-READY) ===`,
-    ];
-    if (shortlistAudit.directUpgrades.length > 0) {
-      recLines.push(
-        `Direct First-Team Upgrades (Budget-Approved): ${shortlistAudit.directUpgrades
-          .slice(0, 5)
-          .map(
-            (u) =>
-              `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},£${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole})`
-          )
-          .join(' | ')}`
-      );
-    }
-    if (shortlistAudit.gapFillersNow.length > 0) {
-      recLines.push(
-        `Immediate Gap Fillers (Budget-Approved): ${shortlistAudit.gapFillersNow
-          .slice(0, 5)
-          .map(
-            (g) =>
-              `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},£${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%)`
-          )
-          .join(' | ')}`
-      );
-    }
-    if (shortlistAudit.cheaperBackups.length > 0 || shortlistAudit.futureSuccessors.length > 0) {
-      const secondary = [...shortlistAudit.cheaperBackups, ...shortlistAudit.futureSuccessors].slice(0, 4);
-      recLines.push(
-        `Cheaper Backups & Future U23 Successors: ${secondary
-          .map(
-            (s) =>
-              `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},£${s.budget.expectedWagePw}/wk,${s.character.personalityLabel})`
-          )
-          .join(' | ')}`
-      );
-    }
-    if (shortlistAudit.budgetBlocked.length > 0) {
-      recLines.push(
-        `Shortlist Watch (Fee/Wage Blocked Today): ${shortlistAudit.budgetBlocked
-          .slice(0, 3)
-          .map((b) => `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary})`)
-          .join(' | ')}`
-      );
-    }
-    if (recruitmentCases.length > 0) {
-      recLines.push(
-        `Active Recruitment Briefs: ${recruitmentCases
-          .slice(0, 4)
-          .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
-          .join(' | ')}`
-      );
-    }
+    const shortlistBlock = buildShortlistAnalystBlock({
+      shortlistAudit,
+      recruitmentCases,
+      userQuery: state.userQuery,
+      recentHistory: state.recentHistory,
+    });
     blocks.push({
       id: 'recruitment',
-      tier: 'P2',
-      fullText: recLines.join('\n'),
-      compactText:
-        recLines.length > 2 ? [recLines[0], recLines[1]].join('\n') : undefined,
+      tier: shortlistBlock.tier,
+      fullText: shortlistBlock.fullText,
+      compactText: shortlistBlock.compactText,
     });
   }
 
