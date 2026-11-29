@@ -153,7 +153,8 @@ On 28 November 2026:
 - **R81** — Done. Converted multi-row wrapping sub-tabs and filter pills across Transfers (`RecruitmentHeader`, `SquadAdviceView`), Tactics (`TacticalWarRoom`), Staff (`StaffDirectory`), and Squad (`SquadListToolbar`) into single-row horizontal scrollable mobile chip bars with 44px touch targets.
 - **R82** — Done. Standardised mobile cards across Staff (`StaffDirectory`), Transfers (`SquadAdviceView`), Squad (`SquadCardsList`), and Matches (`MatchLogCard`) to crisp 3-line medium cards (keeping wages, contract expiry, and xG visible at a glance without nested mini-card bloat).
 - **R83** — Done. Upgraded mobile AI Analyst chat with a taller 62dvh message feed (`AnalystChatFeed`), a sticky bottom chat composer with a compact `Sync options` toggle pill (`AnalystComposer`), and a single-row scrollable `MobileHubTabs` bar.
-- **Next up:** **R84** (Impeccable mobile critique & full regression gate). Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass), **R63** (real Android phone offline proof).
+- **R84** — Done. Locked in Wave 8 mobile invariants with `src/utils/wave8MobileShell.test.ts` and verified clean `npm run lint`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, and `npm run ui:audit` (`0px` overflow, `0` touch targets under 36px across all 6 sections on mobile & desktop).
+- **Waves 1, 2, 4, 5, 6, 7, and 8 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
