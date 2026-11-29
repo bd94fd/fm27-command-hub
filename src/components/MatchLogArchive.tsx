@@ -19,7 +19,11 @@ import {
 } from '../utils/matchScopeHelpers';
 import { MatchXgMomentumChart } from './charts/MatchXgMomentumChart';
 import { MatchLogCard } from './MatchLogCard';
-import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
+import {
+  MOBILE_LIST_PAGE_SIZE,
+  nextWindowLimit,
+  takeLeadingWindow,
+} from '../utils/listWindow';
 import {
   browserViewStorage,
   readViewPreference,
@@ -120,7 +124,7 @@ export function buildDeterministicPostMatchDebrief(
   };
 }
 
-const MATCH_ROW_PAGE_SIZE = 30;
+const MATCH_ROW_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
 interface MatchLogArchiveProps {
   matches: MatchLogEntry[];
@@ -303,6 +307,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
+  const [mobileSection, setMobileSection] = useState<'matches' | 'trends'>('matches');
   const [visibleMatchLimit, setVisibleMatchLimit] = useState(MATCH_ROW_PAGE_SIZE);
   useEffect(() => {
     setVisibleMatchLimit(MATCH_ROW_PAGE_SIZE);
@@ -577,6 +582,42 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       )}
 
       {matches.length >= 2 && (
+        <div
+          role="tablist"
+          aria-label="Matches mobile view"
+          className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === 'matches'}
+            onClick={() => setMobileSection('matches')}
+            className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              mobileSection === 'matches'
+                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                : 'text-slate-600 dark:text-slate-400 border border-transparent'
+            }`}
+          >
+            Matches ({filteredMatches.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === 'trends'}
+            onClick={() => setMobileSection('trends')}
+            className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              mobileSection === 'trends'
+                ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
+                : 'text-slate-600 dark:text-slate-400 border border-transparent'
+            }`}
+          >
+            Trends &amp; xG
+          </button>
+        </div>
+      )}
+
+      <div className={mobileSection === 'trends' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+      {matches.length >= 2 && (
         <MatchXgMomentumChart
           matches={matches}
           saveDate={saveDate}
@@ -692,7 +733,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           )}
         </div>
       )}
-      <div className="p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+      </div>
+      <div className={`${mobileSection === 'matches' ? 'block' : 'hidden md:block'} p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
