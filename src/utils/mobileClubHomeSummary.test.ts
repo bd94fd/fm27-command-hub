@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildMobileClubHomeSummary } from './mobileClubHomeSummary';
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import type { HydratedSaveState } from './fmSaveHydrator';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p1',
+    number: 9,
+    name: 'Test Forward',
+    position: 'ST',
+    apps: '4',
+    minutes: 340,
+    rating: 7.42,
+    goals: 3,
+    xG: 2.1,
+    xGPer90: 0.56,
+    assists: 1,
+    xA: 0.6,
+    xAPer90: 0.16,
+    drbPer90: 1.4,
+    prPassesPer90: 2.0,
+    hdrPct: 45,
+    intPer90: 0.5,
+    tckPct: 60,
+    personality: 'Balanced',
+    age: 23,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2028',
+    nation: 'BEL',
+    wagePw: 450,
+    status: 'Starter',
+    teamSlot: 0,
+    ipRole: 'Channel Forward',
+    oopRole: 'Centre Forward',
+    notes: '',
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 14,
+      passing: 12,
+      finishing: 14,
+      tackling: 8,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 14,
+    },
+    ...overrides,
+  };
+}
+
+function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
+  return {
+    id: 'm1',
+    eventNumber: 1,
+    date: '14/09/2027',
+    competition: '1ste Nationale VV',
+    opponent: 'KVK Tienen',
+    venue: 'H',
+    result: 'W',
+    score: '2-0',
+    xGFor: 1.8,
+    xGAgainst: 0.6,
+    possession: 54,
+    shotsFor: '14',
+    shotsAgainst: '6',
+    cccFor: 2,
+    cccAgainst: 0,
+    passCompletion: 82,
+    goalTimeline: '',
+    potm: 'Test Forward',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  };
+}
+
+test('buildMobileClubHomeSummary returns empty arrays with zero fake data when no save is loaded', () => {
+  const result = buildMobileClubHomeSummary({
+    hydrated: null,
+    players: [],
+    matches: [],
+    staff: [],
+    saveDate: '--',
+  });
+
+  assert.equal(result.nextMatch, null);
+  assert.deepEqual(result.recentForm, []);
+  assert.deepEqual(result.alerts, []);
+  assert.deepEqual(result.topPerformers, []);
+});
+
+test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3 performers', () => {
+  const players: PlayerRecord[] = [
+    makePlayer({ id: 'p1', name: 'Striker A', rating: 7.65, goals: 4, assists: 1 }),
+    makePlayer({ id: 'p2', name: 'Midfielder B', rating: 7.30, goals: 1, assists: 3, contractExpiryMonths: 8 }),
+    makePlayer({ id: 'p3', name: 'Keeper C', rating: 7.12, goals: 0, assists: 0, minutes: 360 }),
+    makePlayer({ id: 'p4', name: 'Injured Winger', rating: 6.95, status: 'Injured' }),
+  ];
+
+  const matches: MatchLogEntry[] = [
+    makeMatch({ id: 'm1', opponent: 'Knokke', result: 'W', score: '2-1' }),
+    makeMatch({ id: 'm2', opponent: 'Friendly XI', competition: 'Club Friendly', result: 'L', score: '0-3' }),
+    makeMatch({ id: 'm3', opponent: 'Tienen', result: 'D', score: '1-1' }),
+  ];
+
+  const staff: StaffRecord[] = [];
+
+  const hydrated = {
+    activeSuspensions: [{ playerName: 'Midfielder B', competition: 'League', matchesRemaining: 1 }],
+    financialRunway: {
+      status: 'Critical',
+      runwayMonths: 4,
+      monthlyBurnRate: 12000,
+    },
+    decodedPayload: {
+      finances: {
+        wagePayrollWeekly: 10257,
+        wageBudgetWeekly: 10203,
+      },
+      upcomingFixtures: [
+        {
+          opponent: 'KSV Cercle Brugge B',
+          venue: 'H',
+          competition: '1ste Nationale VV',
+          dateDmy: '18/09/2027',
+        },
+      ],
+      leagueStanding: {
+        nextOpponentStanding: {
+          position: 3,
+          points: 9,
+          played: 4,
+          goalDiff: 4,
+        },
+      },
+    },
+  } as unknown as HydratedSaveState;
+
+  const result = buildMobileClubHomeSummary({
+    hydrated,
+    players,
+    matches,
+    staff,
+    saveDate: '18/09/2027',
+  });
+
+  assert.equal(result.nextMatch?.opponentName, 'KSV Cercle Brugge B');
+  assert.equal(result.nextMatch?.venueLabel, 'Home');
+
+  // Friendly is excluded from competitive form
+  assert.equal(result.recentForm.length, 2);
+  assert.equal(result.recentForm[0].result, 'W');
+  assert.equal(result.recentForm[1].result, 'D');
+
+  // Alerts include availability, wage cap, and expiring contracts
+  assert.deepEqual(
+    result.alerts.map((a) => a.id),
+    ['availability', 'wage-cap', 'contracts']
+  );
+  assert.match(result.alerts[0].detail, /1 injured · 1 suspended/);
+  assert.match(result.alerts[1].detail, /£54\/wk above cap/);
+
+  // Top 3 performers sorted by rating
+  assert.deepEqual(
+    result.topPerformers.map((p) => p.player.name),
+    ['Striker A', 'Midfielder B', 'Keeper C']
+  );
+  assert.equal(result.topPerformers[0].ratingLabel, '7.65');
+  assert.equal(result.topPerformers[0].outputLabel, '4G · 1A');
+  assert.equal(result.topPerformers[2].outputLabel, "360'");
+});

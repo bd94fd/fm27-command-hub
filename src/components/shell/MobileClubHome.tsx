@@ -2,224 +2,203 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Mobile Club Home launcher (R80): replaces the bottom tab bar and Club KPIs
- * dropdown with a clean, glanceable club snapshot and 1-tap tile grid into
- * every section of FM27 Command Hub.
+ * Live Mobile Club Home Dashboard (R80 + R93):
+ * Because every section is already 1-tap in the sticky header strip (R92),
+ * Home now surfaces live matchday & club intelligence pulled directly from
+ * the decoded .fm save (zero fake data, zero duplicate menu tiles).
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
-  Briefcase,
-  History,
+  Calendar,
+  ChevronRight,
   MessageSquare,
   Share2,
-  Shield,
   ShieldCheck,
+  Sparkles,
   Trophy,
   Upload,
-  UserCheck,
-  Users,
-  Wallet,
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
+import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import { buildMobileClubHomeSummary } from '../../utils/mobileClubHomeSummary';
 
 export interface MobileClubHomeProps {
   clubName: string;
   saveDate: string;
   hasSave: boolean;
+  hydrated: HydratedSaveState | null;
+  players: PlayerRecord[];
+  matches: MatchLogEntry[];
+  staff: StaffRecord[];
   leagueRecordLabel: string;
   leagueStandingSub: string;
   nextFixture: string;
   balance: string;
   wageSpend: string;
-  squadCount: number;
-  matchCount: number;
-  staffCount: number;
   activeShape: string;
-  hasJourneyReport: boolean;
   onOpenSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
+  onSelectPlayer: (player: PlayerRecord) => void;
+  onAskAnalystPrompt: (prompt: string) => void;
   onQuickSync: () => void;
   onOpenKnowledgeBase: () => void;
   onOpenShare: () => void;
 }
 
+const ALERT_TONES = {
+  rose: 'border-rose-500/35 bg-rose-950/20 text-rose-200',
+  amber: 'border-amber-500/35 bg-amber-950/20 text-amber-200',
+  sky: 'border-sky-500/35 bg-sky-950/20 text-sky-200',
+  emerald: 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200',
+} as const;
+
+const ALERT_ICON_TONES = {
+  rose: 'text-rose-400',
+  amber: 'text-amber-400',
+  sky: 'text-sky-400',
+  emerald: 'text-emerald-400',
+} as const;
+
+const FORM_BADGE_TONES = {
+  W: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  D: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  L: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+} as const;
+
 export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   clubName,
   saveDate,
   hasSave,
+  hydrated,
+  players,
+  matches,
+  staff,
   leagueRecordLabel,
   leagueStandingSub,
   nextFixture,
   balance,
   wageSpend,
-  squadCount,
-  matchCount,
-  staffCount,
   activeShape,
-  hasJourneyReport,
   onOpenSection,
+  onSelectPlayer,
+  onAskAnalystPrompt,
   onQuickSync,
   onOpenKnowledgeBase,
   onOpenShare,
 }) => {
-  const tiles: Array<{
-    id: string;
-    label: string;
-    detail: string;
-    icon: React.ComponentType<{ className?: string }>;
-    tone: string;
-    onClick: () => void;
-  }> = [
-    {
-      id: 'analyst',
-      label: 'AI Analyst',
-      detail: 'Tactical chat & plans',
-      icon: MessageSquare,
-      tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
-      onClick: () => onOpenSection('sync', 'analyst'),
-    },
-    {
-      id: 'squad',
-      label: 'Squad',
-      detail: hasSave ? `${squadCount} players` : 'Roster & ratings',
-      icon: Users,
-      tone: 'text-sky-600 dark:text-sky-400 bg-sky-500/15 border-sky-500/30',
-      onClick: () => onOpenSection('squad'),
-    },
-    {
-      id: 'tactics',
-      label: 'Tactics',
-      detail: hasSave ? activeShape : 'Shape & set pieces',
-      icon: Shield,
-      tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/15 border-indigo-500/30',
-      onClick: () => onOpenSection('tactics'),
-    },
-    {
-      id: 'transfers',
-      label: 'Transfers',
-      detail: 'Loans, deals & shortlist',
-      icon: Briefcase,
-      tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/15 border-amber-500/30',
-      onClick: () => onOpenSection('recruitment'),
-    },
-    {
-      id: 'matches',
-      label: 'Matches',
-      detail: hasSave ? `${matchCount} logged` : 'Results & xG',
-      icon: Trophy,
-      tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
-      onClick: () => onOpenSection('matches'),
-    },
-    {
-      id: 'staff',
-      label: 'Staff',
-      detail: hasSave ? `${staffCount} staff` : 'Coaches & scouts',
-      icon: UserCheck,
-      tone: 'text-sky-600 dark:text-sky-400 bg-sky-500/15 border-sky-500/30',
-      onClick: () => onOpenSection('staff'),
-    },
-    {
-      id: 'finances',
-      label: 'Finances',
-      detail: hasSave ? balance : 'Cash & wage cap',
-      icon: Wallet,
-      tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/15 border-amber-500/30',
-      onClick: () => onOpenSection('sync', 'finances'),
-    },
-    {
-      id: 'journey',
-      label: 'Save Journey',
-      detail: hasJourneyReport ? 'AI briefing ready' : 'Compare saves',
-      icon: History,
-      tone: 'text-purple-600 dark:text-purple-400 bg-purple-500/15 border-purple-500/30',
-      onClick: () => onOpenSection('sync', 'journey'),
-    },
-  ];
+  const summary = useMemo(
+    () =>
+      hasSave
+        ? buildMobileClubHomeSummary({
+            hydrated,
+            players,
+            matches,
+            staff,
+            saveDate,
+          })
+        : null,
+    [hasSave, hydrated, players, matches, staff, saveDate]
+  );
 
   return (
-    <section
-      aria-label="Club Home"
-      className="md:hidden space-y-2.5 pb-2"
-    >
-      {/* Clean 2x2 Live Club Snapshot (replaces the old Club KPIs dropdown) */}
+    <section aria-label="Club Home" className="md:hidden space-y-2.5 pb-2">
+      {/* 1. Live Club Snapshot (zero truncation on Wage Bill or Standing) */}
       {hasSave ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 space-y-2">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
                 Live Save · {saveDate}
               </div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              <div className="text-base font-bold text-slate-900 dark:text-white truncate">
                 {clubName}
               </div>
             </div>
             <button
               type="button"
               onClick={() => onOpenSection('sync', 'analyst')}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
             >
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
               Ask Analyst
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenSection('matches')}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
+            >
+              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Standing
               </div>
-              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate mt-0.5">
+              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug">
                 {leagueRecordLabel || '--'}
               </div>
-              <div className="text-2xs text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-2xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
                 {leagueStandingSub || '--'}
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Next Match
+            <button
+              type="button"
+              onClick={() => onOpenSection('tactics')}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
+            >
+              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Active Tactic
               </div>
-              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate mt-0.5">
-                {nextFixture || '--'}
-              </div>
-              <div className="text-2xs text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300 mt-0.5 leading-snug">
                 {activeShape}
               </div>
-            </div>
+              <div className="text-2xs text-slate-600 dark:text-slate-400 mt-0.5">
+                {players.length} players · {staff.length} staff
+              </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => onOpenSection('sync', 'finances')}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
+            >
+              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Balance
               </div>
-              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate mt-0.5">
+              <div className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
                 {balance || '--'}
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => onOpenSection('sync', 'finances')}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
+            >
+              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Wage Bill
               </div>
-              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate mt-0.5">
+              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug break-words">
                 {wageSpend || '--'}
               </div>
-            </div>
+            </button>
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-emerald-500/30 bg-white dark:bg-slate-900 p-3 space-y-2.5">
+        <div className="rounded-xl border border-emerald-500/30 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
           <div>
             <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
               Awaiting .fm Save
             </div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-              Import your FM27 save to unlock your club hub
+              Import your FM27 save to unlock your club briefing
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-              Decodes directly on your phone with zero fake data. Or jump straight into AI Analyst or the FM27 Playbook below.
+              Decodes directly on your phone with zero fake data. Use the top bar to open AI Analyst or the FM27 Playbook anytime.
             </p>
           </div>
           <button
@@ -233,36 +212,154 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         </div>
       )}
 
-      {/* 2-Column 1-Tap Section Launcher Grid */}
-      <div className="grid grid-cols-2 gap-2">
-        {tiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              onClick={tile.onClick}
-              className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/40 px-2.5 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer"
-            >
-              <span
-                className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${tile.tone}`}
+      {/* 2. Next Match Briefing + Recent Competitive Form */}
+      {hasSave && (summary?.nextMatch || (summary?.recentForm.length ?? 0) > 0 || (nextFixture && nextFixture !== '--')) && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {summary?.nextMatch
+                    ? `Next Match · ${summary.nextMatch.dateLabel} · ${summary.nextMatch.venueLabel}`
+                    : 'Next Match'}
+                </span>
+              </div>
+              <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                {summary?.nextMatch ? summary.nextMatch.opponentName : nextFixture}
+              </div>
+              {summary?.nextMatch && (
+                <div className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
+                  {summary.nextMatch.competition}
+                  {summary.nextMatch.opponentStandingLabel
+                    ? ` · ${summary.nextMatch.opponentStandingLabel}`
+                    : ''}
+                </div>
+              )}
+            </div>
+            {summary?.nextMatch && (
+              <button
+                type="button"
+                onClick={() => onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt)}
+                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
               >
-                <Icon className="w-4 h-4 shrink-0" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
-                  {tile.label}
-                </span>
-                <span className="block text-2xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  {tile.detail}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Match Plan</span>
+              </button>
+            )}
+          </div>
 
-      {/* Quick Tools Row: Knowledge Base, Share & Export, Data Quality */}
+          {summary && summary.recentForm.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenSection('matches')}
+              className="w-full pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 shrink-0">
+                Last {summary.recentForm.length}
+              </span>
+              <span className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {summary.recentForm.map((m) => (
+                  <span
+                    key={m.id}
+                    title={`${m.date}: ${m.venue} vs ${m.opponent} (${m.score})`}
+                    className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums shrink-0 ${FORM_BADGE_TONES[m.result]}`}
+                  >
+                    <span>{m.result}</span>
+                    <span className="font-normal opacity-90">{m.score}</span>
+                  </span>
+                ))}
+              </span>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 3. Manager Action Radar (live save alerts, 1-tap straight to the right screen) */}
+      {hasSave && summary && summary.alerts.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Needs Attention
+            </h2>
+            <span className="text-2xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+              {summary.alerts.length} active
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {summary.alerts.map((alert) => (
+              <button
+                key={alert.id}
+                type="button"
+                onClick={() => onOpenSection(alert.tab, alert.hubPanel)}
+                className={`w-full min-h-[44px] rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity hover:opacity-90 ${ALERT_TONES[alert.tone]}`}
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${ALERT_ICON_TONES[alert.tone]}`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold leading-tight">
+                      {alert.title}
+                    </div>
+                    <div className="text-micro opacity-90 leading-snug line-clamp-2 mt-0.5">
+                      {alert.detail}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. Top Season Performers (1-tap straight into Player Detail) */}
+      {hasSave && summary && summary.topPerformers.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Top Form</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => onOpenSection('squad')}
+              className="min-h-[36px] px-2 text-micro font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
+            >
+              Full Squad →
+            </button>
+          </div>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            {summary.topPerformers.map(({ player, ratingLabel, outputLabel }) => (
+              <button
+                key={player.id}
+                type="button"
+                onClick={() => onSelectPlayer(player)}
+                className="w-full min-h-[44px] py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {player.name}
+                  </div>
+                  <div className="text-2xs text-slate-600 dark:text-slate-400 truncate">
+                    {player.position} · {outputLabel}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 font-mono text-xs font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                    {ratingLabel}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Quick Tools Row: Knowledge Base, Share & Export, Data Quality */}
       <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
