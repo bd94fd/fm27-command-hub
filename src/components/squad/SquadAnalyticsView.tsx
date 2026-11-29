@@ -25,6 +25,7 @@ import {
 } from '../charts/SquadScatterAndPlannerCharts';
 import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
 import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
+import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -102,6 +103,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       {/* Row 0b: xG vs Goals & xA vs Assists Finishing Dumbbell Chart (R87) */}
       <div className={effectiveDeckTab === 'finishing' ? 'block' : 'hidden md:block'}>
         <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
+      </div>
+
+      {/* Row 0c: Age-Curve & Minutes Peak-Window Strip (R88) */}
+      <div className={effectiveDeckTab === 'age' ? 'block' : 'hidden md:block'}>
+        <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}

@@ -11,6 +11,7 @@ import type { PlayerRecord } from '../types/fm27';
 export type AnalyticsDeckTabId =
   | 'pitch'
   | 'finishing'
+  | 'age'
   | 'radar'
   | 'scatter'
   | 'xg'
@@ -25,6 +26,7 @@ export interface AnalyticsDeckTabOption {
 export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'pitch', label: 'Pitch Zone Heatmap', shortLabel: 'Pitch Map' },
   { id: 'finishing', label: 'Finishing & Creativity', shortLabel: 'Finishing' },
+  { id: 'age', label: 'Age & Minutes Curve', shortLabel: 'Age Curve' },
   { id: 'radar', label: 'Radar & Pizza', shortLabel: 'Radar' },
   { id: 'scatter', label: 'Scatter Explorer', shortLabel: 'Scatter' },
   { id: 'xg', label: 'xG Momentum', shortLabel: 'xG Trend' },
@@ -189,4 +191,121 @@ export function buildFinishingDumbbellRows(
   });
 
   return rows.slice(0, Math.max(1, limit));
+}
+
+export type AgeBandId = 'developing' | 'rising' | 'peak' | 'veteran';
+
+export interface AgeMinutesBand {
+  id: AgeBandId;
+  label: string;
+  rangeLabel: string;
+  count: number;
+  totalMinutes: number;
+  minutesSharePct: number;
+  squadSharePct: number;
+  players: PlayerRecord[];
+}
+
+export interface AgeMinutesProfile {
+  totalPlayers: number;
+  totalMinutes: number;
+  averageAge: number | null;
+  verdict: string;
+  bands: AgeMinutesBand[];
+}
+
+const AGE_BAND_META: ReadonlyArray<{
+  id: AgeBandId;
+  label: string;
+  rangeLabel: string;
+  matches: (age: number) => boolean;
+}> = [
+  { id: 'developing', label: 'Developing', rangeLabel: '16–20', matches: (a) => a <= 20 },
+  { id: 'rising', label: 'Rising', rangeLabel: '21–24', matches: (a) => a >= 21 && a <= 24 },
+  { id: 'peak', label: 'Peak Window', rangeLabel: '25–28', matches: (a) => a >= 25 && a <= 28 },
+  { id: 'veteran', label: 'Veteran', rangeLabel: '29+', matches: (a) => a >= 29 },
+];
+
+/**
+ * Groups the real squad into four football age bands with minutes share and a
+ * plain-English balance verdict (R88). Zero fake data.
+ */
+export function buildAgeMinutesProfile(
+  players: readonly PlayerRecord[]
+): AgeMinutesProfile {
+  const validPlayers = players.filter(
+    (p) => typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0
+  );
+
+  const totalPlayers = validPlayers.length;
+  const totalMinutes = validPlayers.reduce(
+    (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
+    0
+  );
+  const averageAge =
+    totalPlayers > 0
+      ? Number(
+          (validPlayers.reduce((sum, p) => sum + p.age, 0) / totalPlayers).toFixed(1)
+        )
+      : null;
+
+  const bands: AgeMinutesBand[] = AGE_BAND_META.map((meta) => {
+    const matched = validPlayers
+      .filter((p) => meta.matches(p.age))
+      .sort((a, b) => {
+        const minDiff = (b.minutes || 0) - (a.minutes || 0);
+        if (minDiff !== 0) return minDiff;
+        const starDiff = (b.ability || 0) - (a.ability || 0);
+        if (starDiff !== 0) return starDiff;
+        return a.name.localeCompare(b.name);
+      });
+
+    const bandMinutes = matched.reduce(
+      (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
+      0
+    );
+
+    return {
+      id: meta.id,
+      label: meta.label,
+      rangeLabel: meta.rangeLabel,
+      count: matched.length,
+      totalMinutes: Math.round(bandMinutes),
+      minutesSharePct: totalMinutes > 0 ? Math.round((bandMinutes / totalMinutes) * 100) : 0,
+      squadSharePct: totalPlayers > 0 ? Math.round((matched.length / totalPlayers) * 100) : 0,
+      players: matched,
+    };
+  });
+
+  const byId = new Map(bands.map((b) => [b.id, b]));
+  const peakShare = byId.get('peak')?.minutesSharePct ?? 0;
+  const veteranShare = byId.get('veteran')?.minutesSharePct ?? 0;
+  const youthShare =
+    (byId.get('developing')?.minutesSharePct ?? 0) +
+    (byId.get('rising')?.minutesSharePct ?? 0);
+
+  let verdict: string;
+  if (totalPlayers === 0) {
+    verdict = 'Load a real FM27 save to see your squad age profile and minutes balance.';
+  } else if (totalMinutes === 0) {
+    const peakCount = byId.get('peak')?.count ?? 0;
+    const vetCount = byId.get('veteran')?.count ?? 0;
+    verdict = `Pre-season squad mix: ${peakCount} peak-age players (25–28) and ${vetCount} veterans (29+). Minutes share populates after matchday 1.`;
+  } else if (veteranShare >= 40) {
+    verdict = `Ageing minutes load: ${veteranShare}% of minutes are going to 29+ players. Plan succession early so pace and legs do not drop off next season.`;
+  } else if (youthShare >= 55) {
+    verdict = `Youth-driven minutes: ${youthShare}% of minutes are going to under-25s. High upside and resale value, though composure can wobble in big games.`;
+  } else if (peakShare >= 35) {
+    verdict = `Well-balanced peak core: ${peakShare}% of minutes sit in the 25–28 prime window, backed by ${youthShare}% from under-25s.`;
+  } else {
+    verdict = `Evenly spread minutes across age bands (${youthShare}% under-25, ${peakShare}% peak 25–28, ${veteranShare}% 29+).`;
+  }
+
+  return {
+    totalPlayers,
+    totalMinutes: Math.round(totalMinutes),
+    averageAge,
+    verdict,
+    bands,
+  };
 }
