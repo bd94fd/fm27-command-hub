@@ -565,8 +565,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=32 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=32');
+test('Worker cache-buster is bumped to ?v=33 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=33');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1445,10 +1445,10 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8'
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=32
-  assert.equal(WORKER_CACHE_BUSTER, '?v=32');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=32/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=32"/);
+  // Worker, mapper, and client cache-buster synced to ?v=33
+  assert.equal(WORKER_CACHE_BUSTER, '?v=33');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=33/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=33"/);
   assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
   assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
@@ -1744,7 +1744,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     new ArrayBuffer(8)
   )) as DecodedFmSavePayload;
 
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=32');
+  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=33');
   assert.equal(terminatedAfterStage3, true);
   assert.equal(recovered.players.length, 1);
   assert.equal(recovered.players[0].name, 'Quinten Boudry');

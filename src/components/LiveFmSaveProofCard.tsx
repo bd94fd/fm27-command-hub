@@ -10,6 +10,8 @@ import {
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { formatStepTimingLabel } from '../utils/fmSaveUiHelpers';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
+import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
+import { buildDecodedTrainingSummary } from '../utils/trainingPlanner';
 
 interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
@@ -313,6 +315,26 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
                   </span>
                 </div>
               )}
+              {(() => {
+                const splitLabel = formatLeagueHomeAwaySplit(
+                  d.leagueStanding.homeSplit,
+                  d.leagueStanding.awaySplit
+                );
+                const trSummary = buildDecodedTrainingSummary(
+                  d.training as Record<string, unknown> | null | undefined
+                );
+                if (!splitLabel && !trSummary) return null;
+                return (
+                  <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 space-y-0.5 text-micro text-slate-400">
+                    {splitLabel && <div>{splitLabel}</div>}
+                    {trSummary && (
+                      <div className="truncate" title={trSummary.analystLine}>
+                        Training: {trSummary.activeScheduleName || trSummary.analystLine}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="text-micro text-slate-400">

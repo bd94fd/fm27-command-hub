@@ -69,10 +69,13 @@ import {
   extractMatchSeasons,
   formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
+  formatCompactMatchStatsSummary,
   formatCompetitionBucketTag,
+  formatLeagueHomeAwaySplit,
   formatSignedCurrency,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
+import { buildDecodedTrainingSummary } from './trainingPlanner';
 import {
   countSquadPool,
   describeSquadPool,
@@ -614,6 +617,10 @@ export function buildLiveTacticalAnalystContext(
             .join(' | ');
     if (tablePreview) {
       clubLines.push(`Table (${ls.competitionName}): ${tablePreview}`);
+    }
+    const splitLine = formatLeagueHomeAwaySplit(ls.homeSplit, ls.awaySplit);
+    if (splitLine) {
+      clubLines.push(`League Split: ${splitLine}`);
     }
   }
 
@@ -1552,7 +1559,9 @@ export function buildLiveTacticalAnalystContext(
         m.xGFor !== null && m.xGAgainst !== null
           ? ` xG ${m.xGFor.toFixed(2)}-${m.xGAgainst.toFixed(2)}`
           : '';
-      return `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${outcomeSuffix}${xgPart}`;
+      const detailStats = formatCompactMatchStatsSummary(m);
+      const detailPart = detailStats ? ` (${detailStats})` : '';
+      return `[${tag} ${seasonTag}] ${m.date} ${m.opponent}(${m.venue}) ${m.result} ${m.score}${outcomeSuffix}${xgPart}${detailPart}`;
     });
     const matchHeader = '=== RECENT MATCHES & XG ANALYTICS (BY SEASON & COMPETITION) ===';
     const scopeBody = scopeLines.join('\n') || `Season Record: ${summary.played}GP`;
@@ -1561,6 +1570,19 @@ export function buildLiveTacticalAnalystContext(
       tier: 'P1',
       fullText: `${matchHeader}\n${scopeBody}\nRecent Results: ${matchLines.join(' | ')}`,
       compactText: `${matchHeader}\n${scopeBody}\nRecent Results: ${matchLines.slice(0, 3).join(' | ')}`,
+    });
+  }
+
+  // 7a. Decoded Club Training Schedule (when present in .fm save) — P2
+  const trainingSummary = buildDecodedTrainingSummary(
+    decoded?.training as Record<string, unknown> | null | undefined
+  );
+  if (trainingSummary) {
+    blocks.push({
+      id: 'training_schedule',
+      tier: 'P2',
+      fullText: `=== DECODED TRAINING SCHEDULE ===\n${trainingSummary.analystLine}`,
+      compactText: `Training: ${trainingSummary.activeScheduleName || trainingSummary.analystLine}`,
     });
   }
 
@@ -1787,7 +1809,17 @@ export function buildLiveTacticalAnalystContext(
     const formStr = p.last5Form
       ? `|L5 ${p.last5Form.averageRating}(${p.last5Form.trend})`
       : '';
-    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${shortVerdict}${banTag}${injTag}`;
+    const hgStr = p.homeGrownClub ? '|HGC' : p.homeGrownNation ? '|HGN' : '';
+    const isGkOrHasSaves =
+      p.position.toUpperCase().startsWith('GK') ||
+      (typeof p.savesTotal === 'number' && p.savesTotal > 0);
+    const gkXgpStr =
+      isGkOrHasSaves &&
+      typeof p.xGPrevented === 'number' &&
+      Number.isFinite(p.xGPrevented)
+        ? `|xGP${p.xGPrevented >= 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
+        : '';
+    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${banTag}${injTag}`;
   });
 
   const squadProfileHeader = `=== SQUAD PROFILES & SEASON STATS (${profiledSquad.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit % ===`;

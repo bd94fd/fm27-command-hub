@@ -61,7 +61,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=32';
+export const WORKER_CACHE_BUSTER = '?v=33';
 
 export {
   shouldDefaultFastSync,
@@ -265,6 +265,8 @@ export interface DecodedFmSavePlayer {
   contractExpiryMonths?: number;
   contractDetails?: ContractDetails | null;
   onLoan: boolean;
+  homeGrownClub?: boolean;
+  homeGrownNation?: boolean;
   teamSlot: number;
   apps: string;
   minutes: number;
@@ -283,6 +285,8 @@ export interface DecodedFmSavePlayer {
   distanceKm: number;
   yellowCards: number;
   redCards: number;
+  xGPrevented?: number | null;
+  savesTotal?: number | null;
   positionRatings?: Record<string, number> | null;
   attributes: PlayerRecord['attributes'] | null;
   traits?: string[];
@@ -390,6 +394,24 @@ export interface DecodedFmSavePayload {
     goalsAgainst: number;
     goalDiff: number;
     points: number;
+    homeSplit?: {
+      played: number;
+      won: number;
+      drawn: number;
+      lost: number;
+      goalsFor: number;
+      goalsAgainst: number;
+      points: number;
+    } | null;
+    awaySplit?: {
+      played: number;
+      won: number;
+      drawn: number;
+      lost: number;
+      goalsFor: number;
+      goalsAgainst: number;
+      points: number;
+    } | null;
     nextOpponentStanding: {
       clubName: string;
       position: number;

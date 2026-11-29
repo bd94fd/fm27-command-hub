@@ -421,3 +421,71 @@ export function formatAnalystMatchOutcomeSuffix(
   return '';
 }
 
+/**
+ * Shared compact match-detail stats line (possession, shots, CCC, pass completion)
+ * used by both Matches UI and the live AI Analyst `recent_matches` block so both
+ * surfaces quote identical match detail and never invent zeros for missing stats.
+ */
+function normalizeMatchStatToken(v: string | number | null | undefined): string | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (t && t !== '—' && t !== '-' && t !== '--' && t.toUpperCase() !== 'N/A') return t;
+  }
+  return null;
+}
+
+export function formatCompactMatchStatsSummary(
+  match: Pick<
+    MatchLogEntry,
+    'possession' | 'shotsFor' | 'shotsAgainst' | 'cccFor' | 'cccAgainst' | 'passCompletion'
+  >
+): string {
+  const parts: string[] = [];
+  if (typeof match.possession === 'number' && Number.isFinite(match.possession)) {
+    parts.push(`${Math.round(match.possession)}% poss`);
+  }
+  const sf = normalizeMatchStatToken(match.shotsFor);
+  const sa = normalizeMatchStatToken(match.shotsAgainst);
+  if (sf !== null && sa !== null) {
+    parts.push(`${sf}-${sa} sh`);
+  }
+  const cf = normalizeMatchStatToken(match.cccFor);
+  const ca = normalizeMatchStatToken(match.cccAgainst);
+  if (cf !== null && ca !== null) {
+    parts.push(`${cf}-${ca} CCC`);
+  }
+  if (typeof match.passCompletion === 'number' && Number.isFinite(match.passCompletion)) {
+    parts.push(`${Math.round(match.passCompletion)}% pass`);
+  }
+  return parts.join(', ');
+}
+
+export interface LeagueVenueSplitInput {
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  points: number;
+}
+
+/**
+ * Shared Home vs Away league record formatter for Hub/Proof and AI Analyst club_snapshot.
+ */
+export function formatLeagueHomeAwaySplit(
+  homeSplit: LeagueVenueSplitInput | null | undefined,
+  awaySplit: LeagueVenueSplitInput | null | undefined
+): string | null {
+  const fmt = (label: string, s: LeagueVenueSplitInput | null | undefined): string | null => {
+    if (!s || !Number.isFinite(s.played) || s.played <= 0) return null;
+    return `${label} ${s.won}W-${s.drawn}D-${s.lost}L (${s.points}pts, ${s.goalsFor}-${s.goalsAgainst})`;
+  };
+  const parts = [fmt('Home', homeSplit), fmt('Away', awaySplit)].filter(
+    (v): v is string => Boolean(v)
+  );
+  return parts.length > 0 ? parts.join(' | ') : null;
+}
+
+

@@ -8,7 +8,9 @@ import {
   extractMatchSeasons,
   formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
+  formatCompactMatchStatsSummary,
   formatCompetitionBucketTag,
+  formatLeagueHomeAwaySplit,
   formatMatchScoreBadgeLabel,
   formatSignedCurrency,
   getCupOutcomeNote,
@@ -17,6 +19,7 @@ import {
   parseScoreGoals,
   summarizeMatchesByScope,
 } from './matchScopeHelpers.ts';
+import { buildDecodedTrainingSummary } from './trainingPlanner.ts';
 
 function makeMatch(overrides: Partial<MatchLogEntry>): MatchLogEntry {
   return {
@@ -166,4 +169,60 @@ test('R96: cup AET badge, knockout-draw shootout note, and Analyst suffix stay i
   assert.equal(formatAnalystMatchOutcomeSuffix(uclDraw), '');
   assert.equal(formatAnalystMatchOutcomeSuffix(leagueDraw), '');
 });
+
+test('R103 shared selectors format match details, home/away splits, and decoded training without invented zeros', () => {
+  const fullMatch = makeMatch({
+    possession: 54.4,
+    shotsFor: '14',
+    shotsAgainst: '8',
+    cccFor: 3,
+    cccAgainst: 1,
+    passCompletion: 84.2,
+  });
+  assert.equal(
+    formatCompactMatchStatsSummary(fullMatch),
+    '54% poss, 14-8 sh, 3-1 CCC, 84% pass'
+  );
+
+  const sparseMatch = makeMatch({
+    possession: null,
+    shotsFor: '—',
+    shotsAgainst: '—',
+    cccFor: null,
+    cccAgainst: null,
+    passCompletion: null,
+  });
+  assert.equal(formatCompactMatchStatsSummary(sparseMatch), '');
+
+  assert.equal(
+    formatLeagueHomeAwaySplit(
+      { played: 7, won: 5, drawn: 1, lost: 1, goalsFor: 14, goalsAgainst: 6, points: 16 },
+      { played: 7, won: 3, drawn: 2, lost: 2, goalsFor: 9, goalsAgainst: 8, points: 11 }
+    ),
+    'Home 5W-1D-1L (16pts, 14-6) | Away 3W-2D-2L (11pts, 9-8)'
+  );
+  assert.equal(formatLeagueHomeAwaySplit(null, null), null);
+
+  const tr = buildDecodedTrainingSummary({
+    totalWeeks: 98,
+    calendar: [
+      {
+        startDate: '2027-09-06',
+        startDateDmy: '06/09/2027',
+        scheduleName: 'Tactical Focus - Balanced',
+        days: [
+          { sessions: ['Individual Focus / Unassigned', 'Build-Up Play', 'Chance Creation'] },
+          { sessions: ['Build-Up Play', 'Rest', 'General Outfield'] },
+        ],
+      },
+    ],
+  });
+  assert.ok(tr);
+  assert.equal(tr.activeScheduleName, 'Tactical Focus - Balanced');
+  assert.equal(tr.activeWeekLabel, '06/09/2027');
+  assert.deepEqual(tr.sessionHighlights, ['Build-Up Play (×2)', 'Chance Creation', 'General Outfield']);
+  assert.match(tr.analystLine, /Current week \(06\/09\/2027\): Tactical Focus - Balanced/);
+  assert.equal(buildDecodedTrainingSummary(null), null);
+});
+
 
