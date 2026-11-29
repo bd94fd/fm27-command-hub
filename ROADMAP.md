@@ -152,7 +152,8 @@ On 28 November 2026:
 - **R80** — Done. Removed the mobile bottom tab bar, More tab, and Club KPIs dropdown; added `MobileClubHome` (2×2 live snapshot + 1-tap tile launcher for every section), `← Home` back bar on inner mobile screens, top-left `☰` quick-switcher drawer (`AppHeader` + `MobileMoreSheet`), and fixed the `useSheetHistory` microtask race so FM27 Knowledge Base and Share open reliably from the mobile menu (BUG-006).
 - **R81** — Done. Converted multi-row wrapping sub-tabs and filter pills across Transfers (`RecruitmentHeader`, `SquadAdviceView`), Tactics (`TacticalWarRoom`), Staff (`StaffDirectory`), and Squad (`SquadListToolbar`) into single-row horizontal scrollable mobile chip bars with 44px touch targets.
 - **R82** — Done. Standardised mobile cards across Staff (`StaffDirectory`), Transfers (`SquadAdviceView`), Squad (`SquadCardsList`), and Matches (`MatchLogCard`) to crisp 3-line medium cards (keeping wages, contract expiry, and xG visible at a glance without nested mini-card bloat).
-- **Next up:** **R83** (Dedicated full-height mobile AI Analyst chat). Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass), **R63** (real Android phone offline proof).
+- **R83** — Done. Upgraded mobile AI Analyst chat with a taller 62dvh message feed (`AnalystChatFeed`), a sticky bottom chat composer with a compact `Sync options` toggle pill (`AnalystComposer`), and a single-row scrollable `MobileHubTabs` bar.
+- **Next up:** **R84** (Impeccable mobile critique & full regression gate). Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass), **R63** (real Android phone offline proof).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

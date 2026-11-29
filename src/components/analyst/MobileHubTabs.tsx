@@ -24,7 +24,7 @@ export const MobileHubTabs: React.FC<MobileHubTabsProps> = ({
     aria-label="Mobile Hub view"
     className="md:hidden sticky top-0 z-20 px-3.5 pt-2.5 pb-2 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur"
   >
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
+    <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
       <button
         type="button"
         role="tab"

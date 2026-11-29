@@ -72,7 +72,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
 }) => {
   if (turns.length === 0 && !isSending) return null;
   return (
-  <div className="space-y-3 max-h-[52dvh] md:max-h-[55dvh] overflow-y-auto pr-1">
+  <div className="space-y-3 max-h-[62dvh] md:max-h-[55dvh] overflow-y-auto pr-1">
     {turns.map((turn) => {
       if (turn.role === 'user') {
         return (

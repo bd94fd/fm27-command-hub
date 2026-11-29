@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { ClipboardPaste, Send, Upload, Zap } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ClipboardPaste, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 
 export interface AnalystComposerProps {
   messageInput: string;
@@ -38,6 +38,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   syncStatusWarning,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showMobileOptions, setShowMobileOptions] = useState(false);
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
@@ -47,7 +48,10 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-2">
+    <form
+      onSubmit={onSubmit}
+      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-2 pb-1 md:p-0 space-y-2"
+    >
       <div className="flex items-end gap-1.5 sm:gap-2">
         <button
           type="button"
@@ -79,13 +83,13 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         </button>
 
         <textarea
-          rows={2}
+          rows={1}
           aria-label="Message your FM27 Tactical Analyst"
-          placeholder="Ask tactics, drop a .fm save, or paste text/screenshots…"
+          placeholder="Ask tactics, drop a .fm save, or paste screenshots…"
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-base md:text-xs leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[44px] md:min-h-[52px] px-3 py-2.5 text-base md:text-xs leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <button
@@ -100,41 +104,62 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
       </div>
 
       {hasLoadedSave && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <label
-              htmlFor="fm-ondevice-composer-toggle"
-              className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+        <div className="space-y-1.5">
+          <div className="flex md:hidden items-center justify-between gap-2 text-micro">
+            <button
+              type="button"
+              onClick={() => setShowMobileOptions((prev) => !prev)}
+              aria-expanded={showMobileOptions}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
             >
-              <input
-                id="fm-ondevice-composer-toggle"
-                type="checkbox"
-                checked={decodeTarget === 'local'}
-                onChange={(e) =>
-                  onDecodeTargetChange(e.target.checked ? 'local' : 'server')
-                }
-                className="accent-emerald-500 w-3.5 h-3.5 cursor-pointer"
-              />
-              <span>On-device decode</span>
-            </label>
-            <label
-              htmlFor="fm-fast-sync-composer-toggle"
-              className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
-            >
-              <input
-                id="fm-fast-sync-composer-toggle"
-                type="checkbox"
-                checked={fastSync}
-                onChange={(e) => onFastSyncToggle(e.target.checked)}
-                className="accent-amber-500 w-3.5 h-3.5 cursor-pointer"
-              />
-              <Zap className="w-3 h-3 text-amber-400" />
-              <span>Fast Sync on next .fm upload</span>
-            </label>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>{showMobileOptions ? 'Hide sync options' : 'Sync options'}</span>
+            </button>
+            <span className={`truncate ${syncStatusWarning ? 'text-amber-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
+              {syncStatusLabel}
+            </span>
           </div>
-          <span className={syncStatusWarning ? 'text-amber-300 font-medium' : undefined}>
-            {syncStatusLabel}
-          </span>
+
+          <div
+            className={`${
+              showMobileOptions ? 'flex' : 'hidden md:flex'
+            } flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400`}
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <label
+                htmlFor="fm-ondevice-composer-toggle"
+                className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+              >
+                <input
+                  id="fm-ondevice-composer-toggle"
+                  type="checkbox"
+                  checked={decodeTarget === 'local'}
+                  onChange={(e) =>
+                    onDecodeTargetChange(e.target.checked ? 'local' : 'server')
+                  }
+                  className="accent-emerald-500 w-3.5 h-3.5 cursor-pointer"
+                />
+                <span>On-device decode</span>
+              </label>
+              <label
+                htmlFor="fm-fast-sync-composer-toggle"
+                className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+              >
+                <input
+                  id="fm-fast-sync-composer-toggle"
+                  type="checkbox"
+                  checked={fastSync}
+                  onChange={(e) => onFastSyncToggle(e.target.checked)}
+                  className="accent-amber-500 w-3.5 h-3.5 cursor-pointer"
+                />
+                <Zap className="w-3 h-3 text-amber-400" />
+                <span>Fast Sync on next .fm upload</span>
+              </label>
+            </div>
+            <span className={`hidden md:inline ${syncStatusWarning ? 'text-amber-300 font-medium' : ''}`}>
+              {syncStatusLabel}
+            </span>
+          </div>
         </div>
       )}
     </form>
