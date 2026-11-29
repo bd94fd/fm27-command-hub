@@ -3,14 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  buildCashflowLedgerSummary,
   buildClubFinancesPanel,
   buildSponsorshipPanelRows,
   classifyWageCompliance,
   computeSquadWageSubtotal,
   filterUsableSponsorshipDeals,
   formatClubMoney,
+  formatFinanceMonthLabel,
   formatScoutingBudgetLabel,
   formatSignedClubMoney,
+  formatSponsorKindLabel,
   formatWageComplianceSummary,
   formatWeeklyAmount,
   parseSignedMoneyValue,
@@ -232,8 +235,10 @@ test('buildClubFinancesPanel reads fmsave snake_case sponsorship fields', () => 
   });
 
   assert.equal(panel.sponsorships.length, 1);
-  assert.equal(panel.sponsorships[0].name, 'Sponsorship 1');
+  assert.equal(panel.sponsorships[0].name, 'Main Kit');
+  assert.equal(panel.sponsorships[0].type, 'Main Kit');
   assert.equal(panel.sponsorships[0].annualValueLabel, '£227K');
+  assert.equal(panel.sponsorships[0].start, '2027-05-23');
   assert.equal(panel.sponsorships[0].expires, '2030-05-23');
   assert.equal(panel.sponsorships[0].datesReordered, false);
 });
@@ -261,6 +266,7 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
       name: 'Sponsorship 1',
       type: 'Sponsorship',
       annualValueLabel: '£227K',
+      start: '--',
       expires: '2030-05-23',
       datesReordered: false,
     },
@@ -268,6 +274,7 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
       name: 'Sponsorship 2',
       type: 'Sponsorship',
       annualValueLabel: '£2K',
+      start: '--',
       expires: '2032-08-31',
       datesReordered: true,
     },
@@ -342,3 +349,143 @@ test('formatScoutingBudgetLabel formats total and remaining scouting budget clea
   assert.equal(formatScoutingBudgetLabel(8000, null), '£8K');
   assert.equal(formatScoutingBudgetLabel(null, null), '--');
 });
+
+test('formatSponsorKindLabel maps fmsave IntEnum codes and string names cleanly (R94)', () => {
+  assert.equal(formatSponsorKindLabel({ label: 1, raw: 1 }), 'Main Kit');
+  assert.equal(formatSponsorKindLabel({ label: 'MAIN_KIT', raw: 1 }), 'Main Kit');
+  assert.equal(formatSponsorKindLabel({ label: 22, raw: 22 }), 'Kit Manufacturer');
+  assert.equal(formatSponsorKindLabel({ label: -1, raw: 14 }), null);
+  assert.equal(formatSponsorKindLabel('UNKNOWN'), null);
+
+  const rows = buildSponsorshipPanelRows([
+    {
+      kind: { label: 1, raw: 1 },
+      start: '2027-05-23',
+      end: '2030-05-23',
+      annual_value: 227145,
+    },
+    {
+      kind: { label: -1, raw: 14 },
+      start: '2027-09-01',
+      end: '2032-08-31',
+      annual_value: 2248,
+    },
+  ]);
+  assert.equal(rows[0].name, 'Main Kit');
+  assert.equal(rows[0].type, 'Main Kit');
+  assert.equal(rows[0].start, '2027-05-23');
+  assert.equal(rows[0].expires, '2030-05-23');
+  assert.equal(rows[0].annualValueLabel, '£227K');
+  assert.equal(rows[1].name, 'Sponsorship 2');
+  assert.equal(rows[1].type, 'Sponsorship');
+});
+
+test('buildCashflowLedgerSummary computes Money In/Out, non-wage costs, lump-sum months, and Analyst line (R94)', () => {
+  assert.equal(formatFinanceMonthLabel('2027-08-01'), 'Aug 2027');
+  assert.equal(formatFinanceMonthLabel('Month'), 'Month');
+
+  const ledger = buildCashflowLedgerSummary([
+    {
+      month: '2027-03-01',
+      balance: -861_901,
+      wageSpend: 8_165,
+      netCashflow: -90_301,
+      totalIncome: 8_408,
+      totalExpenditure: 98_709,
+      incomeExTransfers: 8_408,
+      expenditureExTransfers: 98_709,
+      netTransfers: 0,
+      monthlyWageBill: 79_013,
+    },
+    {
+      month: '2027-04-01',
+      balance: -558_392,
+      wageSpend: 9_135,
+      netCashflow: 303_509,
+      totalIncome: 447_866,
+      totalExpenditure: 144_357,
+      incomeExTransfers: 24_716,
+      expenditureExTransfers: 144_357,
+      netTransfers: 0,
+      monthlyWageBill: 85_591,
+    },
+    {
+      month: '2027-05-01',
+      balance: -430_391,
+      wageSpend: 8_875,
+      netCashflow: 128_001,
+      totalIncome: 259_711,
+      totalExpenditure: 131_710,
+      incomeExTransfers: 259_711,
+      expenditureExTransfers: 131_710,
+      netTransfers: 0,
+      monthlyWageBill: 100_345,
+    },
+    {
+      month: '2027-06-01',
+      balance: -510_840,
+      wageSpend: 8_430,
+      netCashflow: -80_449,
+      totalIncome: 19_886,
+      totalExpenditure: 100_335,
+      incomeExTransfers: 19_886,
+      expenditureExTransfers: 100_335,
+      netTransfers: 0,
+      monthlyWageBill: 78_366,
+    },
+    {
+      month: '2027-07-01',
+      balance: -631_197,
+      wageSpend: 10_604,
+      netCashflow: -120_357,
+      totalIncome: 20_533,
+      totalExpenditure: 140_890,
+      incomeExTransfers: 20_533,
+      expenditureExTransfers: 140_890,
+      netTransfers: 0,
+      monthlyWageBill: 80_541,
+    },
+    {
+      month: '2027-08-01',
+      balance: -749_475,
+      wageSpend: 10_257,
+      netCashflow: -118_278,
+      totalIncome: 32_351,
+      totalExpenditure: 150_629,
+      incomeExTransfers: 22_783,
+      expenditureExTransfers: 150_629,
+      netTransfers: -9_568,
+      monthlyWageBill: 110_347,
+    },
+  ]);
+
+  assert.equal(ledger.monthCount, 6);
+  assert.equal(ledger.hasDetailedBreakdown, true);
+  assert.equal(ledger.latest?.monthLabel, 'Aug 2027');
+  assert.equal(ledger.latest?.totalIncomeLabel, '£32K');
+  assert.equal(ledger.latest?.totalExpenditureLabel, '£151K');
+  assert.equal(ledger.latest?.monthlyWageBillLabel, '£110K');
+  assert.equal(ledger.latest?.nonWageCosts, 40_282);
+  assert.equal(ledger.latest?.nonWageCostsLabel, '£40K');
+  assert.equal(ledger.latest?.netTransfersLabel, '+£10K in');
+  assert.deepEqual(
+    ledger.lumpSumMonths.map((m) => m.monthLabel),
+    ['Apr 2027', 'May 2027']
+  );
+  assert.ok(ledger.analystSummaryLine?.includes('Cashflow (Aug 2027): In £32K, Out £151K'));
+  assert.ok(ledger.analystSummaryLine?.includes('Lump-Sum Income Months'));
+});
+
+test('buildCashflowLedgerSummary degrades cleanly when legacy save lacks detailed income/outgoings (R94)', () => {
+  const ledger = buildCashflowLedgerSummary([
+    { month: '2027-07-01', balance: -631_197, wageSpend: 10_604, netCashflow: -120_357 },
+    { month: '2027-08-01', balance: -749_475, wageSpend: 10_257, netCashflow: -118_278 },
+  ]);
+  assert.equal(ledger.hasDetailedBreakdown, false);
+  assert.equal(ledger.latest?.totalIncome, null);
+  assert.equal(ledger.latest?.totalIncomeLabel, '--');
+  assert.equal(ledger.latest?.nonWageCosts, null);
+  assert.equal(ledger.averageMonthlyNetLabel, '-£119K/mo');
+  assert.deepEqual(ledger.lumpSumMonths, []);
+});
+
