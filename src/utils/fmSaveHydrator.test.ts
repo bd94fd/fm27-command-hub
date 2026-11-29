@@ -565,8 +565,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=30 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=30');
+test('Worker cache-buster is bumped to ?v=31 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=31');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1445,47 +1445,64 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8'
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=30
-  assert.equal(WORKER_CACHE_BUSTER, '?v=30');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=30/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=30"/);
+  // Worker, mapper, and client cache-buster synced to ?v=31
+  assert.equal(WORKER_CACHE_BUSTER, '?v=31');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=31/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=31"/);
   assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
   assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
   assert.match(readerSrc, /type === 'checkpoint'/);
 
-  // Progressive checkpoints emitted after every major phase
+  // R101: Direct pinned fmsave wheel URL (with PyPI fallback) + Workbox CacheFirst route
+  assert.match(workerSrc, /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.14\.9-py3-none-any\.whl'/);
+  assert.match(workerSrc, /micropip\.install\(FMSAVE_WHEEL_URL\)/);
+  assert.match(workerSrc, /micropip\.install\(`fmsave==\$\{FMSAVE_VERSION\}`\)/);
+  const viteConfigSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'vite.config.ts'),
+    'utf8'
+  );
+  assert.match(viteConfigSrc, /files\\\.pythonhosted\\\.org\\\/packages\\\//);
+  assert.match(viteConfigSrc, /cacheName:\s*'fm-python-wheels'/);
+
+  // R101: Worker warmup starts in parallel before full-file SHA-256 fingerprinting
+  const ingestSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useFmFileIngest.ts'),
+    'utf8'
+  );
+  const idxWarmup = ingestSrc.indexOf('warmBrowserDecoder()');
+  const idxFingerprint = ingestSrc.indexOf('computeSaveFileFingerprint(file)');
+  assert.ok(idxWarmup > 0 && idxFingerprint > idxWarmup, 'warmBrowserDecoder() must start before computeSaveFileFingerprint(file)');
+
+  // R101: Trimmed to 2 high-value checkpoints (stage_1_squad + stage_4_fixtures_league)
   assert.match(workerSrc, /type:\s*'checkpoint'/);
   assert.match(workerSrc, /emitCheckpoint\('stage_1_squad'\)/);
-  assert.match(workerSrc, /emitCheckpoint\('stage_2_club_core'\)/);
-  assert.match(workerSrc, /emitCheckpoint\('stage_3_club_ops'\)/);
+  assert.doesNotMatch(workerSrc, /emitCheckpoint\('stage_2_club_core'\)/);
+  assert.doesNotMatch(workerSrc, /emitCheckpoint\('stage_3_club_ops'\)/);
   assert.match(workerSrc, /emitCheckpoint\('stage_4_fixtures_league'\)/);
-  assert.match(workerSrc, /emitCheckpoint\('stage_4_player_stats'\)/);
+  assert.doesNotMatch(workerSrc, /emitCheckpoint\('stage_4_player_stats'\)/);
   assert.match(mapperSrc, /def step_snapshot_payload/);
   assert.match(mapperSrc, /def step_league_table\(/);
   assert.match(mapperSrc, /def step_finalize\(/);
 
   // Verify exact single-pass game_db execution order in worker:
-  // Stage 1 (Squad) -> Stage 2 (Finances/Staff/Tactics) -> Stage 3 (Full Sync game_db ops + Last-5 + Contracts + Market Scan & release game_db)
-  // -> Stage 4 (Fixtures & League Table -> Team xG -> Season Stats -> checkpoint -> Career History LAST)
+  // Stage 1 (Squad + checkpoint) -> Stage 2 (Finances/Staff/Tactics) -> Stage 3 (Full Sync game_db ops + Last-5 + Contracts + Market Scan & release game_db)
+  // -> Stage 4 (Fixtures & League Table + checkpoint -> Team xG -> Season Stats -> Career History LAST)
   const idxPlayers = workerSrc.indexOf('mapperModule.step_players()');
   const idxCp1 = workerSrc.indexOf("emitCheckpoint('stage_1_squad')");
   const idxFinances = workerSrc.indexOf('mapperModule.step_3_1_finances()');
   const idxStaff = workerSrc.indexOf('mapperModule.step_3_2_staff()');
   const idxTactics = workerSrc.indexOf('mapperModule.step_3_3_tactics_and_mentoring()');
-  const idxCp2 = workerSrc.indexOf("emitCheckpoint('stage_2_club_core')");
   const idxFullSyncGuard = workerSrc.indexOf('if (!useFastSync)');
   const idxFacilities = workerSrc.indexOf('mapperModule.step_3_3_facilities(false)');
   const idxCompRules = workerSrc.indexOf('mapperModule.step_3_3_competition_rules(false)');
   const idxMatchStats = workerSrc.indexOf('mapperModule.step_4_2_player_match_stats(false)');
   const idxContracts = workerSrc.indexOf('mapperModule.step_4_4_contracts_and_suspensions(false)');
   const idxMarketScan = workerSrc.indexOf('mapperModule.step_3_4_market_scan_and_release_gamedb(false)');
-  const idxCp3 = workerSrc.indexOf("emitCheckpoint('stage_3_club_ops')");
   const idxFixtures = workerSrc.indexOf('mapperModule.step_fixtures(true)');
   const idxLeagueTable = workerSrc.indexOf('mapperModule.step_league_table()');
   const idxCp4 = workerSrc.indexOf("emitCheckpoint('stage_4_fixtures_league')");
   const idxSeasonStats = workerSrc.indexOf('mapperModule.step_4_1_season_stats(false)');
-  const idxCp5 = workerSrc.indexOf("emitCheckpoint('stage_4_player_stats')");
   const idxCareerHistory = workerSrc.indexOf('mapperModule.step_4_3_season_history(false)');
   const idxFinalize = workerSrc.indexOf('mapperModule.step_finalize()');
 
@@ -1495,19 +1512,16 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     idxFinances,
     idxStaff,
     idxTactics,
-    idxCp2,
     idxFullSyncGuard,
     idxFacilities,
     idxCompRules,
     idxMatchStats,
     idxContracts,
     idxMarketScan,
-    idxCp3,
     idxFixtures,
     idxLeagueTable,
     idxCp4,
     idxSeasonStats,
-    idxCp5,
     idxCareerHistory,
     idxFinalize,
   ];
@@ -1730,7 +1744,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     new ArrayBuffer(8)
   )) as DecodedFmSavePayload;
 
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=30');
+  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=31');
   assert.equal(terminatedAfterStage3, true);
   assert.equal(recovered.players.length, 1);
   assert.equal(recovered.players[0].name, 'Quinten Boudry');

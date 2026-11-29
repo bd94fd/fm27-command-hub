@@ -109,6 +109,22 @@ export default defineConfig(({ command, mode }) => {
               },
             },
             {
+              // Pinned pure-Python fmsave wheel is installed directly from
+              // files.pythonhosted.org by public/fm-save-worker.js (R101).
+              // CacheFirst eliminates the PyPI JSON lookup and keeps offline
+              // cold-boot decoding working with 0 KB added to dist/.
+              urlPattern: /^https:\/\/files\.pythonhosted\.org\/packages\//i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fm-python-wheels',
+                cacheableResponse: { statuses: [0, 200] },
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+              },
+            },
+            {
               urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly',
             },
