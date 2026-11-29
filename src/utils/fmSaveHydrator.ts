@@ -61,7 +61,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=29';
+export const WORKER_CACHE_BUSTER = '?v=30';
 
 export {
   shouldDefaultFastSync,
@@ -330,6 +330,7 @@ export interface DecodedFmSaveMatch {
   venue: 'H' | 'A';
   result: 'W' | 'D' | 'L';
   score: string;
+  wentToExtraTime?: boolean;
   xGFor: number | null;
   xGAgainst: number | null;
   possession: number | null;

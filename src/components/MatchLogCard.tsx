@@ -7,6 +7,10 @@ import React from 'react';
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
+import {
+  formatMatchScoreBadgeLabel,
+  getCupOutcomeNote,
+} from '../utils/matchScopeHelpers';
 
 interface MatchLogCardProps {
   match: MatchLogEntry;
@@ -58,6 +62,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   const hasShots = Boolean(m.shotsFor && m.shotsFor !== '—' && m.shotsFor !== '-');
   const hasMetrics =
     hasXg || m.possession !== null || hasShots || m.passCompletion !== null;
+  const cupOutcomeNote = getCupOutcomeNote(m, undefined, compBucket);
 
   return (
     <div
@@ -118,9 +123,15 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         <span
           className={`shrink-0 rounded-lg border px-2.5 py-1 text-sm font-mono font-bold tabular-nums whitespace-nowrap ${resultBadge}`}
         >
-          {m.result} {m.score}
+          {formatMatchScoreBadgeLabel(m)}
         </span>
       </div>
+
+      {cupOutcomeNote && (
+        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 text-micro text-sky-900 dark:text-sky-200 leading-snug">
+          {cupOutcomeNote}
+        </div>
+      )}
 
       {/* Complete-KPI Match Stat Grid (2x2 on phones, 4-across on sm+) */}
       {hasMetrics ? (

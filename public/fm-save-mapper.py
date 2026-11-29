@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=29"
+MAPPER_CACHE_BUSTER = "?v=30"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -8939,10 +8939,57 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
     })
 
 
+def _enrich_played_matches_extra_time(
+    played_matches: list[dict[str, Any]],
+    player_match_stats: Mapping[Any, Any] | None,
+) -> None:
+    """Flag played matches that went to extra time (AET) when any squad player
+    logged >= 100 minutes on that exact match date in player_match_stats.
+
+    fmsave 0.14.9 does not decode extra-time or penalty-shootout bytes on Fixture
+    records; player match minutes (>90, typically 105-120) are the only verified
+    in-save signal for extra time. Never invents True without >= 100 minutes."""
+    if not played_matches or not player_match_stats:
+        return
+    aet_by_date: dict[str, set[str]] = {}
+    for entries in player_match_stats.values():
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            mins = _int(entry.get("minutes"), 0) or 0
+            if mins < 100:
+                continue
+            date_iso = str(entry.get("date") or "").strip()
+            if not date_iso:
+                continue
+            opp = str(entry.get("opponent") or "").strip().lower()
+            aet_by_date.setdefault(date_iso, set()).add(opp)
+    if not aet_by_date:
+        return
+    for pm in played_matches:
+        date_iso = str(pm.get("dateIso") or "").strip()
+        if not date_iso or date_iso not in aet_by_date:
+            continue
+        opps = aet_by_date[date_iso]
+        pm_opp = str(pm.get("opponent") or "").strip().lower()
+        if (
+            "" in opps
+            or not pm_opp
+            or any(o == pm_opp or (len(o) >= 4 and (o in pm_opp or pm_opp in o)) for o in opps)
+        ):
+            pm["wentToExtraTime"] = True
+
+
 def _build_current_payload() -> dict[str, Any]:
     """Assemble a clean JSON-serializable payload from current _STATE without closing the save.
     Used for Progressive Checkpoint Recovery (Stages 1-3) and finalization.
     Strictly contains ZERO raw CA/PA or raw hidden integers."""
+    _enrich_played_matches_extra_time(
+        _STATE.get("played_matches") or [],
+        _STATE.get("player_match_stats"),
+    )
     players_out = _STATE["players_out"]
     senior_count = 0
     youth_reserve_count = 0

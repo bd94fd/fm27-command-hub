@@ -12,6 +12,7 @@ import {
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
   formatCompetitionFilterLabel,
+  getCupOutcomeNote,
   MatchCompetitionFilter,
   matchesEntryCompetitionFilter,
   parseScoreGoals,
@@ -54,24 +55,27 @@ export function buildDeterministicPostMatchDebrief(
   const gf = gfRaw ?? 0;
   const ga = gaRaw ?? 0;
 
+  const aetTag = m.wentToExtraTime ? ' AET' : '';
+  const cupNote = getCupOutcomeNote(m);
   const xgDiff = xgFor !== null && xgAg !== null ? xgFor - xgAg : gf - ga;
   const headlineVerdict =
     m.result === 'W'
       ? xgDiff >= 0.4
-        ? `Dominant ${m.score} win vs ${m.opponent} (+${xgDiff.toFixed(2)} xG margin).`
-        : `Clinical ${m.score} win vs ${m.opponent} overcoming tight xG margins.`
+        ? `Dominant ${m.score}${aetTag} win vs ${m.opponent} (+${xgDiff.toFixed(2)} xG margin).`
+        : `Clinical ${m.score}${aetTag} win vs ${m.opponent} overcoming tight xG margins.`
       : m.result === 'D'
         ? xgDiff >= 0.5
-          ? `Frustrating ${m.score} draw vs ${m.opponent} despite creating +${xgDiff.toFixed(2)} xG superiority.`
-          : `Hard-fought ${m.score} draw vs ${m.opponent} (${m.venue === 'H' ? 'Home' : 'Away'}).`
+          ? `Frustrating ${m.score}${aetTag} draw vs ${m.opponent} despite creating +${xgDiff.toFixed(2)} xG superiority.`
+          : `Hard-fought ${m.score}${aetTag} draw vs ${m.opponent} (${m.venue === 'H' ? 'Home' : 'Away'}).`
         : xgDiff > 0.2
-          ? `Unlucky ${m.score} defeat vs ${m.opponent} despite winning the xG battle (${xgFor?.toFixed(2) ?? gf} vs ${xgAg?.toFixed(2) ?? ga}).`
-          : `Deserved ${m.score} defeat vs ${m.opponent}; defensive transition structure conceded high-quality chances.`;
+          ? `Unlucky ${m.score}${aetTag} defeat vs ${m.opponent} despite winning the xG battle (${xgFor?.toFixed(2) ?? gf} vs ${xgAg?.toFixed(2) ?? ga}).`
+          : `Deserved ${m.score}${aetTag} defeat vs ${m.opponent}; defensive transition structure conceded high-quality chances.`;
 
   const xgAndExecutionAudit = [
     xgFor !== null && xgAg !== null
       ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
-      : `Scoreline: ${m.score}`,
+      : `Scoreline: ${m.score}${aetTag}`,
+    cupNote,
     m.shotsFor && m.shotsFor !== '—' ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || '—'}` : null,
     poss !== null ? `Possession: ${poss}%` : null,
     passPct !== null ? `Pass Completion: ${passPct}%` : null,

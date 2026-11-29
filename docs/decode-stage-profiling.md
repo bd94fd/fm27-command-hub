@@ -121,12 +121,12 @@ The benchmark and profile JSON stay local and are not committed. They contain ti
 
 ---
 
-## Browser Pyodide Stage Profile (R96)
+## Browser Pyodide Stage Profile (R97)
 
 Date: 29 November 2026
 Status: measured in mobile-emulated Google Chrome (`412×915`, Android Pixel 7 UA, Linux VM proxy); physical Android phone confirmation still required under **R63**.
 
-Unlike R14 above (which measured server-side native Python), R96 measured the **primary phone path**: Pyodide `314.0.8` + `fmsave 0.14.9` + zero-copy `WORKERFS` inside `public/fm-save-worker.js` on `auto_save.fm` (252.3 MB, FM27 `27.1.0+2505117`, Full Sync, 0 console errors, 0 HTTP errors).
+Unlike R14 above (which measured server-side native Python), R97 measured the **primary phone path**: Pyodide `314.0.8` + `fmsave 0.14.9` + zero-copy `WORKERFS` inside `public/fm-save-worker.js` on `auto_save.fm` (252.3 MB, FM27 `27.1.0+2505117`, Full Sync, 0 console errors, 0 HTTP errors).
 
 ### Whole-load breakdown (Browser Pyodide, cold boot)
 
@@ -159,7 +159,7 @@ Unlike R14 above (which measured server-side native Python), R96 measured the **
 | 5× `emitCheckpoint()` (`step_snapshot_payload` + `JSON.parse` + `gc.collect()`) | **~2,443** | — | 3.3% |
 | **Total decode** | **74,632** | **46,820** | **100%** |
 
-### Key R96 takeaways (queued as R100)
+### Key R97 takeaways (queued as R101)
 
 1. **The Big 3 (`step_1_open` + `step_2_players` + `step_5_fixtures`) are 70.5% (52.6 s) of Pyodide decode.** Hydration and React render are negligible (78 ms).
 2. **Cache the `fmsave` wheel in Workbox:** `fmsave-0.14.9-py3-none-any.whl` is only **537 KB** with zero extra dependencies on Python 3.14. Installing directly from the pinned `files.pythonhosted.org` wheel URL with a Workbox `CacheFirst` route costs **0 KB** of `dist/`, eliminates the PyPI JSON round-trip, cuts warm/offline `Init 2/2` from ~4.35 s to < 0.5 s, and fixes cold-boot offline fragility.

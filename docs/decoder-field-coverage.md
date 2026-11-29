@@ -31,7 +31,7 @@ This audit lists the fields the app expects from the decoder and shows whether t
 | Stale | 18 |
 | **Total** | **370** |
 
-## `fmsave 0.14.9` Re-Baseline (R97 — 29 November 2026)
+## `fmsave 0.14.9` Re-Baseline (R98 — 29 November 2026)
 
 Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.14.9` (after R70 and R94) shows a substantial coverage jump with **0 warnings**:
 
@@ -44,14 +44,14 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.14.9
 | Derived | 3 | 3 | Ability/potential stars (raw CA/PA scrubbed) |
 | Guessed | 6 | 6 | Shirt number, morale, personality, preferred foot, scout badges, playing time |
 | Unused | 5 | **3** | `training`, `setPieces`, `binaryForensics` (scouting budget now used in R68) |
-| Stale | 18 | 18 | Inventoried for Wave 12 cleanup (**R103**) |
+| Stale | 18 | 18 | Inventoried for Wave 12 cleanup (**R104**) |
 
 ### Mapper Bugs vs Upstream `fmsave 0.14.9` Limits
 
-1. **Mapper Bug — Qualitative Scout Badges (`scoutBadges: 0/47`, queued as R101):** `_extract_reliability_badges` in `public/fm-save-mapper.py` (lines 1003–1031) checks `p`, `p.personality`, and `p.hidden_attributes`, but **never checks `p.attributes`**, where `fmsave 0.14.9` stores `consistency`, `important_matches`, `injury_proneness`, and `versatility`. Fixing this lookup unlocks authentic qualitative badges with **zero raw CA/PA or raw hidden integers**.
-2. **Mapper Bug — `divisionBenchmarks` (`null`, queued as R101):** `step_3_3_secondary_ops` (lines 6576–6604) queries `Club.division_id`/`league_id`/`competition_id` (none exist on `fmsave.models.Club`) and guards its `league_tables()` fallback with `game_db_cm is None` (never true in Stage 3).
+1. **Mapper Bug — Qualitative Scout Badges (`scoutBadges: 0/47`, queued as R102):** `_extract_reliability_badges` in `public/fm-save-mapper.py` (lines 1003–1031) checks `p`, `p.personality`, and `p.hidden_attributes`, but **never checks `p.attributes`**, where `fmsave 0.14.9` stores `consistency`, `important_matches`, `injury_proneness`, and `versatility`. Fixing this lookup unlocks authentic qualitative badges with **zero raw CA/PA or raw hidden integers**.
+2. **Mapper Bug — `divisionBenchmarks` (`null`, queued as R102):** `step_3_3_secondary_ops` (lines 6576–6604) queries `Club.division_id`/`league_id`/`competition_id` (none exist on `fmsave.models.Club`) and guards its `league_tables()` fallback with `game_db_cm is None` (never true in Stage 3).
 3. **Confirmed Upstream `fmsave 0.14.9` Limits (not mapper bugs):** `Player` has no `shirt_number` or `morale`; `ClubFacilities` exposes only `corporate_facilities` (no training/youth); `CompetitionRules` has no `max_squad_size`, `matchday_subs_limit`, or `max_foreign_players`; `Save` has no `board_confidence`, `supporter_confidence`, `board_objectives`, or `promises`.
-4. **Live Analyst Parity Gaps (queued as R102):** Decoded `training` (`calendar` + `scheduleLibrary`) and full `playedMatches` detail (`possession`, `passCompletion`, `shotsFor/Against`, `cccFor/Against` — present on 15/15 matches) are not yet passed into `buildLiveTacticalAnalystContext()`.
+4. **Live Analyst Parity Gaps (queued as R103):** Decoded `training` (`calendar` + `scheduleLibrary`) and full `playedMatches` detail (`possession`, `passCompletion`, `shotsFor/Against`, `cccFor/Against` — present on 15/15 matches) are not yet passed into `buildLiveTacticalAnalystContext()`.
 
 ## What the audit found
 

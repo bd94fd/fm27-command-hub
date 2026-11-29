@@ -229,3 +229,56 @@ test('an empty save leaves the log alone', () => {
   assert.equal(matches.length, 1);
   assert.equal(newlyAddedCount, 0);
 });
+
+test('R96: buildMatchLog detects wentToExtraTime from playerMatchStats >= 100 mins and preserves decoder flag', () => {
+  const { matches } = buildMatchLog({
+    decoded: decodedWith(
+      [
+        played({
+          dateIso: '2027-09-12',
+          dateDmy: '12/09/2027',
+          competition: 'Croky Cup',
+          opponent: 'Club Brugge',
+          result: 'D',
+          score: '1 - 1',
+        }),
+        played({
+          dateIso: '2027-09-19',
+          dateDmy: '19/09/2027',
+          competition: 'Challenger Pro League',
+          opponent: 'KRC Genk',
+          result: 'D',
+          score: '0 - 0',
+        }),
+        played({
+          dateIso: '2027-10-03',
+          dateDmy: '03/10/2027',
+          competition: 'Croky Cup',
+          opponent: 'Anderlecht',
+          result: 'W',
+          score: '2 - 1',
+          wentToExtraTime: true,
+        }),
+      ],
+      {
+        playerMatchStats: {
+          101: [
+            { date: '2027-09-12', rating: 7.4, goals: 0, assists: 0, opponent: 'Club Brugge', minutes: 120 },
+            { date: '2027-09-19', rating: 6.9, goals: 0, assists: 0, opponent: 'KRC Genk', minutes: 90 },
+          ],
+        },
+      }
+    ),
+    currentMatches: [],
+  });
+
+  const brugge = matches.find((m) => m.opponent === 'Club Brugge');
+  const genk = matches.find((m) => m.opponent === 'KRC Genk');
+  const anderlecht = matches.find((m) => m.opponent === 'Anderlecht');
+
+  assert.equal(brugge?.wentToExtraTime, true);
+  assert.match(brugge?.tacticalAudit || '', /1 - 1 AET/);
+  assert.equal(genk?.wentToExtraTime, undefined);
+  assert.equal(anderlecht?.wentToExtraTime, true);
+});
+
