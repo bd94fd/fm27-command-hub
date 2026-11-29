@@ -7,6 +7,7 @@ import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
   isAssistantTurnCollapsed,
+  shouldShowPreFlightWarningBanner,
   shouldShowTurnFollowUps,
 } from './analystFeedHelpers';
 
@@ -134,3 +135,68 @@ test('R90 regression guard: mobile Analyst declutter and compact multi-turn wiri
   assert.match(composer, /aria-label="Import \.fm save or attach image"/);
   assert.match(composer, /aria-label="Paste text or screenshot"/);
 });
+
+test('shouldShowPreFlightWarningBanner suppresses re-import warning while import is still running (BUG-008)', () => {
+  // Missing Next Opponent during Stage 4/4 import must NOT show a re-import warning
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: false },
+      isImportInProgress: true,
+      dismissedSignature: null,
+      currentSignature: 'nextOpponent:2027-08-31:47',
+    }),
+    false
+  );
+
+  // Once import completes, genuinely missing core fields DO show the warning
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: false },
+      isImportInProgress: false,
+      dismissedSignature: null,
+      currentSignature: 'nextOpponent:2027-08-31:47',
+    }),
+    true
+  );
+
+  // Dismissed signature stays hidden
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: false },
+      isImportInProgress: false,
+      dismissedSignature: 'nextOpponent:2027-08-31:47',
+      currentSignature: 'nextOpponent:2027-08-31:47',
+    }),
+    false
+  );
+
+  // Valid or absent validation never shows the warning
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: true },
+      isImportInProgress: false,
+      dismissedSignature: null,
+      currentSignature: ':2027-08-31:47',
+    }),
+    false
+  );
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: null,
+      isImportInProgress: false,
+      dismissedSignature: null,
+      currentSignature: null,
+    }),
+    false
+  );
+
+  // Ensure AutoSyncWorkspace wires fmDecodeStage into activePreFlightValidation & banner guard
+  const workspace = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
+    'utf8'
+  );
+  assert.match(workspace, /const isFmImportInProgress = Boolean\(fmDecodeStage\)/);
+  assert.match(workspace, /hasLoadedSave && !isFmImportInProgress/);
+  assert.match(workspace, /shouldShowPreFlightWarningBanner\(/);
+});
+

@@ -89,3 +89,21 @@ export function buildCollapsedTurnPreview(
   const cutoff = lastSpace >= Math.floor(maxChars * 0.6) ? sliced.slice(0, lastSpace) : sliced;
   return `${cutoff.replace(/[,:;.\-–—]+$/, '')}…`;
 }
+
+/**
+ * Decides whether the Hub should display the Pre-Flight "Re-import Required" warning.
+ * Suppressed while a `.fm` save import/background stage (e.g. Stage 4/4 fixtures &
+ * match results) is still running so incomplete in-flight data never triggers a false
+ * extraction-failure alert.
+ */
+export function shouldShowPreFlightWarningBanner(options: {
+  validation: { valid: boolean } | null | undefined;
+  isImportInProgress: boolean;
+  dismissedSignature: string | null;
+  currentSignature: string | null;
+}): boolean {
+  if (options.isImportInProgress) return false;
+  if (!options.validation || options.validation.valid) return false;
+  return options.dismissedSignature !== options.currentSignature;
+}
+

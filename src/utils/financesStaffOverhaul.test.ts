@@ -65,15 +65,18 @@ test('Hub Finances panel is driven by clubFinances and staffRatings selectors', 
     'Club Finances',
     'Cash &amp; Runway',
     'Weekly Payroll Breakdown',
+    'Combined Weekly Wages (Players + Known Staff)',
     'Sponsorship Deals',
-    'Player Wage Bill (Canonical)',
+    'Player Wage Bill',
     'Player Wage Budget',
     'Weekly Staff Payroll',
     'Squad Wage Subtotal',
-    'a subset of the player wage bill, not a club total',
+    'Included inside the Player Wage Bill above (not extra)',
+    'a subset of the player wage bill',
   ]) {
     assert.ok(src.includes(label), `Finances panel is missing ${label}`);
   }
+  assert.doesNotMatch(src, /Player Wage Bill \(Canonical\)/);
   assert.match(src, /datesReordered/);
   assert.match(src, /Dates reordered/);
   assert.match(src, /staff wages are separate and not included/);

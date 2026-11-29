@@ -435,6 +435,8 @@ export interface ClubFinancesPanelData {
     staffMissingWageCount: number;
     squadWageSubtotalLabel: string;
     squadWageMissingCount: number;
+    combinedKnownWeeklyPayroll: number | null;
+    combinedKnownWeeklyPayrollLabel: string;
   };
   sponsorships: SponsorshipPanelRow[];
 }
@@ -907,6 +909,14 @@ export function buildClubFinancesPanel(
 
   const staffPayroll = computeWeeklyStaffPayroll(input.staff ?? []);
   const squadWages = computeSquadWageSubtotal(input.playerWages ?? []);
+  const combinedKnownWeeklyPayroll =
+    canonical.wagePayrollWeekly !== null && staffPayroll.knownWeekly > 0
+      ? Math.round(canonical.wagePayrollWeekly + staffPayroll.knownWeekly)
+      : null;
+  const combinedKnownWeeklyPayrollLabel = formatWeeklyAmount(
+    combinedKnownWeeklyPayroll,
+    currencySymbol
+  );
 
   const wageHeadroomLabel =
     canonical.wageHeadroomWeekly === null
@@ -959,6 +969,8 @@ export function buildClubFinancesPanel(
       staffMissingWageCount: staffPayroll.missingWageCount,
       squadWageSubtotalLabel: squadWages.label,
       squadWageMissingCount: squadWages.missingWageCount,
+      combinedKnownWeeklyPayroll,
+      combinedKnownWeeklyPayrollLabel,
     },
     sponsorships,
   };
