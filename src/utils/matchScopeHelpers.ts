@@ -343,3 +343,81 @@ export function formatBucketCompactSummary(
   }
   return base;
 }
+
+export type CupOutcomeMatchInput = Pick<
+  MatchLogEntry,
+  'competition' | 'date' | 'result' | 'wentToExtraTime'
+>;
+
+/**
+ * Returns true when a match is a drawn knockout cup tie (excluding group-stage
+ * or league-phase cup competitions where draws stand without extra time/penalties).
+ */
+export function isKnockoutCupDraw(
+  match: CupOutcomeMatchInput,
+  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
+  compBucketOverride?: MatchCompetitionBucket
+): boolean {
+  if (match.result !== 'D') return false;
+  const bucket = compBucketOverride ?? classifyMatchEntryBucket(match, contextMatches);
+  if (bucket !== 'cup') return false;
+  const compRaw = (match.competition || '').trim();
+  return !GROUP_STAGE_OR_LEAGUE_CUP_RE.test(compRaw);
+}
+
+/**
+ * Formats the match result badge label, appending AET when extra time is proven
+ * from player match minutes (>= 100 mins).
+ */
+export function formatMatchScoreBadgeLabel(
+  match: Pick<MatchLogEntry, 'result' | 'score' | 'wentToExtraTime'>
+): string {
+  const base = `${match.result} ${match.score}`;
+  return match.wentToExtraTime ? `${base} AET` : base;
+}
+
+/**
+ * Plain-English cup outcome note for Match Cards and Post-Match Debriefs.
+ * Shared with the AI Analyst via formatAnalystMatchOutcomeSuffix so UI and Analyst
+ * never disagree or invent a penalty shootout winner.
+ */
+export function getCupOutcomeNote(
+  match: CupOutcomeMatchInput,
+  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
+  compBucketOverride?: MatchCompetitionBucket
+): string | null {
+  const knockoutDraw = isKnockoutCupDraw(match, contextMatches, compBucketOverride);
+  if (knockoutDraw && match.wentToExtraTime) {
+    return 'Went to extra time (AET) · Penalty shootout winner not exported by .fm save reader';
+  }
+  if (knockoutDraw) {
+    return 'Cup tie level · Extra time / penalty shootout outcome not exported by .fm save reader';
+  }
+  if (match.wentToExtraTime) {
+    return 'Decided after extra time (AET)';
+  }
+  return null;
+}
+
+/**
+ * Compact suffix appended to played match lines in the AI Analyst context
+ * (both import prompt and live tactical context) so the Analyst never mistakes
+ * a knockout cup shootout draw for a regular league draw.
+ */
+export function formatAnalystMatchOutcomeSuffix(
+  match: CupOutcomeMatchInput,
+  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>
+): string {
+  const knockoutDraw = isKnockoutCupDraw(match, contextMatches);
+  if (knockoutDraw && match.wentToExtraTime) {
+    return ' (AET; penalty shootout winner not exported by .fm save)';
+  }
+  if (knockoutDraw) {
+    return ' (cup tie level; extra time/penalties not exported by .fm save)';
+  }
+  if (match.wentToExtraTime) {
+    return ' (AET)';
+  }
+  return '';
+}
+
