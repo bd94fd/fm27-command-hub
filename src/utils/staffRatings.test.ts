@@ -562,3 +562,21 @@ test('Preferred Job Affinity caption never reads as a skill score', () => {
   assert.match(PREFERRED_JOB_AFFINITY_CAPTION, /do NOT treat 20\/20 as elite skill/);
   assert.match(PREFERRED_JOB_AFFINITY_CAPTION, /1\/20 on a Scout\/Manager as poor performance/);
 });
+
+test('formatStaffJobRatings includes extended fmsave 0.14.7 preferred job ratings when present (R70)', () => {
+  const formatted = formatStaffJobRatings({
+    fitness_coach: 10,
+    goalkeeping_coach: 4,
+    set_piece_coach: 12,
+    loan_manager: 8,
+    physio: 2,
+    sports_scientist: 3,
+    director_of_football: 16,
+    manager: 18,
+    scout: 15,
+  });
+  assert.equal(
+    formatted,
+    'Fit 10/GK 4/Set 12/Loan 8/Phy 2/Sci 3/DoF 16/Mgr 18/Scout 15'
+  );
+});

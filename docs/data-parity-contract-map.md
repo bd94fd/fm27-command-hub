@@ -96,7 +96,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 43 | Staff | Department and headline rating | `staff[].attributes` | `getStaffHeadlineDisplay`, `classifyStaffDepartment` | Staff cards and detail | `backroom_staff` department ratings | Shared selector |
 | 44 | Staff | Unified training and department matrix | `staff[].attributes`, `staff[].role` | `buildUnifiedStaffMatrix` | Staff Training & Dept Matrix tab | `backroom_staff` department leads | Shared selector |
 | 45 | Staff | Weekly staff payroll | `staff[].wagePw` | `computeWeeklyStaffPayroll`, `formatWeeklyStaffPayroll` | Staff KPI strip, Hub Finances | `backroom_staff` | Shared selector |
-| 46 | Staff | Preferred Job Affinity ratings | `staff[].jobRatings` | `formatStaffJobRatings`, `PREFERRED_JOB_AFFINITY_CAPTION` | Staff detail modal only | `backroom_staff` one-line summary | Shared selector; UI shows all six, Analyst gets a summary |
+| 46 | Staff | Preferred Job Affinity ratings | `staff[].jobRatings` | `formatStaffJobRatings`, `PREFERRED_JOB_AFFINITY_CAPTION` | Staff detail modal only | `backroom_staff` one-line summary | Shared selector; UI shows all 14 roles, Analyst gets a summary |
 | 47 | Staff | Staff attributes | `staff[].attributes` | `StaffRecord.attributes` | Staff detail modal | Not sent raw | UI only: Analyst gets ratings, not the attribute table |
 | 48 | Staff | Board and executive classification | `staff[].role` | `resolveStaffJobEligibility`, `classifyStaffDepartment` | Staff detail | Department ratings | Shared selector |
 | 49 | Staff | Average staff rating | `staff[].attributes` | `computeStaffKpiSummary` | Staff KPI strip | Not quoted by the Analyst | UI only: no duplicate average in the prompt |

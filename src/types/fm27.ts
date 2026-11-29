@@ -154,6 +154,14 @@ export interface StaffJobRatings {
   loan_manager?: number | null;
   physio?: number | null;
   sports_scientist?: number | null;
+  director_of_football?: number | null;
+  technical_director?: number | null;
+  manager?: number | null;
+  assistant_manager?: number | null;
+  coach?: number | null;
+  head_of_youth_development?: number | null;
+  scout?: number | null;
+  chief_data_analyst?: number | null;
 }
 
 export interface StaffRecord {

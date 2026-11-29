@@ -57,6 +57,14 @@ const PREFERRED_JOB_LABELS: Array<[keyof StaffJobRatings, string]> = [
   ['loan_manager', 'Loan Manager'],
   ['physio', 'Physio'],
   ['sports_scientist', 'Sports Scientist'],
+  ['director_of_football', 'Director of Football'],
+  ['technical_director', 'Technical Director'],
+  ['manager', 'Manager'],
+  ['assistant_manager', 'Assistant Manager'],
+  ['coach', 'Coach'],
+  ['head_of_youth_development', 'Head of Youth Dev'],
+  ['scout', 'Scout'],
+  ['chief_data_analyst', 'Chief Data Analyst'],
 ];
 
 function attrColor(val: number): string {

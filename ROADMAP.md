@@ -119,7 +119,8 @@ On 28 November 2026:
 - **R67** — Done. Built the real-save tabs, cards, text & data sanity gate (`src/utils/uiSanityChecks.ts`, `src/utils/uiSanityChecks.test.ts`, `scripts/sanity-check.mjs`, `npm run sanity:check`) and proved all 6 tabs clean on `auto_save.fm` (0 broken tokens, 0 raw CA/PA leaks, 0 retired FM24 roles, 0 empty screens).
 - **R68** — Done. Surfaced decoded Scouting Budget via shared `formatScoutingBudgetLabel` selector in `clubFinances.ts` and `HubFinancesPanel.tsx`, confirmed Journey Report uses shared `computeSquadWageSubtotal`, and closed rows 55 & 58 in `docs/data-parity-contract-map.md`.
 - **R69** — Done. Bumped `rhiever/fmsave` from `0.14.5` to `0.14.7` across Dockerfile, Pyodide worker, and CI workflows; added unified `npm run check:upstream` (`scripts/check-upstream.mjs`) and weekly scheduled GitHub Actions workflow (`.github/workflows/weekly-upstream-check.yml`).
-- **R70–R74** — Planned (Wave 6). Next up: **R70**.
+- **R70** — Done. Surfaced all 14 FM27 Staff Preferred Job ratings from `fmsave 0.14.7` across `public/fm-save-mapper.py`, `src/types/fm27.ts`, `src/utils/staffRatings.ts`, `src/components/StaffDetailModal.tsx`, and the AI Analyst `backroom_staff` summary, and bumped the decoder cache buster to `?v=28`.
+- **R71–R74** — Planned (Wave 6). Next up: **R71**.
 - **Waves 1, 2, 4, and 5 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
