@@ -50,12 +50,13 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   return (
     <form
       onSubmit={onSubmit}
-      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-2 pb-1 md:p-0 space-y-2"
+      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-1.5 pb-1 md:p-0 space-y-1.5 md:space-y-2"
     >
       <div className="flex items-end gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={handleImportClick}
+          aria-label="Import .fm save or attach image"
           title="Import .fm save or attach a screenshot"
           className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
@@ -75,6 +76,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         <button
           type="button"
           onClick={onPasteButtonClick}
+          aria-label="Paste text or screenshot"
           title="Paste text or a screenshot from your clipboard"
           className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >

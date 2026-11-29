@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ChatTurnPayload } from '../services/chatStorage';
+import {
+  buildCollapsedTurnPreview,
+  findLatestAssistantTurnId,
+  isAssistantTurnCollapsed,
+  shouldShowTurnFollowUps,
+} from './analystFeedHelpers';
+
+function makeTurn(overrides: Partial<ChatTurnPayload>): ChatTurnPayload {
+  return {
+    id: overrides.id ?? 't1',
+    role: overrides.role ?? 'assistant',
+    ...overrides,
+  };
+}
+
+test('findLatestAssistantTurnId returns the newest assistant turn or null', () => {
+  assert.equal(findLatestAssistantTurnId([]), null);
+  assert.equal(
+    findLatestAssistantTurnId([makeTurn({ id: 'u1', role: 'user', userText: 'Hi' })]),
+    null
+  );
+  const turns = [
+    makeTurn({ id: 'u1', role: 'user' }),
+    makeTurn({ id: 'a1', role: 'assistant' }),
+    makeTurn({ id: 'u2', role: 'user' }),
+    makeTurn({ id: 'a2', role: 'assistant' }),
+    makeTurn({ id: 'u3', role: 'user' }),
+  ];
+  assert.equal(findLatestAssistantTurnId(turns), 'a2');
+});
+
+test('isAssistantTurnCollapsed auto-collapses older assistant turns on mobile and honours manual overrides', () => {
+  const userTurn = makeTurn({ id: 'u1', role: 'user' });
+  const olderReply = makeTurn({ id: 'a1', role: 'assistant' });
+  const latestReply = makeTurn({ id: 'a2', role: 'assistant' });
+
+  // User turns are never collapsed
+  assert.equal(isAssistantTurnCollapsed(userTurn, 'a2', true, {}), false);
+
+  // Mobile compact mode: older reply collapses, latest stays open
+  assert.equal(isAssistantTurnCollapsed(olderReply, 'a2', true, {}), true);
+  assert.equal(isAssistantTurnCollapsed(latestReply, 'a2', true, {}), false);
+
+  // Manual expand overrides default collapse on mobile
+  assert.equal(isAssistantTurnCollapsed(olderReply, 'a2', true, { a1: true }), false);
+  // Manual collapse can fold even the latest reply
+  assert.equal(isAssistantTurnCollapsed(latestReply, 'a2', true, { a2: false }), true);
+
+  // Desktop mode: all turns open by default, manual collapse still respected
+  assert.equal(isAssistantTurnCollapsed(olderReply, 'a2', false, {}), false);
+  assert.equal(isAssistantTurnCollapsed(olderReply, 'a2', false, { a1: false }), true);
+});
+
+test('shouldShowTurnFollowUps only shows follow-up buttons on the latest assistant reply', () => {
+  const older = makeTurn({
+    id: 'a1',
+    role: 'assistant',
+    followUpQuestions: ['Old follow-up?'],
+  });
+  const latestWithFollowUps = makeTurn({
+    id: 'a2',
+    role: 'assistant',
+    followUpQuestions: ['Next match plan?', 'Wage audit?'],
+  });
+  const latestEmpty = makeTurn({
+    id: 'a3',
+    role: 'assistant',
+    followUpQuestions: [],
+  });
+  const userTurn = makeTurn({
+    id: 'u1',
+    role: 'user',
+    followUpQuestions: ['Ignored'],
+  });
+
+  assert.equal(shouldShowTurnFollowUps(older, 'a2'), false);
+  assert.equal(shouldShowTurnFollowUps(latestWithFollowUps, 'a2'), true);
+  assert.equal(shouldShowTurnFollowUps(latestEmpty, 'a3'), false);
+  assert.equal(shouldShowTurnFollowUps(userTurn, 'u1'), false);
+  assert.equal(shouldShowTurnFollowUps(latestWithFollowUps, null), false);
+});
+
+test('buildCollapsedTurnPreview strips markdown cleanly and truncates on word boundaries', () => {
+  const formatted = makeTurn({
+    analysisMarkdown: [
+      '### Pre-Match Plan vs Club NXT',
+      '---',
+      '- Start **Janssens** as `Tracking Winger` OOP.',
+      '1. Drop into *Mid Block* at 62m if leading 1-0.',
+    ].join('\n'),
+  });
+  assert.equal(
+    buildCollapsedTurnPreview(formatted, 200),
+    'Pre-Match Plan vs Club NXT Start Janssens as Tracking Winger OOP. Drop into Mid Block at 62m if leading 1-0.'
+  );
+
+  const truncated = buildCollapsedTurnPreview(formatted, 48);
+  assert.ok(truncated.endsWith('…'));
+  assert.ok(truncated.length <= 49);
+
+  assert.equal(
+    buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '', screenDetected: 'Tactics' })),
+    'Previous Analyst reply · Tactics'
+  );
+  assert.equal(
+    buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '   ' })),
+    'Previous Analyst reply'
+  );
+  assert.equal(
+    buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '---' })),
+    'Previous Analyst reply'
+  );
+});
+
+test('R90 regression guard: mobile Analyst declutter and compact multi-turn wiring stays intact', () => {
+  const root = process.cwd();
+  const feed = fs.readFileSync(path.join(root, 'src/components/analyst/AnalystChatFeed.tsx'), 'utf8');
+  const workspace = fs.readFileSync(path.join(root, 'src/components/AutoSyncWorkspace.tsx'), 'utf8');
+  const composer = fs.readFileSync(path.join(root, 'src/components/analyst/AnalystComposer.tsx'), 'utf8');
+
+  assert.match(feed, /isAssistantTurnCollapsed/);
+  assert.match(feed, /shouldShowTurnFollowUps/);
+  assert.match(feed, /buildCollapsedTurnPreview/);
+  assert.match(feed, /Jump to latest/);
+  assert.match(feed, /Grounded in \{turnCitations\.length\}/);
+
+  assert.match(workspace, /showMobileHeaderActions/);
+  assert.match(workspace, /turns\.length > 0 \? 'hidden md:flex' : 'flex'/);
+  assert.match(composer, /aria-label="Import \.fm save or attach image"/);
+  assert.match(composer, /aria-label="Paste text or screenshot"/);
+});
