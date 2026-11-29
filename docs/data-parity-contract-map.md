@@ -82,7 +82,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 29 | Squad | Personality and morale | `players[].personalityLabel`, `morale`, `hiddenPersonality` (scrubbed) | `inferPersonalityLabel` | Player detail, Knowledge Base | Recruitment character labels only; squad personality is UI-only | UI only |
 | 30 | Squad | Squad status | `players[].contractDetails.promisedPlayingTime` | `resolveSquadStatusFromPlayingTime` | Squad, Player detail | `squad_profiles` standing | Shared state |
 | 31 | Squad | Squad unit and loan flag | `players[].teamSlot`, `onLoan` | `resolveSquadUnit`, `PlayerRecord.onLoan` | Squad, Player detail | `squad_profiles` unit tag; loan flag in transfer advice | Shared state |
-| 32 | Squad | Traits and scout badges | `players[].traits`, `scoutBadges` | `resolveScoutBadges` | Player detail | `squad_profiles` B/T tags | Shared state |
+| 32 | Squad | Traits and scout badges | `players[].traits`, `scoutBadges` (derived from `p.attributes` reliability fields in mapper, zero raw hidden numbers — R102) | `resolveScoutBadges` | Player detail | `squad_profiles` B/T tags | Shared state |
 | 33 | Squad | Last-5 form and season history | `playerMatchStats`, `playerSeasonHistory` | `calculateLast5Form`, `PlayerRecord.last5Form` | Squad, Player detail | `squad_profiles` L5 tag | Shared state |
 | 34 | Squad | Injuries | `activeInjuries[]` | `isPlayerActivelyInjured`; `PlayerRecord.status` | Squad, Player detail | `club_snapshot`, `squad_profiles` INJ tag | Shared state |
 | 35 | Squad | Suspensions | `activeSuspensions[]` | `bansByUid`; `PlayerRecord.activeSuspensions` | Squad, Player detail | `club_snapshot`, `squad_profiles` BAN tag | Shared state |

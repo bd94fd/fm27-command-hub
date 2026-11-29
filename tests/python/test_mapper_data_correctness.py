@@ -16,6 +16,7 @@ import unittest
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
+from types import SimpleNamespace
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -266,6 +267,88 @@ class TestExtraTimeDetection(unittest.TestCase):
         }
         mapper._enrich_played_matches_extra_time(played, pms_wrong_opp)
         self.assertNotIn("wentToExtraTime", played[0])
+
+
+class TestScoutBadgesAndDivisionBenchmarks(unittest.TestCase):
+    def test_extract_reliability_badges_reads_fmsave_player_attributes(self) -> None:
+        attrs = SimpleNamespace(
+            consistency=16,
+            important_matches=15,
+            injury_proneness=14,
+            versatility=15,
+        )
+        player = SimpleNamespace(attributes=attrs)
+        badges = mapper._extract_reliability_badges(player, None)
+        self.assertEqual(
+            badges,
+            [
+                "Consistent Performer",
+                "Big-Game Player",
+                "Injury-Prone",
+                "Versatile",
+            ],
+        )
+
+    def test_extract_reliability_badges_returns_empty_for_neutral_attributes(self) -> None:
+        attrs = SimpleNamespace(
+            consistency=10,
+            important_matches=11,
+            injury_proneness=8,
+            versatility=12,
+        )
+        player = SimpleNamespace(attributes=attrs)
+        self.assertEqual(mapper._extract_reliability_badges(player, None), [])
+
+    def test_division_benchmarks_uses_fast_league_table_rival_clubs(self) -> None:
+        captured: dict[str, object] = {}
+        orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
+        orig_compute = mapper._compute_division_benchmarks
+        try:
+            fake_lt = SimpleNamespace(
+                competition_name="Eerste Nationale VV",
+                rows=[
+                    SimpleNamespace(club_uid=1001),
+                    SimpleNamespace(club_uid=1002),
+                    SimpleNamespace(club_uid=1003),
+                ],
+            )
+            mapper._extract_club_league_table_and_rules_fast = (
+                lambda save, cid: (fake_lt, None, None)
+            )
+
+            def fake_compute(save, cid, div_uids, comp_name, scope):
+                captured["div_uids"] = set(div_uids)
+                captured["comp_name"] = comp_name
+                captured["scope"] = scope
+                return {"competitionName": comp_name, "clubCount": len(div_uids)}
+
+            mapper._compute_division_benchmarks = fake_compute
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(clubs=lambda: []),
+                    "club_uid": 1001,
+                    "club_div_id": None,
+                    "import_scope": "club_and_division",
+                    "fast_sync": False,
+                    "game_db_cm": object(),  # open game_db borrow in Stage 3
+                    "prefetched_sponsorships": [],
+                    "selections": {"items": []},
+                    "set_pieces": {"routines": []},
+                    "competition_rules": {},
+                    "comp_map": {},
+                    "players": [],
+                }
+            )
+            mapper.step_3_3_secondary_ops(fast_sync=False)
+            self.assertEqual(captured.get("div_uids"), {1001, 1002, 1003})
+            self.assertEqual(captured.get("comp_name"), "Eerste Nationale VV")
+            self.assertEqual(
+                mapper._STATE.get("division_benchmarks"),
+                {"competitionName": "Eerste Nationale VV", "clubCount": 3},
+            )
+        finally:
+            mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
+            mapper._compute_division_benchmarks = orig_compute
 
 
 if __name__ == "__main__":

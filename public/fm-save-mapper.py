@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=31"
+MAPPER_CACHE_BUSTER = "?v=32"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -1001,27 +1001,32 @@ def _extract_traits(p: Any) -> list[str]:
 
 
 def _extract_reliability_badges(p: Any, pers: Any) -> list[str]:
+    attrs = _first_attr(p, ("attributes",), None)
     hidden = _first_attr(p, ("hidden_attributes", "hidden", "reliability"), None)
     consistency = _int(
         _first_attr(p, ("consistency",))
+        or _first_attr(attrs, ("consistency",))
         or _first_attr(pers, ("consistency",))
         or _first_attr(hidden, ("consistency",)),
         10,
     )
     important_matches = _int(
         _first_attr(p, ("important_matches",))
+        or _first_attr(attrs, ("important_matches",))
         or _first_attr(pers, ("important_matches",))
         or _first_attr(hidden, ("important_matches",)),
         10,
     )
     injury_proneness = _int(
         _first_attr(p, ("injury_proneness",))
+        or _first_attr(attrs, ("injury_proneness",))
         or _first_attr(pers, ("injury_proneness",))
         or _first_attr(hidden, ("injury_proneness",)),
         10,
     )
     versatility = _int(
         _first_attr(p, ("versatility",))
+        or _first_attr(attrs, ("versatility",))
         or _first_attr(pers, ("versatility",))
         or _first_attr(hidden, ("versatility",)),
         10,
@@ -6575,7 +6580,21 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
 
         if _STATE.get("import_scope") in ("club_and_division", "full_division", "full_league"):
             div_club_uids: set[int] = set()
-            if club_div_id is not None:
+            comp_name_from_table: str | None = None
+            if club_uid is not None:
+                try:
+                    fast_lt, _, _ = _extract_club_league_table_and_rules_fast(save, club_uid)
+                    if fast_lt is not None:
+                        fast_comp = getattr(fast_lt, "competition_name", None)
+                        if isinstance(fast_comp, str) and fast_comp.strip():
+                            comp_name_from_table = fast_comp.strip()
+                        for r in getattr(fast_lt, "rows", None) or []:
+                            r_cid = _int(getattr(r, "club_uid", None), None)
+                            if r_cid is not None:
+                                div_club_uids.add(r_cid)
+                except Exception:
+                    pass
+            if not div_club_uids and club_div_id is not None:
                 try:
                     for c in save.clubs():
                         c_div = _int(_first_attr(c, ("division_id", "league_id", "competition_id")), None)
@@ -6597,8 +6616,11 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                 except Exception:
                     pass
             comp_name_for_bench = (
-                comp_map.get(club_div_id) if club_div_id else None
-            ) or competition_rules.get("competitionName") or "Domestic Division"
+                comp_name_from_table
+                or (comp_map.get(club_div_id) if club_div_id else None)
+                or competition_rules.get("competitionName")
+                or "Domestic Division"
+            )
             division_benchmarks = _compute_division_benchmarks(
                 save, club_uid, div_club_uids, comp_name_for_bench, _STATE["import_scope"]
             )
