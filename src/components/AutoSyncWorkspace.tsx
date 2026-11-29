@@ -103,6 +103,8 @@ import {
 import { AnalystChatFeed } from './analyst/AnalystChatFeed';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
+import { NextMatchBriefingCard } from './analyst/NextMatchBriefingCard';
+import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
 import { MobileHubTabs, MobileHubView } from './analyst/MobileHubTabs';
 import {
   buildFinancesPanelFromSave,
@@ -1686,6 +1688,23 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           syncStatusWarning={composerSyncStatus.warning}
         />
       </div>
+
+      {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) */}
+      {(() => {
+        const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
+        if (!nextBriefing) return null;
+        return (
+          <div className="px-3.5 md:px-0">
+            <NextMatchBriefingCard
+              briefing={nextBriefing}
+              onAskAnalyst={(prompt) => {
+                setMobileHubView('chat');
+                void handleSendToAnalyst(undefined, prompt);
+              }}
+            />
+          </div>
+        );
+      })()}
 
       {/* CLUB FINANCES PANEL — mobile sub-tab, always visible on desktop */}
       {(isDesktopViewport || mobileHubView === 'finances') && (
