@@ -119,7 +119,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 66 | Recruitment | Target identity, position, age | `recruitmentTargets[].uid`, `name`, `primaryPosition`, `age` | `RecruitmentTarget` | Transfers | `recruitment` | Shared state |
 | 67 | Recruitment | Current club, contract, free or loan | `recruitmentTargets[].currentClub`, `expires`, `contractExpiryMonths`, `isFreeAgent`, `isLoanCandidate` | `RecruitmentTarget` | Transfers | `recruitment` | Shared state |
 | 68 | Recruitment | Transfer value and wage demand | `recruitmentTargets[].transferValue`, `currentWagePw`, `demandedWageEur` | `RecruitmentTarget` | Transfers | `recruitment` | Shared state |
-| 69 | Recruitment | Target attributes and position ratings | `recruitmentTargets[].attributes`, `positionRatings` | `RecruitmentTarget` | Transfers | `recruitment` | Shared state |
+| 69 | Recruitment | Target attributes and position ratings | `recruitmentTargets[].attributes`, `positionRatings` | `RecruitmentTarget`, `formatShortlistTargetAttributes`, `buildShortlistAnalystBlock` | Transfers | `recruitment` (`P/S/J/Pa/F/T/D/W` + requested attributes; promoted to `P0` on shortlist turns/follow-ups — BUG-010) | Shared state |
 | 70 | Recruitment | Personality, badges, traits | `recruitmentTargets[].personality`, `scoutBadges`, `traits` | `RecruitmentTarget` | Transfers | `recruitment` | Shared state |
 | 71 | Recruitment | Fit % and budget verdict | Derived from target, squad, benchmarks | `evaluateInGameShortlist` | Transfers | `recruitment` | Shared selector |
 | 72 | Recruitment | Shortlist origin and count | `recruitmentTargets[]`, `shortlistOrigin` | `RecruitmentTarget`, `evaluateInGameShortlist` | Transfers | `recruitment` | Shared state |

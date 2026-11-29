@@ -1,0 +1,342 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import { buildSquadTransferAudit } from './transferAudit';
+import { evaluateInGameShortlist } from './shortlistAdviceEngine';
+import {
+  buildShortlistAnalystBlock,
+  detectShortlistQueryContext,
+  formatShortlistTargetAttributes,
+  readShortlistTargetAttribute,
+} from './shortlistAnalystContext';
+import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
+
+function makeSquadPlayer(index: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: `sq-${index}`,
+    uid: 1000 + index,
+    number: index + 1,
+    name: `Squad Player ${index + 1}`,
+    position: index === 0 ? 'GK' : index < 5 ? 'DC' : index < 9 ? 'MC' : 'ST',
+    apps: '10 (2)',
+    minutes: 900,
+    rating: 6.95,
+    goals: 2,
+    xG: 1.8,
+    xGPer90: 0.18,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.1,
+    prPassesPer90: 4.0,
+    hdrPct: 60,
+    intPer90: 1.4,
+    tckPct: 72,
+    personality: 'Balanced',
+    age: 24,
+    ability: 3.0,
+    potential: 3.5,
+    condition: 95,
+    sharpness: 92,
+    expires: '30/06/2028',
+    contractExpiryMonths: 18,
+    nation: 'BEL',
+    wagePw: 650,
+    status: index < 11 ? 'Starter' : 'Rotation',
+    teamSlot: 0,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 12,
+      jumpingReach: 11,
+      determination: 12,
+      passing: 12,
+      finishing: 11,
+      tackling: 11,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 11,
+      composure: 11,
+      naturalFitness: 12,
+    },
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    ...overrides,
+  };
+}
+
+function makeShortlistTarget(
+  uid: number,
+  name: string,
+  overrides: Partial<RecruitmentTarget> = {}
+): RecruitmentTarget {
+  return {
+    uid,
+    name,
+    age: 23,
+    nationality: 'BEL',
+    primaryPosition: 'MC',
+    currentClub: 'KSC Lokeren',
+    shortlistOrigin: 'in_game_shortlist',
+    personality: 'Resolute',
+    currentWagePw: 500,
+    transferValue: 0,
+    isFreeAgent: true,
+    contractExpiryMonths: 0,
+    expires: null,
+    demandedWageEur: 450,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 15,
+      jumpingReach: 11,
+      determination: 14,
+      passing: 13,
+      finishing: 10,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 15,
+      offTheBall: 12,
+      composure: 13,
+      naturalFitness: 14,
+    },
+    ...overrides,
+  };
+}
+
+test('detectShortlistQueryContext detects shortlist focus and requested attributes across follow-up turns (BUG-010)', () => {
+  const turn1 = detectShortlistQueryContext('Any on my shortlist with good stamina?');
+  assert.equal(turn1.isShortlistFocused, true);
+  assert.equal(turn1.requestedAttributes[0]?.key, 'stamina');
+
+  const followUp = detectShortlistQueryContext('names', [
+    { role: 'user', text: 'Any on my shortlist with good stamina?' },
+    { role: 'assistant', text: 'Here are the stamina profiles from your shortlist.' },
+  ]);
+  assert.equal(followUp.isShortlistFocused, true);
+  assert.equal(followUp.requestedAttributes[0]?.key, 'stamina');
+
+  const nonShortlist = detectShortlistQueryContext('Who should start at right back against Tienen?');
+  assert.equal(nonShortlist.isShortlistFocused, false);
+  assert.deepEqual(nonShortlist.requestedAttributes, []);
+});
+
+test('readShortlistTargetAttribute & formatShortlistTargetAttributes never invent defaults for missing attributes', () => {
+  const emptyAttrsTarget = makeShortlistTarget(9001, 'Unknown Engine', {
+    attributes: {},
+  });
+  assert.equal(readShortlistTargetAttribute(emptyAttrsTarget, 'stamina'), null);
+  assert.equal(formatShortlistTargetAttributes(emptyAttrsTarget), 'Attrs:N/A');
+
+  const legacyKeyTarget = makeShortlistTarget(9002, 'Legacy Keys', {
+    attributes: { keyPace: 14, keyStamina: 16, keyDecision: 13 },
+  });
+  assert.equal(readShortlistTargetAttribute(legacyKeyTarget, 'stamina'), 16);
+  assert.equal(formatShortlistTargetAttributes(legacyKeyTarget), 'P14S16D13');
+});
+
+test('buildShortlistAnalystBlock promotes to P0, ranks by stamina, and includes all tiers on shortlist and follow-up turns (BUG-010)', () => {
+  const squad = Array.from({ length: 14 }, (_, i) => makeSquadPlayer(i));
+  const audit = buildSquadTransferAudit(squad, '4-3-3 DM Wide');
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget(501, 'Lucas Marathon', {
+      primaryPosition: 'MC',
+      demandedWageEur: 400,
+      attributes: { pace: 13, stamina: 18, jumpingReach: 11, passing: 13, finishing: 9, tackling: 13, decisions: 13, workRate: 17, composure: 14, naturalFitness: 16 },
+    }),
+    makeShortlistTarget(502, 'Daan Engine', {
+      primaryPosition: 'DR',
+      isFreeAgent: false,
+      transferValue: 500000, // budget-blocked
+      demandedWageEur: 2500,
+      attributes: { pace: 15, stamina: 17, jumpingReach: 10, passing: 11, finishing: 8, tackling: 14, decisions: 12, workRate: 16, composure: 15, naturalFitness: 15 },
+    }),
+    makeShortlistTarget(503, 'Milan Depth', {
+      primaryPosition: 'ST',
+      demandedWageEur: 300,
+      attributes: { pace: 10, stamina: 11, jumpingReach: 10, passing: 9, finishing: 10, tackling: 6, decisions: 9, workRate: 10, composure: 9, naturalFitness: 11 },
+    }),
+  ];
+
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 0,
+  });
+
+  // Turn 1: explicit shortlist stamina query
+  const block1 = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Any players on my shortlist with good stamina?',
+  });
+  assert.equal(block1.tier, 'P0');
+  assert.match(block1.fullText, /Attr key:.*S=Stamina/);
+  assert.match(block1.fullText, /Top Shortlist by Stamina \(3 with decoded Stamina\): Lucas Marathon\(MC,S18.*Daan Engine\(DR,S17/);
+  assert.match(block1.fullText, /Lucas Marathon\|MC\|.*S18/);
+  assert.match(block1.fullText, /Daan Engine\|DR\|.*S17/);
+  assert.match(block1.fullText, /Milan Depth\|ST\|.*S11/);
+
+  // Turn 2: terse follow-up "names" with history
+  const block2 = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'names',
+    recentHistory: [
+      { role: 'user', text: 'Any players on my shortlist with good stamina?' },
+      { role: 'assistant', text: 'You have two standout high-stamina options.' },
+    ],
+  });
+  assert.equal(block2.tier, 'P0');
+  assert.match(block2.fullText, /Top Shortlist by Stamina/);
+  assert.match(block2.fullText, /Lucas Marathon/);
+  assert.match(block2.fullText, /Daan Engine/);
+
+  // Extra non-core attribute query (composure + natural fitness)
+  const block3 = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Who on the shortlist has the best composure and natural fitness?',
+  });
+  assert.equal(block3.tier, 'P0');
+  assert.match(block3.fullText, /Cmp=Composure/);
+  assert.match(block3.fullText, /Nat=Natural Fitness/);
+  assert.match(block3.fullText, /Top Shortlist by Composure.*Daan Engine\(DR,Cmp15/);
+  assert.match(block3.fullText, /Cmp15Nat15/);
+});
+
+test('buildLiveTacticalAnalystContext preserves shortlist names and stamina attributes under full-squad budget pressure (BUG-010)', () => {
+  const fullSquad = Array.from({ length: 28 }, (_, i) => makeSquadPlayer(i));
+  const shortlistTargets: RecruitmentTarget[] = [
+    makeShortlistTarget(701, 'Sander Ironlung', {
+      primaryPosition: 'DM',
+      attributes: {
+        pace: 13,
+        stamina: 17,
+        jumpingReach: 12,
+        passing: 13,
+        finishing: 8,
+        tackling: 14,
+        decisions: 13,
+        workRate: 16,
+      },
+    }),
+    makeShortlistTarget(702, 'Bram Runner', {
+      primaryPosition: 'AMR',
+      attributes: {
+        pace: 16,
+        stamina: 16,
+        jumpingReach: 9,
+        passing: 12,
+        finishing: 12,
+        tackling: 8,
+        decisions: 12,
+        workRate: 15,
+      },
+    }),
+  ];
+
+  // Follow-up turn ("names") after asking about shortlist stamina
+  const liveCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'KVK Tienen (H)',
+    leagueStandingSub: '4th · 18 pts',
+    wageSpend: '£9,500/wk',
+    balance: '£120K',
+    players: fullSquad,
+    matches: [],
+    hydratedFmSave: null,
+    trackedTargets: shortlistTargets,
+    userQuery: 'names',
+    recentHistory: [
+      { role: 'user', text: 'Any on my shortlist with good stamina?' },
+      { role: 'assistant', text: 'Let me check your shortlist stamina ratings.' },
+    ],
+  });
+
+  assert.match(liveCtx, /MANAGER'S IN-GAME FM27 SHORTLIST/);
+  assert.match(liveCtx, /Top Shortlist by Stamina/);
+  assert.match(liveCtx, /Sander Ironlung/);
+  assert.match(liveCtx, /S17/);
+  assert.match(liveCtx, /Bram Runner/);
+  assert.match(liveCtx, /S16/);
+});
+
+test('buildShortlistAnalystBlock includes compact attributes and P1 tier on non-shortlist turns (BUG-010)', () => {
+  const squad = Array.from({ length: 14 }, (_, i) => makeSquadPlayer(i));
+  const audit = buildSquadTransferAudit(squad, '4-3-3 DM Wide');
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget(801, 'Kobe Upgrade', {
+      primaryPosition: 'MC',
+      demandedWageEur: 400,
+      attributes: {
+        pace: 15,
+        stamina: 16,
+        jumpingReach: 13,
+        passing: 15,
+        finishing: 12,
+        tackling: 14,
+        decisions: 15,
+        workRate: 16,
+      },
+    }),
+    makeShortlistTarget(802, 'Joris Blocked', {
+      primaryPosition: 'ST',
+      isFreeAgent: false,
+      transferValue: 900000,
+      demandedWageEur: 3500,
+      attributes: {
+        pace: 16,
+        stamina: 14,
+        jumpingReach: 14,
+        passing: 11,
+        finishing: 16,
+        tackling: 7,
+        decisions: 13,
+        workRate: 14,
+      },
+    }),
+  ];
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 0,
+  });
+
+  const block = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [
+      {
+        id: 'rc-1',
+        playerName: 'Kobe Upgrade',
+        position: 'MC',
+        age: 23,
+        currentClub: 'KSC Lokeren',
+        targetIpRole: 'Central Midfielder',
+        targetOopRole: 'Central Midfielder',
+        interest: 'Very Interested',
+        stage: 'Shortlisted',
+        estimatedFee: 'Free',
+        estimatedWagePw: 400,
+        expiresOn: '30/06/2027',
+        notes: '',
+        updatedAt: '2026-11-29',
+      },
+    ],
+    userQuery: 'How should we set up defensively against Tienen?',
+  });
+
+  assert.equal(block.tier, 'P1');
+  assert.match(block.fullText, /Attr key:.*S=Stamina/);
+  assert.match(block.fullText, /Kobe Upgrade.*S16/);
+  assert.match(block.fullText, /Joris Blocked.*S14/);
+  assert.match(block.fullText, /Active Recruitment Briefs: MC\[Shortlisted\]: Kobe Upgrade/);
+});

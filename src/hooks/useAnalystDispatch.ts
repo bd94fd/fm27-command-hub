@@ -370,6 +370,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       const { runPreFlightAnalystValidation } = await import(
         '../utils/analystPayload'
       );
+      const historyForApi = buildConversationTranscript(priorTurnsForHistory, 6);
+
       const contextInput = {
         clubName: effectiveClubName,
         managerName: effectiveManagerName,
@@ -389,6 +391,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             ? journeyReportOverride
             : latestJourneyReport,
         userQuery: finalPrompt,
+        recentHistory: historyForApi,
         activeShape,
         customSlots,
         applyToAnalystOnly,
@@ -396,8 +399,6 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         liveLastMatchTactic,
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
-
-      const historyForApi = buildConversationTranscript(priorTurnsForHistory, 6);
 
       const isFmSaveImportTurn = fmFilesToSend.some(
         (f) => f.kind === 'FM_SAVE_DECODED'
