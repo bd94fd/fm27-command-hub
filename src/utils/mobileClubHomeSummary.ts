@@ -1,0 +1,238 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Pure selector for the live Mobile Club Home dashboard (R93).
+ * Replaces the duplicate 8-tile launcher with actionable club intelligence
+ * pulled strictly from the decoded .fm save (zero fake data).
+ */
+
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import type { ActiveTab } from '../hooks/useAppNavigation';
+import type { HubPanel } from './navigationUrl';
+import type { HydratedSaveState } from './fmSaveHydrator';
+import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
+import { classifyMatchEntryBucket } from './matchScopeHelpers';
+import { formatWeeklyAmount } from './clubFinances';
+
+function parseDmyOrIsoDate(raw?: string | null): Date | null {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    return new Date(Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])));
+  }
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+  }
+  return null;
+}
+
+export interface HomeRecentFormItem {
+  id: string;
+  result: 'W' | 'D' | 'L';
+  score: string;
+  opponent: string;
+  venue: 'H' | 'A';
+  date: string;
+}
+
+export interface HomeAttentionAlert {
+  id: string;
+  title: string;
+  detail: string;
+  tone: 'rose' | 'amber' | 'sky' | 'emerald';
+  tab: ActiveTab;
+  hubPanel?: HubPanel;
+}
+
+export interface HomeTopPerformer {
+  player: PlayerRecord;
+  ratingLabel: string;
+  outputLabel: string;
+}
+
+export interface MobileClubHomeSummary {
+  nextMatch: NextMatchBriefing | null;
+  recentForm: HomeRecentFormItem[];
+  alerts: HomeAttentionAlert[];
+  topPerformers: HomeTopPerformer[];
+}
+
+export interface MobileClubHomeSummaryInput {
+  hydrated: HydratedSaveState | null;
+  players: PlayerRecord[];
+  matches: MatchLogEntry[];
+  staff: StaffRecord[];
+  saveDate: string;
+}
+
+/** Builds live matchday, action-radar, and form intelligence for Mobile Club Home. */
+export function buildMobileClubHomeSummary({
+  hydrated,
+  players,
+  matches,
+  staff,
+  saveDate,
+}: MobileClubHomeSummaryInput): MobileClubHomeSummary {
+  const nextMatch = buildNextMatchBriefing(hydrated?.decodedPayload);
+
+  // Recent competitive form (up to 5 most recent non-friendly matches)
+  const competitiveMatches = matches.filter(
+    (m) => classifyMatchEntryBucket(m) !== 'friendly'
+  );
+  const recentForm: HomeRecentFormItem[] = competitiveMatches
+    .slice(0, 5)
+    .map((m) => ({
+      id: m.id,
+      result: m.result,
+      score: m.score,
+      opponent: m.opponent,
+      venue: m.venue,
+      date: m.date,
+    }));
+
+  const alerts: HomeAttentionAlert[] = [];
+
+  // 1. Injuries & active suspensions
+  const injuredCount = players.filter((p) => p.status === 'Injured').length;
+  const suspendedCount = hydrated?.activeSuspensions?.length ?? 0;
+  if (injuredCount > 0 || suspendedCount > 0) {
+    const parts: string[] = [];
+    if (injuredCount > 0) {
+      parts.push(`${injuredCount} injured`);
+    }
+    if (suspendedCount > 0) {
+      parts.push(`${suspendedCount} suspended`);
+    }
+    alerts.push({
+      id: 'availability',
+      title: 'Squad Availability',
+      detail: parts.join(' · '),
+      tone: 'rose',
+      tab: 'squad',
+    });
+  }
+
+  // 2. Wage cap / cash runway alert
+  const finances = hydrated?.decodedPayload?.finances;
+  const runway = hydrated?.financialRunway ?? null;
+  const payroll = finances?.wagePayrollWeekly ?? null;
+  const budget = finances?.wageBudgetWeekly ?? null;
+  if (
+    typeof payroll === 'number' &&
+    typeof budget === 'number' &&
+    budget > 0 &&
+    payroll > budget
+  ) {
+    const overBy = payroll - budget;
+    alerts.push({
+      id: 'wage-cap',
+      title: 'Over Wage Budget',
+      detail: `${formatWeeklyAmount(overBy)} above cap`,
+      tone: 'amber',
+      tab: 'sync',
+      hubPanel: 'finances',
+    });
+  } else if (runway && (runway.status === 'Critical' || runway.status === 'Warning')) {
+    alerts.push({
+      id: 'runway',
+      title: `Cash Runway · ${runway.status}`,
+      detail:
+        runway.runwayMonths < 999
+          ? `${runway.runwayMonths} months at current burn`
+          : 'Monitor monthly cash flow',
+      tone: runway.status === 'Critical' ? 'rose' : 'amber',
+      tab: 'sync',
+      hubPanel: 'finances',
+    });
+  }
+
+  // 3. First-team contracts expiring within 12 months
+  const firstTeamExpiring = players.filter(
+    (p) =>
+      (p.teamSlot === undefined || p.teamSlot === 0) &&
+      typeof p.contractExpiryMonths === 'number' &&
+      p.contractExpiryMonths > 0 &&
+      p.contractExpiryMonths <= 12
+  );
+  if (firstTeamExpiring.length > 0) {
+    alerts.push({
+      id: 'contracts',
+      title: 'Expiring Contracts',
+      detail: `${firstTeamExpiring.length} first-team player${firstTeamExpiring.length === 1 ? '' : 's'} ≤ 12m`,
+      tone: 'amber',
+      tab: 'recruitment',
+    });
+  }
+
+  // 4. Backroom staff expiring contracts (<= 190 days) & open vacancies
+  if (staff.length > 0) {
+    const refDate = parseDmyOrIsoDate(saveDate);
+    let expiringStaffCount = 0;
+    if (refDate) {
+      const refMs = refDate.getTime();
+      for (const member of staff) {
+        const expDate = parseDmyOrIsoDate(member.expires);
+        if (!expDate) continue;
+        const days = Math.round((expDate.getTime() - refMs) / 86_400_000);
+        if (days >= -30 && days <= 190) {
+          expiringStaffCount += 1;
+        }
+      }
+    }
+    const vacancyCount = hydrated?.decodedPayload?.jobVacancies?.length ?? 0;
+    if (expiringStaffCount > 0 || vacancyCount > 0) {
+      const parts: string[] = [];
+      if (expiringStaffCount > 0) {
+        parts.push(`${expiringStaffCount} expiring ≤ 190d`);
+      }
+      if (vacancyCount > 0) {
+        parts.push(`${vacancyCount} open vacanc${vacancyCount === 1 ? 'y' : 'ies'}`);
+      }
+      alerts.push({
+        id: 'staff-plan',
+        title: 'Backroom Staff',
+        detail: parts.join(' · '),
+        tone: 'sky',
+        tab: 'staff',
+      });
+    }
+  }
+
+  // Top 3 performers by real season average rating (with minutes played)
+  const topPerformers: HomeTopPerformer[] = players
+    .filter(
+      (p) =>
+        typeof p.rating === 'number' &&
+        p.rating > 0 &&
+        (p.minutes > 0 || p.goals > 0 || p.assists > 0)
+    )
+    .sort((a, b) => {
+      const ratingDiff = (b.rating ?? 0) - (a.rating ?? 0);
+      if (Math.abs(ratingDiff) > 0.001) return ratingDiff;
+      return b.goals + b.assists - (a.goals + a.assists);
+    })
+    .slice(0, 3)
+    .map((player) => {
+      const stats: string[] = [];
+      if (player.goals > 0) stats.push(`${player.goals}G`);
+      if (player.assists > 0) stats.push(`${player.assists}A`);
+      if (stats.length === 0 && player.minutes > 0) {
+        stats.push(`${player.minutes}'`);
+      }
+      return {
+        player,
+        ratingLabel: (player.rating ?? 0).toFixed(2),
+        outputLabel: stats.join(' · ') || player.position,
+      };
+    });
+
+  return {
+    nextMatch,
+    recentForm,
+    alerts: alerts.slice(0, 4),
+    topPerformers,
+  };
+}

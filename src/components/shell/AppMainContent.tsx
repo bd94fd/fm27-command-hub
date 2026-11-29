@@ -229,17 +229,19 @@ export function AppMainContent(props: AppMainContentProps) {
             clubName={clubName}
             saveDate={saveDate}
             hasSave={hasSave}
+            hydrated={hydratedFmSave}
+            players={players}
+            matches={matches}
+            staff={staff}
             leagueRecordLabel={leagueRecordLabel}
             leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
             nextFixture={nextFixture}
             balance={balance}
             wageSpend={wageSpend}
-            squadCount={players.length}
-            matchCount={matches.length}
-            staffCount={staff.length}
             activeShape={activeShape}
-            hasJourneyReport={Boolean(latestJourneyReport)}
             onOpenSection={onOpenMobileSection}
+            onSelectPlayer={(player) => onSelectPlayer(player)}
+            onAskAnalystPrompt={onAskAnalystPrompt}
             onQuickSync={onQuickSync}
             onOpenKnowledgeBase={onOpenKnowledgeBase}
             onOpenShare={onOpenShare}
