@@ -146,11 +146,22 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setClubCoreReadyDuringDecode(false);
           let interimHydrated = false;
           let markedDecodeStart = false;
-          const { decodeFmSaveFile, cancelFmSaveDecode, createUploadController } =
-            await import('../services/fmSaveReader');
+          const {
+            decodeFmSaveFile,
+            cancelFmSaveDecode,
+            createUploadController,
+            warmBrowserDecoder,
+          } = await import('../services/fmSaveReader');
           cancelDecodeRef.current = cancelFmSaveDecode;
           const uploadControl = createUploadController();
           uploadControlRef.current = uploadControl;
+          // R101: Start booting Pyodide + fmsave on the Web Worker thread in
+          // parallel with full-file SHA-256 fingerprinting so cold-boot latency
+          // overlaps instead of running serially (on a cache hit the worker
+          // simply finishes warming for the next import).
+          if (routeTarget !== 'server') {
+            warmBrowserDecoder();
+          }
           const initialLabel = `Reading ${file.name}${fastSync ? ' (Fast Sync)' : ''}…`;
           setFmDecodeStage({
             stage: 'read',
@@ -265,7 +276,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                         benchmarkId,
                       });
                       onBackgroundSyncStatusChange?.({
-                        label: 'Squad, staff, finances & tactics ready',
+                        label:
+                          cp.stage === 'stage_1_squad'
+                            ? 'Squad ready — loading staff, finances & fixtures…'
+                            : 'Squad, staff, finances & tactics ready',
                         clubCoreReady: true,
                       });
                     }

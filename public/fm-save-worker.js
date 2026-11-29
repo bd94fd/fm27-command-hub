@@ -8,6 +8,8 @@
 
 const PYODIDE_VERSION = '314.0.8';
 const FMSAVE_VERSION = '0.14.9';
+const FMSAVE_WHEEL_URL =
+  'https://files.pythonhosted.org/packages/a6/d2/279aa075ea72953fe47f7b32a33d1e80442f16c5b4d8ec8e6691a88e1848/fmsave-0.14.9-py3-none-any.whl';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -54,12 +56,18 @@ async function ensureBooted(reply, origin) {
       await instance.loadPackage('micropip');
       const micropip = instance.pyimport('micropip');
       try {
-        await micropip.install(`fmsave==${FMSAVE_VERSION}`);
+        try {
+          // Direct wheel URL skips the PyPI JSON index round-trip and hits
+          // Workbox CacheFirst (fm-python-wheels) on warm & offline phone boots.
+          await micropip.install(FMSAVE_WHEEL_URL);
+        } catch {
+          await micropip.install(`fmsave==${FMSAVE_VERSION}`);
+        }
       } finally {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=30', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=31', origin || self.location.origin).href;
       try {
         const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
         if (patcherResp.ok) {
@@ -70,7 +78,7 @@ async function ensureBooted(reply, origin) {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=30', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=31', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);
@@ -277,7 +285,6 @@ self.onmessage = async (event) => {
       });
       await yieldTick();
       mapperModule.step_3_3_tactics_and_mentoring();
-      emitCheckpoint('stage_2_club_core');
 
       // ── STAGE 3 (Full Sync ONLY): All remaining game_db reads while game_db is STILL warm in RAM
       // (eliminates 6-7x 800MB+ re-decompressions on mobile & multi-season saves), then releases game_db ONCE.
@@ -369,7 +376,6 @@ self.onmessage = async (event) => {
         });
         await yieldTick();
         mapperModule.step_3_4_market_scan_and_release_gamedb(false);
-        emitCheckpoint('stage_3_club_ops');
       } else {
         mapperModule.step_3_4_market_scan_and_release_gamedb(true);
       }
@@ -420,7 +426,6 @@ self.onmessage = async (event) => {
         });
         await yieldTick();
         mapperModule.step_4_1_season_stats(false);
-        emitCheckpoint('stage_4_player_stats');
 
         activeStep = 'Stage 4/4: player_season_history (Career history)';
         reply({
