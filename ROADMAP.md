@@ -133,7 +133,8 @@ On 28 November 2026:
 - **R73** — Done (verified already integrated end-to-end). `training()` and `mentoring()` are decoded in `public/fm-save-mapper.py` (`step_3_3_tactics_and_mentoring`), surfaced in `ClubGovernanceBanner.tsx` / `LiveFmSaveProofCard.tsx`, and sent to the AI Analyst.
 - **R74** — Closed (Not Adopted). Verified against `rhiever/fmsave` `src/fmsave/models/affiliates.py`: `affiliates()` returns unconfirmed club groupings (multi-club ownership), NOT the club's in-game Affiliated Clubs / loan feeder list. Skipped to preserve strict zero-fake-data accuracy.
 - **R75** — Done. Added `buildNextMatchBriefing` (`src/utils/nextMatchBriefing.ts`, `src/utils/nextMatchBriefing.test.ts`) and `NextMatchBriefingCard.tsx` on the Hub with a one-tap **Build Match Plan** button wired to the AI Analyst.
-- **R76–R77** — Planned (Wave 7). Next up: **R76**.
+- **R76** — Done. Added `buildSeasonStoryHighlights` (`src/utils/seasonStoryHighlights.ts`, `src/utils/seasonStoryHighlights.test.ts`) using shared `formatSignedClubMoney` to distil cash trend, league climb, PPG swing, and top riser/faller between two saves.
+- **R77** — Planned (Wave 7). Next up: **R77**.
 - **Waves 1, 2, 4, 5, and 6 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
