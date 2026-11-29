@@ -1,17 +1,99 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { PlayerRecord } from '../types/fm27';
 import {
   ANALYTICS_DECK_TABS,
+  buildPitchZoneHeatmap,
   resolveInitialAnalyticsDeckTab,
 } from './mobileAnalyticsSelectors';
 
-test('ANALYTICS_DECK_TABS defines unique focused analytics deck views (R85)', () => {
+function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
+  return {
+    id: overrides.id ?? 'p-1',
+    number: overrides.number ?? 9,
+    name: overrides.name ?? 'Test Player',
+    position: overrides.position ?? 'ST',
+    secondaryPositions: overrides.secondaryPositions,
+    age: overrides.age ?? 24,
+    nation: 'BEL',
+    ability: overrides.ability ?? 3.0,
+    potential: overrides.potential ?? 3.5,
+    wagePw: overrides.wagePw ?? 500,
+    expires: '2028-06-30',
+    morale: 'Good',
+    condition: 95,
+    apps: overrides.apps ?? '10',
+    goals: overrides.goals ?? 0,
+    assists: overrides.assists ?? 0,
+    xG: overrides.xG ?? 0,
+    xA: overrides.xA ?? 0,
+    rating: overrides.rating ?? 7.0,
+    minutes: overrides.minutes ?? 900,
+    status: 'Starter',
+    ...overrides,
+  } as PlayerRecord;
+}
+
+test('ANALYTICS_DECK_TABS defines unique focused analytics deck views (R85/R86)', () => {
   const ids = ANALYTICS_DECK_TABS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids[0], 'pitch');
   assert.ok(ids.includes('radar'));
   assert.ok(ids.includes('scatter'));
   assert.ok(ids.includes('xg'));
   assert.ok(ids.includes('depth'));
-  assert.equal(resolveInitialAnalyticsDeckTab(true), 'radar');
-  assert.equal(resolveInitialAnalyticsDeckTab(false), 'radar');
+  assert.equal(resolveInitialAnalyticsDeckTab(true), 'pitch');
+  assert.equal(resolveInitialAnalyticsDeckTab(false), 'pitch');
+});
+
+test('buildPitchZoneHeatmap classifies all 10 zones by real depth and relative stars (R86)', () => {
+  const squad = [
+    makePlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', ability: 3.5 }),
+    makePlayer({ id: 'gk2', name: 'Keeper Two', position: 'GK', ability: 2.5 }),
+    makePlayer({ id: 'cb1', name: 'Defender One', position: 'D (C)', secondaryPositions: ['DC'], ability: 3.0 }),
+    makePlayer({ id: 'dm1', name: 'Anchor One', position: 'DM', ability: 2.0 }),
+    makePlayer({ id: 'st1', name: 'Striker One', position: 'ST (C)', secondaryPositions: ['ST', 'AML'], ability: 4.0 }),
+    makePlayer({ id: 'st2', name: 'Striker Two', position: 'ST', ability: 2.5 }),
+  ];
+
+  const zones = buildPitchZoneHeatmap(squad);
+  assert.equal(zones.length, 10);
+
+  const byCode = new Map(zones.map((z) => [z.code, z]));
+
+  // GK: 2 players, top 3.5★ => strong
+  assert.equal(byCode.get('GK')?.count, 2);
+  assert.equal(byCode.get('GK')?.topStars, 3.5);
+  assert.equal(byCode.get('GK')?.avgStars, 3.0);
+  assert.equal(byCode.get('GK')?.health, 'strong');
+  assert.equal(byCode.get('GK')?.players[0].id, 'gk1');
+
+  // ST: 2 players, top 4.0★ => strong
+  assert.equal(byCode.get('ST')?.count, 2);
+  assert.equal(byCode.get('ST')?.topStars, 4.0);
+  assert.equal(byCode.get('ST')?.health, 'strong');
+
+  // LW: matched via secondary position AML (1 player, 4.0★) => adequate
+  assert.equal(byCode.get('LW')?.count, 1);
+  assert.equal(byCode.get('LW')?.health, 'adequate');
+
+  // CB: 1 player, 3.0★ => adequate
+  assert.equal(byCode.get('CB')?.count, 1);
+  assert.equal(byCode.get('CB')?.health, 'adequate');
+
+  // DM: 1 player, 2.0★ => thin
+  assert.equal(byCode.get('DM')?.count, 1);
+  assert.equal(byCode.get('DM')?.health, 'thin');
+
+  // RB: 0 players => gap
+  assert.equal(byCode.get('RB')?.count, 0);
+  assert.equal(byCode.get('RB')?.topStars, null);
+  assert.equal(byCode.get('RB')?.avgStars, null);
+  assert.equal(byCode.get('RB')?.health, 'gap');
+});
+
+test('buildPitchZoneHeatmap returns clean gap zones for an empty squad (zero fake data)', () => {
+  const zones = buildPitchZoneHeatmap([]);
+  assert.equal(zones.length, 10);
+  assert.ok(zones.every((z) => z.count === 0 && z.topStars === null && z.health === 'gap'));
 });
