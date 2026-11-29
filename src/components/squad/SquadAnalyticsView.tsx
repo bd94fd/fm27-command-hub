@@ -23,6 +23,7 @@ import {
   InteractiveScatterExplorer,
   SquadDepthAndPlannerChart,
 } from '../charts/SquadScatterAndPlannerCharts';
+import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -61,7 +62,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
     (tab) => tab.id !== 'xg' || matches.length >= 2
   );
   const effectiveDeckTab: AnalyticsDeckTabId =
-    activeDeckTab === 'xg' && matches.length < 2 ? 'radar' : activeDeckTab;
+    activeDeckTab === 'xg' && matches.length < 2 ? 'pitch' : activeDeckTab;
 
   return (
     <div className="space-y-4 mt-3">
@@ -90,6 +91,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             </button>
           );
         })}
+      </div>
+
+      {/* Row 0: Interactive Vertical Pitch Zone Strength Heatmap (R86) */}
+      <div className={effectiveDeckTab === 'pitch' ? 'block' : 'hidden md:block'}>
+        <PitchZoneHeatmap players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* Row 1: Radar + 8-Spoke Percentile Pizza + Verdict */}
