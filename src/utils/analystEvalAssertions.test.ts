@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  assertDualPhaseTacticalClarity,
   assertExplainsWhy,
   assertMatchesFinanceFigures,
   assertNoHallucinatedNames,
@@ -80,5 +81,18 @@ test('assertExplainsWhy requires actionable reasoning rather than a bare list', 
       'Start Nathan Kaninda at AMR because his acceleration and off-the-ball movement stretch the back line and protect your rest defence.'
     ).pass,
     true
+  );
+});
+
+test('assertDualPhaseTacticalClarity checks both In Possession and Out of Possession phases (R77)', () => {
+  assert.equal(
+    assertDualPhaseTacticalClarity(
+      'In Possession we build in a 3-2 shape, and Out of Possession we drop into a mid-block with a 3+1 rest defence.',
+    ).pass,
+    true,
+  );
+  assert.equal(
+    assertDualPhaseTacticalClarity('Use an attacking 4-3-3 and shoot more often.').pass,
+    false,
   );
 });
