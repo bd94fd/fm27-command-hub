@@ -802,15 +802,33 @@ const PREFERRED_JOB_ABBREVIATIONS: Array<[keyof StaffJobRatings, string]> = [
   ['sports_scientist', 'Sci'],
 ];
 
+const EXTENDED_PREFERRED_JOB_ABBREVIATIONS: Array<[keyof StaffJobRatings, string]> = [
+  ['director_of_football', 'DoF'],
+  ['technical_director', 'TD'],
+  ['manager', 'Mgr'],
+  ['assistant_manager', 'AM'],
+  ['coach', 'Coach'],
+  ['head_of_youth_development', 'HoYD'],
+  ['scout', 'Scout'],
+  ['chief_data_analyst', 'CDA'],
+];
+
 /** One-line Preferred Jobs summary; unreadable ratings print `--` instead of a fake 0. */
 export function formatStaffJobRatings(
   jobRatings: StaffJobRatings | null | undefined
 ): string {
   if (!jobRatings) return '--';
-  return PREFERRED_JOB_ABBREVIATIONS.map(([key, label]) => {
+  const parts = PREFERRED_JOB_ABBREVIATIONS.map(([key, label]) => {
     const value = jobRatings[key];
     return `${label} ${typeof value === 'number' ? value : '--'}`;
-  }).join('/');
+  });
+  for (const [key, label] of EXTENDED_PREFERRED_JOB_ABBREVIATIONS) {
+    const value = jobRatings[key];
+    if (typeof value === 'number') {
+      parts.push(`${label} ${value}`);
+    }
+  }
+  return parts.join('/');
 }
 
 

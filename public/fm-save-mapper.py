@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=27"
+MAPPER_CACHE_BUSTER = "?v=28"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -200,6 +200,18 @@ def _resolve_staff_job_ratings(s_obj: Any) -> dict[str, int | None] | None:
         "sports_scientist",
     ):
         out[key] = _int(getattr(raw_ratings, key, None), None)
+    for key in (
+        "director_of_football",
+        "technical_director",
+        "manager",
+        "assistant_manager",
+        "coach",
+        "head_of_youth_development",
+        "scout",
+        "chief_data_analyst",
+    ):
+        if hasattr(raw_ratings, key):
+            out[key] = _int(getattr(raw_ratings, key, None), None)
     return out if any(v is not None for v in out.values()) else None
 
 # Detect native server Python vs browser Pyodide (emscripten) for realistic budgets
