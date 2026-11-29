@@ -134,11 +134,12 @@ On 28 November 2026:
 | 35 | R88 | Age-Curve & Minutes Peak-Window Strip | Four football age bands (`16–20 Developing`, `21–24 Rising`, `25–28 Peak`, `29+ Veteran`) with tappable player pills sized by season minutes played and a plain-English balance verdict. | M |
 | 36 | R89 | Wage Value-for-Money & Matchday xG Pulse | Ranked wage-efficiency bars (impact/rating per £100/wk) and a compact diverging Matchday xG Pulse ribbon across recent competitive fixtures (also surfaced in Matches → Trends & xG). | M |
 
-## Wave 10: Mobile AI Analyst Declutter
+## Wave 10: Mobile AI Analyst & Staff Actionability
 
 | Rank | ID | Item | Why it matters | Effort |
 | ---: | --- | --- | --- | --- |
 | 37 | R90 | Mobile AI Analyst declutter & compact multi-turn thread | Make the mobile Analyst screen clean and low-scroll after multiple turns: single-row mobile header with a collapsible tools tray (`Sync Status`, `Copy Chat`, `Clear Chat`), auto-collapse earlier Analyst replies to a tappable 2-line preview while keeping the latest reply open, show follow-up buttons on the latest reply only, fold `Grounded in` sources into a tappable pill on mobile, add a `Jump to latest` pill, and hide starter prompts and the Next-Match Briefing card once a mobile conversation starts. | S |
+| 38 | R91 | Actionable Backroom Staff Plan & Declutter | Replace the low-value Staff intro banner with a real **Backroom Action Plan** (`buildStaffActionPlan` + `StaffActionPlanPanel`) surfacing missing non-board roles to hire, overloaded pitch coaches & weak `< 2.5★` training units, ≤190d contract calls (`Renew` vs `Upgrade`), high-wage low-rating payroll watch, a 1-tap `Ask Analyst` handoff, overloaded badges on staff cards, and single-row scrollable mobile sub-tabs. | S |
 
 ## Status
 
@@ -176,6 +177,7 @@ On 28 November 2026:
 - **R88** — Done. Added the **Age-Curve & Minutes Peak-Window Strip** (`AgeMinutesCurveChart.tsx`, `buildAgeMinutesProfile` in `mobileAnalyticsSelectors.ts`) grouping the squad into four football age bands with minutes-weighted tappable player pills and a plain-English balance verdict.
 - **R89** — Done. Added **Wage Value-for-Money** (`WageValueChart`, `buildWageValueRows` excluding missing/£0 wages and using shared `formatWeeklyWage`) and the competitive-only **Matchday xG Pulse** ribbon (`MatchdayXgPulseRibbon`, `buildMatchdayXgPulse` via `classifyMatchEntryBucket`) across both `Squad → Analytics` and `Matches → Trends & xG`. **Wave 9 complete.**
 - **R90** — Done. Decluttered the mobile AI Analyst workspace: collapsed the mobile header into a single row with a `MoreHorizontal` tools tray (`Sync Status`, `Copy Chat`, `Clear Chat`), added `src/utils/analystFeedHelpers.ts` + `src/utils/analystFeedHelpers.test.ts` to auto-collapse older Analyst replies into a tappable 2-line preview on mobile, scoped follow-up prompt buttons to the latest reply only, folded `Grounded in` citations into a tappable mobile pill, added a `Jump to latest` pill when scrolled up, and hid starter prompt chips and the Next-Match Briefing card on mobile once a conversation is active.
+- **R91** — Done. Turned the Staff tab into an actionable FM27 backroom audit: added `src/utils/staffActionPlan.ts` + `src/utils/staffActionPlan.test.ts` and `src/components/staff/StaffActionPlanPanel.tsx` surfacing missing non-board roles to hire, overloaded pitch coaches and weak `< 2.5★` training units, ≤190d contract calls (`Renew` vs `Upgrade`), high-wage low-rating payroll watch, a 1-tap `Ask Analyst` handoff, overloaded badges on mobile staff cards, and single-row scrollable mobile sub-tabs.
 - **Next up:** Remaining Wave 3 items require user/physical inputs: **R60** (physical Android PWA re-test), **R62** (second distinct `.fm` save), **R63** (real phone decode timing & memory).
 
 The closed roadmap and its delivered history are in
