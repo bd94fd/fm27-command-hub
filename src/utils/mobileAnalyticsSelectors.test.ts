@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
 import {
   ANALYTICS_DECK_TABS,
+  buildAgeMinutesProfile,
   buildFinishingDumbbellRows,
   buildPitchZoneHeatmap,
   resolveInitialAnalyticsDeckTab,
@@ -135,4 +136,46 @@ test('buildFinishingDumbbellRows returns empty array in pre-season with zero out
   ];
   assert.deepEqual(buildFinishingDumbbellRows(preSeasonSquad, 'goals'), []);
   assert.deepEqual(buildFinishingDumbbellRows(preSeasonSquad, 'assists'), []);
+});
+
+test('buildAgeMinutesProfile groups players into 4 football bands with minutes shares and verdict (R88)', () => {
+  const squad = [
+    makePlayer({ id: 'u20', name: 'Teen Winger', age: 19, minutes: 300 }),
+    makePlayer({ id: 'u24', name: 'Rising Mid', age: 23, minutes: 700 }),
+    makePlayer({ id: 'pk1', name: 'Prime CB', age: 26, minutes: 1200 }),
+    makePlayer({ id: 'pk2', name: 'Prime ST', age: 27, minutes: 800 }),
+    makePlayer({ id: 'vet', name: 'Veteran GK', age: 31, minutes: 1000 }),
+  ];
+
+  const profile = buildAgeMinutesProfile(squad);
+  assert.equal(profile.totalPlayers, 5);
+  assert.equal(profile.totalMinutes, 4000);
+  assert.equal(profile.averageAge, 25.2);
+
+  const byId = new Map(profile.bands.map((b) => [b.id, b]));
+  assert.equal(byId.get('developing')?.count, 1);
+  assert.equal(byId.get('developing')?.minutesSharePct, 8);
+  assert.equal(byId.get('rising')?.count, 1);
+  assert.equal(byId.get('rising')?.minutesSharePct, 18);
+  assert.equal(byId.get('peak')?.count, 2);
+  assert.equal(byId.get('peak')?.minutesSharePct, 50);
+  assert.equal(byId.get('peak')?.players[0].id, 'pk1');
+  assert.equal(byId.get('veteran')?.count, 1);
+  assert.equal(byId.get('veteran')?.minutesSharePct, 25);
+  assert.match(profile.verdict, /peak core/i);
+});
+
+test('buildAgeMinutesProfile handles pre-season zero minutes and empty squads cleanly', () => {
+  const empty = buildAgeMinutesProfile([]);
+  assert.equal(empty.totalPlayers, 0);
+  assert.equal(empty.averageAge, null);
+  assert.match(empty.verdict, /Load a real FM27 save/i);
+
+  const preSeason = buildAgeMinutesProfile([
+    makePlayer({ id: 'a', age: 25, minutes: 0 }),
+    makePlayer({ id: 'b', age: 30, minutes: 0 }),
+  ]);
+  assert.equal(preSeason.totalMinutes, 0);
+  assert.equal(preSeason.bands.find((b) => b.id === 'peak')?.squadSharePct, 50);
+  assert.match(preSeason.verdict, /Pre-season/i);
 });
