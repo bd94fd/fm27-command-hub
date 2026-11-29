@@ -565,6 +565,7 @@ function startAsyncNativeFmDecodeJob(
     clubHint: string;
     displayFilename: string;
     autoTryLayout: boolean;
+    layoutBase?: '27.0' | '27.1';
   },
 ): void {
   const job: DecodeJobEntry = {
@@ -604,7 +605,9 @@ function startAsyncNativeFmDecodeJob(
   if (args.clubHint) {
     cliArgs.push('--club-hint', args.clubHint);
   }
-  if (args.autoTryLayout) {
+  if (args.layoutBase === '27.0' || args.layoutBase === '27.1') {
+    cliArgs.push('--layout-base', args.layoutBase);
+  } else if (args.autoTryLayout) {
     cliArgs.push('--auto-try-layout');
   }
 

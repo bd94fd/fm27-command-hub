@@ -6,6 +6,8 @@ import {
   buildMemoryKey,
   FM27_BUILD_MEMORY_STORAGE_KEY,
   getFm27BuildProfile,
+  getLatestRememberedLayoutBase,
+  getRememberedLayoutBase,
   loadFm27BuildMemory,
   recordFm27BuildRun,
   type BuildMemoryStorage,
@@ -169,3 +171,42 @@ test('build memory degrades without a storage target', () => {
   assert.equal(profile.seenCount, 1);
   assert.equal(getFm27BuildProfile('27.2.0+2506012', '0.14.4', null), null);
 });
+
+test('R104: getRememberedLayoutBase returns verified 27.0/27.1 base and refuses profiles with unavailable sections', () => {
+  const storage = createStorage();
+  recordFm27BuildRun(
+    makePayload(
+      '27.1.0+2505117',
+      '0.14.9',
+      makeCompat({
+        detectedBuild: '27.1.0+2505117',
+        layoutBase: '27.1',
+        sections: [{ id: 'players', label: 'Players', status: 'clean', fallbacks: 0 }],
+      })
+    ),
+    storage
+  );
+  recordFm27BuildRun(
+    makePayload(
+      '27.0.1+2503222',
+      '0.14.9',
+      makeCompat({
+        detectedBuild: '27.0.1+2503222',
+        layoutBase: '27.0',
+        sections: [
+          { id: 'league_table', label: 'League table', status: 'unavailable', fallbacks: 0 },
+        ],
+      })
+    ),
+    storage
+  );
+
+  assert.equal(getRememberedLayoutBase('27.1.0+2505117', '0.14.9', storage), '27.1');
+  assert.equal(getRememberedLayoutBase('27.0.1+2503222', '0.14.9', storage), null);
+  assert.equal(getRememberedLayoutBase('27.9.0+9999999', '0.14.9', storage), null);
+  assert.deepEqual(getLatestRememberedLayoutBase(storage), {
+    build: '27.1.0+2505117',
+    layoutBase: '27.1',
+  });
+});
+

@@ -477,6 +477,7 @@ export interface DecodedFmSavePayload {
   squadPlanner?: Array<{
     seasonOffset: number;
     slot: number;
+    positionCode?: string | null;
     playerUids: number[];
     playerNames: string[];
   }>;
