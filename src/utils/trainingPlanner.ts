@@ -523,3 +523,98 @@ export function summarizeWeeklyTrainingLoad(
     summaryNote,
   };
 }
+
+export interface DecodedTrainingSummary {
+  activeScheduleName: string | null;
+  activeWeekLabel: string | null;
+  sessionHighlights: string[];
+  totalWeeks: number;
+  analystLine: string;
+}
+
+const IGNORED_TRAINING_SESSIONS = new Set([
+  '',
+  'individual focus / unassigned',
+  'unassigned',
+  'rest',
+  'none',
+]);
+
+/**
+ * Shared decoded training schedule selector for SetPiecesAndTraining UI and
+ * the live AI Analyst `training_schedule` block (R103).
+ */
+export function buildDecodedTrainingSummary(
+  training: Record<string, unknown> | null | undefined
+): DecodedTrainingSummary | null {
+  if (!training || typeof training !== 'object') return null;
+  const calendar = Array.isArray(training.calendar)
+    ? (training.calendar as Array<Record<string, unknown>>)
+    : [];
+  const totalWeeks =
+    typeof training.totalWeeks === 'number' && Number.isFinite(training.totalWeeks)
+      ? training.totalWeeks
+      : calendar.length;
+
+  const firstWeek = calendar.find(
+    (w) =>
+      w &&
+      typeof w === 'object' &&
+      (typeof w.scheduleName === 'string' || Array.isArray(w.days))
+  );
+  if (!firstWeek && totalWeeks <= 0) return null;
+
+  const activeScheduleName =
+    typeof firstWeek?.scheduleName === 'string' && firstWeek.scheduleName.trim()
+      ? firstWeek.scheduleName.trim()
+      : null;
+  const activeWeekLabel =
+    typeof firstWeek?.startDateDmy === 'string' && firstWeek.startDateDmy.trim()
+      ? firstWeek.startDateDmy.trim()
+      : typeof firstWeek?.startDate === 'string' && firstWeek.startDate.trim()
+        ? firstWeek.startDate.trim()
+        : null;
+
+  const sessionCounts = new Map<string, number>();
+  const days = Array.isArray(firstWeek?.days)
+    ? (firstWeek.days as Array<Record<string, unknown>>)
+    : [];
+  for (const day of days) {
+    const sessions = Array.isArray(day?.sessions) ? day.sessions : [];
+    for (const raw of sessions) {
+      if (typeof raw !== 'string') continue;
+      const clean = raw.trim();
+      if (!clean || IGNORED_TRAINING_SESSIONS.has(clean.toLowerCase())) continue;
+      sessionCounts.set(clean, (sessionCounts.get(clean) ?? 0) + 1);
+    }
+  }
+  const sessionHighlights = [...sessionCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([name, count]) => (count > 1 ? `${name} (×${count})` : name));
+
+  const parts: string[] = [];
+  if (activeScheduleName) {
+    parts.push(
+      activeWeekLabel
+        ? `Current week (${activeWeekLabel}): ${activeScheduleName}`
+        : `Current schedule: ${activeScheduleName}`
+    );
+  }
+  if (sessionHighlights.length > 0) {
+    parts.push(`Key sessions: ${sessionHighlights.join(', ')}`);
+  }
+  if (totalWeeks > 0) {
+    parts.push(`${totalWeeks} decoded weeks`);
+  }
+  if (parts.length === 0) return null;
+
+  return {
+    activeScheduleName,
+    activeWeekLabel,
+    sessionHighlights,
+    totalWeeks,
+    analystLine: parts.join(' | '),
+  };
+}
+

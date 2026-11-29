@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=32"
+MAPPER_CACHE_BUSTER = "?v=33"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -2858,6 +2858,11 @@ def step_players() -> str:
             "contractExpiryMonths": contract_months,
             "contractDetails": contract_details,
             "onLoan": bool(getattr(p, "on_loan", False)),
+            "homeGrownClub": bool(
+                club_uid is not None
+                and club_uid in (getattr(p, "home_grown_club_uids", None) or ())
+            ),
+            "homeGrownNation": bool(getattr(p, "home_grown_nation_ids", None) or ()),
             "teamSlot": _int(getattr(p, "team_slot", None), 0),
             "apps": "0",
             "minutes": 0,
@@ -2876,6 +2881,8 @@ def step_players() -> str:
             "distanceKm": 0.0,
             "yellowCards": 0,
             "redCards": 0,
+            "xGPrevented": None,
+            "savesTotal": None,
             "attributes": attr_map,
             "traits": traits_list,
             "scoutBadges": scout_badges,
@@ -7681,6 +7688,21 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         p["distanceKm"] = round(float(getattr(st, "distance_km", 0.0) or 0.0), 1)
         p["yellowCards"] = int(getattr(st, "yellow_cards", 0) or 0)
         p["redCards"] = int(getattr(st, "red_cards", 0) or 0)
+        raw_xgp = getattr(st, "expected_goals_prevented", None)
+        p["xGPrevented"] = (
+            round(float(raw_xgp), 2)
+            if isinstance(raw_xgp, (int, float))
+            else None
+        )
+        saves_parts = [
+            getattr(st, k, None)
+            for k in ("saves_held", "saves_parried", "saves_tipped")
+        ]
+        p["savesTotal"] = (
+            sum(int(v) for v in saves_parts if isinstance(v, (int, float)))
+            if any(isinstance(v, (int, float)) for v in saves_parts)
+            else None
+        )
 
     players_out.sort(
         key=lambda x: (x["teamSlot"] or 0, -(x["minutes"] or 0), -(x.get("abilityStars") or 0))
@@ -9400,6 +9422,22 @@ def step_league_table() -> str:
                 "form": form_list,
             })
 
+        def _serialize_league_split(split_obj: Any) -> dict[str, int] | None:
+            if split_obj is None:
+                return None
+            played_val = getattr(split_obj, "played", None)
+            if played_val is None:
+                return None
+            return {
+                "played": int(played_val or 0),
+                "won": int(getattr(split_obj, "won", 0) or 0),
+                "drawn": int(getattr(split_obj, "drawn", 0) or 0),
+                "lost": int(getattr(split_obj, "lost", 0) or 0),
+                "goalsFor": int(getattr(split_obj, "goals_for", 0) or 0),
+                "goalsAgainst": int(getattr(split_obj, "goals_against", 0) or 0),
+                "points": int(getattr(split_obj, "points", 0) or 0),
+            }
+
         league_standing = {
             "competitionId": league_comp_id,
             "competitionName": league_comp_name,
@@ -9413,6 +9451,8 @@ def step_league_table() -> str:
             "goalsAgainst": ga,
             "goalDiff": gf - ga,
             "points": int(getattr(my_row, "points", 0)),
+            "homeSplit": _serialize_league_split(getattr(my_row, "home", None)),
+            "awaySplit": _serialize_league_split(getattr(my_row, "away", None)),
             "nextOpponentStanding": {
                 "clubName": getattr(next_opp_row, "club_name", "Opponent"),
                 "position": int(getattr(next_opp_row, "position", 0)),

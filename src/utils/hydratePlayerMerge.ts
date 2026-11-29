@@ -178,6 +178,10 @@ export function mergeSquadWithSave({
     if (typeof dp.hdrPct === 'number' && (dp.hdrPct > 0 || squadHasSeasonStats)) next.hdrPct = dp.hdrPct;
     if (typeof dp.intPer90 === 'number' && (dp.intPer90 > 0 || squadHasSeasonStats)) next.intPer90 = dp.intPer90;
     if (typeof dp.tckPct === 'number' && (dp.tckPct > 0 || squadHasSeasonStats)) next.tckPct = dp.tckPct;
+    if (typeof dp.homeGrownClub === 'boolean') next.homeGrownClub = dp.homeGrownClub;
+    if (typeof dp.homeGrownNation === 'boolean') next.homeGrownNation = dp.homeGrownNation;
+    if (dp.xGPrevented !== undefined) next.xGPrevented = dp.xGPrevented;
+    if (dp.savesTotal !== undefined) next.savesTotal = dp.savesTotal;
     if (typeof dp.age === 'number' && Number.isFinite(dp.age) && dp.age > 0) {
       next.age = dp.age;
     }
@@ -409,6 +413,10 @@ export function mergeSquadWithSave({
       hdrPct: Number(dp.hdrPct) || 0,
       intPer90: Number(dp.intPer90) || 0,
       tckPct: Number(dp.tckPct) || 0,
+      homeGrownClub: Boolean(dp.homeGrownClub),
+      homeGrownNation: Boolean(dp.homeGrownNation),
+      xGPrevented: typeof dp.xGPrevented === 'number' ? dp.xGPrevented : null,
+      savesTotal: typeof dp.savesTotal === 'number' ? dp.savesTotal : null,
       personality: inferPersonalityLabel(dp),
       age:
         dp.age !== null &&

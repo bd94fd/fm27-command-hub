@@ -55,6 +55,10 @@ export interface PlayerRecord {
   teamSlot?: number;
   squadUnit?: 'First Team' | 'Reserves' | 'U21' | 'U18';
   onLoan?: boolean;
+  homeGrownClub?: boolean;
+  homeGrownNation?: boolean;
+  xGPrevented?: number | null;
+  savesTotal?: number | null;
   positionRatings?: Record<string, number> | null;
   traits?: string[];
   scoutBadges?: ScoutBadge[];

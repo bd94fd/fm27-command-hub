@@ -112,7 +112,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 59 | Matches | Result, scoreline, AET & cup shootout note | `playedMatches[].result`, `score`, `wentToExtraTime` (from `playerMatchStats` `>= 100` mins) | `MatchLogEntry`, `formatMatchScoreBadgeLabel`, `getCupOutcomeNote`, `formatAnalystMatchOutcomeSuffix` | Matches | `recent_matches`, import prompt | Shared selector |
 | 60 | Matches | Competition and season scope | `playedMatches[].competition`, `dateIso`, `dateDmy` | `classifyMatchEntryBucket`, `classifyMatchCompetitionBucket`, `deriveFootballSeasonLabel` | Matches filters and KPI scope | `recent_matches` | Shared selector |
 | 61 | Matches | xG for and against | `playedMatches[].xGFor`, `xGAgainst` | `MatchLogEntry` | Matches | `recent_matches` | Shared state |
-| 62 | Matches | Possession, shots, CCC, pass completion | `playedMatches[].possession`, `shotsFor`, `shotsAgainst`, `cccFor`, `cccAgainst`, `passCompletion` | `MatchLogEntry` | Matches | Import prompt only | Import prompt |
+| 62 | Matches | Possession, shots, CCC, pass completion | `playedMatches[].possession`, `shotsFor`, `shotsAgainst`, `cccFor`, `cccAgainst`, `passCompletion` | `formatCompactMatchStatsSummary` (`MatchLogEntry`) | Matches (`MatchLogCard`) | `recent_matches` (R103) | Shared selector |
 | 63 | Matches | PPG, win rate, points | Derived from scoped matches | `summarizeMatchesByScope`, `computeCompetitiveSummary` | Matches KPI | `club_snapshot` record | Shared selector |
 | 64 | Matches | Momentum and season chronicle | Derived from matches | `buildMatchMomentumSummary`, `buildSeasonChronicle` | Matches | Not sent | UI only: context budget |
 | 65 | Matches | Post-match debrief | Derived from a match | `buildDeterministicPostMatchDebrief` | Matches | Not sent | UI only: Analyst writes its own debrief |
@@ -129,7 +129,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 76 | Tactics | War Room and full-fit XI | Derived from squad, roles, fitness | `solveBestXi` | Tactics, Pitch Builder | `war_room_xi`, `full_fit_xi` | Shared selector |
 | 77 | Tactics | Set-piece specialist rankings | Derived from attributes | `buildDynamicSetPieceRoutines` | Set Pieces | `set_pieces` | Shared selector |
 | 78 | Tactics | Squad planner depth | `squadPlanner[]` | `resolveSquadPlannerSlotMeta` | Squad planner charts | `squad_planner` | Shared selector |
-| 79 | Tactics | Training plan | `training`, `selections` | Decoded records | Set Pieces and Training | Not sent | UI only: R13 may add a decoded training block |
+| 79 | Tactics | Training plan | `training`, `selections` | `buildDecodedTrainingSummary` (`src/utils/trainingPlanner.ts`) | Live FM Save Proof & Set Pieces / Training | `training_schedule` (R103) | Shared selector |
 | 80 | Tactics | Mentoring groups | `mentoring[]` | `decoded.mentoring` | Live FM Save Proof count | Import prompt | Import prompt |
 | 81 | Tactics | Pitch builder overrides | UI state, not decoded | `CustomSlotOverride` | Pitch Builder | `war_room_xi` override block | Shared state |
 | 82 | Governance | Manager contract and job security | `governance.managerContract.*` | `buildClubGovernanceState` | Club Governance | `governance_promises` | Shared selector |
@@ -193,9 +193,9 @@ R11 closed the build-compatibility gap: `resolveSaveCompatibility` gives the Hub
 
 | Gap | Current state | User-visible consequence | Owner |
 | --- | --- | --- | --- |
-| Scouting budget | `meta.scoutingBudget` and `meta.scoutingBudgetRemaining` are decoded and typed, but no selector or surface reads them. | The user cannot see the scouting budget in the Hub or ask the Analyst about it. | R09 follow-up |
-| Full match detail in the live Analyst | `recent_matches` carries result and xG; possession, shots, CCC, and pass completion stay in the Matches tab and the import prompt. | A question about a match's possession or chance creation can get a shallower answer than the Matches tab shows. | R13 |
-| Training plan in the live Analyst | The decoder returns `training`, but the live context has no training block. | The Analyst cannot quote the save's current training schedule; it can only recommend one. | R13 |
+| Scouting budget | Closed in **R68**: formatted via `formatScoutingBudgetLabel` in both Hub Finances and Analyst `club_snapshot`. | None. | Done (R68) |
+| Full match detail in the live Analyst | Closed in **R103**: `formatCompactMatchStatsSummary` supplies possession, shots, CCC, and pass completion to both `MatchLogCard` and live Analyst `recent_matches`. | None. | Done (R103) |
+| Training plan in the live Analyst | Closed in **R103**: `buildDecodedTrainingSummary` supplies the active decoded training week & key sessions to both `LiveFmSaveProofCard` and live Analyst `training_schedule`. | None. | Done (R103) |
 
 ## Deliberate omissions
 

@@ -8,6 +8,7 @@ import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import {
+  formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
   getCupOutcomeNote,
 } from '../utils/matchScopeHelpers';
@@ -63,9 +64,11 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   const hasMetrics =
     hasXg || m.possession !== null || hasShots || m.passCompletion !== null;
   const cupOutcomeNote = getCupOutcomeNote(m, undefined, compBucket);
+  const compactMatchStats = formatCompactMatchStatsSummary(m);
 
   return (
     <div
+      title={compactMatchStats || undefined}
       className={`rounded-xl border ${resultHairlineBorder} bg-white dark:bg-slate-950/60 p-3 sm:p-3.5 space-y-2`}
     >
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
