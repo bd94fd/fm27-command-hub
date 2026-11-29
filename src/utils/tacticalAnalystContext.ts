@@ -1025,7 +1025,7 @@ export function buildLiveTacticalAnalystContext(
   const reliefNames =
     loanPlan.wageReliefLoanFallbacks
       .slice(0, 3)
-      .map((w) => `${w.player.name}(${formatWeeklyWage(w.player.wagePw)})`)
+      .map((w) => `${w.player.name}(${w.player.position},${formatWeeklyWage(w.player.wagePw)})`)
       .join(', ') || 'None';
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
@@ -1114,6 +1114,17 @@ export function buildLiveTacticalAnalystContext(
     transferAudit.playerAdvice.map((a) => [a.player.id, a])
   );
 
+  const positionByName = new Map<string, string>(
+    players.map((p) => [p.name.toLowerCase(), p.position])
+  );
+  const formatYouthSuccessorPart = (tags: string[]): string => {
+    const youthTag = tags.find((t) => t.startsWith('Youth Ready: '));
+    if (!youthTag) return '';
+    const succName = youthTag.replace('Youth Ready: ', '').trim();
+    const succPos = positionByName.get(succName.toLowerCase());
+    return succPos ? `, promote ${succName} [${succPos}]` : `, promote ${succName}`;
+  };
+
   const actionPlanLines: string[] = [];
   const surplusPlayers = players.filter((p) => isSurplusPlayer(p));
   if (surplusPlayers.length > 0) {
@@ -1121,7 +1132,7 @@ export function buildLiveTacticalAnalystContext(
       `IN-GAME SURPLUS TO REQUIREMENTS (Active Sale Targets — Listed in FM27, DO NOT PICK ON BENCH/XI IF COVER EXISTS): ${surplusPlayers
         .map(
           (p) =>
-            `${p.name}(${formatWeeklyWage(p.wagePw)},${p.minutes}m,${p.goals}G/${p.xG.toFixed(2)}xG,${p.assists}A)`
+            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw)},${p.minutes}m,${p.goals}G/${p.xG.toFixed(2)}xG,${p.assists}A)`
         )
         .join(' | ')}`
     );
@@ -1137,11 +1148,8 @@ export function buildLiveTacticalAnalystContext(
     actionPlanLines.push(
       `APP ADVICE — Recommended to Sell (NOT Listed In-Game Yet): ${appRecommendedOnlySales
         .map((a) => {
-          const youthTag = a.tags.find((t) => t.startsWith('Youth Ready: '));
-          const succPart = youthTag
-            ? `, promote ${youthTag.replace('Youth Ready: ', '')}`
-            : '';
-          return `${a.player.name}(${formatWeeklyWage(a.player.wagePw)},InGame:${a.player.status}${succPart})`;
+          const succPart = formatYouthSuccessorPart(a.tags);
+          return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},InGame:${a.player.status}${succPart})`;
         })
         .join(' | ')}`
     );
@@ -1151,11 +1159,8 @@ export function buildLiveTacticalAnalystContext(
     actionPlanLines.push(
       `Sell / Transfer List (Already Surplus In-Game): ${inGameListedWithYouth
         .map((a) => {
-          const youthTag = a.tags.find((t) => t.startsWith('Youth Ready: '));
-          const succPart = youthTag
-            ? `, promote ${youthTag.replace('Youth Ready: ', '')}`
-            : '';
-          return `${a.player.name}(${formatWeeklyWage(a.player.wagePw)},IN-GAME SURPLUS${succPart})`;
+          const succPart = formatYouthSuccessorPart(a.tags);
+          return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},IN-GAME SURPLUS${succPart})`;
         })
         .join(' | ')}`
     );
@@ -1167,7 +1172,7 @@ export function buildLiveTacticalAnalystContext(
   if (replaceList.length > 0) {
     actionPlanLines.push(
       `Replace Before Selling: ${replaceList
-        .map((a) => `${a.player.name}(${formatWeeklyWage(a.player.wagePw)})`)
+        .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)})`)
         .join(' | ')}`
     );
   }
@@ -1180,7 +1185,7 @@ export function buildLiveTacticalAnalystContext(
       `Promote to Backup (DO NOT LOAN OUT): ${promoteYouthList
         .map((a) => {
           const tag = a.tags.find((t) => t.startsWith('Promote to Backup'))!;
-          return `${a.player.name}(${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${formatWeeklyWage(a.player.wagePw)},${tag})`;
+          return `${a.player.name}(${a.player.position},${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${formatWeeklyWage(a.player.wagePw)},${tag})`;
         })
         .join(' | ')}`
     );
@@ -1192,7 +1197,7 @@ export function buildLiveTacticalAnalystContext(
   if (protectList.length > 0) {
     actionPlanLines.push(
       `Protect Youth Asset: ${protectList
-        .map((a) => `${a.player.name}(exp ${formatContractExpiry(a.player.expires)})`)
+        .map((a) => `${a.player.name}(${a.player.position},exp ${formatContractExpiry(a.player.expires)})`)
         .join(' | ')}`
     );
   }
@@ -1203,7 +1208,7 @@ export function buildLiveTacticalAnalystContext(
   if (renewList.length > 0) {
     actionPlanLines.push(
       `Renew Now: ${renewList
-        .map((a) => `${a.player.name}(${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
+        .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
         .join(' | ')}`
     );
   }
@@ -1214,7 +1219,7 @@ export function buildLiveTacticalAnalystContext(
   if (letExpireList.length > 0) {
     actionPlanLines.push(
       `Let Expire: ${letExpireList
-        .map((a) => `${a.player.name}(${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
+        .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
         .join(' | ')}`
     );
   }
