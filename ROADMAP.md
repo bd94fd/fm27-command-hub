@@ -121,8 +121,10 @@ On 28 November 2026:
 - **R69** — Done. Bumped `rhiever/fmsave` from `0.14.5` to `0.14.7` across Dockerfile, Pyodide worker, and CI workflows; added unified `npm run check:upstream` (`scripts/check-upstream.mjs`) and weekly scheduled GitHub Actions workflow (`.github/workflows/weekly-upstream-check.yml`).
 - **R70** — Done. Surfaced all 14 FM27 Staff Preferred Job ratings from `fmsave 0.14.7` across `public/fm-save-mapper.py`, `src/types/fm27.ts`, `src/utils/staffRatings.ts`, `src/components/StaffDetailModal.tsx`, and the AI Analyst `backroom_staff` summary, and bumped the decoder cache buster to `?v=28`.
 - **R71** — Done. Added shared `formatTransferWindowCountdown` selector (`src/utils/transferWindowHelpers.ts`, `src/utils/transferWindowHelpers.test.ts`) and wired live transfer window open/close dates into `RecruitmentHeader.tsx`.
-- **R72–R74** — Planned (Wave 6). Next up: **R72**.
-- **Waves 1, 2, 4, and 5 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
+- **R72** — Done (verified already integrated end-to-end). `squad_planner()` is decoded in `public/fm-save-mapper.py` (`_extract_squad_planner`), hydrated into `hydratedFmSave.squadPlanner`, rendered in `SquadAnalyticsTable.tsx` / `SquadScatterAndPlannerCharts.tsx`, and sent to the AI Analyst (`squad_planner`).
+- **R73** — Done (verified already integrated end-to-end). `training()` and `mentoring()` are decoded in `public/fm-save-mapper.py` (`step_3_3_tactics_and_mentoring`), surfaced in `ClubGovernanceBanner.tsx` / `LiveFmSaveProofCard.tsx`, and sent to the AI Analyst.
+- **R74** — Closed (Not Adopted). Verified against `rhiever/fmsave` `src/fmsave/models/affiliates.py`: `affiliates()` returns unconfirmed club groupings (multi-club ownership), NOT the club's in-game Affiliated Clubs / loan feeder list. Skipped to preserve strict zero-fake-data accuracy.
+- **Waves 1, 2, 4, 5, and 6 are complete.** Remaining Wave 3 items require user/physical inputs: **R60** (second club's `.fm` save), **R62** (manual TalkBack/VoiceOver screen-reader pass; automated `a11y:audit` 43/43 PASS), **R63** (real Android phone offline proof; automated `offline:check` 29/29 PASS).
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).
