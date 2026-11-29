@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BookOpen, Download, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, Menu, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { BackgroundSyncStatus } from './backgroundSync';
 
@@ -15,11 +15,14 @@ interface AppHeaderProps {
   matchCount: number;
   staffCount: number;
   hasData: boolean;
+  isMenuOpen: boolean;
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
+  onOpenHome: () => void;
+  onToggleMenu: () => void;
   onQuickSync: () => void;
   onQuickFmPicked: React.ChangeEventHandler<HTMLInputElement>;
   onImportBackup: React.ChangeEventHandler<HTMLInputElement>;
@@ -31,8 +34,8 @@ interface AppHeaderProps {
 }
 
 /**
- * Skip link, brand, desktop section nav and the header actions. The mobile
- * action set is deliberately small; everything else lives in the More sheet.
+ * Skip link, brand, desktop section nav and the header actions. On mobile,
+ * the top-left Menu button opens the Quick-Switcher drawer (zero bottom tab bar).
  */
 export function AppHeader({
   clubName,
@@ -41,11 +44,14 @@ export function AppHeader({
   matchCount,
   staffCount,
   hasData,
+  isMenuOpen,
   backgroundSync,
   confirmResetPending,
   quickFmInputRef,
   backupInputRef,
   onSelectTab,
+  onOpenHome,
+  onToggleMenu,
   onQuickSync,
   onQuickFmPicked,
   onImportBackup,
@@ -75,25 +81,37 @@ export function AppHeader({
         Skip to main content
       </a>
 
-      {/* Top Navigation Shell (mobile header ~56.6px + BottomNav ~55.8px = ~112.4px <= 15% of 800px) */}
+      {/* Top Navigation Shell (clean single bar on mobile with Menu quick-switcher; zero bottom tab bar) */}
       <header
-        className="sticky top-0 z-30 flex items-center justify-between gap-x-2.5 sm:gap-x-4 px-3.5 sm:px-6 pb-1.5 sm:pb-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800"
+        className="sticky top-0 z-30 flex items-center justify-between gap-x-2 sm:gap-x-4 px-3 sm:px-6 pb-1.5 sm:pb-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800"
         style={{
           paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
         }}
       >
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            onSelectTab('sync');
-          }}
-          className="min-h-[44px] md:min-h-[36px] flex items-center text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 md:flex-initial"
-        >
-          <h1 className="truncate text-base sm:text-lg font-bold tracking-tight">
-            {clubName}
-          </h1>
-        </a>
+        <div className="flex items-center gap-2 min-w-0 flex-1 md:flex-initial">
+          <button
+            type="button"
+            onClick={onToggleMenu}
+            aria-label="Open navigation menu"
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-more-sheet"
+            className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenHome();
+            }}
+            className="min-h-[44px] md:min-h-[36px] flex items-center text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 md:flex-initial"
+          >
+            <h1 className="truncate text-base sm:text-lg font-bold tracking-tight">
+              {clubName}
+            </h1>
+          </a>
+        </div>
 
         {/* Desktop Navigation Tabs (mobile uses 5-tab fixed bottom bar + More sheet below) */}
         <nav

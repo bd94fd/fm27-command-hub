@@ -10,7 +10,6 @@
 
 import { Suspense, lazy } from 'react';
 import type { ComponentProps } from 'react';
-import { MobileBottomNav } from '../MobileBottomNav';
 import { SharedReportView } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
@@ -102,6 +101,7 @@ export interface AppOverlaysProps {
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
   onSelectTab: (tab: ActiveTab) => void;
+  onOpenMobileHome: () => void;
   onScrollToTop: () => void;
   onExportBackup: () => void;
   onRequestRestore: () => void;
@@ -161,6 +161,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     onSetSelectedPlayer,
     onSetSelectedStaff,
     onSelectTab,
+    onOpenMobileHome,
     onScrollToTop,
     onExportBackup,
     onRequestRestore,
@@ -176,23 +177,13 @@ export function AppOverlays(props: AppOverlaysProps) {
     onDictionaryChanged,
   } = props;
 
+  void isKeyboardOpen;
+  void backgroundSyncStatus;
+  void onScrollToTop;
+
   return (
     <>
-      {/* Fixed Thumb-Friendly 5-Tab Mobile Bottom Navigation Bar */}
-      <MobileBottomNav
-        activeTab={activeTab}
-        isMoreOpen={showMoreSheet}
-        hasActiveSync={Boolean(backgroundSyncStatus)}
-        isSyncPaused={Boolean(backgroundSyncStatus?.paused)}
-        hasUpdateAvailable={pwa.updateAvailable}
-        hidden={isKeyboardOpen}
-        onSelectPrimaryTab={(tab) => onSelectTab(tab)}
-        onScrollToTop={onScrollToTop}
-        onToggleMore={() => onSetMoreOpen(!showMoreSheet)}
-        onCloseMore={() => onSetMoreOpen(false)}
-      />
-
-      {/* Slide-Up Mobile More Sheet (lazy-loaded when opened) */}
+      {/* Slide-Up Mobile Quick-Switcher Drawer (opened from top-left Menu button; zero bottom tab bar) */}
       {showMoreSheet && (
         <Suspense fallback={null}>
           <MobileMoreSheet
@@ -200,6 +191,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             onClose={() => onSetMoreOpen(false)}
             activeTab={activeTab}
             onSelectSecondaryTab={(tab) => onSelectTab(tab)}
+            onSelectAnyTab={(tab) => onSelectTab(tab)}
+            onOpenHome={onOpenMobileHome}
             onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
             matchesCount={matches.length}
             staffCount={staff.length}

@@ -7,19 +7,24 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getFocusableElements } from './MobileSheetFrame';
 import {
   BookOpen,
+  Briefcase,
   CheckCircle2,
   ChevronRight,
   Database,
   Download,
+  Home,
+  MessageSquare,
   RefreshCw,
   Share,
   Share2,
+  Shield,
   ShieldCheck,
   Smartphone,
   Trash2,
   Trophy,
   Upload,
   UserCheck,
+  Users,
   Wifi,
   WifiOff,
   X,
@@ -37,6 +42,8 @@ interface MobileMoreSheetProps {
   onClose: () => void;
   activeTab: AppActiveTabId;
   onSelectSecondaryTab: (tab: SecondaryMobileTabId) => void;
+  onSelectAnyTab?: (tab: AppActiveTabId) => void;
+  onOpenHome?: () => void;
   onOpenKnowledgeBase: () => void;
   matchesCount: number;
   staffCount: number;
@@ -74,6 +81,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onClose,
   activeTab,
   onSelectSecondaryTab,
+  onSelectAnyTab,
+  onOpenHome,
   onOpenKnowledgeBase,
   matchesCount,
   staffCount,
@@ -295,11 +304,88 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
           }}
         >
-          {/* 1. Secondary Club Sections */}
-          <section aria-label="More club sections" className="space-y-2">
+          {/* 1. Quick-Switcher: Jump to Home or any Club Section in 1 tap */}
+          <section aria-label="Club sections" className="space-y-2">
             <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
-              Club Sections
+              Jump To
             </h3>
+            {onSelectAnyTab && (
+              <div className="grid grid-cols-2 gap-2">
+                {onOpenHome && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenHome();
+                      onClose();
+                    }}
+                    className="min-h-[46px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    <Home className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">Club Home</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAnyTab('sync');
+                    onClose();
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    activeTab === 'sync'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
+                  }`}
+                >
+                  <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="truncate">Hub &amp; Analyst</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAnyTab('squad');
+                    onClose();
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    activeTab === 'squad'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
+                  }`}
+                >
+                  <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="truncate">Squad</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAnyTab('tactics');
+                    onClose();
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    activeTab === 'tactics'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
+                  }`}
+                >
+                  <Shield className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <span className="truncate">Tactics</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAnyTab('recruitment');
+                    onClose();
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    activeTab === 'recruitment'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
+                  }`}
+                >
+                  <Briefcase className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="truncate">Transfers</span>
+                </button>
+              </div>
+            )}
             <div className="space-y-2">
               <button
                 type="button"
