@@ -8,6 +8,7 @@ import {
   TrendingDown,
 } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
+import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import type {
   CompetitionRegistrationRules,
   FinancialRunway,
@@ -120,7 +121,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              Window: {transferWindows.isOpen ? 'OPEN' : 'Closed'}
+              {formatTransferWindowCountdown(transferWindows)}
             </span>
           )}
           {financialRunway && (
