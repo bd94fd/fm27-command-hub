@@ -23,6 +23,12 @@ import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
 import { formatContractClauseSummary } from './recruitmentHelpers';
 import {
+  buildPlayVsInstructionsReport,
+  buildThreeTierSquadDepth,
+  formatPlayVsInstructionsForAnalyst,
+  formatThreeTierDepthForAnalyst,
+} from './tacticalPlayAndDepth';
+import {
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -1544,6 +1550,30 @@ export function buildLiveTacticalAnalystContext(
       tier: 'P2',
       fullText: `=== DECODED TRAINING SCHEDULE ===\n${trainingSummary.analystLine}`,
       compactText: `Training: ${trainingSummary.activeScheduleName || trainingSummary.analystLine}`,
+    });
+  }
+
+  // 7a-ii. Play vs Instructions tactical alignment & 3-tier Squad Depth verdicts (R107) — P3
+  const playVsInstr = buildPlayVsInstructionsReport(
+    matches,
+    hydratedFmSave?.lastMatchTactic ?? null
+  );
+  if (playVsInstr.hasEnoughData) {
+    blocks.push({
+      id: 'play_vs_instructions',
+      tier: 'P3',
+      fullText: `=== ${formatPlayVsInstructionsForAnalyst(playVsInstr)}`,
+      compactText: `Play vs Instructions: ${playVsInstr.headline}`,
+    });
+  }
+
+  if (players.length > 0) {
+    const threeTierDepth = buildThreeTierSquadDepth(players);
+    blocks.push({
+      id: 'three_tier_depth',
+      tier: 'P3',
+      fullText: `=== ${formatThreeTierDepthForAnalyst(threeTierDepth)}`,
+      compactText: `3-Tier Depth: ${threeTierDepth.headline}`,
     });
   }
 

@@ -30,6 +30,7 @@ import {
   MatchdayXgPulseRibbon,
   WageValueChart,
 } from '../charts/WageValueAndPulseCharts';
+import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -210,8 +211,9 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
         </div>
       )}
 
-      {/* Row 4: Primary Positional Depth + FM27 Squad Planner */}
-      <div className={effectiveDeckTab === 'depth' ? 'block' : 'hidden md:block'}>
+      {/* Row 4: 3-Tier Depth Verdicts + Primary Positional Depth + FM27 Squad Planner */}
+      <div className={effectiveDeckTab === 'depth' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+        <SquadDepthVerdictCard players={players} onSelectPlayer={onSelectPlayer} />
         <SquadDepthAndPlannerChart
           positionalNeeds={squadTransferAudit.positionalNeeds}
           squadPlanner={squadPlanner}

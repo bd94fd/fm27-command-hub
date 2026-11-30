@@ -1,0 +1,524 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Shared selectors for R107:
+ *  1. "Play vs Instructions" check — compares actual competitive match numbers
+ *     against decoded FM27 team instructions.
+ *  2. 3-tier Squad Depth verdicts — First Choice / Backup / Development per
+ *     position using relative stars and age only (zero raw CA/PA).
+ *
+ * Consumed identically by UI panels (Tactics & Squad) and the AI Analyst.
+ */
+
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { LastMatchTacticBlueprint } from '../types/fmSave';
+import { classifyMatchEntryBucket } from './matchScopeHelpers';
+
+export type InstructionCheckStatus = 'aligned' | 'drifting' | 'mismatch';
+
+export interface PlayVsInstructionCheck {
+  id: 'possession' | 'attack' | 'defence' | 'balance';
+  title: string;
+  instructionLabel: string;
+  observedLabel: string;
+  status: InstructionCheckStatus;
+  verdict: string;
+}
+
+export interface PlayVsInstructionsReport {
+  hasEnoughData: boolean;
+  sampleSize: number;
+  tacticName: string;
+  avgPossession: number | null;
+  avgPassCompletion: number | null;
+  avgXgFor: number | null;
+  avgXgAgainst: number | null;
+  avgShotsFor: number | null;
+  avgShotsAgainst: number | null;
+  overallStatus: InstructionCheckStatus | 'insufficient_sample';
+  headline: string;
+  checks: PlayVsInstructionCheck[];
+}
+
+export type DepthTierVerdict = 'strong' | 'no_youth' | 'thin_backup' | 'gap';
+
+export interface DepthTierSlot {
+  playerId: string;
+  name: string;
+  age: number;
+  ability: number;
+  potential: number;
+  position: string;
+}
+
+export interface ThreeTierPositionDepthRow {
+  code: 'GK' | 'RB' | 'CB' | 'LB' | 'DM' | 'CM' | 'AMW' | 'ST';
+  label: string;
+  targetStarters: number;
+  firstChoice: DepthTierSlot | null;
+  backup: DepthTierSlot | null;
+  development: DepthTierSlot | null;
+  totalOptions: number;
+  verdict: DepthTierVerdict;
+  verdictLabel: string;
+  explanation: string;
+}
+
+export interface ThreeTierSquadDepthSummary {
+  rows: ThreeTierPositionDepthRow[];
+  gapCount: number;
+  thinCount: number;
+  strongCount: number;
+  headline: string;
+}
+
+function parseShotCount(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const match = raw.match(/\d+/);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[0], 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function meanOf(values: Array<number | null | undefined>): number | null {
+  const valid = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (valid.length === 0) return null;
+  return valid.reduce((sum, v) => sum + v, 0) / valid.length;
+}
+
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+function round2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+export function buildPlayVsInstructionsReport(
+  matches: MatchLogEntry[],
+  tactic: LastMatchTacticBlueprint | null | undefined,
+): PlayVsInstructionsReport {
+  const competitive = matches.filter((m) => classifyMatchEntryBucket(m, matches) !== 'friendly');
+  const tacticName = tactic?.tacticName || tactic?.inPossessionFormation || 'Active Tactic';
+
+  const avgPossession = meanOf(competitive.map((m) => m.possession));
+  const avgPassCompletion = meanOf(competitive.map((m) => m.passCompletion));
+  const avgXgFor = meanOf(competitive.map((m) => m.xGFor));
+  const avgXgAgainst = meanOf(competitive.map((m) => m.xGAgainst));
+  const avgShotsFor = meanOf(competitive.map((m) => parseShotCount(m.shotsFor)));
+  const avgShotsAgainst = meanOf(competitive.map((m) => parseShotCount(m.shotsAgainst)));
+
+  if (competitive.length < 3) {
+    return {
+      hasEnoughData: false,
+      sampleSize: competitive.length,
+      tacticName,
+      avgPossession: avgPossession !== null ? round1(avgPossession) : null,
+      avgPassCompletion: avgPassCompletion !== null ? round1(avgPassCompletion) : null,
+      avgXgFor: avgXgFor !== null ? round2(avgXgFor) : null,
+      avgXgAgainst: avgXgAgainst !== null ? round2(avgXgAgainst) : null,
+      avgShotsFor: avgShotsFor !== null ? round1(avgShotsFor) : null,
+      avgShotsAgainst: avgShotsAgainst !== null ? round1(avgShotsAgainst) : null,
+      overallStatus: 'insufficient_sample',
+      headline: `Play at least 3 competitive matches to compare your match numbers against ${tacticName} instructions (${competitive.length}/3 logged).`,
+      checks: [],
+    };
+  }
+
+  const ti = tactic?.teamInstructions;
+  const mentality = (tactic?.mentality || ti?.mentality || 'Balanced').trim();
+  const passing = (ti?.passingDirectness || '').trim();
+  const pressing = (ti?.pressingIntensity || '').trim();
+  const ipList = ti?.inPossession || [];
+  const oopList = ti?.outOfPossession || [];
+
+  const isShortControl =
+    /short|patient/i.test(passing) ||
+    ipList.some((x) => /short|work ball|play out of defence/i.test(x));
+  const isDirect = /direct|long/i.test(passing) || ipList.some((x) => /direct|pass into space/i.test(x));
+  const isAttackingMentality = /attacking|positive|very attacking/i.test(mentality);
+  const isCautiousMentality = /cautious|defensive|very defensive/i.test(mentality);
+  const isHighPress =
+    /much more often|more often|high|trigger press/i.test(pressing) ||
+    oopList.some((x) => /counter-press|high press|much more often|more often/i.test(x));
+
+  const checks: PlayVsInstructionCheck[] = [];
+
+  // 1. Possession & Passing execution
+  if (avgPossession !== null || avgPassCompletion !== null) {
+    const instrLabel = passing
+      ? `${passing} passing`
+      : isShortControl
+        ? 'Control / Short build-up'
+        : isDirect
+          ? 'Direct progression'
+          : `${mentality} build-up`;
+    const obsParts: string[] = [];
+    if (avgPossession !== null) obsParts.push(`${round1(avgPossession)}% poss`);
+    if (avgPassCompletion !== null) obsParts.push(`${round1(avgPassCompletion)}% pass`);
+    const observedLabel = obsParts.join(' · ');
+
+    let status: InstructionCheckStatus = 'aligned';
+    let verdict = 'Ball retention matches your tactical instructions.';
+    if (isShortControl) {
+      if ((avgPossession !== null && avgPossession < 46) || (avgPassCompletion !== null && avgPassCompletion < 77)) {
+        status = 'mismatch';
+        verdict = 'You asked for shorter control, but possession/passing accuracy are low — tempo may be too high or midfield support too far apart.';
+      } else if (
+        (avgPossession !== null && avgPossession < 51) ||
+        (avgPassCompletion !== null && avgPassCompletion < 81)
+      ) {
+        status = 'drifting';
+        verdict = 'Control plan is slightly under-delivering — add a closer passing option in build-up.';
+      } else {
+        verdict = 'Strong ball retention and passing accuracy — the team is executing your control plan.';
+      }
+    } else if (isDirect) {
+      if (avgPossession !== null && avgPossession > 58 && (avgShotsFor ?? 12) < 10) {
+        status = 'drifting';
+        verdict = 'Direct passing is set, yet you are holding sterile possession without vertical shots.';
+      } else {
+        verdict = 'Direct profile looks healthy — vertical progression without forcing sterile possession.';
+      }
+    } else if (avgPossession !== null && avgPossession < 42 && isAttackingMentality) {
+      status = 'mismatch';
+      verdict = `${mentality} mentality is set, but you are averaging only ${round1(avgPossession)}% possession — turnovers are handing control away.`;
+    }
+
+    checks.push({
+      id: 'possession',
+      title: 'Ball Retention & Passing',
+      instructionLabel: instrLabel,
+      observedLabel,
+      status,
+      verdict,
+    });
+  }
+
+  // 2. Attacking Threat vs Mentality
+  if (avgXgFor !== null || avgShotsFor !== null) {
+    const obsParts: string[] = [];
+    if (avgXgFor !== null) obsParts.push(`${round2(avgXgFor)} xG/m`);
+    if (avgShotsFor !== null) obsParts.push(`${round1(avgShotsFor)} shots/m`);
+    const observedLabel = obsParts.join(' · ');
+
+    let status: InstructionCheckStatus = 'aligned';
+    let verdict = 'Chance creation aligns with your mentality.';
+    if (isAttackingMentality) {
+      if ((avgXgFor !== null && avgXgFor < 1.1) || (avgShotsFor !== null && avgShotsFor < 9)) {
+        status = 'mismatch';
+        verdict = `${mentality} mentality expects front-foot threat, but you are creating under 1.10 xG/match — check striker service and box runners.`;
+      } else if (avgXgFor !== null && avgXgFor < 1.45) {
+        status = 'drifting';
+        verdict = 'Attacking intent is producing moderate xG — sharper final-third roles could lift chance quality.';
+      } else {
+        verdict = `Front-foot ${mentality} setup is generating strong chances (${observedLabel}).`;
+      }
+    } else if (isCautiousMentality) {
+      if (avgXgFor !== null && avgXgFor >= 1.1) {
+        verdict = 'Cautious shape is still carving out reliable counter-attacking chances.';
+      } else if (avgXgFor !== null && avgXgFor < 0.75) {
+        status = 'drifting';
+        verdict = 'Cautious shape is starving the attack of transition outlets — add a runner on the break.';
+      }
+    } else if (avgXgFor !== null && avgXgFor < 0.95) {
+      status = 'drifting';
+      verdict = 'Balanced setup is slightly blunt in the final third — review chance creation.';
+    }
+
+    checks.push({
+      id: 'attack',
+      title: 'Attacking Threat',
+      instructionLabel: `${mentality} mentality`,
+      observedLabel,
+      status,
+      verdict,
+    });
+  }
+
+  // 3. Out-of-Possession Control & Press
+  if (avgXgAgainst !== null || avgShotsAgainst !== null) {
+    const instrLabel = pressing
+      ? `${pressing} press`
+      : isHighPress
+        ? 'High press / Counter-press'
+        : `${mentality} out-of-possession`;
+    const obsParts: string[] = [];
+    if (avgXgAgainst !== null) obsParts.push(`${round2(avgXgAgainst)} xGA/m`);
+    if (avgShotsAgainst !== null) obsParts.push(`${round1(avgShotsAgainst)} shots ag./m`);
+    const observedLabel = obsParts.join(' · ');
+
+    let status: InstructionCheckStatus = 'aligned';
+    let verdict = 'Defensive numbers are holding up well.';
+    if (isHighPress) {
+      if ((avgXgAgainst !== null && avgXgAgainst > 1.5) || (avgShotsAgainst !== null && avgShotsAgainst > 13)) {
+        status = 'mismatch';
+        verdict = 'High press is being bypassed — opponents are finding high-value chances behind your line. Drop line or tighten Rest Defence.';
+      } else if (avgXgAgainst !== null && avgXgAgainst > 1.2) {
+        status = 'drifting';
+        verdict = 'Press is active but conceding slightly too much xGA — watch space behind full-backs.';
+      } else {
+        verdict = 'High press is smothering opponents effectively and keeping xGA low.';
+      }
+    } else if (avgXgAgainst !== null && avgXgAgainst > 1.55) {
+      status = 'mismatch';
+      verdict = `Conceding ${round2(avgXgAgainst)} xGA/match — defensive block is leaking big chances.`;
+    } else if (avgXgAgainst !== null && avgXgAgainst > 1.25) {
+      status = 'drifting';
+      verdict = 'Defensive numbers are a touch open — tighten central protection.';
+    }
+
+    checks.push({
+      id: 'defence',
+      title: 'Out-of-Possession Control',
+      instructionLabel: instrLabel,
+      observedLabel,
+      status,
+      verdict,
+    });
+  }
+
+  // 4. Net xG Balance
+  if (avgXgFor !== null && avgXgAgainst !== null) {
+    const netXg = round2(avgXgFor - avgXgAgainst);
+    const sign = netXg >= 0 ? '+' : '';
+    let status: InstructionCheckStatus = 'aligned';
+    let verdict = `Positive net xG (${sign}${netXg}/match) shows your system is winning the territorial battle.`;
+    if (netXg < -0.25) {
+      status = 'mismatch';
+      verdict = `Negative net xG (${netXg}/match) across ${competitive.length} competitive matches — the system is consistently out-chanced.`;
+    } else if (netXg < 0.05) {
+      status = 'drifting';
+      verdict = `Margins are razor-thin (${sign}${netXg} net xG/match) — matches are swinging on finishing luck.`;
+    }
+    checks.push({
+      id: 'balance',
+      title: 'Net xG Balance',
+      instructionLabel: tacticName,
+      observedLabel: `${sign}${netXg} net xG/m`,
+      status,
+      verdict,
+    });
+  }
+
+  const mismatchCount = checks.filter((c) => c.status === 'mismatch').length;
+  const driftingCount = checks.filter((c) => c.status === 'drifting').length;
+  const overallStatus: InstructionCheckStatus =
+    mismatchCount > 0 ? 'mismatch' : driftingCount > 0 ? 'drifting' : 'aligned';
+
+  const headline =
+    mismatchCount > 0
+      ? `${mismatchCount} tactical mismatch${mismatchCount === 1 ? '' : 'es'} detected across ${competitive.length} competitive matches — review instructions below.`
+      : driftingCount > 0
+        ? `Mostly aligned across ${competitive.length} competitive matches, with ${driftingCount} area${driftingCount === 1 ? '' : 's'} drifting.`
+        : `On-pitch numbers match your ${tacticName} instructions across ${competitive.length} competitive matches.`;
+
+  return {
+    hasEnoughData: true,
+    sampleSize: competitive.length,
+    tacticName,
+    avgPossession: avgPossession !== null ? round1(avgPossession) : null,
+    avgPassCompletion: avgPassCompletion !== null ? round1(avgPassCompletion) : null,
+    avgXgFor: avgXgFor !== null ? round2(avgXgFor) : null,
+    avgXgAgainst: avgXgAgainst !== null ? round2(avgXgAgainst) : null,
+    avgShotsFor: avgShotsFor !== null ? round1(avgShotsFor) : null,
+    avgShotsAgainst: avgShotsAgainst !== null ? round1(avgShotsAgainst) : null,
+    overallStatus,
+    headline,
+    checks,
+  };
+}
+
+interface PositionBucketDef {
+  code: ThreeTierPositionDepthRow['code'];
+  label: string;
+  targetStarters: number;
+  match: (posUpper: string) => boolean;
+}
+
+const POSITION_BUCKETS: readonly PositionBucketDef[] = [
+  { code: 'GK', label: 'Goalkeeper', targetStarters: 1, match: (p) => /\bGK\b/.test(p) },
+  {
+    code: 'RB',
+    label: 'Right-Back / RWB',
+    targetStarters: 1,
+    match: (p) => /\b(DR|WBR|RB|RWB)\b/.test(p) || /D\s*\([^)]*R[^)]*\)/.test(p) || /WB\s*\([^)]*R[^)]*\)/.test(p),
+  },
+  {
+    code: 'CB',
+    label: 'Centre-Back',
+    targetStarters: 2,
+    match: (p) => /\b(DC|CB|SW)\b/.test(p) || /D\s*\([^)]*C[^)]*\)/.test(p),
+  },
+  {
+    code: 'LB',
+    label: 'Left-Back / LWB',
+    targetStarters: 1,
+    match: (p) => /\b(DL|WBL|LB|LWB)\b/.test(p) || /D\s*\([^)]*L[^)]*\)/.test(p) || /WB\s*\([^)]*L[^)]*\)/.test(p),
+  },
+  {
+    code: 'DM',
+    label: 'Defensive Midfield',
+    targetStarters: 1,
+    match: (p) => /\b(DM|DMC)\b/.test(p),
+  },
+  {
+    code: 'CM',
+    label: 'Central Midfield',
+    targetStarters: 2,
+    match: (p) => /\b(MC|CM)\b/.test(p) || /M\s*\([^)]*C[^)]*\)/.test(p),
+  },
+  {
+    code: 'AMW',
+    label: 'Attacking Mid / Wingers',
+    targetStarters: 2,
+    match: (p) =>
+      /\b(AMC|AML|AMR|AM|ML|MR|LW|RW|W)\b/.test(p) ||
+      /AM\s*\([^)]*\)/.test(p) ||
+      /M\s*\([^)]*[LR][^)]*\)/.test(p),
+  },
+  {
+    code: 'ST',
+    label: 'Striker',
+    targetStarters: 1,
+    match: (p) => /\b(ST|STC|CF|F)\b/.test(p) || /ST\s*\(/.test(p),
+  },
+];
+
+function toDepthSlot(p: PlayerRecord): DepthTierSlot {
+  return {
+    playerId: p.id,
+    name: p.name,
+    age: p.age,
+    ability: p.ability,
+    potential: p.potential,
+    position: p.position,
+  };
+}
+
+function classifyPlayerBucket(player: PlayerRecord): ThreeTierPositionDepthRow['code'] | null {
+  const primary = (player.position || '').toUpperCase();
+  for (const def of POSITION_BUCKETS) {
+    if (def.match(primary)) return def.code;
+  }
+  return null;
+}
+
+export function buildThreeTierSquadDepth(players: PlayerRecord[]): ThreeTierSquadDepthSummary {
+  const grouped = new Map<ThreeTierPositionDepthRow['code'], PlayerRecord[]>();
+  for (const def of POSITION_BUCKETS) {
+    grouped.set(def.code, []);
+  }
+
+  for (const player of players) {
+    const code = classifyPlayerBucket(player);
+    if (code) {
+      grouped.get(code)?.push(player);
+    }
+  }
+
+  const rows: ThreeTierPositionDepthRow[] = POSITION_BUCKETS.map((def) => {
+    const list = (grouped.get(def.code) || []).slice().sort((a, b) => {
+      if (b.ability !== a.ability) return b.ability - a.ability;
+      const rDiff = (b.rating ?? 0) - (a.rating ?? 0);
+      if (rDiff !== 0) return rDiff;
+      return (b.minutes ?? 0) - (a.minutes ?? 0);
+    });
+
+    const firstChoicePlayer = list[0] ?? null;
+    const restAfterFirst = list.slice(1);
+    const backupPlayer = restAfterFirst[0] ?? null;
+    const restAfterBackup = list.slice(2);
+
+    const devCandidates = restAfterBackup
+      .filter((p) => p.age <= 22 && p.potential >= 3.0)
+      .sort((a, b) => b.potential - a.potential || a.age - b.age);
+    let devPlayer = devCandidates[0] ?? null;
+    if (!devPlayer && backupPlayer && backupPlayer.age <= 22 && backupPlayer.potential >= 3.5) {
+      devPlayer = backupPlayer;
+    }
+
+    let verdict: DepthTierVerdict;
+    let verdictLabel: string;
+    let explanation: string;
+
+    if (!firstChoicePlayer) {
+      verdict = 'gap';
+      verdictLabel = 'Priority Gap';
+      explanation = `No natural ${def.label.toLowerCase()} in the squad — recruit immediately.`;
+    } else if (!backupPlayer) {
+      verdict = 'thin_backup';
+      verdictLabel = 'No Backup';
+      explanation = `Only ${firstChoicePlayer.name} covers ${def.label} — one injury forces a makeshift switch.`;
+    } else if (def.targetStarters >= 2 && list.length < 3) {
+      verdict = 'thin_backup';
+      verdictLabel = 'Thin Cover';
+      explanation = `${def.label} needs ${def.targetStarters} starters, so ${list.length} natural options leaves zero spare cover.`;
+    } else if (!devPlayer) {
+      verdict = 'no_youth';
+      verdictLabel = 'No U22 Pathway';
+      explanation = `Senior starter and backup are covered, but no U22 prospect (3.0★+ pot) is coming through.`;
+    } else {
+      verdict = 'strong';
+      verdictLabel = '3-Tier Strong';
+      explanation = `First choice, senior backup, and U22 development pathway are all covered.`;
+    }
+
+    return {
+      code: def.code,
+      label: def.label,
+      targetStarters: def.targetStarters,
+      firstChoice: firstChoicePlayer ? toDepthSlot(firstChoicePlayer) : null,
+      backup: backupPlayer ? toDepthSlot(backupPlayer) : null,
+      development: devPlayer ? toDepthSlot(devPlayer) : null,
+      totalOptions: list.length,
+      verdict,
+      verdictLabel,
+      explanation,
+    };
+  });
+
+  const gapCount = rows.filter((r) => r.verdict === 'gap').length;
+  const thinCount = rows.filter((r) => r.verdict === 'thin_backup').length;
+  const strongCount = rows.filter((r) => r.verdict === 'strong').length;
+
+  const headline =
+    gapCount > 0
+      ? `${gapCount} priority gap${gapCount === 1 ? '' : 's'} and ${thinCount} thin position${thinCount === 1 ? '' : 's'} across the 8 core roles.`
+      : thinCount > 0
+        ? `No empty positions, but ${thinCount} role${thinCount === 1 ? '' : 's'} lack proper backup (${strongCount}/8 fully 3-tier covered).`
+        : `Balanced 3-tier depth across the squad (${strongCount}/8 roles with starter, backup, and U22 pathway).`;
+
+  return { rows, gapCount, thinCount, strongCount, headline };
+}
+
+export function formatPlayVsInstructionsForAnalyst(
+  report: PlayVsInstructionsReport,
+): string {
+  if (!report.hasEnoughData) {
+    return `PLAY VS INSTRUCTIONS: Insufficient competitive sample (${report.sampleSize}/3 matches).`;
+  }
+  const lines = report.checks.map(
+    (c) => `- ${c.title} [${c.status.toUpperCase()}]: ${c.instructionLabel} vs ${c.observedLabel} — ${c.verdict}`,
+  );
+  return `PLAY VS INSTRUCTIONS (${report.tacticName}, ${report.sampleSize} competitive matches):\n${lines.join('\n')}`;
+}
+
+export function formatThreeTierDepthForAnalyst(
+  summary: ThreeTierSquadDepthSummary,
+): string {
+  const lines = summary.rows.map((r) => {
+    const fc = r.firstChoice
+      ? `${r.firstChoice.name} (${r.firstChoice.position}, ${r.firstChoice.ability.toFixed(1)}★)`
+      : 'NONE';
+    const bk = r.backup
+      ? `${r.backup.name} (${r.backup.position}, ${r.backup.ability.toFixed(1)}★)`
+      : 'NONE';
+    const dv = r.development
+      ? `${r.development.name} (${r.development.position}, ${r.development.age}y, ${r.development.potential.toFixed(1)}★ pot)`
+      : 'None';
+    return `- ${r.code} [${r.verdictLabel}]: 1st=${fc} | Backup=${bk} | Dev=${dv}`;
+  });
+  return `3-TIER SQUAD DEPTH VERDICTS (${summary.headline}):\n${lines.join('\n')}`;
+}
