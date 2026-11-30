@@ -323,6 +323,7 @@ export function AppMainContent(props: AppMainContentProps) {
               <TacticalWarRoom
                 onRequestImport={() => onSelectTab('sync')}
                 players={players}
+                matches={matches}
                 saveDate={saveDate}
                 nextFixture={nextFixture}
                 clubName={clubName}

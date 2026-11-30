@@ -10,7 +10,7 @@ import {
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { PlayerRecord } from '../types/fm27';
+import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -27,12 +27,14 @@ import { InteractivePitchBuilder } from './InteractivePitchBuilder';
 import { LastMatchTacticBlueprintCard } from './LastMatchTacticBlueprintCard';
 import { MatchPrepCard } from './MatchPrepCard';
 import { MatchdayCompanionView } from './MatchdayCompanionView';
+import { PlayVsInstructionsCard } from './PlayVsInstructionsCard';
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
 
 export type TacticsSubTab = 'pitch' | 'prep' | 'setpieces' | 'playbook';
 
 interface TacticalWarRoomProps {
   players: PlayerRecord[];
+  matches?: MatchLogEntry[];
   saveDate: string;
   nextFixture: string;
   clubName: string;
@@ -55,9 +57,11 @@ interface TacticalWarRoomProps {
 }
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
+const EMPTY_MATCHES: MatchLogEntry[] = [];
 
 export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   players,
+  matches = EMPTY_MATCHES,
   saveDate,
   nextFixture,
   clubName,
@@ -348,6 +352,12 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               onChangeCustomSlots={handleCustomSlotsChange}
               onChangeApplyToAnalystOnly={handleApplyOnlyChange}
               onSolvedLineupChange={handleSolvedLineupChange}
+            />
+
+            <PlayVsInstructionsCard
+              matches={matches}
+              tactic={hydratedFmSave?.lastMatchTactic ?? null}
+              onAskAnalyst={onAskAnalyst}
             />
 
             {competitionRules?.matchdaySubsLimit && (

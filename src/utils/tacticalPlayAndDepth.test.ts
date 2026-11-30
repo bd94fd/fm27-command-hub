@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { LastMatchTacticBlueprint } from '../types/fmSave';
+import {
+  buildPlayVsInstructionsReport,
+  buildThreeTierSquadDepth,
+  formatPlayVsInstructionsForAnalyst,
+  formatThreeTierDepthForAnalyst,
+} from './tacticalPlayAndDepth.ts';
+
+function mkMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
+  return {
+    id: `m-${Math.random().toString(36).slice(2, 7)}`,
+    eventNumber: 1,
+    date: '2026-09-12',
+    competition: 'Eerste Nationale VV',
+    opponent: 'KVK Tienen',
+    venue: 'H',
+    result: 'W',
+    score: '2-0',
+    xGFor: 1.85,
+    xGAgainst: 0.72,
+    possession: 57,
+    shotsFor: '15 (7)',
+    shotsAgainst: '7 (2)',
+    cccFor: 3,
+    cccAgainst: 1,
+    passCompletion: 84,
+    goalTimeline: '',
+    potm: 'Test Player',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  };
+}
+
+function mkTactic(overrides: Partial<LastMatchTacticBlueprint> = {}): LastMatchTacticBlueprint {
+  return {
+    tacticName: '4-2-3-1 Control Press',
+    inPossessionFormation: '4-2-3-1',
+    outOfPossessionFormation: '4-4-2',
+    mentality: 'Positive',
+    teamInstructions: {
+      inPossession: ['Play Out of Defence', 'Work Ball Into Box'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['High Press'],
+      mentality: 'Positive',
+      passingDirectness: 'Shorter',
+      pressingIntensity: 'Much More Often',
+    },
+    slots: [],
+    ...overrides,
+  } as LastMatchTacticBlueprint;
+}
+
+function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: `p-${Math.random().toString(36).slice(2, 7)}`,
+    number: 8,
+    name: 'Test Player',
+    position: 'MC',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 500,
+    expires: '2028-06-30',
+    nation: 'Belgium',
+    personality: 'Balanced',
+    status: 'Starter',
+    rating: 7.1,
+    apps: '12',
+    minutes: 950,
+    goals: 2,
+    assists: 3,
+    xG: 1.5,
+    xGPer90: 0.14,
+    xA: 2.2,
+    xAPer90: 0.2,
+    drbPer90: 1.0,
+    prPassesPer90: 4.0,
+    hdrPct: 50,
+    intPer90: 1.5,
+    tckPct: 75,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 13,
+      passing: 13,
+      finishing: 12,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 13,
+    },
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    ...overrides,
+  };
+}
+
+test('buildPlayVsInstructionsReport excludes friendlies and reports insufficient sample below 3 competitive matches', () => {
+  const matches = [
+    mkMatch({ competition: 'Friendly', possession: 65, xGFor: 3.0 }),
+    mkMatch({ competition: 'Club Friendly', possession: 62, xGFor: 2.5 }),
+    mkMatch({ competition: 'Eerste Nationale VV', possession: 50, xGFor: 1.4 }),
+    mkMatch({ competition: 'Eerste Nationale VV', possession: 52, xGFor: 1.5 }),
+  ];
+
+  const report = buildPlayVsInstructionsReport(matches, mkTactic());
+  assert.equal(report.hasEnoughData, false);
+  assert.equal(report.sampleSize, 2);
+  assert.equal(report.overallStatus, 'insufficient_sample');
+  assert.match(formatPlayVsInstructionsForAnalyst(report), /Insufficient competitive sample \(2\/3/);
+});
+
+test('buildPlayVsInstructionsReport marks aligned control press and flags mismatches when numbers contradict instructions', () => {
+  const alignedMatches = [mkMatch(), mkMatch(), mkMatch()];
+  const aligned = buildPlayVsInstructionsReport(alignedMatches, mkTactic());
+  assert.equal(aligned.hasEnoughData, true);
+  assert.equal(aligned.overallStatus, 'aligned');
+  assert.equal(aligned.checks.length, 4);
+  assert.match(formatPlayVsInstructionsForAnalyst(aligned), /PLAY VS INSTRUCTIONS/);
+
+  const mismatchedMatches = [
+    mkMatch({ possession: 41, passCompletion: 72, xGFor: 0.7, xGAgainst: 1.9, shotsFor: '6 (2)', shotsAgainst: '16 (7)' }),
+    mkMatch({ possession: 43, passCompletion: 74, xGFor: 0.8, xGAgainst: 1.8, shotsFor: '7 (2)', shotsAgainst: '15 (6)' }),
+    mkMatch({ possession: 40, passCompletion: 71, xGFor: 0.6, xGAgainst: 2.1, shotsFor: '5 (1)', shotsAgainst: '18 (8)' }),
+  ];
+  const mismatch = buildPlayVsInstructionsReport(mismatchedMatches, mkTactic());
+  assert.equal(mismatch.overallStatus, 'mismatch');
+  assert.ok(mismatch.checks.some((c) => c.id === 'possession' && c.status === 'mismatch'));
+  assert.ok(mismatch.checks.some((c) => c.id === 'attack' && c.status === 'mismatch'));
+  assert.ok(mismatch.checks.some((c) => c.id === 'defence' && c.status === 'mismatch'));
+  assert.ok(mismatch.checks.some((c) => c.id === 'balance' && c.status === 'mismatch'));
+});
+
+test('buildPlayVsInstructionsReport handles direct and cautious instructions cleanly', () => {
+  const directTactic = mkTactic({
+    mentality: 'Cautious',
+    teamInstructions: {
+      inPossession: ['Pass Into Space'],
+      inTransition: [],
+      outOfPossession: [],
+      mentality: 'Cautious',
+      passingDirectness: 'More Direct',
+      pressingIntensity: 'Standard',
+    },
+  });
+  const matches = [
+    mkMatch({ possession: 60, shotsFor: '7 (2)', xGFor: 0.65, xGAgainst: 1.35 }),
+    mkMatch({ possession: 61, shotsFor: '8 (3)', xGFor: 0.7, xGAgainst: 1.3 }),
+    mkMatch({ possession: 59, shotsFor: '8 (2)', xGFor: 0.6, xGAgainst: 1.3 }),
+  ];
+  const report = buildPlayVsInstructionsReport(matches, directTactic);
+  assert.equal(report.overallStatus, 'mismatch');
+  assert.ok(report.checks.some((c) => c.id === 'possession' && c.status === 'drifting'));
+});
+
+test('buildThreeTierSquadDepth assigns First Choice, Backup, Development and formats Analyst summary', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({ id: 'gk1', name: 'Starter GK', position: 'GK', age: 27, ability: 3.5, potential: 3.5 }),
+    mkPlayer({ id: 'gk2', name: 'Backup GK', position: 'GK', age: 25, ability: 2.5, potential: 2.5 }),
+    mkPlayer({ id: 'gk3', name: 'Youth GK', position: 'GK', age: 19, ability: 2.0, potential: 4.0 }),
+    mkPlayer({ id: 'rb1', name: 'Only RB', position: 'DR', age: 26, ability: 3.0, potential: 3.0 }),
+    mkPlayer({ id: 'st1', name: 'Starter ST', position: 'STC', age: 28, ability: 4.0, potential: 4.0 }),
+    mkPlayer({ id: 'st2', name: 'Veteran ST', position: 'STC', age: 31, ability: 3.0, potential: 3.0 }),
+  ];
+
+  const depth = buildThreeTierSquadDepth(squad);
+  assert.equal(depth.rows.length, 8);
+
+  const gk = depth.rows.find((r) => r.code === 'GK')!;
+  assert.equal(gk.verdict, 'strong');
+  assert.equal(gk.firstChoice?.name, 'Starter GK');
+  assert.equal(gk.backup?.name, 'Backup GK');
+  assert.equal(gk.development?.name, 'Youth GK');
+
+  const rb = depth.rows.find((r) => r.code === 'RB')!;
+  assert.equal(rb.verdict, 'thin_backup');
+  assert.equal(rb.totalOptions, 1);
+
+  const st = depth.rows.find((r) => r.code === 'ST')!;
+  assert.equal(st.verdict, 'no_youth');
+
+  const lb = depth.rows.find((r) => r.code === 'LB')!;
+  assert.equal(lb.verdict, 'gap');
+
+  const analystText = formatThreeTierDepthForAnalyst(depth);
+  assert.match(analystText, /3-TIER SQUAD DEPTH VERDICTS/);
+  assert.match(analystText, /GK \[3-Tier Strong\]: 1st=Starter GK/);
+  assert.match(analystText, /LB \[Priority Gap\]: 1st=NONE/);
+});
