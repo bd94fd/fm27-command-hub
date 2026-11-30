@@ -33,6 +33,10 @@ import {
   formatMentoringPlanForAnalyst,
 } from './mentoringOptimizer';
 import {
+  buildSeasonRecapReport,
+  formatSeasonRecapForAnalyst,
+} from './seasonRecapAwards';
+import {
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -1594,6 +1598,26 @@ export function buildLiveTacticalAnalystContext(
         tier: 'P3',
         fullText: `=== ${formatMentoringPlanForAnalyst(mentoringPlan)}`,
         compactText: `Mentoring: ${mentoringPlan.headline}`,
+      });
+    }
+
+    const seasonRecap = buildSeasonRecapReport({
+      clubName: decoded?.meta?.clubName || clubName,
+      saveDate: hydratedFmSave?.saveDateLabel || saveDate,
+      players,
+      matches,
+      leagueStanding: decoded?.leagueStanding ?? null,
+      bankBalance: decoded?.finances?.balance ?? null,
+      runwayLabel: hydratedFmSave?.financialRunway?.status
+        ? `Runway: ${hydratedFmSave.financialRunway.status}`
+        : null,
+    });
+    if (seasonRecap.hasData) {
+      blocks.push({
+        id: 'season_recap_awards',
+        tier: 'P3',
+        fullText: `=== ${formatSeasonRecapForAnalyst(seasonRecap)}`,
+        compactText: `Season Recap: ${seasonRecap.headline}`,
       });
     }
   }
