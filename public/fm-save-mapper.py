@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=36"
+MAPPER_CACHE_BUSTER = "?v=37"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -1820,14 +1820,18 @@ def _is_player_on_trial(
     player_obj: Any,
     contract_obj: Any,
     game_date: Any = None,
+    club_uid: int | None = None,
 ) -> bool:
     """Detect whether a club-registered player is on a short-term trial rather than a
     permanent, amateur, non-contract, youth, or loan deal.
 
-    Verified across all 162,549 players in FM27 27.1.0:
+    Verified across FM27 27.1.0 & 27.1.1 saves:
     - Permanent / Youth / Amateur / Non-Contract players always carry `has_terms=True`
-      with a non-None `kind` and `squad_status`.
+      at their registered club with a non-None `kind` and `squad_status`.
     - Loaned players carry `on_loan=True` with parent-club terms.
+    - Contracted trialists (on trial from another club) carry `on_loan=False`, a
+      `has_terms=False` / `wage=0` registration entry at the managed club, and a
+      parent-club `has_terms=True` entry that `fmsave` promotes onto `contract_obj`.
     - Free-agent trialists carry a club registration (`on_loan=False`), `wage=0`,
       no contract terms (`kind=None`, `squad_status=None`, no `has_terms` chain entry),
       and temporary spell dates (`end_source == "player_record"` or a 1-60 day window).
@@ -1841,13 +1845,37 @@ def _is_player_on_trial(
         return True
     if bool(getattr(player_obj, "on_loan", False)) or bool(getattr(contract_obj, "on_loan", False)):
         return False
+
+    chain = getattr(contract_obj, "chain", None) or ()
+    resolved_club_uid = club_uid if club_uid is not None else _int(getattr(player_obj, "club_uid", None))
+    if resolved_club_uid is not None and chain:
+        terms_uids = set(getattr(contract_obj, "chain_club_uids_with_terms", None) or ())
+        has_club_terms = resolved_club_uid in terms_uids or any(
+            _int(getattr(ch, "club_uid", None)) == resolved_club_uid
+            and bool(getattr(ch, "has_terms", False))
+            for ch in chain
+        )
+        has_unpaid_club_reg = any(
+            _int(getattr(ch, "club_uid", None)) == resolved_club_uid
+            and not bool(getattr(ch, "has_terms", False))
+            and (_int(getattr(ch, "wage", None), 0) or 0) <= 0
+            for ch in chain
+        )
+        contract_club_uid = _int(getattr(contract_obj, "club_uid", None))
+        if (
+            has_unpaid_club_reg
+            and not has_club_terms
+            and contract_club_uid is not None
+            and contract_club_uid != resolved_club_uid
+        ):
+            return True
+
     if getattr(contract_obj, "kind", None) is not None:
         return False
     if getattr(contract_obj, "squad_status", None) is not None:
         return False
     if getattr(contract_obj, "chain_club_uids_with_terms", None):
         return False
-    chain = getattr(contract_obj, "chain", None) or ()
     if any(bool(getattr(ch, "has_terms", False)) for ch in chain):
         return False
     wage = _int(getattr(contract_obj, "wage", None), 0) or 0
@@ -1884,14 +1912,20 @@ def _extract_contract_details(
 ) -> dict[str, Any]:
     """Pass 1 Tier-1: Extract promised playing time, true release clauses, optional extensions,
     match bonuses, and loan wage contribution % safely without exposing raw hidden values."""
+    if is_on_trial:
+        # Trialists have no active club contract terms; never copy parent-club clauses/bonuses.
+        return {
+            "promisedPlayingTime": "On Trial",
+            "releaseClauses": [],
+            "otherClauses": [],
+            "optionalExtensionYears": 0,
+            "bonuses": {},
+            "loanWageContributionPct": None,
+        }
     promised = (
-        "On Trial"
-        if is_on_trial
-        else (
-            _label(_first_attr(contract_obj, ("playing_time", "promised_playing_time", "squad_status", "agreed_playing_time")))
-            or _label(_first_attr(player_obj, ("agreed_playing_time", "squad_status")))
-            or "Squad Player"
-        )
+        _label(_first_attr(contract_obj, ("playing_time", "promised_playing_time", "squad_status", "agreed_playing_time")))
+        or _label(_first_attr(player_obj, ("agreed_playing_time", "squad_status")))
+        or "Squad Player"
     )
     release_clauses: list[dict[str, Any]] = []
     other_clauses: list[dict[str, Any]] = []
@@ -3101,11 +3135,31 @@ def step_players() -> str:
         personality_label = _infer_personality_label(attr_map["determination"], pers)
         sort_keys[uid] = ability_stars
 
-        is_on_trial = _is_player_on_trial(p, contract, game_date)
-        contract_end = getattr(contract, "end", None) if contract else None
-        contract_months = _int(
-            getattr(p, "contract_expiry_months", None),
-            _months_until(contract_end, game_date) if contract_end else (None if is_on_trial else 12),
+        is_on_trial = _is_player_on_trial(p, contract, game_date, club_uid=club_uid)
+        contract_belongs_to_other_club = bool(
+            is_on_trial
+            and contract is not None
+            and club_uid is not None
+            and _int(getattr(contract, "club_uid", None)) is not None
+            and _int(getattr(contract, "club_uid", None)) != club_uid
+        )
+        contract_end = (
+            None
+            if contract_belongs_to_other_club
+            else (getattr(contract, "end", None) if contract else None)
+        )
+        contract_months = (
+            None
+            if is_on_trial and contract_end is None
+            else _int(
+                getattr(p, "contract_expiry_months", None),
+                _months_until(contract_end, game_date) if contract_end else (None if is_on_trial else 12),
+            )
+        )
+        wage_pw = (
+            0
+            if is_on_trial
+            else (_int(getattr(contract, "wage", None)) if contract else None)
         )
 
         # Attach baseline contract details from player.contract (enriched further from save.contracts() below)
@@ -3159,12 +3213,12 @@ def step_players() -> str:
             "rightFoot": right_foot,
             "heightCm": height_cm,
             "positionRatings": pos_ratings,
-            "wagePw": _int(getattr(contract, "wage", None)) if contract else None,
+            "wagePw": wage_pw,
             "marketValue": market_value,
             "marketValueState": market_value_state,
             "marketValueCapped": tv_capped,
             "potentialUncertain": potential_uncertain,
-            "expires": _dmy(contract_end) if contract else None,
+            "expires": _dmy(contract_end) if contract_end else None,
             "contractExpiryMonths": contract_months,
             "contractDetails": contract_details,
             "onLoan": bool(getattr(p, "on_loan", False)),
@@ -8519,7 +8573,9 @@ def step_4_4_contracts_and_suspensions(fast_sync: bool | None = None) -> str:
         for p_rec in players_out:
             c_row = contract_by_uid.get(int(p_rec["uid"]))
             if c_row is not None:
-                p_rec["contractDetails"] = _extract_contract_details(c_row)
+                p_rec["contractDetails"] = _extract_contract_details(
+                    c_row, is_on_trial=bool(p_rec.get("onTrial"))
+                )
                 contracts_enriched += 1
 
         if contracts_timed_out:
