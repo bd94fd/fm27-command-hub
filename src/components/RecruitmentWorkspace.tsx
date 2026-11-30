@@ -171,6 +171,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         (p) =>
           (p.teamSlot === undefined || p.teamSlot === 0) &&
           !p.onLoan &&
+          !p.onTrial &&
           p.status !== 'Youth'
       ),
     [players]

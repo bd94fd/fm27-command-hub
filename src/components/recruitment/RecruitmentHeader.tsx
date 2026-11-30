@@ -327,6 +327,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
               {audit.squadTierCounts.senior} Senior · {audit.squadTierCounts.youthReserve} U21/Res
               {audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''}
+              {(audit.squadTierCounts.onTrial ?? 0) > 0 ? ` · ${audit.squadTierCounts.onTrial} Trial` : ''}
             </div>
           )}
         </div>

@@ -733,6 +733,19 @@ export function evaluateSquadDepth(
 }
 
 export function evaluateContractStanding(player: PlayerRecord): ContractStandingInsight {
+  if (player.onTrial === true) {
+    return {
+      annualWage: NaN,
+      monthsRemaining:
+        typeof player.contractExpiryMonths === 'number' && Number.isFinite(player.contractExpiryMonths)
+          ? player.contractExpiryMonths
+          : null,
+      renewalRisk: 'Secure',
+      promisedPlayingTime: 'On Trial',
+      promiseMismatch: null,
+    };
+  }
+
   const annualWage =
     typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
       ? Math.round(player.wagePw * 52)

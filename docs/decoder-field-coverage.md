@@ -168,6 +168,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.14.9
 | Squad contract | Contract bonuses | `players[].contractDetails.bonuses` | decoder-optional | 93/143 | partial |  |
 | Squad contract | Loan wage contribution | `players[].contractDetails.loanWageContributionPct` | decoder-optional | 0/143 | missing | Null for permanent contracts; the UI shows no loan contribution. |
 | Squad contract | Loan flag | `players[].onLoan` | decoder | 143/143 | supplied |  |
+| Squad contract | Trialist flag | `players[].onTrial` | decoder | 143/143 | supplied | Added in BUG-011 (`?v=35`) |
 | Squad contract | Squad slot | `players[].teamSlot` | decoder | 143/143 | supplied |  |
 | Squad stats | Appearances | `players[].apps` | decoder | 143/143 | supplied |  |
 | Squad stats | Minutes | `players[].minutes` | decoder | 143/143 | supplied |  |

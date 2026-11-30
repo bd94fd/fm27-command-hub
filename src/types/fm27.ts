@@ -55,6 +55,7 @@ export interface PlayerRecord {
   teamSlot?: number;
   squadUnit?: 'First Team' | 'Reserves' | 'U21' | 'U18';
   onLoan?: boolean;
+  onTrial?: boolean;
   homeGrownClub?: boolean;
   homeGrownNation?: boolean;
   xGPrevented?: number | null;

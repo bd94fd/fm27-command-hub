@@ -131,7 +131,9 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         </h4>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-slate-400">Hub Squad Role:</span>
-          <span className="font-semibold text-slate-200 text-right">{player.status}</span>
+          <span className="font-semibold text-slate-200 text-right">
+            {player.onTrial ? 'On Trial' : player.status}
+          </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-slate-400">Contract Promise:</span>
@@ -149,10 +151,10 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-slate-400">Contract Expires:</span>
+          <span className="text-slate-400">{player.onTrial ? 'Trial Ends:' : 'Contract Expires:'}</span>
           <span className="font-mono text-amber-300 text-right tabular-nums">
             {formatContractExpiry(player.expires)}
-            {analysis.contractStanding.monthsRemaining !== null
+            {!player.onTrial && analysis.contractStanding.monthsRemaining !== null
               ? ` (${analysis.contractStanding.monthsRemaining}m left)`
               : ''}
           </span>

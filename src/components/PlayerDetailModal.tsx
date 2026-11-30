@@ -371,6 +371,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       On Loan
                     </span>
                   )}
+                  {player.onTrial && (
+                    <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
+                      On Trial
+                    </span>
+                  )}
                   {player.morale && (
                     <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-micro text-slate-300">
                       Morale: {player.morale}
@@ -484,6 +489,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {player.onLoan && (
                 <span className="rounded-md bg-purple-500/15 border border-purple-500/35 px-2 py-0.5 text-micro font-semibold text-purple-300">
                   On Loan
+                </span>
+              )}
+              {player.onTrial && (
+                <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
+                  On Trial
                 </span>
               )}
               {player.morale && (
