@@ -2,9 +2,80 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   FOREGROUND_UPDATE_CHECK_INTERVAL_MS,
+  bindRegistrationUpdateListeners,
+  checkRegistrationForUpdateNow,
+  formatManualUpdateCheckToast,
   isUpdateCheckDue,
   resolveForegroundUpdateIntervalMs,
+  type ServiceWorkerLike,
+  type ServiceWorkerRegistrationLike,
 } from './pwaUpdateCheck';
+
+class FakeServiceWorker implements ServiceWorkerLike {
+  state: string;
+  private listeners = new Map<string, Set<() => void>>();
+
+  constructor(initialState: string) {
+    this.state = initialState;
+  }
+
+  addEventListener(type: string, listener: () => void): void {
+    const set = this.listeners.get(type) ?? new Set<() => void>();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  transitionTo(nextState: string): void {
+    this.state = nextState;
+    for (const listener of this.listeners.get('statechange') ?? []) {
+      listener();
+    }
+  }
+
+  listenerCount(type: string): number {
+    return this.listeners.get(type)?.size ?? 0;
+  }
+}
+
+class FakeRegistration implements ServiceWorkerRegistrationLike<FakeServiceWorker> {
+  waiting: FakeServiceWorker | null = null;
+  installing: FakeServiceWorker | null = null;
+  updateBehavior: () => Promise<void> = async () => {};
+  private listeners = new Map<string, Set<() => void>>();
+
+  async update(): Promise<void> {
+    await this.updateBehavior();
+  }
+
+  addEventListener(type: string, listener: () => void): void {
+    const set = this.listeners.get(type) ?? new Set<() => void>();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  fireUpdateFound(worker: FakeServiceWorker): void {
+    this.installing = worker;
+    for (const listener of this.listeners.get('updatefound') ?? []) {
+      listener();
+    }
+  }
+
+  listenerCount(type: string): number {
+    return this.listeners.get(type)?.size ?? 0;
+  }
+}
+
+test('default foreground update check interval is 5 minutes', () => {
+  assert.equal(FOREGROUND_UPDATE_CHECK_INTERVAL_MS, 5 * 60 * 1000);
+});
 
 test('a check is not due right after the last one', () => {
   assert.equal(isUpdateCheckDue(1_000, 1_000), false);
@@ -45,4 +116,121 @@ test('the interval override only accepts a usable number', () => {
     resolveForegroundUpdateIntervalMs('soon'),
     FOREGROUND_UPDATE_CHECK_INTERVAL_MS
   );
+});
+
+test('bindRegistrationUpdateListeners catches an already-installing worker without missing startup updatefound', () => {
+  const reg = new FakeRegistration();
+  const installingWorker = new FakeServiceWorker('installing');
+  reg.installing = installingWorker;
+
+  const waitingSeen: FakeServiceWorker[] = [];
+  const cleanup = bindRegistrationUpdateListeners(
+    reg,
+    () => true,
+    (worker) => waitingSeen.push(worker)
+  );
+
+  assert.equal(waitingSeen.length, 0);
+  installingWorker.transitionTo('installed');
+  assert.deepEqual(waitingSeen, [installingWorker]);
+
+  cleanup();
+  assert.equal(reg.listenerCount('updatefound'), 0);
+  assert.equal(installingWorker.listenerCount('statechange'), 0);
+});
+
+test('bindRegistrationUpdateListeners catches an already-waiting worker and future updatefound events', () => {
+  const reg = new FakeRegistration();
+  const waitingWorker = new FakeServiceWorker('installed');
+  reg.waiting = waitingWorker;
+
+  const waitingSeen: FakeServiceWorker[] = [];
+  const cleanup = bindRegistrationUpdateListeners(
+    reg,
+    () => true,
+    (worker) => waitingSeen.push(worker)
+  );
+
+  assert.deepEqual(waitingSeen, [waitingWorker]);
+
+  const nextWorker = new FakeServiceWorker('installing');
+  reg.fireUpdateFound(nextWorker);
+  nextWorker.transitionTo('installed');
+  assert.deepEqual(waitingSeen, [waitingWorker, nextWorker]);
+
+  cleanup();
+});
+
+test('bindRegistrationUpdateListeners ignores first-time install when there is no active controller', () => {
+  const reg = new FakeRegistration();
+  const firstWorker = new FakeServiceWorker('installed');
+  reg.installing = firstWorker;
+
+  const waitingSeen: FakeServiceWorker[] = [];
+  const cleanup = bindRegistrationUpdateListeners(
+    reg,
+    () => false,
+    (worker) => waitingSeen.push(worker)
+  );
+
+  assert.equal(waitingSeen.length, 0);
+  cleanup();
+});
+
+test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, and up-to-date outcomes', async () => {
+  const reg = new FakeRegistration();
+  const waitingSeen: FakeServiceWorker[] = [];
+
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), false),
+    'offline'
+  );
+  assert.equal(
+    await checkRegistrationForUpdateNow<FakeServiceWorker>(
+      null,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true
+    ),
+    'unavailable'
+  );
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
+    'up-to-date'
+  );
+
+  const installingWorker = new FakeServiceWorker('installing');
+  reg.updateBehavior = async () => {
+    reg.installing = installingWorker;
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
+    'update-found'
+  );
+
+  const waitingWorker = new FakeServiceWorker('installed');
+  reg.installing = null;
+  reg.updateBehavior = async () => {
+    reg.waiting = waitingWorker;
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
+    'update-found'
+  );
+  assert.deepEqual(waitingSeen, [waitingWorker]);
+
+  reg.updateBehavior = async () => {
+    throw new Error('network failed');
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
+    'offline'
+  );
+});
+
+test('formatManualUpdateCheckToast returns clear plain-English messages for every outcome', () => {
+  assert.match(formatManualUpdateCheckToast('update-found'), /New version found/i);
+  assert.match(formatManualUpdateCheckToast('up-to-date'), /latest version/i);
+  assert.match(formatManualUpdateCheckToast('offline'), /Offline/i);
+  assert.match(formatManualUpdateCheckToast('unavailable'), /not available/i);
 });

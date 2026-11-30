@@ -60,8 +60,10 @@ interface MobileMoreSheetProps {
   canPromptInstall: boolean;
   isIosSafari: boolean;
   updateAvailable: boolean;
+  isCheckingForUpdate?: boolean;
   onPromptInstall: () => void;
   onApplyUpdate: () => void;
+  onCheckForUpdate?: () => void;
   onExportBackup: () => void;
   onOpenShare: () => void;
   onRequestRestore: () => void;
@@ -99,8 +101,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   canPromptInstall,
   isIosSafari,
   updateAvailable,
+  isCheckingForUpdate = false,
   onPromptInstall,
   onApplyUpdate,
+  onCheckForUpdate,
   onExportBackup,
   onOpenShare,
   onRequestRestore,
@@ -599,7 +603,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               App &amp; Data
             </h3>
             <div className="space-y-2">
-              {updateAvailable && (
+              {updateAvailable ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -616,7 +620,28 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </div>
                   </div>
                 </button>
-              )}
+              ) : onCheckForUpdate ? (
+                <button
+                  type="button"
+                  disabled={isCheckingForUpdate}
+                  onClick={onCheckForUpdate}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 text-emerald-400 shrink-0 ${
+                      isCheckingForUpdate ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">
+                      {isCheckingForUpdate ? 'Checking for Updates…' : 'Check for Updates'}
+                    </div>
+                    <div className="text-micro text-slate-400">
+                      Pull the latest app build without losing your saved club
+                    </div>
+                  </div>
+                </button>
+              ) : null}
 
               {/* Install App */}
               {isInstalled ? (

@@ -14,6 +14,7 @@ import { SharedReportView } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
+import { formatManualUpdateCheckToast } from '../../utils/pwaUpdateCheck';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { FormationPresetKey } from '../../utils/bestXiSolver';
 import type {
@@ -209,6 +210,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             canPromptInstall={pwa.canPromptInstall}
             isIosSafari={pwa.isIosSafari}
             updateAvailable={pwa.updateAvailable}
+            isCheckingForUpdate={pwa.isCheckingForUpdate}
             onPromptInstall={() => {
               void pwa.promptInstall().then((outcome) => {
                 if (outcome === 'accepted') {
@@ -217,6 +219,11 @@ export function AppOverlays(props: AppOverlaysProps) {
               });
             }}
             onApplyUpdate={pwa.applyUpdate}
+            onCheckForUpdate={() => {
+              void pwa.checkForUpdate().then((outcome) => {
+                onToast(formatManualUpdateCheckToast(outcome));
+              });
+            }}
             onExportBackup={onExportBackup}
             onOpenShare={() => onSetShareOpen(true)}
             onRequestRestore={onRequestRestore}
