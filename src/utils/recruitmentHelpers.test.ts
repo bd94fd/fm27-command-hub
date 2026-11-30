@@ -191,6 +191,43 @@ test('partitionContractClausesAndBonuses separates Match Bonuses from Release Cl
   assert.ok(notes.some((n) => /Low Release Clause/i.test(n)));
 });
 
+test('R106: partitionContractClausesAndBonuses and getPlaybookContractNotes handle fmsave 0.14.10 clauses and assistBonus', () => {
+  const player = makePlayer({
+    wagePw: 800,
+    contractDetails: {
+      promisedPlayingTime: 'Important Player',
+      optionalExtensionYears: 0,
+      releaseClauses: [{ type: 'Assist Bonus', amount: 150 }],
+      otherClauses: [
+        { category: 'wage_rise', label: 'Yearly Wage Rise', percentage: 15 },
+        {
+          category: 'extension',
+          label: '1-Yr Extension After League Apps',
+          triggerCount: 20,
+        },
+        { category: 'sell_on', label: 'Sell-On Fee %', percentage: 20 },
+      ],
+      bonuses: {
+        appearanceFee: 200,
+        goalBonus: null,
+        assistBonus: null,
+        cleanSheetBonus: null,
+        unusedSubFee: null,
+      },
+      loanWageContributionPct: null,
+    },
+  });
+
+  const partitioned = partitionContractClausesAndBonuses(player.contractDetails);
+  assert.equal(partitioned.bonuses.assistBonus, 150);
+  assert.equal(partitioned.releaseClauses.length, 0);
+  assert.equal(partitioned.otherClauses.length, 3);
+
+  const notes = getPlaybookContractNotes(player);
+  assert.ok(notes.some((n) => /Yearly Wage Rise \(15%\)/i.test(n)));
+  assert.ok(notes.some((n) => /1-Yr Extension After League Apps \(at 20 apps\)/i.test(n)));
+});
+
 test('Playbook v2.0 Section 7: evaluatePlaybookArchetype tags & scores all 6 archetypes and Free Trial badges', () => {
   const st = evaluatePlaybookArchetype('STC', {
     finishing: 16,

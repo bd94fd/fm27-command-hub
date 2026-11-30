@@ -76,9 +76,25 @@ export interface ContractReleaseClause {
   amount: number;
 }
 
+export type ContractClauseCategory =
+  | 'wage_rise'
+  | 'extension'
+  | 'sell_on'
+  | 'wage_drop'
+  | 'landmark_bonus';
+
+export interface ContractClauseItem {
+  category: ContractClauseCategory;
+  label: string;
+  amount?: number | null;
+  percentage?: number | null;
+  triggerCount?: number | null;
+}
+
 export interface ContractBonuses {
   appearanceFee?: number | null;
   goalBonus?: number | null;
+  assistBonus?: number | null;
   cleanSheetBonus?: number | null;
   unusedSubFee?: number | null;
 }
@@ -86,6 +102,7 @@ export interface ContractBonuses {
 export interface ContractDetails {
   promisedPlayingTime: string;
   releaseClauses: ContractReleaseClause[];
+  otherClauses?: ContractClauseItem[];
   optionalExtensionYears: number;
   bonuses: ContractBonuses;
   loanWageContributionPct: number | null;

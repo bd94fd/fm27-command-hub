@@ -527,9 +527,11 @@ export function evaluateTargetSquadDepth(
 
 export interface PartitionedContractTerms {
   releaseClauses: Array<{ type: string; amount: number }>;
+  otherClauses: NonNullable<NonNullable<PlayerRecord['contractDetails']>['otherClauses']>;
   bonuses: {
     appearanceFee: number | null;
     goalBonus: number | null;
+    assistBonus: number | null;
     cleanSheetBonus: number | null;
     unusedSubFee: number | null;
   };
@@ -537,8 +539,39 @@ export interface PartitionedContractTerms {
 }
 
 /**
+ * Formats a decoded non-release contract clause (wage rise, sell-on %,
+ * appearance-based extension, landmark bonus) identically for UI cards
+ * and the AI Analyst context.
+ */
+export function formatContractClauseSummary(
+  clause: NonNullable<NonNullable<PlayerRecord['contractDetails']>['otherClauses']>[number]
+): string {
+  const details: string[] = [];
+  if (typeof clause.percentage === 'number' && clause.percentage > 0) {
+    details.push(`${clause.percentage}%`);
+  }
+  if (typeof clause.amount === 'number' && clause.amount > 0) {
+    const suffix = clause.category === 'wage_rise' ? '/wk' : '';
+    details.push(`£${clause.amount.toLocaleString()}${suffix}`);
+  }
+  if (typeof clause.triggerCount === 'number' && clause.triggerCount > 0) {
+    const unit =
+      clause.label.toLowerCase().includes('cap')
+        ? 'caps'
+        : clause.label.toLowerCase().includes('assist') && !clause.label.toLowerCase().includes('goal')
+          ? 'assists'
+          : clause.label.toLowerCase().includes('goal')
+            ? 'goals'
+            : 'apps';
+    details.push(`at ${clause.triggerCount} ${unit}`);
+  }
+  return details.length > 0 ? `${clause.label} (${details.join(' · ')})` : clause.label;
+}
+
+/**
  * Separates genuine Release Clauses from Match Bonuses (Appearance Fee, Goal Bonus,
- * Clean Sheet Bonus, Unused Sub Fee) so match bonuses never appear inside Release Clauses.
+ * Assist Bonus, Clean Sheet Bonus, Unused Sub Fee) and structured 0.14.10 clauses
+ * so match bonuses never appear inside Release Clauses.
  */
 export function partitionContractClausesAndBonuses(
   contractDetails?: PlayerRecord['contractDetails']
@@ -546,6 +579,7 @@ export function partitionContractClausesAndBonuses(
   const bonuses = {
     appearanceFee: contractDetails?.bonuses?.appearanceFee ?? null,
     goalBonus: contractDetails?.bonuses?.goalBonus ?? null,
+    assistBonus: contractDetails?.bonuses?.assistBonus ?? null,
     cleanSheetBonus: contractDetails?.bonuses?.cleanSheetBonus ?? null,
     unusedSubFee: contractDetails?.bonuses?.unusedSubFee ?? null,
   };
@@ -555,6 +589,8 @@ export function partitionContractClausesAndBonuses(
     const t = (rc.type || '').toLowerCase();
     if (/appearance/.test(t)) {
       if (!bonuses.appearanceFee && rc.amount > 0) bonuses.appearanceFee = rc.amount;
+    } else if (/assist\s*bonus/.test(t)) {
+      if (!bonuses.assistBonus && rc.amount > 0) bonuses.assistBonus = rc.amount;
     } else if (/goal\s*bonus/.test(t)) {
       if (!bonuses.goalBonus && rc.amount > 0) bonuses.goalBonus = rc.amount;
     } else if (/clean\s*sheet/.test(t)) {
@@ -566,8 +602,13 @@ export function partitionContractClausesAndBonuses(
     }
   }
 
+  const otherClauses = Array.isArray(contractDetails?.otherClauses)
+    ? contractDetails.otherClauses
+    : [];
+
   return {
     releaseClauses,
+    otherClauses,
     bonuses,
     loanWageContributionPct:
       typeof contractDetails?.loanWageContributionPct === 'number'
@@ -577,12 +618,12 @@ export function partitionContractClausesAndBonuses(
 }
 
 /**
- * Generates Playbook v2.0 contract notes flagging bloated Unused Sub fees
- * or low Release Clauses that require renegotiation.
+ * Generates Playbook v2.0 contract notes flagging bloated Unused Sub fees,
+ * low Release Clauses, steep yearly wage rises, and appearance-based extensions.
  */
 export function getPlaybookContractNotes(player: PlayerRecord): string[] {
   const notes: string[] = [];
-  const { releaseClauses, bonuses } = partitionContractClausesAndBonuses(
+  const { releaseClauses, otherClauses, bonuses } = partitionContractClausesAndBonuses(
     player.contractDetails
   );
 
@@ -608,6 +649,22 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
     if (belowMarket || lowForKeyAsset) {
       notes.push(
         `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — Playbook v2.0: renegotiate or remove before rival bids trigger it below true value.`
+      );
+    }
+  }
+
+  for (const clause of otherClauses) {
+    if (
+      clause.category === 'wage_rise' &&
+      typeof clause.percentage === 'number' &&
+      clause.percentage >= 10
+    ) {
+      notes.push(
+        `Steep ${formatContractClauseSummary(clause)} — compounds payroll every summer; flatten or cap on next renewal.`
+      );
+    } else if (clause.category === 'extension') {
+      notes.push(
+        `Automatic Extension Clause (${formatContractClauseSummary(clause)}) — factor appearance trigger into squad rotation and renewal timing.`
       );
     }
   }

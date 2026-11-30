@@ -67,6 +67,8 @@ Purpose: remember tools and skills worth adding later, so we do not search for t
 | `plugin87/ux-ui-agent-skills` | R54 or R62, only if we adopt the full kit | Strong design QA and accessibility gates. | https://github.com/plugin87/ux-ui-agent-skills | MIT | The copied skill alone is guidance-only. The gates need the full kit. |
 | `nextlevelbuilder/ui-ux-pro-max-skill` | R26, for new design work | Design generation and styling intelligence. | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill | MIT | It generates designs; it does not audit an existing screen. |
 | `Nutlope/hallmark` | R22 or R26 | Anti-AI-slop design guidance. | https://github.com/Nutlope/hallmark | MIT | A style skill, not a measured audit. |
+| Pure-JS `.fm` decoding (`fzstd` approach) | Future mobile decode speed wave | Reads `.fm` saves in browser JS with an 8 KB zstd library, avoiding the ~15s Pyodide cold boot. | https://github.com/iinatee/half-space | MIT | Watch only; keep battle-tested `fmsave` as source of truth until a JS parser proves full build parity. |
+| `github/awesome-copilot` | On-demand reference only | Large curated catalogue of reusable AI instructions and QA skills. Checked 29 Nov 2026: no skill beats our existing FM27 suite yet. | https://github.com/github/awesome-copilot | MIT | Cherry-pick individual skills only when a roadmap item needs one; never bulk-install. |
 
 ## FM27 ecosystem GitHub watchlist (R69)
 
@@ -74,7 +76,8 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.9`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.10`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
 | `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |

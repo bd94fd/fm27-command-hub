@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=33"
+MAPPER_CACHE_BUSTER = "?v=34"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -1691,6 +1691,7 @@ def _extract_contract_details(contract_obj: Any, player_obj: Any = None) -> dict
         or "Squad Player"
     )
     release_clauses: list[dict[str, Any]] = []
+    other_clauses: list[dict[str, Any]] = []
     bonuses: dict[str, Any] = {}
     ext_years = _int(
         _first_attr(
@@ -1702,15 +1703,115 @@ def _extract_contract_details(contract_obj: Any, player_obj: Any = None) -> dict
     if ext_years < 0:
         ext_years = 0
 
+    def _add_other_clause(
+        category: str,
+        label_txt: str,
+        *,
+        amount: int | None = None,
+        percentage: int | None = None,
+        trigger_count: int | None = None,
+    ) -> None:
+        if len(other_clauses) >= 12:
+            return
+        entry: dict[str, Any] = {"category": category, "label": label_txt}
+        if amount is not None and amount > 0:
+            entry["amount"] = amount
+        if percentage is not None and percentage > 0:
+            entry["percentage"] = percentage
+        if trigger_count is not None and trigger_count > 0:
+            entry["triggerCount"] = trigger_count
+        if entry not in other_clauses:
+            other_clauses.append(entry)
+
     raw_clauses = _first_attr(contract_obj, ("clauses", "release_clauses", "contract_clauses")) if contract_obj is not None else None
     if isinstance(raw_clauses, (list, tuple)):
-        for cl in raw_clauses[:20]:
+        for cl in raw_clauses[:24]:
             cl_type = _label(_first_attr(cl, ("clause_type", "type", "name", "kind"))) or ""
-            cl_type_lower = cl_type.lower()
+            cl_type_lower = cl_type.lower().replace("_", " ")
             cl_amt = _int(_first_attr(cl, ("amount", "value", "fee", "minimum_fee")), None)
             cl_param = _int(_first_attr(cl, ("parameter", "years")), None)
 
-            # Separate Match Bonuses from true Release Clauses
+            # 1. Appearance-triggered extensions & salary rises (must run BEFORE appearance_fee)
+            if "league appearance extension" in cl_type_lower:
+                avoid_rel = "relegation" in cl_type_lower
+                label_txt = (
+                    "1-Yr Extension (Avoid Relegation)"
+                    if avoid_rel
+                    else "1-Yr Extension After League Apps"
+                )
+                _add_other_clause("extension", label_txt, trigger_count=cl_param)
+                continue
+            if "salary after league appearances" in cl_type_lower:
+                if cl_amt is not None and cl_amt > 0:
+                    _add_other_clause(
+                        "wage_rise",
+                        "Wage After League Apps",
+                        amount=cl_amt,
+                        trigger_count=cl_param,
+                    )
+                continue
+            if "salary after international caps" in cl_type_lower:
+                if cl_amt is not None and cl_amt > 0:
+                    _add_other_clause(
+                        "wage_rise",
+                        "Wage After Int. Caps",
+                        amount=cl_amt,
+                        trigger_count=cl_param,
+                    )
+                continue
+
+            # 2. Percentage & automatic wage clauses (fmsave 0.14.10)
+            if "yearly salary rise" in cl_type_lower or "yearly wage rise" in cl_type_lower:
+                pct = cl_param if (cl_param is not None and cl_param > 0) else cl_amt
+                if pct is not None and pct > 0:
+                    _add_other_clause("wage_rise", "Yearly Wage Rise", percentage=pct)
+                continue
+            if "sell on" in cl_type_lower or "sell-on" in cl_type_lower:
+                pct = cl_param if (cl_param is not None and cl_param > 0) else cl_amt
+                if pct is not None and pct > 0:
+                    _add_other_clause("sell_on", "Sell-On Fee %", percentage=pct)
+                continue
+            if "relegation salary drop" in cl_type_lower or "relegation wage drop" in cl_type_lower:
+                pct = cl_param if (cl_param is not None and cl_param > 0) else cl_amt
+                if pct is not None and pct > 0:
+                    _add_other_clause("wage_drop", "Relegation Wage Drop", percentage=pct)
+                continue
+
+            # 3. Optional club extension
+            if "optional extension" in cl_type_lower:
+                if ext_years == 0 and cl_param is not None and cl_param > 0:
+                    ext_years = cl_param
+                continue
+
+            # 4. Seasonal landmark & international cap bonuses
+            if "landmark" in cl_type_lower:
+                if cl_amt is not None and cl_amt > 0:
+                    if "combined" in cl_type_lower:
+                        lbl = "Goals + Assists Landmark Bonus"
+                    elif "assist" in cl_type_lower:
+                        lbl = "Seasonal Assist Landmark Bonus"
+                    else:
+                        lbl = "Seasonal Goal Landmark Bonus"
+                    if "goal" in cl_type_lower and "goalBonus" not in bonuses:
+                        bonuses["goalBonus"] = cl_amt
+                    _add_other_clause(
+                        "landmark_bonus",
+                        lbl,
+                        amount=cl_amt,
+                        trigger_count=cl_param,
+                    )
+                continue
+            if "international cap bonus" in cl_type_lower:
+                if cl_amt is not None and cl_amt > 0:
+                    _add_other_clause(
+                        "landmark_bonus",
+                        "International Cap Bonus",
+                        amount=cl_amt,
+                        trigger_count=cl_param,
+                    )
+                continue
+
+            # 5. Per-match Bonuses (separate from Release Clauses)
             if "appearance" in cl_type_lower:
                 if cl_amt is not None and cl_amt > 0:
                     bonuses["appearanceFee"] = cl_amt
@@ -1723,18 +1824,18 @@ def _extract_contract_details(contract_obj: Any, player_obj: Any = None) -> dict
                 if cl_amt is not None and cl_amt > 0:
                     bonuses["cleanSheetBonus"] = cl_amt
                 continue
-            if "goal" in cl_type_lower and ("bonus" in cl_type_lower or "landmark" in cl_type_lower):
+            if "assist" in cl_type_lower and "bonus" in cl_type_lower:
+                if cl_amt is not None and cl_amt > 0:
+                    bonuses["assistBonus"] = cl_amt
+                continue
+            if "goal" in cl_type_lower and "bonus" in cl_type_lower:
                 if cl_amt is not None and cl_amt > 0:
                     bonuses["goalBonus"] = cl_amt
-                continue
-            if "optional extension" in cl_type_lower:
-                if ext_years == 0 and cl_param is not None and cl_param > 0:
-                    ext_years = cl_param
                 continue
             if any(tok in cl_type_lower for tok in ("bonus", "salary", "wage", "cap")):
                 continue
 
-            # True Release Clauses only
+            # 6. True Release Clauses only
             if any(tok in cl_type_lower for tok in ("release", "minimum fee", "buyout")):
                 if cl_amt is not None and cl_amt > 0:
                     release_clauses.append({"type": cl_type or "Release Clause", "amount": cl_amt})
@@ -1753,12 +1854,15 @@ def _extract_contract_details(contract_obj: Any, player_obj: Any = None) -> dict
 
     app_fee = _int(_first_attr(contract_obj, ("appearance_fee", "appearance_bonus")), None)
     goal_bonus = _int(_first_attr(contract_obj, ("goal_bonus",)), None)
+    assist_bonus = _int(_first_attr(contract_obj, ("assist_bonus",)), None)
     cs_bonus = _int(_first_attr(contract_obj, ("clean_sheet_bonus", "shutout_bonus")), None)
     unused_fee = _int(_first_attr(contract_obj, ("unused_sub_fee", "unused_substitute_fee")), None)
     if app_fee is not None and app_fee > 0 and "appearanceFee" not in bonuses:
         bonuses["appearanceFee"] = app_fee
     if goal_bonus is not None and goal_bonus > 0 and "goalBonus" not in bonuses:
         bonuses["goalBonus"] = goal_bonus
+    if assist_bonus is not None and assist_bonus > 0 and "assistBonus" not in bonuses:
+        bonuses["assistBonus"] = assist_bonus
     if cs_bonus is not None and cs_bonus > 0 and "cleanSheetBonus" not in bonuses:
         bonuses["cleanSheetBonus"] = cs_bonus
     if unused_fee is not None and unused_fee > 0 and "unusedSubFee" not in bonuses:
@@ -1774,6 +1878,7 @@ def _extract_contract_details(contract_obj: Any, player_obj: Any = None) -> dict
     return {
         "promisedPlayingTime": promised,
         "releaseClauses": release_clauses,
+        "otherClauses": other_clauses,
         "optionalExtensionYears": ext_years,
         "bonuses": bonuses,
         "loanWageContributionPct": loan_pct,

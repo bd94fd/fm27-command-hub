@@ -351,5 +351,33 @@ class TestScoutBadgesAndDivisionBenchmarks(unittest.TestCase):
             mapper._compute_division_benchmarks = orig_compute
 
 
+class TestContractClauses01410(unittest.TestCase):
+    def test_extracts_new_01410_clauses_without_misclassifying_appearance_fee(self) -> None:
+        contract = SimpleNamespace(
+            squad_status="IMPORTANT_PLAYER",
+            clauses=[
+                SimpleNamespace(kind="LEAGUE_APPEARANCE_EXTENSION", value=0, parameter=20),
+                SimpleNamespace(kind="SALARY_AFTER_LEAGUE_APPEARANCES", value=1800, parameter=15),
+                SimpleNamespace(kind="YEARLY_SALARY_RISE", value=0, parameter=10),
+                SimpleNamespace(kind="SELL_ON_FEE_PERCENTAGE", value=0, parameter=25),
+                SimpleNamespace(kind="ASSIST_BONUS", value=250, parameter=None),
+                SimpleNamespace(kind="APPEARANCE_FEE", value=300, parameter=None),
+                SimpleNamespace(kind="MINIMUM_FEE_RELEASE", value=750000, parameter=None),
+            ],
+        )
+        details = mapper._extract_contract_details(contract)
+        self.assertEqual(details["bonuses"].get("appearanceFee"), 300)
+        self.assertEqual(details["bonuses"].get("assistBonus"), 250)
+        self.assertEqual(len(details["releaseClauses"]), 1)
+        self.assertEqual(details["releaseClauses"][0]["amount"], 750000)
+
+        by_label = {c["label"]: c for c in details["otherClauses"]}
+        self.assertEqual(by_label["1-Yr Extension After League Apps"]["triggerCount"], 20)
+        self.assertEqual(by_label["Wage After League Apps"]["amount"], 1800)
+        self.assertEqual(by_label["Wage After League Apps"]["triggerCount"], 15)
+        self.assertEqual(by_label["Yearly Wage Rise"]["percentage"], 10)
+        self.assertEqual(by_label["Sell-On Fee %"]["percentage"], 25)
+
+
 if __name__ == "__main__":
     unittest.main()

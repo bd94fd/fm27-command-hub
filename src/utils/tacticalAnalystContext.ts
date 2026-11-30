@@ -21,6 +21,7 @@ import {
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
+import { formatContractClauseSummary } from './recruitmentHelpers';
 import {
   CustomSlotOverride,
   FormationPresetKey,
@@ -161,11 +162,16 @@ export function buildTacticalAnalystContext(data: Pass0ExtractionPayload): strin
         p.contractDetails?.optionalExtensionYears && p.contractDetails.optionalExtensionYears > 0
           ? `, ClubOpt=+${p.contractDetails.optionalExtensionYears}y`
           : '';
+      const otherClauses = p.contractDetails?.otherClauses || [];
+      const clauseStr =
+        otherClauses.length > 0
+          ? `, Clauses=[${otherClauses.slice(0, 3).map(formatContractClauseSummary).join('; ')}]`
+          : '';
       const banStr =
         p.activeSuspensions && p.activeSuspensions.length > 0
           ? `, BANNED(${p.activeSuspensions[0].matchesRemaining}m ${p.activeSuspensions[0].scope})`
           : '';
-      return `- ${p.name} (${p.primaryPosition}, ${formatAge(p.age)}y${extStr}${banStr}): Badges=[${p.scoutBadges.join(', ')}], Traits=[${p.traits.join(', ')}]`;
+      return `- ${p.name} (${p.primaryPosition}, ${formatAge(p.age)}y${extStr}${clauseStr}${banStr}): Badges=[${p.scoutBadges.join(', ')}], Traits=[${p.traits.join(', ')}]`;
     })
     .join('\n');
 
