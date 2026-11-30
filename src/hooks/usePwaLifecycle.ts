@@ -5,8 +5,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  bindRegistrationUpdateListeners,
+  checkRegistrationForUpdateNow,
   isUpdateCheckDue,
   resolveForegroundUpdateIntervalMs,
+  type ManualUpdateCheckOutcome,
 } from '../utils/pwaUpdateCheck';
 
 export const PWA_INSTALL_DISMISSED_KEY = 'fm27_pwa_install_dismissed_v1';
@@ -137,7 +140,9 @@ export interface PwaLifecycleState {
   dismissInstallBanner: () => void;
   updateAvailable: boolean;
   showUpdateBanner: boolean;
+  isCheckingForUpdate: boolean;
   applyUpdate: () => void;
+  checkForUpdate: () => Promise<ManualUpdateCheckOutcome>;
   dismissUpdateBanner: () => void;
   launchedFmFile: File | null;
   clearLaunchedFmFile: () => void;
@@ -159,8 +164,10 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     useState<BeforeInstallPromptEventLike | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<boolean>(false);
   const [updateDismissed, setUpdateDismissed] = useState<boolean>(false);
+  const [isCheckingForUpdate, setIsCheckingForUpdate] = useState<boolean>(false);
   const [launchedFmFile, setLaunchedFmFile] = useState<File | null>(null);
 
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
   const reloadingRef = useRef<boolean>(false);
   const lastUpdateCheckAtRef = useRef<number>(Number.POSITIVE_INFINITY);
@@ -229,31 +236,13 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     }
 
     let cancelled = false;
-    let registrationRef: ServiceWorkerRegistration | null = null;
-    let trackedInstalling: ServiceWorker | null = null;
+    let unbindRegistration: (() => void) | null = null;
 
     const markWaiting = (worker: ServiceWorker | null) => {
       if (cancelled || !worker) return;
       waitingWorkerRef.current = worker;
       setUpdateAvailable(true);
       setUpdateDismissed(false);
-    };
-
-    const handleStateChange = () => {
-      if (
-        trackedInstalling &&
-        trackedInstalling.state === 'installed' &&
-        navigator.serviceWorker.controller
-      ) {
-        markWaiting(trackedInstalling);
-      }
-    };
-
-    const handleUpdateFound = () => {
-      if (!registrationRef?.installing) return;
-      trackedInstalling?.removeEventListener('statechange', handleStateChange);
-      trackedInstalling = registrationRef.installing;
-      trackedInstalling.addEventListener('statechange', handleStateChange);
     };
 
     const handleControllerChange = () => {
@@ -272,7 +261,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
-      const reg = registrationRef;
+      const reg = registrationRef.current;
       if (!reg) return;
       const now = Date.now();
       if (
@@ -294,14 +283,16 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
 
     const attachRegistration = (reg: ServiceWorkerRegistration | undefined) => {
       if (cancelled || !reg) return;
-      registrationRef = reg;
+      registrationRef.current = reg;
       // The browser already checked during this load, so wait a full interval before
-      // asking again. A waiting worker from an earlier session still prompts now.
+      // asking again. A waiting or already-installing worker still prompts now.
       lastUpdateCheckAtRef.current = Date.now();
-      if (reg.waiting && navigator.serviceWorker.controller) {
-        markWaiting(reg.waiting);
-      }
-      reg.addEventListener('updatefound', handleUpdateFound);
+      unbindRegistration?.();
+      unbindRegistration = bindRegistrationUpdateListeners(
+        reg,
+        () => Boolean(navigator.serviceWorker.controller),
+        (worker) => markWaiting(worker)
+      );
     };
 
     void navigator.serviceWorker
@@ -326,8 +317,8 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
         'controllerchange',
         handleControllerChange
       );
-      registrationRef?.removeEventListener('updatefound', handleUpdateFound);
-      trackedInstalling?.removeEventListener('statechange', handleStateChange);
+      unbindRegistration?.();
+      unbindRegistration = null;
     };
   }, []);
 
@@ -386,6 +377,35 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     }
   }, []);
 
+  const checkForUpdate = useCallback(async (): Promise<ManualUpdateCheckOutcome> => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return 'unavailable';
+    }
+    setIsCheckingForUpdate(true);
+    try {
+      let reg = registrationRef.current;
+      if (!reg) {
+        reg = (await navigator.serviceWorker.getRegistration()) ?? null;
+        if (reg) {
+          registrationRef.current = reg;
+        }
+      }
+      lastUpdateCheckAtRef.current = Date.now();
+      return await checkRegistrationForUpdateNow(
+        reg,
+        () => Boolean(navigator.serviceWorker.controller),
+        (worker) => {
+          waitingWorkerRef.current = worker;
+          setUpdateAvailable(true);
+          setUpdateDismissed(false);
+        },
+        navigator.onLine !== false
+      );
+    } finally {
+      setIsCheckingForUpdate(false);
+    }
+  }, []);
+
   const dismissUpdateBanner = useCallback(() => {
     setUpdateDismissed(true);
   }, []);
@@ -416,7 +436,9 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     dismissInstallBanner,
     updateAvailable,
     showUpdateBanner,
+    isCheckingForUpdate,
     applyUpdate,
+    checkForUpdate,
     dismissUpdateBanner,
     launchedFmFile,
     clearLaunchedFmFile,
