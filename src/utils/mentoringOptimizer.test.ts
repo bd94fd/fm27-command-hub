@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { PlayerRecord } from '../types/fm27';
+import {
+  buildMentoringOptimizationPlan,
+  formatMentoringPlanForAnalyst,
+  scoreVisiblePersonality,
+} from './mentoringOptimizer.ts';
+
+function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: `p-${Math.random().toString(36).slice(2, 7)}`,
+    number: 10,
+    name: 'Test Player',
+    position: 'MC',
+    age: 25,
+    ability: 3.0,
+    potential: 3.5,
+    wagePw: 500,
+    expires: '2028-06-30',
+    nation: 'Belgium',
+    personality: 'Balanced',
+    status: 'Starter',
+    squadUnit: 'First Team',
+    rating: 7.0,
+    apps: '10',
+    minutes: 850,
+    goals: 1,
+    assists: 2,
+    xG: 1.0,
+    xGPer90: 0.1,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.0,
+    prPassesPer90: 4.0,
+    hdrPct: 50,
+    intPer90: 1.2,
+    tckPct: 75,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 13,
+      passing: 13,
+      finishing: 11,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 12,
+      leadership: 12,
+    },
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    ...overrides,
+  };
+}
+
+test('scoreVisiblePersonality classifies Elite, Solid, Neutral, and Risk personalities using visible data only', () => {
+  assert.equal(scoreVisiblePersonality('Model Citizen', 18).tier, 'elite');
+  assert.equal(scoreVisiblePersonality('Resolute', 15).tier, 'elite');
+  assert.equal(scoreVisiblePersonality('Determined', 16).tier, 'solid');
+  assert.equal(scoreVisiblePersonality('Balanced', 15).tier, 'solid');
+  assert.equal(scoreVisiblePersonality('Balanced', 11).tier, 'neutral');
+  assert.equal(scoreVisiblePersonality('Casual', 12).tier, 'risk');
+  assert.equal(scoreVisiblePersonality('Slack', 14).tier, 'risk');
+  assert.equal(scoreVisiblePersonality('Balanced', 7).tier, 'risk');
+});
+
+test('buildMentoringOptimizationPlan flags bad influences in active groups, builds unit groups, and identifies youth worth promoting', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'bad-1',
+      name: 'Slack Senior',
+      position: 'MC',
+      age: 29,
+      personality: 'Casual',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 7,
+        leadership: 15,
+      },
+    }),
+    mkPlayer({
+      id: 'm-1',
+      name: 'Captain Pro',
+      position: 'DC',
+      age: 28,
+      personality: 'Model Professional',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 17,
+        leadership: 16,
+      },
+    }),
+    mkPlayer({
+      id: 'y-1',
+      name: 'Young CB',
+      position: 'DC',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 11,
+      },
+    }),
+    mkPlayer({
+      id: 'y-2',
+      name: 'Already Pro Kid',
+      position: 'DC',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      personality: 'Model Citizen',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 18,
+      },
+    }),
+    mkPlayer({
+      id: 'u18-1',
+      name: 'Academy Wonderkid',
+      position: 'DC',
+      age: 17,
+      squadUnit: 'U18',
+      ability: 1.5,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 10,
+      },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(squad, [
+    { groupNumber: 1, label: 'Group 1', members: ['Slack Senior', 'Young CB'] },
+  ]);
+
+  assert.equal(plan.badInfluences.length, 1);
+  assert.equal(plan.badInfluences[0]?.name, 'Slack Senior');
+  assert.equal(plan.badInfluences[0]?.inActiveGroup, 'Group 1');
+
+  assert.equal(plan.existingGroupAudits.length, 1);
+  assert.equal(plan.existingGroupAudits[0]?.status, 'bad_influence');
+
+  assert.equal(plan.recommendedGroups.length, 1);
+  assert.equal(plan.recommendedGroups[0]?.unitLabel, 'Defenders Unit');
+  assert.equal(plan.recommendedGroups[0]?.mentors[0]?.name, 'Captain Pro');
+  assert.equal(plan.recommendedGroups[0]?.mentees.length, 1);
+  assert.equal(plan.recommendedGroups[0]?.mentees[0]?.name, 'Young CB');
+
+  assert.equal(plan.worthPromoting.length, 1);
+  assert.equal(plan.worthPromoting[0]?.name, 'Academy Wonderkid');
+
+  const analystText = formatMentoringPlanForAnalyst(plan);
+  assert.match(analystText, /MENTORING OPTIMISER/);
+  assert.match(analystText, /Slack Senior \(MC, 29y, Casual/);
+  assert.match(analystText, /Captain Pro \(DC, Model Professional\)/);
+  assert.match(analystText, /Academy Wonderkid \(DC, U18/);
+});
+
+test('buildMentoringOptimizationPlan handles empty squad cleanly', () => {
+  const empty = buildMentoringOptimizationPlan([], []);
+  assert.equal(empty.badInfluences.length, 0);
+  assert.equal(empty.recommendedGroups.length, 0);
+  assert.match(empty.headline, /Import a \.fm save/i);
+});

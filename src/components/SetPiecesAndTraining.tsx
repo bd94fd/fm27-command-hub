@@ -23,6 +23,8 @@ import {
   TrainingSlotCategory,
   WeeklyTrainingDay,
 } from '../utils/trainingPlanner';
+import { MentoringOptimizerCard } from './MentoringOptimizerCard';
+import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 
 const CATEGORY_STYLES: Record<
   TrainingSlotCategory,
@@ -72,18 +74,24 @@ const CATEGORY_STYLES: Record<
 
 interface SetPiecesAndTrainingProps {
   players: PlayerRecord[];
+  allPlayers?: PlayerRecord[];
+  mentoringGroups?: DecodedMentoringGroup[];
   saveDate: string;
   upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
   clubName: string;
   onRequestImport?: () => void;
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   players,
+  allPlayers,
+  mentoringGroups = [],
   saveDate,
   upcomingFixtures,
   clubName,
   onRequestImport,
+  onAskAnalyst,
 }) => {
   const setPieceSummary = buildDynamicSetPieceRoutines(players);
   const trainingSchedule = buildDynamicTrainingSchedule(
@@ -653,6 +661,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           ))}
         </div>
       </div>
+
+      <MentoringOptimizerCard
+        players={allPlayers && allPlayers.length > 0 ? allPlayers : players}
+        existingGroups={mentoringGroups}
+        onAskAnalyst={onAskAnalyst}
+      />
     </div>
   );
 };

@@ -29,6 +29,10 @@ import {
   formatThreeTierDepthForAnalyst,
 } from './tacticalPlayAndDepth';
 import {
+  buildMentoringOptimizationPlan,
+  formatMentoringPlanForAnalyst,
+} from './mentoringOptimizer';
+import {
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -1575,6 +1579,23 @@ export function buildLiveTacticalAnalystContext(
       fullText: `=== ${formatThreeTierDepthForAnalyst(threeTierDepth)}`,
       compactText: `3-Tier Depth: ${threeTierDepth.headline}`,
     });
+
+    const mentoringPlan = buildMentoringOptimizationPlan(
+      players,
+      decoded?.mentoring || []
+    );
+    if (
+      mentoringPlan.badInfluences.length > 0 ||
+      mentoringPlan.recommendedGroups.length > 0 ||
+      mentoringPlan.worthPromoting.length > 0
+    ) {
+      blocks.push({
+        id: 'mentoring_optimizer',
+        tier: 'P3',
+        fullText: `=== ${formatMentoringPlanForAnalyst(mentoringPlan)}`,
+        compactText: `Mentoring: ${mentoringPlan.headline}`,
+      });
+    }
   }
 
   // 7b. Save-to-Save Journey Trajectory (when 2+ snapshots cached) — P0 Protected
