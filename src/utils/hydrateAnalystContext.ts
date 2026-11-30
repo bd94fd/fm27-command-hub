@@ -13,6 +13,7 @@ import {
 } from './clubFinances';
 import { formatAge, formatNation } from './squadViewHelpers';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
+import { formatContractClauseSummary } from './recruitmentHelpers';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -280,6 +281,9 @@ export function buildAnalystSaveContext({
       }
       for (const rc of cd.releaseClauses || []) {
         parts.push(`${rc.type} ${formatClubMoney(rc.amount)}`);
+      }
+      for (const oc of cd.otherClauses || []) {
+        parts.push(formatContractClauseSummary(oc));
       }
       return parts.length > 0 ? `- ${p.name}: ${parts.join(' · ')}` : null;
     })

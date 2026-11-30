@@ -6,6 +6,7 @@
 import { formatDynamicCurrency } from '../charts/chartScaleHelpers';
 import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import {
+  formatContractClauseSummary,
   getPlaybookContractNotes,
   partitionContractClausesAndBonuses,
 } from '../../utils/recruitmentHelpers';
@@ -199,6 +200,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       const hasAnyBonus = Boolean(
         partitioned.bonuses.appearanceFee ||
           partitioned.bonuses.goalBonus ||
+          partitioned.bonuses.assistBonus ||
           partitioned.bonuses.cleanSheetBonus ||
           partitioned.bonuses.unusedSubFee ||
           typeof partitioned.loanWageContributionPct === 'number'
@@ -259,6 +261,11 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                     Goal Bonus: £{partitioned.bonuses.goalBonus.toLocaleString()}
                   </div>
                 ) : null}
+                {partitioned.bonuses.assistBonus ? (
+                  <div>
+                    Assist Bonus: £{partitioned.bonuses.assistBonus.toLocaleString()}
+                  </div>
+                ) : null}
                 {partitioned.bonuses.cleanSheetBonus ? (
                   <div>
                     Clean Sheet Bonus: £{partitioned.bonuses.cleanSheetBonus.toLocaleString()}
@@ -280,6 +287,30 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               </div>
             </div>
           </div>
+
+          {partitioned.otherClauses.length > 0 && (
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1.5">
+              <div className="text-2xs uppercase text-slate-400">
+                Wage, Extension &amp; Sell-On Clauses
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {partitioned.otherClauses.map((clause, idx) => (
+                  <span
+                    key={`${clause.category}-${clause.label}-${idx}`}
+                    className={`rounded-md border px-2 py-0.5 font-mono text-micro ${
+                      clause.category === 'wage_rise' || clause.category === 'sell_on'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                        : clause.category === 'extension'
+                          ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
+                          : 'border-slate-700 bg-slate-900/70 text-slate-200'
+                    }`}
+                  >
+                    {formatContractClauseSummary(clause)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {contractNotes.length > 0 && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1 text-amber-200">
