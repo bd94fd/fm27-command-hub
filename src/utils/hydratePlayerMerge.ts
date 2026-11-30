@@ -11,6 +11,7 @@ import type { DecodedFmSavePlayer, DecodedFmSavePayload } from './fmSaveHydrator
 import { normalizePlayerName } from './fmFileImporter';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { formatWeeklyWage, MISSING_VALUE } from './squadViewHelpers';
+import { formatPlayerMoraleLabel } from './clubGovernanceAndTactics';
 import type { AvailabilityIndex } from './hydrateAvailability';
 
 export interface PlayerMergeInput {
@@ -201,8 +202,14 @@ export function mergeSquadWithSave({
     if (typeof dp.potentialUncertain === 'boolean') {
       next.potentialUncertain = dp.potentialUncertain;
     }
-    if (dp.morale !== undefined) {
-      next.morale = dp.morale;
+    if (typeof dp.rawMorale === 'number' && Number.isFinite(dp.rawMorale)) {
+      next.rawMorale = dp.rawMorale;
+    }
+    const resolvedMorale = dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale);
+    if (resolvedMorale !== null && resolvedMorale !== undefined) {
+      next.morale = resolvedMorale;
+    } else if (dp.morale === null) {
+      next.morale = null;
     }
     if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
       next.expires = dp.expires;
@@ -461,7 +468,9 @@ export function mergeSquadWithSave({
         typeof dp.marketValueCapped === 'boolean' ? dp.marketValueCapped : undefined,
       potentialUncertain:
         typeof dp.potentialUncertain === 'boolean' ? dp.potentialUncertain : undefined,
-      morale: dp.morale ?? null,
+      rawMorale:
+        typeof dp.rawMorale === 'number' && Number.isFinite(dp.rawMorale) ? dp.rawMorale : null,
+      morale: dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale),
       status: assignedStatus,
       teamSlot: typeof dp.teamSlot === 'number' ? dp.teamSlot : 0,
       squadUnit: resolveSquadUnit(dp.teamSlot),

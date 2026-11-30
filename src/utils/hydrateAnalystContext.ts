@@ -14,6 +14,7 @@ import {
 import { formatAge, formatNation } from './squadViewHelpers';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import { formatContractClauseSummary } from './recruitmentHelpers';
+import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -194,7 +195,7 @@ export function buildAnalystSaveContext({
     : '';
 
   const facilitiesLine = decoded.facilities
-    ? `Club Facilities: Training=${String(decoded.facilities.training ?? 'Unknown')}, Youth=${String(decoded.facilities.youth ?? 'Unknown')}, Corporate=${String(decoded.facilities.corporate ?? 'Unknown')}`
+    ? `Club Facilities: ${formatClubFacilitiesSummary(decoded.facilities)}`
     : '';
 
   const vacanciesLine =

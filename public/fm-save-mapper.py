@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=35"
+MAPPER_CACHE_BUSTER = "?v=36"
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -288,6 +288,7 @@ _STATE: dict[str, Any] = {
     "facilities": {},
     "sponsorships": [],
     "transfer_windows": {"isOpen": False},
+    "active_transfer_offers": [],
     "competition_rules": {},
     "division_benchmarks": None,
     "selections": {},
@@ -1144,6 +1145,7 @@ def step_close() -> None:
     _STATE["facilities"] = {}
     _STATE["sponsorships"] = []
     _STATE["transfer_windows"] = {"isOpen": False}
+    _STATE["active_transfer_offers"] = []
     _STATE["competition_rules"] = {}
     _STATE["division_benchmarks"] = None
     _STATE["selections"] = {}
@@ -1624,6 +1626,7 @@ def step_open(
             _collect_promises(val, attr_nm)
 
     # Probe optional top-level fmsave table methods if present in newer fmsave versions
+    board_requests_out: list[dict[str, Any]] = []
     for tbl_nm in ("board_confidence", "board_expectations", "club_vision", "objectives", "supporter_confidence", "promises", "manager_contracts"):
         fn = getattr(save, tbl_nm, None)
         if callable(fn):
@@ -1644,6 +1647,136 @@ def step_open(
                     supp_raw = scoped_rows[0]
             except Exception:
                 pass
+
+    # fmsave 0.15.0+: typed player_promises() for managed clubs
+    player_promises_fn = getattr(save, "player_promises", None)
+    if callable(player_promises_fn):
+        probed_fields.append("save.player_promises()")
+        try:
+            raw_pp = _safe_call(player_promises_fn, "player_promises", default=()) or ()
+            seen_pp: set[tuple[Any, ...]] = set()
+            for idx, item in enumerate(raw_pp):
+                item_club = getattr(item, "club_uid", None)
+                if club_uid is not None and item_club is not None and item_club != club_uid:
+                    continue
+                p_uid = _int(getattr(item, "player_uid", None))
+                kind_obj = getattr(item, "kind", None)
+                kind_lbl = _label(kind_obj)
+                kind_raw = _int(getattr(kind_obj, "raw", None))
+                if kind_lbl and kind_lbl.lower() != "unknown":
+                    subject = kind_lbl.replace("_", " ").title()
+                elif kind_raw is not None:
+                    subject = f"Player Promise #{kind_raw}"
+                else:
+                    subject = "Player Promise"
+                made_dmy = _dmy(getattr(item, "made_on", None))
+                due_dmy = _dmy(getattr(item, "deadline", None))
+                dedup_key = (p_uid, subject, made_dmy, due_dmy)
+                if dedup_key in seen_pp:
+                    continue
+                seen_pp.add(dedup_key)
+                summary_parts = [subject]
+                if made_dmy:
+                    summary_parts.append(f"Made {made_dmy}")
+                if due_dmy:
+                    summary_parts.append(f"Due {due_dmy}")
+                club_promises_out.append({
+                    "id": f"fmsave_promise_{idx}_{p_uid or 0}",
+                    "playerUid": p_uid,
+                    "subject": subject,
+                    "targetName": None,
+                    "summary": " · ".join(summary_parts),
+                    "dueDate": due_dmy,
+                    "madeDate": made_dmy,
+                    "status": "active",
+                    "source": "save_binary",
+                })
+                if len(club_promises_out) >= 16:
+                    break
+        except Exception:
+            pass
+
+    # fmsave 0.15.0+: typed board_requests() for managed clubs
+    board_requests_fn = getattr(save, "board_requests", None)
+    if callable(board_requests_fn):
+        probed_fields.append("save.board_requests()")
+        try:
+            raw_br = _safe_call(board_requests_fn, "board_requests", default=()) or ()
+            for idx, item in enumerate(raw_br):
+                item_club = getattr(item, "club_uid", None)
+                if club_uid is not None and item_club is not None and item_club != club_uid:
+                    continue
+                kind_obj = getattr(item, "kind", None)
+                kind_lbl = _label(kind_obj)
+                kind_raw = _int(getattr(kind_obj, "raw", None))
+                if kind_lbl and kind_lbl.lower() != "unknown":
+                    kind_text = kind_lbl.replace("_", " ").title()
+                elif kind_raw is not None:
+                    kind_text = f"Board Request #{kind_raw}"
+                else:
+                    kind_text = "Board Request"
+                status_obj = getattr(item, "status", None)
+                status_val = getattr(status_obj, "value", status_obj)
+                status_str = str(status_val or "pending").lower()
+                board_requests_out.append({
+                    "id": f"board_req_{idx}_{kind_raw or 0}",
+                    "kind": kind_text,
+                    "kindRaw": kind_raw,
+                    "status": "in_progress" if "progress" in status_str else "pending",
+                    "requestedOn": _dmy(getattr(item, "requested_on", None)),
+                    "startedOn": _dmy(getattr(item, "started_on", None)),
+                    "expectedCompletionOn": _dmy(getattr(item, "expected_completion_on", None)),
+                })
+                if len(board_requests_out) >= 16:
+                    break
+        except Exception:
+            pass
+
+    # fmsave 0.15.0+: active transfer_offers() involving managed club (graceful skip on unsupported transfer_man layouts)
+    active_offers_out: list[dict[str, Any]] = []
+    transfer_offers_fn = getattr(save, "transfer_offers", None)
+    if callable(transfer_offers_fn):
+        try:
+            raw_offers = transfer_offers_fn() or ()
+            for item in raw_offers:
+                buyer_uid = _int(getattr(item, "buyer_club_uid", None))
+                seller_uid = _int(getattr(item, "seller_club_uid", None))
+                if club_uid is not None and buyer_uid != club_uid and seller_uid != club_uid:
+                    continue
+                direction = "incoming" if buyer_uid == club_uid else "outgoing"
+                other_club = (
+                    getattr(item, "seller_club_name", None)
+                    if direction == "incoming"
+                    else getattr(item, "buyer_club_name", None)
+                )
+                status_lbl = _label(getattr(item, "status", None))
+                inst_total = sum(
+                    (_int(getattr(x, "fee", None), 0) or 0)
+                    for x in (getattr(item, "installment_fees", None) or ())
+                )
+                app_total = sum(
+                    (_int(getattr(x, "fee", None), 0) or 0)
+                    for x in (getattr(item, "appearance_fees", None) or ())
+                )
+                active_offers_out.append({
+                    "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
+                    "playerUid": _int(getattr(item, "player_uid", None)),
+                    "playerName": str(getattr(item, "player_name", None) or "Unknown Player"),
+                    "direction": direction,
+                    "otherClubName": str(other_club) if other_club else None,
+                    "fee": _int(getattr(item, "fee", None), 0) or 0,
+                    "installmentsTotal": inst_total,
+                    "appearanceFeesTotal": app_total,
+                    "nextSaleProfitPercent": _int(getattr(item, "next_sale_profit_percent", None)),
+                    "status": status_lbl.replace("_", " ").title() if status_lbl and status_lbl.lower() != "unknown" else "Active",
+                    "submittedOn": _dmy(getattr(item, "submitted_on", None)),
+                    "transferDate": _dmy(getattr(item, "transfer_date", None)),
+                })
+                if len(active_offers_out) >= 20:
+                    break
+        except Exception:
+            active_offers_out = []
+    _STATE["active_transfer_offers"] = active_offers_out
 
     mgr_contract_obj = getattr(target_club, "manager_contract", None) if target_club is not None else None
     mgr_wage = _int(getattr(mgr_contract_obj, "wage", None), None) if mgr_contract_obj is not None else _int(_first_attr(target_club, ("manager_wage",)), None)
@@ -1667,6 +1800,7 @@ def step_open(
         "supporterConfidence": _extract_confidence(supp_raw),
         "boardObjectives": board_objectives_out,
         "clubPromises": club_promises_out,
+        "boardRequests": board_requests_out,
         "binaryProbedFields": probed_fields,
     }
 
@@ -3018,6 +3152,7 @@ def step_players() -> str:
             "abilityStars": ability_stars,
             "potentialStars": potential_stars,
             "personalityLabel": personality_label,
+            "rawMorale": _int(getattr(p, "raw_morale", None)),
             "condition": cond_pct,
             "sharpness": sharp_pct,
             "leftFoot": left_foot,
@@ -6237,6 +6372,19 @@ def _extract_club_injuries_fast(
         return None
 
 
+def _format_facility_rating(val: Any) -> str | None:
+    """Format an fmsave ClubFacilities CodedValue as a clean label or honest N/20 rating."""
+    if val is None:
+        return None
+    lbl = _label(val)
+    if lbl and lbl.lower() != "unknown":
+        return lbl.replace("_", " ").title()
+    raw = _int(getattr(val, "raw", None))
+    if raw is not None and 1 <= raw <= 20:
+        return f"{raw}/20"
+    return None
+
+
 def _extract_club_facilities_fast(save: Any, club_uid: int | None) -> dict[str, Any] | None:
     """Club-span direct facilities reader (~0.002s instead of scanning 38k clubs)."""
     ctx = getattr(save, "_context", None)
@@ -6270,15 +6418,21 @@ def _extract_club_facilities_fast(save: Any, club_uid: int | None) -> dict[str, 
             facilities: dict[str, Any] = {}
             if rows:
                 f0 = rows[0]
-                corp = _label(getattr(f0, "corporate_facilities", None))
-                trn = _label(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
-                yth = _label(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                corp = _format_facility_rating(getattr(f0, "corporate_facilities", None))
+                trn = _format_facility_rating(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
+                yth = _format_facility_rating(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                acad = _format_facility_rating(getattr(f0, "academy_coaching", None))
+                yrec = _format_facility_rating(getattr(f0, "youth_recruitment", None))
                 if corp:
                     facilities["corporate"] = corp
                 if trn:
                     facilities["training"] = trn
                 if yth:
                     facilities["youth"] = yth
+                if acad:
+                    facilities["academyCoaching"] = acad
+                if yrec:
+                    facilities["youthRecruitment"] = yrec
             return facilities
     except Exception as exc:
         _record_fast_fallback("facilities", exc)
@@ -6427,15 +6581,21 @@ def step_3_3_facilities(fast_sync: bool | None = None) -> str:
                                 break
                     if rows:
                         f0 = rows[0]
-                        corp = _label(getattr(f0, "corporate_facilities", None))
-                        trn = _label(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
-                        yth = _label(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                        corp = _format_facility_rating(getattr(f0, "corporate_facilities", None))
+                        trn = _format_facility_rating(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
+                        yth = _format_facility_rating(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                        acad = _format_facility_rating(getattr(f0, "academy_coaching", None))
+                        yrec = _format_facility_rating(getattr(f0, "youth_recruitment", None))
                         if corp:
                             facilities["corporate"] = corp
                         if trn:
                             facilities["training"] = trn
                         if yth:
                             facilities["youth"] = yth
+                        if acad:
+                            facilities["academyCoaching"] = acad
+                        if yrec:
+                            facilities["youthRecruitment"] = yrec
         except Exception as exc:
             _STATE["warnings"].append(f"facilities: {type(exc).__name__}")
 
@@ -6655,6 +6815,22 @@ def _extract_typed_team_training(
             if len(schedules_out) >= 20:
                 break
 
+        coach_assignments_out: list[dict[str, Any]] = []
+        for ca in getattr(target_tr, "coach_assignments", None) or ():
+            raw_cats = getattr(ca, "categories", None) or ()
+            cat_labels: list[str] = []
+            for cat in raw_cats:
+                cat_lbl = _label(cat)
+                if cat_lbl and cat_lbl.lower() != "unknown":
+                    cat_labels.append(cat_lbl.replace("_", " ").title())
+            if not cat_labels:
+                continue
+            coach_assignments_out.append({
+                "staffUid": _int(getattr(ca, "staff_uid", None)),
+                "staffName": None,
+                "categories": cat_labels,
+            })
+
         return {
             "clubUid": _int(getattr(target_tr, "club_uid", None), club_uid),
             "teamSlot": _int(getattr(target_tr, "team_slot", None), 0),
@@ -6662,6 +6838,7 @@ def _extract_typed_team_training(
             "totalWeeks": len(weeks_list),
             "calendar": calendar_out,
             "scheduleLibrary": schedules_out,
+            "coachAssignments": coach_assignments_out,
         }
     except Exception as exc:
         _STATE["warnings"].append(f"training: {type(exc).__name__}")
@@ -9269,9 +9446,42 @@ def _build_current_payload() -> dict[str, Any]:
         "hasSupporterConfidence": bool((gov_state.get("supporterConfidence") or {}).get("available")),
         "hasBoardObjectives": len(gov_state.get("boardObjectives") or []) > 0,
         "promisesCount": len(gov_state.get("clubPromises") or []),
+        "boardRequestsCount": len(gov_state.get("boardRequests") or []),
         "warningsCount": len(_STATE.get("warnings") or []),
         "fastSync": bool(_STATE.get("fast_sync", False)),
     }
+
+    # Enrich fmsave 0.15.0 player_promises targetName from decoded squad players
+    player_name_by_uid: dict[int, str] = {
+        int(p["uid"]): str(p["name"])
+        for p in players_out
+        if isinstance(p, dict) and p.get("uid") is not None and p.get("name")
+    }
+    if isinstance(gov_state.get("clubPromises"), list):
+        for pr in gov_state["clubPromises"]:
+            if isinstance(pr, dict) and not pr.get("targetName") and pr.get("playerUid") is not None:
+                resolved = player_name_by_uid.get(int(pr["playerUid"]))
+                if resolved:
+                    pr["targetName"] = resolved
+
+    # Enrich fmsave 0.15.0 training.coachAssignments staffName from decoded club staff
+    staff_out = _STATE.get("staff_out", [])
+    staff_name_by_uid: dict[int, str] = {
+        int(st["uid"]): str(st["name"])
+        for st in staff_out
+        if isinstance(st, dict) and st.get("uid") is not None and st.get("name")
+    }
+    mgr_uid = _STATE.get("manager_staff_uid")
+    mgr_name = (gov_state.get("managerContract") or {}).get("managerName")
+    if mgr_uid is not None and mgr_name:
+        staff_name_by_uid.setdefault(int(mgr_uid), str(mgr_name))
+    tr_state = _STATE.get("training")
+    if isinstance(tr_state, dict) and isinstance(tr_state.get("coachAssignments"), list):
+        for ca in tr_state["coachAssignments"]:
+            if isinstance(ca, dict) and not ca.get("staffName") and ca.get("staffUid") is not None:
+                resolved_st = staff_name_by_uid.get(int(ca["staffUid"]))
+                if resolved_st:
+                    ca["staffName"] = resolved_st
 
     meta_out = dict(_STATE.get("meta") or {})
     meta_out["patchCompatibility"] = _build_patch_compatibility(
@@ -9282,7 +9492,7 @@ def _build_current_payload() -> dict[str, Any]:
         "meta": meta_out,
         "clubUid": _STATE["club_uid"],
         "players": players_out,
-        "staff": _STATE.get("staff_out", []),
+        "staff": staff_out,
         "playedMatches": _STATE["played_matches"],
         "upcomingFixtures": _STATE["upcoming_fixtures"],
         "leagueStanding": _STATE["league_standing"],
@@ -9302,6 +9512,7 @@ def _build_current_payload() -> dict[str, Any]:
         "facilities": _STATE["facilities"],
         "sponsorships": _STATE["sponsorships"],
         "transferWindows": _STATE["transfer_windows"],
+        "activeTransferOffers": _STATE.get("active_transfer_offers", []),
         "competitionRules": _STATE["competition_rules"],
         "selections": _STATE["selections"],
         "setPieces": _STATE["set_pieces"],

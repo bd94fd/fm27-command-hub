@@ -51,6 +51,7 @@ export interface PlayerRecord {
   /** True when the save stores a potential range code instead of a fixed PA. */
   potentialUncertain?: boolean;
   morale?: string | null;
+  rawMorale?: number | null;
   status: 'Starter' | 'Rotation' | 'Injured' | 'Surplus' | 'Youth';
   teamSlot?: number;
   squadUnit?: 'First Team' | 'Reserves' | 'U21' | 'U18';

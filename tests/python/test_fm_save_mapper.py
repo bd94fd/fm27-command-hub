@@ -827,6 +827,53 @@ class TestOnTrialPlayerDetection(unittest.TestCase):
         )
 
 
+class TestFmsave0150Upgrades(unittest.TestCase):
+    def test_format_facility_rating_handles_named_and_numeric_coded_values(self):
+        from types import SimpleNamespace
+
+        named = SimpleNamespace(label=SimpleNamespace(name="FAIRLY_BASIC"), raw=5)
+        self.assertEqual(mapper._format_facility_rating(named), "Fairly Basic")
+
+        unknown_valid = SimpleNamespace(label=SimpleNamespace(name="UNKNOWN"), raw=10)
+        self.assertEqual(mapper._format_facility_rating(unknown_valid), "10/20")
+
+        unknown_out_of_range = SimpleNamespace(label=SimpleNamespace(name="UNKNOWN"), raw=0)
+        self.assertIsNone(mapper._format_facility_rating(unknown_out_of_range))
+        self.assertIsNone(mapper._format_facility_rating(None))
+
+    def test_extract_typed_team_training_includes_coach_assignments(self):
+        from datetime import date
+        from types import SimpleNamespace
+
+        ca_active = SimpleNamespace(
+            staff_uid=18006326,
+            categories=(
+                SimpleNamespace(label=SimpleNamespace(name="POSSESSION_TACTICAL"), raw=4),
+                SimpleNamespace(label=SimpleNamespace(name="SET_PIECES"), raw=8),
+            ),
+        )
+        ca_empty = SimpleNamespace(staff_uid=999, categories=())
+        fake_save = SimpleNamespace(
+            training=lambda: [
+                SimpleNamespace(
+                    club_uid=18104898,
+                    team_slot=0,
+                    club_name="KVV Zelzate",
+                    weeks=(),
+                    schedule_library=(),
+                    coach_assignments=(ca_active, ca_empty),
+                )
+            ]
+        )
+        res = mapper._extract_typed_team_training(fake_save, 18104898, date(2027, 10, 3))
+        self.assertEqual(len(res["coachAssignments"]), 1)
+        self.assertEqual(res["coachAssignments"][0]["staffUid"], 18006326)
+        self.assertEqual(
+            res["coachAssignments"][0]["categories"],
+            ["Possession Tactical", "Set Pieces"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -1,6 +1,9 @@
 import { PlayerRecord } from '../types/fm27';
 import {
+  ActiveTransferOffer,
   BoardObjectiveRecord,
+  BoardRequestRecord,
+  ClubFacilitiesSummary,
   ClubGovernanceState,
   ClubPromiseRecord,
   DeepTacticRecord,
@@ -12,6 +15,7 @@ import {
   TacticSlotAssignment,
   TacticTeamInstructions,
 } from '../types/fmSave';
+import { formatClubMoney } from './clubFinances';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import {
   classifyMatchCompetitionBucket,
@@ -397,12 +401,20 @@ export function buildClubGovernanceState(
     );
   }
 
+  const boardRequests: BoardRequestRecord[] = Array.isArray(rawGov?.boardRequests)
+    ? rawGov.boardRequests.filter(
+        (r): r is BoardRequestRecord =>
+          Boolean(r && typeof r === 'object' && typeof r.kind === 'string')
+      )
+    : [];
+
   return {
     managerContract,
     boardConfidence,
     supporterConfidence,
     boardObjectives,
     clubPromises,
+    boardRequests,
     playerPromiseAudits,
     promisesAtRiskCount,
     binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields)
@@ -410,6 +422,114 @@ export function buildClubGovernanceState(
       : [],
     unavailableNotes,
   };
+}
+
+/**
+ * Shared FM27 morale formatter from fmsave 0.15.0 `raw_morale` (0–20 stored scale).
+ * Returns null when absent so callers never invent a morale value.
+ */
+export function formatPlayerMoraleLabel(rawMorale: number | null | undefined): string | null {
+  if (typeof rawMorale !== 'number' || !Number.isFinite(rawMorale)) return null;
+  if (rawMorale >= 18) return 'Superb';
+  if (rawMorale >= 15) return 'Very Good';
+  if (rawMorale >= 12) return 'Good';
+  if (rawMorale >= 9) return 'Fairly Good';
+  if (rawMorale >= 6) return 'Okay';
+  if (rawMorale >= 3) return 'Poor';
+  return 'Abysmal';
+}
+
+/**
+ * Shared club facilities formatter for UI cards and both AI Analyst contexts (R110).
+ * Includes Academy Coaching & Youth Recruitment from fmsave 0.15.0 when decoded.
+ */
+export function formatClubFacilitiesSummary(
+  facilities: ClubFacilitiesSummary | null | undefined
+): string {
+  if (!facilities || typeof facilities !== 'object') {
+    return 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
+  }
+  const parts: string[] = [];
+  if (facilities.training != null && String(facilities.training).trim()) {
+    parts.push(`Training=${String(facilities.training).trim()}`);
+  }
+  if (facilities.youth != null && String(facilities.youth).trim()) {
+    parts.push(`Youth=${String(facilities.youth).trim()}`);
+  }
+  if (facilities.academyCoaching != null && String(facilities.academyCoaching).trim()) {
+    parts.push(`Academy Coaching=${String(facilities.academyCoaching).trim()}`);
+  }
+  if (facilities.youthRecruitment != null && String(facilities.youthRecruitment).trim()) {
+    parts.push(`Youth Recruitment=${String(facilities.youthRecruitment).trim()}`);
+  }
+  if (facilities.corporate != null && String(facilities.corporate).trim()) {
+    parts.push(`Corporate=${String(facilities.corporate).trim()}`);
+  }
+  return parts.length > 0
+    ? parts.join(', ')
+    : 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
+}
+
+/**
+ * Shared board requests summary for ClubGovernanceBanner UI and live Analyst context (R110).
+ */
+export function formatBoardRequestsSummary(
+  requests: BoardRequestRecord[] | null | undefined
+): string | null {
+  if (!Array.isArray(requests) || requests.length === 0) return null;
+  const inProgress = requests.filter((r) => r.status === 'in_progress');
+  const pending = requests.filter((r) => r.status !== 'in_progress');
+  const parts: string[] = [];
+  if (inProgress.length > 0) {
+    const details = inProgress
+      .slice(0, 3)
+      .map(
+        (r) =>
+          `${r.kind}${r.expectedCompletionOn ? ` (est. ${r.expectedCompletionOn})` : ''}`
+      )
+      .join(', ');
+    parts.push(`${inProgress.length} in progress: ${details}`);
+  }
+  if (pending.length > 0) {
+    const grouped = new Map<string, number>();
+    for (const r of pending) {
+      grouped.set(r.kind, (grouped.get(r.kind) ?? 0) + 1);
+    }
+    const labels = [...grouped.entries()]
+      .slice(0, 3)
+      .map(([kind, count]) => (count > 1 ? `${kind} (×${count})` : kind))
+      .join(', ');
+    parts.push(`${pending.length} pending: ${labels}`);
+  }
+  return parts.length > 0 ? parts.join(' | ') : null;
+}
+
+/**
+ * Shared active transfer offers summary for Recruitment UI and live Analyst context (R110).
+ */
+export function formatActiveTransferOffersSummary(
+  offers: ActiveTransferOffer[] | null | undefined
+): string | null {
+  if (!Array.isArray(offers) || offers.length === 0) return null;
+  return offers
+    .slice(0, 6)
+    .map((o) => {
+      const dir = o.direction === 'incoming' ? 'Bid for' : 'Offer for';
+      const club = o.otherClubName
+        ? o.direction === 'incoming'
+          ? ` from ${o.otherClubName}`
+          : ` by ${o.otherClubName}`
+        : '';
+      const totalAddOns = (o.installmentsTotal ?? 0) + (o.appearanceFeesTotal ?? 0);
+      const feeText =
+        o.fee > 0
+          ? `${formatClubMoney(o.fee)}${totalAddOns > 0 ? ` + ${formatClubMoney(totalAddOns)} add-ons` : ''}`
+          : totalAddOns > 0
+            ? `${formatClubMoney(totalAddOns)} add-ons`
+            : 'Free/Unspecified';
+      return `${dir} ${o.playerName}${club} (${feeText}, ${o.status})`;
+    })
+    .join(' | ');
 }
 
 /**

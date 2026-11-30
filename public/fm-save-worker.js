@@ -1,15 +1,15 @@
 /**
  * FM27 Command Hub — Browser Web Worker for local FM26/FM27 .fm Save Parsing.
  *
- * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.14.10)
+ * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.15.0)
  * + zero-copy WORKERFS so large 50–300 MB .fm save files are mounted and read
  * directly from disk inside the browser with zero network upload and zero ArrayBuffer copies.
  */
 
 const PYODIDE_VERSION = '314.0.8';
-const FMSAVE_VERSION = '0.14.10';
+const FMSAVE_VERSION = '0.15.0';
 const FMSAVE_WHEEL_URL =
-  'https://files.pythonhosted.org/packages/71/82/f137fea60f47911efdc8b31ce613d39f271c99110a65db3e3bf17bb1dd8c/fmsave-0.14.10-py3-none-any.whl';
+  'https://files.pythonhosted.org/packages/19/93/fc94a004c8975cedccb4575cd1419aacc2f0023b8ef9f5b7ee530e72bc04/fmsave-0.15.0-py3-none-any.whl';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -67,7 +67,7 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=35', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=36', origin || self.location.origin).href;
       try {
         const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
         if (patcherResp.ok) {
@@ -78,7 +78,7 @@ async function ensureBooted(reply, origin) {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=35', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=36', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);

@@ -9,6 +9,7 @@ import {
   StaffRecord,
 } from '../types/fm27';
 import {
+  ActiveTransferOffer,
   ClubGovernanceState,
   CompetitionRegistrationRules,
   DivisionBenchmarks,
@@ -82,6 +83,7 @@ interface RecruitmentWorkspaceProps {
   leagueContext?: ClubLeagueContextInput | null;
   financialRunway?: FinancialRunway | null;
   transferWindows?: TransferWindowInfo | null;
+  activeTransferOffers?: ActiveTransferOffer[];
   competitionRules?: CompetitionRegistrationRules | null;
   divisionBenchmarks?: DivisionBenchmarks | null;
   governance?: ClubGovernanceState | null;
@@ -112,6 +114,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   leagueContext = null,
   financialRunway = null,
   transferWindows = null,
+  activeTransferOffers = [],
   competitionRules = null,
   divisionBenchmarks = null,
   governance = null,
@@ -539,6 +542,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         firstTeamPlayers={firstTeamPlayers}
         players={players}
         transferWindows={transferWindows}
+        activeTransferOffers={activeTransferOffers}
         financialRunway={financialRunway}
         audit={audit}
         registrationCheck={registrationCheck}

@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
+import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
 import type {
+  ActiveTransferOffer,
   CompetitionRegistrationRules,
   FinancialRunway,
   RecruitmentTarget,
@@ -35,6 +37,7 @@ interface RecruitmentHeaderProps {
   firstTeamPlayers: PlayerRecord[];
   players: PlayerRecord[];
   transferWindows: TransferWindowInfo | null;
+  activeTransferOffers?: ActiveTransferOffer[];
   financialRunway: FinancialRunway | null;
   audit: SquadAudit;
   registrationCheck: RegistrationCheck | null;
@@ -58,6 +61,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   firstTeamPlayers,
   players,
   transferWindows,
+  activeTransferOffers = [],
   financialRunway,
   audit,
   registrationCheck,
@@ -73,6 +77,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 }) => {
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
+  const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
 
   return (
@@ -128,6 +133,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               }`}
             >
               {formatTransferWindowCountdown(transferWindows)}
+            </span>
+          )}
+          {activeOffersSummary && (
+            <span
+              title={activeOffersSummary}
+              className="rounded-md border px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
+            >
+              Active Bids ({activeTransferOffers.length})
             </span>
           )}
           {financialRunway && (

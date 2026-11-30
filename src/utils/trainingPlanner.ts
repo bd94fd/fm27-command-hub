@@ -524,11 +524,18 @@ export function summarizeWeeklyTrainingLoad(
   };
 }
 
+export interface CoachTrainingAssignment {
+  staffUid: number | null;
+  staffName: string;
+  categories: string[];
+}
+
 export interface DecodedTrainingSummary {
   activeScheduleName: string | null;
   activeWeekLabel: string | null;
   sessionHighlights: string[];
   totalWeeks: number;
+  coachAssignments: CoachTrainingAssignment[];
   analystLine: string;
 }
 
@@ -541,8 +548,8 @@ const IGNORED_TRAINING_SESSIONS = new Set([
 ]);
 
 /**
- * Shared decoded training schedule selector for SetPiecesAndTraining UI and
- * the live AI Analyst `training_schedule` block (R103).
+ * Shared decoded training schedule selector for SetPiecesAndTraining / LiveFmSaveProofCard UI
+ * and the live AI Analyst `training_schedule` block (R103, R110).
  */
 export function buildDecodedTrainingSummary(
   training: Record<string, unknown> | null | undefined
@@ -556,13 +563,36 @@ export function buildDecodedTrainingSummary(
       ? training.totalWeeks
       : calendar.length;
 
+  const rawCoachAssignments = Array.isArray(training.coachAssignments)
+    ? (training.coachAssignments as Array<Record<string, unknown>>)
+    : [];
+  const coachAssignments: CoachTrainingAssignment[] = [];
+  for (const row of rawCoachAssignments) {
+    if (!row || typeof row !== 'object') continue;
+    const categories = Array.isArray(row.categories)
+      ? row.categories
+          .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+          .map((c) => c.trim())
+      : [];
+    if (categories.length === 0) continue;
+    const staffUid =
+      typeof row.staffUid === 'number' && Number.isFinite(row.staffUid) ? row.staffUid : null;
+    const staffName =
+      typeof row.staffName === 'string' && row.staffName.trim()
+        ? row.staffName.trim()
+        : staffUid != null
+          ? `Coach #${staffUid}`
+          : 'Club Coach';
+    coachAssignments.push({ staffUid, staffName, categories });
+  }
+
   const firstWeek = calendar.find(
     (w) =>
       w &&
       typeof w === 'object' &&
       (typeof w.scheduleName === 'string' || Array.isArray(w.days))
   );
-  if (!firstWeek && totalWeeks <= 0) return null;
+  if (!firstWeek && totalWeeks <= 0 && coachAssignments.length === 0) return null;
 
   const activeScheduleName =
     typeof firstWeek?.scheduleName === 'string' && firstWeek.scheduleName.trim()
@@ -604,6 +634,13 @@ export function buildDecodedTrainingSummary(
   if (sessionHighlights.length > 0) {
     parts.push(`Key sessions: ${sessionHighlights.join(', ')}`);
   }
+  if (coachAssignments.length > 0) {
+    const assignmentSummary = coachAssignments
+      .slice(0, 6)
+      .map((ca) => `${ca.staffName} (${ca.categories.join(', ')})`)
+      .join('; ');
+    parts.push(`Coach assignments (${coachAssignments.length}): ${assignmentSummary}`);
+  }
   if (totalWeeks > 0) {
     parts.push(`${totalWeeks} decoded weeks`);
   }
@@ -614,6 +651,7 @@ export function buildDecodedTrainingSummary(
     activeWeekLabel,
     sessionHighlights,
     totalWeeks,
+    coachAssignments,
     analystLine: parts.join(' | '),
   };
 }

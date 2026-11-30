@@ -12,6 +12,7 @@ import { formatStepTimingLabel } from '../utils/fmSaveUiHelpers';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
 import { buildDecodedTrainingSummary } from '../utils/trainingPlanner';
+import { formatClubFacilitiesSummary } from '../utils/clubGovernanceAndTactics';
 
 interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
@@ -323,13 +324,27 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
                 const trSummary = buildDecodedTrainingSummary(
                   d.training as Record<string, unknown> | null | undefined
                 );
-                if (!splitLabel && !trSummary) return null;
+                const hasFacilities = Boolean(
+                  d.facilities && Object.keys(d.facilities).length > 0
+                );
+                const facilitiesLabel = hasFacilities
+                  ? formatClubFacilitiesSummary(d.facilities)
+                  : null;
+                if (!splitLabel && !trSummary && !facilitiesLabel) return null;
                 return (
                   <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 space-y-0.5 text-micro text-slate-400">
                     {splitLabel && <div>{splitLabel}</div>}
                     {trSummary && (
                       <div className="truncate" title={trSummary.analystLine}>
                         Training: {trSummary.activeScheduleName || trSummary.analystLine}
+                        {trSummary.coachAssignments.length > 0
+                          ? ` · ${trSummary.coachAssignments.length} coaches assigned`
+                          : ''}
+                      </div>
+                    )}
+                    {facilitiesLabel && (
+                      <div className="truncate" title={facilitiesLabel}>
+                        Facilities: {facilitiesLabel}
                       </div>
                     )}
                   </div>

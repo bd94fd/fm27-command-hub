@@ -422,12 +422,23 @@ export interface PlayerPromiseAudit {
   note: string;
 }
 
+export interface BoardRequestRecord {
+  id: string;
+  kind: string;
+  kindRaw?: number | null;
+  status: 'pending' | 'in_progress';
+  requestedOn?: string | null;
+  startedOn?: string | null;
+  expectedCompletionOn?: string | null;
+}
+
 export interface ClubGovernanceState {
   managerContract: ManagerContractInfo;
   boardConfidence: GovernanceConfidenceGrade;
   supporterConfidence: GovernanceConfidenceGrade;
   boardObjectives: BoardObjectiveRecord[];
   clubPromises: ClubPromiseRecord[];
+  boardRequests?: BoardRequestRecord[];
   playerPromiseAudits: PlayerPromiseAudit[];
   promisesAtRiskCount: number;
   binaryProbedFields: string[];
@@ -581,11 +592,27 @@ export interface RecruitmentTarget {
 export interface ClubFacilitiesSummary {
   training?: string | number | null;
   youth?: string | number | null;
+  academyCoaching?: string | number | null;
   youthRecruitment?: string | number | null;
   juniorCoaching?: string | number | null;
   corporate?: string | number | null;
   stadiumCapacity?: number | null;
   [key: string]: unknown;
+}
+
+export interface ActiveTransferOffer {
+  id: number;
+  playerUid?: number | null;
+  playerName: string;
+  direction: 'incoming' | 'outgoing';
+  otherClubName?: string | null;
+  fee: number;
+  installmentsTotal?: number;
+  appearanceFeesTotal?: number;
+  nextSaleProfitPercent?: number | null;
+  status: string;
+  submittedOn?: string | null;
+  transferDate?: string | null;
 }
 
 export interface SponsorshipDeal {
@@ -645,6 +672,7 @@ export interface FmExtractionManifest {
   hasSupporterConfidence?: boolean;
   hasBoardObjectives?: boolean;
   promisesCount?: number;
+  boardRequestsCount?: number;
   warningsCount: number;
   fastSync: boolean;
 }
@@ -660,6 +688,7 @@ export interface Pass0ExtractionPayload {
   facilities: ClubFacilitiesSummary;
   sponsorships: SponsorshipDeal[];
   transferWindows: TransferWindowInfo;
+  activeTransferOffers?: ActiveTransferOffer[];
   competitionRules: CompetitionRegistrationRules | Record<string, unknown>;
   activeSuspensions?: ActiveSuspensionRecord[];
   leagueTableRows?: LeagueTableRow[];

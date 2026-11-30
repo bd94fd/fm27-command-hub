@@ -32,7 +32,7 @@ _U8 = struct.Struct("<B")
 
 # Exact 27.x builds whose layouts ship verified with this patcher. Populated from
 # fmsave's upstream KNOWN_BUILDS when available, otherwise from these version cores.
-_VERIFIED_FM27_BUILD_CORES = ("27.0.0", "27.1.0")
+_VERIFIED_FM27_BUILD_CORES = ("27.0.0", "27.1.0", "27.1.1")
 _TESTED_FM27_BUILDS: set[str] = set()
 
 # Runtime sections the patcher can recover with a bounded structural fallback.
@@ -373,30 +373,36 @@ def apply_fmsave_runtime_patches() -> bool:
 
     def _patched_planner_start(
         humans: bytes, search_start: int, layout: Any, file_name: str
-    ) -> int:
+    ) -> int | None:
+        orig_exc: Exception | None = None
         try:
-            return orig_planner_start(humans, search_start, layout, file_name)
-        except Exception:
-            # Anchor on 0f 2d 07 64 where +23..+29 == lead_tail (01 02 00 04) + group_marker (03 1b)
-            expected_suffix = layout.lead_tail + layout.group_marker
-            found_start: int | None = None
-            hit = humans.find(core_lead_tail_needle, max(0, search_start))
-            while hit >= 0:
-                marker_at = hit - 4
-                if (
-                    marker_at >= 16
-                    and humans[marker_at + 27 : marker_at + 27 + len(expected_suffix)]
-                    == expected_suffix
-                    and decode_date(humans, marker_at - 12) is not None
-                ):
-                    if found_start is not None:
-                        break
-                    found_start = marker_at + 31
-                hit = humans.find(core_lead_tail_needle, hit + 1)
-            if found_start is not None:
-                _note_fallback("squad_planner")
-                return found_start
-            raise
+            res = orig_planner_start(humans, search_start, layout, file_name)
+            if res is not None:
+                return res
+        except Exception as exc:
+            orig_exc = exc
+        # Anchor on 0f 2d 07 64 where +23..+29 == lead_tail (01 02 00 04) + group_marker (03 1b)
+        expected_suffix = layout.lead_tail + layout.group_marker
+        found_start: int | None = None
+        hit = humans.find(core_lead_tail_needle, max(0, search_start))
+        while hit >= 0:
+            marker_at = hit - 4
+            if (
+                marker_at >= 16
+                and humans[marker_at + 27 : marker_at + 27 + len(expected_suffix)]
+                == expected_suffix
+                and decode_date(humans, marker_at - 12) is not None
+            ):
+                if found_start is not None:
+                    break
+                found_start = marker_at + 31
+            hit = humans.find(core_lead_tail_needle, hit + 1)
+        if found_start is not None:
+            _note_fallback("squad_planner")
+            return found_start
+        if orig_exc is not None:
+            raise orig_exc
+        return None
 
     def _patched_read_planner_selectors(
         humans: bytes,
@@ -404,10 +410,11 @@ def apply_fmsave_runtime_patches() -> bool:
         layout: Any,
         scouting_marker: bytes,
         file_name: str,
+        **kwargs: Any,
     ) -> Any:
         try:
             return orig_read_planner_selectors(
-                humans, search_start, layout, scouting_marker, file_name
+                humans, search_start, layout, scouting_marker, file_name, **kwargs
             )
         except Exception:
             planner_fallbacks_before = _fallback_count("squad_planner")

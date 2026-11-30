@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ClubGovernanceState, FmExtractionManifest } from '../types/fmSave';
+import { formatBoardRequestsSummary } from '../utils/clubGovernanceAndTactics';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
 
 interface ClubGovernanceBannerProps {
@@ -36,8 +37,10 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     supporterConfidence,
     boardObjectives,
     clubPromises,
+    boardRequests = [],
     playerPromiseAudits,
   } = governance;
+  const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
 
   const atRiskAudits = playerPromiseAudits.filter(
     (a) => a.status === 'breached' || a.status === 'at_risk'
@@ -207,8 +210,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         </div>
       </div>
 
-      {/* Board Objectives + Club Promises row (only rendered when extracted from save) */}
-      {(boardObjectives.length > 0 || clubPromises.length > 0) && (
+      {/* Board Objectives + Club Promises + Board Requests row (only rendered when extracted from save) */}
+      {(boardObjectives.length > 0 || clubPromises.length > 0 || boardRequestsSummary) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
           {boardObjectives.length > 0 && (
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
@@ -258,6 +261,15 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {boardRequestsSummary && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+                Board Requests ({boardRequests.length})
+              </div>
+              <p className="text-slate-200 leading-snug break-words">{boardRequestsSummary}</p>
             </div>
           )}
         </div>
