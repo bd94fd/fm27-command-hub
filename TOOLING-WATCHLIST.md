@@ -78,6 +78,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 | --- | --- | --- | --- |
 | `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.10`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
+| `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave`. | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
 | `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |

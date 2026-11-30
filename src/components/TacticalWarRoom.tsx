@@ -402,10 +402,13 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       {subTab === 'setpieces' && (
         <SetPiecesAndTraining
           players={scopedPlayers}
+          allPlayers={players}
+          mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
           saveDate={saveDate}
           upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
           clubName={clubName}
           onRequestImport={onRequestImport}
+          onAskAnalyst={onAskAnalyst}
         />
       )}
 
