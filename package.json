@@ -31,6 +31,7 @@
     "mobile:audit": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs",
     "mobile:gate": "node .agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs --enforce",
     "bug:hunt": "node .agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs",
+    "radar:sweep": "node --import tsx .agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs",
     "sanity:check": "node --import tsx scripts/sanity-check.mjs",
     "eval:analyst": "npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml",
     "device:matrix": "node scripts/device-matrix.mjs",
