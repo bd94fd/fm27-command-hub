@@ -164,6 +164,12 @@ On 28 November 2026:
 | 50 | R103 | Live Analyst Training & Full Match Detail Parity + Untapped `0.14.9` Metrics | Surface already-decoded `training` schedule and full match stats (`possession`, `shots`, `CCC`, `passCompletion`) in `buildLiveTacticalAnalystContext()` within the 18k-char budget, plus home-grown flags and GK `xG prevented` / `LeagueTableRow` home-away splits. | M |
 | 51 | R104 | Layout-Base Cache & Stale Schema Alias Cleanup | Persist chosen `27.0`/`27.1` layout base per build in `fm27BuildMemory.ts` to prevent double-decode trials on unseen builds, and clean up stale payload aliases (`squadPlanner[].positionCode` typing, `meta.fastSync`, legacy flat staff ratings). | S |
 
+## Wave 13: Continuous Improvement & External Radar
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 52 | R105 | On-demand external-first Improvement Radar skill (`fm27-improvement-radar`) | Build a reusable on-demand skill and `npm run radar:sweep` script that scans FM27 community repos, AI skills/QA tools, and mobile/AI web libraries plus a light internal health snapshot, filters out already-watched, rejected, paid, or memory-editor tools, and delivers a strict Top 3–5 Adopt/Watch/Skip shortlist in plain English before updating `ROADMAP.md` or `TOOLING-WATCHLIST.md`. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -214,6 +220,7 @@ On 28 November 2026:
 - **R102** — Done. Fixed `_extract_reliability_badges` in `public/fm-save-mapper.py` to read `consistency`, `important_matches`, `injury_proneness`, and `versatility` from `p.attributes` (unlocking authentic zero-raw-CA/PA qualitative Scout Badges across Squad & Analyst), fixed `step_3_3_secondary_ops` to resolve real domestic division rival club UIDs via `_extract_club_league_table_and_rules_fast` so `divisionBenchmarks` populates in `club_and_division` scope, added Python unit tests (`TestScoutBadgesAndDivisionBenchmarks`), and bumped synced cache busters to `?v=32`.
 - **R103** — Done. Closed the remaining Live Analyst parity gaps in `docs/data-parity-contract-map.md` using shared selectors: `formatCompactMatchStatsSummary` (possession, shots, CCC, pass completion across `MatchLogCard` and live Analyst `recent_matches`), `buildDecodedTrainingSummary` (decoded training schedule across `LiveFmSaveProofCard` and live Analyst `training_schedule`), and `formatLeagueHomeAwaySplit` (`homeSplit`/`awaySplit` from `LeagueTableRow`); decoded `homeGrownClub`/`homeGrownNation` flags and GK `xGPrevented`/`savesTotal` in `public/fm-save-mapper.py` (`?v=33`), hydrated them into `PlayerRecord`, and surfaced compact `HGC`/`HGN` & `xGP` tags in `squad_profiles`.
 - **R104** — Done. Added per-build layout-base cache helpers (`getRememberedLayoutBase`, `getLatestRememberedLayoutBase`) in `src/utils/fm27BuildMemory.ts` (refusing to lock in profiles with unavailable sections), wired `--layout-base` override ahead of `--auto-try-layout` in `server/routes/fmDecodeRoutes.ts`, typed `squadPlanner[].positionCode` on `DecodedFmSavePayload` (`src/utils/fmSaveHydrator.ts`) and promoted it from `stale` to `decoder-optional` in `src/utils/decoderFieldCoverage.ts`. **Wave 12 complete.**
+- **R105** — Done. Built the on-demand external-first Improvement Radar skill (`.agents/skills/fm27-improvement-radar/`), pure filtering/dedupe/ranking helpers (`src/utils/improvementRadar.ts`, `src/utils/improvementRadar.test.ts`), and `npm run radar:sweep` runner scanning FM27 community repos, AI skills/QA tools, and mobile/AI web libraries plus a light internal health snapshot with strict Adopt/Watch/Skip filtering and `TOOLING-WATCHLIST.md` deduplication.
 - **Next up:** Remaining Wave 3 items require user/physical inputs: **R60** (second distinct `.fm` save), **R62** (manual screen-reader pass), **R63** (real Android phone offline & timing proof).
 
 The closed roadmap and its delivered history are in
