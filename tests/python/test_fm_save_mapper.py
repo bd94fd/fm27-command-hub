@@ -826,6 +826,121 @@ class TestOnTrialPlayerDetection(unittest.TestCase):
             )
         )
 
+    def test_detects_contracted_trialist_from_another_club_and_scrubs_parent_clauses(self) -> None:
+        """BUG-012: A player contracted to another club who is on trial at the managed
+        club has chain[0] at the managed club (has_terms=False, wage=0) and chain[1] at
+        the parent club (has_terms=True, wage>0), with on_loan=False. fmsave promotes
+        the parent club's terms onto player.contract — we must detect the trial and
+        never copy the parent club's clauses or bonuses."""
+        from datetime import date
+        from types import SimpleNamespace
+
+        trial_reg = SimpleNamespace(
+            club_uid=18104898,
+            club_name="KVV Zelzate",
+            team_id=13943,
+            wage=0,
+            start=date(2027, 10, 3),
+            end=None,
+            has_terms=False,
+        )
+        parent_contract = SimpleNamespace(
+            club_uid=13135380,
+            club_name="FC Lubumbashi Sport",
+            team_id=12177,
+            wage=851,
+            start=date(2027, 7, 16),
+            end=date(2029, 6, 30),
+            has_terms=True,
+        )
+        parent_clause = SimpleNamespace(
+            kind=SimpleNamespace(label="MINIMUM_FEE_RELEASE_DOMESTIC", raw=18),
+            parameter=None,
+            value=132358,
+        )
+        contract = SimpleNamespace(
+            club_uid=13135380,
+            club_name="FC Lubumbashi Sport",
+            wage=851,
+            start=date(2027, 7, 16),
+            end=date(2029, 6, 30),
+            end_source="contract",
+            squad_status=SimpleNamespace(raw=2, label="IMPORTANT_PLAYER"),
+            kind=None,
+            on_loan=False,
+            chain=(trial_reg, parent_contract),
+            chain_club_uids_with_terms=(13135380,),
+            clauses=(parent_clause,),
+            appearance_fee=340,
+        )
+        player = SimpleNamespace(club_uid=18104898, on_loan=False, contract=contract)
+
+        is_trial = mapper._is_player_on_trial(
+            player, contract, date(2027, 10, 3), club_uid=18104898
+        )
+        self.assertTrue(is_trial)
+
+        details = mapper._extract_contract_details(contract, player, is_on_trial=is_trial)
+        self.assertEqual(details["promisedPlayingTime"], "On Trial")
+        self.assertEqual(details["releaseClauses"], [])
+        self.assertEqual(details["otherClauses"], [])
+        self.assertEqual(details["bonuses"], {})
+        self.assertEqual(details["optionalExtensionYears"], 0)
+
+    def test_does_not_flag_player_with_future_transfer_out_or_loaned_in_multi_chain(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        # Managed-club player who has agreed a future move to another club
+        future_out_contract = SimpleNamespace(
+            club_uid=18104898,
+            wage=0,
+            start=date(2027, 6, 4),
+            end=None,
+            end_source="none",
+            squad_status=SimpleNamespace(raw=11, label="FUTURE_PROSPECT"),
+            kind=SimpleNamespace(raw=4, label="UNKNOWN"),
+            on_loan=False,
+            chain=(
+                SimpleNamespace(club_uid=18104898, wage=0, has_terms=True),
+                SimpleNamespace(club_uid=296, wage=0, has_terms=True),
+            ),
+            chain_club_uids_with_terms=(18104898, 296),
+        )
+        self.assertFalse(
+            mapper._is_player_on_trial(
+                SimpleNamespace(club_uid=18104898, on_loan=False),
+                future_out_contract,
+                date(2027, 10, 3),
+                club_uid=18104898,
+            )
+        )
+
+        # Loaned-in player: has_terms=False at managed club + parent club terms, but on_loan=True
+        loaned_in_contract = SimpleNamespace(
+            club_uid=13135380,
+            wage=851,
+            start=date(2027, 7, 16),
+            end=date(2029, 6, 30),
+            end_source="contract",
+            squad_status=SimpleNamespace(raw=2, label="IMPORTANT_PLAYER"),
+            kind=None,
+            on_loan=True,
+            chain=(
+                SimpleNamespace(club_uid=18104898, wage=0, has_terms=False),
+                SimpleNamespace(club_uid=13135380, wage=851, has_terms=True),
+            ),
+            chain_club_uids_with_terms=(13135380,),
+        )
+        self.assertFalse(
+            mapper._is_player_on_trial(
+                SimpleNamespace(club_uid=18104898, on_loan=True),
+                loaned_in_contract,
+                date(2027, 10, 3),
+                club_uid=18104898,
+            )
+        )
+
 
 class TestFmsave0150Upgrades(unittest.TestCase):
     def test_format_facility_rating_handles_named_and_numeric_coded_values(self):
