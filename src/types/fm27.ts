@@ -61,6 +61,10 @@ export interface PlayerRecord {
   homeGrownNation?: boolean;
   xGPrevented?: number | null;
   savesTotal?: number | null;
+  pressuresAttempted?: number | null;
+  pressuresCompleted?: number | null;
+  pressuresPer90?: number | null;
+  pressureSuccessPct?: number | null;
   positionRatings?: Record<string, number> | null;
   traits?: string[];
   scoutBadges?: ScoutBadge[];

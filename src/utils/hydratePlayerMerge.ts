@@ -183,6 +183,10 @@ export function mergeSquadWithSave({
     if (typeof dp.homeGrownNation === 'boolean') next.homeGrownNation = dp.homeGrownNation;
     if (dp.xGPrevented !== undefined) next.xGPrevented = dp.xGPrevented;
     if (dp.savesTotal !== undefined) next.savesTotal = dp.savesTotal;
+    if (dp.pressuresAttempted !== undefined) next.pressuresAttempted = dp.pressuresAttempted;
+    if (dp.pressuresCompleted !== undefined) next.pressuresCompleted = dp.pressuresCompleted;
+    if (dp.pressuresPer90 !== undefined) next.pressuresPer90 = dp.pressuresPer90;
+    if (dp.pressureSuccessPct !== undefined) next.pressureSuccessPct = dp.pressureSuccessPct;
     if (typeof dp.age === 'number' && Number.isFinite(dp.age) && dp.age > 0) {
       next.age = dp.age;
     }
@@ -427,6 +431,10 @@ export function mergeSquadWithSave({
       homeGrownNation: Boolean(dp.homeGrownNation),
       xGPrevented: typeof dp.xGPrevented === 'number' ? dp.xGPrevented : null,
       savesTotal: typeof dp.savesTotal === 'number' ? dp.savesTotal : null,
+      pressuresAttempted: typeof dp.pressuresAttempted === 'number' ? dp.pressuresAttempted : null,
+      pressuresCompleted: typeof dp.pressuresCompleted === 'number' ? dp.pressuresCompleted : null,
+      pressuresPer90: typeof dp.pressuresPer90 === 'number' ? dp.pressuresPer90 : null,
+      pressureSuccessPct: typeof dp.pressureSuccessPct === 'number' ? dp.pressureSuccessPct : null,
       personality: inferPersonalityLabel(dp),
       age:
         dp.age !== null &&

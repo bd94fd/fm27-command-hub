@@ -505,7 +505,7 @@ export function formatBoardRequestsSummary(
 }
 
 /**
- * Shared active transfer offers summary for Recruitment UI and live Analyst context (R110).
+ * Shared active transfer & loan offers summary for Recruitment UI and live Analyst context (R110, R112).
  */
 export function formatActiveTransferOffersSummary(
   offers: ActiveTransferOffer[] | null | undefined
@@ -514,12 +514,25 @@ export function formatActiveTransferOffersSummary(
   return offers
     .slice(0, 6)
     .map((o) => {
-      const dir = o.direction === 'incoming' ? 'Bid for' : 'Offer for';
+      const dir = o.isLoan
+        ? o.direction === 'incoming'
+          ? 'Loan bid for'
+          : 'Loan offer for'
+        : o.direction === 'incoming'
+          ? 'Bid for'
+          : 'Offer for';
       const club = o.otherClubName
         ? o.direction === 'incoming'
           ? ` from ${o.otherClubName}`
           : ` by ${o.otherClubName}`
         : '';
+      if (o.isLoan) {
+        const loanFeeText =
+          typeof o.playingMonthlyFee === 'number' && o.playingMonthlyFee > 0
+            ? `${formatClubMoney(o.playingMonthlyFee)}/mo playing fee`
+            : 'Loan';
+        return `${dir} ${o.playerName}${club} (${loanFeeText}, ${o.status})`;
+      }
       const totalAddOns = (o.installmentsTotal ?? 0) + (o.appearanceFeesTotal ?? 0);
       const feeText =
         o.fee > 0
@@ -530,6 +543,34 @@ export function formatActiveTransferOffersSummary(
       return `${dir} ${o.playerName}${club} (${feeText}, ${o.status})`;
     })
     .join(' | ');
+}
+
+/**
+ * Shared FM27 pressing stats formatter from fmsave 0.16.0 `pressures_attempted` / `pressures_completed` (R112).
+ * Returns null when pressing data is unavailable or zero so neither UI nor Analyst invents defaults.
+ */
+export function formatPlayerPressingSummary(player: {
+  pressuresAttempted?: number | null;
+  pressuresPer90?: number | null;
+  pressureSuccessPct?: number | null;
+}): string | null {
+  const attempted = player.pressuresAttempted;
+  const per90 = player.pressuresPer90;
+  if (
+    typeof attempted !== 'number' ||
+    !Number.isFinite(attempted) ||
+    attempted <= 0 ||
+    typeof per90 !== 'number' ||
+    !Number.isFinite(per90) ||
+    per90 <= 0
+  ) {
+    return null;
+  }
+  const pct =
+    typeof player.pressureSuccessPct === 'number' && Number.isFinite(player.pressureSuccessPct)
+      ? ` (${Math.round(player.pressureSuccessPct)}%)`
+      : '';
+  return `${per90.toFixed(1)}/90${pct}`;
 }
 
 /**

@@ -565,8 +565,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=37 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=37');
+test('Worker cache-buster is bumped to ?v=38 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=38');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1445,17 +1445,17 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8'
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=37
-  assert.equal(WORKER_CACHE_BUSTER, '?v=37');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=37/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=37"/);
+  // Worker, mapper, and client cache-buster synced to ?v=38
+  assert.equal(WORKER_CACHE_BUSTER, '?v=38');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=38/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=38"/);
   assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
   assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
   assert.match(readerSrc, /type === 'checkpoint'/);
 
-  // R101 / R106 / R110: Direct pinned fmsave wheel URL (with PyPI fallback) + Workbox CacheFirst route
-  assert.match(workerSrc, /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.15\.0-py3-none-any\.whl'/);
+  // R101 / R106 / R110 / R112: Direct pinned fmsave wheel URL (with PyPI fallback) + Workbox CacheFirst route
+  assert.match(workerSrc, /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.16\.0-py3-none-any\.whl'/);
   assert.match(workerSrc, /micropip\.install\(FMSAVE_WHEEL_URL\)/);
   assert.match(workerSrc, /micropip\.install\(`fmsave==\$\{FMSAVE_VERSION\}`\)/);
   const viteConfigSrc = fs.readFileSync(
@@ -1744,7 +1744,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     new ArrayBuffer(8)
   )) as DecodedFmSavePayload;
 
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=37');
+  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=38');
   assert.equal(terminatedAfterStage3, true);
   assert.equal(recovered.players.length, 1);
   assert.equal(recovered.players[0].name, 'Quinten Boudry');

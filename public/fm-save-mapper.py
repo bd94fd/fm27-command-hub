@@ -49,7 +49,46 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=37"
+MAPPER_CACHE_BUSTER = "?v=38"
+
+_MATCH_POSITION_SHORT_CODES: dict[str, str] = {
+    "GOALKEEPER": "GK",
+    "DEFENDER_RIGHT": "DR",
+    "DEFENDER_LEFT": "DL",
+    "DEFENDER_CENTRE": "DC",
+    "DEFENSIVE_MIDFIELDER": "DM",
+    "MIDFIELDER_CENTRE": "MC",
+    "ATTACKING_MIDFIELDER_RIGHT": "AMR",
+    "ATTACKING_MIDFIELDER_LEFT": "AML",
+    "ATTACKING_MIDFIELDER_CENTRE": "AMC",
+    "STRIKER_CENTRE": "ST",
+}
+
+
+def _format_match_position_code(
+    raw_pos: Any = None,
+    position_mask: int | None = None,
+    position_labels: Mapping[int, Any] | None = None,
+) -> str | None:
+    """Resolve fmsave 0.16.0+ MatchPosition (or single-bit mask via layout labels) to FM27 short code."""
+    if raw_pos is not None:
+        inner = getattr(raw_pos, "value", raw_pos)
+        name = getattr(inner, "name", None)
+        if isinstance(name, str) and name in _MATCH_POSITION_SHORT_CODES:
+            return _MATCH_POSITION_SHORT_CODES[name]
+    if (
+        isinstance(position_mask, int)
+        and position_mask > 0
+        and (position_mask & (position_mask - 1)) == 0
+        and position_labels
+    ):
+        member = position_labels.get(position_mask)
+        if member is None:
+            member = position_labels.get(position_mask.bit_length() - 1)
+        name = getattr(member, "name", None) if member is not None else None
+        if isinstance(name, str) and name in _MATCH_POSITION_SHORT_CODES:
+            return _MATCH_POSITION_SHORT_CODES[name]
+    return None
 
 # FM27 27.1.0 native 64-bit in/out-of-possession role bit tables. Bits already claimed by
 # _FM27_ROLE_DUTY_MASK are duty bits, not role bits, and are masked out before decoding.
@@ -1776,6 +1815,42 @@ def step_open(
                     break
         except Exception:
             active_offers_out = []
+
+    # fmsave 0.16.0+: active loan_offers() involving managed club (shares decode with transfer_offers)
+    loan_offers_fn = getattr(save, "loan_offers", None)
+    if callable(loan_offers_fn) and len(active_offers_out) < 20:
+        try:
+            raw_loans = loan_offers_fn() or ()
+            for item in raw_loans:
+                borrower_uid = _int(getattr(item, "borrower_club_uid", None))
+                lender_uid = _int(getattr(item, "lender_club_uid", None))
+                if club_uid is not None and borrower_uid != club_uid and lender_uid != club_uid:
+                    continue
+                direction = "incoming" if borrower_uid == club_uid else "outgoing"
+                other_club = (
+                    getattr(item, "lender_club_name", None)
+                    if direction == "incoming"
+                    else getattr(item, "borrower_club_name", None)
+                )
+                status_lbl = _label(getattr(item, "status", None))
+                monthly_fee = _int(getattr(item, "playing_monthly_fee", None), None)
+                active_offers_out.append({
+                    "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
+                    "playerUid": _int(getattr(item, "player_uid", None)),
+                    "playerName": str(getattr(item, "player_name", None) or "Unknown Player"),
+                    "direction": direction,
+                    "otherClubName": str(other_club) if other_club else None,
+                    "fee": 0,
+                    "installmentsTotal": 0,
+                    "appearanceFeesTotal": 0,
+                    "isLoan": True,
+                    "playingMonthlyFee": monthly_fee,
+                    "status": status_lbl.replace("_", " ").title() if status_lbl and status_lbl.lower() != "unknown" else "Active",
+                })
+                if len(active_offers_out) >= 20:
+                    break
+        except Exception:
+            pass
     _STATE["active_transfer_offers"] = active_offers_out
 
     mgr_contract_obj = getattr(target_club, "manager_contract", None) if target_club is not None else None
@@ -7384,6 +7459,7 @@ def _extract_club_match_stats_fast(save: Any) -> dict[str, list[dict[str, Any]]]
     try:
         from fmsave._save import GAME_DB_SECTION
         from fmsave._scan import decode_date
+        from fmsave.readers import matches as _matches_reader
         from fmsave.readers.matches import (
             MISSING_REFERENCE,
             _match_search,
@@ -7398,6 +7474,9 @@ def _extract_club_match_stats_fast(save: Any) -> dict[str, list[dict[str, Any]]]
         if not layout.nonempty_supported:
             return {}
         search = _match_search(layout, game_date.year)
+        _pos_labels_fn = getattr(_matches_reader, "_position_labels", None)
+        _pos_bits = getattr(layout, "position_bits", None)
+        pos_labels = _pos_labels_fn(_pos_bits) if callable(_pos_labels_fn) and _pos_bits else None
         team_to_club, club_by_uid = club_refs
         rating_scale = layout.rating_scale
 
@@ -7523,7 +7602,7 @@ def _extract_club_match_stats_fast(save: Any) -> dict[str, list[dict[str, Any]]]
                         opp_club = club_by_uid.get(opp_entry[0])
                         if opp_club is not None:
                             opp_name = getattr(opp_club, "name", None) or getattr(opp_club, "short_name", None) or ""
-                    out.setdefault(uid_key, []).append({
+                    entry: dict[str, Any] = {
                         "date": _iso(rec.date) or "",
                         "rating": round(rating_v, 2),
                         "goals": _int(getattr(rec, "goals", None), 0) or 0,
@@ -7531,7 +7610,14 @@ def _extract_club_match_stats_fast(save: Any) -> dict[str, list[dict[str, Any]]]
                         "opponent": str(opp_name),
                         "minutes": _int(getattr(rec, "minutes", None), 0) or 0,
                         "_compId": comp_id,
-                    })
+                    }
+                    pos_code = _format_match_position_code(
+                        position_mask=getattr(rec, "position_mask", None),
+                        position_labels=pos_labels,
+                    )
+                    if pos_code:
+                        entry["position"] = pos_code
+                    out.setdefault(uid_key, []).append(entry)
         return out
     except Exception as exc:
         _record_fast_fallback("match_stats", exc)
@@ -8110,6 +8196,24 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if any(isinstance(v, (int, float)) for v in saves_parts)
             else None
         )
+        raw_pa = getattr(st, "pressures_attempted", None)
+        raw_pc = getattr(st, "pressures_completed", None)
+        if isinstance(raw_pa, (int, float)) and raw_pa > 0:
+            pa_int = int(raw_pa)
+            pc_int = int(raw_pc) if isinstance(raw_pc, (int, float)) else None
+            p["pressuresAttempted"] = pa_int
+            p["pressuresCompleted"] = pc_int
+            p["pressuresPer90"] = round(float(pa_int) * per90, 2) if mins > 0 else None
+            p["pressureSuccessPct"] = (
+                round((float(pc_int) / float(pa_int)) * 100)
+                if pc_int is not None and pa_int > 0
+                else None
+            )
+        else:
+            p["pressuresAttempted"] = None
+            p["pressuresCompleted"] = None
+            p["pressuresPer90"] = None
+            p["pressureSuccessPct"] = None
 
     players_out.sort(
         key=lambda x: (x["teamSlot"] or 0, -(x["minutes"] or 0), -(x.get("abilityStars") or 0))
@@ -8253,7 +8357,7 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
             or ""
         )
         uid_key = str(p_uid)
-        player_match_stats.setdefault(uid_key, []).append({
+        pms_entry: dict[str, Any] = {
             "date": _iso(stat_date) or "",
             "rating": round(rating_v, 2),
             "goals": _int(getattr(stat, "goals", None), 0) or 0,
@@ -8261,7 +8365,11 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
             "opponent": str(opp_name),
             "minutes": _int(getattr(stat, "minutes", None), 0) or 0,
             "_compId": comp_id,
-        })
+        }
+        pos_code = _format_match_position_code(raw_pos=getattr(stat, "position", None))
+        if pos_code:
+            pms_entry["position"] = pos_code
+        player_match_stats.setdefault(uid_key, []).append(pms_entry)
 
     def _scan_pms(stream: Any) -> None:
         nonlocal timed_out
