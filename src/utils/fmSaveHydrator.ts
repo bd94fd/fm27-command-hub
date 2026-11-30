@@ -2,6 +2,7 @@ import { MatchLogEntry, PlayerRecord, StaffJobRatings, StaffRecord } from '../ty
 import { normalizeSponsorshipDeal } from './clubFinances';
 import {
   ActiveSuspensionRecord,
+  ActiveTransferOffer,
   BinaryForensicsSnapshot,
   ClubFacilitiesSummary,
   ClubGovernanceState,
@@ -61,7 +62,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=35';
+export const WORKER_CACHE_BUSTER = '?v=36';
 
 export {
   shouldDefaultFastSync,
@@ -135,6 +136,9 @@ export function hydratePass0Payload(rawJson: string): Pass0ExtractionPayload {
         )
       : [],
     transferWindows: parsed.transferWindows || { isOpen: false },
+    activeTransferOffers: Array.isArray(parsed.activeTransferOffers)
+      ? (parsed.activeTransferOffers as ActiveTransferOffer[])
+      : [],
     competitionRules: parsed.competitionRules || {},
     selections: parsed.selections || {},
     setPieces: parsed.setPieces || {},
@@ -248,6 +252,7 @@ export interface DecodedFmSavePlayer {
   marketValueCapped?: boolean;
   potentialUncertain?: boolean;
   morale?: string | null;
+  rawMorale?: number | null;
   nation?: string | null;
   /** Optional internal-only fields from legacy payloads; never emitted by Pass 0 Python extractor or exposed to UI/AI */
   ca?: number;
@@ -471,6 +476,7 @@ export interface DecodedFmSavePayload {
   facilities?: ClubFacilitiesSummary;
   sponsorships?: SponsorshipDeal[];
   transferWindows?: TransferWindowInfo;
+  activeTransferOffers?: ActiveTransferOffer[];
   competitionRules?: CompetitionRegistrationRules | Record<string, unknown>;
   selections?: Record<string, unknown>;
   setPieces?: Record<string, unknown>;

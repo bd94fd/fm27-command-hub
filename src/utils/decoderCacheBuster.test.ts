@@ -16,11 +16,11 @@ import { WORKER_CACHE_BUSTER } from './fmSaveHydrator';
  */
 const EXPECTED = {
   'public/fm-save-worker.js':
-    '6f735e5f88cd85b239a72ad9a3e813aa42b6edbae65f5d0121812f55025b6468',
+    '9d0b1fe72b1e120207f90897b99c23cca9dece1f6475b5251dd70b5c7587fa9c',
   'public/fm-save-mapper.py':
-    'cd55c96b74942013888dfafa155bbbe8e017fa917a490de24def40a6b18c15dd',
+    '90d9aa742e4af4fa6bb8578c27d56dcc2e9a16cda0c3e3863e9f8cff6b2b0854',
   'public/fm_layout_patcher.py':
-    'f9b5c9adb74b18e982852132463489e7516da503780924808949a5223b7b1a34',
+    'ecdba7f3cf3626de679fbb6a8b4758174de3a5b56d114fc6c03c0f551643534f',
 };
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));

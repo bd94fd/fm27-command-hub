@@ -458,6 +458,7 @@ export function AppMainContent(props: AppMainContentProps) {
                       ?.target ?? null,
                 }}
                 transferWindows={hydratedFmSave?.decodedPayload?.transferWindows ?? null}
+                activeTransferOffers={hydratedFmSave?.decodedPayload?.activeTransferOffers ?? []}
                 competitionRules={hydratedFmSave?.competitionRules ?? null}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}

@@ -56,6 +56,9 @@ import {
 import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
+  formatActiveTransferOffersSummary,
+  formatBoardRequestsSummary,
+  formatClubFacilitiesSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { normalizeJobVacancy } from './jobVacancies';
@@ -193,7 +196,7 @@ export function buildTacticalAnalystContext(data: Pass0ExtractionPayload): strin
 === TACTICAL ANALYST SYSTEM CONTEXT ===
 Club UID: ${data.clubUid}
 Financial Runway Status: ${runway.status} (${runway.runwayMonths} months remaining, Burn Rate: £${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)
-Facilities: Training=${String(data.facilities?.training || 'Unknown')}, Youth=${String(data.facilities?.youth || 'Unknown')}, Corporate=${String(data.facilities?.corporate || 'Unknown')}
+Facilities: ${formatClubFacilitiesSummary(data.facilities)}
 Job Centre Vacancies (feed may include filled roles): ${vacanciesList}${sponsorshipLine}${suspensionBlock}
 
 SQUAD LIST & QUALITATIVE PROFILES:
@@ -777,6 +780,10 @@ export function buildLiveTacticalAnalystContext(
           .map((pr) => `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${pr.dueDate ? ` by ${pr.dueDate}` : ''}${pr.status ? ` [${pr.status}]` : ''}`)
           .join(' | ')}`
       );
+    }
+    const boardRequestsLine = formatBoardRequestsSummary(gov.boardRequests);
+    if (boardRequestsLine) {
+      govLines.push(`Board Requests: ${boardRequestsLine}`);
     }
     const atRiskPromises = gov.playerPromiseAudits.filter(
       (a) => a.status === 'breached' || a.status === 'at_risk'
@@ -1454,7 +1461,13 @@ export function buildLiveTacticalAnalystContext(
   }
 
   const inGameShortlist: RecruitmentTarget[] = decoded?.recruitmentTargets || [];
-  if (inGameShortlist.length > 0 || trackedTargets.length > 0 || recruitmentCases.length > 0) {
+  const activeOffersLine = formatActiveTransferOffersSummary(decoded?.activeTransferOffers);
+  if (
+    inGameShortlist.length > 0 ||
+    trackedTargets.length > 0 ||
+    recruitmentCases.length > 0 ||
+    activeOffersLine
+  ) {
     const shortlistAudit = evaluateInGameShortlist({
       shortlistTargets: inGameShortlist.length > 0 ? inGameShortlist : trackedTargets,
       squadPlayers: players,
@@ -1469,11 +1482,12 @@ export function buildLiveTacticalAnalystContext(
       userQuery: state.userQuery,
       recentHistory: state.recentHistory,
     });
+    const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({
       id: 'recruitment',
       tier: shortlistBlock.tier,
-      fullText: shortlistBlock.fullText,
-      compactText: shortlistBlock.compactText,
+      fullText: `${shortlistBlock.fullText}${offersSuffix}`,
+      compactText: `${shortlistBlock.compactText}${offersSuffix}`,
     });
   }
 

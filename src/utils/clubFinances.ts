@@ -660,6 +660,8 @@ const SPONSOR_TYPE_BY_CODE: Record<number, string> = {
   9: 'Additional Kit Sponsor',
   11: 'Back of Shirt',
   12: 'Shorts',
+  13: 'Training Kit',
+  19: 'Shirt Sleeve',
   22: 'Kit Manufacturer',
 };
 
@@ -671,6 +673,8 @@ const SPONSOR_TYPE_BY_NAME: Record<string, string> = {
   ADDITIONAL_KIT_SPONSOR: 'Additional Kit Sponsor',
   BACK_OF_SHIRT: 'Back of Shirt',
   SHORTS: 'Shorts',
+  TRAINING_KIT: 'Training Kit',
+  SHIRT_SLEEVE: 'Shirt Sleeve',
   KIT_MANUFACTURER: 'Kit Manufacturer',
 };
 

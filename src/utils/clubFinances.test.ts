@@ -350,9 +350,14 @@ test('formatScoutingBudgetLabel formats total and remaining scouting budget clea
   assert.equal(formatScoutingBudgetLabel(null, null), '--');
 });
 
-test('formatSponsorKindLabel maps fmsave IntEnum codes and string names cleanly (R94)', () => {
+test('formatSponsorKindLabel maps fmsave IntEnum codes and string names cleanly (R94, R110)', () => {
   assert.equal(formatSponsorKindLabel({ label: 1, raw: 1 }), 'Main Kit');
   assert.equal(formatSponsorKindLabel({ label: 'MAIN_KIT', raw: 1 }), 'Main Kit');
+  assert.equal(formatSponsorKindLabel({ label: 12, raw: 12 }), 'Shorts');
+  assert.equal(formatSponsorKindLabel({ label: 13, raw: 13 }), 'Training Kit');
+  assert.equal(formatSponsorKindLabel({ label: 'TRAINING_KIT', raw: 13 }), 'Training Kit');
+  assert.equal(formatSponsorKindLabel({ label: 19, raw: 19 }), 'Shirt Sleeve');
+  assert.equal(formatSponsorKindLabel({ label: 'SHIRT_SLEEVE', raw: 19 }), 'Shirt Sleeve');
   assert.equal(formatSponsorKindLabel({ label: 22, raw: 22 }), 'Kit Manufacturer');
   assert.equal(formatSponsorKindLabel({ label: -1, raw: 14 }), null);
   assert.equal(formatSponsorKindLabel('UNKNOWN'), null);
