@@ -12,6 +12,7 @@ import { classifyMatchEntryBucket } from './matchScopeHelpers';
 export type AnalyticsDeckTabId =
   | 'pitch'
   | 'finishing'
+  | 'pressing'
   | 'age'
   | 'value'
   | 'radar'
@@ -28,6 +29,7 @@ export interface AnalyticsDeckTabOption {
 export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'pitch', label: 'Pitch Zone Heatmap', shortLabel: 'Pitch Map' },
   { id: 'finishing', label: 'Finishing & Creativity', shortLabel: 'Finishing' },
+  { id: 'pressing', label: 'Pressing Leaders', shortLabel: 'Pressing' },
   { id: 'age', label: 'Age & Minutes Curve', shortLabel: 'Age Curve' },
   { id: 'value', label: 'Wage Value-for-Money', shortLabel: 'Wage Value' },
   { id: 'radar', label: 'Radar & Pizza', shortLabel: 'Radar' },

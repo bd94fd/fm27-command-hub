@@ -25,6 +25,7 @@ import {
 } from '../charts/SquadScatterAndPlannerCharts';
 import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
 import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
+import { PressingLeadersCard } from '../charts/PressingLeadersCard';
 import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 import {
   MatchdayXgPulseRibbon,
@@ -108,6 +109,11 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       {/* Row 0b: xG vs Goals & xA vs Assists Finishing Dumbbell Chart (R87) */}
       <div className={effectiveDeckTab === 'finishing' ? 'block' : 'hidden md:block'}>
         <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
+      </div>
+
+      {/* Row 0b-ii: Pressing Leaders Per 90 (R113 — fmsave 0.16.0) */}
+      <div className={effectiveDeckTab === 'pressing' ? 'block' : 'hidden md:block'}>
+        <PressingLeadersCard players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* Row 0c: Age-Curve & Minutes Peak-Window Strip (R88) */}

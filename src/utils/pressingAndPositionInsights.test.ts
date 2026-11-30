@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { LastMatchTacticBlueprint } from '../types/fmSave';
+import {
+  buildSquadPressingLeaderboard,
+  formatSquadPressingForAnalyst,
+  summarizeRecentMatchPositions,
+} from './pressingAndPositionInsights.ts';
+import { buildPlayVsInstructionsReport } from './tacticalPlayAndDepth.ts';
+
+function mkPlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
+  return {
+    id: 'p1',
+    number: 9,
+    name: 'Test Player',
+    position: 'ST',
+    apps: '8',
+    minutes: 720,
+    rating: 7.1,
+    goals: 4,
+    xG: 3.2,
+    xGPer90: 0.4,
+    assists: 1,
+    xA: 0.9,
+    xAPer90: 0.11,
+    drbPer90: 1.2,
+    prPassesPer90: 2.0,
+    hdrPct: 45,
+    intPer90: 0.8,
+    tckPct: 62,
+    personality: 'Balanced',
+    age: 23,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2028',
+    nation: 'BEL',
+    wagePw: 450,
+    status: 'Starter',
+    ipRole: 'Centre Forward',
+    oopRole: 'Centre Forward',
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 14,
+      jumpingReach: 11,
+      determination: 14,
+      passing: 12,
+      finishing: 12,
+      tackling: 10,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 14,
+      offTheBall: 13,
+    },
+    ...overrides,
+  } as PlayerRecord;
+}
+
+function mkMatch(id: string): MatchLogEntry {
+  return {
+    id,
+    eventNumber: 1,
+    date: '2027-09-20',
+    competition: 'Belgian National Division 1',
+    opponent: 'KVK Tienen',
+    venue: 'H',
+    result: 'W',
+    score: '2-0',
+    xGFor: 1.85,
+    xGAgainst: 0.72,
+    possession: 56,
+    passCompletion: 84,
+    shotsFor: '14 (6)',
+    shotsAgainst: '7 (2)',
+    cccFor: 2,
+    cccAgainst: 1,
+    goalTimeline: '',
+    potm: 'Test Player',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+  };
+}
+
+function mkHighPressTactic(): LastMatchTacticBlueprint {
+  return {
+    tacticName: '4-2-3-1 High Press',
+    inPossessionFormation: '4-2-3-1',
+    outOfPossessionFormation: '4-4-2',
+    mentality: 'Positive',
+    teamInstructions: {
+      mentality: 'Positive',
+      passingDirectness: 'Shorter',
+      pressingIntensity: 'Much More Often',
+      inPossession: ['Play Out of Defence'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['Counter-Press', 'High Press'],
+    },
+    slots: [],
+  } as unknown as LastMatchTacticBlueprint;
+}
+
+test('R113: buildSquadPressingLeaderboard ranks outfielders, excludes GK/loaned/missing, and formats Analyst summary', () => {
+  const empty = buildSquadPressingLeaderboard([mkPlayer({ id: 'p0' })]);
+  assert.equal(empty.rows.length, 0);
+  assert.equal(empty.teamAvgPressuresPer90, null);
+  assert.equal(formatSquadPressingForAnalyst(empty), null);
+
+  const players = [
+    mkPlayer({
+      id: 'gk1',
+      name: 'Keeper One',
+      position: 'GK',
+      pressuresAttempted: 12,
+      pressuresCompleted: 10,
+      pressuresPer90: 2.0,
+      pressureSuccessPct: 83,
+    }),
+    mkPlayer({
+      id: 'loan1',
+      name: 'Loaned Out',
+      position: 'CM',
+      onLoan: true,
+      pressuresAttempted: 80,
+      pressuresCompleted: 40,
+      pressuresPer90: 12.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'p1',
+      name: 'Quinten Boudry',
+      position: 'CM',
+      minutes: 720,
+      pressuresAttempted: 48,
+      pressuresCompleted: 24,
+      pressuresPer90: 6.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'p2',
+      name: 'Mbey Epolo',
+      position: 'ST',
+      minutes: 540,
+      pressuresAttempted: 54,
+      pressuresCompleted: 30,
+      pressuresPer90: 9.0,
+      pressureSuccessPct: 56,
+    }),
+    mkPlayer({
+      id: 'p3',
+      name: 'Brendan Schoonbaert',
+      position: 'DC',
+      minutes: 720,
+      pressuresAttempted: 24,
+      pressuresCompleted: 10,
+      pressuresPer90: 3.0,
+      pressureSuccessPct: 42,
+    }),
+  ];
+
+  const board = buildSquadPressingLeaderboard(players);
+  assert.equal(board.totalPlayersWithData, 3);
+  assert.equal(board.rows[0].name, 'Mbey Epolo');
+  assert.equal(board.rows[1].name, 'Quinten Boudry');
+  assert.equal(board.rows[2].name, 'Brendan Schoonbaert');
+  assert.equal(board.teamAvgPressuresPer90, 5.7);
+  assert.equal(board.teamAvgSuccessPct, 51);
+  assert.match(board.headline, /Mbey Epolo leads the press at 9\.0\/90 \(56% won\)/);
+
+  const analystLine = formatSquadPressingForAnalyst(board);
+  assert.ok(analystLine);
+  assert.match(analystLine, /PRESSING LEADERS \(3 outfielders · avg 5\.7\/90, 51% won\)/);
+  assert.match(analystLine, /1\. Mbey Epolo \(ST\) 9\.0\/90 \(56%\)/);
+});
+
+test('R113: buildPlayVsInstructionsReport adds Pressing Execution check when squad pressing data is decoded', () => {
+  const matches = [mkMatch('m1'), mkMatch('m2'), mkMatch('m3')];
+
+  // Low pressing volume under High Press -> mismatch
+  const lowPressSquad = [
+    mkPlayer({ id: 'a', name: 'A', minutes: 540, pressuresAttempted: 6, pressuresCompleted: 2, pressuresPer90: 1.0, pressureSuccessPct: 33 }),
+    mkPlayer({ id: 'b', name: 'B', minutes: 540, pressuresAttempted: 9, pressuresCompleted: 3, pressuresPer90: 1.5, pressureSuccessPct: 33 }),
+    mkPlayer({ id: 'c', name: 'C', minutes: 540, pressuresAttempted: 12, pressuresCompleted: 4, pressuresPer90: 2.0, pressureSuccessPct: 33 }),
+  ];
+  const lowReport = buildPlayVsInstructionsReport(matches, mkHighPressTactic(), lowPressSquad);
+  const lowPressCheck = lowReport.checks.find((c) => c.id === 'pressing');
+  assert.ok(lowPressCheck);
+  assert.equal(lowPressCheck.status, 'mismatch');
+  assert.match(lowPressCheck.verdict, /asked for a high press/i);
+
+  // Strong pressing volume & success under High Press -> aligned
+  const strongPressSquad = [
+    mkPlayer({ id: 'a', name: 'A', minutes: 540, pressuresAttempted: 42, pressuresCompleted: 21, pressuresPer90: 7.0, pressureSuccessPct: 50 }),
+    mkPlayer({ id: 'b', name: 'B', minutes: 540, pressuresAttempted: 36, pressuresCompleted: 18, pressuresPer90: 6.0, pressureSuccessPct: 50 }),
+    mkPlayer({ id: 'c', name: 'C', minutes: 540, pressuresAttempted: 30, pressuresCompleted: 15, pressuresPer90: 5.0, pressureSuccessPct: 50 }),
+  ];
+  const strongReport = buildPlayVsInstructionsReport(matches, mkHighPressTactic(), strongPressSquad);
+  const strongPressCheck = strongReport.checks.find((c) => c.id === 'pressing');
+  assert.ok(strongPressCheck);
+  assert.equal(strongPressCheck.status, 'aligned');
+  assert.match(strongPressCheck.observedLabel, /6\.0\/90 avg · 50% won/);
+});
+
+test('R113: summarizeRecentMatchPositions aggregates real positions and returns null when absent', () => {
+  assert.equal(summarizeRecentMatchPositions(undefined).label, null);
+  assert.equal(
+    summarizeRecentMatchPositions([
+      { date: '2027-09-10', rating: 7.1, goals: 0, assists: 0 },
+      { date: '2027-09-17', rating: 7.4, goals: 1, assists: 0, position: 'UNKNOWN' },
+    ]).label,
+    null,
+  );
+
+  const summary = summarizeRecentMatchPositions([
+    { date: '2027-09-01', rating: 7.2, goals: 1, assists: 0, position: 'ST' },
+    { date: '2027-09-08', rating: 6.9, goals: 0, assists: 1, position: 'AMR' },
+    { date: '2027-09-15', rating: 7.8, goals: 2, assists: 0, position: 'ST' },
+    { date: '2027-09-22', rating: 7.3, goals: 0, assists: 0, position: 'ST' },
+  ]);
+  assert.equal(summary.totalWithPosition, 4);
+  assert.equal(summary.label, 'Played recently: ST ×3, AMR');
+});
