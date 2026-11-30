@@ -125,6 +125,11 @@ const SaveSnapshotDiffPanel = lazy(() =>
     default: m.SaveSnapshotDiffPanel,
   }))
 );
+const SeasonRecapAwardsCard = lazy(() =>
+  import('./SeasonRecapAwardsCard').then((m) => ({
+    default: m.SeasonRecapAwardsCard,
+  }))
+);
 
 const FmUploadProgressCard = lazy(() =>
   import('./FmUploadProgressCard').then((m) => ({
@@ -1783,14 +1788,35 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SAVE-TO-SAVE JOURNEY PANEL (lazy-loaded; deferred on mobile until Journey tab opened) */}
+      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (lazy-loaded; deferred on mobile until Journey tab opened) */}
       {(isDesktopViewport || mobileHubView === 'journey' || hasOpenedJourneyPanel) && (
         <div
           className={
-            mobileHubView === 'journey' ? 'block p-3.5 md:p-0' : 'hidden md:block'
+            mobileHubView === 'journey' ? 'space-y-4 p-3.5 md:p-0' : 'hidden md:block space-y-4'
           }
         >
           <Suspense fallback={<JourneyPanelSkeleton />}>
+            <SeasonRecapAwardsCard
+              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+              saveDate={hydratedFmSave?.saveDateLabel || '--'}
+              players={players}
+              matches={matches}
+              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+              bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+              runwayLabel={
+                hydratedFmSave?.financialRunway?.status
+                  ? `Runway: ${hydratedFmSave.financialRunway.status}`
+                  : null
+              }
+              onAskAnalyst={(prompt) => {
+                setMobileHubView('chat');
+                void dispatchToAnalyst({
+                  promptText: prompt,
+                  imagesToSend: [],
+                  fmFilesToSend: [],
+                });
+              }}
+            />
             <SaveSnapshotDiffPanel
               refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
               liveMatches={matches}

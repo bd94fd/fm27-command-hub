@@ -76,9 +76,10 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.10`). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.14.10`). Tracking open issues `#138–#143` (Training/Youth facilities, Morale/Hierarchy, Promises, Board Confidence, Open Offers, Inbox). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
 | `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave`. | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
+| `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod. | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
 | `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |
@@ -113,3 +114,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 | `iterate` | Requires draft pull requests and conflicts with the ready-PR rule. |
 | `frontend-design` | Would compete with the FM27 design language. |
 | Full `impeccable` hook and live mode | Too much write access and agent autonomy for the current stage. Revisit after the data-safety work. |
+| `farukkavlak/fm-cli` | PC-only BepInEx live game-control mod; we stay phone-first read-only `.fm` save analysis. |
+| `scenario-labs/skills` | 3D/video art generation skills; unrelated to FM27 analytics. |
+| `erkamyaman/unslop-anything` | Duplicates `pbakaus/impeccable` which is already installed. |
+| `google/skills` | Mostly Ads/Cloud/Gerrit/Rust skills; nothing needed for our Vite/React/Gemini stack. |

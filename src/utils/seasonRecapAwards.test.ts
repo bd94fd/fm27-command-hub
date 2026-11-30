@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import {
+  buildSeasonRecapPrompt,
+  buildSeasonRecapReport,
+  formatSeasonRecapForAnalyst,
+} from './seasonRecapAwards.ts';
+
+function mkMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
+  return {
+    id: `m-${Math.random().toString(36).slice(2, 7)}`,
+    eventNumber: 1,
+    date: '2026-10-04',
+    competition: 'Eerste Nationale VV',
+    opponent: 'KFC Dessel Sport',
+    venue: 'H',
+    result: 'W',
+    score: '3-0',
+    xGFor: 2.1,
+    xGAgainst: 0.45,
+    possession: 56,
+    shotsFor: '15 (7)',
+    shotsAgainst: '6 (1)',
+    cccFor: 3,
+    cccAgainst: 0,
+    passCompletion: 84,
+    goalTimeline: '',
+    potm: 'Star Striker',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  };
+}
+
+function mkPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: `p-${Math.random().toString(36).slice(2, 7)}`,
+    number: 9,
+    name: 'Test Player',
+    position: 'STC',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 400,
+    expires: '2028-06-30',
+    nation: 'Belgium',
+    personality: 'Resolute',
+    status: 'Starter',
+    rating: 7.2,
+    apps: '10',
+    minutes: 850,
+    goals: 5,
+    assists: 2,
+    xG: 3.2,
+    xGPer90: 0.34,
+    xA: 1.5,
+    xAPer90: 0.16,
+    drbPer90: 1.4,
+    prPassesPer90: 3.0,
+    hdrPct: 55,
+    intPer90: 0.8,
+    tckPct: 70,
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 14,
+      passing: 12,
+      finishing: 14,
+      tackling: 10,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 14,
+    },
+    ipRole: 'Poacher',
+    oopRole: 'Pressing Forward',
+    notes: '',
+    ...overrides,
+  };
+}
+
+test('buildSeasonRecapReport computes competitive-only record, all 6 awards, and Analyst/prompt formatters', () => {
+  const matches: MatchLogEntry[] = [
+    mkMatch({ competition: 'Friendly', result: 'W', score: '8-0', opponent: 'Amateur XI' }),
+    mkMatch({ result: 'W', score: '4-0', venue: 'A', opponent: 'KVK Tienen' }),
+    mkMatch({ result: 'D', score: '1-1', opponent: 'RAEC Mons' }),
+    mkMatch({ result: 'L', score: '0-2', opponent: 'KSC Lokeren' }),
+  ];
+
+  const players: PlayerRecord[] = [
+    mkPlayer({ id: 'p1', name: 'Star Striker', position: 'STC', age: 25, rating: 7.45, goals: 11, xG: 7.5, wagePw: 1200 }),
+    mkPlayer({ id: 'p2', name: 'Wonderkid CM', position: 'MC', age: 19, rating: 7.3, goals: 3, xG: 2.0, wagePw: 180, potential: 4.5 }),
+    mkPlayer({ id: 'p3', name: 'Quiet Sub', position: 'DC', age: 28, rating: 6.5, minutes: 45, goals: 0, xG: 0, wagePw: 300 }),
+  ];
+
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players,
+    matches,
+    leagueStanding: {
+      competitionName: 'Eerste Nationale VV',
+      position: 3,
+      played: 12,
+      points: 24,
+      goalDiff: 9,
+    },
+    bankBalance: 250000,
+    runwayLabel: 'Runway: Stable',
+  });
+
+  assert.equal(report.hasData, true);
+  assert.equal(report.record.played, 3); // Friendly excluded
+  assert.equal(report.record.wins, 1);
+  assert.equal(report.record.draws, 1);
+  assert.equal(report.record.losses, 1);
+  assert.equal(report.record.cleanSheets, 1);
+  assert.equal(report.awards.length, 6);
+
+  assert.equal(report.awards.find((a) => a.id === 'pots')?.winnerName, 'Star Striker');
+  assert.equal(report.awards.find((a) => a.id === 'ypots')?.winnerName, 'Wonderkid CM');
+  assert.equal(report.awards.find((a) => a.id === 'top_scorer')?.winnerName, 'Star Striker');
+  assert.equal(report.awards.find((a) => a.id === 'clinical')?.winnerName, 'Star Striker');
+  assert.equal(report.awards.find((a) => a.id === 'best_value')?.winnerName, 'Wonderkid CM');
+  assert.match(report.awards.find((a) => a.id === 'biggest_win')?.winnerName ?? '', /4-0 vs KVK Tienen/);
+
+  const analystText = formatSeasonRecapForAnalyst(report);
+  assert.match(analystText, /SEASON RECAP & AWARDS/);
+  assert.match(analystText, /Star Striker \(STC\)/);
+  assert.match(analystText, /Wonderkid CM \(MC\)/);
+
+  const prompt = buildSeasonRecapPrompt(report);
+  assert.match(prompt, /magazine-style FM27 Season Review for KVV Zelzate/);
+});
+
+test('buildSeasonRecapReport returns clean empty state when no competitive matches or stats exist', () => {
+  const empty = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '--',
+    players: [],
+    matches: [],
+  });
+  assert.equal(empty.hasData, false);
+  assert.equal(empty.awards.length, 0);
+  assert.match(formatSeasonRecapForAnalyst(empty), /No competitive matches logged yet/);
+});
