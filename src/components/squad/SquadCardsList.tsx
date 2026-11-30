@@ -140,6 +140,11 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                     LOAN
                   </span>
                 )}
+                {p.onTrial && (
+                  <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1.5 py-0.5 text-2xs font-semibold text-cyan-300">
+                    TRIAL
+                  </span>
+                )}
                 {row.optYears > 0 && (
                   <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1.5 py-0.5 text-2xs font-semibold text-sky-300">
                     +{row.optYears}y Opt

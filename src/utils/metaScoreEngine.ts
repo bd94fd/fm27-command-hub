@@ -176,7 +176,7 @@ export function computeClubBenchmark(
   clubName: string,
   players: PlayerRecord[]
 ): LeagueClubBenchmark {
-  const ownedPlayers = players.filter((p) => !p.onLoan);
+  const ownedPlayers = players.filter((p) => !p.onLoan && !p.onTrial);
   const valueSource = ownedPlayers.length > 0 ? ownedPlayers : players;
   const values = valueSource
     .map((p) => p.marketValue)

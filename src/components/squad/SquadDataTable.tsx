@@ -213,6 +213,11 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                             LOAN
                           </span>
                         )}
+                        {p.onTrial && (
+                          <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1 py-0.2 text-3xs font-bold uppercase text-cyan-300">
+                            TRIAL
+                          </span>
+                        )}
                         <CompareTrayToggle player={p} iconOnly className="ml-auto" />
                       </div>
                       {showRolesSubline && (p.ipRole || p.oopRole) && (

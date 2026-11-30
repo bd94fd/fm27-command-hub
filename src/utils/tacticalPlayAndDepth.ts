@@ -412,6 +412,7 @@ export function buildThreeTierSquadDepth(players: PlayerRecord[]): ThreeTierSqua
   }
 
   for (const player of players) {
+    if (player.onLoan || player.onTrial) continue;
     const code = classifyPlayerBucket(player);
     if (code) {
       grouped.get(code)?.push(player);

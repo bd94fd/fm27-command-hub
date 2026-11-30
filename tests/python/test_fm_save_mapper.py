@@ -728,6 +728,106 @@ class SelectiveParserTests(unittest.TestCase):
         self.assertEqual([row[0] for row in both], [5, 9])
 
 
+class TestOnTrialPlayerDetection(unittest.TestCase):
+    """BUG-011: Verify free-agent trialists are detected without false positives on
+    amateur, non-contract, youth, part-time, full-time, or loaned players."""
+
+    def test_detects_fm27_free_agent_trialist_and_labels_promised_playing_time(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        chain_entry = SimpleNamespace(
+            club_uid=5103643,
+            club_name="Eastbourne Borough",
+            team_id=7872,
+            wage=0,
+            start=date(2027, 9, 12),
+            end=None,
+            has_terms=False,
+        )
+        contract = SimpleNamespace(
+            wage=0,
+            start=date(2027, 9, 12),
+            end=date(2027, 10, 17),
+            end_source="player_record",
+            squad_status=None,
+            kind=None,
+            on_loan=False,
+            chain=(chain_entry,),
+            chain_club_uids_with_terms=(),
+            clauses=(),
+        )
+        player = SimpleNamespace(on_loan=False, contract=contract)
+
+        is_trial = mapper._is_player_on_trial(player, contract, date(2027, 9, 15))
+        self.assertTrue(is_trial)
+
+        details = mapper._extract_contract_details(contract, player, is_on_trial=is_trial)
+        self.assertEqual(details["promisedPlayingTime"], "On Trial")
+
+    def test_does_not_flag_amateur_or_non_contract_zero_wage_players(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        for raw_kind in (2, 4):  # 2 = Amateur, 4 = Non-Contract
+            chain_entry = SimpleNamespace(has_terms=True)
+            contract = SimpleNamespace(
+                wage=0,
+                start=date(2027, 5, 29),
+                end=None,
+                end_source="none",
+                squad_status=SimpleNamespace(raw=10, value="breakthrough_prospect"),
+                kind=SimpleNamespace(raw=raw_kind, value=-1),
+                on_loan=False,
+                chain=(chain_entry,),
+                chain_club_uids_with_terms=(18104898,),
+            )
+            player = SimpleNamespace(on_loan=False, contract=contract)
+            self.assertFalse(
+                mapper._is_player_on_trial(player, contract, date(2027, 9, 15)),
+                f"kind={raw_kind} should not be flagged as on trial",
+            )
+
+    def test_does_not_flag_loaned_or_paid_permanent_players(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        loan_contract = SimpleNamespace(
+            wage=0,
+            start=date(2027, 9, 1),
+            end=date(2027, 10, 1),
+            end_source="player_record",
+            squad_status=None,
+            kind=None,
+            on_loan=True,
+            chain=(SimpleNamespace(has_terms=False),),
+            chain_club_uids_with_terms=(),
+        )
+        self.assertFalse(
+            mapper._is_player_on_trial(
+                SimpleNamespace(on_loan=True), loan_contract, date(2027, 9, 15)
+            )
+        )
+
+        paid_contract = SimpleNamespace(
+            wage=452,
+            start=date(2027, 4, 15),
+            end=date(2028, 6, 30),
+            end_source="contract",
+            squad_status=SimpleNamespace(raw=4, value="squad_player"),
+            kind=SimpleNamespace(raw=0, value=-1),
+            on_loan=False,
+            chain=(SimpleNamespace(has_terms=True),),
+            chain_club_uids_with_terms=(18104898,),
+        )
+        self.assertFalse(
+            mapper._is_player_on_trial(
+                SimpleNamespace(on_loan=False), paid_contract, date(2027, 9, 15)
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
+
 

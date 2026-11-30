@@ -61,7 +61,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=34';
+export const WORKER_CACHE_BUSTER = '?v=35';
 
 export {
   shouldDefaultFastSync,
@@ -265,6 +265,7 @@ export interface DecodedFmSavePlayer {
   contractExpiryMonths?: number;
   contractDetails?: ContractDetails | null;
   onLoan: boolean;
+  onTrial?: boolean;
   homeGrownClub?: boolean;
   homeGrownNation?: boolean;
   teamSlot: number;

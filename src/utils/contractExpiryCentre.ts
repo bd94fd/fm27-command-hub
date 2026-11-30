@@ -123,6 +123,7 @@ export function buildContractExpiryCentre(input: {
 
   for (const advice of input.players) {
     const player = advice.player;
+    if (player.onTrial === true) continue;
     const monthsLeft = advice.monthsLeft;
     if (monthsLeft === null || monthsLeft > CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS) continue;
     const key = `player:${player.id}`;

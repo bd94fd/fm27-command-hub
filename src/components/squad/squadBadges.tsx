@@ -137,6 +137,13 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
           </span>
         );
       }
+      if (p.onTrial) {
+        return (
+          <span className="inline-flex rounded-md bg-cyan-500/20 border border-cyan-500/40 px-1.5 py-0.5 text-2xs font-semibold text-cyan-300">
+            On Trial
+          </span>
+        );
+      }
       return <span className="text-emerald-400 font-medium">Available</span>;
     case 'staminaFit':
       return (
