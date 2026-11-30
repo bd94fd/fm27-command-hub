@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookmarkPlus, ClipboardPlus, Download } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
+import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type { PlayerCardAnalysis } from '../utils/playerCardAnalysis';
 import type { CardIntelligenceSummary } from '../utils/cardIntelligenceEngine';
@@ -120,8 +121,9 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
     hasPlayed && player.rating !== null && player.rating > 0
       ? player.rating.toFixed(2)
       : '—';
+  const pressingText = formatPlayerPressingSummary(player);
   const seasonSub = hasPlayed
-    ? `${player.apps} apps · ${player.goals}G ${player.assists}A`
+    ? `${player.apps} apps · ${player.goals}G ${player.assists}A${pressingText ? ` · Pr ${pressingText}` : ''}`
     : analysis.seasonProduction.mode === 'preseason_no_matches'
       ? 'Pre-season (0 apps)'
       : '0 competitive apps';

@@ -59,6 +59,7 @@ import {
   formatActiveTransferOffersSummary,
   formatBoardRequestsSummary,
   formatClubFacilitiesSummary,
+  formatPlayerPressingSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { normalizeJobVacancy } from './jobVacancies';
@@ -1872,7 +1873,9 @@ export function buildLiveTacticalAnalystContext(
       Number.isFinite(p.xGPrevented)
         ? `|xGP${p.xGPrevented >= 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
         : '';
-    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${trialTag}${banTag}${injTag}`;
+    const pressingSummary = formatPlayerPressingSummary(p);
+    const pressingStr = pressingSummary ? `|Pr:${pressingSummary}` : '';
+    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${trialTag}${banTag}${injTag}`;
   });
 
   const squadProfileHeader = `=== SQUAD PROFILES & SEASON STATS (${profiledSquad.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit % ===`;

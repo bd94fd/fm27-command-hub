@@ -16,9 +16,9 @@ import { WORKER_CACHE_BUSTER } from './fmSaveHydrator';
  */
 const EXPECTED = {
   'public/fm-save-worker.js':
-    '98cf9f3eb73731f034b3840133e0b54708b809b18cbbfb99858c2a1f80fb0fb3',
+    '48e65436a68e7e6a78b3ad67bbfc375bcc7d24252b08d3fad80764ea1d041303',
   'public/fm-save-mapper.py':
-    '8d1f15b15c7dad2d54f08ef23852e5c663765bc26dbf5d6f0634bc4dc62c519f',
+    'cc5f67641c6804b9974b08e326bf4b096beb3f87f6a4f5dfd63d61c64bc01acd',
   'public/fm_layout_patcher.py':
     'ecdba7f3cf3626de679fbb6a8b4758174de3a5b56d114fc6c03c0f551643534f',
 };

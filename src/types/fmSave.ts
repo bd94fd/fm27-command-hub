@@ -486,6 +486,7 @@ export interface PlayerMatchRating {
   assists: number;
   opponent?: string;
   minutes?: number;
+  position?: string;
 }
 
 export interface FormTrend {
@@ -610,6 +611,8 @@ export interface ActiveTransferOffer {
   installmentsTotal?: number;
   appearanceFeesTotal?: number;
   nextSaleProfitPercent?: number | null;
+  isLoan?: boolean;
+  playingMonthlyFee?: number | null;
   status: string;
   submittedOn?: string | null;
   transferDate?: string | null;

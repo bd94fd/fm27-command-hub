@@ -62,7 +62,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=37';
+export const WORKER_CACHE_BUSTER = '?v=38';
 
 export {
   shouldDefaultFastSync,
@@ -293,6 +293,10 @@ export interface DecodedFmSavePlayer {
   redCards: number;
   xGPrevented?: number | null;
   savesTotal?: number | null;
+  pressuresAttempted?: number | null;
+  pressuresCompleted?: number | null;
+  pressuresPer90?: number | null;
+  pressureSuccessPct?: number | null;
   positionRatings?: Record<string, number> | null;
   attributes: PlayerRecord['attributes'] | null;
   traits?: string[];

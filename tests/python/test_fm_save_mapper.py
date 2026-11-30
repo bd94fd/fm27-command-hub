@@ -989,6 +989,40 @@ class TestFmsave0150Upgrades(unittest.TestCase):
         )
 
 
+class TestFmsave0160Parity(unittest.TestCase):
+    def test_format_match_position_code_handles_enum_and_single_bit_mask(self):
+        from types import SimpleNamespace
+
+        # CodedValue / MatchPosition enum path
+        st_coded = SimpleNamespace(value=SimpleNamespace(name="STRIKER_CENTRE"))
+        self.assertEqual(mapper._format_match_position_code(raw_pos=st_coded), "ST")
+        gk_coded = SimpleNamespace(value=SimpleNamespace(name="GOALKEEPER"))
+        self.assertEqual(mapper._format_match_position_code(raw_pos=gk_coded), "GK")
+        unknown_coded = SimpleNamespace(value=SimpleNamespace(name="UNKNOWN"))
+        self.assertIsNone(mapper._format_match_position_code(raw_pos=unknown_coded))
+
+        # Raw single-bit position_mask + layout labels path
+        labels = {
+            0: SimpleNamespace(name="GOALKEEPER"),
+            4: SimpleNamespace(name="DEFENDER_CENTRE"),
+            14: SimpleNamespace(name="STRIKER_CENTRE"),
+        }
+        self.assertEqual(
+            mapper._format_match_position_code(position_mask=1 << 4, position_labels=labels),
+            "DC",
+        )
+        self.assertEqual(
+            mapper._format_match_position_code(position_mask=1 << 14, position_labels=labels),
+            "ST",
+        )
+        # Zero, multi-bit, or unnamed masks return None (never invent a position)
+        self.assertIsNone(mapper._format_match_position_code(position_mask=0, position_labels=labels))
+        self.assertIsNone(
+            mapper._format_match_position_code(position_mask=(1 << 4) | (1 << 14), position_labels=labels)
+        )
+        self.assertIsNone(mapper._format_match_position_code(position_mask=1 << 9, position_labels=labels))
+
+
 if __name__ == "__main__":
     unittest.main()
 
