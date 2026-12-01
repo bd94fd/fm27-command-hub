@@ -5,6 +5,7 @@
 
 import { scorePlayerForFm27Role, type Fm27RoleItem } from '../../utils/fm27RoleMatcher';
 import { attrColorClass, normalizeAttrKey, type AttrRowItem } from '../../utils/playerDetailFormat';
+import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionInsights';
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormTrend } from '../../types/fmSave';
 
@@ -148,15 +149,31 @@ export function AttributesTab({
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {formTrend.recentRatings.map((r, i) => (
-                    <span
-                      key={i}
-                      className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-300"
-                    >
-                      {r.toFixed(1)}
-                    </span>
-                  ))}
+                  {formTrend.recentRatings.map((r, i) => {
+                    const recentEntry = player.last5Ratings?.[i];
+                    const pos =
+                      recentEntry && typeof recentEntry.position === 'string' && recentEntry.position.trim()
+                        ? recentEntry.position.trim()
+                        : null;
+                    return (
+                      <span
+                        key={i}
+                        className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-300"
+                      >
+                        {r.toFixed(1)}
+                        {pos ? ` · ${pos}` : ''}
+                      </span>
+                    );
+                  })}
                 </div>
+                {(() => {
+                  const posSummary = summarizeRecentMatchPositions(player.last5Ratings);
+                  return posSummary.label ? (
+                    <div className="text-2xs text-sky-300/90 font-medium">
+                      {posSummary.label}
+                    </div>
+                  ) : null;
+                })()}
               </div>
             ) : (
               <span className="text-micro text-slate-500 italic">

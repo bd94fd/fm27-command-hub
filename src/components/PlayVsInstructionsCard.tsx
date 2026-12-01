@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
-import type { MatchLogEntry } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
 import {
   buildPlayVsInstructionsReport,
@@ -15,6 +15,7 @@ import {
 export interface PlayVsInstructionsCardProps {
   matches: MatchLogEntry[];
   tactic: LastMatchTacticBlueprint | null;
+  players?: PlayerRecord[];
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -41,11 +42,12 @@ function statusLabel(status: InstructionCheckStatus | 'insufficient_sample'): st
 export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
   matches,
   tactic,
+  players,
   onAskAnalyst,
 }) => {
   const report = useMemo(
-    () => buildPlayVsInstructionsReport(matches, tactic),
-    [matches, tactic],
+    () => buildPlayVsInstructionsReport(matches, tactic, players),
+    [matches, tactic, players],
   );
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
 

@@ -1,0 +1,126 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo } from 'react';
+import type { PlayerRecord } from '../../types/fm27';
+import { buildSquadPressingLeaderboard } from '../../utils/pressingAndPositionInsights';
+
+export interface PressingLeadersCardProps {
+  players: PlayerRecord[];
+  onSelectPlayer?: (player: PlayerRecord) => void;
+}
+
+export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
+  players,
+  onSelectPlayer,
+}) => {
+  const leaderboard = useMemo(() => buildSquadPressingLeaderboard(players, 10), [players]);
+  const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  const maxPer90 = leaderboard.rows[0]?.pressuresPer90 ?? 1;
+
+  return (
+    <section
+      aria-label="Squad pressing leaders"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            Pressing Leaders (Per 90)
+          </h3>
+          <p className="text-micro text-slate-500 dark:text-slate-400">
+            {leaderboard.headline}
+          </p>
+        </div>
+        {leaderboard.teamAvgPressuresPer90 !== null && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-2xs font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              Avg {leaderboard.teamAvgPressuresPer90.toFixed(1)}/90
+            </span>
+            {leaderboard.teamAvgSuccessPct !== null && (
+              <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-2xs font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+                {leaderboard.teamAvgSuccessPct}% won
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {leaderboard.rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-4 text-xs text-slate-500 dark:text-slate-400">
+          No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {leaderboard.rows.map((row, idx) => {
+            const widthPct = Math.max(8, Math.min(100, Math.round((row.pressuresPer90 / maxPer90) * 100)));
+            const fullPlayer = playerById.get(row.playerId);
+            const pctBadge =
+              row.pressureSuccessPct !== null ? `${row.pressureSuccessPct}% won` : '—';
+            const barTone =
+              row.pressureSuccessPct !== null && row.pressureSuccessPct >= 40
+                ? 'bg-emerald-500'
+                : row.pressureSuccessPct !== null && row.pressureSuccessPct >= 25
+                  ? 'bg-sky-500'
+                  : 'bg-amber-500';
+
+            const content = (
+              <div className="w-full space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-mono text-2xs text-slate-400 w-4 shrink-0 tabular-nums">
+                      {idx + 1}.
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {row.name}
+                    </span>
+                    <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.25 text-2xs font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                      {row.position}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 font-mono text-micro tabular-nums">
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {row.pressuresPer90.toFixed(1)}/90
+                    </span>
+                    <span className="text-2xs text-slate-500 dark:text-slate-400">
+                      {pctBadge}
+                    </span>
+                  </div>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${barTone}`}
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+
+            if (fullPlayer && onSelectPlayer) {
+              return (
+                <button
+                  key={row.playerId}
+                  type="button"
+                  onClick={() => onSelectPlayer(fullPlayer)}
+                  className="w-full min-h-[44px] rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-2 text-left transition cursor-pointer flex items-center"
+                >
+                  {content}
+                </button>
+              );
+            }
+            return (
+              <div
+                key={row.playerId}
+                className="w-full min-h-[44px] rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 px-2.5 py-2 flex items-center"
+              >
+                {content}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};

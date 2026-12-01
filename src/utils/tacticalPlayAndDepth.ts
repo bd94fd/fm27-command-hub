@@ -14,11 +14,12 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
+import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 
 export type InstructionCheckStatus = 'aligned' | 'drifting' | 'mismatch';
 
 export interface PlayVsInstructionCheck {
-  id: 'possession' | 'attack' | 'defence' | 'balance';
+  id: 'possession' | 'attack' | 'defence' | 'balance' | 'pressing';
   title: string;
   instructionLabel: string;
   observedLabel: string;
@@ -98,6 +99,7 @@ function round2(val: number): number {
 export function buildPlayVsInstructionsReport(
   matches: MatchLogEntry[],
   tactic: LastMatchTacticBlueprint | null | undefined,
+  players?: PlayerRecord[],
 ): PlayVsInstructionsReport {
   const competitive = matches.filter((m) => classifyMatchEntryBucket(m, matches) !== 'friendly');
   const tacticName = tactic?.tacticName || tactic?.inPossessionFormation || 'Active Tactic';
@@ -300,6 +302,62 @@ export function buildPlayVsInstructionsReport(
       status,
       verdict,
     });
+  }
+
+  // 5. Pressing Execution vs Out-of-Possession Trigger Press (R113 — fmsave 0.16.0)
+  if (Array.isArray(players) && players.length > 0) {
+    const pressingBoard = buildSquadPressingLeaderboard(players, 5);
+    if (
+      pressingBoard.totalPlayersWithData >= 3 &&
+      pressingBoard.teamAvgPressuresPer90 !== null
+    ) {
+      const isLowPress =
+        /less often|much less often|low block/i.test(pressing) ||
+        oopList.some((x) => /less often|regroup|low block/i.test(x));
+      const avgP90 = pressingBoard.teamAvgPressuresPer90;
+      const winPct = pressingBoard.teamAvgSuccessPct;
+      const topLabel = pressingBoard.topPresser
+        ? ` · led by ${pressingBoard.topPresser.name} (${pressingBoard.topPresser.pressuresPer90.toFixed(1)}/90)`
+        : '';
+      const obsLabel = `${avgP90.toFixed(1)}/90 avg${winPct !== null ? ` · ${winPct}% won` : ''}`;
+      const instrLabel = pressing
+        ? `${pressing} press`
+        : isHighPress
+          ? 'High / Counter-press'
+          : isLowPress
+            ? 'Compact / Low press'
+            : 'Standard trigger press';
+
+      let status: InstructionCheckStatus = 'aligned';
+      let verdict = `Outfield pressing volume (${avgP90.toFixed(1)}/90) aligns with your out-of-possession setup${topLabel}.`;
+
+      if (isHighPress) {
+        if (avgP90 < 2.2) {
+          status = 'mismatch';
+          verdict = `You asked for a high press, but outfielders average only ${avgP90.toFixed(1)} pressures/90 — raise line of engagement or check front-line Work Rate${topLabel}.`;
+        } else if (winPct !== null && winPct < 20) {
+          status = 'drifting';
+          verdict = `High press is active (${avgP90.toFixed(1)}/90) but only winning ${winPct}% of pressures — players may be chasing individually without compact cover${topLabel}.`;
+        } else {
+          verdict = `High press is showing up in the numbers (${obsLabel})${topLabel}.`;
+        }
+      } else if (isLowPress && avgP90 > 6.5) {
+        status = 'drifting';
+        verdict = `You set a conservative press, yet outfielders are chasing ${avgP90.toFixed(1)}/90 — check individual Tackle Harder / Press More instructions${topLabel}.`;
+      } else if (winPct !== null && winPct < 18) {
+        status = 'drifting';
+        verdict = `Press win rate is low (${winPct}%) — tighten horizontal compactness so pressing traps have support${topLabel}.`;
+      }
+
+      checks.push({
+        id: 'pressing',
+        title: 'Pressing Execution',
+        instructionLabel: instrLabel,
+        observedLabel: obsLabel,
+        status,
+        verdict,
+      });
+    }
   }
 
   const mismatchCount = checks.filter((c) => c.status === 'mismatch').length;

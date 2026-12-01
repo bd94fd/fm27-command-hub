@@ -29,6 +29,10 @@ import {
   formatThreeTierDepthForAnalyst,
 } from './tacticalPlayAndDepth';
 import {
+  buildSquadPressingLeaderboard,
+  formatSquadPressingForAnalyst,
+} from './pressingAndPositionInsights';
+import {
   buildMentoringOptimizationPlan,
   formatMentoringPlanForAnalyst,
 } from './mentoringOptimizer';
@@ -1576,10 +1580,11 @@ export function buildLiveTacticalAnalystContext(
     });
   }
 
-  // 7a-ii. Play vs Instructions tactical alignment & 3-tier Squad Depth verdicts (R107) — P3
+  // 7a-ii. Play vs Instructions tactical alignment, Pressing Leaders & 3-tier Squad Depth verdicts (R107, R113) — P3
   const playVsInstr = buildPlayVsInstructionsReport(
     matches,
-    hydratedFmSave?.lastMatchTactic ?? null
+    hydratedFmSave?.lastMatchTactic ?? null,
+    players
   );
   if (playVsInstr.hasEnoughData) {
     blocks.push({
@@ -1591,6 +1596,16 @@ export function buildLiveTacticalAnalystContext(
   }
 
   if (players.length > 0) {
+    const pressingBoard = buildSquadPressingLeaderboard(players, 5);
+    const pressingLine = formatSquadPressingForAnalyst(pressingBoard);
+    if (pressingLine) {
+      blocks.push({
+        id: 'pressing_leaders',
+        tier: 'P3',
+        fullText: `=== ${pressingLine}`,
+        compactText: `Pressing: ${pressingBoard.headline}`,
+      });
+    }
     const threeTierDepth = buildThreeTierSquadDepth(players);
     blocks.push({
       id: 'three_tier_depth',

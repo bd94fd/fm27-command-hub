@@ -357,6 +357,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
             <PlayVsInstructionsCard
               matches={matches}
               tactic={hydratedFmSave?.lastMatchTactic ?? null}
+              players={players}
               onAskAnalyst={onAskAnalyst}
             />
 
