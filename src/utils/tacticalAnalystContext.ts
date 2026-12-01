@@ -102,7 +102,10 @@ import {
   formatSignedCurrency,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
-import { buildDecodedTrainingSummary } from './trainingPlanner';
+import {
+  buildDecodedTrainingSummary,
+  formatDecodedSetPiecesSummary,
+} from './trainingPlanner';
 import {
   countSquadPool,
   describeSquadPool,
@@ -1340,10 +1343,15 @@ export function buildLiveTacticalAnalystContext(
       .slice(0, 2)
       .map((t) => `${t.name}(Cor${t.corners})`)
       .join(', ');
+    const decodedSetPiecesLine = formatDecodedSetPiecesSummary(
+      hydratedFmSave?.decodedPayload?.setPieces
+    );
     blocks.push({
       id: 'set_pieces',
       tier: 'P1',
-      fullText: `=== CORNERS & SET-PIECE SPECIALIST RANKINGS ===\nAerial: ${aerialStr} | L-Foot: ${ltStr} | R-Foot: ${rtStr}`,
+      fullText: `=== CORNERS & SET-PIECE SPECIALIST RANKINGS ===\nAerial: ${aerialStr} | L-Foot: ${ltStr} | R-Foot: ${rtStr}${
+        decodedSetPiecesLine ? `\nSaved In-Game Set Pieces: ${decodedSetPiecesLine}` : ''
+      }`,
     });
   }
 

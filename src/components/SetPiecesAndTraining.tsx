@@ -18,6 +18,7 @@ import {
 } from '../utils/fmSyncEngine';
 import {
   buildWeeklyPlannerFromDynamicSchedule,
+  formatDecodedSetPiecesSummary,
   parseFm27TrainerSchedule,
   summarizeWeeklyTrainingLoad,
   TrainingSlotCategory,
@@ -76,6 +77,7 @@ interface SetPiecesAndTrainingProps {
   players: PlayerRecord[];
   allPlayers?: PlayerRecord[];
   mentoringGroups?: DecodedMentoringGroup[];
+  setPieces?: Record<string, unknown> | null;
   saveDate: string;
   upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
   clubName: string;
@@ -87,12 +89,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   players,
   allPlayers,
   mentoringGroups = [],
+  setPieces = null,
   saveDate,
   upcomingFixtures,
   clubName,
   onRequestImport,
   onAskAnalyst,
 }) => {
+  const decodedSetPiecesLine = useMemo(
+    () => formatDecodedSetPiecesSummary(setPieces),
+    [setPieces]
+  );
   const setPieceSummary = buildDynamicSetPieceRoutines(players);
   const trainingSchedule = buildDynamicTrainingSchedule(
     saveDate,
@@ -162,7 +169,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       : 'Managed Club';
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
+      {decodedSetPiecesLine && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
+          <span className="font-mono text-2xs uppercase tracking-wider text-violet-600 dark:text-violet-400 font-semibold">
+            Saved Set Pieces
+          </span>
+          <span className="text-slate-600 dark:text-slate-300">{decodedSetPiecesLine}</span>
+        </div>
+      )}
       {/* Dynamic Set-Piece Specialist Rankings (Aerial Threats, L/R Takers, Recovery Defenders) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">

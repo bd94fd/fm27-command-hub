@@ -53,6 +53,21 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.14.9
 3. **Confirmed Upstream `fmsave 0.14.9` Limits (not mapper bugs):** `Player` has no `shirt_number` or `morale`; `ClubFacilities` exposes only `corporate_facilities` (no training/youth); `CompetitionRules` has no `max_squad_size`, `matchday_subs_limit`, or `max_foreign_players`; `Save` has no `board_confidence`, `supporter_confidence`, `board_objectives`, or `promises`.
 4. **Live Analyst Parity Gaps (queued as R103):** Decoded `training` (`calendar` + `scheduleLibrary`) and full `playedMatches` detail (`possession`, `passCompletion`, `shotsFor/Against`, `cccFor/Against` — present on 15/15 matches) are not yet passed into `buildLiveTacticalAnalystContext()`.
 
+## `fmsave 0.17.0` Full Data Coverage Audit & Untapped Field Review (R122 — 1 December 2026)
+
+Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0` (after R102–R121) confirms **0 warnings** and **0 unused football fields**:
+
+| Metric | `0.14.5` | `0.14.9` | `0.17.0` (R122) | Notes |
+| --- | ---: | ---: | ---: | --- |
+| Supplied fields | 254 | 293 | **311+** | Added verified morale, subApps, pressing, HGC/HGN, GK xGP/saves, academy/youth facilities, promises, board requests, renewals, agent talks, setPieces |
+| Unused football fields | 4 | 2 | **0** | `training` wired in R103/R110; `setPieces` wired in R122 via `formatDecodedSetPiecesSummary` (only diagnostics `binaryForensics` remains deliberately UI-only) |
+| Missing fields | 13 | 13 | **9** | All 9 are confirmed upstream schema limits (shirt numbers, training/youth facility tiers, competition squad limits, staff secondary job, internal hidden reliability/personality, permanent-contract loan contribution) |
+
+### Full `fmsave 0.17.0` `Save` Method Inventory
+- **Consumed end-to-end (UI + AI Analyst):** `players`, `contracts`, `player_season_stats`, `player_match_stats`, `player_season_history`, `staff`, `finances`, `sponsorships`, `facilities`, `fixtures`, `league_tables`, `team_match_stats`, `tactics`, `selections`, `squad_planner`, `training`, `mentoring`, `set_pieces` (R122), `injuries`, `injury_types`, `suspensions`, `transfer_windows`, `transfer_offers`, `loan_offers`, `job_vacancies`, `competition_rules`, `player_promises`, `board_requests`, `competition_objectives` (R121), `pending_contract_renewals` (R121), `agent_contract_discussions` (R121).
+- **Deliberately not adopted:** `affiliates()` (multi-club ownership groupings, not loan feeder affiliates — R74), `officials()` / `stadiums()` (low tactical/decision value relative to mobile screen & prompt budget), raw CA/PA & hidden integer attributes (strictly forbidden by zero-raw-CA/PA rule).
+- **Free future candidates inside already-decoded `PlayerSeasonStats`:** `key_passes`, `clear_cut_chances_created`, `passes_completed`/`passes_attempted` (`passPct`), `mistakes_leading_to_goal`, `clean_sheets`, `player_of_the_match`. Can be surfaced without adding a single extra save scan if a future analytics wave needs them.
+
 ## What the audit found
 
 ### Real data gaps
@@ -482,3 +497,19 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.14.9
 | Diagnostics | Extraction warnings | `extractionWarnings` | decoder-optional | 2/3 | partial | Empty when no decoder warning fired; an empty list is valid. |
 | Diagnostics | Step timings | `stepTimingsMs` | decoder | 3/3 | supplied |  |
 | Diagnostics | Binary forensics | `binaryForensics` | unused | 3/3 | unused | Diagnostics only; deliberately not sent to the Analyst. |
+| Squad profile | Raw morale code (2-20) | `players[].rawMorale` | decoder-optional | 47/47 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatPlayerMoraleLabel. |
+| Squad profile | Verified morale label | `players[].moraleLabel` | decoder-optional | 47/47 | supplied | Verified FM27 morale label from fmsave 0.17.0 Player.morale. |
+| Squad profile | Home-grown at club flag | `players[].homeGrownClub` | decoder-optional | 47/47 | supplied | Decoded in R103 for registration & Analyst parity. |
+| Squad profile | Home-grown in nation flag | `players[].homeGrownNation` | decoder-optional | 47/47 | supplied | Decoded in R103 for registration & Analyst parity. |
+| Squad stats | Substitute appearances | `players[].subApps` | decoder-optional | 28/47 | partial | Verified in fmsave 0.17.0 (R121). |
+| Squad stats | Pressures attempted | `players[].pressuresAttempted` | decoder-optional | 19/47 | partial | Decoded by fmsave 0.16.0+ (R112/R113). |
+| Squad stats | Pressures per 90 | `players[].pressuresPer90` | decoder-optional | 19/47 | partial | Decoded by fmsave 0.16.0+ (R112/R113). |
+| Squad stats | Pressure win % | `players[].pressureSuccessPct` | decoder-optional | 19/47 | partial | Decoded by fmsave 0.16.0+ (R112/R113). |
+| Squad stats | GK xG prevented | `players[].xGPrevented` | decoder-optional | 28/47 | partial | Decoded in R103 for GK evaluation & pizza chart. |
+| Squad stats | GK saves total | `players[].savesTotal` | decoder-optional | 2/47 | partial | Decoded in R103 for GK evaluation & pizza chart. |
+| Recruitment | Active transfer & loan bids | `activeTransferOffers` | decoder-optional | 0/1 | empty | Decoded by fmsave 0.15.0+/0.17.0+ and formatted via formatActiveTransferOffersSummary. |
+| Governance | Board requests | `governance.boardRequests` | decoder-optional | 1/1 | supplied | Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary. |
+| Governance | Pending contract renewals | `governance.pendingContractRenewals` | decoder-optional | 0/1 | empty | Decoded from fmsave 0.17.0 pending_contract_renewals() (R121). |
+| Governance | Agent contract discussions | `governance.agentContractDiscussions` | decoder-optional | 0/1 | empty | Decoded from fmsave 0.17.0 agent_contract_discussions() (R121). |
+| Governance | Academy coaching | `facilities.academyCoaching` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
+| Governance | Youth recruitment | `facilities.youthRecruitment` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
