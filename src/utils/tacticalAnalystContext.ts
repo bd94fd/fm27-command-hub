@@ -1083,6 +1083,7 @@ export function buildLiveTacticalAnalystContext(
           : null,
       boardObjectiveSummary:
         hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
+      mentoringGroups: decoded?.mentoring ?? null,
     }
   );
 
@@ -1104,6 +1105,7 @@ export function buildLiveTacticalAnalystContext(
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
     `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed £${cal.divisionMedianWeeklyWage}/wk` : ''})`,
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
+    `Scope (fmsave 0.17.0): agreed future transfers/loans & captaincy armbands are not decoded — trust manager notes.`,
   ];
   if (transferAudit.tierBenchmarks.divisionDeficits.length > 0) {
     calibrationLines.push(
@@ -1132,30 +1134,30 @@ export function buildLiveTacticalAnalystContext(
           .join(', ');
         const readyU21Note =
           n.firstTeamReadyYouthPlayers.length > 0
-            ? ` +${n.firstTeamReadyYouthPlayers.length} ReadyU21[${n.firstTeamReadyYouthPlayers
+            ? `, +${n.firstTeamReadyYouthPlayers.length} ready U21 (${n.firstTeamReadyYouthPlayers
                 .slice(0, 2)
                 .map((p) => `${p.name} ${p.ability.toFixed(1)}★/${formatAge(p.age)}y`)
-                .join(', ')}]`
+                .join(', ')})`
             : '';
         const academyNote =
           n.academyProspectPlayers.length > 0
-            ? ` +${n.academyProspectPlayers.length} Academy`
+            ? `, +${n.academyProspectPlayers.length} academy`
             : '';
         const coverNote =
           n.secondaryCoverPlayers.length > 0
-            ? ` +${n.secondaryCoverPlayers.length} cover`
+            ? `, +${n.secondaryCoverPlayers.length} cover`
             : '';
-        const flag =
+        const statusLabel =
           n.status === 'Need Signing'
-            ? 'NEED'
+            ? 'Need Signing'
             : n.status === 'Promote Internal'
-              ? 'PROMOTE_U21'
+              ? 'Promote U21'
               : n.hasSuccessionGap
-                ? 'SUCCESSION'
+                ? 'Succession'
                 : n.status === 'Overstocked'
-                  ? 'OVER'
+                  ? 'Overstocked'
                   : 'OK';
-        return `${n.code}[${flag} ${n.currentCount}Sen/${n.effectiveReadyCount}Ready vs ${n.idealMin}-${n.idealMax}${coverNote}${readyU21Note}${academyNote}]:${ranked || 'NONE'}`;
+        return `${n.code} (${statusLabel}: ${n.currentCount} senior, ${n.effectiveReadyCount} ready vs ${n.idealMin}–${n.idealMax}${coverNote}${readyU21Note}${academyNote}): ${ranked || 'None'}`;
       });
     const compactDepthLines = transferAudit.positionalNeeds
       .filter(
@@ -1165,7 +1167,7 @@ export function buildLiveTacticalAnalystContext(
           n.hasSuccessionGap ||
           n.status === 'Overstocked'
       )
-      .map((n) => `${n.code}[${n.status} ${n.currentCount}Sen/${n.effectiveReadyCount}Ready]`);
+      .map((n) => `${n.code} (${n.status}: ${n.currentCount} senior, ${n.effectiveReadyCount} ready)`);
     const depthHeader = `=== TRANSFERS & SQUAD ADVICE POSITIONAL DEPTH CHART (First-Team Floor: ${transferAudit.tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ Ready / ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ Starter) ===`;
     blocks.push({
       id: 'transfers_depth',

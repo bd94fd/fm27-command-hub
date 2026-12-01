@@ -279,6 +279,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
       const systemPrompt = buildTacticalChatSystemPrompt({
         targetClub,
         persona: normalizePersona(persona),
+        reasoningMode: reasoningMode ?? 'deep_high',
         liveAppContext,
       });
 

@@ -56,6 +56,11 @@ export interface ClubLeagueContextInput {
   competitionRules?: CompetitionRegistrationRules | null;
   transferWindowOpen?: boolean | null;
   boardObjectiveSummary?: string | null;
+  mentoringGroups?: ReadonlyArray<{
+    members?: ReadonlyArray<string | null>;
+    players?: ReadonlyArray<{ name?: string | null }>;
+  }> | null;
+  captainNames?: ReadonlyArray<string> | null;
 }
 
 export interface LeagueLevelCalibration {
@@ -1037,6 +1042,22 @@ export function buildSquadTransferAudit(
   };
 
   const youthSuccessorByPlayerId = new Map<string, PlayerRecord>();
+  const activeMentoringNames = new Set<string>();
+  for (const group of leagueContext?.mentoringGroups ?? []) {
+    for (const rawMember of group?.members ?? []) {
+      const cleaned = (rawMember || '').trim().toLowerCase();
+      if (cleaned) activeMentoringNames.add(cleaned);
+    }
+    for (const member of group?.players ?? []) {
+      const cleaned = (member?.name || '').trim().toLowerCase();
+      if (cleaned) activeMentoringNames.add(cleaned);
+    }
+  }
+  const captainNameSet = new Set<string>();
+  for (const rawName of leagueContext?.captainNames ?? []) {
+    const cleaned = (rawName || '').trim().toLowerCase();
+    if (cleaned) captainNameSet.add(cleaned);
+  }
 
   const playerAdvice: PlayerTransferAdvice[] = players.map((p) => {
     const squadTier = tierById.get(p.id) || 'senior';
@@ -1050,6 +1071,26 @@ export function buildSquadTransferAudit(
     const positivePers = isPositivePersonality(p);
     const weakPers = isWeakPersonality(p);
     const isMentor = p.age >= 26 && positivePers && squadTier === 'senior';
+    const normalizedName = p.name.trim().toLowerCase();
+    const isNamedCaptain = captainNameSet.has(normalizedName);
+    const isActiveMentoringAnchor =
+      squadTier === 'senior' &&
+      !isSurplus &&
+      positivePers &&
+      activeMentoringNames.has(normalizedName);
+    const leadershipScore = Number(p.attributes?.leadership ?? 0);
+    const isSquadLeader =
+      !isSurplus &&
+      squadTier === 'senior' &&
+      (isNamedCaptain || (positivePers && p.age >= 24 && leadershipScore >= 14));
+    const goalInvolvements = (p.goals || 0) + (p.assists || 0);
+    const isInFormPerformer =
+      squadTier === 'senior' &&
+      !isSurplus &&
+      (p.minutes || 0) >= 270 &&
+      typeof p.rating === 'number' &&
+      Number.isFinite(p.rating) &&
+      (p.rating >= 7.05 || (p.rating >= 6.95 && goalInvolvements >= 3));
     const isHighPotYouth =
       p.age <= 21 && (p.potential >= 3.5 || p.potential - p.ability >= 1.0);
     const isExpiringSoon = monthsLeft !== null && monthsLeft <= 11;
@@ -1100,6 +1141,14 @@ export function buildSquadTransferAudit(
       squadTier === 'senior' &&
       bestBucket !== null &&
       bestRank > Math.max(starterSlots + 1, bestBucket.idealMin);
+    const isProtectedDynamicsAnchor =
+      !isSurplus &&
+      squadTier === 'senior' &&
+      !isDeepSurplusRank &&
+      (isInFormPerformer ||
+        isNamedCaptain ||
+        (isSquadLeader && (p.minutes || 0) >= 180) ||
+        (isActiveMentoringAnchor && (p.minutes || 0) >= 180));
     const isThinPositionCover =
       bestBucket !== null && bestBucket.effectiveReadyCount <= bestBucket.idealMin;
     const isOverstockedPos =
@@ -1144,6 +1193,12 @@ export function buildSquadTransferAudit(
       tags.push('Academy Raw');
     }
     if (isSurplus) tags.push('Surplus To Requirements');
+    if (isNamedCaptain) tags.push('Captain / Leader');
+    else if (isSquadLeader) tags.push(`Leader (Ldr ${leadershipScore})`);
+    if (isActiveMentoringAnchor) tags.push('Active Mentor');
+    if (isInFormPerformer && typeof p.rating === 'number') {
+      tags.push(`In-Form (${p.rating.toFixed(2)})`);
+    }
     if (bestBucket) {
       const displayRank =
         squadTier === 'youth_reserve' && clubWidePositionRank <= starterSlots + 1
@@ -1322,7 +1377,7 @@ export function buildSquadTransferAudit(
             : `Keep in club development pathway (U21 matches + cup rotation + senior mentoring group) — do NOT list as surplus.`;
       }
     }
-    // 4. Expiring Contracts (<= 11m): Separate True Starters (Renew) from Backups/Aging (Let Expire)
+    // 4. Expiring Contracts (<= 11m): Separate True Starters & In-Form Leaders (Renew) from Backups/Aging (Let Expire)
     else if (
       isExpiringSoon &&
       !(
@@ -1334,6 +1389,7 @@ export function buildSquadTransferAudit(
       const shouldRenew =
         !isSurplus &&
         ((isTrueStarter && p.age <= 30 && p.ability >= tierBenchmarks.firstTeamRotationFloor) ||
+          ((isTrueStarter || isPrimaryBackup) && isProtectedDynamicsAnchor && p.age <= 31) ||
           (isPrimaryBackup &&
             p.age <= 25 &&
             p.ability >= tierBenchmarks.firstTeamStarterFloor &&
@@ -1346,8 +1402,18 @@ export function buildSquadTransferAudit(
           isInDebt || isMateriallyOverWageBudget
             ? p.wagePw || 150
             : Math.round(((p.wagePw || 150) * 1.1) / 10) * 10;
+        const dynamicsReasons: string[] = [];
+        if (isNamedCaptain || isSquadLeader) dynamicsReasons.push('dressing-room leadership');
+        if (isActiveMentoringAnchor) dynamicsReasons.push('active mentoring influence');
+        if (isInFormPerformer && typeof p.rating === 'number') {
+          dynamicsReasons.push(`strong ${p.rating.toFixed(2)} season form (${p.goals}G/${p.assists}A)`);
+        }
+        const dynamicsNote =
+          dynamicsReasons.length > 0
+            ? ` Protected for ${dynamicsReasons.join(' + ')}.`
+            : '';
         headline = `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} expiring in ${monthsLeft}m — renew on disciplined terms`;
-        rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${p.attributes.determination}). ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
+        rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${p.attributes.determination}).${dynamicsNote} ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
         recommendedMove = `Offer a ${p.age >= 29 ? '1-year' : '2-year'} extension capped at ≤ £${wageCap}/wk (no automatic yearly wage-rise clause).`;
       } else {
         verdict = 'Let Expire';
@@ -1366,10 +1432,11 @@ export function buildSquadTransferAudit(
           : `Keep as cheap cover until ${p.expires}, then let contract expire (or accept any small Jan fee to clear ${formatWeeklyWage(p.wagePw)} early).`;
       }
     }
-    // 5. Sell / Transfer List vs Replace Before Selling (Surplus To Requirements OR Paid Senior Backups / Overstocked Senior Depth)
+    // 5. Sell / Transfer List vs Replace Before Selling (Surplus To Requirements OR Paid Senior Backups / Overstocked Senior Depth — protecting in-form leaders & active mentors)
     else if (
       isSurplus ||
-      (isPaidSenior &&
+      (!isProtectedDynamicsAnchor &&
+        isPaidSenior &&
         ((!isTrueStarter &&
           (isDeepSurplusRank ||
             isAgingExpensiveBackup ||
@@ -1405,27 +1472,52 @@ export function buildSquadTransferAudit(
           : `Transfer list & offer via TransferRoom (if permanent buyers stall, accept a 50%–100% wage-contribution loan to clear ${formatWeeklyWage(p.wagePw)} once completed).`;
       }
     }
-    // 6. Hold (Core starters, cheap mentors, First-Team Ready U21 depth, Academy depth, or balanced senior depth)
+    // 6. Hold (Core starters, in-form leaders/mentors, First-Team Ready U21 depth, Academy depth, or balanced senior depth)
     else {
       verdict = 'Hold';
       priority = 'Low';
+      const dynamicsHighlights: string[] = [];
+      if (isInFormPerformer && typeof p.rating === 'number') {
+        dynamicsHighlights.push(`${p.rating.toFixed(2)} avg rating (${p.goals}G/${p.assists}A in ${p.minutes}')`);
+      }
+      if (isNamedCaptain || isSquadLeader) {
+        dynamicsHighlights.push('dressing-room leadership');
+      }
+      if (isActiveMentoringAnchor) {
+        dynamicsHighlights.push('active mentoring influence');
+      }
       headline = isTrueStarter
         ? `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} Starter — Keep (${p.expires === 'N/A' ? 'Non-contract' : `exp ${p.expires}`})`
-        : isMentor
-          ? `Senior mentor (#${bestRank} ${bestBucket?.code || p.position} · ${p.personality})`
-          : isFirstTeamReadyU21
-            ? `First-Team Ready U21/Reserve (${p.ability.toFixed(1)}★, Age ${formatAge(p.age)}) — ready for senior bench/rotation`
-            : squadTier === 'youth_reserve'
-              ? `${abilityReadinessLabel} U21/Academy (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, Age ${formatAge(p.age)})`
-              : `Balanced senior depth (#${bestRank} ${bestBucket?.code || p.position} · exp ${p.expires})`;
-      rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} floor), Age ${formatAge(p.age)}, ${formatWeeklyWage(p.wagePw)} (${p.personality}, Det ${p.attributes.determination})${isTrueStarter ? ' — first-choice starter protected for squad stability.' : isMentor ? ' — strong mentoring anchor for U21 prospects.' : isFirstTeamReadyU21 ? ' — already at First-Team rotation quality in U21/Reserves.' : ' — fits squad & budget structure.'}`;
-      recommendedMove = isMentor
-        ? `Keep in squad and anchor a 3-player mentoring group with 2 U21 prospects.`
-        : isFirstTeamReadyU21
-          ? `Keep ready for senior matchday call-ups or promote if a senior ${bestBucket?.code || p.position} departs.`
-          : abilityReadinessTier === 'academy_raw'
-            ? `Keep developing in U18/U21 training — not ready for senior selection yet.`
-            : `Keep in ${p.ipRole} (IP) / ${p.oopRole} (OOP) rotation; reassess next window.`;
+        : isProtectedDynamicsAnchor && dynamicsHighlights.length > 0
+          ? `Keep for form & squad dynamics (#${bestRank} ${bestBucket?.code || p.position} · ${dynamicsHighlights[0]})`
+          : isMentor
+            ? `Senior mentor (#${bestRank} ${bestBucket?.code || p.position} · ${p.personality})`
+            : isFirstTeamReadyU21
+              ? `First-Team Ready U21/Reserve (${p.ability.toFixed(1)}★, Age ${formatAge(p.age)}) — ready for senior bench/rotation`
+              : squadTier === 'youth_reserve'
+                ? `${abilityReadinessLabel} U21/Academy (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, Age ${formatAge(p.age)})`
+                : `Balanced senior depth (#${bestRank} ${bestBucket?.code || p.position} · exp ${p.expires})`;
+      rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} floor), Age ${formatAge(p.age)}, ${formatWeeklyWage(p.wagePw)} (${p.personality}, Det ${p.attributes.determination})${
+        isTrueStarter
+          ? ' — first-choice starter protected for squad stability.'
+          : isProtectedDynamicsAnchor && dynamicsHighlights.length > 0
+            ? ` — kept for ${dynamicsHighlights.join(', ')}; selling purely on wage would hurt pitch output and dressing-room morale.`
+            : isMentor
+              ? ' — strong mentoring anchor for U21 prospects.'
+              : isFirstTeamReadyU21
+                ? ' — already at First-Team rotation quality in U21/Reserves.'
+                : ' — fits squad & budget structure.'
+      }`;
+      recommendedMove =
+        isProtectedDynamicsAnchor && (isActiveMentoringAnchor || isMentor)
+          ? `Keep in first-team rotation and mentoring leadership; review wages only next window if form dips.`
+          : isMentor
+            ? `Keep in squad and anchor a 3-player mentoring group with 2 U21 prospects.`
+            : isFirstTeamReadyU21
+              ? `Keep ready for senior matchday call-ups or promote if a senior ${bestBucket?.code || p.position} departs.`
+              : abilityReadinessTier === 'academy_raw'
+                ? `Keep developing in U18/U21 training — not ready for senior selection yet.`
+                : `Keep in ${p.ipRole} (IP) / ${p.oopRole} (OOP) rotation; reassess next window.`;
     }
 
     return {

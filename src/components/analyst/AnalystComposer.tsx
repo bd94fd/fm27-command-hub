@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 
 export interface AnalystComposerProps {
@@ -38,7 +38,15 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   syncStatusWarning,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showMobileOptions, setShowMobileOptions] = useState(false);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 128)}px`;
+  }, [messageInput]);
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
@@ -85,13 +93,14 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         </button>
 
         <textarea
-          rows={1}
+          ref={textareaRef}
+          rows={2}
           aria-label="Message your FM27 Tactical Analyst"
           placeholder="Ask tactics, drop a .fm save, or paste screenshots…"
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[44px] md:min-h-[52px] px-3 py-2.5 text-base md:text-xs leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <button

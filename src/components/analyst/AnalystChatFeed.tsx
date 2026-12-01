@@ -479,11 +479,11 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
       </div>
 
       {showJumpToLatest && turns.length > 2 && (
-        <div className="pointer-events-none sticky bottom-2 flex justify-center pt-1">
+        <div className="mt-1.5 flex justify-center">
           <button
             type="button"
             onClick={handleJumpToLatest}
-            className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-full bg-slate-900/95 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-bold shadow-lg border border-emerald-500/40 cursor-pointer transition hover:opacity-95"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-full bg-slate-900/95 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-bold shadow-md border border-emerald-500/40 cursor-pointer transition hover:opacity-95"
           >
             <ArrowDown className="w-3.5 h-3.5" />
             <span>Jump to latest</span>

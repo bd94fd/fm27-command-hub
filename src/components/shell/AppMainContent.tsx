@@ -473,6 +473,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   boardObjectiveSummary:
                     (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]
                       ?.target ?? null,
+                  mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
                 }}
                 transferWindows={hydratedFmSave?.decodedPayload?.transferWindows ?? null}
                 activeTransferOffers={hydratedFmSave?.decodedPayload?.activeTransferOffers ?? []}

@@ -555,7 +555,7 @@ test('BUG-007: transfers_action_plan and WageRelief include exact player and suc
       (line) =>
         line.includes('Wolf Ackx') &&
         !line.startsWith('GK:') &&
-        !line.startsWith('GK[') &&
+        !line.startsWith('GK (') &&
         !line.startsWith('XI:') &&
         !line.startsWith('B-Team:')
     );
@@ -569,9 +569,9 @@ test('BUG-007: transfers_action_plan and WageRelief include exact player and suc
       `Every Wolf Ackx action/profile line must carry his decoded position (STC, AML), got: ${line}`
     );
   }
-  const depthLine = ctx.split('\n').find((line) => line.startsWith('GK[')) || '';
-  const stDepthSegment = depthLine.split('|').find((seg) => seg.trim().startsWith('ST[')) || '';
-  assert.ok(stDepthSegment.includes('Wolf Ackx'), `Expected Wolf Ackx under ST[...] depth bucket, got: ${stDepthSegment}`);
+  const depthLine = ctx.split('\n').find((line) => line.startsWith('GK (')) || '';
+  const stDepthSegment = depthLine.split('|').find((seg) => seg.trim().startsWith('ST (')) || '';
+  assert.ok(stDepthSegment.includes('Wolf Ackx'), `Expected Wolf Ackx under ST (...) depth bucket, got: ${stDepthSegment}`);
   assert.ok(
     ctx.includes('WageRelief50-100%[Wolf Ackx(STC, AML,£541/wk)'),
     'WageRelief50-100% must show Wolf Ackx position (STC, AML)'
