@@ -283,18 +283,18 @@ async function runProfile(client, browserSend, profile, args, axeSource, savePat
   }
 
   await client.setFileInput('input[accept=".fm"]', savePath);
+  const saveHydratedExpr = `(() => {
+    const text = (document.body.innerText || '').replace(/\\s+/g, ' ');
+    return /(\\d+)\\s*First Team/.test(text) || /Live Save\\s*·/.test(text) || /(\\d+)\\s*players\\s*·\\s*(\\d+)\\s*staff/.test(text);
+  })()`;
   await client
-    .waitFor(
-      `(() => {
-        const text = (document.body.innerText || '').replace(/\\s+/g, ' ');
-        return /(\\d+)\\s*First Team/.test(text) ? true : false;
-      })()`,
-      { timeout: args.timeout, interval: 1500, label: 'the squad after import' },
-    )
+    .waitFor(saveHydratedExpr, {
+      timeout: args.timeout,
+      interval: 1500,
+      label: 'the squad after import',
+    })
     .catch(() => null);
-  const loaded = await client.evaluate(
-    `/(\\d+)\\s*First Team/.test(document.body.innerText || '')`,
-  );
+  const loaded = await client.evaluate(saveHydratedExpr);
   if (!loaded) {
     const visible = await client.evaluate(
       `(document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)`,
@@ -313,11 +313,10 @@ async function runProfile(client, browserSend, profile, args, axeSource, savePat
     await audit(tab);
   }
 
-  // The mobile More sheet holds Matches and Staff; audit it while it is open.
+  // The mobile menu drawer (aria-controls="mobile-more-sheet"); audit it while open.
   if (profile.name === 'mobile') {
     const morePressed = await client.evaluate(`(() => {
-      const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-      const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+      const more = document.querySelector('button[aria-controls="mobile-more-sheet"]');
       if (!more) return false;
       more.focus();
       more.click();

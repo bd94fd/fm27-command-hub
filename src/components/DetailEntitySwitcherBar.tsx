@@ -78,22 +78,26 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
         <button
           type="button"
           aria-expanded={pickerOpen}
-          aria-label={`Switch ${entityLabel}: ${currentItem.name} (${neighbors.index + 1} of ${neighbors.total})`}
           onClick={() => setPickerOpen((prev) => !prev)}
           className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
         >
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="text-xs font-semibold truncate">{currentItem.name}</span>
             {contextHint && (
-              <span className="hidden sm:inline text-2xs text-emerald-300 font-medium shrink-0">
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline text-2xs text-emerald-300 font-medium shrink-0"
+              >
                 · {contextHint}
               </span>
             )}
           </span>
           <span className="inline-flex items-center gap-1 shrink-0 text-2xs font-mono tabular-nums text-slate-400">
             <span>
+              {' '}
               {neighbors.index + 1}/{neighbors.total}
             </span>
+            <span className="sr-only"> — switch {entityLabel}</span>
             {pickerOpen ? (
               <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
             ) : (
