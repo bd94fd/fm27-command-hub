@@ -30,8 +30,15 @@ import {
   MAX_CACHED_SAVES,
 } from './saveCacheDb';
 
+import {
+  normalizeDecoderVersionTag,
+  WORKER_CACHE_BUSTER,
+} from '../utils/decoderVersion';
+
 export const MAX_SNAPSHOT_POINTS = 60;
-export const DECODED_CACHE_SCHEMA_VERSION = 'r15-v1';
+export const DECODED_CACHE_SCHEMA_VERSION = `r15-${normalizeDecoderVersionTag(
+  WORKER_CACHE_BUSTER
+)}`;
 
 export interface CompactPlayerSnapshot {
   uid: number;
@@ -134,11 +141,15 @@ export function buildSaveCacheKey(saveName: string, inGameDate: string): string 
 export function buildFingerprintSaveCacheKey(
   fingerprint: string,
   scope: string,
-  fastSync: boolean
+  fastSync: boolean,
+  decoderVersion: string = DECODED_CACHE_SCHEMA_VERSION
 ): string {
   const cleanFingerprint = fingerprint.trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, '_');
   const cleanScope = scope.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
-  return `fp::${DECODED_CACHE_SCHEMA_VERSION}::${cleanScope || 'scope'}::${
+  const cleanVersion =
+    decoderVersion.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_') ||
+    DECODED_CACHE_SCHEMA_VERSION;
+  return `fp::${cleanVersion}::${cleanScope || 'scope'}::${
     fastSync ? 'fast' : 'full'
   }::${cleanFingerprint || 'unknown'}`;
 }
