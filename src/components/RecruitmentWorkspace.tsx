@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState, useDeferredValue } fr
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { CheckCircle2 } from 'lucide-react';
+import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import {
   PlayerRecord,
   RecruitmentCase,
@@ -128,6 +129,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 }) => {
   const [view, setView] = useState<AuditView>(() =>
     coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView'))
+  );
+  useInnerTabSwipe(
+    ['advice', 'loans', 'contracts', 'depth', 'shortlist'] as const,
+    view,
+    setView
   );
 
   useEffect(() => {

@@ -1,0 +1,230 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Pure helpers for R118 swipe-first mobile navigation, matchday-first section
+ * ordering, two-level inner-tab stepping, auto-hiding mobile header, and
+ * auto-centring horizontal tab strips.
+ */
+
+import type { ActiveTab } from '../hooks/useAppNavigation';
+import type { HubPanel } from './navigationUrl';
+
+export type SwipeDirection = 'next' | 'prev';
+
+/**
+ * Matchday-first 9-section mobile order (R118):
+ * puts Analyst, Matches, Tactics, and Squad right beside Home so the core
+ * matchday loop is 1-2 swipes away.
+ */
+export const MOBILE_SECTION_ORDER = [
+  'home',
+  'analyst',
+  'matches',
+  'tactics',
+  'squad',
+  'transfers',
+  'staff',
+  'finances',
+  'journey',
+] as const;
+
+export type MobileSectionId = (typeof MOBILE_SECTION_ORDER)[number];
+
+export interface MobileSectionDestination {
+  id: MobileSectionId;
+  label: string;
+  isHome?: boolean;
+  tab?: ActiveTab;
+  hubPanel?: HubPanel;
+}
+
+export const MOBILE_SECTION_DESTINATIONS: Readonly<
+  Record<MobileSectionId, MobileSectionDestination>
+> = {
+  home: { id: 'home', label: 'Home', isHome: true },
+  analyst: { id: 'analyst', label: 'Analyst', tab: 'sync', hubPanel: 'analyst' },
+  matches: { id: 'matches', label: 'Matches', tab: 'matches' },
+  tactics: { id: 'tactics', label: 'Tactics', tab: 'tactics' },
+  squad: { id: 'squad', label: 'Squad', tab: 'squad' },
+  transfers: { id: 'transfers', label: 'Transfers', tab: 'recruitment' },
+  staff: { id: 'staff', label: 'Staff', tab: 'staff' },
+  finances: { id: 'finances', label: 'Finances', tab: 'sync', hubPanel: 'finances' },
+  journey: { id: 'journey', label: 'Journey', tab: 'sync', hubPanel: 'journey' },
+};
+
+/** Maps current app state to the active section ID in the mobile strip. */
+export function resolveActiveMobileSectionId(
+  mobileHomeOpen: boolean,
+  activeTab: ActiveTab,
+  hubPanel: HubPanel
+): MobileSectionId {
+  if (mobileHomeOpen) return 'home';
+  if (activeTab === 'sync') {
+    if (hubPanel === 'finances') return 'finances';
+    if (hubPanel === 'journey') return 'journey';
+    return 'analyst';
+  }
+  if (activeTab === 'matches') return 'matches';
+  if (activeTab === 'tactics' || activeTab === 'setpieces') return 'tactics';
+  if (activeTab === 'squad') return 'squad';
+  if (activeTab === 'recruitment') return 'transfers';
+  return 'staff';
+}
+
+/**
+ * Steps one item forward or backward in any ordered tab list, stopping cleanly
+ * at both ends (returns `null` at the boundary).
+ */
+export function stepOrderedTab<T extends string>(
+  tabs: readonly T[],
+  current: T,
+  direction: SwipeDirection
+): T | null {
+  const index = tabs.indexOf(current);
+  if (index === -1) return null;
+  const nextIndex = direction === 'next' ? index + 1 : index - 1;
+  if (nextIndex < 0 || nextIndex >= tabs.length) return null;
+  return tabs[nextIndex];
+}
+
+/**
+ * Steps one section left or right in the matchday-first mobile strip.
+ * Stops cleanly at `home` (left) and `journey` (right).
+ */
+export function stepMobileSection(
+  currentId: MobileSectionId,
+  direction: SwipeDirection
+): MobileSectionId | null {
+  return stepOrderedTab(MOBILE_SECTION_ORDER, currentId, direction);
+}
+
+/** Guardrails for touch-swipe detection on mobile viewports. */
+export const SWIPE_GUARDRAILS = {
+  /** Ignore touches starting near the screen edge so OS Back/Forward still works. */
+  edgeBackGuardPx: 24,
+  /** Minimum horizontal travel before a gesture counts as a section swipe. */
+  minDistancePx: 56,
+  /** Horizontal motion must clearly dominate vertical scroll. */
+  horizontalDominanceRatio: 1.4,
+  /** Slow drags are treated as browsing, not an intentional flick. */
+  maxDurationMs: 700,
+} as const;
+
+export interface HorizontalSwipeInput {
+  startX: number;
+  endX: number;
+  startY: number;
+  endY: number;
+  durationMs: number;
+  viewportWidth: number;
+}
+
+/**
+ * Classifies a completed touch gesture as `'next'` (swiped left), `'prev'`
+ * (swiped right), or `null` if it fails edge-back, distance, angle, or timing
+ * guardrails.
+ */
+export function classifyHorizontalSwipe(
+  input: HorizontalSwipeInput
+): SwipeDirection | null {
+  const { startX, endX, startY, endY, durationMs, viewportWidth } = input;
+  if (
+    !Number.isFinite(startX) ||
+    !Number.isFinite(endX) ||
+    !Number.isFinite(startY) ||
+    !Number.isFinite(endY) ||
+    !Number.isFinite(durationMs) ||
+    !Number.isFinite(viewportWidth) ||
+    viewportWidth <= 0
+  ) {
+    return null;
+  }
+
+  // Respect Android/iOS system edge-back gestures.
+  if (
+    startX < SWIPE_GUARDRAILS.edgeBackGuardPx ||
+    startX > viewportWidth - SWIPE_GUARDRAILS.edgeBackGuardPx
+  ) {
+    return null;
+  }
+
+  if (durationMs < 0 || durationMs > SWIPE_GUARDRAILS.maxDurationMs) {
+    return null;
+  }
+
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+
+  if (absX < SWIPE_GUARDRAILS.minDistancePx) {
+    return null;
+  }
+
+  if (absX < absY * SWIPE_GUARDRAILS.horizontalDominanceRatio) {
+    return null;
+  }
+
+  return deltaX < 0 ? 'next' : 'prev';
+}
+
+export interface ScrollHeaderStateInput {
+  scrollY: number;
+  prevScrollY: number;
+  currentlyHidden: boolean;
+  isOverlayOpen: boolean;
+  isKeyboardOpen: boolean;
+}
+
+/**
+ * Computes whether the mobile sticky header should hide on scroll-down or
+ * reveal on scroll-up for maximum reading space.
+ */
+export function computeScrollHeaderHidden(
+  input: ScrollHeaderStateInput
+): boolean {
+  const { scrollY, prevScrollY, currentlyHidden, isOverlayOpen, isKeyboardOpen } = input;
+  if (isOverlayOpen || isKeyboardOpen) return false;
+  if (!Number.isFinite(scrollY) || scrollY <= 48) return false;
+
+  const delta = scrollY - prevScrollY;
+  if (delta >= 12 && scrollY > 64) {
+    return true;
+  }
+  if (delta <= -8) {
+    return false;
+  }
+  return currentlyHidden;
+}
+
+/**
+ * Computes the clamped `scrollLeft` needed to centre an active tab pill inside
+ * its horizontally scrollable strip.
+ */
+export function computeCenterScrollLeft(
+  containerWidth: number,
+  itemOffsetLeft: number,
+  itemWidth: number,
+  maxScrollLeft: number
+): number {
+  if (
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(itemOffsetLeft) ||
+    !Number.isFinite(itemWidth) ||
+    !Number.isFinite(maxScrollLeft) ||
+    maxScrollLeft <= 0
+  ) {
+    return 0;
+  }
+  const target = itemOffsetLeft + itemWidth / 2 - containerWidth / 2;
+  return Math.max(0, Math.min(maxScrollLeft, Math.round(target)));
+}
+
+/** Custom DOM event used to give active inner sub-tabs first dibs on a swipe. */
+export const MOBILE_INNER_SWIPE_EVENT = 'fm27:mobile-inner-swipe';
+
+export interface MobileInnerSwipeDetail {
+  direction: SwipeDirection;
+  handled: boolean;
+}

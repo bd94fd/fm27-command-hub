@@ -13,6 +13,16 @@ import {
 } from './hooks/usePwaLifecycle';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
+import {
+  useAutoHideMobileHeader,
+  useMobilePageSwipe,
+} from './hooks/useMobileSwipeNav';
+import {
+  MOBILE_SECTION_DESTINATIONS,
+  resolveActiveMobileSectionId,
+  stepMobileSection,
+  type SwipeDirection,
+} from './utils/mobileSwipeNav';
 import type { HubPanel } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
 import { useAnalystHandoff } from './hooks/useAnalystHandoff';
@@ -268,6 +278,63 @@ export default function App() {
     handleSelectTab(tab);
   };
 
+  const mainContentRef = useRef<HTMLElement | null>(null);
+  const [swipeTransition, setSwipeTransition] = useState<{
+    direction: SwipeDirection;
+    nonce: number;
+  } | null>(null);
+
+  const activeMobileSectionId = resolveActiveMobileSectionId(
+    mobileHomeOpen,
+    activeTab,
+    hubPanel
+  );
+
+  const { headerHidden, revealHeader } = useAutoHideMobileHeader({
+    isOverlayOpen: anyOverlayOpen,
+    isKeyboardOpen,
+    resetKey: `${activeMobileSectionId}:${tacticsSubTab}`,
+  });
+
+  const handleSwipeMainSection = useCallback(
+    (direction: SwipeDirection) => {
+      const nextId = stepMobileSection(activeMobileSectionId, direction);
+      if (!nextId) return;
+      const dest = MOBILE_SECTION_DESTINATIONS[nextId];
+      setSwipeTransition((prev) => ({
+        direction,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      revealHeader();
+      if (dest.isHome) {
+        setShowMoreSheet(false);
+        setMobileHomeOpen(true);
+        handleScrollToTop();
+      } else if (dest.tab) {
+        if (dest.tab === 'sync' && dest.hubPanel) {
+          handleHubPanelChange(dest.hubPanel);
+        }
+        setShowMoreSheet(false);
+        setMobileHomeOpen(false);
+        selectTab(dest.tab);
+      }
+    },
+    [
+      activeMobileSectionId,
+      handleHubPanelChange,
+      handleScrollToTop,
+      revealHeader,
+      selectTab,
+      setShowMoreSheet,
+    ]
+  );
+
+  useMobilePageSwipe({
+    enabled: !anyOverlayOpen,
+    containerRef: mainContentRef,
+    onSwipeMainSection: handleSwipeMainSection,
+  });
+
   const handleAskAnalystPrompt = (prompt: string) => {
     trackFeatureOpen('analyst_prompt');
     setPendingAnalystPrompt(prompt);
@@ -470,6 +537,7 @@ export default function App() {
         activeTab={activeTab}
         mobileHomeOpen={mobileHomeOpen}
         hubPanel={hubPanel}
+        headerHidden={headerHidden}
         squadCount={players.length}
         matchCount={matches.length}
         staffCount={staff.length}
@@ -482,6 +550,7 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onOpenHome={handleOpenMobileHome}
         onOpenMobileSection={handleOpenMobileSection}
+        onRevealHeader={revealHeader}
         onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
         onQuickSync={handleMobileQuickSyncClick}
         onQuickFmPicked={handleQuickFmFilePicked}
@@ -517,6 +586,8 @@ export default function App() {
 
       {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
         <AppMainContent
+          mainRef={mainContentRef}
+          swipeTransition={swipeTransition}
           activeTab={activeTab}
           mobileHomeOpen={mobileHomeOpen}
           isKeyboardOpen={isKeyboardOpen}
