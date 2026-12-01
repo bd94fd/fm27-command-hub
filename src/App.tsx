@@ -86,6 +86,8 @@ export default function App() {
     setShowShareModal,
     showKnowledgeBase,
     setShowKnowledgeBase,
+    knowledgeBaseQuery,
+    openKnowledgeBase,
     showCommandPalette,
     setShowCommandPalette,
     calibrationLabOpen,
@@ -351,10 +353,22 @@ export default function App() {
 
   const handleSetKnowledgeBaseOpen = useCallback(
     (open: boolean) => {
-      if (open) trackFeatureOpen('knowledge_base_open');
-      setShowKnowledgeBase(open);
+      if (open) {
+        trackFeatureOpen('knowledge_base_open');
+        openKnowledgeBase('');
+      } else {
+        setShowKnowledgeBase(false);
+      }
     },
-    [setShowKnowledgeBase]
+    [openKnowledgeBase, setShowKnowledgeBase]
+  );
+
+  const handleOpenKnowledgeBase = useCallback(
+    (topicQuery?: string) => {
+      trackFeatureOpen('knowledge_base_open');
+      openKnowledgeBase(topicQuery ?? '');
+    },
+    [openKnowledgeBase]
   );
 
   const handleSetCommandPaletteOpen = useCallback(
@@ -628,7 +642,7 @@ export default function App() {
           onSelectTab={handleSelectTab}
           onOpenMobileSection={handleOpenMobileSection}
           onQuickSync={handleMobileQuickSyncClick}
-          onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
+          onOpenKnowledgeBase={handleOpenKnowledgeBase}
           onOpenShare={() => handleSetShareOpen(true)}
           onPanelChange={handleHubPanelChange}
           onJourneyReportChange={setLatestJourneyReport}
@@ -682,6 +696,7 @@ export default function App() {
         showMoreSheet={showMoreSheet}
         showShareModal={showShareModal}
         showKnowledgeBase={showKnowledgeBase}
+        knowledgeBaseQuery={knowledgeBaseQuery}
         showCommandPalette={showCommandPalette}
         calibrationLabOpen={calibrationLabOpen}
         calibrationLabTab={calibrationLabTab}

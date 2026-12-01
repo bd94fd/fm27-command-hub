@@ -93,6 +93,7 @@ interface RecruitmentWorkspaceProps {
   trackedTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
   onAddCase: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
   onUpdateCase: (id: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase: (id: string) => void;
@@ -124,6 +125,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   trackedTargets: controlledTrackedTargets,
   onToggleTrackTarget,
   onAskAnalyst,
+  onOpenKnowledgeBase,
   onAddCase,
   onSelectPlayer,
 }) => {
@@ -566,6 +568,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         contractHorizonSummary={contractHorizonSummary}
         scoutedTargets={scoutedTargets}
         trackedTargets={trackedTargets}
+        onOpenKnowledgeBase={onOpenKnowledgeBase}
       />
 
       {players.length === 0 ? (

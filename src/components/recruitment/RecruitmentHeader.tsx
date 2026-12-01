@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 import {
   Bookmark,
+  BookOpen,
   Briefcase,
   CalendarClock,
   ChevronDown,
@@ -51,6 +52,7 @@ interface RecruitmentHeaderProps {
   contractHorizonSummary: ContractHorizonSummary;
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
@@ -75,6 +77,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   contractHorizonSummary,
   scoutedTargets,
   trackedTargets,
+  onOpenKnowledgeBase,
 }) => {
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
@@ -101,6 +104,17 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenKnowledgeBase && (
+            <button
+              type="button"
+              onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
+              aria-label="Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
+              className="min-h-[38px] sm:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 text-xs sm:text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span>FM27 Why</span>
+            </button>
+          )}
           {youthReservesCount > 0 && (
             <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
               <button

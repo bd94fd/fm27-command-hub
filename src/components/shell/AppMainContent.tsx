@@ -99,7 +99,7 @@ export interface AppMainContentProps {
   onSelectTab: (tab: ActiveTab) => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onQuickSync: () => void;
-  onOpenKnowledgeBase: () => void;
+  onOpenKnowledgeBase: (topicQuery?: string) => void;
   onOpenShare: () => void;
   onPanelChange: (panel: HubPanel) => void;
   onJourneyReportChange: (report: DeepJourneyReport | null) => void;
@@ -354,6 +354,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onChangeCustomSlots={onChangeCustomSlots}
                 onChangeApplyToAnalystOnly={onChangeApplyToAnalystOnly}
                 onAskAnalyst={onAskAnalystPrompt}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
                 dictionaryVersion={dictionaryVersion}
                 onOpenCalibrationLab={onOpenCalibrationLab}
               />
@@ -487,6 +488,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onAskAnalyst={onAskAnalystPrompt}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
                 onAddCase={onAddCase}
                 onUpdateCase={onUpdateCase}
                 onDeleteCase={onDeleteCase}

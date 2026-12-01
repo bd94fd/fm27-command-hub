@@ -68,6 +68,7 @@ export interface AppOverlaysProps {
   showMoreSheet: boolean;
   showShareModal: boolean;
   showKnowledgeBase: boolean;
+  knowledgeBaseQuery?: string;
   showCommandPalette: boolean;
   calibrationLabOpen: boolean;
   calibrationLabTab: CalibrationLabTab;
@@ -131,6 +132,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     showMoreSheet,
     showShareModal,
     showKnowledgeBase,
+    knowledgeBaseQuery = '',
     showCommandPalette,
     calibrationLabOpen,
     calibrationLabTab,
@@ -331,6 +333,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             isOpen={showKnowledgeBase}
             onClose={() => onSetKnowledgeBaseOpen(false)}
             players={players}
+            initialQuery={knowledgeBaseQuery}
           />
         </Suspense>
       )}

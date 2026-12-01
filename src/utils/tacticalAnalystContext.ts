@@ -106,6 +106,7 @@ import {
   buildDecodedTrainingSummary,
   formatDecodedSetPiecesSummary,
 } from './trainingPlanner';
+import { buildLiveKnowledgeGroundingBlock } from './knowledgeGrounding';
 import {
   countSquadPool,
   describeSquadPool,
@@ -1964,6 +1965,49 @@ export function buildLiveTacticalAnalystContext(
     fullText: `${squadProfileHeader}\n${squadLines.join('\n')}`,
     renderToFit: renderSquadProfilesToFit,
   });
+
+  // 9. Live FM27 Knowledge Hub Grounding (R123 — driven by userQuery + live save signals)
+  const hasExplicitQuery = Boolean(state.userQuery && state.userQuery.trim().length > 0);
+  const knowledgeSignals = {
+    hasTacticalMismatch:
+      playVsInstr.overallStatus === 'mismatch' ||
+      playVsInstr.overallStatus === 'drifting',
+    hasPressingIssue: playVsInstr.checks.some(
+      (c) => c.id === 'pressing' && (c.status === 'mismatch' || c.status === 'drifting')
+    ),
+    hasMentoringBadInfluences: blocks.some(
+      (b) => b.id === 'mentoring_optimizer' && /Bad-Influence|Bad Influence/i.test(b.fullText)
+    ),
+    hasContractOrWagePressure:
+      (hydratedFmSave?.governance?.pendingContractRenewals?.length ?? 0) > 0 ||
+      (hydratedFmSave?.governance?.agentContractDiscussions?.length ?? 0) > 0 ||
+      transferAudit.expiringWithin12mCount >= 3,
+    hasPromiseOrMoraleRisk: (gov?.promisesAtRiskCount ?? 0) > 0,
+    hasSetPieceRoutines: Boolean(
+      formatDecodedSetPiecesSummary(hydratedFmSave?.decodedPayload?.setPieces)
+    ),
+  };
+  const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
+    userQuery: state.userQuery,
+    signals: knowledgeSignals,
+    maxEntries: hasExplicitQuery ? 2 : 1,
+    maxChars: hasExplicitQuery ? 900 : 480,
+  });
+  if (knowledgeBlock) {
+    const compactKnowledgeBlock =
+      buildLiveKnowledgeGroundingBlock({
+        userQuery: state.userQuery,
+        signals: knowledgeSignals,
+        maxEntries: 1,
+        maxChars: 420,
+      }) ?? undefined;
+    blocks.push({
+      id: 'fm27_knowledge_grounding',
+      tier: hasExplicitQuery ? 'P1' : 'P2',
+      fullText: knowledgeBlock,
+      compactText: compactKnowledgeBlock,
+    });
+  }
 
   // Meta scores are ranked across the FULL pool, not the 26 profiled players: otherwise the
   // squad's highest-meta player can be missing from the prompt's "top" list entirely.
