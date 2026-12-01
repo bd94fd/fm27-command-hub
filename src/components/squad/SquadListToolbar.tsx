@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   ArrowDown,
@@ -19,6 +19,7 @@ import {
 } from '../../utils/squadViewHelpers';
 import { SORT_OPTIONS } from './squadTableConfig';
 import type { ListDisplayMode } from './squadTableConfig';
+import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 
 interface SquadListToolbarProps {
   youthReservesCount: number;
@@ -69,6 +70,9 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   setDisplayMode,
   setDisplayManuallySet,
 }) => {
+  const presetStripRef = useRef<HTMLDivElement | null>(null);
+  useAutoCenterActiveChip(presetStripRef, activePresetId);
+
   return (
     <>
     <div className="flex flex-col lg:flex-row lg:items-center gap-1.5 sm:gap-2">
@@ -97,11 +101,14 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         </div>
       )}
 
-      {/* View Preset Tabs (single-row horizontal scroll on mobile, wrap on sm+) */}
+      {/* View Preset Tabs (table-only on mobile: hidden in Cards mode to cut stacked bars, single-row horizontal scroll in Table mode) */}
       <div
+        ref={presetStripRef}
         role="tablist"
         aria-label="Squad view presets"
-        className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1 sm:gap-1.5"
+        className={`${
+          displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
+        } flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
       >
         {SQUAD_VIEW_PRESETS.map((preset) => {
           const isActive = preset.id === activePresetId;
@@ -111,6 +118,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               type="button"
               role="tab"
               aria-selected={isActive}
+              data-active-chip={isActive ? 'true' : undefined}
               title={preset.description}
               onClick={() => setActivePresetId(preset.id)}
               className={`min-h-[38px] sm:min-h-[32px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${

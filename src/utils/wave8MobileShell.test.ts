@@ -84,3 +84,17 @@ test('Wave 19 (R118): mobile header auto-hides on scroll, top & inner tab strips
   assert.match(matches, /useInnerTabSwipe/);
   assert.match(staff, /useInnerTabSwipe/);
 });
+
+test('Wave 19 (R119): MobileMoreSheet uses tidy 3x3 quick-jump grid + collapsible storage/privacy and SquadListToolbar hides table-only presets in mobile cards mode', () => {
+  const more = readSrc('src/components/MobileMoreSheet.tsx');
+  const squadToolbar = readSrc('src/components/squad/SquadListToolbar.tsx');
+  const staff = readSrc('src/components/StaffDirectory.tsx');
+
+  assert.match(more, /grid grid-cols-3 gap-1\.5/);
+  assert.match(more, /MOBILE_SECTION_ORDER\.map/);
+  assert.match(more, /Storage &amp; Privacy/);
+  assert.match(more, /aria-expanded=\{storageDetailsOpen\}/);
+  assert.match(squadToolbar, /displayMode === 'cards' \? 'hidden sm:flex' : 'flex'/);
+  assert.match(squadToolbar, /useAutoCenterActiveChip/);
+  assert.match(staff, /mobile-strip-fade sm:flex-wrap/);
+});

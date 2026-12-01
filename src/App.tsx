@@ -676,6 +676,8 @@ export default function App() {
 
       <AppOverlays
         activeTab={activeTab}
+        mobileHomeOpen={mobileHomeOpen}
+        hubPanel={hubPanel}
         isKeyboardOpen={isKeyboardOpen}
         showMoreSheet={showMoreSheet}
         showShareModal={showShareModal}
@@ -718,6 +720,7 @@ export default function App() {
         onSetSelectedStaff={setSelectedStaff}
         onSelectTab={handleSelectTab}
         onOpenMobileHome={handleOpenMobileHome}
+        onOpenMobileSection={handleOpenMobileSection}
         onScrollToTop={handleScrollToTop}
         onExportBackup={handleExportBackup}
         onRequestRestore={() => backupFileInputRef.current?.click()}
