@@ -14,6 +14,7 @@ import type { HydratedSaveState } from './fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { formatWeeklyAmount } from './clubFinances';
+import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 
 function parseDmyOrIsoDate(raw?: string | null): Date | null {
   const s = (raw || '').trim();
@@ -149,9 +150,10 @@ export function buildMobileClubHomeSummary({
     });
   }
 
-  // 3. First-team contracts expiring within 12 months
+  // 3. First-team contracts expiring within 12 months (exclude trialists)
   const firstTeamExpiring = players.filter(
     (p) =>
+      !p.onTrial &&
       (p.teamSlot === undefined || p.teamSlot === 0) &&
       typeof p.contractExpiryMonths === 'number' &&
       p.contractExpiryMonths > 0 &&
@@ -187,7 +189,8 @@ export function buildMobileClubHomeSummary({
     });
   }
 
-  // 4. Backroom staff expiring contracts (<= 190 days) & open vacancies
+  // 4. Club backroom staff alerts: expiring contracts (<= 190 days), missing non-board roles, and overloaded coaches.
+  // Never count global Job Centre listings (other clubs' vacancies) as this club's own vacancies.
   if (staff.length > 0) {
     const refDate = parseDmyOrIsoDate(saveDate);
     let expiringStaffCount = 0;
@@ -202,14 +205,14 @@ export function buildMobileClubHomeSummary({
         }
       }
     }
-    const vacancyCount = hydrated?.decodedPayload?.jobVacancies?.length ?? 0;
-    if (expiringStaffCount > 0 || vacancyCount > 0) {
+    const missingRolesCount = countMissingNonBoardStaffRoles(staff);
+    if (expiringStaffCount > 0 || missingRolesCount > 0) {
       const parts: string[] = [];
       if (expiringStaffCount > 0) {
         parts.push(`${expiringStaffCount} expiring ≤ 190d`);
       }
-      if (vacancyCount > 0) {
-        parts.push(`${vacancyCount} open vacanc${vacancyCount === 1 ? 'y' : 'ies'}`);
+      if (missingRolesCount > 0) {
+        parts.push(`${missingRolesCount} missing role${missingRolesCount === 1 ? '' : 's'}`);
       }
       alerts.push({
         id: 'staff-plan',

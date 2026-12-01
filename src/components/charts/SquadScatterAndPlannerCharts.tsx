@@ -66,8 +66,15 @@ export const SquadAgeValueScatterPlot: React.FC<SquadAgeValueScatterPlotProps> =
   const [posGroup, setPosGroup] = useState<PositionGroupFilter>('ALL');
 
   const filteredPlayers = useMemo(
-    () => players.filter((p) => matchesPosGroup(p.position, posGroup)),
-    [players, posGroup]
+    () =>
+      players.filter((p) => {
+        if (!matchesPosGroup(p.position, posGroup)) return false;
+        if (yMetric === 'rating') {
+          return typeof p.rating === 'number' && Number.isFinite(p.rating) && p.rating > 0;
+        }
+        return true;
+      }),
+    [players, posGroup, yMetric]
   );
 
   const scale = useMemo(
@@ -85,7 +92,7 @@ export const SquadAgeValueScatterPlot: React.FC<SquadAgeValueScatterPlotProps> =
 
   const getYVal = (p: PlayerRecord): number => {
     if (yMetric === 'ability') return p.ability || 0;
-    if (yMetric === 'rating') return p.rating ?? 6.5;
+    if (yMetric === 'rating') return p.rating ?? 0;
     if (yMetric === 'xGPer90') return p.xGPer90 || 0;
     return scale.metric === 'marketValue' ? p.marketValue || 0 : p.wagePw || 0;
   };
@@ -503,8 +510,16 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       return active.length >= 3 ? active : byPos;
     }
     if (preset === 'valueEfficiency') {
-      const rated = byPos.filter((p) => p.rating !== null && p.rating > 0);
-      return rated.length >= 3 ? rated : byPos;
+      return byPos.filter(
+        (p) =>
+          !p.onTrial &&
+          typeof p.rating === 'number' &&
+          Number.isFinite(p.rating) &&
+          p.rating > 0 &&
+          typeof p.wagePw === 'number' &&
+          Number.isFinite(p.wagePw) &&
+          p.wagePw > 0
+      );
     }
     return byPos;
   }, [players, posGroup, preset]);
@@ -527,7 +542,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       return dynamicScale.metric === 'marketValue' ? p.marketValue || 0 : p.wagePw || 0;
     if (preset === 'attackOutput') return p.xAPer90 || 0;
     if (preset === 'transitionEngine') return p.attributes?.stamina ?? 10;
-    return p.rating ?? 6.5;
+    return p.rating ?? 0;
   };
 
   const xValues = filtered.map(getX);
@@ -571,11 +586,14 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const formatVal = (val: number, axis: 'x' | 'y') => {
     if (preset === 'ageValue') {
-      return axis === 'x' ? `${Math.round(val)}y` : dynamicScale.formatTick(val);
+      if (axis === 'x') return `${Math.round(val)}y`;
+      if (dynamicScale.metric === 'wagePw' && val <= 0) return '--';
+      return dynamicScale.formatTick(val);
     }
     if (preset === 'transitionEngine') return `${Math.round(val)}`;
     if (preset === 'valueEfficiency') {
-      return axis === 'x' ? formatDynamicCurrency(val, 'wagePw') : val.toFixed(2);
+      if (axis === 'x') return val > 0 ? formatDynamicCurrency(val, 'wagePw') : '--';
+      return val > 0 ? val.toFixed(2) : '--';
     }
     return val.toFixed(2);
   };

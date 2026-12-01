@@ -337,16 +337,28 @@ export function buildWageValueRows(
   const scored: Array<Omit<WageValueRow, 'tier'>> = [];
 
   for (const player of players) {
+    if (player.onTrial) continue;
     const wagePw = player.wagePw;
     if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
       continue;
     }
 
+    const hasRealRating =
+      typeof player.rating === 'number' && Number.isFinite(player.rating) && player.rating > 0;
+    const hasPlayedMinutes =
+      typeof player.minutes === 'number' && Number.isFinite(player.minutes) && player.minutes > 0;
+
+    // Exclude unplayed youth-allowance contracts (e.g. £12/wk academy kids with 0 apps)
+    // whose tiny weekly allowance artificially inflates impact-per-£100 above senior players.
+    if (!hasRealRating && ((player.teamSlot !== undefined && player.teamSlot > 0) || (wagePw <= 50 && !hasPlayedMinutes))) {
+      continue;
+    }
+
     let impactMetric = 0;
     let impactLabel = '';
-    if (typeof player.rating === 'number' && Number.isFinite(player.rating) && player.rating > 0) {
-      impactMetric = player.rating;
-      impactLabel = `${player.rating.toFixed(2)} avg`;
+    if (hasRealRating) {
+      impactMetric = player.rating as number;
+      impactLabel = `${(player.rating as number).toFixed(2)} avg`;
     } else if (typeof player.ability === 'number' && Number.isFinite(player.ability) && player.ability > 0) {
       impactMetric = player.ability * 1.5;
       impactLabel = `${player.ability.toFixed(1)}★`;

@@ -1928,7 +1928,11 @@ export function buildLiveTacticalAnalystContext(
     return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${trialTag}${banTag}${injTag}`;
   });
 
-  const squadProfileHeader = `=== SQUAD PROFILES & SEASON STATS (${profiledSquad.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit % ===`;
+  const hasTrialistsInPool = profiledSquad.some((p) => p.onTrial);
+  const trialistGuardrail = hasTrialistsInPool
+    ? ' — [ON TRIAL] players are NOT signed club players; never pair or start them as permanent squad options unless explicitly advising to sign them'
+    : '';
+  const squadProfileHeader = `=== SQUAD PROFILES & SEASON STATS (${profiledSquad.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit %${trialistGuardrail} ===`;
 
   const renderSquadProfilesToFit = (availableChars: number): string => {
     const headerBase = squadProfileHeader;
@@ -1953,7 +1957,7 @@ export function buildLiveTacticalAnalystContext(
       kept.push(squadLines[0]);
     }
     const omitted = Math.max(0, squadPool.fullPool - kept.length);
-    const dynamicHeader = `=== SQUAD PROFILES & SEASON STATS (${kept.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit % ===`;
+    const dynamicHeader = `=== SQUAD PROFILES & SEASON STATS (${kept.length} OF ${squadPool.fullPool} FULL POOL · ${squadPool.firstTeam} FIRST TEAM) — BF=Best Fit %${trialistGuardrail} ===`;
     return `${dynamicHeader}\n${kept.join('\n')}${
       omitted > 0 ? `\n(+${omitted} additional squad players omitted for context budget)` : ''
     }`;

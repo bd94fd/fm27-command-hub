@@ -7,6 +7,7 @@ import {
   staffContractDaysRemaining,
   STAFF_CONTRACT_EXPIRY_WINDOW_DAYS,
 } from './staffRatings';
+import { STANDARD_STAFF_ROLES } from './staffStandardRoles';
 
 /**
  * FM27 saves carry a job title, not a reporting line. This chart therefore groups staff by
@@ -108,28 +109,7 @@ const LEAD_TITLES: Record<StaffDepartmentGroup, string[]> = {
 };
 
 /** Standard FM27 backroom jobs per department, used for the coverage checklist. */
-const STANDARD_ROLES: Record<StaffDepartmentGroup, string[]> = {
-  coaching: [
-    'Manager',
-    'Assistant Manager',
-    'Coach',
-    'Goalkeeping Coach',
-    'Fitness Coach',
-    'Set Piece Coach',
-    'Head Of Youth Development',
-  ],
-  scouting: [
-    'Director Of Football',
-    'Technical Director',
-    'Chief Scout',
-    'Scout',
-    'Recruitment Analyst',
-    'Performance Analyst',
-    'Loan Manager',
-  ],
-  medical: ['Head Physio', 'Physio', 'Doctor', 'Sports Scientist'],
-  board: ['Chairperson', 'Managing Director', 'Director'],
-};
+const STANDARD_ROLES: Record<StaffDepartmentGroup, readonly string[]> = STANDARD_STAFF_ROLES;
 
 const normalise = (value: string | null | undefined): string =>
   (value || '').trim().toLowerCase();

@@ -60,6 +60,7 @@ export interface CompactPlayerSnapshot {
   ipRole?: string;
   oopRole?: string;
   teamSlot?: number;
+  onTrial?: boolean;
 }
 
 export interface SaveHistoryPoint {
@@ -254,6 +255,7 @@ export function createSaveHistoryPoint(params: {
       ipRole: p.ipRole || undefined,
       oopRole: p.oopRole || undefined,
       teamSlot: p.teamSlot ?? 0,
+      onTrial: Boolean(p.onTrial),
     }));
 
   return {
