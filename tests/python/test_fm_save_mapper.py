@@ -1023,6 +1023,25 @@ class TestFmsave0160Parity(unittest.TestCase):
         self.assertIsNone(mapper._format_match_position_code(position_mask=1 << 9, position_labels=labels))
 
 
+class TestFmsave0170Parity(unittest.TestCase):
+    def test_wide_match_positions_and_verified_morale_label_formatting(self):
+        from types import SimpleNamespace
+
+        for enum_name, expected_code in (
+            ("WING_BACK_RIGHT", "WBR"),
+            ("WING_BACK_LEFT", "WBL"),
+            ("MIDFIELDER_RIGHT", "MR"),
+            ("MIDFIELDER_LEFT", "ML"),
+        ):
+            coded = SimpleNamespace(value=SimpleNamespace(name=enum_name))
+            self.assertEqual(mapper._format_match_position_code(raw_pos=coded), expected_code)
+
+        self.assertEqual(mapper._format_morale_label("very_good"), "Very Good")
+        self.assertEqual(mapper._format_morale_label("fairly_okay"), "Fairly Okay")
+        self.assertIsNone(mapper._format_morale_label("unknown"))
+        self.assertIsNone(mapper._format_morale_label(None))
+
+
 if __name__ == "__main__":
     unittest.main()
 

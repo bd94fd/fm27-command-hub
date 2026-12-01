@@ -11,15 +11,15 @@ import { buildDecodedTrainingSummary } from './trainingPlanner.ts';
 import { hydrateAppFromDecodedFmSave, type DecodedFmSavePayload } from './fmSaveHydrator.ts';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext.ts';
 
-test('R110: formatPlayerMoraleLabel maps fmsave 0.15.0 0-20 raw_morale bands cleanly without inventing values', () => {
+test('R110: formatPlayerMoraleLabel maps fmsave 0.15.0+ 0-20 raw_morale bands cleanly without inventing values', () => {
   assert.equal(formatPlayerMoraleLabel(null), null);
   assert.equal(formatPlayerMoraleLabel(undefined), null);
   assert.equal(formatPlayerMoraleLabel(Number.NaN), null);
-  assert.equal(formatPlayerMoraleLabel(19), 'Superb');
-  assert.equal(formatPlayerMoraleLabel(16), 'Very Good');
+  assert.equal(formatPlayerMoraleLabel(19), 'Exceptional');
+  assert.equal(formatPlayerMoraleLabel(16), 'Extremely Good');
   assert.equal(formatPlayerMoraleLabel(13), 'Good');
-  assert.equal(formatPlayerMoraleLabel(10), 'Fairly Good');
-  assert.equal(formatPlayerMoraleLabel(7), 'Okay');
+  assert.equal(formatPlayerMoraleLabel(10), 'Okay');
+  assert.equal(formatPlayerMoraleLabel(7), 'Slightly Poor');
   assert.equal(formatPlayerMoraleLabel(4), 'Poor');
   assert.equal(formatPlayerMoraleLabel(1), 'Abysmal');
 });
@@ -275,7 +275,7 @@ test('R110: hydrator and live Analyst share rawMorale, boardRequests, activeTran
   const hydrated = hydrateAppFromDecodedFmSave(payload, [], []);
 
   assert.equal(hydrated.updatedSquad[0].rawMorale, 16);
-  assert.equal(hydrated.updatedSquad[0].morale, 'Very Good');
+  assert.equal(hydrated.updatedSquad[0].morale, 'Extremely Good');
   assert.equal(hydrated.governance?.boardRequests?.length, 1);
 
   const gov = buildClubGovernanceState(payload, hydrated.updatedSquad);

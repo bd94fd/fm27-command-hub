@@ -10,7 +10,11 @@ import {
   Users,
 } from 'lucide-react';
 import { ClubGovernanceState, FmExtractionManifest } from '../types/fmSave';
-import { formatBoardRequestsSummary } from '../utils/clubGovernanceAndTactics';
+import {
+  formatAgentContractDiscussionsSummary,
+  formatBoardRequestsSummary,
+  formatPendingContractRenewalsSummary,
+} from '../utils/clubGovernanceAndTactics';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
 
 interface ClubGovernanceBannerProps {
@@ -38,9 +42,13 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     boardObjectives,
     clubPromises,
     boardRequests = [],
+    pendingContractRenewals = [],
+    agentContractDiscussions = [],
     playerPromiseAudits,
   } = governance;
   const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
+  const pendingRenewalsSummary = formatPendingContractRenewalsSummary(pendingContractRenewals);
+  const agentDiscussionsSummary = formatAgentContractDiscussionsSummary(agentContractDiscussions);
 
   const atRiskAudits = playerPromiseAudits.filter(
     (a) => a.status === 'breached' || a.status === 'at_risk'
@@ -210,8 +218,12 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         </div>
       </div>
 
-      {/* Board Objectives + Club Promises + Board Requests row (only rendered when extracted from save) */}
-      {(boardObjectives.length > 0 || clubPromises.length > 0 || boardRequestsSummary) && (
+      {/* Board Objectives + Club Promises + Board Requests + Contract Talks row (only rendered when extracted from save) */}
+      {(boardObjectives.length > 0 ||
+        clubPromises.length > 0 ||
+        boardRequestsSummary ||
+        pendingRenewalsSummary ||
+        agentDiscussionsSummary) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
           {boardObjectives.length > 0 && (
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
@@ -252,6 +264,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                     <span className="break-words">
                       {pr.subject}
                       {pr.targetName ? ` · ${pr.targetName}` : ''}
+                      {pr.role || pr.position
+                        ? ` (${[pr.role, pr.position].filter(Boolean).join(' · ')})`
+                        : ''}
                     </span>
                     {pr.dueDate && (
                       <span className="text-2xs font-mono text-amber-300 shrink-0">
@@ -270,6 +285,24 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 Board Requests ({boardRequests.length})
               </div>
               <p className="text-slate-200 leading-snug break-words">{boardRequestsSummary}</p>
+            </div>
+          )}
+
+          {pendingRenewalsSummary && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+                Pending Contract Renewals ({pendingContractRenewals.length})
+              </div>
+              <p className="text-slate-200 leading-snug break-words">{pendingRenewalsSummary}</p>
+            </div>
+          )}
+
+          {agentDiscussionsSummary && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+                Agent Contract Talks ({agentContractDiscussions.length})
+              </div>
+              <p className="text-slate-200 leading-snug break-words">{agentDiscussionsSummary}</p>
             </div>
           )}
         </div>

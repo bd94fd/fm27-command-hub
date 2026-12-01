@@ -62,8 +62,10 @@ import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,
   formatActiveTransferOffersSummary,
+  formatAgentContractDiscussionsSummary,
   formatBoardRequestsSummary,
   formatClubFacilitiesSummary,
+  formatPendingContractRenewalsSummary,
   formatPlayerPressingSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
@@ -775,7 +777,10 @@ export function buildLiveTacticalAnalystContext(
       govLines.push(
         `Board Objectives: ${gov.boardObjectives
           .slice(0, 6)
-          .map((o) => `${o.title}${o.importance ? ` [${o.importance}]` : ''}${o.status ? ` (${o.status})` : ''}`)
+          .map(
+            (o) =>
+              `${o.title}${o.target ? `: ${o.target}` : ''}${o.importance ? ` [${o.importance}]` : ''}${o.status ? ` (${o.status})` : ''}`
+          )
           .join(' | ')}`
       );
     }
@@ -783,13 +788,31 @@ export function buildLiveTacticalAnalystContext(
       govLines.push(
         `Active Club/Manager Promises: ${gov.clubPromises
           .slice(0, 6)
-          .map((pr) => `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${pr.dueDate ? ` by ${pr.dueDate}` : ''}${pr.status ? ` [${pr.status}]` : ''}`)
+          .map((pr) => {
+            const roleDetail =
+              pr.role && pr.position
+                ? ` (${pr.role} at ${pr.position})`
+                : pr.role
+                  ? ` (${pr.role})`
+                  : pr.position
+                    ? ` (${pr.position})`
+                    : '';
+            return `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${roleDetail}${pr.dueDate ? ` by ${pr.dueDate}` : ''}${pr.status ? ` [${pr.status}]` : ''}`;
+          })
           .join(' | ')}`
       );
     }
     const boardRequestsLine = formatBoardRequestsSummary(gov.boardRequests);
     if (boardRequestsLine) {
       govLines.push(`Board Requests: ${boardRequestsLine}`);
+    }
+    const pendingRenewalsLine = formatPendingContractRenewalsSummary(gov.pendingContractRenewals);
+    if (pendingRenewalsLine) {
+      govLines.push(`Pending Contract Renewals: ${pendingRenewalsLine}`);
+    }
+    const agentDiscussionsLine = formatAgentContractDiscussionsSummary(gov.agentContractDiscussions);
+    if (agentDiscussionsLine) {
+      govLines.push(`Agent Contract Discussions: ${agentDiscussionsLine}`);
     }
     const atRiskPromises = gov.playerPromiseAudits.filter(
       (a) => a.status === 'breached' || a.status === 'at_risk'

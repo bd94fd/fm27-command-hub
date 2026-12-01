@@ -214,11 +214,15 @@ export function mergeSquadWithSave({
     if (typeof dp.rawMorale === 'number' && Number.isFinite(dp.rawMorale)) {
       next.rawMorale = dp.rawMorale;
     }
-    const resolvedMorale = dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale);
+    const resolvedMorale =
+      dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale, dp.moraleLabel);
     if (resolvedMorale !== null && resolvedMorale !== undefined) {
       next.morale = resolvedMorale;
     } else if (dp.morale === null) {
       next.morale = null;
+    }
+    if (typeof dp.subApps === 'number' && Number.isFinite(dp.subApps)) {
+      next.subApps = dp.subApps;
     }
     if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
       next.expires = dp.expires;
@@ -490,7 +494,8 @@ export function mergeSquadWithSave({
         typeof dp.potentialUncertain === 'boolean' ? dp.potentialUncertain : undefined,
       rawMorale:
         typeof dp.rawMorale === 'number' && Number.isFinite(dp.rawMorale) ? dp.rawMorale : null,
-      morale: dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale),
+      morale: dp.morale ?? formatPlayerMoraleLabel(dp.rawMorale, dp.moraleLabel),
+      subApps: typeof dp.subApps === 'number' && Number.isFinite(dp.subApps) ? dp.subApps : undefined,
       status: assignedStatus,
       teamSlot: typeof dp.teamSlot === 'number' ? dp.teamSlot : 0,
       squadUnit: resolveSquadUnit(dp.teamSlot),

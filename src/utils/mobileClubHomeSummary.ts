@@ -167,6 +167,26 @@ export function buildMobileClubHomeSummary({
     });
   }
 
+  // 3b. Active contract renewal offers & agent discussions (fmsave 0.17.0+)
+  const pendingRenewalsCount = hydrated?.governance?.pendingContractRenewals?.length ?? 0;
+  const agentTalksCount = hydrated?.governance?.agentContractDiscussions?.length ?? 0;
+  if (pendingRenewalsCount > 0 || agentTalksCount > 0) {
+    const parts: string[] = [];
+    if (pendingRenewalsCount > 0) {
+      parts.push(`${pendingRenewalsCount} renewal offer${pendingRenewalsCount === 1 ? '' : 's'}`);
+    }
+    if (agentTalksCount > 0) {
+      parts.push(`${agentTalksCount} agent talk${agentTalksCount === 1 ? '' : 's'}`);
+    }
+    alerts.push({
+      id: 'contract-talks',
+      title: 'Contract Negotiations',
+      detail: parts.join(' · '),
+      tone: 'sky',
+      tab: 'recruitment',
+    });
+  }
+
   // 4. Backroom staff expiring contracts (<= 190 days) & open vacancies
   if (staff.length > 0) {
     const refDate = parseDmyOrIsoDate(saveDate);

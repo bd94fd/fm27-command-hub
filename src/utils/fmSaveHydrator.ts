@@ -253,6 +253,7 @@ export interface DecodedFmSavePlayer {
   potentialUncertain?: boolean;
   morale?: string | null;
   rawMorale?: number | null;
+  moraleLabel?: string | null;
   nation?: string | null;
   /** Optional internal-only fields from legacy payloads; never emitted by Pass 0 Python extractor or exposed to UI/AI */
   ca?: number;
@@ -275,6 +276,7 @@ export interface DecodedFmSavePlayer {
   homeGrownNation?: boolean;
   teamSlot: number;
   apps: string;
+  subApps?: number;
   minutes: number;
   rating: number | null;
   goals: number;
