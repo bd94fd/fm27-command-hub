@@ -98,3 +98,15 @@ test('Wave 19 (R119): MobileMoreSheet uses tidy 3x3 quick-jump grid + collapsibl
   assert.match(squadToolbar, /useAutoCenterActiveChip/);
   assert.match(staff, /mobile-strip-fade sm:flex-wrap/);
 });
+
+test('Wave 19 (R120): PlayerDetailModal and StaffDetailModal expose in-place Prev/Picker/Next switching without resetting active player tab', () => {
+  const playerModal = readSrc('src/components/PlayerDetailModal.tsx');
+  const staffModal = readSrc('src/components/StaffDetailModal.tsx');
+  const overlays = readSrc('src/components/shell/AppOverlays.tsx');
+
+  assert.match(playerModal, /DetailEntitySwitcherBar/);
+  assert.match(playerModal, /shouldResetDetailTabOnPlayerChange/);
+  assert.match(staffModal, /DetailEntitySwitcherBar/);
+  assert.match(overlays, /onSelectPlayer=\{onSetSelectedPlayer\}/);
+  assert.match(overlays, /onSelectStaff=\{onSetSelectedStaff\}/);
+});

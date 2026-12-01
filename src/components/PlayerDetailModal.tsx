@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
+import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitcher';
 import { AttributesTab } from './player-detail/AttributesTab';
 import { OverviewTab } from './player-detail/OverviewTab';
 import { ContractTab } from './player-detail/ContractTab';
@@ -49,6 +51,7 @@ import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 interface PlayerDetailModalProps {
   player: PlayerRecord | null;
   squadPlayers?: PlayerRecord[];
+  onSelectPlayer?: (player: PlayerRecord) => void;
   divisionBenchmarks?: DivisionBenchmarks | null;
   governance?: ClubGovernanceState | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -68,9 +71,18 @@ interface PlayerDetailModalProps {
 
 type DetailTab = 'overview' | 'attributes' | 'positions' | 'metrics' | 'contract';
 
+const DETAIL_TAB_LABELS: Record<DetailTab, string> = {
+  overview: 'Overview',
+  attributes: 'Attributes',
+  positions: 'Roles & Fit',
+  metrics: 'Engine & Charts',
+  contract: 'Contract',
+};
+
 export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   player,
   squadPlayers = [],
+  onSelectPlayer,
   divisionBenchmarks = null,
   governance = null,
   lastMatchTactic = null,
@@ -95,9 +107,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
   const [shortlistFeedback, setShortlistFeedback] = useState<string | null>(null);
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
+  const prevPlayerIdRef = useRef<string | null>(null);
 
   React.useEffect(() => {
-    setActiveTab('overview');
+    const nextId = player?.id ?? null;
+    if (shouldResetDetailTabOnPlayerChange(prevPlayerIdRef.current, nextId)) {
+      setActiveTab('overview');
+    }
+    prevPlayerIdRef.current = nextId;
     setMobileAttrGroup('all');
     setSelectedIpRole('');
     setSelectedOopRole('');
@@ -316,6 +333,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       bodyClassName="p-4 sm:p-5 space-y-4"
       header={
         <div className="space-y-2 min-w-0">
+          {onSelectPlayer && squadPlayers.length > 1 && (
+            <DetailEntitySwitcherBar
+              entityLabel="player"
+              items={squadPlayers.map((p) => ({
+                id: p.id,
+                name: p.name,
+                subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw)} · exp ${formatContractExpiry(p.expires)}`,
+                badge: `${p.ability.toFixed(1)}★`,
+              }))}
+              currentId={player.id}
+              contextHint={DETAIL_TAB_LABELS[activeTab]}
+              onSelectId={(id) => {
+                const next = squadPlayers.find((p) => p.id === id);
+                if (next) onSelectPlayer(next);
+              }}
+            />
+          )}
           <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
             <div
               className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-sm font-mono"
