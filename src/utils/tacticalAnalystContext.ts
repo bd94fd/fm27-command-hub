@@ -32,6 +32,7 @@ import {
   buildSquadPressingLeaderboard,
   formatSquadPressingForAnalyst,
 } from './pressingAndPositionInsights';
+import { formatRollingXgTrendSummary } from './rollingXgTrend';
 import {
   buildMentoringOptimizationPlan,
   formatMentoringPlanForAnalyst,
@@ -1559,11 +1560,13 @@ export function buildLiveTacticalAnalystContext(
     });
     const matchHeader = '=== RECENT MATCHES & XG ANALYTICS (BY SEASON & COMPETITION) ===';
     const scopeBody = scopeLines.join('\n') || `Season Record: ${summary.played}GP`;
+    const rollingXgLine = formatRollingXgTrendSummary(matches);
+    const rollingSuffix = rollingXgLine ? `\n${rollingXgLine}` : '';
     blocks.push({
       id: 'recent_matches',
       tier: 'P1',
-      fullText: `${matchHeader}\n${scopeBody}\nRecent Results: ${matchLines.join(' | ')}`,
-      compactText: `${matchHeader}\n${scopeBody}\nRecent Results: ${matchLines.slice(0, 3).join(' | ')}`,
+      fullText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchLines.join(' | ')}`,
+      compactText: `${matchHeader}\n${scopeBody}${rollingSuffix}\nRecent Results: ${matchLines.slice(0, 3).join(' | ')}`,
     });
   }
 

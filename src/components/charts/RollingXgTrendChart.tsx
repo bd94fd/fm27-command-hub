@@ -1,0 +1,400 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Mobile-first zero-dependency SVG Rolling 5-Match xG & Tactical Trendline (R116).
+ * Plots competitive rolling xG For vs xG Against with green/red shaded dominance bands.
+ */
+
+import React, { useMemo, useState } from 'react';
+import type { MatchLogEntry } from '../../types/fm27';
+import {
+  buildRollingXgTrend,
+  type RollingXgDirection,
+} from '../../utils/rollingXgTrend';
+
+export interface RollingXgTrendChartProps {
+  matches: readonly MatchLogEntry[];
+  windowSize?: number;
+}
+
+const DIRECTION_BADGE: Record<
+  RollingXgDirection,
+  { label: string; className: string }
+> = {
+  improving: {
+    label: 'Trending Up',
+    className:
+      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+  },
+  steady: {
+    label: 'Holding Steady',
+    className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+  },
+  declining: {
+    label: 'Trending Down',
+    className: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40',
+  },
+};
+
+interface BandPolygon {
+  key: string;
+  positive: boolean;
+  points: string;
+}
+
+function buildDominanceBands(
+  coords: readonly { x: number; yFor: number; yAgainst: number; diff: number }[]
+): BandPolygon[] {
+  const bands: BandPolygon[] = [];
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const a = coords[i];
+    const b = coords[i + 1];
+    const d1 = a.diff;
+    const d2 = b.diff;
+
+    if ((d1 >= 0 && d2 >= 0) || (d1 <= 0 && d2 <= 0)) {
+      const positive = d1 + d2 >= 0;
+      bands.push({
+        key: `seg-${i}`,
+        positive,
+        points: `${a.x.toFixed(1)},${a.yFor.toFixed(1)} ${b.x.toFixed(1)},${b.yFor.toFixed(1)} ${b.x.toFixed(1)},${b.yAgainst.toFixed(1)} ${a.x.toFixed(1)},${a.yAgainst.toFixed(1)}`,
+      });
+    } else {
+      // Split at the exact crossover point so green and red dominance bands never overlap.
+      const t = Math.abs(d1) / (Math.abs(d1) + Math.abs(d2));
+      const xCross = a.x + (b.x - a.x) * t;
+      const yCross = a.yFor + (b.yFor - a.yFor) * t;
+      bands.push({
+        key: `seg-${i}-a`,
+        positive: d1 >= 0,
+        points: `${a.x.toFixed(1)},${a.yFor.toFixed(1)} ${xCross.toFixed(1)},${yCross.toFixed(1)} ${a.x.toFixed(1)},${a.yAgainst.toFixed(1)}`,
+      });
+      bands.push({
+        key: `seg-${i}-b`,
+        positive: d2 >= 0,
+        points: `${xCross.toFixed(1)},${yCross.toFixed(1)} ${b.x.toFixed(1)},${b.yFor.toFixed(1)} ${b.x.toFixed(1)},${b.yAgainst.toFixed(1)}`,
+      });
+    }
+  }
+  return bands;
+}
+
+export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
+  matches,
+  windowSize = 5,
+}) => {
+  const model = useMemo(
+    () => buildRollingXgTrend(matches, windowSize),
+    [matches, windowSize]
+  );
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+
+  const activePoint = useMemo(() => {
+    if (!model.hasEnoughData || model.points.length === 0) return null;
+    if (
+      selectedIndex !== null &&
+      selectedIndex >= 0 &&
+      selectedIndex < model.points.length
+    ) {
+      return model.points[selectedIndex];
+    }
+    return model.latest;
+  }, [model, selectedIndex]);
+
+  const width = 360;
+  const height = 172;
+  const padLeft = 32;
+  const padRight = 14;
+  const padTop = 14;
+  const padBottom = 26;
+  const innerW = width - padLeft - padRight;
+  const innerH = height - padTop - padBottom;
+
+  const { coords, maxY, yTicks, forPath, againstPath, bands } = useMemo(() => {
+    if (!model.hasEnoughData || model.points.length === 0) {
+      return {
+        coords: [],
+        maxY: 2.5,
+        yTicks: [0, 1, 2],
+        forPath: '',
+        againstPath: '',
+        bands: [] as BandPolygon[],
+      };
+    }
+
+    let peak = 1.5;
+    for (const p of model.points) {
+      peak = Math.max(peak, p.rollingXgFor, p.rollingXgAgainst);
+    }
+    const niceMax = Math.ceil((peak + 0.25) * 2) / 2;
+    const ticks = [0, Number((niceMax / 2).toFixed(1)), niceMax];
+
+    const denom = Math.max(1, model.points.length - 1);
+    const mapped = model.points.map((p, idx) => {
+      const x = padLeft + (idx / denom) * innerW;
+      const yFor = padTop + innerH - (p.rollingXgFor / niceMax) * innerH;
+      const yAgainst = padTop + innerH - (p.rollingXgAgainst / niceMax) * innerH;
+      return {
+        x,
+        yFor,
+        yAgainst,
+        diff: p.rollingXgDiff,
+        point: p,
+      };
+    });
+
+    const fPath = mapped
+      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yFor.toFixed(1)}`)
+      .join(' ');
+    const aPath = mapped
+      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yAgainst.toFixed(1)}`)
+      .join(' ');
+
+    return {
+      coords: mapped,
+      maxY: niceMax,
+      yTicks: ticks,
+      forPath: fPath,
+      againstPath: aPath,
+      bands: buildDominanceBands(mapped),
+    };
+  }, [model, innerW, innerH]);
+
+  const badge = DIRECTION_BADGE[model.direction];
+
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
+            </h3>
+            {model.hasEnoughData && (
+              <span
+                className={`rounded-full border px-2 py-0.5 text-3xs font-semibold ${badge.className}`}
+              >
+                {badge.label}
+              </span>
+            )}
+          </div>
+          <p className="text-micro text-slate-500 dark:text-slate-400 mt-0.5">
+            Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure
+          </p>
+        </div>
+
+        {model.hasEnoughData && model.latest && (
+          <div className="flex items-center gap-3 text-micro font-mono tabular-nums shrink-0">
+            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-300 font-semibold">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              xGF {model.latest.rollingXgFor.toFixed(2)}
+            </span>
+            <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-300 font-semibold">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              xGA {model.latest.rollingXgAgainst.toFixed(2)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {!model.hasEnoughData ? (
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
+          <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Waiting for more competitive xG data
+          </div>
+          <p className="text-2xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {model.verdict}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-micro text-slate-700 dark:text-slate-200 leading-snug">
+            {model.verdict}
+          </div>
+
+          <div className="w-full min-w-0">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              role="img"
+              aria-label={`Rolling ${model.windowSize}-match competitive xG For versus xG Against trendline`}
+              className="w-full h-auto select-none"
+            >
+              {yTicks.map((tick) => {
+                const y = padTop + innerH - (tick / maxY) * innerH;
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={padLeft}
+                      y1={y}
+                      x2={width - padRight}
+                      y2={y}
+                      stroke="currentColor"
+                      strokeWidth={0.7}
+                      strokeDasharray={tick === 0 ? undefined : '2 3'}
+                      className="text-slate-300 dark:text-slate-700"
+                    />
+                    <text
+                      x={padLeft - 6}
+                      y={y}
+                      fontSize={8.5}
+                      textAnchor="end"
+                      dominantBaseline="middle"
+                      className="font-mono fill-slate-500 dark:fill-slate-400"
+                    >
+                      {tick.toFixed(1)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {bands.map((band) => (
+                <polygon
+                  key={band.key}
+                  points={band.points}
+                  fill={band.positive ? '#10b981' : '#f43f5e'}
+                  fillOpacity={0.22}
+                />
+              ))}
+
+              <path
+                d={forPath}
+                fill="none"
+                stroke="#10b981"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={againstPath}
+                fill="none"
+                stroke="#f43f5e"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {coords.map((c, idx) => {
+                const isSelected = activePoint?.index === idx;
+                const showXLabel =
+                  idx === 0 ||
+                  idx === coords.length - 1 ||
+                  (coords.length <= 8 && idx % 2 === 0) ||
+                  (coords.length > 8 && idx === Math.floor(coords.length / 2));
+
+                return (
+                  <g
+                    key={c.point.match.id || idx}
+                    className="cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Match ${idx + 1} vs ${c.point.match.opponent}: rolling xG ${c.point.rollingXgFor.toFixed(2)} for, ${c.point.rollingXgAgainst.toFixed(2)} against`}
+                    onClick={() => setSelectedIndex(idx)}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedIndex(idx);
+                      }
+                    }}
+                  >
+                    <rect
+                      x={c.x - 10}
+                      y={padTop}
+                      width={20}
+                      height={innerH}
+                      fill="transparent"
+                    />
+                    {isSelected && (
+                      <line
+                        x1={c.x}
+                        y1={padTop}
+                        x2={c.x}
+                        y2={padTop + innerH}
+                        stroke="currentColor"
+                        strokeWidth={1}
+                        strokeDasharray="2 2"
+                        className="text-slate-400 dark:text-slate-500"
+                      />
+                    )}
+                    <circle
+                      cx={c.x}
+                      cy={c.yFor}
+                      r={isSelected ? 4.2 : 2.6}
+                      fill="#10b981"
+                      stroke={isSelected ? '#ffffff' : '#064e3b'}
+                      strokeWidth={isSelected ? 1.5 : 0.8}
+                    />
+                    <circle
+                      cx={c.x}
+                      cy={c.yAgainst}
+                      r={isSelected ? 4.2 : 2.6}
+                      fill="#f43f5e"
+                      stroke={isSelected ? '#ffffff' : '#881337'}
+                      strokeWidth={isSelected ? 1.5 : 0.8}
+                    />
+                    {showXLabel && (
+                      <text
+                        x={c.x}
+                        y={height - 8}
+                        fontSize={8}
+                        textAnchor={
+                          idx === 0
+                            ? 'start'
+                            : idx === coords.length - 1
+                              ? 'end'
+                              : 'middle'
+                        }
+                        className="font-mono fill-slate-500 dark:fill-slate-400"
+                      >
+                        M{idx + 1}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {activePoint && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-2xs">
+              <div className="min-w-0">
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  M{activePoint.index + 1}: {activePoint.match.opponent} ({activePoint.match.venue})
+                </span>{' '}
+                <span className="font-mono text-slate-600 dark:text-slate-300">
+                  {activePoint.match.result} {activePoint.match.score}
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–{activePoint.matchXgAgainst.toFixed(2)}
+                </span>
+              </div>
+              <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
+                {activePoint.windowCount}-gm avg:{' '}
+                <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
+                  {activePoint.rollingXgFor.toFixed(2)}
+                </span>{' '}
+                /{' '}
+                <span className="text-rose-600 dark:text-rose-300 font-semibold">
+                  {activePoint.rollingXgAgainst.toFixed(2)}
+                </span>{' '}
+                (
+                <span
+                  className={
+                    activePoint.rollingXgDiff >= 0
+                      ? 'text-emerald-600 dark:text-emerald-300 font-semibold'
+                      : 'text-rose-600 dark:text-rose-300 font-semibold'
+                  }
+                >
+                  {activePoint.rollingXgDiff >= 0 ? '+' : ''}
+                  {activePoint.rollingXgDiff.toFixed(2)}
+                </span>
+                )
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
