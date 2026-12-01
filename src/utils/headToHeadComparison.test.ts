@@ -1,0 +1,145 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import {
+  buildHeadToHeadAnalystPrompt,
+  buildHeadToHeadComparison,
+} from './headToHeadComparison';
+
+function makeSquadPlayer(
+  overrides: Partial<PlayerRecord> & { id: string; name: string }
+): PlayerRecord {
+  return {
+    number: 8,
+    position: 'MC',
+    apps: '12 (0)',
+    minutes: 1080,
+    rating: 7.15,
+    goals: 3,
+    xG: 2.8,
+    xGPer90: 0.23,
+    assists: 4,
+    xA: 3.6,
+    xAPer90: 0.3,
+    drbPer90: 1.5,
+    prPassesPer90: 6.2,
+    hdrPct: 52,
+    intPer90: 2.1,
+    tckPct: 78,
+    personality: 'Professional',
+    age: 23,
+    ability: 3.5,
+    potential: 4.5,
+    expires: '2028',
+    nation: 'BEL',
+    wagePw: 650,
+    status: 'Starter',
+    pressuresAttempted: 204,
+    pressuresCompleted: 72,
+    pressuresPer90: 17.0,
+    pressureSuccessPct: 35,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 15,
+      jumpingReach: 11,
+      determination: 14,
+      passing: 14,
+      finishing: 11,
+      tackling: 13,
+      firstTouch: 14,
+      decisions: 14,
+      workRate: 15,
+      offTheBall: 13,
+    },
+    ipRole: 'CM',
+    oopRole: 'CM',
+    notes: '',
+    ...overrides,
+  };
+}
+
+describe('headToHeadComparison (R117)', () => {
+  it('compares two squad players across role profiles, per-90 output, edges, and Analyst prompt', () => {
+    const a = makeSquadPlayer({
+      id: 'p1',
+      name: 'Midfielder A',
+      age: 22,
+      wagePw: 550,
+      xGPer90: 0.28,
+      xAPer90: 0.34,
+      pressuresPer90: 18.2,
+      rating: 7.32,
+    });
+    const b = makeSquadPlayer({
+      id: 'p2',
+      name: 'Midfielder B',
+      age: 28,
+      wagePw: 1100,
+      xGPer90: 0.12,
+      xAPer90: 0.16,
+      pressuresPer90: 13.0,
+      rating: 6.95,
+    });
+
+    const model = buildHeadToHeadComparison(a, b);
+    assert.equal(model.mode, 'squad_vs_squad');
+    assert.equal(model.hasPer90Comparison, true);
+    assert.ok(model.outputRows.length >= 5);
+    assert.ok(model.edges.some((e) => e.category === 'Attacking Output' && e.winner === 'left'));
+    assert.ok(model.edges.some((e) => e.category === 'Pressing Volume' && e.winner === 'left'));
+    assert.ok(model.edges.some((e) => e.category === 'Wage Efficiency' && e.winner === 'left'));
+    assert.match(model.verdict, /Midfielder A edges this matchup/);
+
+    const prompt = buildHeadToHeadAnalystPrompt(model);
+    assert.ok(prompt.includes('Midfielder A'));
+    assert.ok(prompt.includes('Midfielder B'));
+    assert.ok(!/\bCA\b|\bPA\b/.test(prompt));
+  });
+
+  it('compares a squad starter against a shortlist target without inventing per-90 stats or £0 wages', () => {
+    const starter = makeSquadPlayer({
+      id: 'p1',
+      name: 'Current Starter',
+      position: 'DC',
+      age: 29,
+      wagePw: 900,
+    });
+    const target: RecruitmentTarget = {
+      uid: 9999,
+      name: 'Shortlist Target',
+      age: 21,
+      nationality: 'BEL',
+      currentClub: 'Rival FC',
+      primaryPosition: 'DC',
+      currentWagePw: 0,
+      isFreeAgent: false,
+      contractExpiryMonths: 12,
+      expires: '2027-06-30',
+      demandedWageEur: 0,
+      attributes: {
+        pace: 14,
+        acceleration: 14,
+        stamina: 14,
+        jumpingReach: 15,
+        determination: 15,
+        passing: 13,
+        finishing: 8,
+        tackling: 15,
+        firstTouch: 13,
+        decisions: 14,
+        workRate: 14,
+        offTheBall: 11,
+      },
+    };
+
+    const model = buildHeadToHeadComparison(starter, target);
+    assert.equal(model.mode, 'squad_vs_shortlist');
+    assert.equal(model.hasPer90Comparison, false);
+    assert.equal(model.outputRows.length, 0);
+    assert.equal(model.right.wagePw, null);
+    assert.equal(model.right.wageLabel, '--');
+    assert.ok(model.edges.some((e) => e.category === 'Age & Headroom' && e.winner === 'right'));
+  });
+});

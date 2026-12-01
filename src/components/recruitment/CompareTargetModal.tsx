@@ -1,11 +1,15 @@
-import React from 'react';
-import { GitCompare } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { GitCompare, Sparkles } from 'lucide-react';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import type { ActiveComparison } from './recruitmentTypes';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import {
+  buildHeadToHeadAnalystPrompt,
+  buildHeadToHeadComparison,
+} from '../../utils/headToHeadComparison';
 
 interface CompareTargetModalProps {
   activeComparison: ActiveComparison | null;
@@ -14,6 +18,7 @@ interface CompareTargetModalProps {
   handleOpenTargetCard: (target: RecruitmentTarget) => void;
   handleToggleTrack: (target: RecruitmentTarget) => void;
   trackedTargets: RecruitmentTarget[];
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 export const CompareTargetModal: React.FC<CompareTargetModalProps> = ({
@@ -23,8 +28,21 @@ export const CompareTargetModal: React.FC<CompareTargetModalProps> = ({
   handleOpenTargetCard,
   handleToggleTrack,
   trackedTargets,
+  onAskAnalyst,
 }) => {
+  const h2hModel = useMemo(() => {
+    if (!activeComparison?.starter) return null;
+    return buildHeadToHeadComparison(activeComparison.starter, activeComparison.target);
+  }, [activeComparison]);
+
   if (!activeComparison) return null;
+
+  const handleAskAnalyst = () => {
+    if (!onAskAnalyst || !h2hModel) return;
+    const prompt = buildHeadToHeadAnalystPrompt(h2hModel);
+    setCompareTarget(null);
+    onAskAnalyst(prompt);
+  };
 
   return (
     <MobileSheetFrame
@@ -55,6 +73,16 @@ export const CompareTargetModal: React.FC<CompareTargetModalProps> = ({
       }
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {onAskAnalyst && h2hModel && (
+            <button
+              type="button"
+              onClick={handleAskAnalyst}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-4 text-xs font-semibold text-sky-200 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              Ask Analyst
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -86,6 +114,38 @@ export const CompareTargetModal: React.FC<CompareTargetModalProps> = ({
           </div>
         ) : (
           <>
+            {h2hModel && h2hModel.edges.length > 0 && (
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-micro font-bold uppercase tracking-wider text-amber-300">
+                    Who Has the Edge
+                  </span>
+                  <span className="text-2xs text-slate-300">{h2hModel.verdict}</span>
+                </div>
+                <ul className="space-y-1.5">
+                  {h2hModel.edges.map((edge) => (
+                    <li
+                      key={edge.category}
+                      className="flex items-start gap-2 text-2xs text-slate-200 leading-snug"
+                    >
+                      <span
+                        className={`mt-1 h-2 w-2 rounded-full shrink-0 ${
+                          edge.winner === 'right'
+                            ? 'bg-emerald-400'
+                            : edge.winner === 'left'
+                              ? 'bg-sky-400'
+                              : 'bg-slate-500'
+                        }`}
+                      />
+                      <span>
+                        <strong className="text-white">{edge.category}:</strong> {edge.detail}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* SVG 6-Axis Radar Comparison */}
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex flex-col sm:flex-row items-center gap-4">
               <div className="shrink-0">

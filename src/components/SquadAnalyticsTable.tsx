@@ -90,10 +90,12 @@ interface SquadAnalyticsTableProps {
   isFastSync?: boolean;
   playedMatchesCount?: number;
   onSelectPlayer?: (player: PlayerRecord) => void;
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
+  onAskAnalyst,
   players,
   matches = [],
   clubName,
@@ -472,6 +474,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               comparePlayerB={comparePlayerB}
               setCompareAId={setCompareAId}
               setCompareBId={setCompareBId}
+              onAskAnalyst={onAskAnalyst}
             />
           </Suspense>
         ) : viewMode === 'progression' ? (
