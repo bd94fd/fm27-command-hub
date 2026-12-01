@@ -653,12 +653,20 @@ export function evaluateInGameShortlist(
     const backups = activeSeniors.slice(starterSlots);
 
     // Find the weakest current starter we could directly upgrade, or an exit/backup candidate
-    let bestStarterToUpgrade: { player: PlayerRecord; delta: number } | null = null;
+    const targetDualFit = ipRoleFitPct * 0.6 + oopRoleFitPct * 0.4;
+    let bestStarterToUpgrade: {
+      player: PlayerRecord;
+      delta: number;
+      trailsOnBothFitAndDna: boolean;
+    } | null = null;
     for (const st of starters) {
       const stEval = getSquadPlayerScore(st, target.primaryPosition);
       const delta = Math.round((targetHolistic - stEval.score) * 10) / 10;
+      const stDualFit = stEval.ipFit * 0.6 + stEval.oopFit * 0.4;
+      const trailsOnBothFitAndDna =
+        targetDualFit < stDualFit - 0.5 && dna.overallDnaScore < stEval.dna - 0.5;
       if (!bestStarterToUpgrade || delta > bestStarterToUpgrade.delta) {
-        bestStarterToUpgrade = { player: st, delta };
+        bestStarterToUpgrade = { player: st, delta, trailsOnBothFitAndDna };
       }
     }
 
@@ -698,6 +706,7 @@ export function evaluateInGameShortlist(
     const beatsStarterClearly =
       bestStarterToUpgrade !== null &&
       bestStarterToUpgrade.delta >= 2.5 &&
+      !bestStarterToUpgrade.trailsOnBothFitAndDna &&
       !character.hasSeriousRedFlag;
 
     if (beatsStarterClearly && bestStarterToUpgrade) {
@@ -744,16 +753,36 @@ export function evaluateInGameShortlist(
     let tierLabel = 'Below Squad Level';
     let badgeTone: ShortlistTargetAdvice['badgeTone'] = 'slate';
 
+    // An undecoded/zero wage must never invent a fake weekly saving vs a paid squad player.
+    const hasKnownTargetWage =
+      target.isFreeAgent ||
+      (typeof target.currentWagePw === 'number' && target.currentWagePw > 0) ||
+      (typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0);
+
+    const starterBudget =
+      bestStarterToUpgrade && targetIncumbent?.id !== bestStarterToUpgrade.player.id
+        ? evaluateBudgetGate(
+            target,
+            bestStarterToUpgrade.player,
+            audit,
+            transferBudgetRemaining
+          )
+        : budget;
+
     const cheaperThanStarterSameLevel =
       bestStarterToUpgrade !== null &&
       bestStarterToUpgrade.delta >= 0.5 &&
-      budget.netWeeklyWageDelta !== null &&
-      budget.netWeeklyWageDelta <= -75 &&
+      !bestStarterToUpgrade.trailsOnBothFitAndDna &&
+      hasKnownTargetWage &&
+      starterBudget.passesBudgetGate &&
+      starterBudget.netWeeklyWageDelta !== null &&
+      starterBudget.netWeeklyWageDelta <= -75 &&
       !character.hasSeriousRedFlag;
 
     const cheaperBackupUpgrade =
       bestExitOrBackup !== null &&
       bestExitOrBackup.delta >= -0.5 &&
+      hasKnownTargetWage &&
       budget.expectedWagePw <= (bestExitOrBackup.player.wagePw || 0) - 40 &&
       !character.hasSeriousRedFlag;
 
@@ -765,7 +794,7 @@ export function evaluateInGameShortlist(
       cheaperBackupUpgrade ||
       ((isSuccessionGap || hasLetExpireExit) && isYoungSuccessorProfile);
 
-    if (!budget.passesBudgetGate) {
+    if (!budget.passesBudgetGate && !(cheaperThanStarterSameLevel && starterBudget.passesBudgetGate)) {
       if (isFootballUpgradeOrGapFit) {
         tier = 'monitor_budget_blocked';
         tierLabel = 'Watch · Fee/Wage Blocked';
@@ -775,7 +804,14 @@ export function evaluateInGameShortlist(
         tierLabel = 'Skip · Covered & Costly';
         badgeTone = 'slate';
       }
-    } else if (beatsStarterClearly || cheaperThanStarterSameLevel) {
+    } else if ((beatsStarterClearly || cheaperThanStarterSameLevel) && bestStarterToUpgrade) {
+      if (targetIncumbent?.id !== bestStarterToUpgrade.player.id) {
+        targetIncumbent = bestStarterToUpgrade.player;
+        incumbentRoleLabel = 'First-Team Starter';
+        footballDelta = bestStarterToUpgrade.delta;
+        comparison = buildTargetVsStarterComparison(target, targetIncumbent);
+        budget = starterBudget;
+      }
       tier = 'direct_xi_upgrade';
       tierLabel = 'Direct XI Upgrade';
       badgeTone = 'emerald';
@@ -848,11 +884,18 @@ export function evaluateInGameShortlist(
 
     if (tier === 'direct_xi_upgrade' && targetIncumbent) {
       const wagePhrase =
-        budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0
-          ? `saving £${Math.abs(budget.netWeeklyWageDelta).toLocaleString()}/wk`
-          : budget.netWeeklyWageDelta === 0
-            ? 'on matching wages'
-            : `for +£${(budget.netWeeklyWageDelta ?? 0).toLocaleString()}/wk within budget`;
+        !hasKnownTargetWage
+          ? 'within budget (wage TBD)'
+          : budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0
+            ? `saving £${Math.abs(budget.netWeeklyWageDelta).toLocaleString()}/wk`
+            : budget.netWeeklyWageDelta === 0
+              ? 'on matching wages'
+              : `for +£${(budget.netWeeklyWageDelta ?? 0).toLocaleString()}/wk within budget`;
+      const safeDelta = footballDelta ?? 0;
+      const deltaPhrase =
+        safeDelta > 0
+          ? `Beats ${targetIncumbent.name} by +${safeDelta.toFixed(1)} overall role/DNA score`
+          : `Matches ${targetIncumbent.name} on overall role/DNA score (${safeDelta.toFixed(1)})`;
       headline = `Direct First-Team Upgrade on ${targetIncumbent.name} (${bucketCode})`;
       howFitsNow = `Steps straight into your ${formationLabel} starting XI as ${bestIpRole} (IP ${ipRoleFitPct}%) / ${bestOopRole} (OOP ${oopRoleFitPct}%), directly improving on ${targetIncumbent.name}${attrEdgeText} while ${wagePhrase}.`;
       howFitsFuture =
@@ -863,7 +906,7 @@ export function evaluateInGameShortlist(
             : target.age <= 27
               ? `Entering his peak years (Age ${target.age}, ${character.personalityLabel}) — gives immediate reliability over the next 2–3 seasons.`
               : `Experienced bridge (Age ${target.age}) — raises your matchday floor right now while you develop a U23 successor behind him.`;
-      whyUpgradeOrHold = `Beats ${targetIncumbent.name} by +${(footballDelta ?? 0).toFixed(1)} overall role/DNA score${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
+      whyUpgradeOrHold = `${deltaPhrase}${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'fills_gap_now') {
       headline = hasReplaceBeforeSelling && targetIncumbent
         ? `Unlocks Selling ${targetIncumbent.name} & Covers ${bucketCode} Now`

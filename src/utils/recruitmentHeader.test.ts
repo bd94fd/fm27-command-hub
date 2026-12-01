@@ -65,16 +65,8 @@ const renderHeader = (players: PlayerRecord[]) =>
       view: 'advice',
       setView: () => {},
       scopedPlayerAdvice: [],
-      contractHorizonSummary: {
-        critical6m: [],
-        warning12m: [],
-        watch18m: [],
-        secure18mPlus: [],
-        wageAtRisk12m: 0,
-        keyAssetsAtRisk: [],
-        projectedWageFreed: 0,
-        activeList: [],
-      },
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
       scoutedTargets: [],
       trackedTargets: [],
     })

@@ -15,6 +15,7 @@ import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBrief
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { formatWeeklyAmount } from './clubFinances';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
+import { countExpiringPlayerContracts } from './contractExpiryHelper';
 
 function parseDmyOrIsoDate(raw?: string | null): Date | null {
   const s = (raw || '').trim();
@@ -150,20 +151,25 @@ export function buildMobileClubHomeSummary({
     });
   }
 
-  // 3. First-team contracts expiring within 12 months (exclude trialists)
-  const firstTeamExpiring = players.filter(
-    (p) =>
-      !p.onTrial &&
-      (p.teamSlot === undefined || p.teamSlot === 0) &&
-      typeof p.contractExpiryMonths === 'number' &&
-      p.contractExpiryMonths > 0 &&
-      p.contractExpiryMonths <= 12
-  );
-  if (firstTeamExpiring.length > 0) {
+  // 3. Club player contracts expiring within 12 months (shared source of truth with Transfers)
+  const expiringCounts = countExpiringPlayerContracts(players, saveDate, 12);
+  if (expiringCounts.allClubCount > 0) {
+    const scopeParts: string[] = [];
+    if (expiringCounts.seniorCount > 0) {
+      scopeParts.push(`${expiringCounts.seniorCount} first-team`);
+    }
+    if (expiringCounts.youthCount > 0) {
+      scopeParts.push(`${expiringCounts.youthCount} U21/res`);
+    }
+    if (expiringCounts.onLoanCount > 0) {
+      scopeParts.push(`${expiringCounts.onLoanCount} out on loan`);
+    }
+    const scopeSuffix =
+      scopeParts.length > 1 ? ` (${scopeParts.join(', ')})` : '';
     alerts.push({
       id: 'contracts',
       title: 'Expiring Contracts',
-      detail: `${firstTeamExpiring.length} first-team player${firstTeamExpiring.length === 1 ? '' : 's'} ≤ 12m`,
+      detail: `${expiringCounts.allClubCount} player${expiringCounts.allClubCount === 1 ? '' : 's'} ≤ 12m${scopeSuffix}`,
       tone: 'amber',
       tab: 'recruitment',
     });

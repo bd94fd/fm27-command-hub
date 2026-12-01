@@ -10,6 +10,10 @@ import {
   WageComplianceSeverity,
 } from './clubFinances';
 import { formatAge, formatWeeklyWage } from './squadViewHelpers';
+import {
+  parseContractDate as parseContractDateShared,
+  resolvePlayerContractMonthsLeft,
+} from './contractExpiryHelper';
 
 export type TransferActionVerdict =
   | 'Renew Now'
@@ -207,28 +211,7 @@ export function parseSignedMoneyString(raw?: string | null): number | null {
 }
 
 export function parseContractDate(raw: string): Date | null {
-  const s = (raw || '').trim();
-  if (!s || s === 'N/A' || s === '--') return null;
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
-  }
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  }
-  const yearOnly = s.match(/\b(20\d{2})\b/);
-  if (yearOnly) {
-    return new Date(Number(yearOnly[1]), 5, 30);
-  }
-  return null;
-}
-
-function monthsBetween(from: Date, to: Date): number {
-  return (
-    (to.getFullYear() - from.getFullYear()) * 12 +
-    (to.getMonth() - from.getMonth())
-  );
+  return parseContractDateShared(raw);
 }
 
 function isPositivePersonality(p: PlayerRecord): boolean {
@@ -581,7 +564,6 @@ export function buildSquadTransferAudit(
   divisionBenchmarks?: DivisionBenchmarks | null,
   leagueContext?: ClubLeagueContextInput | null
 ): SquadTransferAuditSummary {
-  const refDate = parseContractDate(saveDate) || new Date(2027, 8, 15);
   const tierBenchmarks = computeDynamicSquadTierBenchmarks(
     players,
     divisionBenchmarks
@@ -1058,8 +1040,7 @@ export function buildSquadTransferAudit(
 
   const playerAdvice: PlayerTransferAdvice[] = players.map((p) => {
     const squadTier = tierById.get(p.id) || 'senior';
-    const expDate = parseContractDate(p.expires);
-    const monthsLeft = expDate ? monthsBetween(refDate, expDate) : null;
+    const monthsLeft = resolvePlayerContractMonthsLeft(p, saveDate);
     const annualWage =
       typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0
         ? p.wagePw * 52

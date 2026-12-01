@@ -22,113 +22,90 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
   setContractHorizonTier,
   onSelectPlayer,
 }) => {
+  const longerTermCount =
+    contractHorizonSummary.watch18m.length +
+    contractHorizonSummary.secure18mPlus.length;
+
+  if (longerTermCount === 0) return null;
+
+  const activeTier: 'WATCH_18M' | 'SECURE_18M_PLUS' | 'ALL' =
+    contractHorizonTier === 'WATCH_18M' || contractHorizonTier === 'SECURE_18M_PLUS'
+      ? contractHorizonTier
+      : 'ALL';
+
+  const visibleList =
+    activeTier === 'WATCH_18M'
+      ? contractHorizonSummary.watch18m
+      : activeTier === 'SECURE_18M_PLUS'
+        ? contractHorizonSummary.secure18mPlus
+        : [...contractHorizonSummary.watch18m, ...contractHorizonSummary.secure18mPlus];
+
   return (
-    <div className="space-y-3">
-      {/* 4-Tier Contract Horizon KPI Matrix */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {[
-          {
-            id: 'CRITICAL_6M' as const,
-            title: 'Critical (≤ 6 Months)',
-            count: contractHorizonSummary.critical6m.length,
-            desc: 'Eligible for Bosman pre-contracts now',
-            cls: 'border-rose-500/45 bg-rose-950/25 text-rose-300',
-          },
-          {
-            id: 'WARNING_12M' as const,
-            title: 'Warning (6–12 Months)',
-            count: contractHorizonSummary.warning12m.length,
-            desc: 'Final contract year — renew or cash in',
-            cls: 'border-amber-500/40 bg-amber-950/20 text-amber-300',
-          },
-          {
-            id: 'WATCH_18M' as const,
-            title: 'Watch (12–18 Months)',
-            count: contractHorizonSummary.watch18m.length,
-            desc: 'Peak transfer-value decision window',
-            cls: 'border-sky-500/35 bg-sky-950/20 text-sky-300',
-          },
-          {
-            id: 'SECURE_18M_PLUS' as const,
-            title: 'Secure (18+ Months)',
-            count: contractHorizonSummary.secure18mPlus.length,
-            desc: 'Long-term contract security locked',
-            cls: 'border-emerald-500/35 bg-emerald-950/20 text-emerald-300',
-          },
-        ].map((tier) => (
-          <button
-            key={tier.id}
-            type="button"
-            onClick={() =>
-              setContractHorizonTier((curr) =>
-                curr === tier.id ? 'ALL' : tier.id
-              )
-            }
-            className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${tier.cls} ${
-              contractHorizonTier === tier.id
-                ? 'ring-2 ring-white/70'
-                : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">{tier.title}</span>
-              <span className="font-mono text-base font-bold">
-                {tier.count}
-              </span>
-            </div>
-            <div className="text-micro opacity-80 mt-1">
-              {tier.desc}
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* Wage Budget Risk & Free-Transfer Loss Summary Strip */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-slate-300">
-            12m Wage at Risk:{' '}
-            <strong className="font-mono text-amber-300">
-              £{contractHorizonSummary.wageAtRisk12m.toLocaleString()}/wk
-            </strong>
-          </span>
-          <span className="text-slate-300">
-            Key Assets Expiring ≤12m:{' '}
-            <strong className="font-mono text-rose-300">
-              {contractHorizonSummary.keyAssetsAtRisk.length}
-            </strong>
-          </span>
-          <span className="text-slate-300">
-            Projected Wage Freed (Release/Sell):{' '}
-            <strong className="font-mono text-emerald-300">
-              £{contractHorizonSummary.projectedWageFreed.toLocaleString()}/wk
-            </strong>
-          </span>
+    <details className="rounded-2xl border border-slate-800 bg-slate-900/70">
+      <summary className="list-none cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-200 select-none">
+        <span>
+          Longer-term contracts (12m+) · {contractHorizonSummary.watch18m.length} watch (12–18m) ·{' '}
+          {contractHorizonSummary.secure18mPlus.length} secure (18m+)
+        </span>
+        <span className="text-micro font-mono text-slate-400">Tap to view</span>
+      </summary>
+      <div className="border-t border-slate-800 p-3.5 space-y-3">
+        {/* 2-Tier Longer-Term Horizon Matrix (12-18m and 18m+ only — <=12m lives exclusively in Expiring Soon above) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            {
+              id: 'WATCH_18M' as const,
+              title: 'Watch (12–18 Months)',
+              count: contractHorizonSummary.watch18m.length,
+              desc: 'Peak transfer-value decision window',
+              cls: 'border-sky-500/35 bg-sky-950/20 text-sky-300',
+            },
+            {
+              id: 'SECURE_18M_PLUS' as const,
+              title: 'Secure (18+ Months)',
+              count: contractHorizonSummary.secure18mPlus.length,
+              desc: 'Long-term contract security locked',
+              cls: 'border-emerald-500/35 bg-emerald-950/20 text-emerald-300',
+            },
+          ].map((tier) => (
+            <button
+              key={tier.id}
+              type="button"
+              onClick={() =>
+                setContractHorizonTier((curr) =>
+                  curr === tier.id ? 'ALL' : tier.id
+                )
+              }
+              className={`rounded-xl border p-3 text-left transition cursor-pointer ${tier.cls} ${
+                activeTier === tier.id
+                  ? 'ring-2 ring-white/70'
+                  : 'opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold">{tier.title}</span>
+                <span className="font-mono text-base font-bold">
+                  {tier.count}
+                </span>
+              </div>
+              <div className="text-micro opacity-80 mt-1">
+                {tier.desc}
+              </div>
+            </button>
+          ))}
         </div>
-        {contractHorizonTier !== 'ALL' && (
-          <button
-            type="button"
-            onClick={() => setContractHorizonTier('ALL')}
-            className="rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-micro font-semibold text-slate-200 cursor-pointer"
-          >
-            Show All ≤18m ({contractHorizonSummary.critical6m.length + contractHorizonSummary.warning12m.length + contractHorizonSummary.watch18m.length})
-          </button>
-        )}
-      </div>
 
-      {contractHorizonSummary.activeList.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-xs text-slate-400">
-          No players in the selected contract horizon tier.
-        </div>
-      ) : (
-        contractHorizonSummary.activeList.map((item) => {
-          const p = item.player;
-          const horizonBadge =
-            item.monthsLeft !== null && item.monthsLeft <= 6
-              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-              : item.monthsLeft !== null && item.monthsLeft <= 12
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                : 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+        {visibleList.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+            No players in the selected contract horizon tier.
+          </div>
+        ) : (
+          visibleList.map((item) => {
+            const p = item.player;
+            const horizonBadge =
+              item.monthsLeft !== null && item.monthsLeft <= 18
+                ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
           return (
             <div
               key={p.id}
@@ -213,8 +190,9 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
               </div>
             </div>
           );
-        })
-      )}
-    </div>
+          })
+        )}
+      </div>
+    </details>
   );
 };

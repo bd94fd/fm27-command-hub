@@ -354,18 +354,21 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     return counts;
   }, [scopedPlayerAdvice]);
 
-  // Phase 2.3 (v3.0): 4-Tier Contract Horizon & Wage Risk Monitor (6m / 12m / 18m / 18m+)
+  // Phase 2.3 (v3.0): Longer-term contract horizon (12-18m / 18m+) alongside Expiring Soon (<=12m)
   const contractHorizonSummary = useMemo(() => {
-    const critical6m = scopedPlayerAdvice.filter(
+    const signedClubAdvice = audit.playerAdvice.filter(
+      (i) => i.squadTier !== 'on_trial' && !i.player.onTrial
+    );
+    const critical6m = signedClubAdvice.filter(
       (i) => i.monthsLeft !== null && i.monthsLeft <= 6
     );
-    const warning12m = scopedPlayerAdvice.filter(
+    const warning12m = signedClubAdvice.filter(
       (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12
     );
-    const watch18m = scopedPlayerAdvice.filter(
+    const watch18m = signedClubAdvice.filter(
       (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18
     );
-    const secure18mPlus = scopedPlayerAdvice.filter(
+    const secure18mPlus = signedClubAdvice.filter(
       (i) => i.monthsLeft === null || i.monthsLeft > 18
     );
 
@@ -388,15 +391,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       .reduce((sum, i) => sum + (i.player.wagePw || 0), 0);
 
     const activeList =
-      contractHorizonTier === 'CRITICAL_6M'
-        ? critical6m
-        : contractHorizonTier === 'WARNING_12M'
-          ? warning12m
-          : contractHorizonTier === 'WATCH_18M'
-            ? watch18m
-            : contractHorizonTier === 'SECURE_18M_PLUS'
-              ? secure18mPlus
-              : [...critical6m, ...warning12m, ...watch18m];
+      contractHorizonTier === 'WATCH_18M'
+        ? watch18m
+        : contractHorizonTier === 'SECURE_18M_PLUS'
+          ? secure18mPlus
+          : [...watch18m, ...secure18mPlus];
 
     return {
       critical6m,
@@ -408,7 +407,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       projectedWageFreed,
       activeList,
     };
-  }, [scopedPlayerAdvice, contractHorizonTier]);
+  }, [audit.playerAdvice, contractHorizonTier]);
 
   const planClubKey = useMemo(
     () => resolveChatClubKey(clubName ?? null, null),
@@ -429,12 +428,12 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const contractCentre = useMemo(
     () =>
       buildContractExpiryCentre({
-        players: scopedPlayerAdvice,
+        players: audit.playerAdvice,
         staff,
         saveDate,
         decisions: contractDecisions,
       }),
-    [scopedPlayerAdvice, staff, saveDate, contractDecisions]
+    [audit.playerAdvice, staff, saveDate, contractDecisions]
   );
 
   const handleSetContractDecision = useCallback(
@@ -565,7 +564,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
           setView(nextView);
         }}
         scopedPlayerAdvice={scopedPlayerAdvice}
-        contractHorizonSummary={contractHorizonSummary}
+        expiringPlayerCount={contractCentre.playerCount}
+        expiringStaffCount={contractCentre.staffCount}
         scoutedTargets={scoutedTargets}
         trackedTargets={trackedTargets}
         onOpenKnowledgeBase={onOpenKnowledgeBase}
