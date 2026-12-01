@@ -110,3 +110,28 @@ test('Wave 19 (R120): PlayerDetailModal and StaffDetailModal expose in-place Pre
   assert.match(overlays, /onSelectPlayer=\{onSetSelectedPlayer\}/);
   assert.match(overlays, /onSelectStaff=\{onSetSelectedStaff\}/);
 });
+
+test('Wave 20 (R124): Content-First mobile layout puts sub-tabs first and tucks KPI grids & banners into 1-line tap-to-expand summary bars', () => {
+  const recruitmentHeader = readSrc('src/components/recruitment/RecruitmentHeader.tsx');
+  const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
+  const staff = readSrc('src/components/StaffDirectory.tsx');
+  const squad = readSrc('src/components/SquadAnalyticsTable.tsx');
+  const tactics = readSrc('src/components/TacticalWarRoom.tsx');
+
+  // Transfers: sub-tabs first (order-1 md:order-2), KPIs + strategy tucked into 1-line mobile Summary bar
+  assert.match(recruitmentHeader, /order-1 md:order-2 flex flex-nowrap overflow-x-auto/);
+  assert.match(recruitmentHeader, /aria-expanded=\{showMobileStrategy\}/);
+
+  // Matches: 1-line mobile Summary bar tucks scope cards + 4-card KPI strip
+  assert.match(matchArchive, /aria-expanded=\{showMobileSummary\}/);
+
+  // Staff: sub-tabs first (order-1 md:order-2), KPI strip + Action Plan tucked into 1-line mobile Summary bar
+  assert.match(staff, /order-1 md:order-2 flex flex-nowrap overflow-x-auto/);
+  assert.match(staff, /aria-expanded=\{showMobileSummary\}/);
+
+  // Squad: redundant mobile title row hidden below sm so sub-tabs start at the top
+  assert.match(squad, /hidden sm:flex items-center justify-between sm:justify-start/);
+
+  // Tactics: Active Suspensions collapses into a 1-line mobile alert above the pitch
+  assert.match(tactics, /aria-expanded=\{showMobileSuspensions\}/);
+});

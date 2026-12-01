@@ -194,6 +194,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     Record<string, string>
   >({});
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
+  const [showMobileSummary, setShowMobileSummary] = useState(false);
 
   const handleRequestAiDebrief = async (m: MatchLogEntry) => {
     setLoadingAiMatchId(m.id);
@@ -426,30 +427,51 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
-      {/* Synced Analytics Scope Overview: League vs Cup vs Friendlies + Key Performance KPIs */}
+      {/* Synced Analytics Scope Overview: 1-line collapsible summary on mobile, always expanded on md+ */}
       {matches.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-4 space-y-2 sm:space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-            <div>
-              <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span>Match Analytics</span>
-                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
-                  {activeScopeLabel}
-                </span>
-              </div>
-              <p className="hidden sm:block text-micro text-slate-400 mt-0.5">
-                Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and match log together.
-              </p>
-            </div>
-            {liveLeagueRecord && (
-              <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 sm:px-2.5 sm:py-1 text-2xs sm:text-micro font-mono text-emerald-300 font-semibold">
-                {liveLeagueRecord}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2 sm:p-4 space-y-2 sm:space-y-3">
+          <button
+            type="button"
+            onClick={() => setShowMobileSummary((prev) => !prev)}
+            aria-expanded={showMobileSummary}
+            className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-semibold text-white cursor-pointer"
+          >
+            <span className="truncate flex items-center gap-1.5">
+              <span className="font-mono tabular-nums text-emerald-300 shrink-0">
+                {wins}W-{draws}D-{losses}L
               </span>
-            )}
-          </div>
+              <span className="text-slate-500 shrink-0">·</span>
+              <span className="truncate text-slate-300">
+                {ppg.toFixed(2)} PPG · {activeScopeLabel}
+              </span>
+            </span>
+            <span className="shrink-0 font-mono text-micro text-emerald-300">
+              {showMobileSummary ? 'Hide ▲' : 'Summary ▼'}
+            </span>
+          </button>
 
-          {/* Clickable Competition Scope Cards (3-up compact row on mobile & desktop) */}
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
+          <div className={showMobileSummary ? 'space-y-2 sm:space-y-3' : 'hidden md:block space-y-2 sm:space-y-3'}>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+              <div>
+                <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span>Match Analytics</span>
+                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
+                    {activeScopeLabel}
+                  </span>
+                </div>
+                <p className="hidden sm:block text-micro text-slate-400 mt-0.5">
+                  Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and match log together.
+                </p>
+              </div>
+              {liveLeagueRecord && (
+                <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 sm:px-2.5 sm:py-1 text-2xs sm:text-micro font-mono text-emerald-300 font-semibold">
+                  {liveLeagueRecord}
+                </span>
+              )}
+            </div>
+
+            {/* Clickable Competition Scope Cards (3-up compact row on mobile & desktop) */}
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
             {(
               [
                 {
@@ -586,6 +608,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 

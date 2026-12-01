@@ -108,6 +108,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const [solvedSlots, setSolvedSlots] = useState<SolvedSlot[]>([]);
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [companionMode, setCompanionMode] = useState<boolean>(false);
+  const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
 
   const activeShape = controlledShape ?? localShape;
   const customSlots = controlledCustomSlots ?? localCustomSlots;
@@ -302,12 +303,28 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
                 null;
               return (
-                <div className="p-3.5 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                <div className="p-2.5 sm:p-3.5 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileSuspensions((prev) => !prev)}
+                    aria-expanded={showMobileSuspensions}
+                    className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-300 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="truncate">
+                        {combinedSuspensions.length} Active Suspension{combinedSuspensions.length === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-micro text-amber-200">
+                      {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
+                    </span>
+                  </button>
+                  <div className="hidden md:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>Active Suspensions ({combinedSuspensions.length})</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className={showMobileSuspensions ? 'flex flex-wrap gap-1.5' : 'hidden md:flex md:flex-wrap gap-1.5'}>
                     {combinedSuspensions.map((ban, idx) => {
                       const appliesNext = isSuspensionActiveForCompetition(
                         ban,
