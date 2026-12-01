@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Star, UserCheck } from 'lucide-react';
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import {
@@ -9,6 +9,7 @@ import {
   STAFF_ATTRIBUTE_LABELS,
 } from '../utils/staffRatings';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import {
   formatAge,
   formatContractExpiry,
@@ -18,6 +19,8 @@ import {
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
+  staffList?: StaffRecord[];
+  onSelectStaff?: (staff: StaffRecord) => void;
   onClose: () => void;
 }
 
@@ -76,8 +79,20 @@ function attrColor(val: number): string {
 
 export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
   staff,
+  staffList = [],
+  onSelectStaff,
   onClose,
 }) => {
+  const switcherOptions = useMemo(
+    () =>
+      staffList.map((member) => ({
+        id: member.id,
+        name: member.name,
+        subtitle: `${member.role} · ${formatWeeklyWage(member.wagePw)}`,
+      })),
+    [staffList]
+  );
+
   if (!staff) return null;
 
   const allRatings = calculateAllStaffRoleRatings(staff.attributes);
@@ -92,7 +107,19 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       maxWidthClass="sm:max-w-4xl"
       bodyClassName="p-4 sm:p-5"
       header={
-        <div className="flex items-start gap-3 min-w-0">
+        <div className="space-y-2 min-w-0">
+          {onSelectStaff && switcherOptions.length > 1 && (
+            <DetailEntitySwitcherBar
+              entityLabel="staff member"
+              items={switcherOptions}
+              currentId={staff.id}
+              onSelectId={(id) => {
+                const next = staffList.find((m) => m.id === id);
+                if (next) onSelectStaff(next);
+              }}
+            />
+          )}
+          <div className="flex items-start gap-3 min-w-0">
           <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300">
             <UserCheck className="h-5 w-5" />
           </div>
@@ -125,6 +152,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
               {formatContractExpiry(staff.expires)})
             </p>
           </div>
+        </div>
         </div>
       }
     >

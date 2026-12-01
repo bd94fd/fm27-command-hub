@@ -283,6 +283,7 @@ export function AppOverlays(props: AppOverlaysProps) {
           <PlayerDetailModal
             player={selectedPlayer}
             squadPlayers={players}
+            onSelectPlayer={onSetSelectedPlayer}
             divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
             governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
             lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
@@ -317,6 +318,8 @@ export function AppOverlays(props: AppOverlaysProps) {
         <Suspense fallback={null}>
           <StaffDetailModal
             staff={selectedStaff}
+            staffList={staff}
+            onSelectStaff={onSetSelectedStaff}
             onClose={() => onSetSelectedStaff(null)}
           />
         </Suspense>

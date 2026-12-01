@@ -1,0 +1,181 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Reusable in-place Prev / Picker / Next switcher bar for PlayerDetailModal and
+ * StaffDetailModal (R120), allowing managers to switch players or staff without
+ * closing the sheet or losing their active tab (e.g. Contract or Attributes).
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from 'lucide-react';
+import {
+  filterSwitchableEntities,
+  resolveEntitySwitchNeighbors,
+} from '../utils/detailEntitySwitcher';
+
+export interface SwitcherOption {
+  id: string;
+  name: string;
+  subtitle: string;
+  badge?: string;
+}
+
+interface DetailEntitySwitcherBarProps {
+  entityLabel: 'player' | 'staff member';
+  items: readonly SwitcherOption[];
+  currentId: string;
+  onSelectId: (id: string) => void;
+  contextHint?: string;
+}
+
+export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = ({
+  entityLabel,
+  items,
+  currentId,
+  onSelectId,
+  contextHint,
+}) => {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  // Close picker and clear search whenever the selected entity changes.
+  useEffect(() => {
+    setPickerOpen(false);
+    setQuery('');
+  }, [currentId]);
+
+  const neighbors = useMemo(
+    () => resolveEntitySwitchNeighbors(items, currentId),
+    [items, currentId]
+  );
+
+  const filtered = useMemo(
+    () => filterSwitchableEntities(items, query, (item) => item.subtitle),
+    [items, query]
+  );
+
+  if (neighbors.index === -1 || neighbors.total <= 1) {
+    return null;
+  }
+
+  const currentItem = items[neighbors.index];
+
+  return (
+    <div className="space-y-1.5" data-swipe-ignore="true">
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={!neighbors.prev}
+          aria-label={`Previous ${entityLabel}`}
+          title={neighbors.prev ? `Previous: ${neighbors.prev.name}` : `At first ${entityLabel}`}
+          onClick={() => neighbors.prev && onSelectId(neighbors.prev.id)}
+          className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={pickerOpen}
+          aria-label={`Switch ${entityLabel}: ${currentItem.name} (${neighbors.index + 1} of ${neighbors.total})`}
+          onClick={() => setPickerOpen((prev) => !prev)}
+          className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+        >
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-semibold truncate">{currentItem.name}</span>
+            {contextHint && (
+              <span className="hidden sm:inline text-2xs text-emerald-300 font-medium shrink-0">
+                · {contextHint}
+              </span>
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1 shrink-0 text-2xs font-mono tabular-nums text-slate-400">
+            <span>
+              {neighbors.index + 1}/{neighbors.total}
+            </span>
+            {pickerOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
+            )}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!neighbors.next}
+          aria-label={`Next ${entityLabel}`}
+          title={neighbors.next ? `Next: ${neighbors.next.name}` : `At last ${entityLabel}`}
+          onClick={() => neighbors.next && onSelectId(neighbors.next.id)}
+          className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      {pickerOpen && (
+        <div
+          role="listbox"
+          aria-label={`Choose ${entityLabel}`}
+          className="rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 shadow-lg"
+        >
+          {items.length > 6 && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={`Filter ${entityLabel} list`}
+                placeholder={`Search ${entityLabel}…`}
+                className="w-full min-h-[38px] pl-8 pr-3 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          )}
+
+          <div className="max-h-52 overflow-y-auto overscroll-contain divide-y divide-slate-800/80">
+            {filtered.length === 0 ? (
+              <div className="px-2.5 py-3 text-xs text-slate-400 text-center">
+                No matching {entityLabel} found.
+              </div>
+            ) : (
+              filtered.map((item) => {
+                const isSelected = item.id === currentId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onSelectId(item.id);
+                      setPickerOpen(false);
+                    }}
+                    className={`w-full min-h-[40px] px-2.5 py-1.5 flex items-center justify-between gap-2 text-left rounded-lg transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-500/15 text-emerald-200 font-semibold'
+                        : 'text-slate-200 hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs truncate">{item.name}</span>
+                      <span className="block text-2xs text-slate-400 truncate">
+                        {item.subtitle}
+                      </span>
+                    </span>
+                    {item.badge && (
+                      <span className="font-mono text-2xs text-amber-300 shrink-0 tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
