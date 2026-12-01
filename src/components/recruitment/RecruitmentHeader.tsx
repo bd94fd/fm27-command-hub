@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 import {
   Bookmark,
   Briefcase,
@@ -79,6 +80,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const hasPlayers = players.length > 0;
   const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
+  const subTabNavRef = useRef<HTMLDivElement | null>(null);
+  useAutoCenterActiveChip(subTabNavRef, view);
 
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-5 space-y-2 sm:space-y-4">
@@ -347,7 +350,10 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       </div>
 
       {/* 5 Focused View Switchers (single-row horizontal scroll on mobile, grid on sm+) */}
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-0.5">
+      <div
+        ref={subTabNavRef}
+        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-0.5"
+      >
         {(
           [
             {
@@ -390,6 +396,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             <button
               key={t.id}
               type="button"
+              data-active-chip={view === t.id ? 'true' : undefined}
               onClick={() => setView(t.id)}
               className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg sm:rounded-xl px-2.5 py-1.5 sm:py-2.5 min-h-[38px] sm:min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 view === t.id

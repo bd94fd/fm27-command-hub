@@ -60,3 +60,27 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   assert.match(composer, /Sync options/);
   assert.match(feed, /max-h-\[62dvh\]/);
 });
+
+test('Wave 19 (R118): mobile header auto-hides on scroll, top & inner tab strips auto-centre, and two-level swipe is wired', () => {
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  const app = readSrc('src/App.tsx');
+  const main = readSrc('src/components/shell/AppMainContent.tsx');
+  const squad = readSrc('src/components/SquadAnalyticsTable.tsx');
+  const tactics = readSrc('src/components/TacticalWarRoom.tsx');
+  const transfers = readSrc('src/components/RecruitmentWorkspace.tsx');
+  const matches = readSrc('src/components/MatchLogArchive.tsx');
+  const staff = readSrc('src/components/StaffDirectory.tsx');
+
+  assert.match(header, /MOBILE_SECTION_ORDER/);
+  assert.match(header, /useAutoCenterActiveChip/);
+  assert.match(header, /data-mobile-header-hidden/);
+  assert.match(header, /mobile-strip-fade/);
+  assert.match(app, /useAutoHideMobileHeader/);
+  assert.match(app, /useMobilePageSwipe/);
+  assert.match(main, /animate-swipe-in-right/);
+  assert.match(squad, /useInnerTabSwipe/);
+  assert.match(tactics, /useInnerTabSwipe/);
+  assert.match(transfers, /useInnerTabSwipe/);
+  assert.match(matches, /useInnerTabSwipe/);
+  assert.match(staff, /useInnerTabSwipe/);
+});

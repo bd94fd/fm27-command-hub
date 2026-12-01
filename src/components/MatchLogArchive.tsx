@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter, Trophy } from 'lucide-react';
 import { hubAuthFetch } from '../utils/hubAuth';
+import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MatchLogEntry } from '../types/fm27';
@@ -314,6 +315,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
   const [mobileSection, setMobileSection] = useState<'matches' | 'trends'>('matches');
+  useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, setMobileSection);
   const [visibleMatchLimit, setVisibleMatchLimit] = useState(MATCH_ROW_PAGE_SIZE);
   useEffect(() => {
     setVisibleMatchLimit(MATCH_ROW_PAGE_SIZE);

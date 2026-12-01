@@ -4,10 +4,15 @@ import React, {
   lazy,
   useState,
   useMemo,
+  useRef,
   useDeferredValue,
   useEffect,
 } from 'react';
 import { BarChart3, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
+import {
+  useAutoCenterActiveChip,
+  useInnerTabSwipe,
+} from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -112,6 +117,13 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<SquadViewMode>(() =>
     coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView'))
+  );
+  const subTabNavRef = useRef<HTMLDivElement | null>(null);
+  useAutoCenterActiveChip(subTabNavRef, viewMode);
+  useInnerTabSwipe(
+    ['table', 'analytics', 'compare', 'progression'] as const,
+    viewMode,
+    setViewMode
   );
 
   useEffect(() => {
@@ -415,7 +427,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-4 sm:flex items-center gap-1 p-0.5 sm:p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-full sm:w-auto">
+      <div
+        ref={subTabNavRef}
+        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex items-center gap-1 p-0.5 sm:p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-full sm:w-auto"
+      >
         {(
           [
             { id: 'table', label: 'Squad', icon: Table2 },
@@ -427,8 +442,9 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
           <button
             key={id}
             type="button"
+            data-active-chip={viewMode === id ? 'true' : undefined}
             onClick={() => setViewMode(id)}
-            className={`min-w-0 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1 sm:py-1.5 text-micro sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`shrink-0 flex-1 sm:flex-initial min-w-0 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 text-micro sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === id
                 ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'

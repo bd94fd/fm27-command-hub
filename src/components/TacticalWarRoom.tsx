@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -8,6 +8,10 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
+import {
+  useAutoCenterActiveChip,
+  useInnerTabSwipe,
+} from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -83,9 +87,19 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onAskAnalyst,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
+  const subTabNavRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+  useAutoCenterActiveChip(subTabNavRef, subTab);
+  useInnerTabSwipe(
+    ['pitch', 'prep', 'setpieces', 'playbook'] as const,
+    subTab,
+    (next) => {
+      setSubTab(next);
+      onSubTabChange?.(next);
+    }
+  );
   const [localShape, setLocalShape] = useState<FormationPresetKey>('4-3-3 DM Wide');
   const [localCustomSlots, setLocalCustomSlots] = useState<PersistedCustomSlot[]>([]);
   const [localApplyOnly, setLocalApplyOnly] = useState<boolean>(false);
@@ -180,7 +194,10 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     <div className="space-y-2.5 sm:space-y-4">
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2">
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4 gap-1.5">
+        <div
+          ref={subTabNavRef}
+          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:grid sm:grid-cols-4 gap-1.5"
+        >
           {(
             [
               { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
@@ -195,6 +212,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                data-active-chip={active ? 'true' : undefined}
                 onClick={() => {
                   setSubTab(tab.id);
                   onSubTabChange?.(tab.id);

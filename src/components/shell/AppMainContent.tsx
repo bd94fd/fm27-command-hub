@@ -54,7 +54,11 @@ const MatchLogArchive = lazy(() =>
   import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive }))
 );
 
+import type { SwipeDirection } from '../../utils/mobileSwipeNav';
+
 export interface AppMainContentProps {
+  mainRef?: React.RefObject<HTMLElement | null>;
+  swipeTransition?: { direction: SwipeDirection; nonce: number } | null;
   activeTab: ActiveTab;
   mobileHomeOpen: boolean;
   isKeyboardOpen: boolean;
@@ -128,6 +132,8 @@ export interface AppMainContentProps {
 
 export function AppMainContent(props: AppMainContentProps) {
   const {
+    mainRef,
+    swipeTransition,
     activeTab,
     mobileHomeOpen,
     isKeyboardOpen,
@@ -206,16 +212,25 @@ export function AppMainContent(props: AppMainContentProps) {
       ? `${summary.played} GP · ${summary.wins}W-${summary.draws}D-${summary.losses}L · ${summary.points} Pts`
       : '--');
 
+  const swipeAnimClass =
+    swipeTransition?.direction === 'next'
+      ? 'animate-swipe-in-right'
+      : swipeTransition?.direction === 'prev'
+        ? 'animate-swipe-in-left'
+        : '';
+
   return (
       <main
+        ref={mainRef}
         id="main-content"
         tabIndex={-1}
         data-active-tab={activeTab}
+        data-swipe-nonce={swipeTransition?.nonce ?? 0}
         className={`flex-1 max-w-[1400px] w-full mx-auto px-2.5 sm:px-6 pt-2 sm:pt-5 ${
           isKeyboardOpen
             ? 'pb-3'
             : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
-        } md:pb-8 space-y-2.5 sm:space-y-5`}
+        } md:pb-8 space-y-2.5 sm:space-y-5 ${swipeAnimClass}`}
       >
         {activeTab !== 'sync' && (
           <BackgroundSyncPill

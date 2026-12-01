@@ -1,4 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  useAutoCenterActiveChip,
+  useInnerTabSwipe,
+} from '../hooks/useMobileSwipeNav';
 import {
   AlertTriangle,
   Briefcase,
@@ -109,6 +113,13 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [activeView, setActiveView] =
     useState<StaffDirectoryView>('directory');
+  const subTabNavRef = useRef<HTMLDivElement | null>(null);
+  useAutoCenterActiveChip(subTabNavRef, activeView);
+  useInnerTabSwipe(
+    ['directory', 'matrix', 'chart'] as const,
+    activeView,
+    setActiveView
+  );
 
   const counts = useMemo(() => {
     const result = {
@@ -248,9 +259,10 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
       {/* Clean single-row scrollable sub-tabs on mobile */}
       <div
+        ref={subTabNavRef}
         role="tablist"
         aria-label="Staff view"
-        className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5"
+        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
       >
         {(
           [
