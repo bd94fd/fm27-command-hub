@@ -4,6 +4,7 @@ import type { ClubFinancesPanelData } from '../../utils/clubFinances';
 import type { PlayerRecord } from '../../types/fm27';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 
 const FinancesStat: React.FC<{
   label: string;
@@ -79,9 +80,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Cash &amp; Runway
-        </h4>
+        <div className="flex items-center gap-1">
+          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Cash &amp; Runway
+          </h4>
+          <MetricInfoPopover metricId="cash_runway" />
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <FinancesStat
             label="Bank Balance"

@@ -14,6 +14,7 @@ import {
   type FinishingDumbbellMode,
   type FinishingDumbbellTrend,
 } from '../../utils/mobileAnalyticsSelectors';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 
 interface FinishingDumbbellChartProps {
   players: readonly PlayerRecord[];
@@ -63,9 +64,12 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            Finishing &amp; Creativity Dumbbells
-          </h3>
+          <div className="flex items-center gap-1">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Finishing &amp; Creativity Dumbbells
+            </h3>
+            <MetricInfoPopover metricId="xg_xa_pressures" />
+          </div>
           <p className="text-micro text-slate-500 dark:text-slate-400">
             Hollow dot = Expected ({expectedLabel}) · Solid dot = Actual ({actualLabel})
           </p>

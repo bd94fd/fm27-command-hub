@@ -10,6 +10,7 @@ import {
   type DepthTierSlot,
   type DepthTierVerdict,
 } from '../../utils/tacticalPlayAndDepth';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 
 export interface SquadDepthVerdictCardProps {
   players: PlayerRecord[];
@@ -81,9 +82,12 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-            3-Tier Squad Depth Verdicts
-          </h3>
+          <div className="flex items-center gap-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              3-Tier Squad Depth Verdicts
+            </h3>
+            <MetricInfoPopover metricId="three_tier_depth" />
+          </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
             {depth.headline}
           </p>

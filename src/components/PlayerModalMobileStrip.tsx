@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookmarkPlus, ClipboardPlus, Download } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
+import { MetricInfoPopover } from './MetricInfoPopover';
 import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type { PlayerCardAnalysis } from '../utils/playerCardAnalysis';
@@ -145,8 +146,11 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-wider text-slate-400">
-          Club DNA Fit
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
+            Club DNA Fit
+          </span>
+          <MetricInfoPopover metricId="club_dna_fit" />
         </div>
         <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-sky-300">
           {dnaPct}%
@@ -157,8 +161,11 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-wider text-slate-400">
-          Dual-Phase Fit
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
+            Dual-Phase Fit
+          </span>
+          <MetricInfoPopover metricId="role_fit_vs_stars" />
         </div>
         <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-white">
           {bestIpPct !== null ? `${bestIpPct}%` : '—'}
@@ -174,8 +181,9 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
-            Durability
+          <span className="inline-flex items-center gap-0.5 text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
+            <span className="truncate">Durability</span>
+            <MetricInfoPopover metricId="durability" />
           </span>
           <span
             className={`rounded-md border px-1 py-0.25 text-3xs font-semibold shrink-0 ${durabilityBadgeClass}`}
