@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, MessageSquare, Users } from 'lucide-react';
+import { AlertTriangle, BookOpen, ChevronDown, ChevronUp, MessageSquare, Users } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import {
   buildMentoringOptimizationPlan,
@@ -15,12 +15,14 @@ export interface MentoringOptimizerCardProps {
   players: PlayerRecord[];
   existingGroups?: DecodedMentoringGroup[];
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   players,
   existingGroups = [],
   onAskAnalyst,
+  onOpenKnowledgeBase,
 }) => {
   const plan = useMemo(
     () => buildMentoringOptimizationPlan(players, existingGroups),
@@ -54,6 +56,17 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenKnowledgeBase && (
+            <button
+              type="button"
+              onClick={() => onOpenKnowledgeBase('mentoring personality')}
+              aria-label="Open FM27 Knowledge Base for Mentoring & Squad Dynamics"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span>FM27 Why</span>
+            </button>
+          )}
           {hasDetails && onAskAnalyst && (
             <button
               type="button"

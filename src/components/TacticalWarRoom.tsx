@@ -58,6 +58,7 @@ interface TacticalWarRoomProps {
   dictionaryVersion?: number;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
@@ -85,6 +86,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   dictionaryVersion = 0,
   onOpenCalibrationLab,
   onAskAnalyst,
+  onOpenKnowledgeBase,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
   const subTabNavRef = useRef<HTMLDivElement | null>(null);
@@ -377,6 +379,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               tactic={hydratedFmSave?.lastMatchTactic ?? null}
               players={players}
               onAskAnalyst={onAskAnalyst}
+              onOpenKnowledgeBase={onOpenKnowledgeBase}
             />
 
             {competitionRules?.matchdaySubsLimit && (
@@ -429,6 +432,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           clubName={clubName}
           onRequestImport={onRequestImport}
           onAskAnalyst={onAskAnalyst}
+          onOpenKnowledgeBase={onOpenKnowledgeBase}
         />
       )}
 

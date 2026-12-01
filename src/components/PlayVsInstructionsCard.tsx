@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
 import {
@@ -17,6 +17,7 @@ export interface PlayVsInstructionsCardProps {
   tactic: LastMatchTacticBlueprint | null;
   players?: PlayerRecord[];
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 function statusPillClass(status: InstructionCheckStatus | 'insufficient_sample'): string {
@@ -44,6 +45,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
   tactic,
   players,
   onAskAnalyst,
+  onOpenKnowledgeBase,
 }) => {
   const report = useMemo(
     () => buildPlayVsInstructionsReport(matches, tactic, players),
@@ -79,6 +81,17 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenKnowledgeBase && (
+            <button
+              type="button"
+              onClick={() => onOpenKnowledgeBase('dual-phase pressing')}
+              aria-label="Open FM27 Knowledge Base for Dual-Phase Tactics & Pressing"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span>FM27 Why</span>
+            </button>
+          )}
           {report.hasEnoughData && onAskAnalyst && (
             <button
               type="button"

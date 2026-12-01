@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -26,6 +26,7 @@ interface KnowledgeBasePanelProps {
   isOpen: boolean;
   onClose: () => void;
   players?: PlayerRecord[];
+  initialQuery?: string;
 }
 
 type DrawerTab = 'mechanics' | 'roles';
@@ -51,13 +52,24 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   isOpen,
   onClose,
   players = [],
+  initialQuery = '',
 }) => {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<
     'All' | KnowledgeCategory
   >('All');
   const [verifyInput, setVerifyInput] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setQuery(initialQuery);
+      if (initialQuery.trim()) {
+        setDrawerTab('mechanics');
+        setSelectedCategory('All');
+      }
+    }
+  }, [isOpen, initialQuery]);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);

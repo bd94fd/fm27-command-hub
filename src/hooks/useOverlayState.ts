@@ -17,6 +17,7 @@ export function useOverlayState() {
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showKnowledgeBase, setShowKnowledgeBase] = useState(false);
+  const [knowledgeBaseQuery, setKnowledgeBaseQuery] = useState('');
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [calibrationLabOpen, setCalibrationLabOpen] = useState(false);
   const [calibrationLabTab, setCalibrationLabTab] = useState<CalibrationLabTab>('roles');
@@ -31,6 +32,11 @@ export function useOverlayState() {
   const openCalibrationLab = useCallback((tab: CalibrationLabTab = 'roles') => {
     setCalibrationLabTab(tab);
     setCalibrationLabOpen(true);
+  }, []);
+
+  const openKnowledgeBase = useCallback((initialQuery = '') => {
+    setKnowledgeBaseQuery(typeof initialQuery === 'string' ? initialQuery : '');
+    setShowKnowledgeBase(true);
   }, []);
 
   const anyOverlayOpen =
@@ -69,6 +75,8 @@ export function useOverlayState() {
     setShowShareModal,
     showKnowledgeBase,
     setShowKnowledgeBase,
+    knowledgeBaseQuery,
+    openKnowledgeBase,
     showCommandPalette,
     setShowCommandPalette,
     calibrationLabOpen,

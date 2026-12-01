@@ -83,6 +83,7 @@ interface SetPiecesAndTrainingProps {
   clubName: string;
   onRequestImport?: () => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
@@ -95,6 +96,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   clubName,
   onRequestImport,
   onAskAnalyst,
+  onOpenKnowledgeBase,
 }) => {
   const decodedSetPiecesLine = useMemo(
     () => formatDecodedSetPiecesSummary(setPieces),
@@ -681,6 +683,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
         players={allPlayers && allPlayers.length > 0 ? allPlayers : players}
         existingGroups={mentoringGroups}
         onAskAnalyst={onAskAnalyst}
+        onOpenKnowledgeBase={onOpenKnowledgeBase}
       />
     </div>
   );
