@@ -199,6 +199,14 @@ On 28 November 2026:
 | ---: | --- | --- | --- | --- |
 | 61 | R114 | History-safe same-save re-sync after decoder updates | Tie the IndexedDB decoded-save fingerprint cache (`DECODED_CACHE_SCHEMA_VERSION`) to `WORKER_CACHE_BUSTER` via a zero-dependency `decoderVersion.ts` module so re-uploading the same `.fm` save after an app/decoder update automatically runs a fresh decode, and add a one-tap **Re-decode fresh** (`forceRefresh`) button on the cache-hit notice without wiping Save Journey snapshots, progression history, chats, or plans. | S |
 
+## Wave 18: Football Visual Analytics & Comparisons
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 62 | R115 | Player Percentile Pizza Chart | Add a lightweight, zero-dependency SVG percentile pizza chart on Player Detail showing real per-90 stats (xG, xA, key passes, passing %, pressures, tackles, rating) ranked 0–100 against squad and division benchmarks, grouped by Attacking, Possession, and Pressing/Defending (zero fake data, zero raw CA/PA). | M |
+| 63 | R116 | Rolling 5-Match xG & Tactical Trendline | Add a mobile-friendly rolling 5-match average SVG line chart in `Matches → Trends & xG` plotting competitive xG For vs xG Against with green/red shaded dominance bands so managers can see whether tactical tweaks genuinely improved chance creation or rest defence. | S |
+| 64 | R117 | Head-to-Head 2-Player Visual Comparison | Add a 2-player visual comparison overlay (squad vs squad or squad vs shortlist) comparing visible role profiles and real per-90 output on one clean mobile card with automatic "Who has the edge" callouts and a 1-tap AI Analyst handoff. | S |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
