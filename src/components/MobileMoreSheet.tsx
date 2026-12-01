@@ -9,7 +9,9 @@ import {
   BookOpen,
   Briefcase,
   CheckCircle2,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Database,
   Download,
   Home,
@@ -25,6 +27,7 @@ import {
   Upload,
   UserCheck,
   Users,
+  Wallet,
   Wifi,
   WifiOff,
   X,
@@ -35,15 +38,26 @@ import {
   readLocalCacheDiagnostics,
   SecondaryMobileTabId,
 } from '../utils/mobileNavHelpers';
+import {
+  MOBILE_SECTION_DESTINATIONS,
+  MOBILE_SECTION_ORDER,
+  type MobileSectionId,
+  resolveActiveMobileSectionId,
+} from '../utils/mobileSwipeNav';
+import type { ActiveTab } from '../hooks/useAppNavigation';
+import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
 
 interface MobileMoreSheetProps {
   isOpen: boolean;
   onClose: () => void;
   activeTab: AppActiveTabId;
+  mobileHomeOpen?: boolean;
+  hubPanel?: HubPanel;
   onSelectSecondaryTab: (tab: SecondaryMobileTabId) => void;
   onSelectAnyTab?: (tab: AppActiveTabId) => void;
   onOpenHome?: () => void;
+  onOpenMobileSection?: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onOpenKnowledgeBase: () => void;
   matchesCount: number;
   staffCount: number;
@@ -78,13 +92,28 @@ const DEFAULT_CACHE_STATS: SaveCacheStats = {
   indexedDbAvailable: true,
 };
 
+const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
+  home: <Home className="w-4 h-4 text-emerald-400" />,
+  analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
+  matches: <Trophy className="w-4 h-4 text-amber-400" />,
+  tactics: <Shield className="w-4 h-4 text-indigo-400" />,
+  squad: <Users className="w-4 h-4 text-sky-400" />,
+  transfers: <Briefcase className="w-4 h-4 text-amber-300" />,
+  staff: <UserCheck className="w-4 h-4 text-teal-400" />,
+  finances: <Wallet className="w-4 h-4 text-emerald-300" />,
+  journey: <Compass className="w-4 h-4 text-purple-400" />,
+};
+
 export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   isOpen,
   onClose,
   activeTab,
+  mobileHomeOpen = false,
+  hubPanel = 'analyst',
   onSelectSecondaryTab,
   onSelectAnyTab,
   onOpenHome,
+  onOpenMobileSection,
   onOpenKnowledgeBase,
   matchesCount,
   staffCount,
@@ -115,6 +144,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   const [storageUsageBytes, setStorageUsageBytes] = useState<number | null>(null);
   const [storageQuotaBytes, setStorageQuotaBytes] = useState<number | null>(null);
   const [loadingCache, setLoadingCache] = useState<boolean>(false);
+  const [storageDetailsOpen, setStorageDetailsOpen] = useState<boolean>(false);
 
   // Refresh lightweight IndexedDB / StorageManager diagnostics whenever sheet opens
   useEffect(() => {
@@ -301,201 +331,245 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           </button>
         </div>
 
-        {/* Scrollable Sheet Content */}
+        {/* Scrollable Sheet Content (R119: tidy 3×3 quick-jump grid + compact 2-col tools) */}
         <div
-          className="overflow-y-auto overscroll-contain px-4 pt-3.5 space-y-4"
+          className="overflow-y-auto overscroll-contain px-4 pt-3 space-y-3.5"
           style={{
             paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
           }}
         >
-          {/* 1. Quick-Switcher: Jump to Home or any Club Section in 1 tap */}
-          <section aria-label="Club sections" className="space-y-2">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
+          {/* 1. Tidy 3×3 Quick-Jump Grid matching the matchday-first strip */}
+          <section aria-label="Club sections" className="space-y-1.5">
+            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-0.5">
               Jump To
             </h3>
-            {onSelectAnyTab && (
-              <div className="grid grid-cols-2 gap-2">
-                {onOpenHome && (
+            <div className="grid grid-cols-3 gap-1.5">
+              {MOBILE_SECTION_ORDER.map((sectionId) => {
+                const dest = MOBILE_SECTION_DESTINATIONS[sectionId];
+                const activeSectionId = resolveActiveMobileSectionId(
+                  mobileHomeOpen,
+                  activeTab,
+                  hubPanel
+                );
+                const isActive = activeSectionId === sectionId;
+                const count =
+                  sectionId === 'squad' && playersCount > 0
+                    ? playersCount
+                    : sectionId === 'matches' && matchesCount > 0
+                      ? matchesCount
+                      : sectionId === 'staff' && staffCount > 0
+                        ? staffCount
+                        : undefined;
+
+                const handleJump = () => {
+                  if (dest.isHome) {
+                    onOpenHome?.();
+                  } else if (dest.tab && onOpenMobileSection) {
+                    onOpenMobileSection(dest.tab, dest.hubPanel);
+                  } else if (dest.tab === 'matches' || dest.tab === 'staff') {
+                    onSelectSecondaryTab(dest.tab);
+                  } else if (dest.tab && onSelectAnyTab) {
+                    onSelectAnyTab(dest.tab);
+                  }
+                  onClose();
+                };
+
+                const gridLabel =
+                  sectionId === 'analyst' ? 'Hub & Analyst' : dest.label;
+
+                return (
                   <button
+                    key={sectionId}
                     type="button"
-                    onClick={() => {
-                      onOpenHome();
-                      onClose();
-                    }}
-                    className="min-h-[46px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={handleJump}
+                    className={`min-h-[56px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+                        : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
+                    }`}
                   >
-                    <Home className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="truncate">Club Home</span>
+                    <span aria-hidden="true">{SECTION_ICON_MAP[sectionId]}</span>
+                    <span className="inline-flex items-center justify-center gap-1 max-w-full">
+                      <span className="text-micro font-semibold leading-tight truncate">
+                        {gridLabel}
+                      </span>
+                      {typeof count === 'number' && (
+                        <span className="font-mono text-2xs font-bold tabular-nums text-slate-300 shrink-0">
+                          {count}
+                        </span>
+                      )}
+                    </span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectAnyTab('sync');
-                    onClose();
-                  }}
-                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-                    activeTab === 'sync'
-                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                  }`}
-                >
-                  <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="truncate">Hub &amp; Analyst</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectAnyTab('squad');
-                    onClose();
-                  }}
-                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-                    activeTab === 'squad'
-                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span className="truncate">Squad</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectAnyTab('tactics');
-                    onClose();
-                  }}
-                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-                    activeTab === 'tactics'
-                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                  }`}
-                >
-                  <Shield className="w-4 h-4 text-indigo-400 shrink-0" />
-                  <span className="truncate">Tactics</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectAnyTab('recruitment');
-                    onClose();
-                  }}
-                  className={`min-h-[46px] px-3 py-2 rounded-xl border flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-                    activeTab === 'recruitment'
-                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                  }`}
-                >
-                  <Briefcase className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="truncate">Transfers</span>
-                </button>
-              </div>
-            )}
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectSecondaryTab('matches');
-                  onClose();
-                }}
-                className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                  activeTab === 'matches'
-                    ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                    : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-lg bg-slate-900/70 border border-slate-700/70 flex items-center justify-center shrink-0">
-                    <Trophy className="w-4 h-4 text-emerald-400" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">Matches</div>
-                    <div className="text-micro text-slate-400 truncate">
-                      Results, form &amp; post-match tactical debriefs
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {matchesCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-micro font-semibold bg-slate-900 text-emerald-300 border border-slate-700">
-                      {matchesCount}
-                    </span>
-                  )}
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
-                </div>
-              </button>
+                );
+              })}
+            </div>
+          </section>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectSecondaryTab('staff');
-                  onClose();
-                }}
-                className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                  activeTab === 'staff'
-                    ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                    : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-lg bg-slate-900/70 border border-slate-700/70 flex items-center justify-center shrink-0">
-                    <UserCheck className="w-4 h-4 text-emerald-400" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">Staff</div>
-                    <div className="text-micro text-slate-400 truncate">
-                      Backroom coaching, medical &amp; scouting ratings
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {staffCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-micro font-semibold bg-slate-900 text-emerald-300 border border-slate-700">
-                      {staffCount}
-                    </span>
-                  )}
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
-                </div>
-              </button>
-
+          {/* 2. Compact 2-Column App & Reference Tools */}
+          <section aria-label="App and data tools" className="space-y-1.5">
+            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-0.5">
+              Tools &amp; Data
+            </h3>
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onOpenKnowledgeBase();
                 }}
-                className="w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                    <BookOpen className="w-4 h-4 text-emerald-300" />
+                <BookOpen className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span className="text-xs font-semibold leading-tight truncate">
+                  FM27 Knowledge Base
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenShare();
+                }}
+                className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+              >
+                <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span className="text-xs font-semibold leading-tight truncate">
+                  Share &amp; Export
+                </span>
+              </button>
+
+              {hasBackupableData && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportBackup();
+                    onClose();
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs font-semibold leading-tight truncate">
+                    Export JSON Backup
                   </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequestRestore();
+                }}
+                className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-sky-400 shrink-0" />
+                <span className="text-xs font-semibold leading-tight truncate">
+                  Restore from Backup
+                </span>
+              </button>
+
+              {updateAvailable ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onApplyUpdate();
+                  }}
+                  className="col-span-2 min-h-[48px] px-3 py-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 text-emerald-300 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">FM27 Knowledge Base</div>
-                    <div className="text-micro text-slate-400 truncate">
-                      Patch 27.1.0 IP/OOP roles &amp; Playbook v2.0
+                    <div className="text-xs font-semibold">Apply App Update</div>
+                    <div className="text-2xs text-emerald-200/80 truncate">
+                      Refresh safely to load the newest build
+                    </div>
+                  </div>
+                </button>
+              ) : onCheckForUpdate ? (
+                <button
+                  type="button"
+                  disabled={isCheckingForUpdate}
+                  onClick={onCheckForUpdate}
+                  className="min-h-[48px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 text-emerald-400 shrink-0 ${
+                      isCheckingForUpdate ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span className="text-xs font-semibold leading-tight truncate">
+                    {isCheckingForUpdate ? 'Checking…' : 'Check for Updates'}
+                  </span>
+                </button>
+              ) : null}
+
+              {isInstalled ? (
+                <div className="min-h-[48px] px-3 py-2 rounded-xl border border-emerald-500/25 bg-emerald-950/25 text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs font-semibold leading-tight truncate">
+                    Installed as App
+                  </span>
+                </div>
+              ) : canPromptInstall ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onPromptInstall();
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                >
+                  <Smartphone className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span className="text-xs font-semibold leading-tight truncate">
+                    Install App
+                  </span>
+                </button>
+              ) : (
+                <div className="col-span-2 min-h-[44px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 flex items-center gap-2.5">
+                  {isIosSafari ? (
+                    <Share className="w-4 h-4 text-sky-400 shrink-0" />
+                  ) : (
+                    <Smartphone className="w-4 h-4 text-sky-400 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Install App</div>
+                    <div className="text-2xs text-slate-400 truncate">
+                      {isIosSafari
+                        ? 'Tap Share in Safari → "Add to Home Screen"'
+                        : 'Chrome ⋮ menu → "Install app" or "Add to Home screen"'}
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-              </button>
+              )}
             </div>
           </section>
 
-          {/* 2. Local Cache Status */}
-          <section aria-label="Local cache status" className="space-y-2">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
-              Local Cache Status
-            </h3>
-            <div className="rounded-xl border border-slate-700/80 bg-slate-950/60 p-3.5 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Database className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-xs font-semibold text-white truncate">
-                    {cacheSummary.headline}
-                  </span>
+          {/* 3. Collapsible Phone Storage & Privacy */}
+          <section aria-label="Phone storage and privacy" className="rounded-xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={storageDetailsOpen}
+              onClick={() => setStorageDetailsOpen((prev) => !prev)}
+              className="w-full min-h-[46px] px-3.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-900/50 transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Database className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">
+                    Storage &amp; Privacy
+                  </div>
+                  <div className="text-2xs text-slate-400 truncate">
+                    {loadingCache
+                      ? 'Checking phone storage…'
+                      : `${cacheSummary.savesLabel} · ${cacheSummary.storageLabel}`}
+                  </div>
                 </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold shrink-0 border ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${
                     isOnline
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                       : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
@@ -511,279 +585,118 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </>
                   )}
                 </span>
+                {storageDetailsOpen ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                )}
               </div>
+            </button>
 
-              <p className="text-micro text-slate-300 leading-snug">
-                {cacheSummary.subline}
-              </p>
-
-              <div className="grid grid-cols-2 gap-2 text-micro">
-                <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-2 min-w-0">
-                  <div className="text-slate-400 text-2xs">Cached Saves</div>
-                  <div className="font-semibold text-slate-100 truncate mt-0.5">
-                    {loadingCache ? 'Checking…' : cacheSummary.savesLabel}
+            {storageDetailsOpen && (
+              <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
+                <p className="text-micro text-slate-300 leading-snug">
+                  {cacheSummary.subline}
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-micro">
+                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">
+                    <div className="text-slate-400 text-2xs">Cached Saves</div>
+                    <div className="font-semibold text-slate-100 truncate mt-0.5">
+                      {loadingCache ? 'Checking…' : cacheSummary.savesLabel}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">
+                    <div className="text-slate-400 text-2xs">Save Journey</div>
+                    <div className="font-semibold text-slate-100 truncate mt-0.5">
+                      {loadingCache ? 'Checking…' : cacheSummary.snapshotsLabel}
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-2 min-w-0">
-                  <div className="text-slate-400 text-2xs">Save Journey</div>
-                  <div className="font-semibold text-slate-100 truncate mt-0.5">
-                    {loadingCache ? 'Checking…' : cacheSummary.snapshotsLabel}
-                  </div>
-                </div>
-              </div>
+                <p className="text-micro text-slate-400 leading-snug">
+                  {cacheSummary.offlineNote}
+                </p>
 
-              <div className="flex items-center justify-between gap-2 text-micro text-slate-400 pt-0.5 border-t border-slate-800/80">
-                <span>Phone Storage</span>
-                <span className="font-mono text-slate-200 truncate">
-                  {loadingCache ? 'Checking…' : cacheSummary.storageLabel}
-                </span>
-              </div>
-
-              <p className="text-micro text-slate-400 leading-snug">
-                {cacheSummary.offlineNote}
-              </p>
-            </div>
-          </section>
-
-          {/* 3. Privacy: first-party usage signals can be turned off on this device */}
-          <section aria-label="Privacy" className="space-y-2">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
-              Privacy
-            </h3>
-            <div className="rounded-xl border border-slate-700/80 bg-slate-950/60 p-3.5 space-y-2.5">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={usageSignalsEnabled}
-                aria-describedby="usage-signals-note"
-                onClick={onToggleUsageSignals}
-                className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-white">
-                      Usage signals
+                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={usageSignalsEnabled}
+                    aria-describedby="usage-signals-note"
+                    onClick={onToggleUsageSignals}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-white">
+                          Usage signals
+                        </span>
+                        <span className="block text-2xs text-slate-400">
+                          Tab and feature names only
+                        </span>
+                      </span>
                     </span>
-                    <span className="block text-micro text-slate-400">
-                      Tab and feature names only
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
-                    usageSignalsEnabled
-                      ? 'bg-emerald-500/80 border-emerald-400/70'
-                      : 'bg-slate-700 border-slate-600'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                      usageSignalsEnabled ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </span>
-              </button>
-              <p
-                id="usage-signals-note"
-                className="text-micro text-slate-400 leading-snug"
-              >
-                Only section and feature names, an app version and a time. Never
-                save files, club or player names, prompts or a device ID. Off
-                automatically when your browser sends Do Not Track or Global
-                Privacy Control.
-              </p>
-            </div>
-          </section>
-
-          {/* 4. App & Data Tools (Install, Update, Backup/Restore, Reset) */}
-          <section aria-label="App and data tools" className="space-y-2">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-1">
-              App &amp; Data
-            </h3>
-            <div className="space-y-2">
-              {updateAvailable ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onApplyUpdate();
-                  }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 flex items-center gap-3 text-left transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4 text-emerald-300 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">Apply App Update</div>
-                    <div className="text-micro text-emerald-200/80">
-                      Refresh now to load the newest version safely
-                    </div>
-                  </div>
-                </button>
-              ) : onCheckForUpdate ? (
-                <button
-                  type="button"
-                  disabled={isCheckingForUpdate}
-                  onClick={onCheckForUpdate}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-                >
-                  <RefreshCw
-                    className={`w-4 h-4 text-emerald-400 shrink-0 ${
-                      isCheckingForUpdate ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">
-                      {isCheckingForUpdate ? 'Checking for Updates…' : 'Check for Updates'}
-                    </div>
-                    <div className="text-micro text-slate-400">
-                      Pull the latest app build without losing your saved club
-                    </div>
-                  </div>
-                </button>
-              ) : null}
-
-              {/* Install App */}
-              {isInstalled ? (
-                <div className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/25 text-emerald-200 flex items-center gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">Installed as App</div>
-                    <div className="text-micro text-slate-400">
-                      Running full-screen on your device with offline caching
-                    </div>
-                  </div>
-                </div>
-              ) : canPromptInstall ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onPromptInstall();
-                  }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Smartphone className="w-4 h-4 text-sky-300 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold">Install App</div>
-                      <div className="text-micro text-sky-200/80">
-                        Opens full-screen with home-screen shortcuts &amp; offline mode
-                      </div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-sky-300 shrink-0" />
-                </button>
-              ) : (
-                <div className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 flex items-center gap-3">
-                  {isIosSafari ? (
-                    <Share className="w-4 h-4 text-sky-400 shrink-0" />
-                  ) : (
-                    <Smartphone className="w-4 h-4 text-sky-400 shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">Install App</div>
-                    <div className="text-micro text-slate-400">
-                      {isIosSafari
-                        ? 'Tap Share in Safari, then choose "Add to Home Screen"'
-                        : 'Open Chrome’s ⋮ menu and tap "Install app" or "Add to Home screen"'}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Share & export: a clean report for outside the app */}
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenShare();
-                }}
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-3 text-left transition-colors cursor-pointer"
-              >
-                <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">Share &amp; Export</div>
-                  <div className="text-micro text-slate-400">
-                    CSV, a PNG card, a print or PDF sheet, or a read-only link
-                  </div>
-                </div>
-              </button>
-
-              {/* Export Backup (when save or recruitment data is present) */}
-              {hasBackupableData && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportBackup();
-                    onClose();
-                  }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-3 text-left transition-colors cursor-pointer"
-                >
-                  <Download className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">Export JSON Backup</div>
-                    <div className="text-micro text-slate-400">
-                      Save a portable snapshot of your squad &amp; shortlist
-                    </div>
-                  </div>
-                </button>
-              )}
-
-              {/* Restore from Backup */}
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onRequestRestore();
-                }}
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-3 text-left transition-colors cursor-pointer"
-              >
-                <Upload className="w-4 h-4 text-sky-400 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">Restore from Backup</div>
-                  <div className="text-micro text-slate-400">
-                    Import a previously exported .json campaign backup
-                  </div>
-                </div>
-              </button>
-
-              {/* Reset Local Memory (safe 2-tap confirm) */}
-              {(hasBackupableData || cacheSummary.hasLocalData) && (
-                <button
-                  type="button"
-                  onClick={handleResetTap}
-                  className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                    confirmResetPending
-                      ? 'border-rose-500/70 bg-rose-950/80 text-rose-100'
-                      : 'border-slate-700/80 bg-slate-800/70 hover:bg-rose-950/35 hover:border-rose-800/50 text-slate-200'
-                  }`}
-                >
-                  <Trash2
-                    className={`w-4 h-4 shrink-0 ${
-                      confirmResetPending ? 'text-rose-300' : 'text-rose-400'
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">
-                      {confirmResetPending
-                        ? 'Tap Again to Confirm Reset'
-                        : 'Reset Local Memory'}
-                    </div>
-                    <div
-                      className={`text-micro ${
-                        confirmResetPending ? 'text-rose-200/90' : 'text-slate-400'
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                        usageSignalsEnabled
+                          ? 'bg-emerald-500/80 border-emerald-400/70'
+                          : 'bg-slate-700 border-slate-600'
                       }`}
                     >
-                      {confirmResetPending
-                        ? 'Wipes saved squad, cached .fm saves & snapshots and returns to Awaiting .fm Save'
-                        : 'Clear all saved phone data and return to Awaiting .fm Save'}
-                    </div>
-                  </div>
-                </button>
-              )}
-            </div>
+                      <span
+                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          usageSignalsEnabled ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                  <p
+                    id="usage-signals-note"
+                    className="text-2xs text-slate-400 leading-snug"
+                  >
+                    Only section and feature names, an app version and a time. Never
+                    save files, club or player names, prompts or a device ID.
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
+
+          {/* 4. Reset Local Memory (safe 2-tap confirm) */}
+          {(hasBackupableData || cacheSummary.hasLocalData) && (
+            <button
+              type="button"
+              onClick={handleResetTap}
+              className={`w-full min-h-[46px] px-3.5 py-2 rounded-xl border flex items-center gap-3 text-left transition-colors cursor-pointer ${
+                confirmResetPending
+                  ? 'border-rose-500/70 bg-rose-950/80 text-rose-100'
+                  : 'border-slate-700/80 bg-slate-800/70 hover:bg-rose-950/35 hover:border-rose-800/50 text-slate-200'
+              }`}
+            >
+              <Trash2
+                className={`w-4 h-4 shrink-0 ${
+                  confirmResetPending ? 'text-rose-300' : 'text-rose-400'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold">
+                  {confirmResetPending
+                    ? 'Tap Again to Confirm Reset'
+                    : 'Reset Local Memory'}
+                </div>
+                <div
+                  className={`text-2xs truncate ${
+                    confirmResetPending ? 'text-rose-200/90' : 'text-slate-400'
+                  }`}
+                >
+                  {confirmResetPending
+                    ? 'Wipes saved squad, cached .fm saves & snapshots'
+                    : 'Clear saved phone data and return to Awaiting .fm Save'}
+                </div>
+              </div>
+            </button>
+          )}
         </div>
       </div>
     </div>

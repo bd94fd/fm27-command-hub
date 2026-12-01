@@ -321,14 +321,14 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                 className="w-full min-h-[40px] rounded-lg sm:rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               />
             </div>
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 w-full sm:w-auto">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5 w-full sm:w-auto">
               {FILTER_ORDER.map((id) => (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={directoryFilter === id}
                   onClick={() => setDirectoryFilter(id)}
-                  className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[36px] rounded-lg sm:rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                     directoryFilter === id
                       ? id === 'expiring'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/45'

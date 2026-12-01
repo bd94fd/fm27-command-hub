@@ -13,6 +13,7 @@ import type { ComponentProps } from 'react';
 import { SharedReportView } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
+import type { HubPanel } from '../../utils/navigationUrl';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
 import { formatManualUpdateCheckToast } from '../../utils/pwaUpdateCheck';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -61,6 +62,8 @@ const Fm27BinaryCalibrationLab = lazy(() =>
 
 export interface AppOverlaysProps {
   activeTab: ActiveTab;
+  mobileHomeOpen: boolean;
+  hubPanel: HubPanel;
   isKeyboardOpen: boolean;
   showMoreSheet: boolean;
   showShareModal: boolean;
@@ -103,6 +106,7 @@ export interface AppOverlaysProps {
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
   onSelectTab: (tab: ActiveTab) => void;
   onOpenMobileHome: () => void;
+  onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onScrollToTop: () => void;
   onExportBackup: () => void;
   onRequestRestore: () => void;
@@ -121,6 +125,8 @@ export interface AppOverlaysProps {
 export function AppOverlays(props: AppOverlaysProps) {
   const {
     activeTab,
+    mobileHomeOpen,
+    hubPanel,
     isKeyboardOpen,
     showMoreSheet,
     showShareModal,
@@ -163,6 +169,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     onSetSelectedStaff,
     onSelectTab,
     onOpenMobileHome,
+    onOpenMobileSection,
     onScrollToTop,
     onExportBackup,
     onRequestRestore,
@@ -191,9 +198,12 @@ export function AppOverlays(props: AppOverlaysProps) {
             isOpen={showMoreSheet}
             onClose={() => onSetMoreOpen(false)}
             activeTab={activeTab}
+            mobileHomeOpen={mobileHomeOpen}
+            hubPanel={hubPanel}
             onSelectSecondaryTab={(tab) => onSelectTab(tab)}
             onSelectAnyTab={(tab) => onSelectTab(tab)}
             onOpenHome={onOpenMobileHome}
+            onOpenMobileSection={onOpenMobileSection}
             onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
             matchesCount={matches.length}
             staffCount={staff.length}
