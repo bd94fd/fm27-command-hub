@@ -42,9 +42,9 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
   const renderSlot = (slot: DepthTierSlot | null, tierLabel: string, fallback: string) => {
     if (!slot) {
       return (
-        <div className="rounded-md border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-micro text-slate-400">
-          <div className="text-2xs uppercase text-slate-500">{tierLabel}</div>
-          <div className="mt-0.5">{fallback}</div>
+        <div className="rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-micro text-slate-400 flex items-center justify-between gap-2 sm:block">
+          <div className="text-2xs uppercase text-slate-500 shrink-0">{tierLabel}</div>
+          <div className="sm:mt-0.5">{fallback}</div>
         </div>
       );
     }
@@ -57,13 +57,19 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
       <button
         type="button"
         onClick={() => fullPlayer && onSelectPlayer?.(fullPlayer)}
-        className="w-full text-left min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-1.5 transition cursor-pointer"
+        className="w-full text-left min-h-[40px] sm:min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-1.5 transition cursor-pointer flex items-center justify-between gap-2 sm:block"
       >
-        <div className="text-2xs uppercase text-slate-400">{tierLabel}</div>
-        <div className="mt-0.5 text-xs font-semibold text-slate-100 truncate">
-          {slot.name}
+        <div className="min-w-0 flex items-center gap-2 sm:block">
+          <span className="text-2xs uppercase text-slate-400 shrink-0 sm:block">
+            {tierLabel}
+          </span>
+          <span className="sm:mt-0.5 text-xs font-semibold text-slate-100 truncate sm:block">
+            {slot.name}
+          </span>
         </div>
-        <div className="text-2xs font-mono text-emerald-300">{stars}</div>
+        <div className="text-2xs font-mono text-emerald-300 whitespace-nowrap shrink-0 tabular-nums">
+          {stars}
+        </div>
       </button>
     );
   };
@@ -119,7 +125,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
               {renderSlot(row.firstChoice, '1st Choice', 'Missing')}
               {renderSlot(row.backup, 'Backup', 'None')}
               {renderSlot(row.development, 'Development', 'No U22')}

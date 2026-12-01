@@ -35,8 +35,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="min-w-0">
-              <label className="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+            <div className="min-w-0 space-y-1">
+              <label className="block text-micro font-semibold uppercase tracking-wider text-emerald-400">
                 Player A (Emerald)
               </label>
               <select
@@ -47,13 +47,24 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               >
                 {players.map((p) => (
                   <option key={`a-${p.id}`} value={p.id}>
-                    {p.name} ({p.position} · {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw)})
+                    {p.name} ({p.position}, {p.ability.toFixed(1)}★)
                   </option>
                 ))}
               </select>
+              {comparePlayerA && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5 text-2xs font-mono tabular-nums text-slate-400">
+                  <span className="text-emerald-300 font-semibold">{comparePlayerA.position}</span>
+                  <span>·</span>
+                  <span>{comparePlayerA.ability.toFixed(1)}★</span>
+                  <span>·</span>
+                  <span className="text-slate-200 whitespace-nowrap">
+                    {formatWeeklyWage(comparePlayerA.wagePw)}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="min-w-0">
-              <label className="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1">
+            <div className="min-w-0 space-y-1">
+              <label className="block text-micro font-semibold uppercase tracking-wider text-sky-400">
                 Player B (Sky Blue)
               </label>
               <select
@@ -64,10 +75,21 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               >
                 {players.map((p) => (
                   <option key={`b-${p.id}`} value={p.id}>
-                    {p.name} ({p.position} · {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw)})
+                    {p.name} ({p.position}, {p.ability.toFixed(1)}★)
                   </option>
                 ))}
               </select>
+              {comparePlayerB && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5 text-2xs font-mono tabular-nums text-slate-400">
+                  <span className="text-sky-300 font-semibold">{comparePlayerB.position}</span>
+                  <span>·</span>
+                  <span>{comparePlayerB.ability.toFixed(1)}★</span>
+                  <span>·</span>
+                  <span className="text-slate-200 whitespace-nowrap">
+                    {formatWeeklyWage(comparePlayerB.wagePw)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

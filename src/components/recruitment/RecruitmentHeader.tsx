@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 import {
   Bookmark,
@@ -86,6 +86,9 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
   const subTabNavRef = useRef<HTMLDivElement | null>(null);
   useAutoCenterActiveChip(subTabNavRef, view);
+  useEffect(() => {
+    setShowMobileStrategy(false);
+  }, [view]);
 
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">

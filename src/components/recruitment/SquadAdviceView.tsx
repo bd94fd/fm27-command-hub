@@ -294,7 +294,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               <div className="text-xs font-semibold text-slate-100">
                 {item.headline}
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 sm:line-clamp-none">
                 <strong className="text-slate-300">Why:</strong>{' '}
                 {item.rationale}
               </p>
@@ -358,33 +358,39 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
             </div>
           );
         })}
-        {filteredAdvice.length > visibleAdvice.length && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-            <span className="text-micro text-slate-400">
-              Showing {visibleAdvice.length} of {filteredAdvice.length} players
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setVisibleLimit((prev) =>
-                    nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length)
-                  )
-                }
-                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-              >
-                Show {MOBILE_LIST_PAGE_SIZE} More
-              </button>
-              <button
-                type="button"
-                onClick={() => setVisibleLimit(filteredAdvice.length)}
-                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
-              >
-                Show All ({filteredAdvice.length})
-              </button>
+        {filteredAdvice.length > visibleAdvice.length && (() => {
+          const remaining = filteredAdvice.length - visibleAdvice.length;
+          const nextStep = Math.min(MOBILE_LIST_PAGE_SIZE, remaining);
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <span className="text-micro text-slate-400">
+                Showing {visibleAdvice.length} of {filteredAdvice.length} players
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleLimit((prev) =>
+                      nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length)
+                    )
+                  }
+                  className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                >
+                  Show {nextStep} More
+                </button>
+                {remaining > MOBILE_LIST_PAGE_SIZE && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(filteredAdvice.length)}
+                    className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
+                  >
+                    Show All ({filteredAdvice.length})
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

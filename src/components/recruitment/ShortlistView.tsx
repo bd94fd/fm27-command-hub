@@ -140,17 +140,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
       {/* Filter Pills + Position + Search */}
       {shortlistAudit.items.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3 space-y-2">
+          <div className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5">
             {(
               [
                 { id: 'ALL', label: `All (${shortlistAudit.items.length})` },
                 { id: 'ACTIONABLE', label: `Budget-Ready (${shortlistAudit.actionableCount})` },
-                { id: 'direct_xi_upgrade', label: `Direct XI Upgrades (${shortlistAudit.directUpgrades.length})` },
-                { id: 'fills_gap_now', label: `Fills Gap Now (${shortlistAudit.gapFillersNow.length})` },
-                { id: 'cheaper_squad_upgrade', label: `Cheaper Backups (${shortlistAudit.cheaperBackups.length})` },
+                { id: 'direct_xi_upgrade', label: `Direct XI (${shortlistAudit.directUpgrades.length})` },
+                { id: 'fills_gap_now', label: `Fills Gap (${shortlistAudit.gapFillersNow.length})` },
+                { id: 'cheaper_squad_upgrade', label: `Cheaper (${shortlistAudit.cheaperBackups.length})` },
                 { id: 'future_succession', label: `Future U23 (${shortlistAudit.futureSuccessors.length})` },
-                { id: 'monitor_budget_blocked', label: `Watch · Blocked (${shortlistAudit.budgetBlocked.length})` },
+                { id: 'monitor_budget_blocked', label: `Blocked (${shortlistAudit.budgetBlocked.length})` },
                 { id: 'LOAN', label: `Loans (${shortlistAudit.loanViableTargets.length})` },
                 { id: 'PINNED', label: `★ Pinned (${trackedTargets.length})` },
               ] as const
@@ -159,7 +159,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 key={pill.id}
                 type="button"
                 onClick={() => setTierFilter(pill.id)}
-                className={`min-h-[34px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[34px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
                   tierFilter === pill.id
                     ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
                     : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -213,12 +213,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           No shortlisted players match the active filter. Try switching back to <strong>All</strong>.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
           {visibleItems.map((item) => {
             const { target } = item;
             const isPinned = isScoutTargetTracked(trackedTargets, target);
             const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
             const relevantAttributes = getPositionRelevantAttributes(target);
+            const wageLabel =
+              item.budget.expectedWagePw > 0
+                ? `£${item.budget.expectedWagePw.toLocaleString()}/wk${
+                    item.budget.netWeeklyWageDelta !== null
+                      ? ` (${item.budget.netWeeklyWageDelta <= 0 ? '' : '+'}£${item.budget.netWeeklyWageDelta})`
+                      : ''
+                  }`
+                : '--';
 
             return (
               <div
@@ -232,7 +240,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     handleOpenTargetCard(target);
                   }
                 }}
-                className={`rounded-xl border p-3.5 sm:p-4 space-y-2.5 text-left transition cursor-pointer hover:border-emerald-400/60 ${
+                className={`rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition cursor-pointer hover:border-emerald-400/60 ${
                   item.tier === 'direct_xi_upgrade'
                     ? 'border-emerald-500/45 bg-emerald-950/15'
                     : item.tier === 'fills_gap_now'
@@ -242,7 +250,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         : 'border-slate-800 bg-slate-900/70'
                 }`}
               >
-                {/* Header */}
+                {/* Line 1: Header + Single Clear Verdict Badge */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h4 className="text-sm font-bold text-white truncate">
@@ -263,8 +271,23 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   </span>
                 </div>
 
-                {/* 4-KPI Grid */}
-                <div className="grid grid-cols-2 gap-1.5 text-xs">
+                {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
+                <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                  <span className="font-semibold text-emerald-300">
+                    {item.ipRoleFitPct}% {item.bestIpRole}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-200">{item.budget.feeLabel}</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-amber-300">{wageLabel}</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-sans text-sky-200">
+                    {item.character.personalityLabel}
+                  </span>
+                </div>
+
+                {/* Desktop 4-KPI Grid (sm+) */}
+                <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
                     <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
                       FM27 Role Fit
@@ -294,19 +317,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       Wage vs Squad
                     </div>
                     <div className="mt-0.5 font-mono text-micro font-semibold text-amber-300 truncate">
-                      {item.budget.expectedWagePw > 0
-                        ? `£${item.budget.expectedWagePw.toLocaleString()}/wk${
-                            item.budget.netWeeklyWageDelta !== null
-                              ? ` (${item.budget.netWeeklyWageDelta <= 0 ? '' : '+'}£${item.budget.netWeeklyWageDelta})`
-                              : ''
-                          }`
-                        : '--'}
+                      {wageLabel}
                     </div>
                   </div>
                 </div>
 
-                {/* 4 Position-Relevant Attributes */}
-                <div className="grid grid-cols-4 gap-1.5 text-center font-mono">
+                {/* Desktop 4 Position-Relevant Attributes (sm+) */}
+                <div className="hidden sm:grid sm:grid-cols-4 gap-1.5 text-center font-mono">
                   {relevantAttributes.map((attrChip) => (
                     <div
                       key={attrChip.label}
@@ -330,13 +347,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   ))}
                 </div>
 
-                {/* Plain-English Now/Why Strip */}
-                <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-2.5 py-2 text-micro space-y-1">
+                {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
+                <div className="text-micro space-y-1 sm:rounded-lg sm:border sm:border-slate-800/90 sm:bg-slate-950/60 sm:px-2.5 sm:py-2">
                   <div className="font-semibold text-slate-100 flex items-center gap-1">
                     <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
                     <span className="truncate">{item.headline}</span>
                   </div>
-                  <p className="line-clamp-2 text-slate-300 leading-snug">
+                  <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
                     {item.howFitsNow}
                   </p>
                 </div>
@@ -349,7 +366,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       e.stopPropagation();
                       handleToggleCompareTray(target);
                     }}
-                    className={`min-h-[40px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                    className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       inCompareTray
                         ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                         : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -363,7 +380,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       e.stopPropagation();
                       setCompareTarget(target);
                     }}
-                    className="min-h-[40px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
+                    className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
                   >
                     <GitCompare className="h-3 w-3 shrink-0" />
                     <span>Compare</span>
@@ -374,7 +391,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       e.stopPropagation();
                       handleToggleTrack(target);
                     }}
-                    className={`min-h-[40px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                    className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       isPinned
                         ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                         : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
@@ -395,33 +412,39 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         </div>
       )}
 
-      {filteredItems.length > visibleItems.length && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span className="text-micro text-slate-400">
-            Showing {visibleItems.length} of {filteredItems.length} shortlisted players
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setVisibleLimit((prev) =>
-                  nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length)
-                )
-              }
-              className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-            >
-              Show {SHORTLIST_PAGE_SIZE} More
-            </button>
-            <button
-              type="button"
-              onClick={() => setVisibleLimit(filteredItems.length)}
-              className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-            >
-              Show All ({filteredItems.length})
-            </button>
+      {filteredItems.length > visibleItems.length && (() => {
+        const remaining = filteredItems.length - visibleItems.length;
+        const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-micro text-slate-400">
+              Showing {visibleItems.length} of {filteredItems.length} shortlisted players
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setVisibleLimit((prev) =>
+                    nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length)
+                  )
+                }
+                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+              >
+                Show {nextStep} More
+              </button>
+              {remaining > SHORTLIST_PAGE_SIZE && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit(filteredItems.length)}
+                  className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                >
+                  Show All ({filteredItems.length})
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

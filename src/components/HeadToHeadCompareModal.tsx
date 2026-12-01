@@ -126,24 +126,28 @@ export const HeadToHeadCompareModal: React.FC<HeadToHeadCompareModalProps> = ({
       }
     >
       {/* 2-Player Snapshot Cards */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-3 space-y-1 min-w-0">
+      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+        <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
           <div className="text-xs font-bold text-emerald-300 truncate">{model.left.name}</div>
-          <div className="text-2xs text-slate-300 font-mono">
+          <div className="text-2xs text-slate-300 font-mono leading-snug">
             {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
           </div>
-          <div className="text-2xs text-slate-400 font-mono">{model.left.wageLabel}</div>
+          <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+            {model.left.wageLabel}
+          </div>
           <div className="text-3xs text-slate-400 truncate">
             IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
           </div>
         </div>
 
-        <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-3 space-y-1 min-w-0">
+        <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
           <div className="text-xs font-bold text-sky-300 truncate">{model.right.name}</div>
-          <div className="text-2xs text-slate-300 font-mono">
+          <div className="text-2xs text-slate-300 font-mono leading-snug">
             {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
           </div>
-          <div className="text-2xs text-slate-400 font-mono">{model.right.wageLabel}</div>
+          <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+            {model.right.wageLabel}
+          </div>
           <div className="text-3xs text-slate-400 truncate">
             IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
           </div>

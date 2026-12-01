@@ -182,9 +182,29 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Wage Bill
               </div>
-              <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug break-words">
-                {wageSpend || '--'}
-              </div>
+              {(() => {
+                const raw = (wageSpend || '--').trim();
+                const parenIdx = raw.indexOf(' (');
+                if (parenIdx === -1) {
+                  return (
+                    <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug whitespace-nowrap truncate">
+                      {raw}
+                    </div>
+                  );
+                }
+                const mainPart = raw.slice(0, parenIdx);
+                const notePart = raw.slice(parenIdx + 1);
+                return (
+                  <div className="mt-0.5 space-y-0.5">
+                    <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-snug whitespace-nowrap truncate">
+                      {mainPart}
+                    </div>
+                    <div className="text-2xs font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap truncate">
+                      {notePart}
+                    </div>
+                  </div>
+                );
+              })()}
             </button>
           </div>
         </div>

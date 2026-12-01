@@ -74,195 +74,214 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   useAutoCenterActiveChip(presetStripRef, activePresetId);
 
   return (
-    <>
-    <div className="flex flex-col lg:flex-row lg:items-center gap-1.5 sm:gap-2">
-      {youthReservesCount > 0 && firstTeamCount > 0 && (
-        <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg self-start shrink-0">
-          {(
-            [
-              { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },
-              { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})` },
-              { id: 'ALL', label: `All (${players.length})` },
-            ] as const
-          ).map((opt) => (
+    <div className="space-y-1.5 sm:space-y-2">
+      {/* Row 1: Full-width Search (never truncates to "Search play") + Filters + Cards/Table toggle */}
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            aria-label="Search squad players"
+            placeholder="Search player, pos, role…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full min-h-[40px] sm:min-h-[34px] pl-8 pr-9 sm:pr-7 py-1 text-base sm:text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          {search && (
             <button
-              key={opt.id}
               type="button"
-              onClick={() => setSquadUnitFilter(opt.id)}
-              className={`min-h-[38px] sm:min-h-[32px] px-2.5 sm:px-2 py-1 text-xs sm:text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
-                squadUnitFilter === opt.id
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+              className="absolute right-0.5 sm:right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
             >
-              {opt.label}
+              <X className="w-3.5 h-3.5" />
             </button>
-          ))}
+          )}
         </div>
-      )}
 
-      {/* View Preset Tabs (table-only on mobile: hidden in Cards mode to cut stacked bars, single-row horizontal scroll in Table mode) */}
-      <div
-        ref={presetStripRef}
-        role="tablist"
-        aria-label="Squad view presets"
-        className={`${
-          displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
-        } flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
-      >
-        {SQUAD_VIEW_PRESETS.map((preset) => {
-          const isActive = preset.id === activePresetId;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              data-active-chip={isActive ? 'true' : undefined}
-              title={preset.description}
-              onClick={() => setActivePresetId(preset.id)}
-              className={`min-h-[38px] sm:min-h-[32px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
-                isActive
-                  ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {preset.shortLabel}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-
-    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-      <div className="relative flex-1 min-w-[140px]">
-        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          aria-label="Search squad players"
-          placeholder="Search player, pos, role…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full min-h-[40px] sm:min-h-[34px] pl-8 pr-10 sm:pr-7 py-1 text-base sm:text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-        />
-        {search && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setSearch('')}
-            className="absolute right-0.5 sm:right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-
-      <div className="inline-flex items-center">
-        <select
-          aria-label="Sort squad players"
-          value={sortBy}
-          onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
-          className="min-h-[40px] sm:min-h-[34px] px-2 py-1 text-base sm:text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
-        >
-          {SORT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
         <button
           type="button"
-          aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`}
-          title={sortDir === 'asc' ? 'Ascending (click to flip)' : 'Descending (click to flip)'}
-          onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-          className="min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+          onClick={() => {
+            setFiltersOpen((v) => !v);
+            setColumnsOpen(false);
+          }}
+          aria-expanded={filtersOpen}
+          className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
+            filtersOpen || activeSecondaryFilterCount > 0
+              ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300'
+              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+          }`}
         >
-          {sortDir === 'asc' ? (
-            <ArrowUp className="w-3.5 h-3.5" />
-          ) : (
-            <ArrowDown className="w-3.5 h-3.5" />
+          <Filter className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xs:inline sm:inline">Filters</span>
+          {activeSecondaryFilterCount > 0 && (
+            <span className="rounded-md bg-emerald-500 px-1.5 text-2xs font-bold text-slate-950 tabular-nums">
+              {activeSecondaryFilterCount}
+            </span>
           )}
         </button>
+
+        <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0">
+          <button
+            type="button"
+            aria-label="Compact card view"
+            title="Compact card view"
+            onClick={() => {
+              setDisplayMode('cards');
+              setDisplayManuallySet(true);
+            }}
+            className={`min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
+              displayMode === 'cards'
+                ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <LayoutList className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Table view"
+            title="Table view (frozen player column)"
+            onClick={() => {
+              setDisplayMode('table');
+              setDisplayManuallySet(true);
+            }}
+            className={`min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
+              displayMode === 'table'
+                ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          setFiltersOpen((v) => !v);
-          setColumnsOpen(false);
-        }}
-        aria-expanded={filtersOpen}
-        className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap ${
-          filtersOpen || activeSecondaryFilterCount > 0
-            ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300'
-            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-        }`}
-      >
-        <Filter className="w-3.5 h-3.5 shrink-0" />
-        <span>Filters</span>
-        {activeSecondaryFilterCount > 0 && (
-          <span className="rounded-md bg-emerald-500 px-1.5 text-2xs font-bold text-slate-950 tabular-nums">
-            {activeSecondaryFilterCount}
-          </span>
-        )}
-      </button>
+      {/* Row 2: Squad Unit + Sort + Table Columns */}
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
+        {youthReservesCount > 0 && firstTeamCount > 0 && (
+          <>
+            {/* Compact Unit select on < sm phones to keep controls on 2 slim rows */}
+            <select
+              aria-label="Filter squad unit"
+              value={squadUnitFilter}
+              onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
+              className="sm:hidden min-h-[38px] max-w-[128px] px-2 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+            >
+              <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
+              <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
+              <option value="ALL">All ({players.length})</option>
+            </select>
 
-      <button
-        type="button"
-        onClick={() => {
-          setColumnsOpen((v) => !v);
-          setFiltersOpen(false);
-        }}
-        aria-expanded={columnsOpen}
-        aria-label="Choose table columns"
-        className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap ${
-          columnsOpen || hasCustomColumnsForPreset
-            ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300'
-            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-        }`}
-      >
-        <Columns3 className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">Columns</span>
-        {hasCustomColumnsForPreset && (
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+            {/* Full 3-pill Unit switcher on sm+ */}
+            <div className="hidden sm:inline-flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+              {(
+                [
+                  { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },
+                  { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})` },
+                  { id: 'ALL', label: `All (${players.length})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSquadUnitFilter(opt.id)}
+                  className={`min-h-[32px] px-2 py-1 text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
+                    squadUnitFilter === opt.id
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </>
         )}
-      </button>
 
-      <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg">
+        <div className="inline-flex items-center flex-1 sm:flex-initial min-w-0">
+          <select
+            aria-label="Sort squad players"
+            value={sortBy}
+            onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
+            className="w-full sm:w-auto min-h-[38px] sm:min-h-[34px] min-w-0 px-2 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`}
+            title={sortDir === 'asc' ? 'Ascending (click to flip)' : 'Descending (click to flip)'}
+            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+          >
+            {sortDir === 'asc' ? (
+              <ArrowUp className="w-3.5 h-3.5" />
+            ) : (
+              <ArrowDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
         <button
           type="button"
-          aria-label="Compact card view"
-          title="Compact card view"
           onClick={() => {
-            setDisplayMode('cards');
-            setDisplayManuallySet(true);
+            setColumnsOpen((v) => !v);
+            setFiltersOpen(false);
           }}
-          className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
-            displayMode === 'cards'
-              ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          aria-expanded={columnsOpen}
+          aria-label="Choose table columns"
+          className={`${
+            displayMode === 'cards' ? 'hidden sm:inline-flex' : 'inline-flex'
+          } min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-0 items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
+            columnsOpen || hasCustomColumnsForPreset
+              ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300'
+              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
           }`}
         >
-          <LayoutList className="w-3.5 h-3.5" />
+          <Columns3 className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline">Columns</span>
+          {hasCustomColumnsForPreset && (
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+          )}
         </button>
-        <button
-          type="button"
-          aria-label="Table view"
-          title="Table view (frozen player column)"
-          onClick={() => {
-            setDisplayMode('table');
-            setDisplayManuallySet(true);
-          }}
-          className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center p-1 rounded-md transition cursor-pointer ${
-            displayMode === 'table'
-              ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
+
+        {/* View Preset Tabs (table-only on mobile, inline on lg+ desktop) */}
+        <div
+          ref={presetStripRef}
+          role="tablist"
+          aria-label="Squad view presets"
+          className={`${
+            displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
+          } w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
         >
-          <Table2 className="w-3.5 h-3.5" />
-        </button>
+          {SQUAD_VIEW_PRESETS.map((preset) => {
+            const isActive = preset.id === activePresetId;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                data-active-chip={isActive ? 'true' : undefined}
+                title={preset.description}
+                onClick={() => setActivePresetId(preset.id)}
+                className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {preset.shortLabel}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
-    </>
   );
 };
