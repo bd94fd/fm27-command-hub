@@ -235,12 +235,12 @@ export async function connect(cdp, { listeners = [] } = {}) {
 
 /** Where each section lives in the mobile bar and the desktop rail. */
 export const TAB_TARGETS = {
-  'Hub & Analyst': { nav: 'Hub', tab: 'sync' },
-  Squad: { nav: 'Squad', tab: 'squad' },
-  'Tactics & Corners': { nav: 'Tactics', tab: 'tactics' },
-  Transfers: { nav: 'Transfers', tab: 'recruitment' },
-  Matches: { sheet: 'Matches', tab: 'matches' },
-  Staff: { sheet: 'Staff', tab: 'staff' },
+  'Hub & Analyst': { nav: 'Hub', mobileNav: 'Analyst', tab: 'sync' },
+  Squad: { nav: 'Squad', mobileNav: 'Squad', tab: 'squad' },
+  'Tactics & Corners': { nav: 'Tactics', mobileNav: 'Tactics', tab: 'tactics' },
+  Transfers: { nav: 'Transfers', mobileNav: 'Transfers', tab: 'recruitment' },
+  Matches: { sheet: 'Matches', mobileNav: 'Matches', tab: 'matches' },
+  Staff: { sheet: 'Staff', mobileNav: 'Staff', tab: 'staff' },
 };
 
 /** Clicks the visible navigation for a section and confirms the section rendered. */
@@ -248,18 +248,29 @@ export async function clickTab(evaluate, sleep, label) {
   const target = TAB_TARGETS[label];
   if (!target) throw new Error(`No navigation target for tab ${label}`);
 
-  const desktopOrBarClicked = target.nav
-    ? await evaluate(`(() => {
-        const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
-        if (!nav) return false;
-        const label = ${JSON.stringify(target.nav)};
-        const buttons = [...nav.querySelectorAll('button')];
-        const button = buttons.find((b) => b.textContent.trim() === label) || buttons.find((b) => b.textContent.trim().startsWith(label));
-        if (!button) return false;
-        button.click();
-        return true;
-      })()`)
-    : false;
+  const desktopOrBarClicked =
+    target.nav || target.mobileNav
+      ? await evaluate(`(() => {
+          const mobileStrip = [...document.querySelectorAll('nav[aria-label="Mobile sections"]')].find((n) => n.getClientRects().length > 0);
+          if (mobileStrip) {
+            const mLabel = ${JSON.stringify(target.mobileNav || target.nav || target.sheet)};
+            const buttons = [...mobileStrip.querySelectorAll('button')];
+            const button = buttons.find((b) => b.textContent.trim() === mLabel) || buttons.find((b) => b.textContent.trim().startsWith(mLabel));
+            if (button) {
+              button.click();
+              return true;
+            }
+          }
+          const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
+          if (!nav) return false;
+          const label = ${JSON.stringify(target.nav || target.sheet)};
+          const buttons = [...nav.querySelectorAll('button')];
+          const button = buttons.find((b) => b.textContent.trim() === label) || buttons.find((b) => b.textContent.trim().startsWith(label));
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`)
+      : false;
 
   if (!desktopOrBarClicked) {
     const sheetLabel = target.sheet || target.nav;

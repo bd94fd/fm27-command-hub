@@ -1,7 +1,7 @@
 # Known Issues & Bug Sweep Ledger
 
-Last updated: 28 November 2026
-Last sweep: **R59 / R65** (`npm run bug:hunt` on `auto_save.fm`, 252.3 MB, `390×844` and `1440×900`) — **CLEAN (0 open P0, 0 open P1, 0 open P2)**.
+Last updated: 1 December 2026
+Last sweep: **R65 (post-Wave 18 / R115–R117)** (`npm run bug:hunt` on `auto_save.fm`, 252.3 MB, `390×844` and `1440×900`, plus `npm run sanity:check`) — **CLEAN (0 open P0, 0 open P1, 0 open P2; 0 uncaught errors)**.
 
 ## Recurring Sweep Cadence (R65)
 
@@ -50,3 +50,4 @@ Rules:
 | --- | --- | --- | --- | --- |
 | 28 Nov 2026 | R59 | `390×844`, `1440×900` | `auto_save.fm` (252.3 MB) | CLEAN (9/9 steps PASS, 0 console errors, 0 HTTP 4xx/5xx, 0 broken tokens) |
 | 28 Nov 2026 | R64 | `390×844`, `412×915` | `auto_save.fm` (252.3 MB) | PASS (`npm run mobile:gate`: 4.18 / 3.71 median screens, 6/6 first-action, 0 overflow, 0 stacking issues) |
+| 1 Dec 2026 | R65 | `390×844`, `1440×900` | `auto_save.fm` (252.3 MB) | CLEAN (`npm run bug:hunt` 11/11 mobile & desktop after Skeptic Check for local-only missing `GEMINI_API_KEY`; `npm run sanity:check` 6/6 tabs PASS, 0 console errors, 0 broken tokens, 0 raw CA/PA leaks) |
