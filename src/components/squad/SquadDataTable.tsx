@@ -91,7 +91,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
         {scrollState.canScrollRight && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 right-0 bottom-0 w-7 z-30 bg-gradient-to-l from-white via-white/75 dark:from-slate-950 dark:via-slate-950/75 to-transparent"
+            className="pointer-events-none absolute top-0 right-0 bottom-0 w-5 z-30 bg-gradient-to-l from-white via-white/75 dark:from-slate-950 dark:via-slate-950/75 to-transparent"
           />
         )}
 
@@ -129,7 +129,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                     <th
                       key={colId}
                       title={meta.label}
-                      className={`py-2.5 px-3 whitespace-nowrap ${
+                      className={`py-2.5 px-3 last:pr-5 whitespace-nowrap ${
                         meta.align === 'right' ? 'text-right' : 'text-left'
                       }`}
                     >
@@ -237,7 +237,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                       return (
                         <td
                           key={colId}
-                          className={`py-2.5 px-3 whitespace-nowrap ${
+                          className={`py-2.5 px-3 last:pr-5 whitespace-nowrap ${
                             meta.align === 'right' ? 'text-right' : 'text-left'
                           }`}
                         >

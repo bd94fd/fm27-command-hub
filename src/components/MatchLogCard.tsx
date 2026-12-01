@@ -136,69 +136,139 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         </div>
       )}
 
-      {/* Complete-KPI Match Stat Grid (2x2 on phones, 4-across on sm+) */}
+      {/* Mobile (< sm): Compact unboxed 1-line stat strip + Debrief toggle */}
       {hasMetrics ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-            <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              xG Battle
+        <>
+          <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300 min-w-0">
+              {hasXg && (
+                <span>
+                  xG{' '}
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {m.xGFor?.toFixed(2)}–{m.xGAgainst?.toFixed(2)}
+                  </strong>
+                </span>
+              )}
+              {hasShots && (
+                <span>
+                  Sh{' '}
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {m.shotsFor}
+                    {m.shotsAgainst && m.shotsAgainst !== '—' ? `/${m.shotsAgainst}` : ''}
+                  </strong>
+                </span>
+              )}
+              {m.possession !== null && (
+                <span>
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {Number(m.possession).toFixed(
+                      Number.isInteger(m.possession) ? 0 : 1
+                    )}
+                    %
+                  </strong>{' '}
+                  poss
+                </span>
+              )}
+              {m.passCompletion !== null && (
+                <span>
+                  <strong className="text-slate-900 dark:text-slate-100">
+                    {m.passCompletion}%
+                  </strong>{' '}
+                  pass
+                </span>
+              )}
             </div>
-            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-              {hasXg
-                ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}`
-                : '—'}
-            </div>
+            <button
+              type="button"
+              onClick={onToggleDebrief}
+              className={`min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 text-micro font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                isDebriefOpen
+                  ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
+              }`}
+            >
+              <Sparkles className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
+              {isDebriefOpen ? (
+                <ChevronUp className="w-3 h-3 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3 h-3 shrink-0" />
+              )}
+            </button>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-            <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Shots
+          {/* Desktop (sm+): Complete 4-column Match Stat Grid */}
+          <div className="hidden sm:grid sm:grid-cols-4 gap-1.5">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                xG Battle
+              </div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+                {hasXg
+                  ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}`
+                  : '—'}
+              </div>
             </div>
-            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-              {hasShots
-                ? `${m.shotsFor}${
-                    m.shotsAgainst && m.shotsAgainst !== '—'
-                      ? ` vs ${m.shotsAgainst}`
-                      : ''
-                  }`
-                : '—'}
-            </div>
-          </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-            <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Possession
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Shots
+              </div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+                {hasShots
+                  ? `${m.shotsFor}${
+                      m.shotsAgainst && m.shotsAgainst !== '—'
+                        ? ` vs ${m.shotsAgainst}`
+                        : ''
+                    }`
+                  : '—'}
+              </div>
             </div>
-            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-              {m.possession !== null
-                ? `${Number(m.possession).toFixed(
-                    Number.isInteger(m.possession) ? 0 : 1
-                  )}%`
-                : '—'}
-            </div>
-          </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-            <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pass Acc.
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Possession
+              </div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+                {m.possession !== null
+                  ? `${Number(m.possession).toFixed(
+                      Number.isInteger(m.possession) ? 0 : 1
+                    )}%`
+                  : '—'}
+              </div>
             </div>
-            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-              {m.passCompletion !== null ? `${m.passCompletion}%` : '—'}
+
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Pass Acc.
+              </div>
+              <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
+                {m.passCompletion !== null ? `${m.passCompletion}%` : '—'}
+              </div>
             </div>
           </div>
-        </div>
+        </>
       ) : (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800/70 bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-micro text-slate-600 dark:text-slate-400">
-          Scoreline &amp; result recorded · Detailed xG/shot stats unavailable in save
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
+          <span className="text-micro text-slate-600 dark:text-slate-400 truncate">
+            Scoreline recorded · Detailed stats unavailable in save
+          </span>
+          <button
+            type="button"
+            onClick={onToggleDebrief}
+            className="sm:hidden min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 text-micro font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
+          >
+            <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
+          </button>
         </div>
       )}
 
-      {/* Touch-Friendly Debrief Toggle */}
-      <div className="flex items-center justify-end pt-0.5">
+      {/* Desktop Debrief Toggle */}
+      <div className="hidden sm:flex items-center justify-end pt-0.5">
         <button
           type="button"
           onClick={onToggleDebrief}
-          className={`w-full sm:w-auto min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+          className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
             isDebriefOpen
               ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
               : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'

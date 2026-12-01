@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useAutoCenterActiveChip,
   useInnerTabSwipe,
@@ -121,6 +121,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     useState<StaffDirectoryView>('directory');
   const subTabNavRef = useRef<HTMLDivElement | null>(null);
   useAutoCenterActiveChip(subTabNavRef, activeView);
+  useEffect(() => {
+    setShowMobileSummary(false);
+  }, [activeView]);
   useInnerTabSwipe(
     ['directory', 'matrix', 'chart'] as const,
     activeView,
@@ -449,29 +452,35 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       </button>
                     );
                   })}
-                  {filtered.length > mobileStaffLimit && (
-                    <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
-                      <span className="text-xs text-slate-400">
-                        Showing {mobileStaffLimit} of {filtered.length} staff
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setMobileStaffLimit((n) => n + 8)}
-                          className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                        >
-                          Show 8 more
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMobileStaffLimit(filtered.length)}
-                          className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
-                        >
-                          Show all
-                        </button>
+                  {filtered.length > mobileStaffLimit && (() => {
+                    const remaining = filtered.length - mobileStaffLimit;
+                    const nextStep = Math.min(8, remaining);
+                    return (
+                      <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
+                        <span className="text-xs text-slate-400">
+                          Showing {mobileStaffLimit} of {filtered.length} staff
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setMobileStaffLimit((n) => n + nextStep)}
+                            className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                          >
+                            Show {nextStep} more
+                          </button>
+                          {remaining > 8 && (
+                            <button
+                              type="button"
+                              onClick={() => setMobileStaffLimit(filtered.length)}
+                              className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                            >
+                              Show all
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 {/* Desktop table (md:+) */}

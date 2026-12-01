@@ -350,16 +350,22 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               }}
             />
           )}
-          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center sm:items-start gap-2 sm:gap-3 min-w-0">
             <div
-              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-sm font-mono"
+              className="flex h-8 w-8 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-xs sm:text-sm font-mono"
               title={realNumber ? `Squad Number #${realNumber}` : `Primary Position: ${posCode}`}
             >
               {realNumber ? `#${realNumber}` : posCode}
             </div>
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+                <h2
+                  className={
+                    onSelectPlayer && squadPlayers.length > 1
+                      ? 'sr-only sm:not-sr-only text-base sm:text-lg font-bold text-white leading-tight break-words'
+                      : 'text-base sm:text-lg font-bold text-white leading-tight break-words'
+                  }
+                >
                   {player.name}
                 </h2>
                 <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-mono text-emerald-300">

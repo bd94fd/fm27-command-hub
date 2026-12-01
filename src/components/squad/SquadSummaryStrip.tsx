@@ -16,8 +16,8 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
   setAvailabilityFilter,
 }) => {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-micro text-slate-500 dark:text-slate-400 px-0.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono">
+    <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-x-3 gap-y-1 text-micro text-slate-500 dark:text-slate-400 px-0.5">
+      <div className="flex items-center gap-x-2.5 font-mono whitespace-nowrap shrink-0">
         <span>
           <strong className="text-slate-800 dark:text-slate-200">{summary.count}</strong>{' '}
           {summary.count === 1 ? 'player' : 'players'}
@@ -32,7 +32,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
         )}
         {summary.totalWagePw > 0 && (
           <span>
-            Player Wages{' '}
+            Wages{' '}
             <strong className="text-slate-800 dark:text-slate-200">
               {formatWeeklyWage(summary.totalWagePw)}
             </strong>
@@ -40,7 +40,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5 shrink-0">
         {summary.bannedCount > 0 && (
           <button
             type="button"

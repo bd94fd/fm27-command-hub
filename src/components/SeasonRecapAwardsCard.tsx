@@ -89,30 +89,30 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         )}
       </div>
 
-      {/* Compact Competitive Summary Strip */}
+      {/* Compact Competitive Summary Strip (2x2 on mobile so Clean Sheets never truncates) */}
       {report.record.played > 0 && (
-        <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
             <div className="text-2xs uppercase text-slate-400">Record</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100">
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
             <div className="text-2xs uppercase text-slate-400">PPG</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300">
+            <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
             <div className="text-2xs uppercase text-slate-400">Goals</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100">
+            <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-2xs uppercase text-slate-400">Clean Sh.</div>
-            <div className="mt-0.5 font-mono text-xs font-bold text-sky-300">
+            <div className="text-2xs uppercase text-slate-400">Clean Sheets</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-sky-300 tabular-nums">
               {report.record.cleanSheets}
             </div>
           </div>

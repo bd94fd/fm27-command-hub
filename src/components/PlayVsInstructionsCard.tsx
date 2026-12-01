@@ -58,7 +58,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
       aria-label="Play vs Instructions tactical check"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
@@ -80,7 +80,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
           <p className="text-xs text-slate-600 dark:text-slate-300">{report.headline}</p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {onOpenKnowledgeBase && (
             <button
               type="button"
