@@ -1,7 +1,7 @@
 # Known Issues & Bug Sweep Ledger
 
 Last updated: 1 December 2026
-Last sweep: **R65 (post-Wave 18 / R115–R117)** (`npm run bug:hunt` on `auto_save.fm`, 252.3 MB, `390×844` and `1440×900`, plus `npm run sanity:check`) — **CLEAN (0 open P0, 0 open P1, 0 open P2; 0 uncaught errors)**.
+Last sweep: **R65 (post-Wave 19 / R118–R120)** (`npm run bug:hunt`, `npm run mobile:gate`, `npm run sanity:check`, and `npm run a11y:audit` on `auto_save.fm`, 252.3 MB, `390×844`, `412×915`, and `1440×900`) — **CLEAN (0 open P0, 0 open P1, 0 open P2; 43/43 accessibility checks clean; 2.36 / 2.13 median mobile screens)**.
 
 ## Recurring Sweep Cadence (R65)
 
@@ -43,6 +43,7 @@ Rules:
 | BUG-012 | P1 | Decoder / Squad / Finances / Analyst | Load a `.fm` save containing a **contracted trialist** (on trial from another club, e.g. Josias Lama on trial at KVV Zelzate from FC Lubumbashi Sport); previously `_is_player_on_trial` only detected free-agent trialists and `step_players` emitted the parent club's weekly wage (`£851/wk`), 2029 expiry, playing-time promise, and clauses onto the managed club's squad and wage subtotal. | Fixed (R65) | `tests/python/test_fm_save_mapper.py` (`test_detects_contracted_trialist_from_another_club_and_scrubs_parent_clauses`), verified on `Kvv Zelzate 3.10.27.fm` |
 | BUG-013 | P1 | Mobile PWA / Check for Updates | Tap **Check for Updates** in the mobile `☰` menu when the browser Service Worker `reg.update()` or `getRegistration()` hangs/stalls; previously had no timeout, leaving the button disabled and spinning indefinitely, and lazy `getRegistration()` skipped binding `updatefound`/`statechange` listeners. | Fixed (R65) | `src/utils/pwaUpdateCheck.test.ts` (`checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeout`, `short-circuits when already waiting`) |
 | BUG-014 | P1 | Hydrator / Trialists & Wages | Re-sync a `.fm` save on top of an existing squad where a contracted trialist previously had a parent-club wage (e.g. `£851/wk`) and expiry (`2029`) stored from before BUG-012; previously `hydratePlayerMerge.ts` skipped updating `wagePw` when `dp.wagePw === 0` and skipped clearing `expires`/`contractExpiryMonths`/`contractDetails` for `onTrial: true`, leaving the stale `£851/wk` wage in Squad, Finances, and Analyst. | Fixed (R65) | `src/utils/trialistClassification.test.ts` (`BUG-014: re-syncing a trialist clears stale parent-club wage, expiry, and contract details`) |
+| BUG-015 | P2 | Accessibility / WCAG 2.5.3 Label Match | Run `npm run a11y:audit` on desktop and mobile with a real `.fm` save; previously `AnalystComposer` (`Import .fm / Image`) and `DetailEntitySwitcherBar` picker button had `aria-label` strings that did not contain their visible text (`label-content-name-mismatch`). | Fixed (R65) | `npm run a11y:audit -- --save=.agents_tmp/uploads/auto_save.fm` (**43/43 PASS** across desktop & mobile) |
 
 ## Sweep History
 
@@ -51,3 +52,4 @@ Rules:
 | 28 Nov 2026 | R59 | `390×844`, `1440×900` | `auto_save.fm` (252.3 MB) | CLEAN (9/9 steps PASS, 0 console errors, 0 HTTP 4xx/5xx, 0 broken tokens) |
 | 28 Nov 2026 | R64 | `390×844`, `412×915` | `auto_save.fm` (252.3 MB) | PASS (`npm run mobile:gate`: 4.18 / 3.71 median screens, 6/6 first-action, 0 overflow, 0 stacking issues) |
 | 1 Dec 2026 | R65 | `390×844`, `1440×900` | `auto_save.fm` (252.3 MB) | CLEAN (`npm run bug:hunt` 11/11 mobile & desktop after Skeptic Check for local-only missing `GEMINI_API_KEY`; `npm run sanity:check` 6/6 tabs PASS, 0 console errors, 0 broken tokens, 0 raw CA/PA leaks) |
+| 1 Dec 2026 | R65 (post-Wave 19) | `390×844`, `412×915`, `1440×900` | `auto_save.fm` (252.3 MB) | CLEAN (`npm run bug:hunt` CLEAN on mobile; `npm run sanity:check` PASS; `npm run a11y:audit` 43/43 PASS after fixing BUG-015; `npm run mobile:gate` PASS at 2.36 / 2.13 median screens, 6/6 first-action, 0 overflow, 0 stacking issues; `npm run audit:security` & `npm run licenses:check` PASS) |

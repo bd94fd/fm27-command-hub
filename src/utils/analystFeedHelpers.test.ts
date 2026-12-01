@@ -132,7 +132,7 @@ test('R90 regression guard: mobile Analyst declutter and compact multi-turn wiri
 
   assert.match(workspace, /showMobileHeaderActions/);
   assert.match(workspace, /turns\.length > 0 \? 'hidden md:flex' : 'flex'/);
-  assert.match(composer, /aria-label="Import \.fm save or attach image"/);
+  assert.match(composer, /aria-label="Import \.fm \/ Image"/);
   assert.match(composer, /aria-label="Paste text or screenshot"/);
 });
 

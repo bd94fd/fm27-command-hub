@@ -126,6 +126,7 @@ async function ensureBrowser(cdp) {
 async function clearBrowserState(client, origin) {
   await client.send('Network.enable');
   await client.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await client.navigate('about:blank', 500).catch(() => null);
   await client.send('Storage.clearDataForOrigin', {
     origin,
     storageTypes: 'all',
@@ -157,12 +158,15 @@ async function importRealSave(client, savePath, timeoutMs) {
 
   await client.setFileInput('input[accept=".fm"]', savePath);
 
-  // Wait until the decoded save is hydrated into the UI (First Team count appears).
+  // Wait until the decoded save is hydrated into the UI (First Team or MobileClubHome Live Save).
   await client.waitFor(
     `(() => {
-      const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+      const text = (document.body?.innerText || '').replace(/\\s+/g, ' ');
       const firstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
-      return firstTeam > 0 ? firstTeam : 0;
+      const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*(\\d+)\\s*staff/) || [])[1] || 0);
+      if (firstTeam > 0) return firstTeam;
+      if (mobilePlayers > 0) return mobilePlayers;
+      return /Live Save\\s*·/.test(text) ? 1 : 0;
     })()`,
     { timeout: timeoutMs, interval: 1500, label: 'real save hydration' },
   );
@@ -364,10 +368,9 @@ const MEASURE_OVERLAY_EXPRESSION = `(() => {
 async function measureOverlays(client) {
   const overlays = [];
 
-  // 1. Mobile More sheet
+  // 1. Mobile Menu / More sheet
   const moreOpened = await client.evaluate(`(() => {
-    const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-    const btn = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+    const btn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
     if (!btn) return false;
     btn.click();
     return true;
