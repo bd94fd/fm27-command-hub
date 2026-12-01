@@ -8,15 +8,18 @@ import {
   PlayerProgressionSparkline,
   RolePercentilePizzaChart,
 } from '../charts/PlayerRadarAndPizzaCharts';
+import { OutputPercentilePizzaChart } from '../charts/OutputPercentilePizzaChart';
 import { buildPlayerProgressionSeries, loadProgressionArchive } from '../../utils/progressionDiff';
 import { durabilityBadgeClass } from '../../utils/playerDetailFormat';
 import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
+import type { DivisionBenchmarks } from '../../types/fmSave';
 
 export interface EngineTabProps {
   player: PlayerRecord;
   analysis: PlayerCardAnalysis;
   squadPlayers: PlayerRecord[];
+  divisionBenchmarks?: DivisionBenchmarks | null;
   effectiveIpRole: string;
   effectiveOopRole: string;
   highlightedPrimaryKeys: Set<string>;
@@ -30,6 +33,7 @@ export function EngineTab({
   player,
   analysis,
   squadPlayers,
+  divisionBenchmarks = null,
   effectiveIpRole,
   effectiveOopRole,
   highlightedPrimaryKeys,
@@ -106,6 +110,12 @@ export function EngineTab({
           <div className="text-2xs text-slate-500">Stamina / Natural Fitness</div>
         </div>
       </div>
+
+      <OutputPercentilePizzaChart
+        player={player}
+        squadPlayers={squadPlayers}
+        divisionBenchmarks={divisionBenchmarks}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex items-center justify-center min-w-0">

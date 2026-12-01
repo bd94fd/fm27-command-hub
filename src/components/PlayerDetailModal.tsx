@@ -601,6 +601,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               player={player}
               analysis={analysis}
               squadPlayers={squadPlayers}
+              divisionBenchmarks={divisionBenchmarks}
               effectiveIpRole={effectiveIpRole}
               effectiveOopRole={effectiveOopRole}
               highlightedPrimaryKeys={highlightedKeys.keySet}
