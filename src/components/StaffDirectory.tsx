@@ -111,6 +111,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [directoryFilter, setDirectoryFilter] =
     useState<StaffDirectoryFilter>('all');
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
+  const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] =
     useState<StaffDirectoryView>('directory');
   const subTabNavRef = useRef<HTMLDivElement | null>(null);
@@ -247,22 +248,46 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   };
 
   return (
-    <div className="space-y-2.5 sm:space-y-4">
-      <StaffKpiStrip kpi={kpi} />
+    <div className="flex flex-col gap-2.5 sm:gap-4">
+      {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (tucks KPI strip & Action Plan on phones) */}
+      <button
+        type="button"
+        onClick={() => setShowMobileSummary((prev) => !prev)}
+        aria-expanded={showMobileSummary}
+        className="md:hidden order-2 w-full min-h-[38px] rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-200 cursor-pointer"
+      >
+        <span className="truncate">
+          {staff.length} staff · {kpi.weeklyPayrollLabel}
+          {kpi.expiringSoonCount > 0 ? ` · ${kpi.expiringSoonCount} expiring` : ''}
+        </span>
+        <span className="shrink-0 font-mono text-micro text-sky-300">
+          {showMobileSummary ? 'Hide ▲' : 'Summary ▼'}
+        </span>
+      </button>
 
-      <StaffActionPlanPanel
-        plan={actionPlan}
-        onSelectStaff={onSelectStaff}
-        onOpenMatrix={() => setActiveView('matrix')}
-        onAskAnalyst={onAskAnalyst}
-      />
+      <div
+        className={
+          showMobileSummary
+            ? 'order-3 md:order-1 space-y-2.5 sm:space-y-4'
+            : 'hidden md:block md:order-1 space-y-2.5 sm:space-y-4'
+        }
+      >
+        <StaffKpiStrip kpi={kpi} />
 
-      {/* Clean single-row scrollable sub-tabs on mobile */}
+        <StaffActionPlanPanel
+          plan={actionPlan}
+          onSelectStaff={onSelectStaff}
+          onOpenMatrix={() => setActiveView('matrix')}
+          onAskAnalyst={onAskAnalyst}
+        />
+      </div>
+
+      {/* Clean single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
       <div
         ref={subTabNavRef}
         role="tablist"
         aria-label="Staff view"
-        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
+        className="order-1 md:order-2 flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
       >
         {(
           [
@@ -301,6 +326,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         ))}
       </div>
 
+      <div className="order-4">
       {activeView === 'chart' ? (
         <StaffOrgChartView
           staff={staff}
@@ -638,6 +664,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
