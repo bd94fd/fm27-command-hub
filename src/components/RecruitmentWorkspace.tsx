@@ -668,6 +668,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         handleOpenTargetCard={handleOpenTargetCard}
         handleToggleTrack={handleToggleTrack}
         trackedTargets={trackedTargets}
+        onAskAnalyst={onAskAnalyst}
       />
 
       <SelectionCompareDock auditPlayers={auditPlayers} />

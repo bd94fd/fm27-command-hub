@@ -351,6 +351,7 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
                 onRequestImport={() => onSelectTab('sync')}
+                onAskAnalyst={onAskAnalystPrompt}
                 players={players}
                 matches={matches}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}

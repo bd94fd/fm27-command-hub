@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { GitCompare } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { AttributeRadarChart } from '../charts/PlayerRadarAndPizzaCharts';
+import { HeadToHeadCompareModal } from '../HeadToHeadCompareModal';
 import { COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 
@@ -11,6 +13,7 @@ interface SquadCompareViewProps {
   comparePlayerB: PlayerRecord | null;
   setCompareAId: Dispatch<SetStateAction<string>>;
   setCompareBId: Dispatch<SetStateAction<string>>;
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
@@ -19,7 +22,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   comparePlayerB,
   setCompareAId,
   setCompareBId,
+  onAskAnalyst,
 }) => {
+  const [h2hOpen, setH2hOpen] = useState(false);
+
   return (
     <div className="mt-4 space-y-5">
       {players.length < 2 ? (
@@ -66,7 +72,31 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
           </div>
 
           {comparePlayerA && comparePlayerB && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5">
+                <div className="text-2xs text-slate-300">
+                  See visible role fit, real per-90 output, and automatic{' '}
+                  <strong className="text-white">Who Has the Edge</strong> callouts on one mobile card.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setH2hOpen(true)}
+                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer shrink-0"
+                >
+                  <GitCompare className="h-3.5 w-3.5 shrink-0" />
+                  Visual Head-to-Head
+                </button>
+              </div>
+
+              <HeadToHeadCompareModal
+                isOpen={h2hOpen}
+                leftPlayer={comparePlayerA}
+                rightPlayer={comparePlayerB}
+                onClose={() => setH2hOpen(false)}
+                onAskAnalyst={onAskAnalyst}
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
               <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex justify-center min-w-0">
                 <AttributeRadarChart
                   player={comparePlayerA}
@@ -121,7 +151,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   </tbody>
                 </table>
               </div>
-            </div>
+              </div>
+            </>
           )}
         </>
       )}
