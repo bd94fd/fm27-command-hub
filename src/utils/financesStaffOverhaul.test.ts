@@ -164,9 +164,11 @@ test('muted informational labels were bumped off text-slate-500', () => {
 
 test('Staff and Finances functional labels stay at 11px or above', () => {
   const staff = readSrc('src/components/StaffDirectory.tsx');
+  const toolbar = readSrc('src/components/CompactListToolbar.tsx');
   assert.doesNotMatch(staff, /text-\[9px\]|text-3xs/);
   assert.doesNotMatch(staff, /text-2xs|text-2xs/);
-  assert.match(staff, /placeholder:text-slate-400/);
+  assert.match(staff, /CompactListToolbar/);
+  assert.match(toolbar, /placeholder:text-slate-400/);
   assert.match(staff, /text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight/);
   assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 

@@ -345,6 +345,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onClose={() => onSetCommandPaletteOpen(false)}
             players={players}
             staff={staff}
+            saveDate={saveDate}
             scoutTargets={
               hydratedFmSave?.recruitmentTargets ??
               hydratedFmSave?.decodedPayload?.recruitmentTargets ??

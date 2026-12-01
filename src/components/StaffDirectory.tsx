@@ -9,11 +9,11 @@ import {
   Clock,
   Layers,
   Network,
-  Search,
   Star,
   UserCheck,
   Wallet,
 } from 'lucide-react';
+import { CompactListToolbar } from './CompactListToolbar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { StaffRecord } from '../types/fm27';
@@ -23,6 +23,13 @@ import { normalizeJobVacancy } from '../utils/jobVacancies';
 import { StaffOrgChartView } from './staff/StaffOrgChartView';
 import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
 import { buildStaffActionPlan } from '../utils/staffActionPlan';
+import {
+  getDefaultSortDir,
+  SortDirection,
+  sortStaffDirectory,
+  STAFF_SORT_OPTIONS,
+  StaffSortKey,
+} from '../utils/listSortHelpers';
 import {
   buildUnifiedStaffMatrix,
   classifyStaffDepartment,
@@ -115,6 +122,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] =
     useState<StaffDirectoryFilter>('all');
+  const [sortBy, setSortBy] = useState<StaffSortKey>('rating');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] =
@@ -124,6 +133,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   useEffect(() => {
     setShowMobileSummary(false);
   }, [activeView]);
+  useEffect(() => {
+    setMobileStaffLimit(8);
+  }, [search, directoryFilter, sortBy, sortDir]);
   useInnerTabSwipe(
     ['directory', 'matrix', 'chart'] as const,
     activeView,
@@ -159,28 +171,22 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...staff]
-      .filter((s) => {
-        if (directoryFilter === 'expiring') {
-          if (!isStaffContractExpiringSoon(s.expires, saveDate)) return false;
-        } else if (
-          directoryFilter !== 'all' &&
-          classifyStaffDepartment(s) !== directoryFilter
-        ) {
-          return false;
-        }
-        if (!q) return true;
-        return (
-          s.name.toLowerCase().includes(q) || s.role.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => {
-        // Board/Executive cards have no coaching rating, so they sort after salaried staff.
-        const aStars = getStaffHeadlineDisplay(a).stars ?? -1;
-        const bStars = getStaffHeadlineDisplay(b).stars ?? -1;
-        return bStars - aStars;
-      });
-  }, [staff, search, directoryFilter, saveDate]);
+    const matching = staff.filter((s) => {
+      if (directoryFilter === 'expiring') {
+        if (!isStaffContractExpiringSoon(s.expires, saveDate)) return false;
+      } else if (
+        directoryFilter !== 'all' &&
+        classifyStaffDepartment(s) !== directoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) || s.role.toLowerCase().includes(q)
+      );
+    });
+    return sortStaffDirectory(matching, sortBy, sortDir, saveDate);
+  }, [staff, search, directoryFilter, sortBy, sortDir, saveDate]);
 
   const unifiedMatrix = useMemo(
     () => buildUnifiedStaffMatrix(staff),
@@ -343,38 +349,30 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         />
       ) : activeView === 'directory' ? (
         <div className="space-y-2 sm:space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                aria-label="Filter staff name or role"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter staff name or role…"
-                className="w-full min-h-[40px] rounded-lg sm:rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-              />
-            </div>
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5 w-full sm:w-auto">
-              {FILTER_ORDER.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={directoryFilter === id}
-                  onClick={() => setDirectoryFilter(id)}
-                  className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[36px] rounded-lg sm:rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                    directoryFilter === id
-                      ? id === 'expiring'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/45'
-                        : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                      : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  {filterLabels[id]}
-                </button>
-              ))}
-            </div>
-          </div>
+          <CompactListToolbar
+            accent="sky"
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Filter staff name or role…"
+            searchAriaLabel="Filter staff name or role"
+            sortBy={sortBy}
+            sortDir={sortDir}
+            sortOptions={STAFF_SORT_OPTIONS}
+            sortAriaLabel="Sort staff directory"
+            onSortChange={(nextKey) => {
+              setSortBy(nextKey);
+              setSortDir(getDefaultSortDir(STAFF_SORT_OPTIONS, nextKey));
+            }}
+            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            chips={FILTER_ORDER.map((id) => ({
+              id,
+              label: filterLabels[id],
+              activeTone: id === 'expiring' ? 'amber' : 'sky',
+            }))}
+            activeChip={directoryFilter}
+            onChipChange={setDirectoryFilter}
+            chipsAriaLabel="Filter staff by department or expiring status"
+          />
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
             {filtered.length === 0 ? (

@@ -380,7 +380,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <button
                     key={sectionId}
                     type="button"
-                    aria-label={dest.label}
+                    aria-label={
+                      gridLabel !== dest.label
+                        ? `${gridLabel} — ${dest.label}`
+                        : undefined
+                    }
                     aria-current={isActive ? 'page' : undefined}
                     onClick={handleJump}
                     className={`min-h-[56px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${

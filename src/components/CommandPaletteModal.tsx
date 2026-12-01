@@ -23,7 +23,12 @@ import {
 } from '../utils/bestXiSolver';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge } from '../utils/squadViewHelpers';
-import { rankPaletteItems } from '../utils/paletteSearch';
+import {
+  buildPlayerSearchStatus,
+  buildScoutTargetSearchKeywords,
+  buildStaffSearchKeywords,
+  rankPaletteItems,
+} from '../utils/paletteSearch';
 import { trackFeatureOpen } from '../utils/usageSignals';
 import type { RecentView } from '../utils/viewPreferences';
 
@@ -49,6 +54,7 @@ export interface CommandPaletteItem {
   title: string;
   subtitle: string;
   badge?: string;
+  keywords?: readonly string[];
   onSelect: () => void;
 }
 
@@ -57,6 +63,7 @@ export interface CommandPaletteModalProps {
   onClose: () => void;
   players: PlayerRecord[];
   staff: StaffRecord[];
+  saveDate?: string;
   scoutTargets: RecruitmentTarget[];
   activeShape: FormationPresetKey;
   onSelectTab: (tab: CommandTabId) => void;
@@ -76,6 +83,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onClose,
   players,
   staff,
+  saveDate,
   scoutTargets,
   activeShape,
   onSelectTab,
@@ -283,12 +291,16 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     });
 
     players.forEach((p) => {
+      const { keywords, statusLabels } = buildPlayerSearchStatus(p, saveDate);
+      const statusSuffix =
+        statusLabels.length > 0 ? ` · ${statusLabels.join(' · ')}` : '';
       items.push({
         id: `player-${p.id}`,
         category: 'Squad Player',
         title: p.name,
-        subtitle: `${p.position} · Age ${formatAge(p.age)} · IP: ${p.ipRole} / OOP: ${p.oopRole}`,
-        badge: `${p.ability.toFixed(1)}★`,
+        subtitle: `${p.position} · Age ${formatAge(p.age)} · IP: ${p.ipRole} / OOP: ${p.oopRole}${statusSuffix}`,
+        badge: statusLabels[0] ?? `${p.ability.toFixed(1)}★`,
+        keywords,
         onSelect: () => {
           onSelectPlayer(p);
           onClose();
@@ -297,12 +309,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     });
 
     staff.forEach((s) => {
+      const keywords = buildStaffSearchKeywords(s, saveDate);
       items.push({
         id: `staff-${s.id}`,
         category: 'Staff',
         title: s.name,
         subtitle: `${s.role} · ${s.club} · Age ${formatAge(s.age)}`,
         badge: s.nation,
+        keywords,
         onSelect: () => {
           onSelectStaff(s);
           onClose();
@@ -311,6 +325,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     });
 
     scoutTargets.forEach((t, idx) => {
+      const keywords = buildScoutTargetSearchKeywords(t);
       items.push({
         id: `target-${t.uid || idx}-${t.name}`,
         category: 'Scout Target',
@@ -319,6 +334,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           t.isFreeAgent ? 'Free Agent' : `Expires ${t.expires || '≤6m'}`
         }`,
         badge: t.isFreeAgent ? 'Free' : 'Scouted',
+        keywords,
         onSelect: () => {
           onSelectTab('recruitment');
           onClose();
@@ -330,6 +346,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [
     players,
     staff,
+    saveDate,
     scoutTargets,
     activeShape,
     onSelectTab,
@@ -441,7 +458,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to player, staff, tab, formation, or scout target…"
+            placeholder="Search player, staff, tab, or status (trial, expiring, free…)"
             className="w-full min-h-[44px] sm:min-h-[38px] bg-transparent text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
           />
           <button

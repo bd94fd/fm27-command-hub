@@ -140,7 +140,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Analyst Reasoning Depth"
+        aria-label={`Analyst Reasoning Depth: ${active.label} ${active.speedLabel}`}
         aria-expanded={open}
         aria-haspopup="listbox"
         onClick={() => {

@@ -4,7 +4,6 @@ import {
   BookmarkCheck,
   GitCompare,
   MessageSquare,
-  Search,
   Sparkles,
 } from 'lucide-react';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -21,6 +20,14 @@ import {
   nextWindowLimit,
   takeLeadingWindow,
 } from '../../utils/listWindow';
+import {
+  getDefaultSortDir,
+  SHORTLIST_SORT_OPTIONS,
+  ShortlistSortKey,
+  SortDirection,
+  sortShortlistItems,
+} from '../../utils/listSortHelpers';
+import { CompactListToolbar } from '../CompactListToolbar';
 
 type ShortlistFilterKey =
   | 'ALL'
@@ -68,10 +75,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(initialFilter);
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
+  const [sortBy, setSortBy] = useState<ShortlistSortKey>('upgrade');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return shortlistAudit.items.filter((item) => {
+    const matching = shortlistAudit.items.filter((item) => {
       if (tierFilter === 'ACTIONABLE' && !item.isActionable) return false;
       if (tierFilter === 'LOAN' && item.budget.dealRoute !== 'loan_option') return false;
       if (
@@ -96,17 +105,34 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       }
       return true;
     });
-  }, [shortlistAudit.items, tierFilter, posFilter, search, trackedTargets]);
+    return sortShortlistItems(matching, sortBy, sortDir);
+  }, [shortlistAudit.items, tierFilter, posFilter, search, trackedTargets, sortBy, sortDir]);
 
   // A save can carry hundreds of shortlisted players, and each card is heavy, so
   // render a page at a time instead of the whole shortlist at once.
   const [visibleLimit, setVisibleLimit] = useState(SHORTLIST_PAGE_SIZE);
   useEffect(() => {
     setVisibleLimit(SHORTLIST_PAGE_SIZE);
-  }, [tierFilter, posFilter, search]);
+  }, [tierFilter, posFilter, search, sortBy, sortDir]);
   const visibleItems = useMemo(
     () => takeLeadingWindow(filteredItems, visibleLimit),
     [filteredItems, visibleLimit]
+  );
+
+  const shortlistChips = useMemo(
+    () =>
+      [
+        { id: 'ALL' as const, label: `All (${shortlistAudit.items.length})` },
+        { id: 'ACTIONABLE' as const, label: `Budget-Ready (${shortlistAudit.actionableCount})` },
+        { id: 'direct_xi_upgrade' as const, label: `Direct XI (${shortlistAudit.directUpgrades.length})` },
+        { id: 'fills_gap_now' as const, label: `Fills Gap (${shortlistAudit.gapFillersNow.length})` },
+        { id: 'cheaper_squad_upgrade' as const, label: `Cheaper (${shortlistAudit.cheaperBackups.length})` },
+        { id: 'future_succession' as const, label: `Future U23 (${shortlistAudit.futureSuccessors.length})` },
+        { id: 'monitor_budget_blocked' as const, label: `Blocked (${shortlistAudit.budgetBlocked.length})` },
+        { id: 'LOAN' as const, label: `Loans (${shortlistAudit.loanViableTargets.length})` },
+        { id: 'PINNED' as const, label: `★ Pinned (${trackedTargets.length})` },
+      ] as const,
+    [shortlistAudit, trackedTargets.length]
   );
 
   return (
@@ -138,63 +164,43 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         </button>
       </div>
 
-      {/* Filter Pills + Position + Search */}
+      {/* Unified Compact Toolbar: Search + Position + Sort + Single-Row Scrollable Tier Chips */}
       {shortlistAudit.items.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3 space-y-2">
-          <div className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'ALL', label: `All (${shortlistAudit.items.length})` },
-                { id: 'ACTIONABLE', label: `Budget-Ready (${shortlistAudit.actionableCount})` },
-                { id: 'direct_xi_upgrade', label: `Direct XI (${shortlistAudit.directUpgrades.length})` },
-                { id: 'fills_gap_now', label: `Fills Gap (${shortlistAudit.gapFillersNow.length})` },
-                { id: 'cheaper_squad_upgrade', label: `Cheaper (${shortlistAudit.cheaperBackups.length})` },
-                { id: 'future_succession', label: `Future U23 (${shortlistAudit.futureSuccessors.length})` },
-                { id: 'monitor_budget_blocked', label: `Blocked (${shortlistAudit.budgetBlocked.length})` },
-                { id: 'LOAN', label: `Loans (${shortlistAudit.loanViableTargets.length})` },
-                { id: 'PINNED', label: `★ Pinned (${trackedTargets.length})` },
-              ] as const
-            ).map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setTierFilter(pill.id)}
-                className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[34px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
-                  tierFilter === pill.id
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
-                    : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
-                }`}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3">
+          <CompactListToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search player, club, personality, position…"
+            searchAriaLabel="Search shortlist targets"
+            sortBy={sortBy}
+            sortDir={sortDir}
+            sortOptions={SHORTLIST_SORT_OPTIONS}
+            sortAriaLabel="Sort shortlist targets"
+            onSortChange={(nextKey) => {
+              setSortBy(nextKey);
+              setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
+            }}
+            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            chips={shortlistChips}
+            activeChip={tierFilter}
+            onChipChange={setTierFilter}
+            chipsAriaLabel="Filter shortlist by recommendation tier"
+            extraControl={
+              <select
+                value={posFilter}
+                onChange={(e) => setPosFilter(e.target.value)}
+                className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                aria-label="Filter shortlist by position"
               >
-                {pill.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              value={posFilter}
-              onChange={(e) => setPosFilter(e.target.value)}
-              className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 sm:w-40"
-              aria-label="Filter shortlist by position"
-            >
-              <option value="ALL">All Positions</option>
-              {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search player, club, personality, position…"
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500"
-              />
-            </div>
-          </div>
+                <option value="ALL">All Pos</option>
+                {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            }
+          />
         </div>
       )}
 

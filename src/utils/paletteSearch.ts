@@ -6,10 +6,23 @@
  * they type a name can be tested without a browser.
  */
 
+import type { PlayerRecord, StaffRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import {
+  EXPIRING_CONTRACT_WINDOW_MONTHS,
+  resolvePlayerContractMonthsLeft,
+} from './contractExpiryHelper';
+import {
+  classifyStaffDepartment,
+  staffContractDaysRemaining,
+} from './staffRatings';
+
 export interface RankableItem {
   title: string;
   subtitle?: string;
   category: string;
+  /** Optional status or domain keywords (e.g. trial, expiring, surplus, injured, suspended, free). */
+  keywords?: readonly string[];
 }
 
 export interface RankOptions {
@@ -29,9 +42,104 @@ const DEFAULTS = {
 
 const normalise = (value: string) => value.toLowerCase().trim();
 
+export interface PlayerSearchStatus {
+  keywords: string[];
+  statusLabels: string[];
+}
+
+/**
+ * Indexes live FM27 player status keywords (trial, expiring, surplus, injured,
+ * suspended, free, loan) so Quick Search finds matching players straight away.
+ */
+export function buildPlayerSearchStatus(
+  player: Pick<
+    PlayerRecord,
+    | 'status'
+    | 'onTrial'
+    | 'onLoan'
+    | 'expires'
+    | 'contractExpiryMonths'
+    | 'contractDetails'
+    | 'activeSuspensions'
+  >,
+  saveDate?: string | null
+): PlayerSearchStatus {
+  const keywords: string[] = [];
+  const statusLabels: string[] = [];
+
+  if (player.onTrial === true) {
+    keywords.push('trial', 'on trial', 'trialist', 'free', 'unattached');
+    statusLabels.push('On Trial');
+  } else {
+    const monthsLeft = resolvePlayerContractMonthsLeft(player, saveDate);
+    if (monthsLeft !== null && monthsLeft <= EXPIRING_CONTRACT_WINDOW_MONTHS) {
+      keywords.push('expiring', 'expiring contract', 'contract');
+      statusLabels.push('Expiring');
+    }
+  }
+
+  if (
+    player.status === 'Surplus' ||
+    /surplus/i.test(player.contractDetails?.promisedPlayingTime || '')
+  ) {
+    keywords.push('surplus', 'surplus to requirements', 'transfer listed');
+    statusLabels.push('Surplus');
+  }
+
+  if (player.status === 'Injured') {
+    keywords.push('injured', 'injury', 'unavailable');
+    statusLabels.push('Injured');
+  }
+
+  if (Array.isArray(player.activeSuspensions) && player.activeSuspensions.length > 0) {
+    keywords.push('suspended', 'suspension', 'banned', 'unavailable');
+    statusLabels.push('Suspended');
+  }
+
+  if (player.onLoan === true) {
+    keywords.push('loan', 'on loan', 'loanee');
+    statusLabels.push('On Loan');
+  }
+
+  return { keywords, statusLabels };
+}
+
+export function buildStaffSearchKeywords(
+  member: Pick<StaffRecord, 'expires' | 'role' | 'secondaryJob'>,
+  saveDate?: string | null
+): string[] {
+  const keywords: string[] = [classifyStaffDepartment(member as StaffRecord)];
+  const daysLeft = staffContractDaysRemaining(member.expires, saveDate ?? undefined);
+  if (daysLeft !== null && daysLeft <= 365) {
+    keywords.push('expiring', 'expiring contract', 'contract');
+  }
+  return keywords;
+}
+
+export function buildScoutTargetSearchKeywords(
+  target: Pick<RecruitmentTarget, 'isFreeAgent' | 'isLoanCandidate' | 'contractExpiryMonths'>
+): string[] {
+  const keywords: string[] = [];
+  if (target.isFreeAgent) {
+    keywords.push('free', 'free agent', 'unattached');
+  } else if (
+    typeof target.contractExpiryMonths === 'number' &&
+    Number.isFinite(target.contractExpiryMonths) &&
+    target.contractExpiryMonths > 0 &&
+    target.contractExpiryMonths <= EXPIRING_CONTRACT_WINDOW_MONTHS
+  ) {
+    keywords.push('expiring', 'pre-contract', 'bosman', 'contract');
+  }
+  if (target.isLoanCandidate) {
+    keywords.push('loan', 'loan target');
+  }
+  return keywords;
+}
+
 /**
  * Higher is better. A name that starts with the query outranks a command whose
- * description happens to contain it.
+ * description happens to contain it, while exact status keywords rank cleanly
+ * ahead of incidental subtitle matches.
  */
 export function scorePaletteItem(item: RankableItem, query: string): number {
   const q = normalise(query);
@@ -39,11 +147,15 @@ export function scorePaletteItem(item: RankableItem, query: string): number {
   const title = normalise(item.title);
   const subtitle = normalise(item.subtitle ?? '');
   const category = normalise(item.category);
+  const keywords = (item.keywords ?? []).map(normalise).filter(Boolean);
 
   if (title === q) return 120;
   if (title.startsWith(q)) return 100;
   if (title.split(/[\s'’.-]+/).some((word) => word.startsWith(q))) return 80;
+  if (keywords.some((kw) => kw === q)) return 70;
   if (title.includes(q)) return 60;
+  if (keywords.some((kw) => kw.startsWith(q))) return 55;
+  if (keywords.some((kw) => kw.includes(q))) return 40;
   if (subtitle.includes(q)) return 30;
   if (category.includes(q)) return 15;
   return 0;

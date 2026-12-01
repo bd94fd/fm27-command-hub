@@ -237,9 +237,20 @@ export async function connect(cdp, { listeners = [] } = {}) {
 export const TAB_TARGETS = {
   'Hub & Analyst': { nav: 'Hub', mobileNav: 'Analyst', tab: 'sync' },
   Squad: { nav: 'Squad', mobileNav: 'Squad', tab: 'squad' },
-  'Tactics & Corners': { nav: 'Tactics', mobileNav: 'Tactics', tab: 'tactics' },
+  'Tactics & Corners': {
+    nav: 'Tactics',
+    mobileNav: 'Matchday',
+    mobileSubTab: 'Tactics',
+    tab: 'tactics',
+  },
   Transfers: { nav: 'Transfers', mobileNav: 'Transfers', tab: 'recruitment' },
-  Matches: { sheet: 'Matches', mobileNav: 'Matches', tab: 'matches' },
+  Matches: {
+    nav: 'Matches',
+    sheet: 'Matchday',
+    mobileNav: 'Matchday',
+    mobileSubTab: 'Matches',
+    tab: 'matches',
+  },
   Staff: { sheet: 'Staff', mobileNav: 'Staff', tab: 'staff' },
 };
 
@@ -248,7 +259,7 @@ export async function clickTab(evaluate, sleep, label) {
   const target = TAB_TARGETS[label];
   if (!target) throw new Error(`No navigation target for tab ${label}`);
 
-  const desktopOrBarClicked =
+  const clickMode =
     target.nav || target.mobileNav
       ? await evaluate(`(() => {
           const mobileStrip = [...document.querySelectorAll('nav[aria-label="Mobile sections"]')].find((n) => n.getClientRects().length > 0);
@@ -258,21 +269,21 @@ export async function clickTab(evaluate, sleep, label) {
             const button = buttons.find((b) => b.textContent.trim() === mLabel) || buttons.find((b) => b.textContent.trim().startsWith(mLabel));
             if (button) {
               button.click();
-              return true;
+              return 'mobile-strip';
             }
           }
           const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
-          if (!nav) return false;
+          if (!nav) return '';
           const label = ${JSON.stringify(target.nav || target.sheet)};
           const buttons = [...nav.querySelectorAll('button')];
           const button = buttons.find((b) => b.textContent.trim() === label) || buttons.find((b) => b.textContent.trim().startsWith(label));
-          if (!button) return false;
+          if (!button) return '';
           button.click();
-          return true;
+          return 'desktop-nav';
         })()`)
-      : false;
+      : '';
 
-  if (!desktopOrBarClicked) {
+  if (!clickMode) {
     const sheetLabel = target.sheet || target.nav;
     const opened = await evaluate(`(() => {
       if (document.getElementById('mobile-more-sheet')) return true;
@@ -302,6 +313,20 @@ export async function clickTab(evaluate, sleep, label) {
       return true;
     })()`);
     if (!picked) return false;
+  }
+
+  if (target.mobileSubTab && clickMode === 'mobile-strip') {
+    await sleep(350);
+    await evaluate(`(() => {
+      const subLabel = ${JSON.stringify(target.mobileSubTab)};
+      const scope = document.querySelector('main') || document;
+      const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+      const subBtn =
+        buttons.find((b) => b.textContent.trim() === subLabel) ||
+        buttons.find((b) => b.textContent.trim().startsWith(subLabel));
+      if (subBtn) subBtn.click();
+      return Boolean(subBtn);
+    })()`);
   }
 
   await sleep(700);

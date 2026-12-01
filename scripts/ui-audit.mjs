@@ -190,21 +190,57 @@ const PROBE = `(() => {
   });
 })()`;
 
+const MOBILE_TAB_ALIASES = {
+  'Hub & Analyst': { primary: 'Analyst', subTab: null },
+  Squad: { primary: 'Squad', subTab: null },
+  'Tactics & Corners': { primary: 'Matchday', subTab: 'Tactics' },
+  Transfers: { primary: 'Transfers', subTab: null },
+  Matches: { primary: 'Matchday', subTab: 'Matches' },
+  Staff: { primary: 'Staff', subTab: null },
+};
+
 async function clickTab(evaluate, label) {
   const shortLabel = label.split(/\s*[&·]\s*/)[0].trim();
-  const clicked = await evaluate(`(() => {
+  const alias = MOBILE_TAB_ALIASES[label] ?? { primary: shortLabel, subTab: null };
+  const clickedMode = await evaluate(`(() => {
     const wanted = ${JSON.stringify(label)};
+    const mobilePrimary = ${JSON.stringify(alias.primary)};
     const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const mobileNav = document.querySelector('nav[aria-label="Mobile sections"]');
+    if (mobileNav && isVisible(mobileNav)) {
+      const mBtn = [...mobileNav.querySelectorAll('button')].find(
+        (b) => isVisible(b) && (b.textContent.trim() === mobilePrimary || b.textContent.trim().startsWith(mobilePrimary)),
+      );
+      if (mBtn) {
+        mBtn.click();
+        return 'mobile-strip';
+      }
+    }
     const nav = document.querySelector('nav[aria-label="Primary sections"]');
     const scope = nav && isVisible(nav) ? nav : null;
-    if (!scope) return false;
+    if (!scope) return '';
     const button = [...scope.querySelectorAll('button')]
       .find((b) => isVisible(b) && b.textContent.trim().startsWith(wanted));
-    if (!button) return false;
+    if (!button) return '';
     button.click();
-    return true;
+    return 'desktop-nav';
   })()`);
-  if (clicked) return true;
+
+  if (clickedMode === 'mobile-strip' && alias.subTab) {
+    await sleep(350);
+    await evaluate(`(() => {
+      const subLabel = ${JSON.stringify(alias.subTab)};
+      const scope = document.querySelector('main') || document;
+      const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+      const subBtn =
+        buttons.find((b) => b.textContent.trim() === subLabel) ||
+        buttons.find((b) => b.textContent.trim().startsWith(subLabel));
+      if (subBtn) subBtn.click();
+      return Boolean(subBtn);
+    })()`);
+    return true;
+  }
+  if (clickedMode) return true;
 
   // Mobile uses the top-left Menu quick-switcher drawer (aria-controls="mobile-more-sheet").
   const opened = await evaluate(`(() => {
@@ -228,12 +264,14 @@ async function clickTab(evaluate, label) {
   return evaluate(`(() => {
     const wanted = ${JSON.stringify(label)};
     const shortWanted = ${JSON.stringify(shortLabel)};
+    const mobilePrimary = ${JSON.stringify(alias.primary)};
     const sheet = document.getElementById('mobile-more-sheet');
     if (!sheet) return false;
     const buttons = [...sheet.querySelectorAll('button')];
     const button =
       buttons.find((b) => b.textContent.trim().startsWith(wanted)) ||
-      buttons.find((b) => b.textContent.trim().startsWith(shortWanted));
+      buttons.find((b) => b.textContent.trim().startsWith(shortWanted)) ||
+      buttons.find((b) => b.textContent.trim().startsWith(mobilePrimary));
     if (!button) return false;
     button.click();
     return true;
