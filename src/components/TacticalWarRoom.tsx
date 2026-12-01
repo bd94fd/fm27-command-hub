@@ -423,6 +423,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           players={scopedPlayers}
           allPlayers={players}
           mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+          setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
           saveDate={saveDate}
           upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
           clubName={clubName}

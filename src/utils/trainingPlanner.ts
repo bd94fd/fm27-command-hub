@@ -656,3 +656,41 @@ export function buildDecodedTrainingSummary(
   };
 }
 
+/**
+ * Shared formatter for decoded in-game FM27 set-piece routines (R122).
+ * Consumed identically by SetPiecesAndTraining UI and live AI Analyst context.
+ */
+export function formatDecodedSetPiecesSummary(
+  rawSetPieces: Record<string, unknown> | null | undefined
+): string | null {
+  if (!rawSetPieces || typeof rawSetPieces !== 'object') return null;
+  const routines = Array.isArray(rawSetPieces.routines) ? rawSetPieces.routines : [];
+  const totalSlots =
+    typeof rawSetPieces.totalSlots === 'number' && Number.isFinite(rawSetPieces.totalSlots)
+      ? rawSetPieces.totalSlots
+      : 0;
+  if (routines.length === 0 && totalSlots <= 0) return null;
+
+  const counts = new Map<string, number>();
+  for (const item of routines) {
+    if (!item || typeof item !== 'object') continue;
+    const rawName = (item as Record<string, unknown>).name;
+    const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'Named Routine';
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+
+  const labelSummary = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 4)
+    .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+    .join(', ');
+
+  const slotSuffix = totalSlots > 0 ? ` across ${totalSlots} slots` : '';
+  if (routines.length === 0) {
+    return `${totalSlots} set-piece slots decoded (no active routines named)`;
+  }
+  return `${routines.length} active routine${routines.length === 1 ? '' : 's'}${slotSuffix}${
+    labelSummary ? ` (${labelSummary})` : ''
+  }`;
+}
+
