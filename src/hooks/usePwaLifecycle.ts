@@ -8,6 +8,8 @@ import {
   bindRegistrationUpdateListeners,
   checkRegistrationForUpdateNow,
   isUpdateCheckDue,
+  MANUAL_UPDATE_CHECK_TIMEOUT_MS,
+  racePromiseWithTimeout,
   resolveForegroundUpdateIntervalMs,
   type ManualUpdateCheckOutcome,
 } from '../utils/pwaUpdateCheck';
@@ -168,6 +170,9 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
   const [launchedFmFile, setLaunchedFmFile] = useState<File | null>(null);
 
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const attachRegistrationRef = useRef<
+    ((reg: ServiceWorkerRegistration | undefined) => void) | null
+  >(null);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
   const reloadingRef = useRef<boolean>(false);
   const lastUpdateCheckAtRef = useRef<number>(Number.POSITIVE_INFINITY);
@@ -294,6 +299,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
         (worker) => markWaiting(worker)
       );
     };
+    attachRegistrationRef.current = attachRegistration;
 
     void navigator.serviceWorker
       .getRegistration()
@@ -312,6 +318,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
 
     return () => {
       cancelled = true;
+      attachRegistrationRef.current = null;
       document.removeEventListener('visibilitychange', checkForUpdateOnForeground);
       navigator.serviceWorker.removeEventListener(
         'controllerchange',
@@ -385,8 +392,16 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     try {
       let reg = registrationRef.current;
       if (!reg) {
-        reg = (await navigator.serviceWorker.getRegistration()) ?? null;
-        if (reg) {
+        const lookup = await racePromiseWithTimeout(
+          navigator.serviceWorker.getRegistration(),
+          MANUAL_UPDATE_CHECK_TIMEOUT_MS
+        );
+        if (lookup.status === 'timed-out') {
+          return 'timed-out';
+        }
+        if (lookup.status === 'resolved' && lookup.value) {
+          reg = lookup.value;
+          attachRegistrationRef.current?.(reg);
           registrationRef.current = reg;
         }
       }
@@ -399,7 +414,8 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
           setUpdateAvailable(true);
           setUpdateDismissed(false);
         },
-        navigator.onLine !== false
+        navigator.onLine !== false,
+        MANUAL_UPDATE_CHECK_TIMEOUT_MS
       );
     } finally {
       setIsCheckingForUpdate(false);

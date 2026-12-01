@@ -8,6 +8,7 @@
  */
 
 export const FOREGROUND_UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export const MANUAL_UPDATE_CHECK_TIMEOUT_MS = 8_000;
 
 export interface ServiceWorkerLike {
   state: string;
@@ -29,7 +30,53 @@ export type ManualUpdateCheckOutcome =
   | 'update-found'
   | 'up-to-date'
   | 'offline'
+  | 'timed-out'
   | 'unavailable';
+
+export type TimedPromiseResult<T> =
+  | { status: 'resolved'; value: T }
+  | { status: 'rejected'; error: unknown }
+  | { status: 'timed-out' };
+
+/**
+ * Races a browser Service Worker promise against a clean timeout so a stalled
+ * `reg.update()` or `getRegistration()` call on mobile Chrome can never leave
+ * the UI spinning forever.
+ */
+export async function racePromiseWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS
+): Promise<TimedPromiseResult<T>> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const safeTimeoutMs =
+    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : MANUAL_UPDATE_CHECK_TIMEOUT_MS;
+
+  try {
+    return await new Promise<TimedPromiseResult<T>>((resolve) => {
+      let settled = false;
+      const finish = (result: TimedPromiseResult<T>) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+
+      timer = setTimeout(() => {
+        finish({ status: 'timed-out' });
+      }, safeTimeoutMs);
+
+      promise.then(
+        (value) => finish({ status: 'resolved', value }),
+        (error) => finish({ status: 'rejected', error })
+      );
+    });
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 /**
  * Test and diagnostic override. A live browser test cannot wait five minutes, so it
@@ -111,13 +158,14 @@ export function bindRegistrationUpdateListeners<TWorker extends ServiceWorkerLik
 
 /**
  * Triggers an immediate Service Worker update check (bypassing the foreground
- * throttle) and reports whether a new version was found, already waiting, or up to date.
+ * throttle) with a bounded timeout so mobile browsers never spin indefinitely.
  */
 export async function checkRegistrationForUpdateNow<TWorker extends ServiceWorkerLike>(
   reg: ServiceWorkerRegistrationLike<TWorker> | null,
   getHasController: () => boolean,
   onWaiting: (worker: TWorker) => void,
-  isOnline: boolean
+  isOnline: boolean,
+  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS
 ): Promise<ManualUpdateCheckOutcome> {
   if (!isOnline) {
     return 'offline';
@@ -125,17 +173,34 @@ export async function checkRegistrationForUpdateNow<TWorker extends ServiceWorke
   if (!reg) {
     return 'unavailable';
   }
+  // If a newer worker is already downloaded and waiting, surface it right away
+  // without waiting for another network round-trip.
+  if (reg.waiting && getHasController()) {
+    onWaiting(reg.waiting);
+    return 'update-found';
+  }
+
+  let updatePromise: Promise<unknown>;
   try {
-    await reg.update();
+    updatePromise = Promise.resolve(reg.update());
   } catch {
     return 'offline';
   }
+
+  const updateResult = await racePromiseWithTimeout(updatePromise, timeoutMs);
+
   if (reg.waiting && getHasController()) {
     onWaiting(reg.waiting);
     return 'update-found';
   }
   if (reg.installing) {
     return 'update-found';
+  }
+  if (updateResult.status === 'timed-out') {
+    return 'timed-out';
+  }
+  if (updateResult.status === 'rejected') {
+    return 'offline';
   }
   return 'up-to-date';
 }
@@ -150,6 +215,8 @@ export function formatManualUpdateCheckToast(
       return 'You are already on the latest version.';
     case 'offline':
       return 'Offline — reconnect to check for updates.';
+    case 'timed-out':
+      return 'Update check timed out — try again or refresh the page.';
     case 'unavailable':
       return 'Update check is not available in this browser.';
   }

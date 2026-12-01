@@ -219,6 +219,7 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
   );
   assert.deepEqual(waitingSeen, [waitingWorker]);
 
+  reg.waiting = null;
   reg.updateBehavior = async () => {
     throw new Error('network failed');
   };
@@ -228,9 +229,44 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
   );
 });
 
+test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeout and short-circuits when already waiting (BUG-013)', async () => {
+  const reg = new FakeRegistration();
+  const waitingSeen: FakeServiceWorker[] = [];
+
+  // Stalled reg.update() must time out cleanly instead of hanging forever
+  reg.updateBehavior = () => new Promise<void>(() => {});
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
+    'timed-out'
+  );
+
+  // If a new worker started installing before the timeout fired, report update-found
+  reg.installing = new FakeServiceWorker('installing');
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
+    'update-found'
+  );
+
+  // If a waiting worker is already present, short-circuit immediately without calling reg.update()
+  let updateCalled = false;
+  reg.installing = null;
+  const alreadyWaiting = new FakeServiceWorker('installed');
+  reg.waiting = alreadyWaiting;
+  reg.updateBehavior = async () => {
+    updateCalled = true;
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
+    'update-found'
+  );
+  assert.equal(updateCalled, false);
+  assert.deepEqual(waitingSeen, [alreadyWaiting]);
+});
+
 test('formatManualUpdateCheckToast returns clear plain-English messages for every outcome', () => {
   assert.match(formatManualUpdateCheckToast('update-found'), /New version found/i);
   assert.match(formatManualUpdateCheckToast('up-to-date'), /latest version/i);
   assert.match(formatManualUpdateCheckToast('offline'), /Offline/i);
+  assert.match(formatManualUpdateCheckToast('timed-out'), /timed out/i);
   assert.match(formatManualUpdateCheckToast('unavailable'), /not available/i);
 });
