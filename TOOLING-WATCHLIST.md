@@ -118,3 +118,5 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 | `scenario-labs/skills` | 3D/video art generation skills; unrelated to FM27 analytics. |
 | `erkamyaman/unslop-anything` | Duplicates `pbakaus/impeccable` which is already installed. |
 | `google/skills` | Mostly Ads/Cloud/Gerrit/Rust skills; nothing needed for our Vite/React/Gemini stack. |
+| `hukun2005/scoutmind-fm27` | Windows desktop tool using live memory scanning (`FMSuperScout`) and exposing raw numeric CA/PA; conflicts with phone-first read-only `.fm` save and zero-raw-CA/PA rules. |
+| `pangzixiang/fm27-ai-assistant` | PC-only BepInEx 6 IL2CPP in-game mod; we stay phone-first read-only `.fm` save analysis. |
