@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { WORKER_CACHE_BUSTER } from './fmSaveHydrator';
+import { normalizeDecoderVersionTag } from './decoderVersion';
+import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
 
 /**
  * The decoder lives outside the precache, so a phone can only be stopped from running an
@@ -41,7 +43,7 @@ test('decoder files match the recorded hashes, so the cache buster is current', 
   }
 });
 
-test('the worker and mapper cache busters agree', () => {
+test('the worker, mapper, and decoded-save cache schema versions agree', () => {
   const mapperSrc = readFileSync(`${repoRoot}public/fm-save-mapper.py`, 'utf8');
   const mapperMatch = mapperSrc.match(/MAPPER_CACHE_BUSTER\s*=\s*"(\?v=\d+)"/);
   assert.ok(mapperMatch, 'MAPPER_CACHE_BUSTER must be declared in public/fm-save-mapper.py');
@@ -49,5 +51,10 @@ test('the worker and mapper cache busters agree', () => {
     mapperMatch[1],
     WORKER_CACHE_BUSTER,
     'public/fm-save-mapper.py and WORKER_CACHE_BUSTER must use the same version'
+  );
+  assert.equal(
+    DECODED_CACHE_SCHEMA_VERSION,
+    `r15-${normalizeDecoderVersionTag(WORKER_CACHE_BUSTER)}`,
+    'DECODED_CACHE_SCHEMA_VERSION must track WORKER_CACHE_BUSTER so decoder updates automatically re-decode re-uploaded saves'
   );
 });

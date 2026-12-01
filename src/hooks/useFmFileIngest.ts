@@ -69,6 +69,7 @@ export interface FmFileIngestOptions {
   onBulkMergePlayers?: (parsedPlayers: ParsedPlayerDelta[]) => Promise<SquadMergeResult> | SquadMergeResult;
   onUpdateSaveDate?: (date: string) => void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
+  setCacheHitFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setCacheHitNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setChatError: React.Dispatch<React.SetStateAction<string | null>>;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
@@ -83,7 +84,7 @@ export interface FmFileIngestOptions {
 
 export type ProcessIncomingFiles = (
   files: File[],
-  options?: { forceLocal?: boolean }
+  options?: { forceLocal?: boolean; forceRefresh?: boolean }
 ) => Promise<void>;
 
 export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFiles {
@@ -102,6 +103,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     onBulkMergePlayers,
     onUpdateSaveDate,
     setAttachedFmFiles,
+    setCacheHitFile,
     setCacheHitNotice,
     setChatError,
     setChatFallbackNotice,
@@ -114,12 +116,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     uploadControlRef,
   } = options;
 
-  return async (files: File[], options: { forceLocal?: boolean } = {}) => {
+  return async (
+    files: File[],
+    options: { forceLocal?: boolean; forceRefresh?: boolean } = {}
+  ) => {
     if (files.length === 0) return;
     setChatError(null);
     setChatFallbackNotice(null);
     setOfflineServerRouteFile(null);
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
+    const forceRefresh = Boolean(options.forceRefresh);
 
     for (const file of files) {
       const lower = file.name.toLowerCase();
@@ -143,6 +149,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
           setCacheHitNotice(null);
+          setCacheHitFile?.(null);
           setClubCoreReadyDuringDecode(false);
           let interimHydrated = false;
           let markedDecodeStart = false;
@@ -162,10 +169,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (routeTarget !== 'server') {
             warmBrowserDecoder();
           }
-          const initialLabel = `Reading ${file.name}${fastSync ? ' (Fast Sync)' : ''}…`;
+          const initialLabel = forceRefresh
+            ? `Re-decoding ${file.name} fresh${fastSync ? ' (Fast Sync)' : ''}…`
+            : `Reading ${file.name}${fastSync ? ' (Fast Sync)' : ''}…`;
           setFmDecodeStage({
             stage: 'read',
-            step: 'Preparing .fm Save',
+            step: forceRefresh ? 'Refreshing .fm Save' : 'Preparing .fm Save',
             progressPct: 0,
             totalBytes: file.size || 0,
             bytesUploaded: 0,
@@ -191,7 +200,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             recordSaveLoadDetails(benchmarkId, {
               fingerprintMs: performance.now() - fingerprintStartedAt,
             });
-            if (fingerprint) {
+            if (fingerprint && !forceRefresh) {
               const cached = await getCachedDecodedSavePayload<DecodedFmSavePayload>(
                 fingerprint,
                 importScope,
@@ -220,8 +229,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   progressPct: 100,
                   paused: false,
                 });
+                setCacheHitFile?.(file);
                 setCacheHitNotice(
-                  `${file.name} was already decoded on this device. Skipped the .fm decode.`
+                  `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`
                 );
               }
             }

@@ -62,7 +62,7 @@ export {
 } from './hydratePlayerMerge';
 export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hydratePlayerMerge';
 
-export const WORKER_CACHE_BUSTER = '?v=38';
+export { WORKER_CACHE_BUSTER } from './decoderVersion';
 
 export {
   shouldDefaultFastSync,
