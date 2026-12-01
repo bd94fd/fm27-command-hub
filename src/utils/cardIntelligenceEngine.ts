@@ -227,7 +227,11 @@ export function evaluateSquadPlayerCard(
     primaryRisk = 'Currently injured — manage reintegration load';
   } else if ((player.attributes?.stamina ?? 12) <= 10 && !player.position.toUpperCase().includes('GK')) {
     primaryRisk = `Stamina ${player.attributes.stamina}/20 — Window 1 (60–63') sub candidate`;
-  } else if (player.contractExpiryMonths !== undefined && player.contractExpiryMonths <= 6) {
+  } else if (
+    !player.onTrial &&
+    player.contractExpiryMonths !== undefined &&
+    player.contractExpiryMonths <= 6
+  ) {
     primaryRisk = `Contract expires in ${player.contractExpiryMonths}m (${player.expires})`;
   }
 
@@ -235,7 +239,7 @@ export function evaluateSquadPlayerCard(
   const group = getPosGroup(player.position);
   const divWage = options?.divisionBenchmarks?.byPositionGroup?.[group]?.medianWeeklyWage ?? 0;
   const seniorWages = allPlayers
-    .filter((p) => (p.teamSlot === undefined || p.teamSlot === 0) && p.wagePw > 0)
+    .filter((p) => !p.onTrial && (p.teamSlot === undefined || p.teamSlot === 0) && p.wagePw > 0)
     .map((p) => p.wagePw);
   const medianSquadWage =
     seniorWages.length > 0
@@ -244,22 +248,27 @@ export function evaluateSquadPlayerCard(
   const refWage = divWage > 0 ? divWage : medianSquadWage;
 
   const valueTag =
-    !Number.isFinite(player.wagePw)
-      ? 'Wage not decoded'
-      : player.wagePw <= 0
-        ? 'Youth / Non-Contract'
-      : player.wagePw <= refWage * 0.75 && dna.overallDnaScore >= 58
-        ? 'High Wage Value'
-        : player.wagePw >= refWage * 1.45 && dna.overallDnaScore < 62
-          ? 'Expensive Wage'
-          : 'Fair Market Wage';
+    player.onTrial
+      ? 'On Trial'
+      : !Number.isFinite(player.wagePw)
+        ? 'Wage not decoded'
+        : player.wagePw <= 0
+          ? 'Youth / Non-Contract'
+        : player.wagePw <= refWage * 0.75 && dna.overallDnaScore >= 58
+          ? 'High Wage Value'
+          : player.wagePw >= refWage * 1.45 && dna.overallDnaScore < 62
+            ? 'Expensive Wage'
+            : 'Fair Market Wage';
 
   // Verdict label & tone aligned cleanly with Transfers & Youth protection
   const isYouth = player.age <= 21 && (player.potential - player.ability >= 0.75 || player.teamSlot !== 0);
   let verdictLabel = 'Solid Squad Option';
   let tone: CardIntelligenceSummary['tone'] = 'slate';
 
-  if (options?.transferVerdict === 'Sell / Transfer List' || player.status === 'Surplus') {
+  if (player.onTrial) {
+    verdictLabel = 'On Trial';
+    tone = 'sky';
+  } else if (options?.transferVerdict === 'Sell / Transfer List' || player.status === 'Surplus') {
     verdictLabel = 'Surplus / Offload';
     tone = 'rose';
   } else if (options?.transferVerdict === 'Protect Youth Asset' || (isYouth && player.potential >= 3.5)) {

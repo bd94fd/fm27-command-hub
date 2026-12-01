@@ -320,6 +320,7 @@ export interface PlayerProgressionSnapshot {
   age: number;
   abilityStars?: number;
   potentialStars?: number;
+  onTrial?: boolean;
   attributes: Record<string, number>;
 }
 
@@ -500,6 +501,9 @@ export function buildProgressionSnapshot(
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
   for (const p of players) {
+    if (p.onTrial) {
+      continue;
+    }
     if (typeof p.uid !== 'number' || !Number.isFinite(p.uid) || p.uid <= 0) {
       continue;
     }
@@ -682,6 +686,7 @@ export function computeProgressionDiff(
   const dnaWeights = loadPersistedClubDnaWeights();
 
   for (const latestPlayer of Object.values(latestPlayers)) {
+    if (latestPlayer.onTrial) continue;
     const uid = latestPlayer.uid;
     const basePlayer = baselinePlayers[uid];
 

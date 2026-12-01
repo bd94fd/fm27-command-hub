@@ -277,8 +277,9 @@ export function getPositionGroup(pos: string): Exclude<PositionGroupFilter, 'ALL
   return 'MID';
 }
 
-export function getSquadPositionOrder(pos: string): number {
-  const p = (pos || '').toUpperCase().trim();
+function rankSinglePositionToken(token: string): number {
+  const p = token.toUpperCase().trim();
+  if (!p) return 8;
   if (p.includes('GK')) return 0;
   if (/\b(DL|LB|WBL)\b/.test(p)) return 1;
   if (/\b(DC|CB)\b|^D\s*\(C\)/.test(p)) return 2;
@@ -287,8 +288,17 @@ export function getSquadPositionOrder(pos: string): number {
   if (/\bDM\b/.test(p)) return 4;
   if (/\b(MC|CM|ML|MR|M\s*\()/.test(p)) return 5;
   if (/\b(AMC|AM|AML|AMR|LW|RW)\b/.test(p)) return 6;
-  if (/\b(ST|CF|SC)\b/.test(p)) return 7;
+  if (/\b(ST|STC|CF|SC)\b/.test(p)) return 7;
   return 8;
+}
+
+export function getSquadPositionOrder(pos: string): number {
+  const raw = (pos || '').trim();
+  if (!raw) return 8;
+  const primaryToken = raw.split(/[,/]/)[0]?.trim() || raw;
+  const primaryRank = rankSinglePositionToken(primaryToken);
+  if (primaryRank < 8) return primaryRank;
+  return rankSinglePositionToken(raw);
 }
 
 export function extractExpiryYear(expires?: string): string | null {
@@ -450,8 +460,8 @@ export function buildEnrichedSquadRows(
       null;
     const otherCompBan = !activeNextBan && bans.length > 0 ? bans[0] : null;
     const displayBan = activeNextBan || otherCompBan;
-    const expiryYear = extractExpiryYear(player.expires);
-    const isExpiringSoon = contract.renewalRisk === 'Expiring Soon';
+    const expiryYear = player.onTrial ? null : extractExpiryYear(player.expires);
+    const isExpiringSoon = !player.onTrial && contract.renewalRisk === 'Expiring Soon';
 
     return {
       player,

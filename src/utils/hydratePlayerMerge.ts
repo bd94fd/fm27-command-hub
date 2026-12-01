@@ -224,20 +224,23 @@ export function mergeSquadWithSave({
     if (typeof dp.subApps === 'number' && Number.isFinite(dp.subApps)) {
       next.subApps = dp.subApps;
     }
-    if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
-      next.expires = dp.expires;
-    } else if (dp.onTrial === true) {
+    if (dp.onTrial === true) {
       next.expires = MISSING_VALUE;
-    }
-    if (typeof dp.contractExpiryMonths === 'number') {
-      next.contractExpiryMonths = dp.contractExpiryMonths;
-    } else if (dp.onTrial === true) {
       next.contractExpiryMonths = undefined;
-    }
-    if (dp.contractDetails) {
-      next.contractDetails = dp.contractDetails;
-    } else if (dp.onTrial === true) {
-      next.contractDetails = undefined;
+      next.contractDetails =
+        dp.contractDetails?.promisedPlayingTime === 'On Trial'
+          ? dp.contractDetails
+          : undefined;
+    } else {
+      if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
+        next.expires = dp.expires;
+      }
+      if (typeof dp.contractExpiryMonths === 'number') {
+        next.contractExpiryMonths = dp.contractExpiryMonths;
+      }
+      if (dp.contractDetails) {
+        next.contractDetails = dp.contractDetails;
+      }
     }
     const pBans = bansByUid.get(dp.uid) || [];
     if (pBans.length > 0) {
@@ -474,11 +477,17 @@ export function mergeSquadWithSave({
       heightCm: dp.heightCm,
       positionRatings: dp.positionRatings ?? null,
       expires:
-        typeof dp.expires === 'string' && dp.expires.trim()
-          ? dp.expires
-          : MISSING_VALUE,
-      contractExpiryMonths: dp.contractExpiryMonths,
-      contractDetails: dp.contractDetails ?? undefined,
+        dp.onTrial
+          ? MISSING_VALUE
+          : typeof dp.expires === 'string' && dp.expires.trim()
+            ? dp.expires
+            : MISSING_VALUE,
+      contractExpiryMonths: dp.onTrial ? undefined : dp.contractExpiryMonths,
+      contractDetails: dp.onTrial
+        ? dp.contractDetails?.promisedPlayingTime === 'On Trial'
+          ? dp.contractDetails
+          : undefined
+        : (dp.contractDetails ?? undefined),
       activeSuspensions: bansByUid.get(dp.uid) || [],
       nation: dp.nation?.trim() || MISSING_VALUE,
       wagePw: dp.onTrial

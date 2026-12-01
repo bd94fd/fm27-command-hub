@@ -75,6 +75,11 @@ const StaffKpiStrip: React.FC<{ kpi: StaffKpiSummary }> = ({ kpi }) => (
       <div className="mt-0.5 sm:mt-1 font-mono text-xs sm:text-sm font-bold text-emerald-300 break-words tabular-nums">
         {kpi.weeklyPayrollLabel}
       </div>
+      {kpi.excludedBoardCount > 0 && (
+        <div className="text-micro text-slate-400">
+          Excl. {kpi.excludedBoardCount} unpaid board {kpi.excludedBoardCount === 1 ? 'member' : 'members'}
+        </div>
+      )}
     </div>
     <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3.5 min-w-0">
       <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
@@ -368,25 +373,6 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             </div>
           </div>
 
-          {realVacancies.length > 0 && (
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
-                <Briefcase className="h-3.5 w-3.5" />
-                Open Market Vacancies ({realVacancies.length}):
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {realVacancies.slice(0, 6).map((v, idx) => (
-                  <span
-                    key={`${v.club || 'club'}-${v.role || 'role'}-${idx}`}
-                    className="rounded-md bg-slate-900/95 border border-slate-700 px-2 py-0.5 text-xs text-slate-300"
-                  >
-                    {v.role || 'Staff'} · {v.club || 'Club'}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
             {filtered.length === 0 ? (
               <div className="p-10 text-center space-y-1">
@@ -570,6 +556,29 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
               </>
             )}
           </div>
+
+          {realVacancies.length > 0 && (
+            <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-xs">
+              <summary className="cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
+                <span className="inline-flex items-center gap-1.5">
+                  <Briefcase className="h-3.5 w-3.5 text-sky-400" />
+                  Open Market Vacancies ({realVacancies.length})
+                  <span className="font-normal text-slate-400">· Other clubs</span>
+                </span>
+                <span className="text-micro font-mono text-sky-300">Show</span>
+              </summary>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {realVacancies.slice(0, 12).map((v, idx) => (
+                  <span
+                    key={`${v.club || 'club'}-${v.role || 'role'}-${idx}`}
+                    className="rounded-md bg-slate-900/95 border border-slate-700 px-2 py-0.5 text-xs text-slate-300"
+                  >
+                    {v.role || 'Staff'} · {v.club || 'Club'}
+                  </span>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">

@@ -294,10 +294,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       Wage vs Squad
                     </div>
                     <div className="mt-0.5 font-mono text-micro font-semibold text-amber-300 truncate">
-                      £{item.budget.expectedWagePw.toLocaleString()}/wk
-                      {item.budget.netWeeklyWageDelta !== null
-                        ? ` (${item.budget.netWeeklyWageDelta <= 0 ? '' : '+'}£${item.budget.netWeeklyWageDelta})`
-                        : ''}
+                      {item.budget.expectedWagePw > 0
+                        ? `£${item.budget.expectedWagePw.toLocaleString()}/wk${
+                            item.budget.netWeeklyWageDelta !== null
+                              ? ` (${item.budget.netWeeklyWageDelta <= 0 ? '' : '+'}£${item.budget.netWeeklyWageDelta})`
+                              : ''
+                          }`
+                        : '--'}
                     </div>
                   </div>
                 </div>

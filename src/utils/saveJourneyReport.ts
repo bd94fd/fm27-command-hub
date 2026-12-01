@@ -155,12 +155,14 @@ export function diffSaveHistoryPoints(
   previous: SaveHistoryPoint,
   current: SaveHistoryPoint
 ): SnapshotDiffSummary {
+  const prevPermanent = previous.players.filter((p) => !p.onTrial);
+  const currPermanent = current.players.filter((p) => !p.onTrial);
   const prevByUid = new Map<number, CompactPlayerSnapshot>();
-  for (const p of previous.players) {
+  for (const p of prevPermanent) {
     prevByUid.set(p.uid, p);
   }
   const currByUid = new Map<number, CompactPlayerSnapshot>();
-  for (const p of current.players) {
+  for (const p of currPermanent) {
     currByUid.set(p.uid, p);
   }
 
@@ -170,13 +172,13 @@ export function diffSaveHistoryPoints(
   const departed: CompactPlayerSnapshot[] = [];
   const contractChanges: ContractChangeDelta[] = [];
 
-  for (const prev of previous.players) {
+  for (const prev of prevPermanent) {
     if (!currByUid.has(prev.uid)) {
       departed.push(prev);
     }
   }
 
-  for (const curr of current.players) {
+  for (const curr of currPermanent) {
     const prev = prevByUid.get(curr.uid);
     if (!prev) {
       newgens.push({
@@ -493,15 +495,23 @@ export function buildDeepJourneyReport(
   });
 
   // Player match-stat deltas between saves (only subtract within the same football season!)
-  const prevByUid = new Map(previous.players.map((p) => [p.uid, p]));
+  const prevByUid = new Map(
+    previous.players.filter((p) => !p.onTrial).map((p) => [p.uid, p])
+  );
   const playerStatDeltas: DeepJourneyReport['playerStatDeltas'] = [];
   if (sameSeason) {
     for (const curr of current.players) {
+      if (curr.onTrial) continue;
       const prev = prevByUid.get(curr.uid);
       if (!prev) continue;
-      const goalsDelta = (curr.goals ?? 0) - (prev.goals ?? 0);
-      const assistsDelta = (curr.assists ?? 0) - (prev.assists ?? 0);
-      const minutesDelta = (curr.minutes ?? 0) - (prev.minutes ?? 0);
+      const rawGoalsDelta = (curr.goals ?? 0) - (prev.goals ?? 0);
+      const rawAssistsDelta = (curr.assists ?? 0) - (prev.assists ?? 0);
+      const rawMinutesDelta = (curr.minutes ?? 0) - (prev.minutes ?? 0);
+      // Within one football season, cumulative minutes/goals/assists cannot decrease;
+      // a negative delta indicates an older snapshot counted a wider match scope (e.g. friendlies).
+      const goalsDelta = Math.max(0, rawGoalsDelta);
+      const assistsDelta = Math.max(0, rawAssistsDelta);
+      const minutesDelta = Math.max(0, rawMinutesDelta);
       const ratingFrom = prev.rating ?? null;
       const ratingTo = curr.rating ?? null;
       const ratingDelta =
@@ -509,8 +519,8 @@ export function buildDeepJourneyReport(
           ? Number((ratingTo - ratingFrom).toFixed(2))
           : null;
       if (
-        goalsDelta !== 0 ||
-        assistsDelta !== 0 ||
+        goalsDelta > 0 ||
+        assistsDelta > 0 ||
         minutesDelta >= 90 ||
         (ratingDelta !== null && Math.abs(ratingDelta) >= 0.15)
       ) {

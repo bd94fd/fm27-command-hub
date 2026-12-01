@@ -8,25 +8,43 @@ import { MISSING_VALUE } from './squadViewHelpers';
  * groups with a neutral 10 rather than inventing a rating.
  */
 export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
-  return (decoded.staff || []).map((s, idx) => ({
-    id: `fm-staff-${s.uid || idx}`,
-    uid: s.uid,
-    name: s.name?.trim() || MISSING_VALUE,
-    role: s.role?.trim() || MISSING_VALUE,
-    age:
-      s.age !== null &&
-      s.age !== undefined &&
-      Number.isFinite(Number(s.age)) &&
-      Number(s.age) > 0
-        ? Number(s.age)
-        : NaN,
-    nation: s.nation?.trim() || MISSING_VALUE,
-    club: s.club || decoded.meta.clubName || '',
-    wagePw:
-      typeof s.wagePw === 'number' && Number.isFinite(s.wagePw) ? s.wagePw : null,
-    expires: s.expires?.trim() || MISSING_VALUE,
-    secondaryJob: s.secondaryJob ?? null,
-    jobRatings: s.jobRatings ?? null,
+  const rawStaff = decoded.staff || [];
+  const humanManagerName = (decoded.meta.managerName || '').trim().toLowerCase();
+  const hasMatchedHumanManager =
+    Boolean(humanManagerName) &&
+    rawStaff.some(
+      (s) =>
+        (s.role || '').trim().toLowerCase() === 'manager' &&
+        (s.name || '').trim().toLowerCase() === humanManagerName
+    );
+
+  return rawStaff.map((s, idx) => {
+    const rawRole = s.role?.trim() || MISSING_VALUE;
+    const isSecondaryClubManager =
+      hasMatchedHumanManager &&
+      rawRole.toLowerCase() === 'manager' &&
+      (s.name || '').trim().toLowerCase() !== humanManagerName;
+    const role = isSecondaryClubManager ? 'Reserve / Youth Manager' : rawRole;
+
+    return {
+      id: `fm-staff-${s.uid || idx}`,
+      uid: s.uid,
+      name: s.name?.trim() || MISSING_VALUE,
+      role,
+      age:
+        s.age !== null &&
+        s.age !== undefined &&
+        Number.isFinite(Number(s.age)) &&
+        Number(s.age) > 0
+          ? Number(s.age)
+          : NaN,
+      nation: s.nation?.trim() || MISSING_VALUE,
+      club: s.club || decoded.meta.clubName || '',
+      wagePw:
+        typeof s.wagePw === 'number' && Number.isFinite(s.wagePw) ? s.wagePw : null,
+      expires: s.expires?.trim() || MISSING_VALUE,
+      secondaryJob: s.secondaryJob ?? null,
+      jobRatings: s.jobRatings ?? null,
     attributes: s.attributes || {
       attacking: clampAttributeValue(s.coachingAttacking ?? 10),
       defending: clampAttributeValue(s.coachingDefending ?? 10),
@@ -50,7 +68,8 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
       physiotherapy: 10,
       sports_science: 10,
       tactical_knowledge: 10,
-      analysing_data: 10,
-    },
-  }));
+        analysing_data: 10,
+      },
+    };
+  });
 }

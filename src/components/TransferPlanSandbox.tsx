@@ -113,9 +113,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     setSavedNote(ok ? null : 'This device refused to store the plan, so it will be lost on reload.');
   }, [moves]);
 
+  const controllableSquad = useMemo(
+    () => squad.filter((player) => !player.onTrial),
+    [squad]
+  );
+
   const selectedPlayer = useMemo(
-    () => squad.find((player) => player.id === playerId) ?? null,
-    [squad, playerId]
+    () => controllableSquad.find((player) => player.id === playerId) ?? null,
+    [controllableSquad, playerId]
   );
 
   const impact = useMemo(
@@ -276,7 +281,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               className={inputClass}
             >
               <option value="">Choose a player…</option>
-              {squad.map((player) => (
+              {controllableSquad.map((player) => (
                 <option key={player.id} value={player.id}>
                   {player.name} — {player.position} — {formatWeeklyWage(player.wagePw)}
                 </option>

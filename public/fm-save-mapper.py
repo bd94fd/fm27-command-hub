@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=39"
+MAPPER_CACHE_BUSTER = "?v=40"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -3343,24 +3343,17 @@ def step_players() -> str:
         sort_keys[uid] = ability_stars
 
         is_on_trial = _is_player_on_trial(p, contract, game_date, club_uid=club_uid)
-        contract_belongs_to_other_club = bool(
-            is_on_trial
-            and contract is not None
-            and club_uid is not None
-            and _int(getattr(contract, "club_uid", None)) is not None
-            and _int(getattr(contract, "club_uid", None)) != club_uid
-        )
         contract_end = (
             None
-            if contract_belongs_to_other_club
+            if is_on_trial
             else (getattr(contract, "end", None) if contract else None)
         )
         contract_months = (
             None
-            if is_on_trial and contract_end is None
+            if is_on_trial
             else _int(
                 getattr(p, "contract_expiry_months", None),
-                _months_until(contract_end, game_date) if contract_end else (None if is_on_trial else 12),
+                _months_until(contract_end, game_date) if contract_end else 12,
             )
         )
         wage_pw = (
@@ -5156,6 +5149,15 @@ def step_3_2_staff() -> str:
                 raw_role_obj = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
                 lbl = _label(raw_role_obj)
                 if lbl and lbl.lower() not in ("unknown", "none"):
+                    if lbl.lower() == "manager" and not is_human_mgr and mgr_uid_target is not None:
+                        s_slot = _int(getattr(s_obj, "team_slot", None), None)
+                        if s_slot == 1:
+                            return "Reserve Manager"
+                        if s_slot == 2:
+                            return "U21 Manager"
+                        if s_slot is not None and s_slot >= 3:
+                            return "U18 Manager"
+                        return "Reserve / Youth Manager"
                     return lbl
                 raw_code = _int(getattr(raw_role_obj, "code", None), None)
                 if raw_code is None:
@@ -5167,7 +5169,10 @@ def step_3_2_staff() -> str:
                     if hasattr(s_unk, "get"):
                         raw_code = _int(s_unk.get("job_code") or s_unk.get("role_code"), None)
                 if raw_code is not None and raw_code in FM27_STAFF_JOB_CODE_LABELS:
-                    return FM27_STAFF_JOB_CODE_LABELS[raw_code]
+                    resolved = FM27_STAFF_JOB_CODE_LABELS[raw_code]
+                    if resolved.lower() == "manager" and not is_human_mgr and mgr_uid_target is not None:
+                        return "Reserve / Youth Manager"
+                    return resolved
                 if is_human_mgr:
                     return "Manager"
                 return None

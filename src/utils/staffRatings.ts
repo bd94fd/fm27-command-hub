@@ -604,6 +604,7 @@ export function buildUnifiedStaffMatrix(
 export interface StaffKpiSummary {
   totalStaff: number;
   weeklyPayrollLabel: string;
+  excludedBoardCount: number;
   expiringSoonCount: number;
   averageHeadlineStars: number | null;
   averageHeadlineLabel: string;
@@ -637,10 +638,12 @@ export function computeStaffKpiSummary(
   const weakDepartmentCount = evaluateBackroomDepartmentEfficiency(list).filter(
     (d) => d.status === 'Weak / Upgrade Needed'
   ).length;
+  const payroll = computeWeeklyStaffPayroll(list);
 
   return {
     totalStaff: list.length,
-    weeklyPayrollLabel: formatWeeklyStaffPayroll(computeWeeklyStaffPayroll(list)),
+    weeklyPayrollLabel: formatWeeklyStaffPayroll(payroll),
+    excludedBoardCount: payroll.excludedWithoutContractCount,
     expiringSoonCount,
     averageHeadlineStars,
     averageHeadlineLabel:

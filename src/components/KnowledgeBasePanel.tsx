@@ -372,21 +372,23 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Role Cards with Live Squad Fit */}
               <div className="space-y-3">
-                {filteredRoles.map((role) => {
-                  const topMatches =
-                    players.length > 0
-                      ? rankSquadForFm27Role(
-                          players,
-                          {
-                            positionGroup: role.positionGroup,
-                            name: role.name,
-                            phase: role.rawPhase,
-                            priorities: role.priorities,
-                          },
-                          3
-                        )
-                      : [];
-                  return (
+                {(() => {
+                  const permanentPlayers = players.filter((p) => !p.onTrial);
+                  return filteredRoles.map((role) => {
+                    const topMatches =
+                      permanentPlayers.length > 0
+                        ? rankSquadForFm27Role(
+                            permanentPlayers,
+                            {
+                              positionGroup: role.positionGroup,
+                              name: role.name,
+                              phase: role.rawPhase,
+                              priorities: role.priorities,
+                            },
+                            3
+                          )
+                        : [];
+                    return (
                     <div
                       key={role.id}
                       className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
@@ -481,7 +483,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       )}
                     </div>
                   );
-                })}
+                });
+                })()}
               </div>
             </div>
           )}
