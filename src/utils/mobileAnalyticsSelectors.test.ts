@@ -38,14 +38,10 @@ function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
   } as PlayerRecord;
 }
 
-test('ANALYTICS_DECK_TABS defines unique focused analytics deck views (R85/R86)', () => {
+test('ANALYTICS_DECK_TABS defines 5 unique non-duplicate analytics deck views (R85/R86/R128)', () => {
   const ids = ANALYTICS_DECK_TABS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids[0], 'pitch');
-  assert.ok(ids.includes('radar'));
-  assert.ok(ids.includes('scatter'));
-  assert.ok(ids.includes('xg'));
-  assert.ok(ids.includes('depth'));
+  assert.deepEqual(ids, ['pitch', 'finishing', 'pressing', 'age', 'depth']);
   assert.equal(resolveInitialAnalyticsDeckTab(true), 'pitch');
   assert.equal(resolveInitialAnalyticsDeckTab(false), 'pitch');
 });

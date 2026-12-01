@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isPrimaryMobileSectionId,
+  MOBILE_PRIMARY_SECTION_ORDER,
+  MOBILE_SECONDARY_SECTION_ORDER,
   MOBILE_SECTION_DESTINATIONS,
   MOBILE_SECTION_ORDER,
   classifyHorizontalSwipe,
@@ -11,44 +14,62 @@ import {
   stepOrderedTab,
 } from './mobileSwipeNav';
 
-test('R118: matchday-first section order puts Analyst, Matches, Tactics and Squad beside Home', () => {
+test('R128: calm 5-tab mobile top strip keeps everyday sections on 1 screen and puts admin/diagnostics in the 3x3 menu', () => {
+  assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
+    'home',
+    'analyst',
+    'matchday',
+    'squad',
+    'transfers',
+  ]);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'staff',
+    'finances',
+    'journey',
+    'diagnostics',
+  ]);
   assert.deepEqual(MOBILE_SECTION_ORDER, [
     'home',
     'analyst',
-    'matches',
-    'tactics',
+    'matchday',
     'squad',
     'transfers',
     'staff',
     'finances',
     'journey',
+    'diagnostics',
   ]);
   for (const id of MOBILE_SECTION_ORDER) {
     assert.equal(MOBILE_SECTION_DESTINATIONS[id].id, id);
   }
+  assert.equal(isPrimaryMobileSectionId('matchday'), true);
+  assert.equal(isPrimaryMobileSectionId('diagnostics'), false);
 });
 
-test('R118: resolveActiveMobileSectionId maps all app states cleanly', () => {
+test('R128: resolveActiveMobileSectionId maps all app states cleanly across Matchday and Save Diagnostics', () => {
   assert.equal(resolveActiveMobileSectionId(true, 'squad', 'analyst'), 'home');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'analyst'), 'analyst');
-  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'analyst');
+  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'finances'), 'finances');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'journey'), 'journey');
-  assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matches');
-  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'tactics');
-  assert.equal(resolveActiveMobileSectionId(false, 'setpieces', 'analyst'), 'tactics');
+  assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matchday');
+  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
+  assert.equal(resolveActiveMobileSectionId(false, 'setpieces', 'analyst'), 'matchday');
   assert.equal(resolveActiveMobileSectionId(false, 'squad', 'analyst'), 'squad');
   assert.equal(resolveActiveMobileSectionId(false, 'recruitment', 'analyst'), 'transfers');
   assert.equal(resolveActiveMobileSectionId(false, 'staff', 'analyst'), 'staff');
 });
 
-test('R118: stepMobileSection stops cleanly at Home (left) and Journey (right)', () => {
+test('R128: stepMobileSection glides across the 5 primary tabs and returns null on secondary admin pages', () => {
   assert.equal(stepMobileSection('home', 'prev'), null);
   assert.equal(stepMobileSection('home', 'next'), 'analyst');
-  assert.equal(stepMobileSection('analyst', 'next'), 'matches');
-  assert.equal(stepMobileSection('matches', 'prev'), 'analyst');
-  assert.equal(stepMobileSection('journey', 'next'), null);
-  assert.equal(stepMobileSection('journey', 'prev'), 'finances');
+  assert.equal(stepMobileSection('analyst', 'next'), 'matchday');
+  assert.equal(stepMobileSection('matchday', 'prev'), 'analyst');
+  assert.equal(stepMobileSection('matchday', 'next'), 'squad');
+  assert.equal(stepMobileSection('squad', 'next'), 'transfers');
+  assert.equal(stepMobileSection('transfers', 'next'), null);
+  assert.equal(stepMobileSection('finances', 'next'), null);
+  assert.equal(stepMobileSection('diagnostics', 'prev'), null);
 });
 
 test('R118: stepOrderedTab steps inner tabs and returns null at boundaries or unknown tab', () => {

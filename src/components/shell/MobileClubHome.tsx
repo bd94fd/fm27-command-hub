@@ -359,32 +359,58 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         </div>
       )}
 
-      {/* 5. Quick Tools Row: Knowledge Base, Share & Export, Data Quality */}
-      <div className="grid grid-cols-3 gap-1.5">
-        <button
-          type="button"
-          onClick={onOpenKnowledgeBase}
-          className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors"
-        >
-          <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          <span className="truncate">Playbook KB</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenShare}
-          className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors"
-        >
-          <Share2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-          <span className="truncate">Share</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenSection('sync', 'quality')}
-          className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors"
-        >
-          <ShieldCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-          <span className="truncate">Data Info</span>
-        </button>
+      {/* 5. 1-Tap Club Admin & Tools (Staff, Finances, Journey, Playbook, Share, Save Diagnostics) */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenSection('staff')}
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <span className="truncate">Staff{staff.length > 0 ? ` (${staff.length})` : ''}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('sync', 'finances')}
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <span className="truncate">Finances</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('sync', 'journey')}
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <span className="truncate">Journey</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenKnowledgeBase}
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className="truncate">Playbook KB</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenShare}
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Share2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+            <span className="truncate">Share</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('sync', 'quality')}
+            aria-label="Save Diagnostics and Data Info"
+            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+            <span className="truncate">Diagnostics</span>
+          </button>
+        </div>
       </div>
     </section>
   );

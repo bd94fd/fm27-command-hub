@@ -44,6 +44,7 @@ import {
   Check,
   MoreHorizontal,
   RefreshCw,
+  Sliders,
 } from 'lucide-react';
 import {
   MatchLogEntry,
@@ -108,7 +109,7 @@ import { AnalystComposer } from './analyst/AnalystComposer';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 import { NextMatchBriefingCard } from './analyst/NextMatchBriefingCard';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
-import { MobileHubTabs, MobileHubView } from './analyst/MobileHubTabs';
+type MobileHubView = 'chat' | 'finances' | 'journey' | 'data';
 import {
   buildFinancesPanelFromSave,
 } from '../utils/clubFinances';
@@ -214,6 +215,7 @@ interface AutoSyncWorkspaceProps {
   externalFmFile?: File | null;
   onClearExternalFmFile?: () => void;
   onBusyStateChange?: (busy: boolean) => void;
+  onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
 }
 
 export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
@@ -253,6 +255,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   externalFmFile = null,
   onClearExternalFmFile,
   onBusyStateChange,
+  onOpenCalibrationLab,
 }) => {
   const latestMatch = matches[0];
   const nextEventNum = (latestMatch?.eventNumber || matches.length) + 1;
@@ -1038,9 +1041,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           : 'border-slate-200 dark:border-slate-800'
       }`}
     >
-      {/* FIRST-ENTRY HERO (shown cleanly when no save & no chat yet) */}
+      {/* FIRST-ENTRY HERO (shown cleanly when no save & no chat yet; hidden on mobile admin views) */}
       {!hasLoadedSave && turns.length === 0 && !fmDecodeStage ? (
-        <div className="p-5 sm:p-8 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60">
+        <div
+          className={`${
+            mobileHubView === 'chat' ? 'block' : 'hidden md:block'
+          } p-5 sm:p-8 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
+        >
           <div className="max-w-xl mx-auto space-y-4 text-center">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-micro font-semibold text-emerald-300">
               <Sparkles className="w-3.5 h-3.5" />
@@ -1226,8 +1233,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
         </div>
       ) : (
-        /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE */
-        <div className="px-3 py-2 md:px-4 md:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+        /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (hidden on mobile admin views) */
+        <div
+          className={`${
+            mobileHubView === 'chat' ? 'flex' : 'hidden md:flex'
+          } px-3 py-2 md:px-4 md:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex-wrap items-center justify-between gap-2`}
+        >
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
@@ -1599,16 +1610,32 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* MOBILE HUB VIEW SPLIT: Chat | Finances | Journey | Data (< md only) */}
-      <MobileHubTabs
-        view={mobileHubView}
-        onViewChange={setMobileHubView}
-        turnCount={turns.length}
-        hasJourneyReport={Boolean(latestJourneyReport)}
-        dataQualityMissing={
-          dataQualityReport ? dataQualityReport.checks.missing : null
-        }
-      />
+      {/* CLEAN MOBILE SECTION HEADER FOR FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R128: no duplicate Hub sub-bar) */}
+      {mobileHubView !== 'chat' && (
+        <div className="md:hidden px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              {mobileHubView === 'finances'
+                ? 'Club Finances'
+                : mobileHubView === 'journey'
+                  ? 'Season Journey'
+                  : 'Save Diagnostics'}
+            </h2>
+            <p className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              {clubName && clubName !== '--'
+                ? `${clubName}${currentSaveDate && currentSaveDate !== '--' ? ` · ${currentSaveDate}` : ''}`
+                : 'Awaiting .fm Save'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileHubView('chat')}
+            className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-micro font-semibold cursor-pointer transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            Ask Analyst
+          </button>
+        </div>
+      )}
 
       {/* MAIN CHAT BODY + COMPOSER */}
       <div
@@ -1799,15 +1826,51 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SAVE DATA QUALITY PANEL — mobile sub-tab, always visible on desktop */}
-      {(isDesktopViewport || mobileHubView === 'data') && dataQualityReport && (
+      {/* SAVE DIAGNOSTICS PANEL (Data Quality, Save Compatibility & Binary Calibration Lab) */}
+      {(isDesktopViewport || mobileHubView === 'data') && (dataQualityReport || mobileHubView === 'data' || onOpenCalibrationLab) && (
         <div
           className={
-            mobileHubView === 'data' ? 'block p-3.5 md:p-0' : 'hidden md:block'
+            mobileHubView === 'data'
+              ? 'block p-3.5 md:p-0 space-y-3'
+              : 'hidden md:block space-y-3'
           }
         >
-          <DataQualityPanel report={dataQualityReport} />
-          <SaveCompatibilityPanel compatibility={saveCompatibility} />
+          {dataQualityReport ? (
+            <>
+              <DataQualityPanel report={dataQualityReport} />
+              <SaveCompatibilityPanel compatibility={saveCompatibility} />
+            </>
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Save Data Quality &amp; Compatibility
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Import a `.fm` save file to inspect decoded coverage, patch compatibility, and layout health.
+              </p>
+            </div>
+          )}
+
+          {onOpenCalibrationLab && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  FM27 Binary Calibration Lab
+                </h3>
+                <p className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
+                  Optional advanced inspector for raw tactic role bytes, team instructions, and save diffs.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenCalibrationLab('roles')}
+                className="min-h-[40px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Sliders className="w-3.5 h-3.5 shrink-0" />
+                <span>Open Binary Calibration Lab</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
