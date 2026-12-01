@@ -276,16 +276,32 @@ async function main() {
       await runStep(client, 'Import real .fm save', async () => {
         const started = Date.now();
         await client.setFileInput('input[accept=".fm"]', savePath);
-        const firstTeam = await client.waitFor(
+        const hydratedMarker = await client.waitFor(
           `(() => {
             const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-            const count = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
-            return count > 0 ? count : 0;
+            const firstTeamMatch = text.match(/(\\d+)\\s*First Team/);
+            if (firstTeamMatch && Number(firstTeamMatch[1]) > 0) {
+              return { mode: 'desktop-hub', firstTeamCount: Number(firstTeamMatch[1]) };
+            }
+            if (/Live Save\\s*·/i.test(text) && !/Awaiting \\.fm Save/i.test(text)) {
+              return { mode: 'mobile-home', liveSave: true };
+            }
+            return null;
           })()`,
           { timeout: args.timeout, interval: 1500, label: 'real save hydration' },
         );
+        // Wait for background Stage 4/4 sync pill to finish if still decoding
+        await client
+          .waitFor(
+            `(() => {
+              const body = (document.body?.innerText || '').replace(/\\s+/g, ' ');
+              return !/Stage \\d\\/4|Finishing background decode|Loading fixtures/i.test(body);
+            })()`,
+            { timeout: 180000, interval: 2000, label: 'background decode completion' },
+          )
+          .catch(() => null);
         await sleep(1000);
-        return { firstTeamCount: firstTeam, importSeconds: Math.round((Date.now() - started) / 1000) };
+        return { ...hydratedMarker, importSeconds: Math.round((Date.now() - started) / 1000) };
       }),
     );
 
@@ -295,16 +311,21 @@ async function main() {
         await runStep(client, `Section: ${tabLabel}`, async () => {
           const switched = await clickTab(client.evaluate, sleep, tabLabel);
           if (!switched) throw new Error(`Failed to switch to section ${tabLabel}`);
-          await sleep(400);
+          await sleep(500);
           return { switched };
         }),
       );
     }
 
-    // 4. Walk core overlays
+    // 4. Walk core overlays: Menu / More sheet
     steps.push(
-      await runStep(client, 'Overlay: More sheet', async () => {
+      await runStep(client, 'Overlay: Menu / More sheet', async () => {
         const opened = await client.evaluate(`(() => {
+          const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+          if (menuBtn && menuBtn.getClientRects().length > 0) {
+            menuBtn.click();
+            return true;
+          }
           const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
           const btn = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
           if (!btn) return false;
@@ -313,6 +334,56 @@ async function main() {
         })()`);
         if (opened) {
           await sleep(500);
+          await client.pressEscape();
+          await sleep(300);
+        }
+        return { opened };
+      }),
+    );
+
+    // 5. Walk core overlays: Share & Export modal
+    steps.push(
+      await runStep(client, 'Overlay: Share & Export', async () => {
+        const opened = await client.evaluate(`(() => {
+          const btn = [...document.querySelectorAll('button')].find(
+            (b) =>
+              b.getClientRects().length > 0 &&
+              (/share/i.test(b.getAttribute('aria-label') || '') ||
+                /^Share$/i.test(b.textContent.trim())),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`);
+        if (opened) {
+          await sleep(600);
+          await client.pressEscape();
+          await sleep(300);
+        }
+        return { opened };
+      }),
+    );
+
+    // 6. Walk core overlays: Player Detail modal (from Squad)
+    steps.push(
+      await runStep(client, 'Overlay: Player Detail', async () => {
+        await clickTab(client.evaluate, sleep, 'Squad');
+        await sleep(500);
+        const opened = await client.evaluate(`(() => {
+          const main = document.querySelector('main');
+          if (!main) return false;
+          const rowBtn = [...main.querySelectorAll('button, tr[tabindex="0"], [role="button"]')].find(
+            (el) =>
+              el.getClientRects().length > 0 &&
+              /★/.test(el.textContent || '') &&
+              !/show all|show more|filter|sort|compare|export/i.test(el.textContent || ''),
+          );
+          if (!rowBtn) return false;
+          rowBtn.click();
+          return true;
+        })()`);
+        if (opened) {
+          await sleep(700);
           await client.pressEscape();
           await sleep(300);
         }
