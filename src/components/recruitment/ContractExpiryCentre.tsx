@@ -1,10 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type {
   ContractCentreRow,
   ContractCentreSummary,
   ContractDecision,
 } from '../../utils/contractExpiryCentre';
 import { formatCompactCurrency, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import {
+  CONTRACT_EXPIRY_SORT_OPTIONS,
+  ContractExpiryKindFilter,
+  ContractExpirySortKey,
+  filterAndSortContractExpiryRows,
+  getDefaultSortDir,
+  SortDirection,
+} from '../../utils/listSortHelpers';
+import { CompactListToolbar } from '../CompactListToolbar';
 
 interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
@@ -44,8 +53,28 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   const plannedCount = summary.renewedCount + summary.soldCount + summary.releasedCount;
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const visibleRows = expanded ? summary.rows : summary.rows.slice(0, COLLAPSED_ROW_COUNT);
-  const hiddenCount = summary.rows.length - visibleRows.length;
+  const [kindFilter, setKindFilter] = useState<ContractExpiryKindFilter>('all');
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<ContractExpirySortKey>('expiry');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
+
+  const filteredRows = useMemo(
+    () => filterAndSortContractExpiryRows(summary.rows, kindFilter, search, sortBy, sortDir),
+    [summary.rows, kindFilter, search, sortBy, sortDir]
+  );
+
+  const visibleRows = expanded ? filteredRows : filteredRows.slice(0, COLLAPSED_ROW_COUNT);
+  const hiddenCount = filteredRows.length - visibleRows.length;
+
+  const kindChips = useMemo(
+    () =>
+      [
+        { id: 'all' as const, label: `All (${summary.rows.length})` },
+        { id: 'player' as const, label: `Players (${summary.playerCount})` },
+        { id: 'staff' as const, label: `Staff (${summary.staffCount})` },
+      ] as const,
+    [summary.rows.length, summary.playerCount, summary.staffCount]
+  );
 
   return (
     <section
@@ -152,103 +181,132 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               ` ${summary.cappedValueCount} value${summary.cappedValueCount === 1 ? ' is' : 's are'} at the save's 300m ceiling, so the fee total is a minimum.`}
           </p>
 
-          <ul className="space-y-2">
-            {visibleRows.map((row) => {
-              const badge = urgencyBadge(row);
-              const activeDecision = row.decision;
-              return (
-                <li
-                  key={row.key}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      {row.kind === 'player' && onSelectPlayer ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPlayer(row.id)}
-                          className="text-left min-h-11 cursor-pointer"
-                        >
-                          <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
+          <CompactListToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search expiring player or staff…"
+            searchAriaLabel="Search expiring contracts"
+            sortBy={sortBy}
+            sortDir={sortDir}
+            sortOptions={CONTRACT_EXPIRY_SORT_OPTIONS}
+            sortAriaLabel="Sort expiring contracts"
+            onSortChange={(nextKey) => {
+              setSortBy(nextKey);
+              setSortDir(getDefaultSortDir(CONTRACT_EXPIRY_SORT_OPTIONS, nextKey));
+            }}
+            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            chips={kindChips}
+            activeChip={kindFilter}
+            onChipChange={(nextKind) => {
+              setKindFilter(nextKind);
+              setExpanded(false);
+            }}
+            chipsAriaLabel="Filter expiring contracts by players or staff"
+          />
+
+          {filteredRows.length === 0 ? (
+            <p className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+              No expiring contracts match this filter.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {visibleRows.map((row) => {
+                const badge = urgencyBadge(row);
+                const activeDecision = row.decision;
+                return (
+                  <li
+                    key={row.key}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        {row.kind === 'player' && onSelectPlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectPlayer(row.id)}
+                            className="text-left min-h-11 cursor-pointer"
+                          >
+                            <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
+                              {row.name}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">
                             {row.name}
                           </span>
-                        </button>
-                      ) : (
-                        <span className="text-sm font-bold text-slate-900 dark:text-white">
-                          {row.name}
-                        </span>
-                      )}
-                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-700 dark:text-slate-300">
-                          {row.roleLabel}
-                        </span>
-                        {row.age !== null && (
-                          <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
-                            {row.age}y
-                          </span>
                         )}
-                        <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
-                          Exp {row.expiresLabel}
-                        </span>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-2xs font-mono font-bold ${badge.cls}`}
-                        >
-                          {badge.text}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                        {formatWeeklyWage(row.weeklyWage)}
-                      </div>
-                      {row.marketValue !== null && (
-                        <div className="font-mono text-2xs text-slate-500 dark:text-slate-400 tabular-nums">
-                          {formatCompactCurrency(row.marketValue)}
-                          {row.marketValueCapped ? '+' : ''}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {row.recommendation}
-                  </p>
-
-                  <div
-                    role="group"
-                    aria-label={`Plan for ${row.name}`}
-                    className="grid grid-cols-3 gap-1.5"
-                  >
-                    {DECISION_LABELS.map((option) => {
-                      const isActive = activeDecision === option.id;
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                          className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors cursor-pointer ${
-                            isActive
-                              ? option.active
-                              : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {option.label}
-                          {row.suggestedDecision === option.id && (
-                            <span className="ml-1 text-2xs opacity-70" aria-hidden="true">
-                              •
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-700 dark:text-slate-300">
+                            {row.roleLabel}
+                          </span>
+                          {row.age !== null && (
+                            <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                              {row.age}y
                             </span>
                           )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                          <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                            Exp {row.expiresLabel}
+                          </span>
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-2xs font-mono font-bold ${badge.cls}`}
+                          >
+                            {badge.text}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                          {formatWeeklyWage(row.weeklyWage)}
+                        </div>
+                        {row.marketValue !== null && (
+                          <div className="font-mono text-2xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            {formatCompactCurrency(row.marketValue)}
+                            {row.marketValueCapped ? '+' : ''}
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-          {(hiddenCount > 0 || expanded) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {row.recommendation}
+                    </p>
+
+                    <div
+                      role="group"
+                      aria-label={`Plan for ${row.name}`}
+                      className="grid grid-cols-3 gap-1.5"
+                    >
+                      {DECISION_LABELS.map((option) => {
+                        const isActive = activeDecision === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
+                            className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              isActive
+                                ? option.active
+                                : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {option.label}
+                            {row.suggestedDecision === option.id && (
+                              <span className="ml-1 text-2xs opacity-70" aria-hidden="true">
+                                •
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {(hiddenCount > 0 || expanded) && filteredRows.length > COLLAPSED_ROW_COUNT && (
             <button
               type="button"
               onClick={() => setExpanded((open) => !open)}
@@ -256,8 +314,8 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               className="min-h-11 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {expanded
-                ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${summary.rows.length})`
-                : `Show all ${summary.rows.length} expiring contracts`}
+                ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${filteredRows.length})`
+                : `Show all ${filteredRows.length} expiring contracts (${hiddenCount} more)`}
             </button>
           )}
         </>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, GitCompare, Search, Sparkles } from 'lucide-react';
+import { CheckCircle2, GitCompare, Sparkles } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -14,6 +14,14 @@ import {
   nextWindowLimit,
   takeLeadingWindow,
 } from '../../utils/listWindow';
+import {
+  getDefaultSortDir,
+  SortDirection,
+  sortSquadAdviceItems,
+  SQUAD_ADVICE_SORT_OPTIONS,
+  SquadAdviceSortKey,
+} from '../../utils/listSortHelpers';
+import { CompactListToolbar } from '../CompactListToolbar';
 import { verdictBadgeClass } from './recruitmentBadges';
 import type { PlayerAdviceItem } from './recruitmentTypes';
 
@@ -44,80 +52,80 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   onOpenShortlistTarget,
   onCompareShortlistTarget,
 }) => {
+  const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
   useEffect(() => {
     setVisibleLimit(MOBILE_LIST_PAGE_SIZE);
-  }, [verdictFilter, search]);
+  }, [verdictFilter, search, sortBy, sortDir]);
+
+  const sortedAdvice = useMemo(
+    () => sortSquadAdviceItems(filteredAdvice, sortBy, sortDir),
+    [filteredAdvice, sortBy, sortDir]
+  );
 
   const visibleAdvice = useMemo(
-    () => takeLeadingWindow(filteredAdvice, visibleLimit),
-    [filteredAdvice, visibleLimit]
+    () => takeLeadingWindow(sortedAdvice, visibleLimit),
+    [sortedAdvice, visibleLimit]
+  );
+
+  const adviceChips = useMemo(
+    () =>
+      [
+        { id: 'ALL' as const, label: `All (${scopedPlayerAdvice.length})` },
+        {
+          id: 'Protect Youth Asset' as const,
+          label: `Youth (${scopedCountsByVerdict['Protect Youth Asset']})`,
+        },
+        {
+          id: 'Renew Now' as const,
+          label: `Renew (${scopedCountsByVerdict['Renew Now']})`,
+        },
+        {
+          id: 'Sell / Transfer List' as const,
+          label: `Sell (${scopedCountsByVerdict['Sell / Transfer List']})`,
+        },
+        {
+          id: 'Replace Before Selling' as const,
+          label: `Replace 1st (${scopedCountsByVerdict['Replace Before Selling']})`,
+        },
+        {
+          id: 'Let Expire' as const,
+          label: `Let Expire (${scopedCountsByVerdict['Let Expire']})`,
+        },
+        {
+          id: 'Loan Out' as const,
+          label: `Loan (${scopedCountsByVerdict['Loan Out']})`,
+        },
+        {
+          id: 'Hold' as const,
+          label: `Hold (${scopedCountsByVerdict['Hold']})`,
+        },
+      ] as const,
+    [scopedPlayerAdvice.length, scopedCountsByVerdict]
   );
 
   return (
     <div className="space-y-3">
-      {/* Filter Pills + Search */}
-      <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
-        <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-1 sm:pb-0">
-          {(
-            [
-              { id: 'ALL', label: `All (${scopedPlayerAdvice.length})` },
-              {
-                id: 'Protect Youth Asset',
-                label: `Youth (${scopedCountsByVerdict['Protect Youth Asset']})`,
-              },
-              {
-                id: 'Renew Now',
-                label: `Renew (${scopedCountsByVerdict['Renew Now']})`,
-              },
-              {
-                id: 'Sell / Transfer List',
-                label: `Sell (${scopedCountsByVerdict['Sell / Transfer List']})`,
-              },
-              {
-                id: 'Replace Before Selling',
-                label: `Replace 1st (${scopedCountsByVerdict['Replace Before Selling']})`,
-              },
-              {
-                id: 'Let Expire',
-                label: `Let Expire (${scopedCountsByVerdict['Let Expire']})`,
-              },
-              {
-                id: 'Loan Out',
-                label: `Loan (${scopedCountsByVerdict['Loan Out']})`,
-              },
-              {
-                id: 'Hold',
-                label: `Hold (${scopedCountsByVerdict['Hold']})`,
-              },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setVerdictFilter(pill.id)}
-              className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
-                verdictFilter === pill.id
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative sm:w-56">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter player, pos, tag…"
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 sm:py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500"
-          />
-        </div>
-      </div>
+      <CompactListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Filter player, pos, tag…"
+        searchAriaLabel="Filter squad transfer advice"
+        sortBy={sortBy}
+        sortDir={sortDir}
+        sortOptions={SQUAD_ADVICE_SORT_OPTIONS}
+        sortAriaLabel="Sort squad transfer advice"
+        onSortChange={(nextKey) => {
+          setSortBy(nextKey);
+          setSortDir(getDefaultSortDir(SQUAD_ADVICE_SORT_OPTIONS, nextKey));
+        }}
+        onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+        chips={adviceChips}
+        activeChip={verdictFilter}
+        onChipChange={setVerdictFilter}
+        chipsAriaLabel="Filter squad transfer advice by verdict"
+      />
 
       {/* Player Advice Cards */}
       <div className="space-y-2.5">

@@ -72,8 +72,12 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
   assert.match(home, /raw\.indexOf\(' \('\)/);
   assert.match(home, /whitespace-nowrap truncate/);
 
-  // Shortlist tier pills stay single-row scrollable on phones
-  assert.match(shortlist, /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap/);
+  // Shortlist tier pills stay single-row scrollable on phones via CompactListToolbar
+  assert.match(shortlist, /CompactListToolbar/);
+  assert.match(
+    readSrc('src/components/CompactListToolbar.tsx'),
+    /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap/
+  );
 
   // Compare shows unclipped Player A & B wages below selects & in H2H modal
   assert.match(compareView, /formatWeeklyWage\(comparePlayerB\.wagePw\)/);

@@ -101,6 +101,11 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
 
         <button
           type="button"
+          aria-label={
+            activeSecondaryFilterCount > 0
+              ? `Filters (${activeSecondaryFilterCount} active)`
+              : 'Filters'
+          }
           onClick={() => {
             setFiltersOpen((v) => !v);
             setColumnsOpen(false);
@@ -112,8 +117,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
           }`}
         >
-          <Filter className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden xs:inline sm:inline">Filters</span>
+          <Filter aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline">Filters</span>
           {activeSecondaryFilterCount > 0 && (
             <span className="rounded-md bg-emerald-500 px-1.5 text-2xs font-bold text-slate-950 tabular-nums">
               {activeSecondaryFilterCount}

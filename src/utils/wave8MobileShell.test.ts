@@ -26,10 +26,10 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
   assert.match(home, /Diagnostics/);
 });
 
-test('Wave 8 (R81): mobile sub-tabs and filter bars use single-row horizontal scrollable chips', () => {
+test('Wave 8 (R81) & R131: mobile sub-tabs and filter bars use single-row horizontal scrollable chips', () => {
   const files = [
     'src/components/recruitment/RecruitmentHeader.tsx',
-    'src/components/recruitment/SquadAdviceView.tsx',
+    'src/components/CompactListToolbar.tsx',
     'src/components/TacticalWarRoom.tsx',
     'src/components/StaffDirectory.tsx',
     'src/components/squad/SquadListToolbar.tsx',
@@ -41,6 +41,11 @@ test('Wave 8 (R81): mobile sub-tabs and filter bars use single-row horizontal sc
       `${rel} must keep single-row horizontal scrollable chips on mobile`
     );
   }
+  assert.match(
+    readSrc('src/components/recruitment/SquadAdviceView.tsx'),
+    /CompactListToolbar/,
+    'SquadAdviceView must reuse CompactListToolbar for single-row scrollable chips'
+  );
 });
 
 test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile and Analyst composer stays sticky', () => {
