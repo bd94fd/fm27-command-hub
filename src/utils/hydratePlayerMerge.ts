@@ -190,7 +190,12 @@ export function mergeSquadWithSave({
     if (typeof dp.age === 'number' && Number.isFinite(dp.age) && dp.age > 0) {
       next.age = dp.age;
     }
-    if (typeof dp.wagePw === 'number' && dp.wagePw > 0 && dp.wagePw !== existing.wagePw) {
+    if (dp.onTrial === true) {
+      if (existing.wagePw > 0) {
+        changes.push(`Wage ${formatWeeklyWage(existing.wagePw)} → On Trial (£0/wk)`);
+      }
+      next.wagePw = 0;
+    } else if (typeof dp.wagePw === 'number' && dp.wagePw > 0 && dp.wagePw !== existing.wagePw) {
       changes.push(`Wage ${formatWeeklyWage(existing.wagePw)} → ${formatWeeklyWage(dp.wagePw)}`);
       next.wagePw = dp.wagePw;
     }
@@ -217,12 +222,18 @@ export function mergeSquadWithSave({
     }
     if (typeof dp.expires === 'string' && dp.expires.trim() && dp.expires !== 'N/A') {
       next.expires = dp.expires;
+    } else if (dp.onTrial === true) {
+      next.expires = MISSING_VALUE;
     }
     if (typeof dp.contractExpiryMonths === 'number') {
       next.contractExpiryMonths = dp.contractExpiryMonths;
+    } else if (dp.onTrial === true) {
+      next.contractExpiryMonths = undefined;
     }
     if (dp.contractDetails) {
       next.contractDetails = dp.contractDetails;
+    } else if (dp.onTrial === true) {
+      next.contractDetails = undefined;
     }
     const pBans = bansByUid.get(dp.uid) || [];
     if (pBans.length > 0) {
@@ -466,8 +477,9 @@ export function mergeSquadWithSave({
       contractDetails: dp.contractDetails ?? undefined,
       activeSuspensions: bansByUid.get(dp.uid) || [],
       nation: dp.nation?.trim() || MISSING_VALUE,
-      wagePw:
-        typeof dp.wagePw === 'number' && Number.isFinite(dp.wagePw)
+      wagePw: dp.onTrial
+        ? 0
+        : typeof dp.wagePw === 'number' && Number.isFinite(dp.wagePw)
           ? dp.wagePw
           : NaN,
       marketValue: dp.marketValue ?? null,

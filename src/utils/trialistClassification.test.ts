@@ -258,3 +258,102 @@ test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Cen
   });
   assert.match(ctx, /Myles Kenlock\|DL\|30y\|4\.0★\/4\.0★\|TRIAL\|.*\[ON TRIAL\]/);
 });
+
+test('BUG-014: re-syncing a trialist clears stale parent-club wage, expiry, and contract details', () => {
+  const staleTrialist = makePlayer({
+    id: 'p-lama',
+    uid: 55112233,
+    name: 'Josias Lama',
+    position: 'AMR',
+    wagePw: 851,
+    expires: '30/06/2029',
+    contractExpiryMonths: 21,
+    contractDetails: {
+      promisedPlayingTime: 'Squad Player',
+      releaseClauses: [],
+      optionalExtensionYears: 0,
+      bonuses: { appearanceFee: 100 },
+      loanWageContributionPct: null,
+    },
+    onTrial: false,
+  });
+
+  const payload = {
+    meta: {
+      game: 'FM27',
+      build: '27.1.1+2511875',
+      saveName: 'kvv_zelzate.fm',
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      gameDateIso: '2027-10-03',
+      fmsaveVersion: '0.16.0',
+    },
+    players: [
+      {
+        uid: 55112233,
+        name: 'Josias Lama',
+        position: 'AMR',
+        primaryPosition: 'AMR',
+        secondaryPositions: [],
+        age: 21,
+        nation: 'DR Congo',
+        abilityStars: 3.0,
+        potentialStars: 4.0,
+        personalityLabel: 'Balanced',
+        condition: 90,
+        sharpness: 75,
+        wagePw: 0,
+        marketValue: 0,
+        marketValueState: 'zero',
+        expires: 'N/A',
+        onLoan: false,
+        onTrial: true,
+        teamSlot: 0,
+        apps: '0',
+        minutes: 0,
+        rating: null,
+        goals: 0,
+        xG: 0,
+        xGPer90: 0,
+        assists: 0,
+        xA: 0,
+        xAPer90: 0,
+        drbPer90: 0,
+        prPassesPer90: 0,
+        hdrPct: 0,
+        intPer90: 0,
+        tckPct: 0,
+        attributes: {
+          pace: 14,
+          acceleration: 14,
+          stamina: 12,
+          jumpingReach: 10,
+          determination: 13,
+          passing: 11,
+          finishing: 11,
+          tackling: 7,
+          firstTouch: 12,
+          decisions: 11,
+          workRate: 12,
+          offTheBall: 12,
+        },
+        traits: [],
+        scoutBadges: [],
+      },
+    ],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const resynced = hydrateAppFromDecodedFmSave(payload, [staleTrialist], []);
+  const refreshed = resynced.updatedSquad.find((p) => p.uid === 55112233);
+  assert.ok(refreshed);
+  assert.equal(refreshed.onTrial, true);
+  assert.equal(refreshed.wagePw, 0, 'Stale parent-club £851/wk wage must be cleared to £0/wk');
+  assert.equal(refreshed.expires, '--', 'Stale parent-club 2029 expiry must be cleared');
+  assert.equal(refreshed.contractExpiryMonths, undefined);
+  assert.equal(refreshed.contractDetails, undefined);
+});
