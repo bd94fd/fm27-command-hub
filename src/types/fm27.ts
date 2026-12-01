@@ -65,6 +65,7 @@ export interface PlayerRecord {
   pressuresCompleted?: number | null;
   pressuresPer90?: number | null;
   pressureSuccessPct?: number | null;
+  subApps?: number;
   positionRatings?: Record<string, number> | null;
   traits?: string[];
   scoutBadges?: ScoutBadge[];

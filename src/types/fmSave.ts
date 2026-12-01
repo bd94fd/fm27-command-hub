@@ -403,6 +403,8 @@ export interface ClubPromiseRecord {
   id: string;
   subject: string;
   targetName?: string | null;
+  position?: string | null;
+  role?: string | null;
   summary: string;
   dueDate?: string | null;
   status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'active';
@@ -432,6 +434,29 @@ export interface BoardRequestRecord {
   expectedCompletionOn?: string | null;
 }
 
+export interface PendingContractRenewalRecord {
+  id: string;
+  playerUid?: number | null;
+  playerName?: string | null;
+  submittedOn?: string | null;
+  proposedEnd?: string | null;
+  weeklyWage?: number | null;
+  loyaltyBonus?: number | null;
+  agentFee?: number | null;
+  playingTime?: string | null;
+}
+
+export interface AgentContractDiscussionRecord {
+  id: string;
+  playerUid?: number | null;
+  playerName?: string | null;
+  discussedOn?: string | null;
+  proposedEnd?: string | null;
+  weeklyWageMin?: number | null;
+  weeklyWageMax?: number | null;
+  playingTime?: string | null;
+}
+
 export interface ClubGovernanceState {
   managerContract: ManagerContractInfo;
   boardConfidence: GovernanceConfidenceGrade;
@@ -439,6 +464,8 @@ export interface ClubGovernanceState {
   boardObjectives: BoardObjectiveRecord[];
   clubPromises: ClubPromiseRecord[];
   boardRequests?: BoardRequestRecord[];
+  pendingContractRenewals?: PendingContractRenewalRecord[];
+  agentContractDiscussions?: AgentContractDiscussionRecord[];
   playerPromiseAudits: PlayerPromiseAudit[];
   promisesAtRiskCount: number;
   binaryProbedFields: string[];
@@ -613,6 +640,7 @@ export interface ActiveTransferOffer {
   nextSaleProfitPercent?: number | null;
   isLoan?: boolean;
   playingMonthlyFee?: number | null;
+  unusedMonthlyFee?: number | null;
   status: string;
   submittedOn?: string | null;
   transferDate?: string | null;
@@ -676,6 +704,8 @@ export interface FmExtractionManifest {
   hasBoardObjectives?: boolean;
   promisesCount?: number;
   boardRequestsCount?: number;
+  pendingContractRenewalsCount?: number;
+  agentContractDiscussionsCount?: number;
   warningsCount: number;
   fastSync: boolean;
 }

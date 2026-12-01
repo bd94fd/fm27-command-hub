@@ -1,6 +1,7 @@
 import { PlayerRecord } from '../types/fm27';
 import {
   ActiveTransferOffer,
+  AgentContractDiscussionRecord,
   BoardObjectiveRecord,
   BoardRequestRecord,
   ClubFacilitiesSummary,
@@ -11,11 +12,12 @@ import {
   LastMatchTacticBlueprint,
   LastMatchTacticSubstitute,
   ManagerContractInfo,
+  PendingContractRenewalRecord,
   PlayerPromiseAudit,
   TacticSlotAssignment,
   TacticTeamInstructions,
 } from '../types/fmSave';
-import { formatClubMoney } from './clubFinances';
+import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import {
   classifyMatchCompetitionBucket,
@@ -408,6 +410,24 @@ export function buildClubGovernanceState(
       )
     : [];
 
+  const pendingContractRenewals: PendingContractRenewalRecord[] = Array.isArray(
+    rawGov?.pendingContractRenewals
+  )
+    ? rawGov.pendingContractRenewals.filter(
+        (r): r is PendingContractRenewalRecord =>
+          Boolean(r && typeof r === 'object' && typeof r.id === 'string')
+      )
+    : [];
+
+  const agentContractDiscussions: AgentContractDiscussionRecord[] = Array.isArray(
+    rawGov?.agentContractDiscussions
+  )
+    ? rawGov.agentContractDiscussions.filter(
+        (r): r is AgentContractDiscussionRecord =>
+          Boolean(r && typeof r === 'object' && typeof r.id === 'string')
+      )
+    : [];
+
   return {
     managerContract,
     boardConfidence,
@@ -415,6 +435,8 @@ export function buildClubGovernanceState(
     boardObjectives,
     clubPromises,
     boardRequests,
+    pendingContractRenewals,
+    agentContractDiscussions,
     playerPromiseAudits,
     promisesAtRiskCount,
     binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields)
@@ -425,18 +447,57 @@ export function buildClubGovernanceState(
 }
 
 /**
- * Shared FM27 morale formatter from fmsave 0.15.0 `raw_morale` (0–20 stored scale).
+ * Verified FM27 morale labels from fmsave 0.17.0 (raw_morale codes 2–20).
+ */
+const VERIFIED_FM27_MORALE_LABELS: Record<number, string> = {
+  2: 'Extremely Poor',
+  3: 'Very Poor',
+  4: 'Poor',
+  5: 'Quite Poor',
+  6: 'Fairly Poor',
+  7: 'Slightly Poor',
+  8: 'Fair',
+  9: 'Fairly Okay',
+  10: 'Okay',
+  11: 'Fairly Good',
+  12: 'Quite Good',
+  13: 'Good',
+  14: 'Really Good',
+  15: 'Very Good',
+  16: 'Extremely Good',
+  17: 'Excellent',
+  18: 'Superb',
+  19: 'Exceptional',
+  20: 'Perfect',
+};
+
+/**
+ * Shared FM27 morale formatter from fmsave 0.17.0 verified `moraleLabel` or `raw_morale` (2–20 scale).
  * Returns null when absent so callers never invent a morale value.
  */
-export function formatPlayerMoraleLabel(rawMorale: number | null | undefined): string | null {
+export function formatPlayerMoraleLabel(
+  rawMorale: number | null | undefined,
+  moraleLabel?: string | null
+): string | null {
+  if (typeof moraleLabel === 'string') {
+    const cleaned = moraleLabel.trim();
+    if (cleaned && cleaned.toLowerCase() !== 'unknown') {
+      return cleaned.includes('_')
+        ? cleaned
+            .toLowerCase()
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (ch) => ch.toUpperCase())
+        : cleaned;
+    }
+  }
   if (typeof rawMorale !== 'number' || !Number.isFinite(rawMorale)) return null;
-  if (rawMorale >= 18) return 'Superb';
-  if (rawMorale >= 15) return 'Very Good';
-  if (rawMorale >= 12) return 'Good';
-  if (rawMorale >= 9) return 'Fairly Good';
-  if (rawMorale >= 6) return 'Okay';
-  if (rawMorale >= 3) return 'Poor';
-  return 'Abysmal';
+  const rounded = Math.round(rawMorale);
+  if (VERIFIED_FM27_MORALE_LABELS[rounded]) {
+    return VERIFIED_FM27_MORALE_LABELS[rounded];
+  }
+  if (rounded > 20) return 'Perfect';
+  if (rounded >= 0) return 'Abysmal';
+  return null;
 }
 
 /**
@@ -505,7 +566,67 @@ export function formatBoardRequestsSummary(
 }
 
 /**
- * Shared active transfer & loan offers summary for Recruitment UI and live Analyst context (R110, R112).
+ * Shared pending contract renewals summary for ClubGovernanceBanner UI and live Analyst context (R121).
+ */
+export function formatPendingContractRenewalsSummary(
+  renewals: PendingContractRenewalRecord[] | null | undefined
+): string | null {
+  if (!Array.isArray(renewals) || renewals.length === 0) return null;
+  return renewals
+    .slice(0, 6)
+    .map((r) => {
+      const who = r.playerName || (r.playerUid ? `Player #${r.playerUid}` : 'Player');
+      const terms: string[] = [];
+      if (typeof r.weeklyWage === 'number' && r.weeklyWage > 0) {
+        terms.push(formatWeeklyAmount(r.weeklyWage));
+      }
+      if (r.proposedEnd) {
+        terms.push(`to ${r.proposedEnd}`);
+      }
+      if (r.playingTime) {
+        terms.push(r.playingTime);
+      }
+      return terms.length > 0 ? `${who} (${terms.join(', ')})` : who;
+    })
+    .join(' | ');
+}
+
+/**
+ * Shared agent contract discussions summary for ClubGovernanceBanner UI and live Analyst context (R121).
+ */
+export function formatAgentContractDiscussionsSummary(
+  discussions: AgentContractDiscussionRecord[] | null | undefined
+): string | null {
+  if (!Array.isArray(discussions) || discussions.length === 0) return null;
+  return discussions
+    .slice(0, 6)
+    .map((d) => {
+      const who = d.playerName || (d.playerUid ? `Player #${d.playerUid}` : 'Player');
+      const terms: string[] = [];
+      const hasMin = typeof d.weeklyWageMin === 'number' && d.weeklyWageMin > 0;
+      const hasMax = typeof d.weeklyWageMax === 'number' && d.weeklyWageMax > 0;
+      if (hasMin && hasMax && d.weeklyWageMin !== d.weeklyWageMax) {
+        terms.push(
+          `${formatWeeklyAmount(d.weeklyWageMin!)}–${formatWeeklyAmount(d.weeklyWageMax!)}`
+        );
+      } else if (hasMax) {
+        terms.push(formatWeeklyAmount(d.weeklyWageMax!));
+      } else if (hasMin) {
+        terms.push(formatWeeklyAmount(d.weeklyWageMin!));
+      }
+      if (d.proposedEnd) {
+        terms.push(`to ${d.proposedEnd}`);
+      }
+      if (d.playingTime) {
+        terms.push(d.playingTime);
+      }
+      return terms.length > 0 ? `${who} (${terms.join(', ')})` : who;
+    })
+    .join(' | ');
+}
+
+/**
+ * Shared active transfer & loan offers summary for Recruitment UI and live Analyst context (R110, R112, R121).
  */
 export function formatActiveTransferOffersSummary(
   offers: ActiveTransferOffer[] | null | undefined
@@ -527,10 +648,14 @@ export function formatActiveTransferOffersSummary(
           : ` by ${o.otherClubName}`
         : '';
       if (o.isLoan) {
-        const loanFeeText =
-          typeof o.playingMonthlyFee === 'number' && o.playingMonthlyFee > 0
-            ? `${formatClubMoney(o.playingMonthlyFee)}/mo playing fee`
-            : 'Loan';
+        const feeParts: string[] = [];
+        if (typeof o.playingMonthlyFee === 'number' && o.playingMonthlyFee > 0) {
+          feeParts.push(`${formatClubMoney(o.playingMonthlyFee)}/mo playing fee`);
+        }
+        if (typeof o.unusedMonthlyFee === 'number' && o.unusedMonthlyFee > 0) {
+          feeParts.push(`${formatClubMoney(o.unusedMonthlyFee)}/mo unused fee`);
+        }
+        const loanFeeText = feeParts.length > 0 ? feeParts.join(' · ') : 'Loan';
         return `${dir} ${o.playerName}${club} (${loanFeeText}, ${o.status})`;
       }
       const totalAddOns = (o.installmentsTotal ?? 0) + (o.appearanceFeesTotal ?? 0);

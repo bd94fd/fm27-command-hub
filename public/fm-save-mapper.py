@@ -49,20 +49,34 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=38"
+MAPPER_CACHE_BUSTER = "?v=39"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
     "DEFENDER_RIGHT": "DR",
     "DEFENDER_LEFT": "DL",
     "DEFENDER_CENTRE": "DC",
+    "WING_BACK_RIGHT": "WBR",
+    "WING_BACK_LEFT": "WBL",
     "DEFENSIVE_MIDFIELDER": "DM",
+    "MIDFIELDER_RIGHT": "MR",
+    "MIDFIELDER_LEFT": "ML",
     "MIDFIELDER_CENTRE": "MC",
     "ATTACKING_MIDFIELDER_RIGHT": "AMR",
     "ATTACKING_MIDFIELDER_LEFT": "AML",
     "ATTACKING_MIDFIELDER_CENTRE": "AMC",
     "STRIKER_CENTRE": "ST",
 }
+
+
+def _format_morale_label(raw_label: Any) -> str | None:
+    """Normalise fmsave 0.17.0+ Player.morale ('very_good') to Title Case ('Very Good')."""
+    if not isinstance(raw_label, str):
+        return None
+    cleaned = raw_label.strip().lower()
+    if not cleaned or cleaned == "unknown":
+        return None
+    return cleaned.replace("_", " ").title()
 
 
 def _format_match_position_code(
@@ -1687,7 +1701,7 @@ def step_open(
             except Exception:
                 pass
 
-    # fmsave 0.15.0+: typed player_promises() for managed clubs
+    # fmsave 0.15.0+ / 0.17.0+: typed player_promises() with preferred-position & role labels
     player_promises_fn = getattr(save, "player_promises", None)
     if callable(player_promises_fn):
         probed_fields.append("save.player_promises()")
@@ -1708,13 +1722,27 @@ def step_open(
                     subject = f"Player Promise #{kind_raw}"
                 else:
                     subject = "Player Promise"
+                pos_obj = getattr(item, "position", None)
+                pos_code = _format_match_position_code(pos_obj)
+                if not pos_code:
+                    pos_lbl = _label(pos_obj)
+                    if pos_lbl and pos_lbl.lower() != "unknown":
+                        pos_code = _MATCH_POSITION_SHORT_CODES.get(pos_lbl.upper(), pos_lbl.replace("_", " ").title())
+                raw_role = getattr(item, "role", None)
+                role_lbl = str(raw_role).strip() if isinstance(raw_role, str) and raw_role.strip() else None
                 made_dmy = _dmy(getattr(item, "made_on", None))
                 due_dmy = _dmy(getattr(item, "deadline", None))
-                dedup_key = (p_uid, subject, made_dmy, due_dmy)
+                dedup_key = (p_uid, subject, pos_code, role_lbl, made_dmy, due_dmy)
                 if dedup_key in seen_pp:
                     continue
                 seen_pp.add(dedup_key)
                 summary_parts = [subject]
+                if role_lbl and pos_code:
+                    summary_parts.append(f"Play as {role_lbl} ({pos_code})")
+                elif role_lbl:
+                    summary_parts.append(f"Play as {role_lbl}")
+                elif pos_code:
+                    summary_parts.append(f"Position: {pos_code}")
                 if made_dmy:
                     summary_parts.append(f"Made {made_dmy}")
                 if due_dmy:
@@ -1724,6 +1752,8 @@ def step_open(
                     "playerUid": p_uid,
                     "subject": subject,
                     "targetName": None,
+                    "position": pos_code,
+                    "role": role_lbl,
                     "summary": " · ".join(summary_parts),
                     "dueDate": due_dmy,
                     "madeDate": made_dmy,
@@ -1734,6 +1764,104 @@ def step_open(
                     break
         except Exception:
             pass
+
+    # fmsave 0.17.0+: typed competition_objectives() for managed clubs (Club Vision)
+    comp_objectives_fn = getattr(save, "competition_objectives", None)
+    if callable(comp_objectives_fn):
+        probed_fields.append("save.competition_objectives()")
+        try:
+            raw_co = comp_objectives_fn() or ()
+            seen_co: set[tuple[Any, ...]] = set()
+            for idx, item in enumerate(raw_co):
+                item_club = getattr(item, "club_uid", None)
+                if club_uid is not None and item_club is not None and item_club != club_uid:
+                    continue
+                kind_obj = getattr(item, "kind", None)
+                kind_lbl = _label(kind_obj)
+                kind_raw = _int(getattr(kind_obj, "raw", None))
+                if kind_lbl and kind_lbl.lower() != "unknown":
+                    target_text = kind_lbl.replace("_", " ").title()
+                elif kind_raw is not None:
+                    target_text = f"Objective #{kind_raw}"
+                else:
+                    continue
+                comp_name = getattr(item, "competition_name", None)
+                comp_id = _int(getattr(item, "competition_id", None))
+                title_text = str(comp_name).strip() if comp_name else (f"Competition #{comp_id}" if comp_id is not None else "Competition")
+                dedup_co = (title_text, target_text)
+                if dedup_co in seen_co:
+                    continue
+                seen_co.add(dedup_co)
+                board_objectives_out.append({
+                    "id": f"fmsave_comp_obj_{idx}_{comp_id or 0}",
+                    "category": "competition",
+                    "title": title_text,
+                    "target": target_text,
+                    "importance": "Club Vision",
+                    "status": "info",
+                    "source": "save_binary",
+                })
+                if len(board_objectives_out) >= 16:
+                    break
+        except Exception:
+            pass
+
+    # fmsave 0.17.0+: submitted player contract renewals
+    pending_renewals_out: list[dict[str, Any]] = []
+    pending_renewals_fn = getattr(save, "pending_contract_renewals", None)
+    if callable(pending_renewals_fn):
+        probed_fields.append("save.pending_contract_renewals()")
+        try:
+            raw_pr = pending_renewals_fn() or ()
+            for idx, item in enumerate(raw_pr):
+                item_club = getattr(item, "club_uid", None)
+                if club_uid is not None and item_club is not None and item_club != club_uid:
+                    continue
+                p_uid = _int(getattr(item, "player_uid", None))
+                pt_lbl = _label(getattr(item, "playing_time", None))
+                pending_renewals_out.append({
+                    "id": f"renewal_{idx}_{p_uid or 0}",
+                    "playerUid": p_uid,
+                    "playerName": None,
+                    "submittedOn": _dmy(getattr(item, "submitted_on", None)),
+                    "proposedEnd": _dmy(getattr(item, "proposed_end", None)),
+                    "weeklyWage": _int(getattr(item, "weekly_wage", None)),
+                    "loyaltyBonus": _int(getattr(item, "loyalty_bonus", None)),
+                    "agentFee": _int(getattr(item, "agent_fee", None)),
+                    "playingTime": pt_lbl.replace("_", " ").title() if pt_lbl and pt_lbl.lower() != "unknown" else None,
+                })
+                if len(pending_renewals_out) >= 20:
+                    break
+        except Exception:
+            pending_renewals_out = []
+
+    # fmsave 0.17.0+: saved agent discussions about player contract renewals
+    agent_discussions_out: list[dict[str, Any]] = []
+    agent_discussions_fn = getattr(save, "agent_contract_discussions", None)
+    if callable(agent_discussions_fn):
+        probed_fields.append("save.agent_contract_discussions()")
+        try:
+            raw_ad = agent_discussions_fn() or ()
+            for idx, item in enumerate(raw_ad):
+                item_club = getattr(item, "club_uid", None)
+                if club_uid is not None and item_club is not None and item_club != club_uid:
+                    continue
+                p_uid = _int(getattr(item, "player_uid", None))
+                pt_lbl = _label(getattr(item, "playing_time", None))
+                agent_discussions_out.append({
+                    "id": f"agent_talk_{idx}_{p_uid or 0}",
+                    "playerUid": p_uid,
+                    "playerName": None,
+                    "discussedOn": _dmy(getattr(item, "discussed_on", None)),
+                    "proposedEnd": _dmy(getattr(item, "proposed_end", None)),
+                    "weeklyWageMin": _int(getattr(item, "weekly_wage_min", None)),
+                    "weeklyWageMax": _int(getattr(item, "weekly_wage_max", None)),
+                    "playingTime": pt_lbl.replace("_", " ").title() if pt_lbl and pt_lbl.lower() != "unknown" else None,
+                })
+                if len(agent_discussions_out) >= 20:
+                    break
+        except Exception:
+            agent_discussions_out = []
 
     # fmsave 0.15.0+: typed board_requests() for managed clubs
     board_requests_fn = getattr(save, "board_requests", None)
@@ -1816,7 +1944,7 @@ def step_open(
         except Exception:
             active_offers_out = []
 
-    # fmsave 0.16.0+: active loan_offers() involving managed club (shares decode with transfer_offers)
+    # fmsave 0.16.0+ / 0.17.0+: active loan_offers() involving managed club (with unused_monthly_fee)
     loan_offers_fn = getattr(save, "loan_offers", None)
     if callable(loan_offers_fn) and len(active_offers_out) < 20:
         try:
@@ -1834,6 +1962,7 @@ def step_open(
                 )
                 status_lbl = _label(getattr(item, "status", None))
                 monthly_fee = _int(getattr(item, "playing_monthly_fee", None), None)
+                unused_monthly_fee = _int(getattr(item, "unused_monthly_fee", None), None)
                 active_offers_out.append({
                     "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
                     "playerUid": _int(getattr(item, "player_uid", None)),
@@ -1845,6 +1974,7 @@ def step_open(
                     "appearanceFeesTotal": 0,
                     "isLoan": True,
                     "playingMonthlyFee": monthly_fee,
+                    "unusedMonthlyFee": unused_monthly_fee,
                     "status": status_lbl.replace("_", " ").title() if status_lbl and status_lbl.lower() != "unknown" else "Active",
                 })
                 if len(active_offers_out) >= 20:
@@ -1876,6 +2006,8 @@ def step_open(
         "boardObjectives": board_objectives_out,
         "clubPromises": club_promises_out,
         "boardRequests": board_requests_out,
+        "pendingContractRenewals": pending_renewals_out,
+        "agentContractDiscussions": agent_discussions_out,
         "binaryProbedFields": probed_fields,
     }
 
@@ -3282,6 +3414,7 @@ def step_players() -> str:
             "potentialStars": potential_stars,
             "personalityLabel": personality_label,
             "rawMorale": _int(getattr(p, "raw_morale", None)),
+            "moraleLabel": _format_morale_label(getattr(p, "morale", None)),
             "condition": cond_pct,
             "sharpness": sharp_pct,
             "leftFoot": left_foot,
@@ -8165,6 +8298,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         tck_won = getattr(st, "tackles_completed", 0) or 0
 
         p["apps"] = f"{starts} ({subs})" if subs > 0 else str(starts)
+        p["subApps"] = subs
         p["minutes"] = mins
         p["rating"] = round(float(st.average_rating), 2) if getattr(st, "average_rating", None) else None
         p["goals"] = int(getattr(st, "goals", 0) or 0)
@@ -9611,11 +9745,13 @@ def _build_current_payload() -> dict[str, Any]:
         "hasBoardObjectives": len(gov_state.get("boardObjectives") or []) > 0,
         "promisesCount": len(gov_state.get("clubPromises") or []),
         "boardRequestsCount": len(gov_state.get("boardRequests") or []),
+        "pendingContractRenewalsCount": len(gov_state.get("pendingContractRenewals") or []),
+        "agentContractDiscussionsCount": len(gov_state.get("agentContractDiscussions") or []),
         "warningsCount": len(_STATE.get("warnings") or []),
         "fastSync": bool(_STATE.get("fast_sync", False)),
     }
 
-    # Enrich fmsave 0.15.0 player_promises targetName from decoded squad players
+    # Enrich fmsave 0.15.0+ / 0.17.0+ governance player names from decoded squad players
     player_name_by_uid: dict[int, str] = {
         int(p["uid"]): str(p["name"])
         for p in players_out
@@ -9627,6 +9763,13 @@ def _build_current_payload() -> dict[str, Any]:
                 resolved = player_name_by_uid.get(int(pr["playerUid"]))
                 if resolved:
                     pr["targetName"] = resolved
+    for gov_key in ("pendingContractRenewals", "agentContractDiscussions"):
+        if isinstance(gov_state.get(gov_key), list):
+            for entry in gov_state[gov_key]:
+                if isinstance(entry, dict) and not entry.get("playerName") and entry.get("playerUid") is not None:
+                    resolved = player_name_by_uid.get(int(entry["playerUid"]))
+                    if resolved:
+                        entry["playerName"] = resolved
 
     # Enrich fmsave 0.15.0 training.coachAssignments staffName from decoded club staff
     staff_out = _STATE.get("staff_out", [])
