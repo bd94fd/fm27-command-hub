@@ -23,7 +23,6 @@ import type {
 } from '../../types/fmSave';
 import type {
   AuditView,
-  ContractHorizonSummary,
   PlayerAdviceItem,
   PositionalNeed,
   RegistrationCheck,
@@ -49,7 +48,8 @@ interface RecruitmentHeaderProps {
   view: AuditView;
   setView: (view: AuditView) => void;
   scopedPlayerAdvice: PlayerAdviceItem[];
-  contractHorizonSummary: ContractHorizonSummary;
+  expiringPlayerCount: number;
+  expiringStaffCount: number;
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
@@ -74,7 +74,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   view,
   setView,
   scopedPlayerAdvice,
-  contractHorizonSummary,
+  expiringPlayerCount,
+  expiringStaffCount,
   scoutedTargets,
   trackedTargets,
   onOpenKnowledgeBase,
@@ -109,7 +110,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
             <span className="text-slate-400 shrink-0">·</span>
             <span className="truncate text-slate-200">
-              {audit.expiringWithin12mCount} exp ≤12m
+              {audit.expiringWithin12mCount} players ≤12m
               {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
             </span>
           </span>
@@ -335,7 +336,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             {hasPlayers && (
               <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
                 {audit.countsByVerdict['Protect Youth Asset']} U21 protected ·{' '}
-                {audit.expiringWithin12mCount} exp &le;12m
+                {audit.expiringWithin12mCount} players &le;12m
               </div>
             )}
           </div>
@@ -400,10 +401,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             },
             {
               id: 'contracts',
-              label: `Expiring (${
-                contractHorizonSummary.critical6m.length +
-                contractHorizonSummary.warning12m.length +
-                contractHorizonSummary.watch18m.length
+              label: `Expiring (${expiringPlayerCount}${
+                expiringStaffCount > 0 ? ` + ${expiringStaffCount} staff` : ''
               })`,
               icon: CalendarClock,
             },

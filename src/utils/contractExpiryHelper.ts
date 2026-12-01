@@ -1,0 +1,123 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type { PlayerRecord } from '../types/fm27';
+
+export const EXPIRING_CONTRACT_WINDOW_MONTHS = 12;
+
+/**
+ * Parses FM27 contract or save dates (`DD/MM/YYYY`, `YYYY-MM-DD`, or bare year).
+ * Returns `null` for missing values (`--`, `N/A`, empty) so missing contracts are
+ * never guessed or defaulted.
+ */
+export function parseContractDate(raw?: string | null): Date | null {
+  const s = (raw || '').trim();
+  if (!s || s === 'N/A' || s === '--') return null;
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+  }
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  }
+  const yearOnly = s.match(/\b(20\d{2})\b/);
+  if (yearOnly) {
+    return new Date(Number(yearOnly[1]), 5, 30);
+  }
+  return null;
+}
+
+export function monthsBetweenDates(from: Date, to: Date): number {
+  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+}
+
+/**
+ * Single source of truth for a player's months remaining on contract across
+ * Mobile Club Home, Transfer Audit, and the Contract Expiry Centre.
+ *
+ * - Trialists always return `null` (they are not signed to the club).
+ * - Decoded expiry dates (`player.expires`) are always measured against `saveDate`.
+ * - Explicit missing markers (`--`, `N/A`) return `null` (never invented).
+ * - Falls back to `contractExpiryMonths` only when `expires` was omitted completely.
+ */
+export function resolvePlayerContractMonthsLeft(
+  player: Pick<PlayerRecord, 'expires' | 'contractExpiryMonths' | 'onTrial'>,
+  saveDate?: string | null
+): number | null {
+  if (player.onTrial === true) return null;
+
+  const rawExpires = (player.expires || '').trim();
+  if (rawExpires === '--' || rawExpires === 'N/A') {
+    return null;
+  }
+
+  const expDate = parseContractDate(rawExpires);
+  if (expDate) {
+    const refDate = parseContractDate(saveDate) || new Date(2027, 8, 15);
+    return monthsBetweenDates(refDate, expDate);
+  }
+
+  if (
+    !rawExpires &&
+    typeof player.contractExpiryMonths === 'number' &&
+    Number.isFinite(player.contractExpiryMonths) &&
+    player.contractExpiryMonths > 0
+  ) {
+    return Math.round(player.contractExpiryMonths);
+  }
+
+  return null;
+}
+
+export interface ExpiringPlayerContractCounts {
+  allClubCount: number;
+  seniorCount: number;
+  youthCount: number;
+  onLoanCount: number;
+}
+
+/**
+ * Counts signed club players expiring within `maxMonths` (default 12m), broken down
+ * by the exact same tier rules as `classifySquadTier` in `transferAudit.ts`.
+ * Kept zero-dependency so the initial mobile shell bundle stays within budget.
+ */
+export function countExpiringPlayerContracts(
+  players: ReadonlyArray<
+    Pick<
+      PlayerRecord,
+      'expires' | 'contractExpiryMonths' | 'onTrial' | 'onLoan' | 'teamSlot' | 'status' | 'age' | 'contractDetails'
+    >
+  >,
+  saveDate?: string | null,
+  maxMonths = EXPIRING_CONTRACT_WINDOW_MONTHS
+): ExpiringPlayerContractCounts {
+  let allClubCount = 0;
+  let seniorCount = 0;
+  let youthCount = 0;
+  let onLoanCount = 0;
+
+  for (const p of players) {
+    if (p.onTrial === true) continue;
+    const monthsLeft = resolvePlayerContractMonthsLeft(p, saveDate);
+    if (monthsLeft === null || monthsLeft > maxMonths) continue;
+
+    allClubCount += 1;
+    if (p.onLoan === true) {
+      onLoanCount += 1;
+    } else if (
+      (typeof p.teamSlot === 'number' && p.teamSlot > 0) ||
+      p.status === 'Youth' ||
+      (/youth|u21|u19|u18|reserve/i.test(p.contractDetails?.promisedPlayingTime || '') &&
+        p.age <= 21)
+    ) {
+      youthCount += 1;
+    } else {
+      seniorCount += 1;
+    }
+  }
+
+  return { allClubCount, seniorCount, youthCount, onLoanCount };
+}

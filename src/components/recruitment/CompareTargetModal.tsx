@@ -269,20 +269,44 @@ export const CompareTargetModal: React.FC<CompareTargetModalProps> = ({
 
                   <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
                     <div className="text-2xs text-slate-400">Weekly Wage</div>
-                    <div className="font-mono font-bold text-white mt-0.5">
-                      {formatWeeklyWage(activeComparison.target.demandedWageEur)} vs{' '}
-                      {formatWeeklyWage(activeComparison.starter.wagePw)}
-                    </div>
-                    <div
-                      className={`text-2xs font-mono font-semibold ${
-                        activeComparison.comparison.wageDelta <= 0
-                          ? 'text-emerald-300'
-                          : 'text-rose-300'
-                      }`}
-                    >
-                      {activeComparison.comparison.wageDelta > 0 ? '+' : ''}
-                      £{activeComparison.comparison.wageDelta.toLocaleString()}/wk
-                    </div>
+                    {(() => {
+                      const targetWage =
+                        activeComparison.target.currentWagePw &&
+                        activeComparison.target.currentWagePw > 0
+                          ? activeComparison.target.currentWagePw
+                          : activeComparison.target.demandedWageEur &&
+                              activeComparison.target.demandedWageEur > 0
+                            ? activeComparison.target.demandedWageEur
+                            : 0;
+                      const starterWage =
+                        activeComparison.starter.wagePw > 0
+                          ? activeComparison.starter.wagePw
+                          : 0;
+                      const knownBoth = targetWage > 0 && starterWage > 0;
+                      const delta = targetWage - starterWage;
+                      return (
+                        <>
+                          <div className="font-mono font-bold text-white mt-0.5">
+                            {formatWeeklyWage(targetWage)} vs{' '}
+                            {formatWeeklyWage(starterWage)}
+                          </div>
+                          {knownBoth ? (
+                            <div
+                              className={`text-2xs font-mono font-semibold ${
+                                delta <= 0 ? 'text-emerald-300' : 'text-rose-300'
+                              }`}
+                            >
+                              {delta > 0 ? '+' : delta < 0 ? '-' : ''}£
+                              {Math.abs(delta).toLocaleString()}/wk
+                            </div>
+                          ) : (
+                            <div className="text-2xs font-mono font-semibold text-slate-400">
+                              Wage gap unknown
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 

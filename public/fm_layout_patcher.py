@@ -106,8 +106,6 @@ def is_tested_fm27_build(build_str: str) -> bool:
         return False
     if normalized in _TESTED_FM27_BUILDS:
         return True
-    if _TESTED_FM27_BUILDS:
-        return False
     return _build_core(normalized) in _VERIFIED_FM27_BUILD_CORES
 
 
@@ -115,10 +113,10 @@ def _layout_status(build_str: str) -> str:
     normalized = str(build_str or "").strip()
     if not normalized.startswith("27."):
         return "not-fm27"
-    if normalized in _REGISTERED_SYNTHETIC_BUILDS:
-        return "dynamic"
     if is_tested_fm27_build(normalized):
         return "known"
+    if normalized in _REGISTERED_SYNTHETIC_BUILDS:
+        return "dynamic"
     return "unknown"
 
 
@@ -254,6 +252,10 @@ def apply_fmsave_runtime_patches() -> bool:
     try:
         import fmsave._layouts as layouts_mod
         from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
+        try:
+            from fmsave._layouts import fm27_27_1_1
+        except Exception:
+            fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
         import fmsave._context as context_mod
         import fmsave.readers.clubs as clubs_reader
         import fmsave.readers.tactics as tactics_reader
@@ -271,7 +273,16 @@ def apply_fmsave_runtime_patches() -> bool:
         )
     except Exception:
         pass
-    for _base_mod in (fm27_27_0_0, fm27_27_1_0):
+    try:
+        for _mod in layouts_mod._build_modules():
+            _mod_build = str(getattr(_mod, "BUILD", "") or "")
+            if _mod_build.startswith("27."):
+                _TESTED_FM27_BUILDS.add(_mod_build)
+    except Exception:
+        pass
+    for _base_mod in (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1):
+        if _base_mod is None:
+            continue
         _base_build = str(getattr(_base_mod, "BUILD", "") or "")
         if _base_build.startswith("27."):
             _TESTED_FM27_BUILDS.add(_base_build)
@@ -302,6 +313,21 @@ def apply_fmsave_runtime_patches() -> bool:
     fm27_27_1_0.LAYOUTS = tuple(list(fm27_27_1_0.LAYOUTS) + inherited_entries)
     if fm27_27_1_0.BUILD not in fm27_27_1_0.KNOWN_BUILDS:
         fm27_27_1_0.KNOWN_BUILDS = (*fm27_27_1_0.KNOWN_BUILDS, fm27_27_1_0.BUILD)
+
+    # Register full FM27 27.1.1+2511875 layouts WITHOUT replacing its own MatchRecordLayout
+    # (avoids duplicate MatchRecordLayout UnsupportedGameError in _find_fm27_layout).
+    if fm27_27_1_1 is not None:
+        existing_27_1_1_regions = {
+            (e.region, type(e.layout)) for e in fm27_27_1_1.LAYOUTS
+        }
+        inherited_27_1_1 = [
+            LayoutEntry(e.region, e.schema, fm27_27_1_1.BUILD, e.layout)
+            for e in fm27_27_1_0.LAYOUTS
+            if (e.region, type(e.layout)) not in existing_27_1_1_regions
+        ]
+        fm27_27_1_1.LAYOUTS = tuple(list(fm27_27_1_1.LAYOUTS) + inherited_27_1_1)
+        if fm27_27_1_1.BUILD not in fm27_27_1_1.KNOWN_BUILDS:
+            fm27_27_1_1.KNOWN_BUILDS = (*fm27_27_1_1.KNOWN_BUILDS, fm27_27_1_1.BUILD)
 
     # ── 2. Wrap tactics._read_selection_part with bounded taker-marker recovery ──
     orig_read_selection_part = tactics_reader._read_selection_part
@@ -582,6 +608,10 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     try:
         import fmsave._layouts as layouts_mod
         from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
+        try:
+            from fmsave._layouts import fm27_27_1_1
+        except Exception:
+            fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
     except Exception:
         return False
 
@@ -589,10 +619,26 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
         return True
 
     selected_base = _layout_base_for_build(build_str, layout_base)
-    base_mod = fm27_27_0_0 if selected_base == "27.0" else fm27_27_1_0
+    if selected_base == "27.0":
+        base_mod = fm27_27_0_0
+    else:
+        base_mod = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
+
+    # Never duplicate (region, type(layout)) entries that an upstream module already registers
+    # for this build — _find_fm27_layout raises UnsupportedGameError on conflicting duplicates.
+    existing_for_build: set[tuple[str, type[Any]]] = set()
+    try:
+        for existing_mod in layouts_mod._build_modules():
+            for entry in getattr(existing_mod, "LAYOUTS", ()):
+                if getattr(entry, "build", None) == build_str:
+                    existing_for_build.add((entry.region, type(entry.layout)))
+    except Exception:
+        pass
+
     synthetic_layouts = tuple(
         LayoutEntry(e.region, e.schema, build_str, e.layout)
         for e in base_mod.LAYOUTS
+        if (e.region, type(e.layout)) not in existing_for_build
     )
     mod = SyntheticFM27BuildModule(
         build=build_str,
