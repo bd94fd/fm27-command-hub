@@ -437,6 +437,7 @@ test('Squad Advice enforces Surplus To Requirements -> Sell and reconciles promo
       ability: 4.0,
       potential: 4.5,
       minutes: 292,
+      rating: 6.72,
       expires: '30/06/2029',
       wagePw: 410,
       status: 'Rotation',
