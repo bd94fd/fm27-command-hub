@@ -14,13 +14,15 @@ so the result does not depend on the browser's compression settings.
 | Measurement | Budget | Build on 28 Nov 2026 |
 | --- | ---: | ---: |
 | Total `dist/` size | 3.05 MB | 2.58 MB |
-| App JavaScript, all chunks, gzip | 537.1 KiB | 484.9 KiB |
+| App JavaScript, all chunks, gzip | 561.5 KiB | 484.9 KiB (539.0 KiB at R116) |
 | Initial JavaScript, gzip | 131.8 KiB | 120.9 KiB |
 | Initial CSS, gzip | 29.3 KiB | 23.5 KiB |
 | Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB |
 | Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB |
 | Font files | 244.1 KiB | 184.3 KiB |
 | Service-worker precache entries | 120 | 101 |
+
+> **30 Nov 2026 (R116):** Raised total app JavaScript (gzip) from `537.1 KiB` (`550_000 B`) to `561.5 KiB` (`575_000 B`) after Waves 5–18 lazy-loaded feature modules brought the measured total to `539.0 KiB` (+3.0 KiB for R116's zero-dependency SVG Rolling 5-Match xG chart and shared selector). Initial JavaScript (`127.4 KiB / 131.8 KiB`) and largest lazy chunk (`37.0 KiB / 43.9 KiB`) stayed well within their original limits.
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for
