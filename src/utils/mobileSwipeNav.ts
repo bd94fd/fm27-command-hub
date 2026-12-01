@@ -13,22 +13,38 @@ import type { HubPanel } from './navigationUrl';
 export type SwipeDirection = 'next' | 'prev';
 
 /**
- * Matchday-first 9-section mobile order (R118):
- * puts Analyst, Matches, Tactics, and Squad right beside Home so the core
- * matchday loop is 1-2 swipes away.
+ * Calm 5-tab everyday mobile bar (R128):
+ * fits on one phone screen without horizontal scrolling.
  */
-export const MOBILE_SECTION_ORDER = [
+export const MOBILE_PRIMARY_SECTION_ORDER = [
   'home',
   'analyst',
-  'matches',
-  'tactics',
+  'matchday',
   'squad',
   'transfers',
+] as const;
+
+/**
+ * Club administration and diagnostic sections kept 1 tap away in the Menu
+ * drawer and Home snapshot cards (R128).
+ */
+export const MOBILE_SECONDARY_SECTION_ORDER = [
   'staff',
   'finances',
   'journey',
+  'diagnostics',
 ] as const;
 
+/**
+ * Full 9-section mobile quick-jump order (5 everyday + 4 club admin/tools)
+ * rendered as a tidy 3x3 grid inside MobileMoreSheet.
+ */
+export const MOBILE_SECTION_ORDER = [
+  ...MOBILE_PRIMARY_SECTION_ORDER,
+  ...MOBILE_SECONDARY_SECTION_ORDER,
+] as const;
+
+export type MobilePrimarySectionId = (typeof MOBILE_PRIMARY_SECTION_ORDER)[number];
 export type MobileSectionId = (typeof MOBILE_SECTION_ORDER)[number];
 
 export interface MobileSectionDestination {
@@ -44,16 +60,27 @@ export const MOBILE_SECTION_DESTINATIONS: Readonly<
 > = {
   home: { id: 'home', label: 'Home', isHome: true },
   analyst: { id: 'analyst', label: 'Analyst', tab: 'sync', hubPanel: 'analyst' },
-  matches: { id: 'matches', label: 'Matches', tab: 'matches' },
-  tactics: { id: 'tactics', label: 'Tactics', tab: 'tactics' },
+  matchday: { id: 'matchday', label: 'Matchday', tab: 'matches' },
   squad: { id: 'squad', label: 'Squad', tab: 'squad' },
   transfers: { id: 'transfers', label: 'Transfers', tab: 'recruitment' },
   staff: { id: 'staff', label: 'Staff', tab: 'staff' },
   finances: { id: 'finances', label: 'Finances', tab: 'sync', hubPanel: 'finances' },
   journey: { id: 'journey', label: 'Journey', tab: 'sync', hubPanel: 'journey' },
+  diagnostics: {
+    id: 'diagnostics',
+    label: 'Save Diagnostics',
+    tab: 'sync',
+    hubPanel: 'quality',
+  },
 };
 
-/** Maps current app state to the active section ID in the mobile strip. */
+export function isPrimaryMobileSectionId(
+  id: MobileSectionId
+): id is MobilePrimarySectionId {
+  return (MOBILE_PRIMARY_SECTION_ORDER as readonly string[]).includes(id);
+}
+
+/** Maps current app state to the active section ID across primary & menu sections. */
 export function resolveActiveMobileSectionId(
   mobileHomeOpen: boolean,
   activeTab: ActiveTab,
@@ -63,10 +90,12 @@ export function resolveActiveMobileSectionId(
   if (activeTab === 'sync') {
     if (hubPanel === 'finances') return 'finances';
     if (hubPanel === 'journey') return 'journey';
+    if (hubPanel === 'quality') return 'diagnostics';
     return 'analyst';
   }
-  if (activeTab === 'matches') return 'matches';
-  if (activeTab === 'tactics' || activeTab === 'setpieces') return 'tactics';
+  if (activeTab === 'matches' || activeTab === 'tactics' || activeTab === 'setpieces') {
+    return 'matchday';
+  }
   if (activeTab === 'squad') return 'squad';
   if (activeTab === 'recruitment') return 'transfers';
   return 'staff';
@@ -89,14 +118,16 @@ export function stepOrderedTab<T extends string>(
 }
 
 /**
- * Steps one section left or right in the matchday-first mobile strip.
- * Stops cleanly at `home` (left) and `journey` (right).
+ * Steps one section left or right across the 5 everyday mobile tabs.
+ * Stops cleanly at `home` (left) and `transfers` (right), and returns `null`
+ * on secondary menu pages so admin screens never jump unexpectedly.
  */
 export function stepMobileSection(
   currentId: MobileSectionId,
   direction: SwipeDirection
 ): MobileSectionId | null {
-  return stepOrderedTab(MOBILE_SECTION_ORDER, currentId, direction);
+  if (!isPrimaryMobileSectionId(currentId)) return null;
+  return stepOrderedTab(MOBILE_PRIMARY_SECTION_ORDER, currentId, direction);
 }
 
 /** Guardrails for touch-swipe detection on mobile viewports. */

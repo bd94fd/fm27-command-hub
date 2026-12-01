@@ -79,7 +79,6 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   defaultBlueprint = null,
   players,
   dictionaryVersion = 0,
-  onOpenCalibrationLab,
   onAskAnalyst,
 }) => {
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
@@ -228,17 +227,6 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               title="Reset confirmed IP & OOP role locks for this tactic"
             >
               <RotateCcw className="h-3 w-3" /> Reset ({confirmedSlotsCount})
-            </button>
-          )}
-
-          {onOpenCalibrationLab && (
-            <button
-              type="button"
-              onClick={() => onOpenCalibrationLab('roles')}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-micro font-medium text-slate-400 hover:border-slate-600 hover:text-slate-200 transition-colors whitespace-nowrap"
-              title="Optional advanced binary inspector for raw .fm tactic bytes & save diffs"
-            >
-              <Sliders className="h-3.5 w-3.5" /> Inspector
             </button>
           )}
 

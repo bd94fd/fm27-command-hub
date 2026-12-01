@@ -19,7 +19,6 @@ import {
   RefreshCw,
   Share,
   Share2,
-  Shield,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -95,13 +94,13 @@ const DEFAULT_CACHE_STATS: SaveCacheStats = {
 const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
   home: <Home className="w-4 h-4 text-emerald-400" />,
   analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
-  matches: <Trophy className="w-4 h-4 text-amber-400" />,
-  tactics: <Shield className="w-4 h-4 text-indigo-400" />,
+  matchday: <Trophy className="w-4 h-4 text-amber-400" />,
   squad: <Users className="w-4 h-4 text-sky-400" />,
   transfers: <Briefcase className="w-4 h-4 text-amber-300" />,
   staff: <UserCheck className="w-4 h-4 text-teal-400" />,
   finances: <Wallet className="w-4 h-4 text-emerald-300" />,
   journey: <Compass className="w-4 h-4 text-purple-400" />,
+  diagnostics: <ShieldCheck className="w-4 h-4 text-sky-300" />,
 };
 
 export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
@@ -355,7 +354,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 const count =
                   sectionId === 'squad' && playersCount > 0
                     ? playersCount
-                    : sectionId === 'matches' && matchesCount > 0
+                    : sectionId === 'matchday' && matchesCount > 0
                       ? matchesCount
                       : sectionId === 'staff' && staffCount > 0
                         ? staffCount
@@ -375,15 +374,16 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 };
 
                 const gridLabel =
-                  sectionId === 'analyst' ? 'Hub & Analyst' : dest.label;
+                  sectionId === 'diagnostics' ? 'Diagnostics' : dest.label;
 
                 return (
                   <button
                     key={sectionId}
                     type="button"
+                    aria-label={dest.label}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={handleJump}
-                    className={`min-h-[56px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                    className={`min-h-[56px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       isActive
                         ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
                         : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100'

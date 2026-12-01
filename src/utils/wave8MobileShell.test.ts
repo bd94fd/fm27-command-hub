@@ -23,7 +23,7 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
   assert.match(home, /Ask Analyst/);
   assert.match(home, /Playbook KB/);
   assert.match(home, /Share/);
-  assert.match(home, /Data Info/);
+  assert.match(home, /Diagnostics/);
 });
 
 test('Wave 8 (R81): mobile sub-tabs and filter bars use single-row horizontal scrollable chips', () => {
@@ -33,7 +33,6 @@ test('Wave 8 (R81): mobile sub-tabs and filter bars use single-row horizontal sc
     'src/components/TacticalWarRoom.tsx',
     'src/components/StaffDirectory.tsx',
     'src/components/squad/SquadListToolbar.tsx',
-    'src/components/analyst/MobileHubTabs.tsx',
   ];
   for (const rel of files) {
     assert.match(
@@ -61,7 +60,7 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   assert.match(feed, /max-h-\[62dvh\]/);
 });
 
-test('Wave 19 (R118): mobile header auto-hides on scroll, top & inner tab strips auto-centre, and two-level swipe is wired', () => {
+test('Wave 19 (R118) & Wave 22 (R128): mobile header uses 5-tab non-scrolling strip with auto-hide on scroll, and two-level swipe is wired', () => {
   const header = readSrc('src/components/shell/AppHeader.tsx');
   const app = readSrc('src/App.tsx');
   const main = readSrc('src/components/shell/AppMainContent.tsx');
@@ -71,10 +70,9 @@ test('Wave 19 (R118): mobile header auto-hides on scroll, top & inner tab strips
   const matches = readSrc('src/components/MatchLogArchive.tsx');
   const staff = readSrc('src/components/StaffDirectory.tsx');
 
-  assert.match(header, /MOBILE_SECTION_ORDER/);
-  assert.match(header, /useAutoCenterActiveChip/);
+  assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
+  assert.match(header, /grid grid-cols-5/);
   assert.match(header, /data-mobile-header-hidden/);
-  assert.match(header, /mobile-strip-fade/);
   assert.match(app, /useAutoHideMobileHeader/);
   assert.match(app, /useMobilePageSwipe/);
   assert.match(main, /animate-swipe-in-right/);

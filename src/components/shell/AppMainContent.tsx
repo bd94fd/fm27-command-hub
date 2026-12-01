@@ -287,6 +287,66 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
         <div className={mobileHomeOpen ? 'hidden md:block space-y-2.5 sm:space-y-5' : 'space-y-2.5 sm:space-y-5'}>
+        {(activeTab === 'matches' || activeTab === 'tactics' || activeTab === 'setpieces') && (
+          <nav
+            role="tablist"
+            aria-label="Matchday views"
+            className="md:hidden grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'matches'}
+              onClick={() => onSelectTab('matches')}
+              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                activeTab === 'matches'
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Matches
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tactics' && tacticsSubTab === 'pitch'}
+              onClick={() => {
+                onSubTabChange('pitch');
+                onSelectTab('tactics');
+              }}
+              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                activeTab === 'tactics' && tacticsSubTab === 'pitch'
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Tactics
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={
+                activeTab === 'setpieces' ||
+                (activeTab === 'tactics' && tacticsSubTab !== 'pitch')
+              }
+              onClick={() => {
+                if (tacticsSubTab === 'pitch') {
+                  onSubTabChange('prep');
+                }
+                onSelectTab('tactics');
+              }}
+              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                activeTab === 'setpieces' ||
+                (activeTab === 'tactics' && tacticsSubTab !== 'pitch')
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Prep &amp; Set Pieces
+            </button>
+          </nav>
+        )}
+
         <div className={activeTab === 'sync' ? '' : 'hidden'}>
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
@@ -327,6 +387,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 externalFmFile={externalFmFile}
                 onClearExternalFmFile={onClearExternalFmFile}
                 onBusyStateChange={onBusyStateChange}
+                onOpenCalibrationLab={onOpenCalibrationLab}
               />
             </Suspense>
           </AppErrorBoundary>

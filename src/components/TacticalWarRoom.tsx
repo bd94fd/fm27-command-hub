@@ -196,97 +196,151 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   return (
     <div className="space-y-2.5 sm:space-y-4">
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2">
+      {(hasSquad || subTab !== 'pitch') && (
         <div
-          ref={subTabNavRef}
-          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:grid sm:grid-cols-4 gap-1.5"
+          className={`${
+            subTab === 'pitch' && youthReservesCount === 0
+              ? 'hidden md:block'
+              : 'block'
+          } rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2`}
         >
-          {(
-            [
-              { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
-              { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-              { id: 'setpieces' as const, label: 'Corners & Train', icon: Crosshair },
-              { id: 'playbook' as const, label: 'Playbook v2.0', icon: BookOpen },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                data-active-chip={active ? 'true' : undefined}
-                onClick={() => {
-                  setSubTab(tab.id);
-                  onSubTabChange?.(tab.id);
-                }}
-                className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {hasSquad && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-            <div className="hidden sm:block text-slate-600 dark:text-slate-300">
-              <strong className="text-slate-900 dark:text-white">{displayClub}:</strong>{' '}
-              {includeYouthInWarRoom || youthReservesCount === 0
-                ? `All ${players.length} players`
-                : `First Team (${firstTeamPlayers.length})`}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-              {youthReservesCount > 0 && (
-                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setIncludeYouthInWarRoom(false)}
-                    className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
-                      !includeYouthInWarRoom
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    First Team ({firstTeamPlayers.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIncludeYouthInWarRoom(true)}
-                    className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
-                      includeYouthInWarRoom
-                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    All ({players.length})
-                  </button>
-                </div>
-              )}
-
-              {subTab === 'prep' && (
+          {/* Desktop 4-tab bar (hidden on mobile where the top Matchday 3-tab bar owns navigation) */}
+          <div
+            ref={subTabNavRef}
+            className="hidden md:grid md:grid-cols-4 gap-1.5"
+          >
+            {(
+              [
+                { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
+                { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
+                { id: 'setpieces' as const, label: 'Corners & Train', icon: Crosshair },
+                { id: 'playbook' as const, label: 'Playbook v2.0', icon: BookOpen },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = subTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => setCompanionMode((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
-                    companionMode
-                      ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
-                      : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                  data-active-chip={active ? 'true' : undefined}
+                  onClick={() => {
+                    setSubTab(tab.id);
+                    onSubTabChange?.(tab.id);
+                  }}
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                      : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  {companionMode ? 'Exit Touchline View' : 'Touchline View'}
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
-        )}
-      </div>
+
+          {/* Mobile Prep & Set Pieces slim toggle (< md only when inside Prep & Set Pieces) */}
+          {subTab !== 'pitch' && (
+            <div
+              role="tablist"
+              aria-label="Prep and Set Pieces views"
+              className="md:hidden flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5"
+            >
+              {(
+                [
+                  { id: 'prep' as const, label: 'Matchday Prep', icon: ClipboardList },
+                  { id: 'setpieces' as const, label: 'Set Pieces & Mentoring', icon: Crosshair },
+                  { id: 'playbook' as const, label: 'Playbook', icon: BookOpen },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = subTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setSubTab(tab.id);
+                      onSubTabChange?.(tab.id);
+                    }}
+                    className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {hasSquad && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 ${
+                subTab === 'pitch' ? 'md:pt-2 md:border-t md:border-slate-200 dark:md:border-slate-800' : 'pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800'
+              } text-xs`}
+            >
+              <div className="hidden sm:block text-slate-600 dark:text-slate-300">
+                <strong className="text-slate-900 dark:text-white">{displayClub}:</strong>{' '}
+                {includeYouthInWarRoom || youthReservesCount === 0
+                  ? `All ${players.length} players`
+                  : `First Team (${firstTeamPlayers.length})`}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                {youthReservesCount > 0 && (
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setIncludeYouthInWarRoom(false)}
+                      className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
+                        !includeYouthInWarRoom
+                          ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      First Team ({firstTeamPlayers.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIncludeYouthInWarRoom(true)}
+                      className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
+                        includeYouthInWarRoom
+                          ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      All ({players.length})
+                    </button>
+                  </div>
+                )}
+
+                {subTab === 'prep' && (
+                  <button
+                    type="button"
+                    aria-pressed={companionMode}
+                    onClick={() => setCompanionMode((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                      companionMode
+                        ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
+                        : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
       <div className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}>
@@ -417,7 +471,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION */}
       {subTab === 'prep' && (
         <div className="space-y-4">
-          {hasSquad && companionMode && effectiveSolvedSlots.length > 0 && (
+          {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
             <MatchdayCompanionView
               clubName={displayClub}
               nextFixture={nextFixture}
@@ -425,15 +479,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               slots={effectiveSolvedSlots}
               allPlayers={scopedPlayers}
             />
+          ) : (
+            <MatchPrepCard
+              players={scopedPlayers}
+              activeSlots={effectiveSolvedSlots}
+              hydratedFmSave={hydratedFmSave}
+              activeSuspensions={combinedSuspensions}
+              clubName={clubName}
+              onRequestImport={onRequestImport}
+            />
           )}
-          <MatchPrepCard
-            players={scopedPlayers}
-            activeSlots={effectiveSolvedSlots}
-            hydratedFmSave={hydratedFmSave}
-            activeSuspensions={combinedSuspensions}
-            clubName={clubName}
-            onRequestImport={onRequestImport}
-          />
         </div>
       )}
 

@@ -14,10 +14,6 @@ export type AnalyticsDeckTabId =
   | 'finishing'
   | 'pressing'
   | 'age'
-  | 'value'
-  | 'radar'
-  | 'scatter'
-  | 'xg'
   | 'depth';
 
 export interface AnalyticsDeckTabOption {
@@ -26,15 +22,16 @@ export interface AnalyticsDeckTabOption {
   shortLabel: string;
 }
 
+/**
+ * Calm 5-slide Squad Analytics Deck (R128):
+ * removes duplicate Matchday xG Trend (lives in Matchday -> Matches -> Trends)
+ * and single-player Radar (lives in Player Detail & Compare).
+ */
 export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'pitch', label: 'Pitch Zone Heatmap', shortLabel: 'Pitch Map' },
-  { id: 'finishing', label: 'Finishing & Creativity', shortLabel: 'Finishing' },
+  { id: 'finishing', label: 'Finishing & Scatter', shortLabel: 'Finishing' },
   { id: 'pressing', label: 'Pressing Leaders', shortLabel: 'Pressing' },
-  { id: 'age', label: 'Age & Minutes Curve', shortLabel: 'Age Curve' },
-  { id: 'value', label: 'Wage Value-for-Money', shortLabel: 'Wage Value' },
-  { id: 'radar', label: 'Radar & Pizza', shortLabel: 'Radar' },
-  { id: 'scatter', label: 'Scatter Explorer', shortLabel: 'Scatter' },
-  { id: 'xg', label: 'xG Momentum', shortLabel: 'xG Trend' },
+  { id: 'age', label: 'Age, Minutes & Wage Value', shortLabel: 'Age & Value' },
   { id: 'depth', label: 'Depth & Planner', shortLabel: 'Depth' },
 ];
 

@@ -30,6 +30,7 @@ export interface MatchXgMomentumChartProps {
   onSeasonChange?: (season: string) => void;
   controlledScope?: MatchCompetitionFilter;
   onScopeChange?: (scope: MatchCompetitionFilter) => void;
+  hideRankedListToggle?: boolean;
 }
 
 export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
@@ -40,9 +41,11 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   onSeasonChange,
   controlledScope,
   onScopeChange,
+  hideRankedListToggle = false,
 }) => {
   const isMobile = useCompactChartViewport();
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
+  const effectiveViewMode: ChartViewMode = hideRankedListToggle ? 'chart' : viewMode;
 
   const { seasons, currentSeason } = useMemo(
     () => extractMatchSeasons(matches, saveDate),
@@ -252,9 +255,9 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {xgMatches.length >= 2 && (
+            {!hideRankedListToggle && xgMatches.length >= 2 && (
               <ChartRankedListToggle
-                mode={viewMode}
+                mode={effectiveViewMode}
                 onChange={setViewMode}
                 ariaLabel="Switch match xG momentum between chart and match list"
                 listLabel="Match List"
@@ -313,7 +316,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               </button>
             ))}
           </div>
-          {viewMode === 'chart' && (
+          {effectiveViewMode === 'chart' && (
             <div className="flex items-center gap-3 text-2xs text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-3.5 bg-emerald-400 inline-block" /> xG For
@@ -331,7 +334,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           Need at least 2 played matches with xG in this scope ({xgMatches.length} currently available in{' '}
           {activeSeason === 'ALL' ? 'all seasons' : activeSeason} · {activeScope}).
         </div>
-      ) : viewMode === 'list' ? (
+      ) : effectiveViewMode === 'list' ? (
         <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-0.5">
           {visibleRankedRows.map((row) => {
             const bucket = classifyMatchEntryBucket(row.match, matches);

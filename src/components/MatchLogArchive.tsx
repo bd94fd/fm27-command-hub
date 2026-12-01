@@ -659,6 +659,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           onSeasonChange={setSelectedSeason}
           controlledScope={activeCompFilter}
           onScopeChange={setCompFilter}
+          hideRankedListToggle
         />
       )}
 

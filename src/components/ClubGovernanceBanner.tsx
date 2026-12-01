@@ -27,7 +27,6 @@ interface ClubGovernanceBannerProps {
 export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   governance,
   extractionManifest = null,
-  onOpenCalibrationLab,
   onAskAnalyst,
 }) => {
   const [showPromises, setShowPromises] = useState(false);
@@ -72,16 +71,6 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {onOpenCalibrationLab && (
-            <button
-              type="button"
-              onClick={() => onOpenCalibrationLab('governance')}
-              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-micro font-medium text-slate-400 hover:border-slate-600 hover:text-slate-200 transition-colors whitespace-nowrap"
-              title="Optional advanced binary probe inspector"
-            >
-              Binary Inspector
-            </button>
-          )}
           {onAskAnalyst && (
             <button
               type="button"

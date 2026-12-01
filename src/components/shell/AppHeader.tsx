@@ -3,18 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef } from 'react';
+import React from 'react';
 import { BookOpen, Download, Menu, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import {
+  isPrimaryMobileSectionId,
+  MOBILE_PRIMARY_SECTION_ORDER,
   MOBILE_SECTION_DESTINATIONS,
-  MOBILE_SECTION_ORDER,
   resolveActiveMobileSectionId,
 } from '../../utils/mobileSwipeNav';
-import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 
 interface AppHeaderProps {
   clubName: string;
@@ -47,9 +47,8 @@ interface AppHeaderProps {
 }
 
 /**
- * Skip link, brand, desktop section nav, header actions, and the slim 1-tap
- * matchday-first mobile section strip (R92 + R118) with auto-hide on scroll
- * and auto-centring on the active section.
+ * Skip link, brand, desktop section nav, header actions, and the calm 5-tab
+ * everyday mobile section bar (R128) with auto-hide on scroll.
  */
 export function AppHeader({
   clubName,
@@ -80,31 +79,26 @@ export function AppHeader({
   onExportBackup,
   onResetMemory,
 }: AppHeaderProps) {
-  const mobileNavRef = useRef<HTMLElement | null>(null);
   const activeMobileSectionId = resolveActiveMobileSectionId(
     mobileHomeOpen,
     activeTab,
     hubPanel
   );
+  const isSecondaryMobileSection = !isPrimaryMobileSectionId(activeMobileSectionId);
 
-  useAutoCenterActiveChip(mobileNavRef, activeMobileSectionId);
-
-  const countBySection: Partial<Record<(typeof MOBILE_SECTION_ORDER)[number], number>> = {
-    squad: squadCount > 0 ? squadCount : undefined,
-    matches: matchCount > 0 ? matchCount : undefined,
-    staff: staffCount > 0 ? staffCount : undefined,
-  };
-
-  const mobileNavItems = MOBILE_SECTION_ORDER.map((id) => {
+  const mobileNavItems = MOBILE_PRIMARY_SECTION_ORDER.map((id) => {
     const dest = MOBILE_SECTION_DESTINATIONS[id];
     return {
       id,
       label: dest.label,
-      count: countBySection[id],
       active: activeMobileSectionId === id,
       onClick: () => {
         if (dest.isHome) {
           onOpenHome();
+        } else if (id === 'matchday') {
+          const targetTab: ActiveTab =
+            activeTab === 'tactics' || activeTab === 'setpieces' ? activeTab : 'matches';
+          onOpenMobileSection(targetTab);
         } else if (dest.tab) {
           onOpenMobileSection(dest.tab, dest.hubPanel);
         }
@@ -153,7 +147,11 @@ export function AppHeader({
             aria-label="Open navigation menu"
             aria-expanded={isMenuOpen}
             aria-controls="mobile-more-sheet"
-            className="md:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+            className={`md:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              isSecondaryMobileSection
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -342,11 +340,10 @@ export function AppHeader({
         </div>
         </div>
 
-        {/* Slim 1-tap matchday-first mobile section bar (R92 + R118: auto-centred & scrollable) */}
+        {/* Calm 5-tab everyday mobile section bar (R128: fits on 1 phone screen without scrolling) */}
         <nav
-          ref={mobileNavRef}
           aria-label="Mobile sections"
-          className="md:hidden mobile-strip-fade flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar px-3 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="md:hidden grid grid-cols-5 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -355,24 +352,13 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`shrink-0 inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1 py-1 rounded-lg text-micro font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              <span>{item.label}</span>
-              {typeof item.count === 'number' && (
-                <span
-                  className={`font-mono text-2xs tabular-nums ${
-                    item.active
-                      ? 'text-emerald-50 dark:text-slate-900'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {item.count}
-                </span>
-              )}
+              <span className="truncate">{item.label}</span>
             </button>
           ))}
         </nav>
