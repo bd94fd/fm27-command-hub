@@ -9,7 +9,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Info, X } from 'lucide-react';
+import { HelpCircle, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   evaluatePlayerMetaScore,
@@ -305,7 +305,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
             ? ` → ${meta.paMetaScore.toFixed(1)} Pot`
             : ''}
         </span>
-        <Info className="h-3 w-3 opacity-70 shrink-0" aria-hidden="true" />
+        <HelpCircle className="h-3.5 w-3.5 opacity-80 shrink-0" aria-hidden="true" />
       </button>
 
       {open && !asSheet && position && typeof document !== 'undefined'

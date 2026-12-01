@@ -6,6 +6,7 @@
 import { AlertTriangle, CheckCircle2, TrendingUp } from 'lucide-react';
 import { PercentilePizzaChart } from '../charts/PlayerRadarAndPizzaCharts';
 import { PlayerOverviewKpiStrip } from '../PlayerModalMobileStrip';
+import { MetricInfoPopover } from '../MetricInfoPopover';
 import { attrColorClass, durabilityBadgeClass, tierBadgeClass } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
@@ -351,8 +352,9 @@ export function OverviewTab({
     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-            Durability &amp; Workload
+          <span className="inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Durability &amp; Workload</span>
+            <MetricInfoPopover metricId="durability" />
           </span>
           <span
             className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${durabilityBadgeClass(analysis.physical.durability.tier)}`}
@@ -391,8 +393,9 @@ export function OverviewTab({
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-            Club DNA Fit
+          <span className="inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Club DNA Fit</span>
+            <MetricInfoPopover metricId="club_dna_fit" />
           </span>
           <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-emerald-300">
             {analysis.clubDna.overallDnaScore}/100

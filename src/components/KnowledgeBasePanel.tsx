@@ -21,6 +21,12 @@ import { rankSquadForFm27Role } from '../utils/fm27RoleMatcher';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import {
+  ANALYST_LEVEL_OPTIONS,
+  METRIC_EXPLAINER_ORDER,
+  METRIC_EXPLAINERS,
+  shouldAutoOpenRatingsGuide,
+} from '../utils/metricExplainers';
 
 interface KnowledgeBasePanelProps {
   isOpen: boolean;
@@ -266,6 +272,67 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Single "How Ratings & Scores Work" Reference Card (R130) */}
+              <details
+                open={shouldAutoOpenRatingsGuide(query)}
+                className="group rounded-xl border border-emerald-500/30 bg-slate-950/60"
+              >
+                <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 shrink-0" />
+                    How Ratings &amp; Scores Work
+                  </span>
+                  <span className="text-micro font-normal text-slate-400 group-open:hidden">
+                    Tap to read guide
+                  </span>
+                  <span className="text-micro font-normal text-slate-400 hidden group-open:inline">
+                    Hide guide
+                  </span>
+                </summary>
+                <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-slate-800/80">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {METRIC_EXPLAINER_ORDER.map((id) => {
+                      const item = METRIC_EXPLAINERS[id];
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1"
+                        >
+                          <div className="text-xs font-bold text-white">
+                            {item.title}
+                          </div>
+                          <p className="text-micro text-slate-300 leading-snug">
+                            {item.short}
+                          </p>
+                          <p className="text-2xs text-emerald-300 leading-snug">
+                            {item.howToRead}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1.5">
+                    <div className="text-xs font-bold text-white">
+                      AI Analyst Reasoning Levels
+                    </div>
+                    <div className="space-y-1">
+                      {ANALYST_LEVEL_OPTIONS.map((opt) => (
+                        <div
+                          key={opt.id}
+                          className="text-micro text-slate-300 leading-snug"
+                        >
+                          <strong className="text-emerald-300">
+                            {opt.label} ({opt.speedLabel}):
+                          </strong>{' '}
+                          {opt.detail}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </details>
 
               {/* Knowledge Entries */}
               <div className="space-y-3">

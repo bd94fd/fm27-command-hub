@@ -106,6 +106,7 @@ import {
 import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
 import { AnalystChatFeed } from './analyst/AnalystChatFeed';
 import { AnalystComposer } from './analyst/AnalystComposer';
+import { AnalystLevelPicker } from './analyst/AnalystLevelPicker';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 import { NextMatchBriefingCard } from './analyst/NextMatchBriefingCard';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
@@ -1258,18 +1259,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <select
-              aria-label="Analyst Reasoning Depth"
+            <AnalystLevelPicker
               value={reasoningMode}
-              onChange={(e) =>
-                setReasoningMode(e.target.value as AnalystReasoningMode)
-              }
-              className="min-h-[40px] md:min-h-[32px] px-2 py-1 text-xs md:text-micro font-medium bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              <option value="fast_lite">Fast Co-Pilot</option>
-              <option value="deep_high">Deep Analyst</option>
-              <option value="max_xhigh">Max Synthesis</option>
-            </select>
+              onChange={(next) => setReasoningMode(next)}
+            />
 
             {(showSyncStatusControl || turns.length > 0) && (
               <button
