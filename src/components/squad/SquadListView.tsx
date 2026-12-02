@@ -219,6 +219,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
           transferVerdictById={transferVerdictById}
           cardMetricColumns={cardMetricColumns}
           activePresetId={activePresetId}
+          sortBy={sortBy}
         />
       ) : (
         <SquadDataTable

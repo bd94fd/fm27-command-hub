@@ -1,18 +1,38 @@
-import React from 'react';
-import { GitCompare, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { GitCompare, Sparkles, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
-import { buildMultiPlayerComparison } from '../../utils/playerComparisonEngine';
+import {
+  buildMultiPlayerComparison,
+  type ComparisonChartMode,
+} from '../../utils/playerComparisonEngine';
 import { findTopSeniorStarterForPosition } from '../../utils/recruitmentHelpers';
+import {
+  buildHeadToHeadAnalystPrompt,
+  buildHeadToHeadComparison,
+  resolveCompareTrayComparable,
+} from '../../utils/headToHeadComparison';
 import { useCompareTray } from '../../context/CompareTrayContext';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
+import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+
+type TraySheetMode = 'h2h' | ComparisonChartMode;
 
 interface SelectionCompareDockProps {
   auditPlayers: PlayerRecord[];
+  onAskAnalyst?: (prompt: string) => void;
 }
+
+const TRAY_MODE_TABS: readonly { id: TraySheetMode; label: string }[] = [
+  { id: 'h2h', label: 'Head-to-Head' },
+  { id: 'radar', label: 'Radar' },
+  { id: 'pizza', label: 'Pizza %' },
+  { id: 'bars', label: 'Bars' },
+];
 
 export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
   auditPlayers,
+  onAskAnalyst,
 }) => {
   const {
     targets: compareTrayTargets,
@@ -21,6 +41,52 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     isOpen: isMultiCompareOpen,
     setOpen: setIsMultiCompareOpen,
   } = useCompareTray();
+
+  const [sheetMode, setSheetMode] = useState<TraySheetMode>('h2h');
+  const [pairKey, setPairKey] = useState<'01' | '02' | '12'>('01');
+
+  const effectiveEntries = useMemo(() => {
+    if (compareTrayTargets.length === 1) {
+      const only = compareTrayTargets[0];
+      const starter = findTopSeniorStarterForPosition(
+        only.primaryPosition,
+        auditPlayers
+      );
+      const isSamePlayer = starter !== null && (starter.uid ?? 0) === only.uid;
+      return starter && !isSamePlayer
+        ? [resolveCompareTrayComparable(only, auditPlayers), starter]
+        : [resolveCompareTrayComparable(only, auditPlayers)];
+    }
+    return compareTrayTargets.map((t) => resolveCompareTrayComparable(t, auditPlayers));
+  }, [compareTrayTargets, auditPlayers]);
+
+  const multiDataset = useMemo(
+    () => buildMultiPlayerComparison(effectiveEntries, auditPlayers),
+    [effectiveEntries, auditPlayers]
+  );
+
+  const h2hModel = useMemo(() => {
+    if (effectiveEntries.length < 2) return null;
+    if (effectiveEntries.length === 3) {
+      if (pairKey === '02') {
+        return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[2]);
+      }
+      if (pairKey === '12') {
+        return buildHeadToHeadComparison(effectiveEntries[1], effectiveEntries[2]);
+      }
+    }
+    return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[1]);
+  }, [effectiveEntries, pairKey]);
+
+  const activeMode: TraySheetMode =
+    sheetMode === 'h2h' && !h2hModel ? 'radar' : sheetMode;
+
+  const handleAskAnalyst = () => {
+    if (!onAskAnalyst || !h2hModel) return;
+    const prompt = buildHeadToHeadAnalystPrompt(h2hModel);
+    setIsMultiCompareOpen(false);
+    onAskAnalyst(prompt);
+  };
 
   return (
     <>
@@ -63,7 +129,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         </div>
       )}
 
-      {/* 3-Player Switchable Radar / Pizza / Bars Comparison Sheet */}
+      {/* Unified Head-to-Head + Radar / Pizza % / Bars Comparison Sheet */}
       <MobileSheetFrame
         isOpen={isMultiCompareOpen && compareTrayTargets.length > 0}
         onClose={() => setIsMultiCompareOpen(false)}
@@ -74,33 +140,97 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         header={
           <div className="min-w-0">
             <div className="text-micro font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <GitCompare className="h-3.5 w-3.5 shrink-0" />
-              Multi-Player Comparison (Radar · Pizza % · Bars)
+              <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              Player Comparison (Head-to-Head · Radar · Pizza % · Bars)
             </div>
             <h3 className="text-base font-bold text-white mt-0.5 break-words">
-              {compareTrayTargets.map((t) => t.name).join(' vs ')}
+              {effectiveEntries.map((entry) => entry.name).join(' vs ')}
             </h3>
           </div>
         }
+        footer={
+          onAskAnalyst && h2hModel ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleAskAnalyst}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                Ask Analyst
+              </button>
+            </div>
+          ) : undefined
+        }
       >
-        <MultiPlayerComparisonChart
-          dataset={buildMultiPlayerComparison(
-            compareTrayTargets.length === 1
-              ? (() => {
-                  const only = compareTrayTargets[0];
-                  const starter = findTopSeniorStarterForPosition(
-                    only.primaryPosition,
-                    auditPlayers
-                  );
-                  // A squad member can be the best starter himself: never compare a player with himself.
-                  const isSamePlayer =
-                    starter !== null && (starter.uid ?? 0) === only.uid;
-                  return starter && !isSamePlayer ? [only, starter] : compareTrayTargets;
-                })()
-              : compareTrayTargets,
-            auditPlayers
-          )}
-        />
+        <div
+          role="tablist"
+          aria-label="Compare tray view mode"
+          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"
+        >
+          {TRAY_MODE_TABS.filter((tab) => tab.id !== 'h2h' || Boolean(h2hModel)).map((tab) => {
+            const isActive = activeMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setSheetMode(tab.id)}
+                className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  isActive
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeMode === 'h2h' && h2hModel ? (
+          <div className="space-y-3">
+            {effectiveEntries.length === 3 && (
+              <div
+                role="group"
+                aria-label="Choose pair for head-to-head"
+                className="flex flex-wrap items-center gap-1.5 text-2xs"
+              >
+                <span className="text-slate-400 font-semibold uppercase tracking-wider mr-1">
+                  Matchup:
+                </span>
+                {(
+                  [
+                    { id: '01', label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[1].name.split(' ').slice(-1)[0]}` },
+                    { id: '02', label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}` },
+                    { id: '12', label: `${effectiveEntries[1].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}` },
+                  ] as const
+                ).map((pair) => (
+                  <button
+                    key={pair.id}
+                    type="button"
+                    aria-pressed={pairKey === pair.id}
+                    onClick={() => setPairKey(pair.id)}
+                    className={`min-h-[36px] px-2.5 rounded-lg border font-semibold cursor-pointer transition ${
+                      pairKey === pair.id
+                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {pair.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <HeadToHeadPanel model={h2hModel} />
+          </div>
+        ) : (
+          <MultiPlayerComparisonChart
+            dataset={multiDataset}
+            controlledMode={activeMode === 'h2h' ? 'radar' : activeMode}
+          />
+        )}
       </MobileSheetFrame>
     </>
   );

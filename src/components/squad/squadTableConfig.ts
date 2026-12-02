@@ -1,5 +1,8 @@
 import type { PlayerRecord } from '../../types/fm27';
-import type { SquadSortKey } from '../../utils/squadViewHelpers';
+import {
+  SQUAD_SORT_OPTIONS,
+  SQUAD_STATS_SORT_KEYS,
+} from '../../utils/squadSortCatalog';
 
 export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'progression';
 
@@ -36,29 +39,23 @@ export const COMPARE_ROWS: Array<{
   { label: 'Off The Ball', key: 'offTheBall' },
 ];
 
-export const SORT_OPTIONS: Array<{ value: SquadSortKey; label: string }> = [
-  { value: 'position', label: 'Position (GK → FWD)' },
-  { value: 'stars', label: 'Ability Stars' },
-  { value: 'potential', label: 'Potential Stars' },
-  { value: 'age', label: 'Age' },
-  { value: 'dna', label: 'Club DNA Fit %' },
-  { value: 'durability', label: 'Durability' },
-  { value: 'engine', label: 'Physical Score' },
-  { value: 'rating', label: 'Match Rating' },
-  { value: 'apps', label: 'Minutes Played' },
-  { value: 'goals', label: 'Goals' },
-  { value: 'assists', label: 'Assists' },
-  { value: 'xGI', label: 'xG + xA' },
-  { value: 'wage', label: 'Weekly Wage' },
-  { value: 'value', label: 'Market Value' },
-  { value: 'expiry', label: 'Contract Expiry' },
-  { value: 'name', label: 'Name (A–Z)' },
+export const GK_COMPARE_ROWS: Array<{
+  label: string;
+  key: keyof PlayerRecord['attributes'];
+}> = [
+  { label: 'Reflexes', key: 'reflexes' },
+  { label: 'Handling', key: 'handling' },
+  { label: 'Aerial Reach', key: 'aerialReach' },
+  { label: 'Command of Area', key: 'commandOfArea' },
+  { label: 'One on Ones', key: 'oneOnOnes' },
+  { label: 'Communication', key: 'communication' },
+  { label: 'Kicking', key: 'kicking' },
+  { label: 'Throwing', key: 'throwing' },
+  { label: 'Positioning', key: 'positioning' },
+  { label: 'Agility', key: 'agility' },
+  { label: 'Decisions', key: 'decisions' },
+  { label: 'Concentration', key: 'concentration' },
 ];
 
-export const STATS_SORT_KEYS: ReadonlySet<SquadSortKey> = new Set([
-  'rating',
-  'apps',
-  'goals',
-  'assists',
-  'xGI',
-]);
+export const SORT_OPTIONS = SQUAD_SORT_OPTIONS;
+export const STATS_SORT_KEYS = SQUAD_STATS_SORT_KEYS;

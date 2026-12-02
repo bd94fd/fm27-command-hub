@@ -32,6 +32,8 @@ import {
   loadProgressionArchive,
 } from '../utils/progressionDiff';
 import { clearAllSaveCache } from '../services/saveCache';
+import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
+import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import {
   AvailabilityFilter,
   PersistedColumnMap,
@@ -194,15 +196,36 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     return activePreset.cardMetrics;
   }, [hasCustomColumnsForPreset, activeColumns, activePreset]);
 
+  const extraScoreMaps = useMemo(() => {
+    const roleFitById = new Map<string, number>();
+    const metaScoreById = new Map<string, number>();
+    for (const p of players) {
+      const dual = evaluateDualPhaseRoles(p, 1);
+      const ipFit = dual.bestInPossession?.fit;
+      const oopFit = dual.bestOutOfPossession?.fit;
+      if (typeof ipFit === 'number' && typeof oopFit === 'number') {
+        roleFitById.set(p.id, Math.round((ipFit + oopFit) / 2));
+      } else if (typeof ipFit === 'number') {
+        roleFitById.set(p.id, Math.round(ipFit));
+      }
+      const meta = evaluatePlayerMetaScore(p);
+      if (typeof meta.metaScore === 'number') {
+        metaScoreById.set(p.id, meta.metaScore);
+      }
+    }
+    return { roleFitById, metaScoreById };
+  }, [players]);
+
   const enrichedRows = useMemo(
     () =>
       buildEnrichedSquadRows(
         players,
         undefined,
         nextCompetitionName,
-        divisionBenchmarks
+        divisionBenchmarks,
+        extraScoreMaps
       ),
-    [players, nextCompetitionName, divisionBenchmarks]
+    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps]
   );
 
   const squadPoolCounts = useMemo(() => countSquadPool(players), [players]);
@@ -568,7 +591,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         )}
       </div>
       {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
-      <SelectionCompareDock auditPlayers={players} />
+      <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
     </div>
   );
 };

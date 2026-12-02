@@ -17,7 +17,13 @@ import {
   SquadUnitFilter,
   SquadViewPresetId,
 } from '../../utils/squadViewHelpers';
-import { SORT_OPTIONS } from './squadTableConfig';
+import {
+  SQUAD_SORT_CATEGORIES,
+  getDefaultSortKeyForCategory,
+  getSortCategoryForKey,
+  getSortOptionsForCategory,
+  type SquadSortCategoryId,
+} from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 
@@ -71,7 +77,17 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   setDisplayManuallySet,
 }) => {
   const presetStripRef = useRef<HTMLDivElement | null>(null);
+  const sortCategoryStripRef = useRef<HTMLDivElement | null>(null);
+  const activeSortCategory: SquadSortCategoryId = getSortCategoryForKey(sortBy);
+  const categorySortOptions = getSortOptionsForCategory(activeSortCategory);
+
   useAutoCenterActiveChip(presetStripRef, activePresetId);
+  useAutoCenterActiveChip(sortCategoryStripRef, activeSortCategory);
+
+  const handleSortCategoryClick = (categoryId: SquadSortCategoryId) => {
+    if (categoryId === activeSortCategory) return;
+    handleSortSelect(getDefaultSortKeyForCategory(categoryId));
+  };
 
   return (
     <div className="space-y-1.5 sm:space-y-2">
@@ -162,16 +178,44 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Squad Unit + Sort + Table Columns */}
+      {/* Sort Category Chips (Core · Stats · Physical · Contracts · Attributes) — filters the metric picker below */}
+      <div
+        ref={sortCategoryStripRef}
+        role="group"
+        aria-label="Sort metric category"
+        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1"
+      >
+        {SQUAD_SORT_CATEGORIES.map((cat) => {
+          const isActive = cat.id === activeSortCategory;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={isActive}
+              data-active-chip={isActive ? 'true' : undefined}
+              onClick={() => handleSortCategoryClick(cat.id)}
+              className={`min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isActive
+                  ? 'bg-emerald-600/15 dark:bg-emerald-500/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {cat.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Row 2: Squad Unit + Category-Filtered Metric Sort + Table Columns */}
       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
         {youthReservesCount > 0 && firstTeamCount > 0 && (
           <>
-            {/* Compact Unit select on < sm phones to keep controls on 2 slim rows */}
+            {/* Compact Unit select on < sm phones to keep controls slim */}
             <select
               aria-label="Filter squad unit"
               value={squadUnitFilter}
               onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-              className="sm:hidden min-h-[38px] max-w-[128px] px-2 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+              className="sm:hidden min-h-[38px] max-w-[148px] px-2 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
             >
               <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
               <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
@@ -211,7 +255,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
             className="w-full sm:w-auto min-h-[38px] sm:min-h-[34px] min-w-0 px-2 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
           >
-            {SORT_OPTIONS.map((opt) => (
+            {categorySortOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>

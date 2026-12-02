@@ -43,12 +43,16 @@ export function resolveInitialAnalyticsDeckTab(
 }
 
 export type PitchZoneCode =
-  | 'LW'
   | 'ST'
-  | 'RW'
+  | 'LW'
   | 'AM'
+  | 'RW'
+  | 'LM'
   | 'CM'
+  | 'RM'
+  | 'LWB'
   | 'DM'
+  | 'RWB'
   | 'LB'
   | 'CB'
   | 'RB'
@@ -69,38 +73,147 @@ export interface PitchZoneSummary {
 const ZONE_DEFINITIONS: ReadonlyArray<{
   code: PitchZoneCode;
   label: string;
-  match: RegExp;
+  fmKey: string;
 }> = [
-  { code: 'LW', label: 'Left Wing', match: /\b(?:AML|ML|LW)\b/i },
-  { code: 'ST', label: 'Striker', match: /\b(?:ST|STC|CF)\b/i },
-  { code: 'RW', label: 'Right Wing', match: /\b(?:AMR|MR|RW)\b/i },
-  { code: 'AM', label: 'Attacking Mid', match: /\b(?:AMC|AM)\b/i },
-  { code: 'CM', label: 'Central Mid', match: /\b(?:MC|CM)\b/i },
-  { code: 'DM', label: 'Defensive Mid', match: /\b(?:DM|DMC)\b/i },
-  { code: 'LB', label: 'Left Back', match: /\b(?:DL|WBL|LB)\b/i },
-  { code: 'CB', label: 'Centre Back', match: /\b(?:DC|CB)\b/i },
-  { code: 'RB', label: 'Right Back', match: /\b(?:DR|WBR|RB)\b/i },
-  { code: 'GK', label: 'Goalkeeper', match: /\bGK\b/i },
+  { code: 'ST', label: 'Striker', fmKey: 'ST' },
+  { code: 'LW', label: 'Left Wing', fmKey: 'AML' },
+  { code: 'AM', label: 'Attacking Mid', fmKey: 'AMC' },
+  { code: 'RW', label: 'Right Wing', fmKey: 'AMR' },
+  { code: 'LM', label: 'Left Mid', fmKey: 'ML' },
+  { code: 'CM', label: 'Central Mid', fmKey: 'MC' },
+  { code: 'RM', label: 'Right Mid', fmKey: 'MR' },
+  { code: 'LWB', label: 'Left Wing-Back', fmKey: 'WBL' },
+  { code: 'DM', label: 'Defensive Mid', fmKey: 'DM' },
+  { code: 'RWB', label: 'Right Wing-Back', fmKey: 'WBR' },
+  { code: 'LB', label: 'Left Back', fmKey: 'DL' },
+  { code: 'CB', label: 'Centre Back', fmKey: 'DC' },
+  { code: 'RB', label: 'Right Back', fmKey: 'DR' },
+  { code: 'GK', label: 'Goalkeeper', fmKey: 'GK' },
 ];
 
-function collectPlayerPositionTokens(player: PlayerRecord): string {
-  const tokens = [player.position || ''];
-  if (Array.isArray(player.secondaryPositions)) {
-    tokens.push(...player.secondaryPositions);
+const DIRECT_TOKEN_TO_FM_KEY: Readonly<Record<string, string>> = {
+  GK: 'GK',
+  DL: 'DL',
+  LB: 'DL',
+  DC: 'DC',
+  CB: 'DC',
+  DR: 'DR',
+  RB: 'DR',
+  WBL: 'WBL',
+  LWB: 'WBL',
+  WBR: 'WBR',
+  RWB: 'WBR',
+  DM: 'DM',
+  DMC: 'DM',
+  ML: 'ML',
+  LM: 'ML',
+  MC: 'MC',
+  CM: 'MC',
+  MR: 'MR',
+  RM: 'MR',
+  AML: 'AML',
+  LW: 'AML',
+  AMC: 'AMC',
+  AM: 'AMC',
+  AMR: 'AMR',
+  RW: 'AMR',
+  ST: 'ST',
+  STC: 'ST',
+  CF: 'ST',
+};
+
+/**
+ * Expands FM27 position strings (both flat codes like "MR, ML, AML, AMR" and
+ * bracketed groups like "D/WB (RL)", "M/AM (LC)", "D (C)", "ST (C)") into
+ * canonical FM27 position keys without conflating LM/RM into LW/RW or
+ * LWB/RWB into LB/RB.
+ */
+export function expandFmPositionKeys(raw: string): Set<string> {
+  const keys = new Set<string>();
+  const upper = (raw || '').toUpperCase();
+  if (!upper.trim()) return keys;
+
+  // 1. Parse bracketed FM groups such as "D/WB (RL)", "M/AM (LC)", "D (C)", "ST (C)"
+  const bracketRe = /\b((?:D|WB|DM|M|AM|ST)(?:\s*\/\s*(?:D|WB|DM|M|AM|ST))*)\s*\(([RLC]+)\)/g;
+  const remainder = upper.replace(bracketRe, (_full, prefixesRaw: string, sides: string) => {
+    const prefixes = prefixesRaw.split('/').map((s) => s.trim()).filter(Boolean);
+    for (const prefix of prefixes) {
+      if (prefix === 'ST') {
+        keys.add('ST');
+        continue;
+      }
+      if (prefix === 'DM') {
+        keys.add('DM');
+        continue;
+      }
+      for (const side of sides) {
+        if (prefix === 'D') {
+          if (side === 'L') keys.add('DL');
+          else if (side === 'C') keys.add('DC');
+          else if (side === 'R') keys.add('DR');
+        } else if (prefix === 'WB') {
+          if (side === 'L') keys.add('WBL');
+          else if (side === 'R') keys.add('WBR');
+        } else if (prefix === 'M') {
+          if (side === 'L') keys.add('ML');
+          else if (side === 'C') keys.add('MC');
+          else if (side === 'R') keys.add('MR');
+        } else if (prefix === 'AM') {
+          if (side === 'L') keys.add('AML');
+          else if (side === 'C') keys.add('AMC');
+          else if (side === 'R') keys.add('AMR');
+        }
+      }
+    }
+    return ' ';
+  });
+
+  // 2. Parse remaining standalone codes ("AML", "WBL", "ML", "ST", etc.)
+  for (const token of remainder.split(/[\s,/()]+/)) {
+    const mapped = DIRECT_TOKEN_TO_FM_KEY[token];
+    if (mapped) keys.add(mapped);
   }
-  return tokens.join(' ').replace(/[(),/]/g, ' ');
+
+  return keys;
+}
+
+function collectPlayerFmPositionKeys(player: PlayerRecord): Set<string> {
+  const keys = expandFmPositionKeys(player.position || '');
+  if (Array.isArray(player.secondaryPositions)) {
+    for (const pos of player.secondaryPositions) {
+      for (const k of expandFmPositionKeys(pos)) keys.add(k);
+    }
+  }
+  // Include Accomplished/Natural decoded positionRatings (>= 15 on FM27 1-20 scale)
+  if (player.positionRatings) {
+    for (const [rawKey, rating] of Object.entries(player.positionRatings)) {
+      if (typeof rating === 'number' && Number.isFinite(rating) && rating >= 15) {
+        const mapped = DIRECT_TOKEN_TO_FM_KEY[rawKey.toUpperCase()];
+        if (mapped) keys.add(mapped);
+      }
+    }
+  }
+  return keys;
 }
 
 /**
- * Builds a 10-zone vertical pitch strength heatmap directly from decoded squad
- * players (zero fake data, zero raw CA/PA — relative stars and real depth only).
+ * Builds a full 14-zone vertical FM27 pitch strength heatmap directly from decoded
+ * squad players (zero fake data, zero raw CA/PA — relative stars and real depth only,
+ * excluding temporary trialists).
  */
 export function buildPitchZoneHeatmap(
   players: readonly PlayerRecord[]
 ): PitchZoneSummary[] {
+  const clubPlayers = players.filter((p) => !p.onTrial);
+  const playerKeys = clubPlayers.map((p) => ({
+    player: p,
+    keys: collectPlayerFmPositionKeys(p),
+  }));
+
   return ZONE_DEFINITIONS.map((zone) => {
-    const matched = players
-      .filter((p) => zone.match.test(collectPlayerPositionTokens(p)))
+    const matched = playerKeys
+      .filter((entry) => entry.keys.has(zone.fmKey))
+      .map((entry) => entry.player)
       .sort((a, b) => (b.ability || 0) - (a.ability || 0));
 
     const rated = matched.filter(
