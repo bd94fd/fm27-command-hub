@@ -17,7 +17,11 @@ import {
   Users,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
-import { ActiveSuspensionRecord, DeepTacticRecord } from '../types/fmSave';
+import {
+  ActiveSuspensionRecord,
+  DeepTacticRecord,
+  RecruitmentTarget,
+} from '../types/fmSave';
 import {
   IN_POSSESSION_ROLES,
   OUT_OF_POSSESSION_ROLES,
@@ -48,9 +52,11 @@ import {
 import {
   buildPitchTileLensBadge,
   findPositionCoverPlayers,
+  findShortlistCoverTargets,
   type PitchLensMode,
   type PitchPhaseToggle,
 } from '../utils/pitchLensHelpers';
+import { readShortlistAgentQuotes } from '../utils/shortlistAgentQuotes';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
 import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
@@ -230,6 +236,7 @@ export function evaluatePlaybookGuardrails(
 
 export interface InteractivePitchBuilderProps {
   players: PlayerRecord[];
+  recruitmentTargets?: RecruitmentTarget[];
   activeSuspensions?: ActiveSuspensionRecord[];
   nextCompetitionName?: string | null;
   savedTactics?: DeepTacticRecord[];
@@ -253,6 +260,7 @@ const PRESET_KEYS: FormationPresetKey[] = [
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
 const EMPTY_SAVED_TACTICS: DeepTacticRecord[] = [];
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
 function formatCompactPitchRole(role: string): string {
   if (!role) return '';
@@ -288,6 +296,7 @@ function formatCompactPitchRole(role: string): string {
 
 export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = ({
   players,
+  recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
   activeSuspensions = EMPTY_SUSPENSIONS,
   nextCompetitionName = null,
   savedTactics = EMPTY_SAVED_TACTICS,
@@ -478,6 +487,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const selectedSlotCoverCandidates = useMemo(
     () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
     [players, selectedSlot]
+  );
+
+  const selectedSlotShortlistCandidates = useMemo(
+    () =>
+      selectedSlot && showCoverSheet
+        ? findShortlistCoverTargets(
+            recruitmentTargets,
+            selectedSlot,
+            readShortlistAgentQuotes(),
+            3
+          )
+        : [],
+    [recruitmentTargets, selectedSlot, showCoverSheet]
   );
 
   const handleUpdateSlot = (
@@ -1028,6 +1050,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             onClose={() => setShowCoverSheet(false)}
             slot={selectedSlot}
             candidates={selectedSlotCoverCandidates}
+            shortlistCandidates={selectedSlotShortlistCandidates}
             readOnly={effectiveLineupMode === 'bteam'}
             onSwapIntoSlot={(playerId) => {
               if (!selectedSlot || effectiveLineupMode === 'bteam') return;

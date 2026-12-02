@@ -404,6 +404,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <div className="order-1 md:order-2">
                 <InteractivePitchBuilder
                   players={scopedPlayers}
+                  recruitmentTargets={hydratedFmSave?.decodedPayload?.recruitmentTargets}
                   activeSuspensions={combinedSuspensions}
                   nextCompetitionName={
                     hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
