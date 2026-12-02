@@ -419,6 +419,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onChangeCustomSlots={onChangeCustomSlots}
                 onChangeApplyToAnalystOnly={onChangeApplyToAnalystOnly}
                 onAskAnalyst={onAskAnalystPrompt}
+                onSelectPlayer={onSelectPlayer}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 dictionaryVersion={dictionaryVersion}
                 onOpenCalibrationLab={onOpenCalibrationLab}

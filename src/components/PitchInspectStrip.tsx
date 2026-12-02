@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { SlidersHorizontal, Shield, AlertTriangle } from 'lucide-react';
+import { SlidersHorizontal, Shield, AlertTriangle, UserRound, Users } from 'lucide-react';
 import {
   computeDurabilityProfile,
   type SolvedSlot,
@@ -17,18 +17,24 @@ import {
 interface PitchInspectStripProps {
   slot: SolvedSlot | undefined;
   restNode: RestDefenseSlotNode | undefined;
+  coverCount?: number;
+  onViewCard?: () => void;
+  onOpenCover?: () => void;
   onJumpToEditor?: () => void;
 }
 
 /**
  * Docked Tap-to-Inspect IP/OOP strip positioned immediately below the pitch.
  * Lets Android/mobile users tap any compact pitch node and read the player's
- * full name, star rating, Durability, IP & OOP roles, and plain-English Rest
- * Defence job without scrolling down to the full role editor.
+ * full name, star rating, Durability, IP & OOP roles, plain-English Rest
+ * Defence job, and jump straight to Player Card or Position Cover (R138).
  */
 export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   slot,
   restNode,
+  coverCount = 0,
+  onViewCard,
+  onOpenCover,
   onJumpToEditor,
 }) => {
   if (!slot) return null;
@@ -173,6 +179,34 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               ? slot.warnings.join(' · ')
               : 'Out-of-position assignment — tap a natural sub from the bench rail below to strengthen this slot.'}
           </span>
+        </div>
+      )}
+
+      {/* 1-Tap Drill-Down Actions (View Card & Position Cover) */}
+      {(onViewCard || onOpenCover) && (
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {player && onViewCard && (
+            <button
+              type="button"
+              onClick={onViewCard}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
+            >
+              <UserRound aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>View Card</span>
+            </button>
+          )}
+          {onOpenCover && (
+            <button
+              type="button"
+              onClick={onOpenCover}
+              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer ${
+                !player || !onViewCard ? 'col-span-2' : ''
+              }`}
+            >
+              <Users aria-hidden="true" className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <span>Cover ({coverCount})</span>
+            </button>
+          )}
         </div>
       )}
     </div>

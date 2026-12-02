@@ -57,6 +57,7 @@ interface TacticalWarRoomProps {
   dictionaryVersion?: number;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
@@ -85,6 +86,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   dictionaryVersion = 0,
   onOpenCalibrationLab,
   onAskAnalyst,
+  onSelectPlayer,
   onOpenKnowledgeBase,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
@@ -385,33 +387,41 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               );
             })()}
 
-            {hydratedFmSave && (hydratedFmSave.lastMatchTactic || (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) && (
-              <LastMatchTacticBlueprintCard
-                decodedPayload={hydratedFmSave.decodedPayload}
-                defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
-                players={players}
-                dictionaryVersion={dictionaryVersion}
-                onOpenCalibrationLab={onOpenCalibrationLab}
-                onAskAnalyst={onAskAnalyst}
-              />
-            )}
+            <div className="flex flex-col gap-5">
+              {hydratedFmSave && (hydratedFmSave.lastMatchTactic || (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) && (
+                <div className="order-2 md:order-1">
+                  <LastMatchTacticBlueprintCard
+                    decodedPayload={hydratedFmSave.decodedPayload}
+                    defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
+                    players={players}
+                    dictionaryVersion={dictionaryVersion}
+                    onOpenCalibrationLab={onOpenCalibrationLab}
+                    onAskAnalyst={onAskAnalyst}
+                  />
+                </div>
+              )}
 
-            <InteractivePitchBuilder
-              players={scopedPlayers}
-              activeSuspensions={combinedSuspensions}
-              nextCompetitionName={
-                hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
-                null
-              }
-              savedTactics={hydratedFmSave?.decodedPayload?.tactics}
-              activeShape={activeShape}
-              customSlots={customSlots}
-              applyToAnalystOnly={applyToAnalystOnly}
-              onChangeShape={handleShapeChange}
-              onChangeCustomSlots={handleCustomSlotsChange}
-              onChangeApplyToAnalystOnly={handleApplyOnlyChange}
-              onSolvedLineupChange={handleSolvedLineupChange}
-            />
+              <div className="order-1 md:order-2">
+                <InteractivePitchBuilder
+                  players={scopedPlayers}
+                  activeSuspensions={combinedSuspensions}
+                  nextCompetitionName={
+                    hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
+                    null
+                  }
+                  savedTactics={hydratedFmSave?.decodedPayload?.tactics}
+                  activeShape={activeShape}
+                  customSlots={customSlots}
+                  applyToAnalystOnly={applyToAnalystOnly}
+                  onChangeShape={handleShapeChange}
+                  onChangeCustomSlots={handleCustomSlotsChange}
+                  onChangeApplyToAnalystOnly={handleApplyOnlyChange}
+                  onSolvedLineupChange={handleSolvedLineupChange}
+                  onSelectPlayer={onSelectPlayer}
+                  onAskAnalyst={onAskAnalyst}
+                />
+              </div>
+            </div>
 
             <PlayVsInstructionsCard
               matches={matches}
