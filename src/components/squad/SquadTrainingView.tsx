@@ -1,0 +1,458 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Squad → Training & Mentoring view (R135):
+ * Houses the 7-Day FM27 Training Planner, Tactical Effectiveness 4-Pillar Guide,
+ * and visible-data Mentoring Group Optimiser alongside squad development.
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  Activity,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
+import { EmptyStatePanel } from '../EmptyStatePanel';
+import { EMPTY_STATES } from '../../utils/emptyStateCopy';
+import type { PlayerRecord } from '../../types/fm27';
+import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
+import { buildDynamicTrainingSchedule } from '../../utils/fmSyncEngine';
+import {
+  buildWeeklyPlannerFromDynamicSchedule,
+  parseFm27TrainerSchedule,
+  summarizeWeeklyTrainingLoad,
+  type TrainingSlotCategory,
+  type WeeklyTrainingDay,
+} from '../../utils/trainingPlanner';
+import { MentoringOptimizerCard } from '../MentoringOptimizerCard';
+import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
+
+const CATEGORY_STYLES: Record<
+  TrainingSlotCategory,
+  { badge: string; dot: string; label: string }
+> = {
+  match: {
+    badge: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+    dot: 'bg-rose-400',
+    label: 'Match',
+  },
+  tactics: {
+    badge: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
+    dot: 'bg-sky-400',
+    label: 'Tactics',
+  },
+  attacking: {
+    badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
+    dot: 'bg-emerald-400',
+    label: 'Attacking',
+  },
+  defending: {
+    badge: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+    dot: 'bg-amber-400',
+    label: 'Defending',
+  },
+  physical: {
+    badge: 'border-orange-500/40 bg-orange-500/15 text-orange-200',
+    dot: 'bg-orange-400',
+    label: 'Physical',
+  },
+  set_pieces: {
+    badge: 'border-violet-500/40 bg-violet-500/15 text-violet-200',
+    dot: 'bg-violet-400',
+    label: 'Set Pieces',
+  },
+  recovery: {
+    badge: 'border-teal-500/40 bg-teal-500/15 text-teal-200',
+    dot: 'bg-teal-400',
+    label: 'Recovery',
+  },
+  rest: {
+    badge: 'border-slate-700 bg-slate-900/70 text-slate-400',
+    dot: 'bg-slate-500',
+    label: 'Rest',
+  },
+};
+
+export interface SquadTrainingViewProps {
+  players: PlayerRecord[];
+  mentoringGroups?: DecodedMentoringGroup[];
+  saveDate: string;
+  upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
+  onRequestImport?: () => void;
+  onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
+}
+
+export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
+  players,
+  mentoringGroups = [],
+  saveDate,
+  upcomingFixtures,
+  onRequestImport,
+  onAskAnalyst,
+  onOpenKnowledgeBase,
+}) => {
+  const trainingSchedule = useMemo(
+    () => buildDynamicTrainingSchedule(saveDate, upcomingFixtures),
+    [saveDate, upcomingFixtures]
+  );
+
+  const [selectedMobileDay, setSelectedMobileDay] = useState<number>(0);
+  const [importedSchedule, setImportedSchedule] = useState<{
+    days: WeeklyTrainingDay[];
+    sourceLabel: string;
+  } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const autoWeeklyDays = useMemo(
+    () => buildWeeklyPlannerFromDynamicSchedule(trainingSchedule),
+    [trainingSchedule]
+  );
+
+  const activeWeeklyDays = importedSchedule?.days ?? autoWeeklyDays;
+  const loadSummary = useMemo(
+    () => summarizeWeeklyTrainingLoad(activeWeeklyDays),
+    [activeWeeklyDays]
+  );
+
+  const handleImportTrainerFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseFm27TrainerSchedule(text);
+      if (!parsed) {
+        setImportError(
+          'Could not parse schedule. Upload a SemHiel2003/fm27-trainer JSON or Mon–Sun 3-slot CSV file.'
+        );
+        return;
+      }
+      setImportError(null);
+      setImportedSchedule({
+        days: parsed.days,
+        sourceLabel: `${parsed.sourceLabel} (${file.name})`,
+      });
+    } catch {
+      setImportError('Failed to read the selected training schedule file.');
+    }
+  };
+
+  if (players.length === 0) {
+    return (
+      <div className="py-6">
+        <EmptyStatePanel
+          copy={EMPTY_STATES.squad}
+          onRequestImport={onRequestImport}
+          icon={<Calendar className="h-5 w-5" />}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 sm:mt-4 space-y-4">
+      <MentoringOptimizerCard
+        players={players}
+        existingGroups={mentoringGroups}
+        onAskAnalyst={onAskAnalyst}
+        onOpenKnowledgeBase={onOpenKnowledgeBase}
+      />
+
+      {/* 7-Day FM27 Training Planner (Mon-Sun, 3 slots/day, Mobile Day-by-Day + fm27-trainer JSON/CSV Import) */}
+      <div className="p-3.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-start gap-2.5">
+            <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                7-Day Training Planner &amp; Recovery ({saveDate})
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                {importedSchedule
+                  ? `Active Custom Schedule: ${importedSchedule.sourceLabel}`
+                  : `Auto-periodised from ${upcomingFixtures.length} upcoming fixtures · Mandatory Post-Match Rest`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="fm27-trainer-import"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import Schedule JSON/CSV
+              <input
+                id="fm27-trainer-import"
+                type="file"
+                accept=".json,.csv,.txt"
+                onChange={handleImportTrainerFile}
+                className="hidden"
+              />
+            </label>
+            {importedSchedule && (
+              <button
+                type="button"
+                onClick={() => {
+                  setImportedSchedule(null);
+                  setImportError(null);
+                }}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Auto
+              </button>
+            )}
+          </div>
+        </div>
+
+        {importError && (
+          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+            {importError}
+          </div>
+        )}
+
+        {/* Intensity & Fatigue Summary Bar */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-200">
+              <Activity className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+              Weekly Intensity &amp; Fatigue Summary
+            </div>
+            <span
+              className={`rounded-md border px-2 py-0.5 text-micro font-semibold ${
+                loadSummary.riskTier === 'Optimal / Low Injury Risk'
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                  : loadSummary.riskTier === 'Moderate Load'
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300'
+              }`}
+            >
+              {loadSummary.riskTier} · Fatigue {loadSummary.fatigueIndex}/100
+            </span>
+          </div>
+
+          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-[width] ${
+                loadSummary.fatigueIndex >= 72
+                  ? 'bg-rose-500'
+                  : loadSummary.fatigueIndex >= 52
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400'
+              }`}
+              style={{ width: `${loadSummary.fatigueIndex}%` }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400">
+            <div className="flex flex-wrap gap-3 font-mono">
+              <span className="text-orange-600 dark:text-orange-300">High: {loadSummary.highCount}</span>
+              <span className="text-sky-600 dark:text-sky-300">Med: {loadSummary.mediumCount}</span>
+              <span className="text-teal-600 dark:text-teal-300">Low: {loadSummary.lowCount}</span>
+              <span className="text-slate-700 dark:text-slate-300">Rest: {loadSummary.restCount}</span>
+            </div>
+            <span>{loadSummary.summaryNote}</span>
+          </div>
+        </div>
+
+        {/* Mobile-Friendly Day-by-Day View */}
+        <div className="md:hidden space-y-3">
+          <div className="grid grid-cols-7 gap-1">
+            {activeWeeklyDays.map((day, idx) => (
+              <button
+                key={day.dayShort}
+                type="button"
+                onClick={() => setSelectedMobileDay(idx)}
+                className={`min-h-[44px] min-w-0 rounded-lg px-0.5 py-2 text-center text-micro font-bold transition cursor-pointer ${
+                  selectedMobileDay === idx
+                    ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950'
+                    : 'bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                {day.dayShort}
+              </button>
+            ))}
+          </div>
+
+          {(() => {
+            const activeDay = activeWeeklyDays[selectedMobileDay] ?? activeWeeklyDays[0];
+            return (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
+                      {activeDay.dayFull}
+                      {activeDay.dateLabel ? ` · ${activeDay.dateLabel}` : ''}
+                    </div>
+                    {activeDay.fixtureContext && (
+                      <div className="text-micro text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        {activeDay.fixtureContext}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="Previous day"
+                      onClick={() => setSelectedMobileDay((d) => (d + 6) % 7)}
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next day"
+                      onClick={() => setSelectedMobileDay((d) => (d + 1) % 7)}
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {activeDay.slots.map((slot, sIdx) => {
+                    const style = CATEGORY_STYLES[slot.category];
+                    const slotTitle =
+                      sIdx === 0
+                        ? 'Slot 1 (Morning)'
+                        : sIdx === 1
+                          ? 'Slot 2 (Afternoon)'
+                          : 'Slot 3 (Extra / Rest)';
+                    return (
+                      <div key={sIdx} className={`rounded-lg border p-2.5 ${style.badge}`}>
+                        <div className="flex items-center justify-between text-2xs uppercase tracking-wider opacity-80">
+                          <span>{slotTitle}</span>
+                          <span>{style.label}</span>
+                        </div>
+                        <div className="mt-1 text-xs font-semibold">{slot.label}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {activeDay.directive && (
+                  <p className="text-micro text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
+                    {activeDay.directive}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Desktop 7-Column Mon-Sun Planner Grid */}
+        <div className="hidden md:grid md:grid-cols-7 gap-2.5">
+          {activeWeeklyDays.map((day) => (
+            <div
+              key={day.dayShort}
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 flex flex-col gap-2"
+            >
+              <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {day.dayShort}
+                  </span>
+                  {day.dateLabel && (
+                    <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
+                      {day.dateLabel}
+                    </span>
+                  )}
+                </div>
+                {day.fixtureContext && (
+                  <div
+                    className="text-2xs text-emerald-700 dark:text-emerald-400 truncate mt-0.5"
+                    title={day.fixtureContext}
+                  >
+                    {day.fixtureContext}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5 flex-1">
+                {day.slots.map((slot, sIdx) => {
+                  const style = CATEGORY_STYLES[slot.category];
+                  return (
+                    <div
+                      key={sIdx}
+                      className={`rounded-lg border px-2 py-2 text-micro leading-snug ${style.badge}`}
+                    >
+                      <div className="flex items-center gap-1.5 text-3xs uppercase tracking-wider opacity-80 mb-0.5">
+                        <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+                        <span>{style.label}</span>
+                      </div>
+                      <div className="font-semibold break-words">{slot.label}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* FM27 Tactical Effectiveness — 4-Pillar Weekly Training Focus */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              FM27 Tactical Effectiveness — 4-Pillar Training Guide
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Target your weakest Tactical Effectiveness pillar each week to raise matchday execution.
+            </p>
+          </div>
+          <span className="text-micro font-mono text-emerald-700 dark:text-emerald-400">
+            FM27 Patch 27.1.0
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            {
+              pillar: '1. Tactical Understanding',
+              sessions: 'Match Tactics · Shadow Play · IP/OOP Shape',
+              cue: 'Prioritise after formation tweaks, new signings, or dip in familiarity.',
+            },
+            {
+              pillar: '2. Player Ability',
+              sessions: 'Positional Role · Attacking/Defending Units',
+              cue: 'Target weak IP/OOP role slots and individual focus attributes.',
+            },
+            {
+              pillar: '3. Player Buy-In',
+              sessions: 'Team Bonding · Community Outreach · Praise',
+              cue: 'Schedule weekly when morale, dynamics, or squad cohesion slip.',
+            },
+            {
+              pillar: '4. Next Match Info',
+              sessions: 'Match Preview · Match Review · Set Pieces',
+              cue: 'Always slot Match Preview pre-game and Match Review post-game.',
+            },
+          ].map((item) => (
+            <div
+              key={item.pillar}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-1.5"
+            >
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {item.pillar}
+              </div>
+              <div className="text-micro font-medium text-emerald-700 dark:text-emerald-400">
+                {item.sessions}
+              </div>
+              <p className="text-micro text-slate-600 dark:text-slate-400 leading-relaxed">
+                {item.cue}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

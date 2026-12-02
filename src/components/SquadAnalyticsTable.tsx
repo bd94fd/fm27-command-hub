@@ -4,15 +4,12 @@ import React, {
   lazy,
   useState,
   useMemo,
-  useRef,
   useDeferredValue,
   useEffect,
 } from 'react';
-import { BarChart3, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
-import {
-  useAutoCenterActiveChip,
-  useInnerTabSwipe,
-} from '../hooks/useMobileSwipeNav';
+import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
+import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -22,6 +19,8 @@ import type {
   LastMatchTacticBlueprint,
   SquadPlannerSlot,
 } from '../types/fmSave';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 import {
   buildSquadTransferAudit,
   type ClubFinancialInput,
@@ -76,6 +75,11 @@ const SquadCompareView = lazy(() =>
     default: m.SquadCompareView,
   }))
 );
+const SquadTrainingView = lazy(() =>
+  import('./squad/SquadTrainingView').then((m) => ({
+    default: m.SquadTrainingView,
+  }))
+);
 const SquadProgressionView = lazy(() =>
   import('./squad/SquadProgressionView').then((m) => ({
     default: m.SquadProgressionView,
@@ -93,16 +97,20 @@ interface SquadAnalyticsTableProps {
   governance?: ClubGovernanceState | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   squadPlanner?: SquadPlannerSlot[] | null;
+  mentoringGroups?: DecodedMentoringGroup[];
+  upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'];
   nextCompetitionName?: string | null;
   isFastSync?: boolean;
   playedMatchesCount?: number;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
   onAskAnalyst,
+  onOpenKnowledgeBase,
   players,
   matches = [],
   clubName,
@@ -112,6 +120,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   governance = null,
   lastMatchTactic = null,
   squadPlanner = null,
+  mentoringGroups = [],
+  upcomingFixtures = [],
   nextCompetitionName = null,
   isFastSync = false,
   playedMatchesCount,
@@ -120,10 +130,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const [viewMode, setViewMode] = useState<SquadViewMode>(() =>
     coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView'))
   );
-  const subTabNavRef = useRef<HTMLDivElement | null>(null);
-  useAutoCenterActiveChip(subTabNavRef, viewMode);
   useInnerTabSwipe(
-    ['table', 'analytics', 'compare', 'progression'] as const,
+    ['table', 'analytics', 'compare', 'training', 'progression'] as const,
     viewMode,
     setViewMode
   );
@@ -450,34 +458,18 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         </div>
       </div>
 
-      <div
-        ref={subTabNavRef}
-        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex items-center gap-1 p-0.5 sm:p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-full sm:w-auto"
-      >
-        {(
-          [
-            { id: 'table', label: 'Squad', icon: Table2 },
-            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-            { id: 'compare', label: 'Compare', icon: GitCompare },
-            { id: 'progression', label: 'Progress', icon: TrendingUp },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            data-active-chip={viewMode === id ? 'true' : undefined}
-            onClick={() => setViewMode(id)}
-            className={`shrink-0 flex-1 sm:flex-initial min-w-0 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 text-micro sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === id
-                ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
-            <span className="truncate whitespace-nowrap">{label}</span>
-          </button>
-        ))}
-      </div>
+      <MobileSubTabBar
+        ariaLabel="Squad views"
+        activeId={viewMode}
+        onChange={setViewMode}
+        items={[
+          { id: 'table', label: 'Players', icon: <Table2 className="w-3.5 h-3.5 hidden sm:inline" /> },
+          { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-3.5 h-3.5 hidden sm:inline" /> },
+          { id: 'compare', label: 'Compare', icon: <GitCompare className="w-3.5 h-3.5 hidden sm:inline" /> },
+          { id: 'training', label: 'Training', icon: <Calendar className="w-3.5 h-3.5 hidden sm:inline" /> },
+          { id: 'progression', label: 'Progress', icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" /> },
+        ]}
+      />
     </div>
 
         {players.length === 0 ? (
@@ -514,6 +506,18 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               setCompareAId={setCompareAId}
               setCompareBId={setCompareBId}
               onAskAnalyst={onAskAnalyst}
+            />
+          </Suspense>
+        ) : viewMode === 'training' ? (
+          <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
+            <SquadTrainingView
+              players={players}
+              mentoringGroups={mentoringGroups}
+              saveDate={saveDate}
+              upcomingFixtures={upcomingFixtures}
+              onRequestImport={onRequestImport}
+              onAskAnalyst={onAskAnalyst}
+              onOpenKnowledgeBase={onOpenKnowledgeBase}
             />
           </Suspense>
         ) : viewMode === 'progression' ? (

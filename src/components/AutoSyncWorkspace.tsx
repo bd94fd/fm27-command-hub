@@ -1396,6 +1396,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             )}
           </div>
         </div>
+        </>
       )}
 
       {/* PRE-FLIGHT SYNC STATUS WARNING BANNER */}
@@ -1615,7 +1616,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* CLEAN MOBILE SECTION BANNER FOR FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}

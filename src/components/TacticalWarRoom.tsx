@@ -7,7 +7,6 @@ import {
   Shield,
   Smartphone,
 } from 'lucide-react';
-import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import {
   useAutoCenterActiveChip,
   useInnerTabSwipe,
@@ -34,7 +33,7 @@ import { MatchdayCompanionView } from './MatchdayCompanionView';
 import { PlayVsInstructionsCard } from './PlayVsInstructionsCard';
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
 
-export type TacticsSubTab = 'pitch' | 'prep' | 'setpieces' | 'playbook';
+export type TacticsSubTab = 'pitch' | 'prep' | 'setpieces';
 
 interface TacticalWarRoomProps {
   players: PlayerRecord[];
@@ -95,7 +94,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   }, [initialSubTab]);
   useAutoCenterActiveChip(subTabNavRef, subTab);
   useInnerTabSwipe(
-    ['pitch', 'prep', 'setpieces', 'playbook'] as const,
+    ['pitch', 'prep', 'setpieces'] as const,
     subTab,
     (next) => {
       setSubTab(next);
@@ -213,8 +212,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               [
                 { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
                 { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-                { id: 'setpieces' as const, label: 'Corners & Train', icon: Crosshair },
-                { id: 'playbook' as const, label: 'Playbook v2.0', icon: BookOpen },
+                { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -239,47 +237,17 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 </button>
               );
             })}
+            {onOpenKnowledgeBase && (
+              <button
+                type="button"
+                onClick={() => onOpenKnowledgeBase('__playbook__')}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-emerald-700 dark:text-emerald-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Playbook v2.0</span>
+              </button>
+            )}
           </div>
-
-          {/* Mobile Prep & Set Pieces slim toggle (< md only when inside Prep & Set Pieces) */}
-          {subTab !== 'pitch' && (
-            <div
-              role="tablist"
-              aria-label="Prep and Set Pieces views"
-              className="md:hidden flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5"
-            >
-              {(
-                [
-                  { id: 'prep' as const, label: 'Matchday Prep', icon: ClipboardList },
-                  { id: 'setpieces' as const, label: 'Set Pieces & Mentoring', icon: Crosshair },
-                  { id: 'playbook' as const, label: 'Playbook', icon: BookOpen },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = subTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setSubTab(tab.id);
-                      onSubTabChange?.(tab.id);
-                    }}
-                    className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {hasSquad && (
             <div
@@ -468,7 +436,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         )}
       </div>
 
-      {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION */}
+      {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
       {subTab === 'prep' && (
         <div className="space-y-4">
           {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
@@ -489,10 +457,26 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               onRequestImport={onRequestImport}
             />
           )}
+          {!companionMode && (
+            <div className="md:hidden">
+              <SetPiecesAndTraining
+                players={scopedPlayers}
+                allPlayers={players}
+                mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+                setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+                saveDate={saveDate}
+                upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                clubName={clubName}
+                onRequestImport={onRequestImport}
+                onAskAnalyst={onAskAnalyst}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {/* SUB-TAB 3: SET PIECES (CORNERS) & TRAINING */}
+      {/* SUB-TAB 3: SET PIECES (CORNERS) */}
       {subTab === 'setpieces' && (
         <SetPiecesAndTraining
           players={scopedPlayers}
@@ -506,53 +490,6 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           onAskAnalyst={onAskAnalyst}
           onOpenKnowledgeBase={onOpenKnowledgeBase}
         />
-      )}
-
-      {/* SUB-TAB 4: PORTABLE FM27 PLAYBOOK v2.0 REFERENCE */}
-      {subTab === 'playbook' && (
-        <div className="p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div className="flex items-start gap-2.5">
-              <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Bobby Dean — Portable FM27 Tactics &amp; Journeyman Playbook v2.0
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Club-independent Patch 27.1.0 Dual-Phase architecture, 2-Window Substitution Rule, Set-Piece Zonal Fortress, and Physical Engine laws.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 shrink-0">
-              Patch 27.1.0 Baseline
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {PLAYBOOK_V2_REFERENCE_RULES.map((rule) => (
-              <div
-                key={rule.id}
-                className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2"
-              >
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span>{rule.section}</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                    {rule.tag}
-                  </span>
-                </div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {rule.title}
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {rule.summary}
-                </p>
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-micro font-mono text-emerald-700 dark:text-emerald-400">
-                  {rule.inGameSetting}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
       )}
     </div>
   );

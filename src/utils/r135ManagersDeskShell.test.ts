@@ -129,11 +129,13 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
     hasSave: true,
     hydrated: {
       financialRunway: {
-        status: 'warning',
-        runwayLabel: '5.2 months runway',
+        currentBalance: 420000,
+        monthlyBurnRate: 80000,
+        runwayMonths: 5.2,
+        status: 'Warning',
       },
       decodedPayload: {
-        meta: { gameVersion: '27.1.1' },
+        meta: { build: '27.1.1' },
       },
     } as never,
     staff: [{ id: 's1', name: 'Coach A', role: 'Assistant Manager' } as never],
@@ -146,7 +148,7 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
     saveDate: '18/10/2027',
   });
   assert.equal(populatedTiles[0].headline, '£420K');
-  assert.equal(populatedTiles[0].sublabel, '5.2 months runway');
+  assert.equal(populatedTiles[0].sublabel, '5.2 mo runway');
   assert.equal(populatedTiles[0].tone, 'amber');
   assert.equal(populatedTiles[1].headline, '1 staff');
   assert.equal(populatedTiles[2].headline, '1W-1D-0L');
@@ -170,4 +172,37 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   const main = readSrc('src/components/shell/AppMainContent.tsx');
   assert.match(main, /MobileSectionBanner/);
   assert.match(main, /title="Backroom Staff"/);
+});
+
+test('R135: Training moves to Squad, Playbook moves to KnowledgeBase, and sub-tabs/summaries/Staff cards follow one rulebook', () => {
+  const squadTraining = readSrc('src/components/squad/SquadTrainingView.tsx');
+  assert.match(squadTraining, /MentoringOptimizerCard/);
+  assert.match(squadTraining, /EmptyStatePanel/);
+
+  const squadTable = readSrc('src/components/SquadAnalyticsTable.tsx');
+  assert.match(squadTable, /MobileSubTabBar/);
+  assert.match(squadTable, /SquadTrainingView/);
+  assert.match(squadTable, /label: 'Training'/);
+
+  const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
+  assert.doesNotMatch(warRoom, /aria-label="Prep and Set Pieces views"/);
+  assert.doesNotMatch(warRoom, /PLAYBOOK_V2_REFERENCE_RULES/);
+
+  const kb = readSrc('src/components/KnowledgeBasePanel.tsx');
+  assert.match(kb, /PLAYBOOK_V2_REFERENCE_RULES/);
+  assert.match(kb, /'playbook'/);
+
+  const staffDir = readSrc('src/components/StaffDirectory.tsx');
+  assert.match(staffDir, /MobileSubTabBar/);
+  assert.match(staffDir, /MobileSummaryBar/);
+  assert.doesNotMatch(staffDir, /Summary ▼/);
+  assert.doesNotMatch(staffDir, /bg-sky-500\/20 text-sky-300 border border-sky-500\/40/);
+
+  const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
+  assert.match(matchArchive, /MobileSummaryBar/);
+  assert.doesNotMatch(matchArchive, /Summary ▼/);
+
+  const recHeader = readSrc('src/components/recruitment/RecruitmentHeader.tsx');
+  assert.match(recHeader, /MobileSubTabBar/);
+  assert.match(recHeader, /MobileSummaryBar/);
 });

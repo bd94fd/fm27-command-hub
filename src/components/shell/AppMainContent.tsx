@@ -463,6 +463,9 @@ export function AppMainContent(props: AppMainContentProps) {
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
+                mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? []}
+                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? []}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
                 nextCompetitionName={
                   hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
                   null

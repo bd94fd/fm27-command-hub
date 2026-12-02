@@ -4,6 +4,7 @@ import { hubAuthFetch } from '../utils/hubAuth';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
 import {
   buildMatchMomentumSummary,
@@ -430,30 +431,26 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
-      {/* Synced Analytics Scope Overview: 1-line collapsible summary on mobile, always expanded on md+ */}
+      {/* Synced Analytics Scope Overview: 1-line collapsible MobileSummaryBar on mobile, always expanded on md+ */}
       {matches.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2 sm:p-4 space-y-2 sm:space-y-3">
-          <button
-            type="button"
-            onClick={() => setShowMobileSummary((prev) => !prev)}
-            aria-expanded={showMobileSummary}
-            className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-semibold text-white cursor-pointer"
-          >
-            <span className="truncate flex items-center gap-1.5">
-              <span className="font-mono tabular-nums text-emerald-300 shrink-0">
-                {wins}W-{draws}D-{losses}L
-              </span>
-              <span className="text-slate-500 shrink-0">·</span>
-              <span className="truncate text-slate-300">
-                {ppg.toFixed(2)} PPG · {activeScopeLabel}
-              </span>
-            </span>
-            <span className="shrink-0 font-mono text-micro text-emerald-300">
-              {showMobileSummary ? 'Hide ▲' : 'Summary ▼'}
-            </span>
-          </button>
+        <div className="space-y-2 sm:space-y-3 md:rounded-xl md:border md:border-slate-800 md:bg-slate-900/70 md:p-4">
+          <MobileSummaryBar
+            expanded={showMobileSummary}
+            onToggle={() => setShowMobileSummary((prev) => !prev)}
+            summaryContent={
+              <>
+                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+                  {wins}W-{draws}D-{losses}L
+                </span>
+                <span className="text-slate-400 dark:text-slate-500 shrink-0">·</span>
+                <span className="truncate text-slate-700 dark:text-slate-300">
+                  {ppg.toFixed(2)} PPG · {activeScopeLabel}
+                </span>
+              </>
+            }
+          />
 
-          <div className={showMobileSummary ? 'space-y-2 sm:space-y-3' : 'hidden md:block space-y-2 sm:space-y-3'}>
+          <div className={showMobileSummary ? 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3' : 'hidden md:block space-y-2 sm:space-y-3'}>
             <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div>
                 <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2">

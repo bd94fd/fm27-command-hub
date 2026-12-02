@@ -340,13 +340,15 @@ export function buildTodayAdminTiles({
   // 1. Finances tile
   const runway = hydrated?.financialRunway ?? null;
   const finSub =
-    runway?.runwayLabel && runway.runwayLabel !== '--'
-      ? runway.runwayLabel
-      : 'Cash & payroll';
+    runway && Number.isFinite(runway.runwayMonths) && runway.runwayMonths > 0 && runway.runwayMonths < 99
+      ? `${runway.runwayMonths.toFixed(1)} mo runway`
+      : runway?.status === 'Healthy'
+        ? 'Healthy runway'
+        : 'Cash & payroll';
   const finTone: TodayAdminTile['tone'] =
-    runway?.status === 'critical'
+    runway?.status === 'Critical'
       ? 'rose'
-      : runway?.status === 'warning'
+      : runway?.status === 'Warning'
         ? 'amber'
         : 'emerald';
 
@@ -372,10 +374,10 @@ export function buildTodayAdminTiles({
   const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
 
   // 4. Save Diagnostics tile
-  const gameVersion = hydrated?.decodedPayload?.meta?.gameVersion;
+  const buildLabel = hydrated?.decodedPayload?.meta?.build;
   const diagHeadline =
     saveDate && saveDate !== '--' ? saveDate : 'Save Loaded';
-  const diagSub = gameVersion ? `FM ${gameVersion}` : 'Data quality & lab';
+  const diagSub = buildLabel ? `FM ${buildLabel}` : 'Data quality & lab';
 
   return [
     {

@@ -27,6 +27,7 @@ import {
   METRIC_EXPLAINERS,
   shouldAutoOpenRatingsGuide,
 } from '../utils/metricExplainers';
+import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 
 interface KnowledgeBasePanelProps {
   isOpen: boolean;
@@ -35,7 +36,7 @@ interface KnowledgeBasePanelProps {
   initialQuery?: string;
 }
 
-type DrawerTab = 'mechanics' | 'roles';
+type DrawerTab = 'mechanics' | 'roles' | 'playbook';
 
 const CATEGORIES: Array<'All' | KnowledgeCategory> = [
   'All',
@@ -61,7 +62,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   initialQuery = '',
 }) => {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<
     'All' | KnowledgeCategory
   >('All');
@@ -69,10 +70,15 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setQuery(initialQuery);
-      if (initialQuery.trim()) {
-        setDrawerTab('mechanics');
-        setSelectedCategory('All');
+      if (initialQuery === '__playbook__') {
+        setDrawerTab('playbook');
+        setQuery('');
+      } else {
+        setQuery(initialQuery);
+        if (initialQuery.trim()) {
+          setDrawerTab('mechanics');
+          setSelectedCategory('All');
+        }
       }
     }
   }, [isOpen, initialQuery]);
@@ -183,7 +189,19 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               }`}
             >
               <Compass className="h-3.5 w-3.5" />
-              FM27 Dual-Phase Roles ({FM27_ROLE_CATALOG.length})
+              Roles ({FM27_ROLE_CATALOG.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerTab('playbook')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+                drawerTab === 'playbook'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Playbook v2.0
             </button>
           </div>
         </div>
@@ -368,7 +386,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 ))}
               </div>
             </>
-          ) : (
+          ) : drawerTab === 'roles' ? (
             <div className="space-y-4">
               {/* Role Encyclopedia Filters */}
               <div className="space-y-2.5">
@@ -552,6 +570,44 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   );
                 });
                 })()}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-white">
+                    Portable FM27 Tactics &amp; Journeyman Playbook v2.0
+                  </h3>
+                  <span className="text-2xs font-mono text-emerald-300 shrink-0">
+                    Patch 27.1.0
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Club-independent Dual-Phase architecture, 2-Window Substitution Rule, Set-Piece Zonal Fortress, and Physical Engine laws.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {PLAYBOOK_V2_REFERENCE_RULES.map((rule) => (
+                  <div
+                    key={rule.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-2xs text-slate-400">
+                      <span>{rule.section}</span>
+                      <span className="font-mono text-emerald-400 font-semibold">
+                        {rule.tag}
+                      </span>
+                    </div>
+                    <h4 className="text-xs font-bold text-white">{rule.title}</h4>
+                    <p className="text-micro text-slate-300 leading-relaxed">
+                      {rule.summary}
+                    </p>
+                    <div className="pt-2 border-t border-slate-800 text-2xs font-mono text-emerald-300">
+                      {rule.inGameSetting}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
