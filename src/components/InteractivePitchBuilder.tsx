@@ -7,9 +7,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   HelpCircle,
   RefreshCw,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -42,8 +45,15 @@ import {
   formatMobileSurname,
   resolveMobilePitchCoordinates,
 } from '../utils/mobilePitchLayout';
+import {
+  buildPitchTileLensBadge,
+  findPositionCoverPlayers,
+  type PitchLensMode,
+  type PitchPhaseToggle,
+} from '../utils/pitchLensHelpers';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
+import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
 
 export interface PlaybookGuardrailAlert {
   id: string;
@@ -230,6 +240,8 @@ export interface InteractivePitchBuilderProps {
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly: (val: boolean) => void;
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
+  onAskAnalyst?: (prompt: string) => void;
 }
 
 const PRESET_KEYS: FormationPresetKey[] = [
@@ -286,6 +298,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onChangeCustomSlots,
   onChangeApplyToAnalystOnly,
   onSolvedLineupChange,
+  onSelectPlayer,
+  onAskAnalyst,
 }) => {
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
   const hasSavedTactic =
@@ -301,10 +315,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     prevHasSavedTacticRef.current = hasSavedTactic;
   }, [hasSavedTactic]);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('ST');
-  const [pitchPhaseMode, setPitchPhaseMode] =
-    useState<PitchPhaseMode>('rest-defense');
-  const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(true);
+  const [pitchLens, setPitchLens] = useState<PitchLensMode>('roles');
+  const [phaseToggle, setPhaseToggle] = useState<PitchPhaseToggle>('ip');
+  const [showMobileSetup, setShowMobileSetup] = useState(false);
+  const [showCoverSheet, setShowCoverSheet] = useState(false);
+  const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
+  const pitchPhaseMode: PitchPhaseMode =
+    pitchLens === 'rest-defense' ? 'rest-defense' : phaseToggle;
 
   const savedTacticLineup = useMemo(
     () =>
@@ -457,6 +475,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const selectedSlot =
     activeSlots.find((s) => s.slotId === selectedSlotId) || activeSlots[0];
 
+  const selectedSlotCoverCandidates = useMemo(
+    () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
+    [players, selectedSlot]
+  );
+
   const handleUpdateSlot = (
     slotId: string,
     patch: Partial<PersistedCustomSlot>
@@ -525,233 +548,310 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     return null;
   }
 
+  const lensBadgeToneClass = (
+    tone: 'emerald' | 'sky' | 'amber' | 'rose' | 'purple' | 'slate',
+    isSelected: boolean
+  ): string => {
+    if (isSelected) return 'bg-emerald-700/20 text-slate-950';
+    if (tone === 'emerald') return 'bg-emerald-500/20 text-emerald-300';
+    if (tone === 'sky') return 'bg-sky-500/20 text-sky-300';
+    if (tone === 'amber') return 'bg-amber-500/20 text-amber-300';
+    if (tone === 'rose') return 'bg-rose-500/25 text-rose-200';
+    if (tone === 'purple') return 'bg-purple-500/25 text-purple-200';
+    return 'bg-slate-800 text-slate-300';
+  };
+
   return (
-    <div className="p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
-      {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-emerald-500 shrink-0" />
-            <span>Dual-Phase Pitch Builder ({activeShape})</span>
-          </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            {effectiveLineupMode === 'save'
-              ? `Showing your live .fm save lineup (${savedTactics[0]?.name || 'Active Tactic'}) — tap any player to inspect or adjust IP/OOP roles.`
-              : effectiveLineupMode === 'bteam'
-                ? 'Showing rotated B-Team XI for cup fixtures and double-gameweek rotation.'
-                : 'Showing familiarity-gated Suggested Best XI based on role fit & star ability.'}
-          </p>
+    <div className="p-3.5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
+      {/* Compact Tactic Pulse Strip (keeps the Pitch above the fold on phones) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="inline-flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+            <Sparkles aria-hidden="true" className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span className="truncate">{activeShape}</span>
+          </span>
+          <span
+            className={`rounded-md px-2 py-0.5 font-mono text-2xs font-bold border ${
+              restDefenseMatrix.stabilityScore >= 75
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                : restDefenseMatrix.stabilityScore >= 58
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35'
+            }`}
+          >
+            {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
+            {restDefenseMatrix.stabilityScore}
+          </span>
+          {guardrails.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-2xs font-semibold text-amber-700 dark:text-amber-300">
+              <AlertTriangle aria-hidden="true" className="w-3 h-3 shrink-0" />
+              {guardrails.length} {guardrails.length === 1 ? 'Alert' : 'Alerts'}
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 3-Way Lineup Mode Switcher */}
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
-            {savedTacticLineup && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact [IP | OOP] Phase Coordinate Toggle */}
+          <div
+            role="group"
+            aria-label="In Possession or Out of Possession shape"
+            className="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5"
+          >
+            {(
+              [
+                { id: 'ip', label: 'IP' },
+                { id: 'oop', label: 'OOP' },
+              ] as const
+            ).map((phase) => {
+              const active =
+                pitchLens !== 'rest-defense' && phaseToggle === phase.id;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setPhaseToggle(phase.id);
+                    if (pitchLens === 'rest-defense') {
+                      setPitchLens('roles');
+                    }
+                  }}
+                  className={`min-h-[40px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {phase.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile Setup Drawer Toggle (always expanded on md+ desktop) */}
+          <button
+            type="button"
+            onClick={() => setShowMobileSetup((v) => !v)}
+            aria-expanded={showMobileSetup}
+            className="md:hidden min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+          >
+            <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>Setup</span>
+            {showMobileSetup ? (
+              <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Tactic Setup Controls (collapsed by default on mobile < md, open on desktop md+) */}
+      <div className={`${showMobileSetup ? 'block' : 'hidden md:block'} space-y-3`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {effectiveLineupMode === 'save'
+              ? `Live .fm save lineup (${savedTactics[0]?.name || 'Active Tactic'}) — tap any player to inspect roles or cover.`
+              : effectiveLineupMode === 'bteam'
+                ? 'Rotated B-Team XI for cup fixtures and double-gameweek rotation.'
+                : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 3-Way Lineup Mode Switcher */}
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+              {savedTacticLineup && (
+                <button
+                  type="button"
+                  onClick={() => setLineupMode('save')}
+                  className={`min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                    effectiveLineupMode === 'save'
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Last Match XI
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setLineupMode('save')}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  effectiveLineupMode === 'save'
+                onClick={handleAutoPick}
+                className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  effectiveLineupMode === 'best'
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Last Match XI
+                <RefreshCw className="w-3 h-3" />
+                Best XI
+              </button>
+              <button
+                type="button"
+                onClick={() => setLineupMode('bteam')}
+                className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  effectiveLineupMode === 'bteam'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                B-Team
+              </button>
+            </div>
+
+            {/* Shape Selector */}
+            <select
+              aria-label="Formation preset shape"
+              value={activeShape}
+              onChange={(e) => {
+                const nextShape = e.target.value as FormationPresetKey;
+                onChangeShape(nextShape);
+                onChangeCustomSlots([]);
+                setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
+              }}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+            >
+              {PRESET_KEYS.map((key) => (
+                <option key={key} value={key}>
+                  {key}
+                </option>
+              ))}
+            </select>
+
+            {effectiveLineupMode !== 'save' && (
+              <button
+                type="button"
+                onClick={() => setSharpnessFilter((v) => !v)}
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                  sharpnessFilter
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
               </button>
             )}
+
+            <label
+              title="Test role or player changes with the AI Analyst without changing your saved club roles"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={applyToAnalystOnly}
+                onChange={(e) => onChangeApplyToAnalystOnly(e.target.checked)}
+                className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>Analyst Sandbox Only</span>
+            </label>
+
             <button
               type="button"
-              onClick={handleAutoPick}
-              className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                effectiveLineupMode === 'best'
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              onClick={() => setShowRestDefenseGuide((v) => !v)}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-micro font-semibold text-emerald-300 transition cursor-pointer"
             >
-              <RefreshCw className="w-3 h-3" />
-              Best XI
-            </button>
-            <button
-              type="button"
-              onClick={() => setLineupMode('bteam')}
-              className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                effectiveLineupMode === 'bteam'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Users className="w-3 h-3" />
-              B-Team
+              <HelpCircle className="w-3 h-3 shrink-0" />
+              <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
             </button>
           </div>
-
-          {/* Shape Selector */}
-          <select
-            aria-label="Formation preset shape"
-            value={activeShape}
-            onChange={(e) => {
-              const nextShape = e.target.value as FormationPresetKey;
-              onChangeShape(nextShape);
-              onChangeCustomSlots([]);
-              setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
-            }}
-            className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-          >
-            {PRESET_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {key}
-              </option>
-            ))}
-          </select>
-
-          {effectiveLineupMode !== 'save' && (
-            <button
-              type="button"
-              onClick={() => setSharpnessFilter((v) => !v)}
-              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                sharpnessFilter
-                  ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
-            </button>
-          )}
-
-          <label
-            title="Test role or player changes with the AI Analyst without changing your saved club roles"
-            className="inline-flex min-h-[36px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              checked={applyToAnalystOnly}
-              onChange={(e) => onChangeApplyToAnalystOnly(e.target.checked)}
-              className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
-            />
-            <span>Analyst Sandbox Only</span>
-          </label>
-        </div>
-      </div>
-
-      {/* Phase 1 (v3.0): Dual-Phase & Rest-Defence Matrix Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-950/85 border border-slate-800">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-mono font-bold text-emerald-400">
-            {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Defence')}
-          </span>
-          <span
-            className={`rounded-md px-2 py-0.5 font-mono text-micro font-bold border ${
-              restDefenseMatrix.stabilityScore >= 75
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                : restDefenseMatrix.stabilityScore >= 58
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                  : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-            }`}
-          >
-            Transition Stability: {restDefenseMatrix.stabilityScore}/100
-          </span>
-          <span className="text-micro text-slate-400">
-            Base: {restDefenseMatrix.baseDefenderCount} CB +{' '}
-            {restDefenseMatrix.pivotScreenCount} Pivot · Shuttles:{' '}
-            {restDefenseMatrix.shuttleCount} · Outlets:{' '}
-            {restDefenseMatrix.outletCount}
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowRestDefenseGuide((v) => !v)}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2 py-0.5 text-micro font-semibold text-emerald-300 transition cursor-pointer"
-          >
-            <HelpCircle className="w-3 h-3 shrink-0" />
-            <span>{showRestDefenseGuide ? 'Hide Guide' : 'What is Rest Defence?'}</span>
-          </button>
         </div>
 
-        <div className="grid grid-cols-3 sm:flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800 w-full sm:w-auto">
-          {(
-            [
-              { id: 'ip', label: 'IP Attack Shape', shortLabel: 'IP Attack' },
-              { id: 'oop', label: 'OOP Def Block', shortLabel: 'OOP Block' },
-              { id: 'rest-defense', label: 'Rest Defence', shortLabel: 'Rest Def' },
-            ] as const
-          ).map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              onClick={() => setPitchPhaseMode(mode.id)}
-              className={`min-h-[44px] sm:min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-micro font-semibold transition cursor-pointer text-center whitespace-nowrap ${
-                pitchPhaseMode === mode.id
-                  ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span className="sm:hidden">{mode.shortLabel}</span>
-              <span className="hidden sm:inline">{mode.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Pack 5: Live Decoded FM27 Save Dual-Phase IP -> OOP Slot Shape */}
-      {savedTactics.length > 0 && savedTactics[0].slots && savedTactics[0].slots.length > 0 && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-sky-500/30 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono font-bold text-sky-400">
-                Live .fm Save Tactic: {savedTactics[0].name}
-              </span>
-              <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-micro font-mono text-emerald-300">
-                IP: {savedTactics[0].inPossessionFormation || activeShape}
-              </span>
-              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-mono text-sky-300">
-                OOP: {savedTactics[0].outOfPossessionFormation || savedTactics[0].inPossessionFormation || activeShape}
+        {/* Live Decoded FM27 Save Dual-Phase IP -> OOP Slot Shape */}
+        {savedTactics.length > 0 && savedTactics[0].slots && savedTactics[0].slots.length > 0 && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-sky-500/30 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-sky-400">
+                  Live .fm Save Tactic: {savedTactics[0].name}
+                </span>
+                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-micro font-mono text-emerald-300">
+                  IP: {savedTactics[0].inPossessionFormation || activeShape}
+                </span>
+                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-mono text-sky-300">
+                  OOP: {savedTactics[0].outOfPossessionFormation || savedTactics[0].inPossessionFormation || activeShape}
+                </span>
+              </div>
+              <span className="text-micro text-slate-400 font-mono">
+                {savedTactics[0].mentality} Mentality
               </span>
             </div>
-            <span className="text-micro text-slate-400 font-mono">
-              {savedTactics[0].mentality} Mentality
-            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {savedTactics[0].slots.map((sl) => {
+                const ipPos = sl.position || `S${sl.slotIndex + 1}`;
+                const oopPos = sl.outOfPossessionPosition || ipPos;
+                const shifted = oopPos !== ipPos;
+                return (
+                  <span
+                    key={sl.slotIndex}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-2xs font-mono ${
+                      shifted
+                        ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-300'
+                    }`}
+                    title={
+                      sl.inPossessionRole || sl.outOfPossessionRole
+                        ? `${sl.inPossessionRole || 'IP'} / ${sl.outOfPossessionRole || 'OOP'}`
+                        : undefined
+                    }
+                  >
+                    {sl.playerName && (
+                      <span className="font-sans font-semibold text-white">
+                        {sl.playerName.split(' ').slice(-1)[0]}:
+                      </span>
+                    )}
+                    <span className="text-emerald-300">{ipPos}</span>
+                    {shifted && (
+                      <>
+                        <span className="text-slate-500">&rarr;</span>
+                        <span className="text-sky-300 font-bold">{oopPos} (OOP)</span>
+                      </>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {savedTactics[0].slots.map((sl) => {
-              const ipPos = sl.position || `S${sl.slotIndex + 1}`;
-              const oopPos = sl.outOfPossessionPosition || ipPos;
-              const shifted = oopPos !== ipPos;
-              return (
-                <span
-                  key={sl.slotIndex}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-2xs font-mono ${
-                    shifted
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-300'
-                  }`}
-                  title={
-                    sl.inPossessionRole || sl.outOfPossessionRole
-                      ? `${sl.inPossessionRole || 'IP'} / ${sl.outOfPossessionRole || 'OOP'}`
-                      : undefined
-                  }
-                >
-                  {sl.playerName && (
-                    <span className="font-sans font-semibold text-white">
-                      {sl.playerName.split(' ').slice(-1)[0]}:
-                    </span>
-                  )}
-                  <span className="text-emerald-300">{ipPos}</span>
-                  {shifted && (
-                    <>
-                      <span className="text-slate-500">&rarr;</span>
-                      <span className="text-sky-300 font-bold">{oopPos} (OOP)</span>
-                    </>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2.5">
+          {/* 4-Mode Pitch Lens Bar directly above the grass */}
+          <div
+            role="tablist"
+            aria-label="Pitch view lens"
+            className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800"
+          >
+            {(
+              [
+                { id: 'roles', label: 'Roles' },
+                { id: 'status', label: 'Status' },
+                { id: 'rest-defense', label: 'Rest Def' },
+                { id: 'form', label: 'Form' },
+              ] as const
+            ).map((lens) => {
+              const active = pitchLens === lens.id;
+              return (
+                <button
+                  key={lens.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPitchLens(lens.id)}
+                  className={`min-h-[40px] sm:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                    active
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {lens.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none">
             {/* Pitch Markings */}
             <div className="absolute inset-3 border border-emerald-400/25 rounded-lg pointer-events-none">
@@ -844,6 +944,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     ? restNode.categoryLabel
                     : slot.ipRole;
 
+              const lensBadge = buildPitchTileLensBadge(
+                pitchLens,
+                slot,
+                phaseToggle,
+                restNode,
+                activeSuspensions,
+                nextCompetitionName
+              );
+
               return (
                 <button
                   key={slot.slotId}
@@ -855,7 +964,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   }
                   onClick={() => setSelectedSlotId(slot.slotId)}
                   style={{ left: `${displayX}%`, top: `${displayY}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-1 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 w-[62px] min-h-[44px] sm:w-auto sm:min-h-0 sm:min-w-[82px] sm:max-w-[126px] flex flex-col justify-center border cursor-pointer ${categoryRing} ${
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-1 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 w-[70px] min-h-[48px] sm:w-auto sm:min-h-0 sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
                     isSelected
                       ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
                       : hasWarning
@@ -872,24 +981,60 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ? formatMobileSurname(slot.player.name)
                       : 'Empty'}
                   </div>
+                  <div className="sm:hidden flex justify-center">
+                    <span
+                      aria-label={lensBadge.ariaLabel}
+                      className={`inline-block rounded-md px-1 py-px text-3xs font-mono font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
+                        lensBadge.tone,
+                        isSelected
+                      )}`}
+                    >
+                      {lensBadge.text}
+                    </span>
+                  </div>
                   <div className="hidden sm:block text-3xs leading-tight opacity-85 truncate">
-                    {formatCompactPitchRole(rawNodeRole)}
+                    {pitchLens === 'roles'
+                      ? formatCompactPitchRole(rawNodeRole)
+                      : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Docked Tap-to-Inspect IP/OOP Strip */}
+          {/* Docked Tap-to-Inspect IP/OOP Strip with View Card & Position Cover */}
           <PitchInspectStrip
             slot={selectedSlot}
             restNode={selectedSlot ? restNodeMap.get(selectedSlot.slotId) : undefined}
+            coverCount={selectedSlotCoverCandidates.length}
+            onViewCard={
+              selectedSlot?.player && onSelectPlayer
+                ? () => {
+                    if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
+                  }
+                : undefined
+            }
+            onOpenCover={() => setShowCoverSheet(true)}
             onJumpToEditor={() =>
               slotEditorRef.current?.scrollIntoView({
                 behavior: 'smooth',
                 block: 'start',
               })
             }
+          />
+
+          <PitchPositionCoverSheet
+            isOpen={showCoverSheet}
+            onClose={() => setShowCoverSheet(false)}
+            slot={selectedSlot}
+            candidates={selectedSlotCoverCandidates}
+            readOnly={effectiveLineupMode === 'bteam'}
+            onSwapIntoSlot={(playerId) => {
+              if (!selectedSlot || effectiveLineupMode === 'bteam') return;
+              handleUpdateSlot(selectedSlot.slotId, { playerId });
+            }}
+            onSelectPlayer={onSelectPlayer}
+            onAskAnalyst={onAskAnalyst}
           />
 
           {/* Swipeable 2-Row Matchday Bench Rail */}
