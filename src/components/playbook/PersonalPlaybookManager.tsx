@@ -1,0 +1,389 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Personal Custom Playbook & Templates Manager (R140).
+ * Rendered inside KnowledgeBasePanel -> Playbook tab. Lets the user switch
+ * between built-in templates (including Bobby Dean's Playbook v2.0) or create,
+ * edit, and activate their own custom Playbook & club aims that immediately
+ * feed both the app and the AI Analyst.
+ */
+
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  BUILT_IN_PLAYBOOK_TEMPLATES,
+  cloneTemplateToCustomPlaybook,
+  createBlankCustomPlaybook,
+  getActivePlaybook,
+  getAllPlaybooks,
+  readPersonalPlaybookStore,
+  writePersonalPlaybookStore,
+  type PersonalPlaybook,
+  type PersonalPlaybookStore,
+} from '../../utils/personalPlaybook';
+
+export const PersonalPlaybookManager: React.FC = () => {
+  const [store, setStore] = useState<PersonalPlaybookStore>(() =>
+    readPersonalPlaybookStore()
+  );
+  const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
+  const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
+
+  const allPlaybooks = useMemo(() => getAllPlaybooks(store), [store]);
+  const activePlaybook = useMemo(() => getActivePlaybook(store), [store]);
+
+  const persistStore = (next: PersonalPlaybookStore) => {
+    setStore(next);
+    writePersonalPlaybookStore(next);
+  };
+
+  const handleActivate = (id: string) => {
+    setEditingDraft(null);
+    persistStore({ ...store, activePlaybookId: id });
+  };
+
+  const handleStartFromTemplate = (template: PersonalPlaybook) => {
+    const cloned = cloneTemplateToCustomPlaybook(template);
+    setEditingDraft(cloned);
+    setNonNegotiablesText(cloned.nonNegotiables.join('\n'));
+  };
+
+  const handleStartBlank = () => {
+    const blank = createBlankCustomPlaybook();
+    setEditingDraft(blank);
+    setNonNegotiablesText('');
+  };
+
+  const handleEditCustom = (playbook: PersonalPlaybook) => {
+    setEditingDraft({ ...playbook, nonNegotiables: [...playbook.nonNegotiables] });
+    setNonNegotiablesText(playbook.nonNegotiables.join('\n'));
+  };
+
+  const handleSaveDraft = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDraft) return;
+    const cleanedName = editingDraft.name.trim() || 'My Custom Playbook';
+    const nonNegotiables = nonNegotiablesText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const saved: PersonalPlaybook = {
+      ...editingDraft,
+      name: cleanedName,
+      subtitle:
+        editingDraft.subtitle.trim() ||
+        'Personal tactical philosophy and club objectives.',
+      source: 'custom',
+      nonNegotiables,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+
+    const exists = store.customPlaybooks.some((p) => p.id === saved.id);
+    const nextCustom = exists
+      ? store.customPlaybooks.map((p) => (p.id === saved.id ? saved : p))
+      : [...store.customPlaybooks, saved];
+
+    persistStore({
+      activePlaybookId: saved.id,
+      customPlaybooks: nextCustom,
+    });
+    setEditingDraft(null);
+  };
+
+  const handleDeleteCustom = (id: string) => {
+    const nextCustom = store.customPlaybooks.filter((p) => p.id !== id);
+    const nextActiveId =
+      store.activePlaybookId === id
+        ? BUILT_IN_PLAYBOOK_TEMPLATES[0].id
+        : store.activePlaybookId;
+    persistStore({
+      activePlaybookId: nextActiveId,
+      customPlaybooks: nextCustom,
+    });
+    if (editingDraft?.id === id) {
+      setEditingDraft(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="personal-playbook-manager">
+      {/* Active Playbook Selector & Actions */}
+      <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-3.5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <div className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-emerald-400">
+              <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              Active for App &amp; AI Analyst
+            </div>
+            <h3 className="text-sm sm:text-base font-bold text-white">
+              {activePlaybook.name}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {activePlaybook.subtitle}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleStartFromTemplate(activePlaybook)}
+              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+            >
+              <Copy aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              Use as Template
+            </button>
+            <button
+              type="button"
+              onClick={handleStartBlank}
+              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
+            >
+              <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              New Custom
+            </button>
+          </div>
+        </div>
+
+        {/* Playbook Switcher Pills */}
+        <div className="space-y-1.5">
+          <div className="text-2xs font-semibold uppercase tracking-wider text-slate-400">
+            Switch Active Playbook ({allPlaybooks.length})
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {allPlaybooks.map((pb) => {
+              const isActive = pb.id === activePlaybook.id;
+              return (
+                <button
+                  key={pb.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => handleActivate(pb.id)}
+                  className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+                    isActive
+                      ? 'border-emerald-500/50 bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  {isActive && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                  <span>{pb.name}</span>
+                  <span className="text-2xs opacity-75">
+                    {pb.source === 'custom' ? '· Custom' : '· Template'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {activePlaybook.source === 'custom' && !editingDraft && (
+          <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => handleEditCustom(activePlaybook)}
+              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 cursor-pointer"
+            >
+              <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
+              Edit This Playbook
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteCustom(activePlaybook.id)}
+              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-3 text-xs font-semibold text-rose-200 cursor-pointer"
+            >
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Custom Playbook Editor Form */}
+      {editingDraft && (
+        <form
+          onSubmit={handleSaveDraft}
+          className="rounded-xl border border-sky-500/40 bg-slate-900 p-4 space-y-3"
+        >
+          <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
+            Customise Your Playbook (Updates App &amp; AI Analyst)
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1 text-xs text-slate-300">
+              <span className="font-semibold">Playbook Name</span>
+              <input
+                type="text"
+                required
+                value={editingDraft.name}
+                onChange={(e) =>
+                  setEditingDraft({ ...editingDraft, name: e.target.value })
+                }
+                placeholder="e.g. Zelzate Promotion Blueprint"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs text-slate-300">
+              <span className="font-semibold">Preferred Formation / Shape</span>
+              <input
+                type="text"
+                value={editingDraft.preferredShape}
+                onChange={(e) =>
+                  setEditingDraft({
+                    ...editingDraft,
+                    preferredShape: e.target.value,
+                  })
+                }
+                placeholder="e.g. 4-3-3 DM Wide or 3-4-2-1"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1 text-xs text-slate-300">
+            <span className="font-semibold">Playing Style &amp; Tactical Identity</span>
+            <textarea
+              rows={2}
+              value={editingDraft.playingStyle}
+              onChange={(e) =>
+                setEditingDraft({ ...editingDraft, playingStyle: e.target.value })
+              }
+              placeholder="How do you want your team to build up, press, and defend?"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </label>
+
+          <label className="block space-y-1 text-xs text-slate-300">
+            <span className="font-semibold">Club Aims &amp; Season Objectives</span>
+            <textarea
+              rows={2}
+              value={editingDraft.clubAims}
+              onChange={(e) =>
+                setEditingDraft({ ...editingDraft, clubAims: e.target.value })
+              }
+              placeholder="e.g. Avoid relegation while cutting wage bill by 15% and developing U21 starters"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </label>
+
+          <label className="block space-y-1 text-xs text-slate-300">
+            <span className="font-semibold">Recruitment &amp; Transfer Philosophy</span>
+            <textarea
+              rows={2}
+              value={editingDraft.recruitmentPhilosophy}
+              onChange={(e) =>
+                setEditingDraft({
+                  ...editingDraft,
+                  recruitmentPhilosophy: e.target.value,
+                })
+              }
+              placeholder="e.g. Free transfers and U23 loans only; high Work Rate and Determination"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </label>
+
+          <label className="block space-y-1 text-xs text-slate-300">
+            <span className="font-semibold">Non-Negotiable Rules (one per line)</span>
+            <textarea
+              rows={3}
+              value={nonNegotiablesText}
+              onChange={(e) => setNonNegotiablesText(e.target.value)}
+              placeholder="One key rule per line..."
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </label>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setEditingDraft(null)}
+              className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 text-xs font-semibold text-slate-200 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 text-xs font-bold cursor-pointer"
+            >
+              Save &amp; Activate Playbook
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Active Playbook Philosophy Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
+          <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400">
+            Preferred Shape &amp; Style
+          </div>
+          <div className="text-xs font-mono font-bold text-white">
+            {activePlaybook.preferredShape}
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {activePlaybook.playingStyle || 'No playing style notes added yet.'}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
+          <div className="text-2xs font-bold uppercase tracking-wider text-sky-400">
+            Club Aims &amp; Recruitment
+          </div>
+          <p className="text-xs text-slate-200 leading-relaxed">
+            {activePlaybook.clubAims || 'No club aims set yet.'}
+          </p>
+          {activePlaybook.recruitmentPhilosophy && (
+            <p className="text-2xs text-slate-400 leading-relaxed pt-1 border-t border-slate-800">
+              {activePlaybook.recruitmentPhilosophy}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Non-Negotiables */}
+      {activePlaybook.nonNegotiables.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
+          <div className="text-2xs font-bold uppercase tracking-wider text-amber-300">
+            Non-Negotiable Rules Sent to AI Analyst
+          </div>
+          <ul className="space-y-1.5 text-xs text-slate-200">
+            {activePlaybook.nonNegotiables.map((rule, idx) => (
+              <li key={idx} className="flex items-start gap-2 leading-snug">
+                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span>{rule}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Detailed Reference Rule Cards */}
+      {activePlaybook.rules.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {activePlaybook.rules.map((rule) => (
+            <div
+              key={rule.id}
+              className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-2xs text-slate-400">
+                <span>{rule.section || 'Playbook Law'}</span>
+                <span className="font-mono text-emerald-400 font-semibold">
+                  {rule.tag}
+                </span>
+              </div>
+              <h4 className="text-xs font-bold text-white">{rule.title}</h4>
+              <p className="text-micro text-slate-300 leading-relaxed">
+                {rule.summary}
+              </p>
+              {rule.inGameSetting && (
+                <div className="pt-2 border-t border-slate-800 text-2xs font-mono text-emerald-300">
+                  {rule.inGameSetting}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

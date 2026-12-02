@@ -75,6 +75,10 @@ import {
   resolveSaveCompatibility,
 } from './fm27SaveCompatibility';
 import {
+  formatActivePlaybookForAnalyst,
+  getActivePlaybook,
+} from './personalPlaybook';
+import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
   filterUsableSponsorshipDeals,
@@ -2014,6 +2018,16 @@ export function buildLiveTacticalAnalystContext(
       compactText: compactKnowledgeBlock,
     });
   }
+
+  // Active Manager Playbook (R140): injects the user's selected template or custom
+  // tactical philosophy & club aims into every live AI Analyst conversation.
+  const activePlaybook = getActivePlaybook();
+  blocks.push({
+    id: 'personal_playbook',
+    tier: 'P3',
+    fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
+    compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
+  });
 
   // Meta scores are ranked across the FULL pool, not the 26 profiled players: otherwise the
   // squad's highest-meta player can be missing from the prompt's "top" list entirely.
