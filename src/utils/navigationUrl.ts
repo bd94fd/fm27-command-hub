@@ -20,7 +20,7 @@ export type NavTab = (typeof NAV_TABS)[number];
 export const HUB_PANELS = ['analyst', 'finances', 'journey', 'quality'] as const;
 export type HubPanel = (typeof HUB_PANELS)[number];
 
-export const TACTICS_PANELS = ['pitch', 'prep', 'setpieces', 'playbook'] as const;
+export const TACTICS_PANELS = ['pitch', 'prep', 'setpieces'] as const;
 export type TacticsPanel = (typeof TACTICS_PANELS)[number];
 
 /** URL panel id to the id AutoSyncWorkspace uses internally. */
@@ -74,6 +74,18 @@ export function isValidPanel(tab: string, panel: string): boolean {
 
 export function defaultPanelForTab(tab: string): string | null {
   return isNavTab(tab) ? (DEFAULT_PANEL[tab] ?? null) : null;
+}
+
+/**
+ * Detects legacy `?tab=tactics&panel=playbook` links after Playbook moved into
+ * Knowledge Base (R135), so App.tsx can open Knowledge Base on the Playbook tab.
+ */
+export function isLegacyPlaybookPanelParam(search: string): boolean {
+  if (!search) return false;
+  const params = new URLSearchParams(search);
+  const rawTab = (params.get('tab') || '').trim().toLowerCase();
+  const rawPanel = (params.get('panel') || '').trim().toLowerCase();
+  return rawTab === 'tactics' && rawPanel === 'playbook';
 }
 
 /**

@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  useAutoCenterActiveChip,
-  useInnerTabSwipe,
-} from '../hooks/useMobileSwipeNav';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { MobileSubTabBar } from './mobile/MobileSubTabBar';
+import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import {
   AlertTriangle,
   Briefcase,
@@ -128,8 +127,6 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [activeView, setActiveView] =
     useState<StaffDirectoryView>('directory');
-  const subTabNavRef = useRef<HTMLDivElement | null>(null);
-  useAutoCenterActiveChip(subTabNavRef, activeView);
   useEffect(() => {
     setShowMobileSummary(false);
   }, [activeView]);
@@ -263,21 +260,18 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
   return (
     <div className="flex flex-col gap-2.5 sm:gap-4">
-      {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (tucks KPI strip & Action Plan on phones) */}
-      <button
-        type="button"
-        onClick={() => setShowMobileSummary((prev) => !prev)}
-        aria-expanded={showMobileSummary}
-        className="md:hidden order-2 w-full min-h-[38px] rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-200 cursor-pointer"
-      >
-        <span className="truncate">
-          {staff.length} staff · {kpi.weeklyPayrollLabel}
-          {kpi.expiringSoonCount > 0 ? ` · ${kpi.expiringSoonCount} expiring` : ''}
-        </span>
-        <span className="shrink-0 font-mono text-micro text-sky-300">
-          {showMobileSummary ? 'Hide ▲' : 'Summary ▼'}
-        </span>
-      </button>
+      {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
+      <MobileSummaryBar
+        className="order-2"
+        expanded={showMobileSummary}
+        onToggle={() => setShowMobileSummary((prev) => !prev)}
+        summaryContent={
+          <span className="truncate">
+            {staff.length} staff · {kpi.weeklyPayrollLabel}
+            {kpi.expiringSoonCount > 0 ? ` · ${kpi.expiringSoonCount} expiring` : ''}
+          </span>
+        }
+      />
 
       <div
         className={
@@ -296,49 +290,30 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         />
       </div>
 
-      {/* Clean single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
-      <div
-        ref={subTabNavRef}
-        role="tablist"
-        aria-label="Staff view"
-        className="order-1 md:order-2 flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
-      >
-        {(
-          [
-            {
-              id: 'directory' as const,
-              label: 'Directory',
-              icon: <UserCheck className="h-3.5 w-3.5" />,
-            },
-            {
-              id: 'matrix' as const,
-              label: 'Training & Dept Matrix',
-              icon: <Layers className="h-3.5 w-3.5" />,
-            },
-            {
-              id: 'chart' as const,
-              label: 'Org Chart',
-              icon: <Network className="h-3.5 w-3.5" />,
-            },
-          ]
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeView === tab.id}
-            onClick={() => setActiveView(tab.id)}
-            className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg sm:rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-              activeView === tab.id
-                ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
-            }`}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Unified emerald single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
+      <MobileSubTabBar
+        className="order-1 md:order-2"
+        ariaLabel="Staff view"
+        activeId={activeView}
+        onChange={setActiveView}
+        items={[
+          {
+            id: 'directory',
+            label: 'Directory',
+            icon: <UserCheck className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'matrix',
+            label: 'Training & Dept Matrix',
+            icon: <Layers className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'chart',
+            label: 'Org Chart',
+            icon: <Network className="h-3.5 w-3.5" />,
+          },
+        ]}
+      />
 
       <div className="order-4">
       {activeView === 'chart' ? (
@@ -374,20 +349,20 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             chipsAriaLabel="Filter staff by department or expiring status"
           />
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+          <div className="md:rounded-2xl md:border md:border-slate-800 md:bg-slate-900/70 overflow-hidden">
             {filtered.length === 0 ? (
-              <div className="p-10 text-center space-y-1">
-                <div className="text-sm font-semibold text-slate-300">
+              <div className="p-10 text-center space-y-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                   No matching staff found
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Try clearing your search or department filter.
                 </p>
               </div>
             ) : (
               <>
-                {/* Mobile staff cards (< md) — zero horizontal scrolling at 360px */}
-                <div className="md:hidden divide-y divide-slate-800/80">
+                {/* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */}
+                <div className="md:hidden space-y-2">
                   {filtered.slice(0, mobileStaffLimit).map((s) => {
                     const headline = getStaffHeadlineDisplay(s);
                     const dept = classifyStaffDepartment(s);
@@ -400,47 +375,47 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                         key={`m-${s.id}`}
                         type="button"
                         onClick={() => onSelectStaff(s)}
-                        className="w-full min-h-[44px] text-left px-3.5 py-2.5 hover:bg-slate-800/70 active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="w-full min-h-[44px] text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 hover:border-emerald-500/45 active:bg-slate-50 dark:active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-white truncate">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                             {s.name}
                           </span>
                           {headline.stars === null ? (
-                            <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-400 shrink-0">
+                            <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
                               --
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 shrink-0">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0">
                               <Star className="h-3 w-3" />
                               {formatStars(headline.stars)}
                             </span>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-micro min-w-0">
-                          <span className="text-sky-300 font-medium truncate">
+                          <span className="text-emerald-700 dark:text-emerald-300 font-semibold truncate">
                             {s.role}
                           </span>
-                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 uppercase tracking-wider text-slate-400">
+                          <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 uppercase tracking-wider text-slate-600 dark:text-slate-400">
                             {dept}
                           </span>
-                          <span className="text-slate-300 truncate">
+                          <span className="text-slate-600 dark:text-slate-300 truncate">
                             <span className="sr-only">Dept Role Rating: </span>· {headline.label}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-300 tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           <span className="truncate">
                             {formatWeeklyWage(s.wagePw)} · Exp {formatContractExpiry(s.expires)}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
                             {actionPlan.overloadedCoachNames.has(s.name) && (
-                              <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 font-sans font-semibold text-rose-300">
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 px-1.5 py-0.5 font-sans font-semibold text-rose-700 dark:text-rose-300">
                                 <AlertTriangle className="h-2.5 w-2.5" />
                                 Overloaded
                               </span>
                             )}
                             {expiringSoon && (
-                              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-300">
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-800 dark:text-amber-300">
                                 <Clock className="h-2.5 w-2.5" />
                                 Expiring
                               </span>

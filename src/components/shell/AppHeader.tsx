@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BookOpen, Download, Menu, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, Menu, MessageSquare, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
@@ -231,7 +231,7 @@ export function AppHeader({
                 ? backgroundSync.paused
                   ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
                   : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
-                : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300 shadow-sm shadow-emerald-500/20'
+                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 md:border-0 md:text-slate-950 md:bg-emerald-400 md:hover:bg-emerald-300 md:shadow-sm md:shadow-emerald-500/20'
             }`}
           >
             {backgroundSync ? (
@@ -241,9 +241,9 @@ export function AppHeader({
                 }`}
               />
             ) : (
-              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <Upload className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" />
             )}
-            <span>
+            <span className={backgroundSync ? 'inline' : 'hidden md:inline'}>
               {backgroundSync
                 ? backgroundSync.paused
                   ? 'Paused'
@@ -252,6 +252,21 @@ export function AppHeader({
                     : 'Syncing'
                 : 'Sync .fm'}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenMobileSection('sync', 'analyst')}
+            aria-label="Ask AI Analyst"
+            aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
+            className={`md:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              activeMobileSectionId === 'analyst'
+                ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
+                : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
+            }`}
+          >
+            <MessageSquare aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>Ask</span>
           </button>
 
           <button
@@ -340,10 +355,10 @@ export function AppHeader({
         </div>
         </div>
 
-        {/* Calm 5-tab everyday mobile section bar (R128: fits on 1 phone screen without scrolling) */}
+        {/* Calm 4-world everyday mobile section bar (R135: Today · Matchday · Squad · Transfers) */}
         <nav
           aria-label="Mobile sections"
-          className="md:hidden grid grid-cols-5 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="md:hidden grid grid-cols-4 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -352,7 +367,7 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1 py-1 rounded-lg text-micro font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'

@@ -14,15 +14,15 @@ import {
   stepOrderedTab,
 } from './mobileSwipeNav';
 
-test('R128: calm 5-tab mobile top strip keeps everyday sections on 1 screen and puts admin/diagnostics in the 3x3 menu', () => {
+test('R135: calm 4-world mobile top strip keeps everyday worlds spacious and puts Analyst + admin/diagnostics in header & 3x3 menu', () => {
   assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
     'home',
-    'analyst',
     'matchday',
     'squad',
     'transfers',
   ]);
   assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
     'staff',
     'finances',
     'journey',
@@ -30,10 +30,10 @@ test('R128: calm 5-tab mobile top strip keeps everyday sections on 1 screen and 
   ]);
   assert.deepEqual(MOBILE_SECTION_ORDER, [
     'home',
-    'analyst',
     'matchday',
     'squad',
     'transfers',
+    'analyst',
     'staff',
     'finances',
     'journey',
@@ -42,11 +42,13 @@ test('R128: calm 5-tab mobile top strip keeps everyday sections on 1 screen and 
   for (const id of MOBILE_SECTION_ORDER) {
     assert.equal(MOBILE_SECTION_DESTINATIONS[id].id, id);
   }
+  assert.equal(MOBILE_SECTION_DESTINATIONS.home.label, 'Today');
   assert.equal(isPrimaryMobileSectionId('matchday'), true);
+  assert.equal(isPrimaryMobileSectionId('analyst'), false);
   assert.equal(isPrimaryMobileSectionId('diagnostics'), false);
 });
 
-test('R128: resolveActiveMobileSectionId maps all app states cleanly across Matchday and Save Diagnostics', () => {
+test('R135: resolveActiveMobileSectionId maps all app states cleanly across Matchday, Analyst, and Save Diagnostics', () => {
   assert.equal(resolveActiveMobileSectionId(true, 'squad', 'analyst'), 'home');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'analyst'), 'analyst');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
@@ -60,14 +62,14 @@ test('R128: resolveActiveMobileSectionId maps all app states cleanly across Matc
   assert.equal(resolveActiveMobileSectionId(false, 'staff', 'analyst'), 'staff');
 });
 
-test('R128: stepMobileSection glides across the 5 primary tabs and returns null on secondary admin pages', () => {
+test('R135: stepMobileSection glides across the 4 primary worlds and returns null on Analyst and admin pages', () => {
   assert.equal(stepMobileSection('home', 'prev'), null);
-  assert.equal(stepMobileSection('home', 'next'), 'analyst');
-  assert.equal(stepMobileSection('analyst', 'next'), 'matchday');
-  assert.equal(stepMobileSection('matchday', 'prev'), 'analyst');
+  assert.equal(stepMobileSection('home', 'next'), 'matchday');
+  assert.equal(stepMobileSection('matchday', 'prev'), 'home');
   assert.equal(stepMobileSection('matchday', 'next'), 'squad');
   assert.equal(stepMobileSection('squad', 'next'), 'transfers');
   assert.equal(stepMobileSection('transfers', 'next'), null);
+  assert.equal(stepMobileSection('analyst', 'next'), null);
   assert.equal(stepMobileSection('finances', 'next'), null);
   assert.equal(stepMobileSection('diagnostics', 'prev'), null);
 });

@@ -14,15 +14,15 @@ import { ANALYTICS_DECK_TABS } from './mobileAnalyticsSelectors';
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('R128: mobile top bar fits 5 everyday tabs without horizontal scroll and keeps admin/diagnostics 1 tap away', () => {
+test('R128 + R135: mobile top bar fits 4 everyday worlds without horizontal scroll and keeps Analyst + admin/diagnostics 1 tap away', () => {
   assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
     'home',
-    'analyst',
     'matchday',
     'squad',
     'transfers',
   ]);
   assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
     'staff',
     'finances',
     'journey',
@@ -35,14 +35,12 @@ test('R128: mobile top bar fits 5 everyday tabs without horizontal scroll and ke
   const more = readSrc('src/components/MobileMoreSheet.tsx');
 
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
-  assert.match(header, /grid grid-cols-5/);
+  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.doesNotMatch(header, /aria-label="Mobile sections"[\s\S]*overflow-x-auto/);
 
-  // Staff, Finances, Journey, and Save Diagnostics are 1 tap away from Home and Menu
-  assert.match(home, /onOpenSection\('staff'\)/);
-  assert.match(home, /onOpenSection\('sync', 'finances'\)/);
-  assert.match(home, /onOpenSection\('sync', 'journey'\)/);
-  assert.match(home, /onOpenSection\('sync', 'quality'\)/);
+  // Staff, Finances, Journey, and Save Diagnostics are 1 tap away from Today live tiles and Menu
+  assert.match(home, /buildTodayAdminTiles/);
   assert.match(more, /MOBILE_SECTION_ORDER\.map/);
   assert.match(more, /diagnostics:/);
 
@@ -50,17 +48,18 @@ test('R128: mobile top bar fits 5 everyday tabs without horizontal scroll and ke
   assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matchday');
   assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
-  assert.equal(stepMobileSection('analyst', 'next'), 'matchday');
+  assert.equal(stepMobileSection('home', 'next'), 'matchday');
+  assert.equal(stepMobileSection('analyst', 'next'), null);
   assert.equal(stepMobileSection('transfers', 'next'), null);
   assert.equal(stepMobileSection('diagnostics', 'prev'), null);
 });
 
-test('R128: AutoSyncWorkspace removes duplicate MobileHubTabs and hides Analyst header on Finances, Journey, and Save Diagnostics', () => {
+test('R128 + R135: AutoSyncWorkspace removes duplicate MobileHubTabs and uses MobileSectionBanner for Analyst, Finances, Journey, and Save Diagnostics', () => {
   const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
 
   assert.doesNotMatch(autoSync, /<MobileHubTabs\b/);
   assert.doesNotMatch(autoSync, /from '\.\/analyst\/MobileHubTabs'/);
-  assert.match(autoSync, /mobileHubView === 'chat' \? 'flex' : 'hidden md:flex'/);
+  assert.match(autoSync, /MobileSectionBanner/);
   assert.match(autoSync, /Club Finances/);
   assert.match(autoSync, /Season Journey/);
   assert.match(autoSync, /Save Diagnostics/);

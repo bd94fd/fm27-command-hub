@@ -41,7 +41,9 @@ test('every measurement over budget is reported with its unit', () => {
   assert.ok(violations.some((message) => message.includes('initial shell transfer (gzip)')));
   assert.ok(
     violations.some((message) =>
-      message.includes('service-worker precache entries 121 exceeds budget 120'),
+      message.includes(
+        `service-worker precache entries ${atBudget.precacheEntries + 1} exceeds budget ${atBudget.precacheEntries}`,
+      ),
     ),
   );
 });

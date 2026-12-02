@@ -208,6 +208,13 @@ async function clickTab(evaluate, label) {
     const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
     const mobileNav = document.querySelector('nav[aria-label="Mobile sections"]');
     if (mobileNav && isVisible(mobileNav)) {
+      if (mobilePrimary === 'Analyst') {
+        const askBtn = document.querySelector('button[aria-label="Ask AI Analyst"]');
+        if (askBtn && isVisible(askBtn)) {
+          askBtn.click();
+          return 'mobile-header-ask';
+        }
+      }
       const mBtn = [...mobileNav.querySelectorAll('button')].find(
         (b) => isVisible(b) && (b.textContent.trim() === mobilePrimary || b.textContent.trim().startsWith(mobilePrimary)),
       );

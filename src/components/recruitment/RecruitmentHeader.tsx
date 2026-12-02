@@ -1,16 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+import React, { useEffect, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
   Briefcase,
   CalendarClock,
-  ChevronDown,
-  ChevronUp,
   Layers,
   Sparkles,
   TrendingDown,
 } from 'lucide-react';
+import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
+import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
@@ -84,48 +83,39 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const hasPlayers = players.length > 0;
   const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
-  const subTabNavRef = useRef<HTMLDivElement | null>(null);
-  useAutoCenterActiveChip(subTabNavRef, view);
   useEffect(() => {
     setShowMobileStrategy(false);
   }, [view]);
 
   return (
-    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
-      {/* Mobile-only 1-line tap-to-expand summary bar (tucks KPIs, strategy, window & scope on phones) */}
+    <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
+      {/* Mobile-only 1-line tap-to-expand summary bar (sits below sub-tabs on phones) */}
       {hasPlayers && (
-        <button
-          type="button"
-          onClick={() => setShowMobileStrategy((prev) => !prev)}
-          aria-expanded={showMobileStrategy}
-          className={`md:hidden order-2 w-full min-h-[38px] rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition cursor-pointer ${
+        <MobileSummaryBar
+          className="order-2"
+          expanded={showMobileStrategy}
+          onToggle={() => setShowMobileStrategy((prev) => !prev)}
+          tone={
             clubProfile.isInDebt
-              ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
+              ? 'rose'
               : clubProfile.isMateriallyOverWageBudget
-                ? 'border-amber-500/40 bg-amber-950/20 text-amber-200'
-                : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200'
-          }`}
-        >
-          <span className="flex items-center gap-1.5 min-w-0 truncate">
-            {clubProfile.isInDebt && (
-              <TrendingDown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-            )}
-            <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
-            <span className="text-slate-400 shrink-0">·</span>
-            <span className="truncate text-slate-200">
-              {audit.expiringWithin12mCount} players ≤12m
-              {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-slate-300">
-            {showMobileStrategy ? 'Hide' : 'Summary'}
-            {showMobileStrategy ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </span>
-        </button>
+                ? 'amber'
+                : 'emerald'
+          }
+          summaryContent={
+            <>
+              {clubProfile.isInDebt && (
+                <TrendingDown className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+              )}
+              <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
+              <span className="text-slate-400 shrink-0">·</span>
+              <span className="truncate">
+                {audit.expiringWithin12mCount} players ≤12m
+                {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
+              </span>
+            </>
+          }
+        />
       )}
 
       {/* Desktop header + Strategy + Registration + 4 KPIs (collapsed inside Summary drawer on mobile) */}
@@ -381,65 +371,46 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         </div>
       </div>
 
-      {/* 5 Focused View Switchers (first on mobile, bottom of header on md+ desktop) */}
-      <div
-        ref={subTabNavRef}
-        className="order-1 md:order-2 flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-1.5 pt-0.5"
-      >
-        {(
-          [
-            {
-              id: 'advice',
-              label: `Squad Advice (${scopedPlayerAdvice.length})`,
-              icon: Sparkles,
-            },
-            {
-              id: 'loans',
-              label: `Loans (${
-                audit.loanAdvice.incomingLoanPriorities.length +
-                audit.loanAdvice.developmentLoansOut.length +
-                audit.loanAdvice.activeLoansMonitor.length
-              })`,
-              icon: Layers,
-            },
-            {
-              id: 'contracts',
-              label: `Expiring (${expiringPlayerCount}${
-                expiringStaffCount > 0 ? ` + ${expiringStaffCount} staff` : ''
-              })`,
-              icon: CalendarClock,
-            },
-            {
-              id: 'depth',
-              label: `Needs (${audit.actionableNeedsCount})`,
-              icon: Layers,
-            },
-            {
-              id: 'shortlist',
-              label: `Shortlist (${scoutedTargets.length}${trackedTargets.length > 0 ? ` · ${trackedTargets.length} ★` : ''})`,
-              icon: Bookmark,
-            },
-          ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              data-active-chip={view === t.id ? 'true' : undefined}
-              onClick={() => setView(t.id)}
-              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg sm:rounded-xl px-2.5 py-1.5 sm:py-2.5 min-h-[38px] sm:min-h-[44px] text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                view === t.id
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border border-slate-800 hover:text-slate-200'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-nowrap">{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Unified emerald single-row scrollable sub-tabs (first on mobile, bottom of header on md+ desktop) */}
+      <MobileSubTabBar
+        className="order-1 md:order-2 pt-0.5"
+        ariaLabel="Transfers views"
+        activeId={view}
+        onChange={setView}
+        items={[
+          {
+            id: 'advice',
+            label: `Squad Advice (${scopedPlayerAdvice.length})`,
+            icon: <Sparkles className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'loans',
+            label: `Loans (${
+              audit.loanAdvice.incomingLoanPriorities.length +
+              audit.loanAdvice.developmentLoansOut.length +
+              audit.loanAdvice.activeLoansMonitor.length
+            })`,
+            icon: <Layers className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'contracts',
+            label: `Expiring (${expiringPlayerCount}${
+              expiringStaffCount > 0 ? ` + ${expiringStaffCount} staff` : ''
+            })`,
+            icon: <CalendarClock className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'depth',
+            label: `Needs (${audit.actionableNeedsCount})`,
+            icon: <Layers className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'shortlist',
+            label: `Shortlist (${scoutedTargets.length}${trackedTargets.length > 0 ? ` · ${trackedTargets.length} ★` : ''})`,
+            icon: <Bookmark className="h-3.5 w-3.5" />,
+          },
+        ]}
+      />
     </div>
   );
 };

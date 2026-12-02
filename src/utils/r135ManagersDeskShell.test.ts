@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  isPrimaryMobileSectionId,
+  MOBILE_PRIMARY_SECTION_ORDER,
+  MOBILE_SECONDARY_SECTION_ORDER,
+  MOBILE_SECTION_DESTINATIONS,
+  MOBILE_SECTION_ORDER,
+  resolveActiveMobileSectionId,
+  stepMobileSection,
+} from './mobileSwipeNav';
+import {
+  isLegacyPlaybookPanelParam,
+  parseNavigationParams,
+  TACTICS_PANELS,
+} from './navigationUrl';
+import {
+  coerceSquadViewMode,
+  SQUAD_VIEW_MODES,
+} from '../components/squad/squadTableConfig';
+
+const ROOT = process.cwd();
+const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+
+test('R135: 4-world primary mobile nav puts Analyst in secondary/header and renames Home to Today', () => {
+  assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
+    'home',
+    'matchday',
+    'squad',
+    'transfers',
+  ]);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
+    'staff',
+    'finances',
+    'journey',
+    'diagnostics',
+  ]);
+  assert.equal(MOBILE_SECTION_DESTINATIONS.home.label, 'Today');
+  assert.equal(MOBILE_SECTION_ORDER.length, 9);
+  assert.equal(isPrimaryMobileSectionId('home'), true);
+  assert.equal(isPrimaryMobileSectionId('analyst'), false);
+
+  assert.equal(stepMobileSection('home', 'prev'), null);
+  assert.equal(stepMobileSection('home', 'next'), 'matchday');
+  assert.equal(stepMobileSection('matchday', 'prev'), 'home');
+  assert.equal(stepMobileSection('matchday', 'next'), 'squad');
+  assert.equal(stepMobileSection('squad', 'next'), 'transfers');
+  assert.equal(stepMobileSection('transfers', 'next'), null);
+
+  for (const secondaryId of MOBILE_SECONDARY_SECTION_ORDER) {
+    assert.equal(stepMobileSection(secondaryId, 'next'), null);
+    assert.equal(stepMobileSection(secondaryId, 'prev'), null);
+  }
+
+  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'analyst'), 'analyst');
+  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
+});
+
+test('R135: SquadViewMode includes training and legacy Playbook URL panel is detected cleanly', () => {
+  assert.deepEqual(SQUAD_VIEW_MODES, [
+    'table',
+    'analytics',
+    'compare',
+    'training',
+    'progression',
+  ]);
+  assert.equal(coerceSquadViewMode('training'), 'training');
+  assert.equal(coerceSquadViewMode('invalid-mode'), 'table');
+  assert.equal(coerceSquadViewMode(null), 'table');
+
+  assert.deepEqual(TACTICS_PANELS, ['pitch', 'prep', 'setpieces']);
+  assert.deepEqual(parseNavigationParams('?tab=setpieces'), {
+    tab: 'tactics',
+    panel: 'setpieces',
+  });
+  assert.equal(isLegacyPlaybookPanelParam('?tab=tactics&panel=playbook'), true);
+  assert.equal(isLegacyPlaybookPanelParam('?tab=tactics&panel=pitch'), false);
+  assert.equal(isLegacyPlaybookPanelParam('?tab=squad&panel=playbook'), false);
+});
+
+test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summary chevrons, and section banners', () => {
+  const subTabBar = readSrc('src/components/mobile/MobileSubTabBar.tsx');
+  const summaryBar = readSrc('src/components/mobile/MobileSummaryBar.tsx');
+  const sectionBanner = readSrc('src/components/mobile/MobileSectionBanner.tsx');
+
+  assert.match(subTabBar, /export function MobileSubTabBar/);
+  assert.match(subTabBar, /role="tablist"/);
+  assert.match(subTabBar, /aria-selected=/);
+  assert.match(subTabBar, /min-h-\[38px\]/);
+  assert.match(subTabBar, /bg-emerald-500\/20/);
+  assert.match(subTabBar, /useAutoCenterActiveChip/);
+
+  assert.match(summaryBar, /export function MobileSummaryBar/);
+  assert.match(summaryBar, /aria-expanded=\{expanded\}/);
+  assert.match(summaryBar, /ChevronDown/);
+  assert.match(summaryBar, /ChevronUp/);
+  assert.doesNotMatch(summaryBar, /[▼▲]/);
+  assert.match(summaryBar, /min-h-\[38px\]/);
+
+  assert.match(sectionBanner, /export function MobileSectionBanner/);
+  assert.match(sectionBanner, /md:hidden/);
+  assert.match(sectionBanner, /ArrowLeft/);
+  assert.match(sectionBanner, /min-h-\[38px\]/);
+});
+
+test('R135: AppHeader renders 4-world strip + Ask button, Today renders live admin tiles, and secondary pages use MobileSectionBanner', async () => {
+  const { buildTodayAdminTiles } = await import('./mobileClubHomeSummary');
+  const emptyTiles = buildTodayAdminTiles({
+    hasSave: false,
+    hydrated: null,
+    staff: [],
+    matches: [],
+    balance: '--',
+    saveDate: '--',
+  });
+  assert.equal(emptyTiles.length, 4);
+  assert.deepEqual(
+    emptyTiles.map((t) => t.id),
+    ['finances', 'staff', 'journey', 'diagnostics']
+  );
+  for (const tile of emptyTiles) {
+    assert.equal(tile.headline, '--');
+  }
+
+  const populatedTiles = buildTodayAdminTiles({
+    hasSave: true,
+    hydrated: {
+      financialRunway: {
+        currentBalance: 420000,
+        monthlyBurnRate: 80000,
+        runwayMonths: 5.2,
+        status: 'Warning',
+      },
+      decodedPayload: {
+        meta: { build: '27.1.1' },
+      },
+    } as never,
+    staff: [{ id: 's1', name: 'Coach A', role: 'Assistant Manager' } as never],
+    matches: [
+      { id: 'm1', competition: 'League', result: 'W', score: '2 - 0', opponent: 'Club B', venue: 'H', date: '10/10/2027' } as never,
+      { id: 'm2', competition: 'League', result: 'D', score: '1 - 1', opponent: 'Club C', venue: 'A', date: '17/10/2027' } as never,
+      { id: 'm3', competition: 'Friendly', result: 'L', score: '0 - 3', opponent: 'Club D', venue: 'H', date: '01/07/2027' } as never,
+    ],
+    balance: '£420K',
+    saveDate: '18/10/2027',
+  });
+  assert.equal(populatedTiles[0].headline, '£420K');
+  assert.equal(populatedTiles[0].sublabel, '5.2 mo runway');
+  assert.equal(populatedTiles[0].tone, 'amber');
+  assert.equal(populatedTiles[1].headline, '1 staff');
+  assert.equal(populatedTiles[2].headline, '1W-1D-0L');
+  assert.match(populatedTiles[2].sublabel, /2\.00 PPG/);
+  assert.equal(populatedTiles[3].headline, '18/10/2027');
+  assert.equal(populatedTiles[3].sublabel, 'FM 27.1.1');
+
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /aria-label="Ask AI Analyst"/);
+  assert.match(header, />\s*Ask\s*</);
+
+  const home = readSrc('src/components/shell/MobileClubHome.tsx');
+  assert.match(home, /buildTodayAdminTiles/);
+  assert.match(home, /aria-label="Club sections"/);
+
+  const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(autoSync, /MobileSectionBanner/);
+  assert.match(autoSync, /title="AI Analyst"/);
+
+  const main = readSrc('src/components/shell/AppMainContent.tsx');
+  assert.match(main, /MobileSectionBanner/);
+  assert.match(main, /title="Backroom Staff"/);
+});
+
+test('R135: Training moves to Squad, Playbook moves to KnowledgeBase, and sub-tabs/summaries/Staff cards follow one rulebook', () => {
+  const squadTraining = readSrc('src/components/squad/SquadTrainingView.tsx');
+  assert.match(squadTraining, /MentoringOptimizerCard/);
+  assert.match(squadTraining, /EmptyStatePanel/);
+
+  const squadTable = readSrc('src/components/SquadAnalyticsTable.tsx');
+  assert.match(squadTable, /MobileSubTabBar/);
+  assert.match(squadTable, /SquadTrainingView/);
+  assert.match(squadTable, /label: 'Training'/);
+
+  const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
+  assert.doesNotMatch(warRoom, /aria-label="Prep and Set Pieces views"/);
+  assert.doesNotMatch(warRoom, /PLAYBOOK_V2_REFERENCE_RULES/);
+
+  const kb = readSrc('src/components/KnowledgeBasePanel.tsx');
+  assert.match(kb, /PLAYBOOK_V2_REFERENCE_RULES/);
+  assert.match(kb, /'playbook'/);
+
+  const staffDir = readSrc('src/components/StaffDirectory.tsx');
+  assert.match(staffDir, /MobileSubTabBar/);
+  assert.match(staffDir, /MobileSummaryBar/);
+  assert.doesNotMatch(staffDir, /Summary ▼/);
+  assert.doesNotMatch(staffDir, /bg-sky-500\/20 text-sky-300 border border-sky-500\/40/);
+
+  const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
+  assert.match(matchArchive, /MobileSummaryBar/);
+  assert.doesNotMatch(matchArchive, /Summary ▼/);
+
+  const recHeader = readSrc('src/components/recruitment/RecruitmentHeader.tsx');
+  assert.match(recHeader, /MobileSubTabBar/);
+  assert.match(recHeader, /MobileSummaryBar/);
+});

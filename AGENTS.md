@@ -49,7 +49,7 @@
 - Backup, restore, fixture or re-sync work: use `fm27-save-safety`.
 - Real-save regression work: use `fm27-save-safety` and `docs/real-save-regression.md`. Never commit `.fm` files or decoded payloads; keep only the safe fingerprint manifest.
 - Save-load speed, memory, bundle or performance-budget work: use `fm27-performance-audit`.
-- Any screen, layout, or mobile change: use `fm27-ui-ux-review` and `web-design-guidelines`.
+- Any screen, layout, or mobile change: read `docs/mobile-design-system.md` first, then use `fm27-ui-ux-review` and `web-design-guidelines`. Preserve the 4-world mobile strip (`Today · Matchday · Squad · Transfers`), header `Ask` button, `MobileSectionBanner` on secondary pages, single-row emerald `MobileSubTabBar` (never double-stacked), `MobileSummaryBar`, and unified light/dark `rounded-xl` cards.
 - Measured UI audit for contrast, tap targets, spacing or alignment: use `ui-ux-audit` as a supporting rubric after `fm27-ui-ux-review` and `accessibility`.
 - Design critique, audit, polish, layout, adapt or anti-slop work: use `impeccable` after reading `.agents/skills/impeccable/FM27-SETUP.md`. Do not run its live mode or installer hooks without explicit approval.
 - Accessibility or WCAG work: use `accessibility`.

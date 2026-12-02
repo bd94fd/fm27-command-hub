@@ -27,7 +27,7 @@ test('Staff tab exposes the 4-tile KPI strip and two clean sub-tabs', () => {
 
   assert.match(src, /label: 'Directory'/);
   assert.match(src, /label: 'Training & Dept Matrix'/);
-  assert.match(src, /min-h-\[36px\]/);
+  assert.match(src, /MobileSubTabBar/);
   assert.match(src, /buildUnifiedStaffMatrix/);
 
   // The old duplicate matrix walls must be gone.

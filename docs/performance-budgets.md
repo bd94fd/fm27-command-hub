@@ -20,11 +20,13 @@ so the result does not depend on the browser's compression settings.
 | Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB |
 | Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB |
 | Font files | 244.1 KiB | 184.3 KiB |
-| Service-worker precache entries | 120 | 101 |
+| Service-worker precache entries | 130 | 101 (121 at R135) |
 
 > **30 Nov 2026 (R116):** Raised total app JavaScript (gzip) from `537.1 KiB` (`550_000 B`) to `561.5 KiB` (`575_000 B`) after Waves 5–18 lazy-loaded feature modules brought the measured total to `539.0 KiB` (+3.0 KiB for R116's zero-dependency SVG Rolling 5-Match xG chart and shared selector). Initial JavaScript (`127.4 KiB / 131.8 KiB`) and largest lazy chunk (`37.0 KiB / 43.9 KiB`) stayed well within their original limits.
 >
 > **1 Dec 2026 (R131):** Raised total app JavaScript (gzip) from `561.5 KiB` (`575_000 B`) to `581.1 KiB` (`595_000 B`) after 15 lazy-loaded roadmap items across Waves 18–22 (`R117` H2H Compare through `R130` metric explainers/Analyst level picker and `R131` shared `CompactListToolbar` + `listSortHelpers` + Quick Search status indexing) brought the measured total to `562.5 KiB` (+3.1 KiB for R131). Initial JavaScript (`130.8 KiB / 131.8 KiB`, 0.0 KiB growth in R130–R131), largest lazy chunk (`38.1 KiB / 43.9 KiB`), total `dist/` (`2.91 MB / 3.05 MB`), and service-worker precache entries (`119 / 120`) all stayed within their original limits.
+>
+> **2 Dec 2026 (R135):** Raised service-worker precache entries from `120` to `130` after extracting shared mobile primitives (`MobileSubTabBar`, `MobileSummaryBar`) and lazy `SquadTrainingView` brought the measured count to `121` while keeping Initial JavaScript at `131.8 KiB / 131.8 KiB` and total app JS at `570.2 KiB / 581.1 KiB`.
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for
