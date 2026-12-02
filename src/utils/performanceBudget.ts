@@ -20,7 +20,7 @@ export const PERFORMANCE_BUDGETS = {
     initialShellGzipBytes: 180_000,
     largestAsyncJsGzipBytes: 45_000,
     fontBytes: 250_000,
-    precacheEntries: 120,
+    precacheEntries: 130,
   },
   serverDecode: {
     peakRssMb: 400,

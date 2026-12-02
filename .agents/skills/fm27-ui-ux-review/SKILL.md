@@ -8,13 +8,14 @@ triggers:
 
 # fm27-command-hub UI/UX Review Standards
 
-When auditing or revising UI/UX in `bd94fd/fm27-command-hub`:
+When auditing or revising UI/UX in `bd94fd/fm27-command-hub`, read `docs/mobile-design-system.md` first and enforce these rules:
 
-## 1. Mobile-First Layout (390×844 Viewport)
-- **Touch Targets:** Ensure all interactive buttons, pills, and toggles measure at least `36px` tall (`44×44px` preferred for primary actions) with adequate spacing.
+## 1. Mobile-First Layout (390×844 & 412×915 Viewports)
+- **4-World Shell & Header `Ask`:** Mobile uses a 4-column non-scrolling strip (`Today · Matchday · Squad · Transfers`), a header `Ask` (AI Analyst) button 1 tap from every screen, live `Today` admin tiles (`Finances`, `Staff`, `Journey`, `Save Diagnostics`), and `MobileSectionBanner` (`← Today`) on secondary screens (absorbing the Analyst level picker + tools tray on chat so there is never a double mobile header).
+- **Single Sub-Tab & Summary Rule:** Use `MobileSubTabBar` (unified emerald active pills, max 1 row per screen — never stack two sub-tab bars) and `MobileSummaryBar` (Lucide chevrons, below sub-tabs, auto-collapsed on sub-tab switch).
+- **Unified Cards & Touch Targets:** Use individual light/dark `rounded-xl` cards (including Staff Directory). Ensure all interactive buttons, pills, and toggles measure at least `36px` tall (`44×44px` preferred for primary actions) with adequate spacing and WCAG 2.5.3 label-content-name match.
 - **Portals & Stacking (`z-index`):** Never render `position: fixed` bottom sheets, modals, or tooltips inside ancestors using `backdrop-blur`, `transform`, or `overflow-hidden`. Portal overlays to `document.body` with explicit `z-index` layering above parent sheets (`z-50` base sheet, `z-[80]` nested sheet/popover).
-- **Bottom Navigation Clearance:** Floating docks (such as the Compare Tray) must sit cleanly above the mobile bottom navigation bar without overlapping tabs or action buttons.
-- **Horizontal Overflow:** Verify zero horizontal page scroll (`document.documentElement.scrollWidth <= window.innerWidth`) across the top-level tabs: `Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`, and the `More` sheet that holds the remaining destinations on narrow layouts. There is no separate "Career Journey" tab — that content lives inside the Hub/analyst panels.
+- **Horizontal Overflow:** Verify zero horizontal page scroll (`document.documentElement.scrollWidth <= window.innerWidth`) across `Today`, `Matchday`, `Squad` (including `Training`), `Transfers`, `Analyst`, `Staff`, `Finances`, `Journey`, `Save Diagnostics`, and the `☰` menu sheet.
 
 ## 2. Data Density & Clarity
 - **Empty & Loading States:** Keep `--` placeholders for missing KPIs; never inject mock or placeholder player/match figures.

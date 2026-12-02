@@ -14,15 +14,12 @@ import {
   BookOpen,
   Calendar,
   ChevronRight,
-  Compass,
   MessageSquare,
   Share2,
   ShieldCheck,
   Sparkles,
   Trophy,
   Upload,
-  UserCheck,
-  Wallet,
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
@@ -397,9 +394,9 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           saveDate,
         });
         const tileIcon = (id: TodayAdminTile['id']) => {
-          if (id === 'finances') return <Wallet className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
-          if (id === 'staff') return <UserCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
-          if (id === 'journey') return <Compass className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+          if (id === 'finances') return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+          if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
+          if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
           return <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
         };
         const tileToneBorder = (tone: TodayAdminTile['tone']) => {
