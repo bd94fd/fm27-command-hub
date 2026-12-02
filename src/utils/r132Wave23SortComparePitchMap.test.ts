@@ -511,7 +511,7 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
   });
   const p3 = makePlayer({ id: 'p3', name: 'Flank Wingback', position: 'D/WB (RL)', ability: 3.5 });
 
-  // Unified SquadCompareView renders Head-to-Head inline with all 5 tabs (no separate popup button)
+  // Unified SquadCompareView renders Head-to-Head inline with streamlined 3-tab switcher (R137)
   const compareHtml = renderToStaticMarkup(
     React.createElement(SquadCompareView, {
       players: [p1, p2, p3],
@@ -523,10 +523,8 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
     })
   );
   assert.match(compareHtml, /Head-to-Head/);
-  assert.match(compareHtml, /Radar/);
-  assert.match(compareHtml, /Pizza %/);
-  assert.match(compareHtml, /Bars/);
-  assert.match(compareHtml, /Attributes/);
+  assert.match(compareHtml, />Charts</);
+  assert.match(compareHtml, />Attributes</);
   assert.match(compareHtml, /Who Has the Edge/);
   assert.match(compareHtml, /Ask Analyst Who Should Start/);
   assert.doesNotMatch(compareHtml, /Visual Head-to-Head/);
