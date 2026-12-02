@@ -21,6 +21,8 @@ export interface OutputPercentilePizzaChartProps {
   squadPlayers?: readonly PlayerRecord[];
   divisionBenchmarks?: DivisionBenchmarks | null;
   size?: number;
+  defaultBaseline?: OutputPizzaBaseline;
+  highlightKeys?: readonly string[];
 }
 
 const DOMAIN_COLORS: Record<
@@ -73,10 +75,13 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
   squadPlayers = [],
   divisionBenchmarks = null,
   size = 310,
+  defaultBaseline = 'position_group',
+  highlightKeys = [],
 }) => {
-  const [baseline, setBaseline] = useState<OutputPizzaBaseline>('squad');
+  const [baseline, setBaseline] = useState<OutputPizzaBaseline>(defaultBaseline);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const highlightSet = useMemo(() => new Set(highlightKeys), [highlightKeys]);
 
   const model = useMemo(
     () => buildPlayerOutputPizzaModel(player, squadPlayers, divisionBenchmarks, baseline),
@@ -346,6 +351,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
               {model.slices.map((slice) => {
                 const colors = DOMAIN_COLORS[slice.domain];
                 const isSelected = activeKey === slice.key;
+                const isRoleKey = highlightSet.has(slice.key);
                 return (
                   <button
                     key={slice.key}
@@ -356,12 +362,19 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                     className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
                       isSelected
                         ? 'border-emerald-500/50 bg-slate-900 text-white'
-                        : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                        : isRoleKey
+                          ? 'border-emerald-500/30 bg-slate-950/60 text-slate-200 hover:border-emerald-500/50'
+                          : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                     }`}
                   >
                     <span className="inline-flex items-center gap-1.5 text-2xs truncate">
                       <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
                       <span className="truncate">{slice.label}</span>
+                      {isRoleKey && (
+                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 text-3xs font-semibold text-emerald-300 shrink-0">
+                          Role Key
+                        </span>
+                      )}
                     </span>
                     <span className="inline-flex items-center gap-2 font-mono text-2xs shrink-0 tabular-nums">
                       <span className="text-slate-200 font-semibold">
