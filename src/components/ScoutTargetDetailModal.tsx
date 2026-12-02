@@ -20,6 +20,10 @@ import {
 import { evaluateScoutTargetCard } from '../utils/cardIntelligenceEngine';
 import type { ClubDnaPillarWeights } from '../utils/clubDnaEngine';
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
+import {
+  formatAgentQuoteBadge,
+  type ShortlistAgentQuote,
+} from '../utils/shortlistAgentQuotes';
 import { AttributeRadarChart, PercentilePizzaChart } from './charts/PlayerRadarAndPizzaCharts';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
@@ -27,6 +31,7 @@ import { formatAge, formatContractExpiry, formatNation } from '../utils/squadVie
 interface ScoutTargetDetailModalProps {
   target: RecruitmentTarget | null;
   shortlistAdvice?: ShortlistTargetAdvice | null;
+  agentQuote?: ShortlistAgentQuote | null;
   squadPlayers: PlayerRecord[];
   divisionBenchmarks?: DivisionBenchmarks | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -141,6 +146,7 @@ function attrToneClass(val: number): string {
 export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   target,
   shortlistAdvice = null,
+  agentQuote = null,
   squadPlayers,
   divisionBenchmarks = null,
   lastMatchTactic = null,
@@ -176,13 +182,16 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   const personality = shortlistAdvice?.character.personalityLabel || target.personality || 'Balanced';
   const currentClubWage = Math.round(target.currentWagePw ?? 0);
   const knownDemandedWage = Math.round(target.demandedWageEur ?? 0);
-  const wageStatusLabel = target.isFreeAgent
-    ? knownDemandedWage > 0
-      ? `Demand £${knownDemandedWage.toLocaleString()}/wk`
-      : 'Free Agent · wage demand unverified'
-    : currentClubWage > 0
-      ? `Current club wage £${currentClubWage.toLocaleString()}/wk (demand unverified)`
-      : 'Wage demand unverified';
+  const verifiedQuoteBadge = agentQuote ? formatAgentQuoteBadge(agentQuote) : null;
+  const wageStatusLabel = verifiedQuoteBadge
+    ? verifiedQuoteBadge.label
+    : target.isFreeAgent
+      ? knownDemandedWage > 0
+        ? `Demand £${knownDemandedWage.toLocaleString()}/wk`
+        : 'Free Agent · wage demand unverified'
+      : currentClubWage > 0
+        ? `Current club wage £${currentClubWage.toLocaleString()}/wk (demand unverified)`
+        : 'Wage demand unverified';
   const clubLabel = target.currentClub || 'Unattached';
   const isGk = (target.primaryPosition || '').toUpperCase().includes('GK');
 
@@ -192,7 +201,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 
   const handleAsk = () => {
     if (!onAskAnalyst) return;
-    const prompt = `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
+    const prompt = verifiedQuoteBadge
+      ? `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, VERIFIED ${verifiedQuoteBadge.label}${agentQuote?.notes ? ` · Note: "${agentQuote.notes}"` : ''}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and give a clear go/no-go verdict using our real club finances and verified agent quote.`
+      : `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
     onClose();
     onAskAnalyst(prompt);
   };

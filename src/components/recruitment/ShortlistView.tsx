@@ -38,10 +38,17 @@ type ShortlistFilterKey =
 
 const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
+import {
+  formatAgentQuoteBadge,
+  type ShortlistAgentQuoteMap,
+} from '../../utils/shortlistAgentQuotes';
+
 interface ShortlistViewProps {
   shortlistAudit: ShortlistAuditSummary;
   trackedTargets: RecruitmentTarget[];
   initialFilter?: ShortlistFilterKey;
+  agentQuotes?: ShortlistAgentQuoteMap;
+  onLogAgentQuote?: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
   handleAskAnalystCompareShortlist: () => void;
   handleOpenTargetCard: (target: RecruitmentTarget) => void;
@@ -60,10 +67,14 @@ const TIER_BADGE_CLASSES: Record<ShortlistTargetAdvice['badgeTone'], string> = {
   slate: 'bg-slate-800 text-slate-300 border-slate-700',
 };
 
+const EMPTY_AGENT_QUOTES: ShortlistAgentQuoteMap = {};
+
 export const ShortlistView: React.FC<ShortlistViewProps> = ({
   shortlistAudit,
   trackedTargets,
   initialFilter = 'ALL',
+  agentQuotes = EMPTY_AGENT_QUOTES,
+  onLogAgentQuote,
   onAskAnalyst,
   handleAskAnalystCompareShortlist,
   handleOpenTargetCard,
@@ -234,6 +245,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   }`
                 : '--';
 
+            const quote = agentQuotes[String(target.uid)] ?? null;
+            const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
+            const isNotInterested = quote?.interest === 'not_interested';
+
             return (
               <div
                 key={target.uid || target.name}
@@ -247,6 +262,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   }
                 }}
                 className={`rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition cursor-pointer hover:border-emerald-400/60 ${
+                  isNotInterested ? 'opacity-65 ' : ''
+                }${
                   item.tier === 'direct_xi_upgrade'
                     ? 'border-emerald-500/45 bg-emerald-950/15'
                     : item.tier === 'fills_gap_now'
@@ -276,6 +293,27 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     {item.tierLabel}
                   </span>
                 </div>
+
+                {quoteBadge && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-semibold ${
+                        quoteBadge.tone === 'emerald'
+                          ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                          : quoteBadge.tone === 'amber'
+                            ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                            : 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                      }`}
+                    >
+                      {quoteBadge.label}
+                    </span>
+                    {quote?.notes && (
+                      <span className="text-2xs text-slate-400 truncate">
+                        {quote.notes}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
                 <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
@@ -391,6 +429,22 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <GitCompare className="h-3 w-3 shrink-0" />
                     <span>Compare</span>
                   </button>
+                  {onLogAgentQuote && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLogAgentQuote(target);
+                      }}
+                      className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                        quote
+                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                      }`}
+                    >
+                      <span>{quote ? 'Edit Quote' : 'Agent Quote'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {

@@ -79,6 +79,10 @@ import {
   getActivePlaybook,
 } from './personalPlaybook';
 import {
+  formatAgentQuotesForAnalyst,
+  readShortlistAgentQuotes,
+} from './shortlistAgentQuotes';
+import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
   filterUsableSponsorshipDeals,
@@ -2028,6 +2032,25 @@ export function buildLiveTacticalAnalystContext(
     fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
     compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
   });
+
+  // Verified FM27 Agent Quotes (R142): 0 chars when empty; injects manager-logged
+  // interest, deal type, and quoted wage/fee for shortlisted targets into Analyst context.
+  const storedAgentQuotes = readShortlistAgentQuotes();
+  const agentQuotesBlock = formatAgentQuotesForAnalyst(
+    inGameShortlist,
+    storedAgentQuotes,
+    650
+  );
+  if (agentQuotesBlock) {
+    blocks.push({
+      id: 'shortlist_agent_quotes',
+      tier: 'P3',
+      fullText: agentQuotesBlock,
+      compactText:
+        formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 260) ||
+        undefined,
+    });
+  }
 
   // Meta scores are ranked across the FULL pool, not the 26 profiled players: otherwise the
   // squad's highest-meta player can be missing from the prompt's "top" list entirely.

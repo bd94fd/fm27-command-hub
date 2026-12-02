@@ -57,6 +57,17 @@ import {
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
 import { ShortlistView } from './recruitment/ShortlistView';
+import { AgentQuoteEditorModal } from './recruitment/AgentQuoteEditorModal';
+import {
+  applyAgentQuotesToTargets,
+  getAgentQuoteForTarget,
+  readShortlistAgentQuotes,
+  removeShortlistAgentQuote,
+  upsertShortlistAgentQuote,
+  writeShortlistAgentQuotes,
+  type ShortlistAgentQuote,
+  type ShortlistAgentQuoteMap,
+} from '../utils/shortlistAgentQuotes';
 import { CompareTargetModal } from './recruitment/CompareTargetModal';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
@@ -478,10 +489,36 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     [audit.positionalNeeds]
   );
 
+  const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
+    readShortlistAgentQuotes()
+  );
+  const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
+
+  const handleSaveAgentQuote = useCallback((quote: ShortlistAgentQuote) => {
+    setAgentQuotes((prev) => {
+      const next = upsertShortlistAgentQuote(prev, quote);
+      writeShortlistAgentQuotes(next);
+      return next;
+    });
+  }, []);
+
+  const handleClearAgentQuote = useCallback((targetUid: number) => {
+    setAgentQuotes((prev) => {
+      const next = removeShortlistAgentQuote(prev, targetUid);
+      writeShortlistAgentQuotes(next);
+      return next;
+    });
+  }, []);
+
+  const targetsWithQuotes = useMemo(
+    () => applyAgentQuotesToTargets(scoutedTargets, agentQuotes),
+    [scoutedTargets, agentQuotes]
+  );
+
   const shortlistAudit = useMemo(
     () =>
       evaluateInGameShortlist({
-        shortlistTargets: scoutedTargets,
+        shortlistTargets: targetsWithQuotes,
         squadPlayers: players,
         audit,
         divisionBenchmarks,
@@ -490,7 +527,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
       }),
     [
-      scoutedTargets,
+      targetsWithQuotes,
       players,
       audit,
       divisionBenchmarks,
@@ -628,6 +665,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
               shortlistAudit={shortlistAudit}
               trackedTargets={trackedTargets}
               initialFilter={shortlistInitialFilter}
+              agentQuotes={agentQuotes}
+              onLogAgentQuote={setQuoteTarget}
               onAskAnalyst={onAskAnalyst}
               handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
               handleOpenTargetCard={handleOpenTargetCard}
@@ -680,6 +719,16 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         onAskAnalyst={onAskAnalyst}
       />
 
+      <AgentQuoteEditorModal
+        target={quoteTarget}
+        existingQuote={
+          quoteTarget ? getAgentQuoteForTarget(agentQuotes, quoteTarget.uid) : null
+        }
+        onClose={() => setQuoteTarget(null)}
+        onSave={handleSaveAgentQuote}
+        onClear={handleClearAgentQuote}
+      />
+
       <SelectionCompareDock auditPlayers={auditPlayers} onAskAnalyst={onAskAnalyst} />
 
       {/* Deep Shortlist Player Profile & Squad Fit Dossier */}
@@ -687,6 +736,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         target={deepScoutTarget}
         shortlistAdvice={
           deepScoutTarget ? shortlistAdviceByUid.get(deepScoutTarget.uid) ?? null : null
+        }
+        agentQuote={
+          deepScoutTarget ? getAgentQuoteForTarget(agentQuotes, deepScoutTarget.uid) : null
         }
         squadPlayers={players}
         divisionBenchmarks={divisionBenchmarks}
