@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=41"
+MAPPER_CACHE_BUSTER = "?v=42"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -3986,11 +3986,10 @@ def _build_shortlist_target_dict(
         transfer_value_state = "ok"
 
     contract_details = _extract_contract_details(contract, p)
-    est_demanded_wage = (
-        (demanded_raw if demanded_raw and demanded_raw > 0 else 0)
-        if is_free_agent
-        else (demanded_raw if demanded_raw and demanded_raw > 0 else p_wage)
-    )
+    # R141: Never copy current parent-club wage into demandedWageEur — currentWagePw
+    # holds the player's current contract wage while demandedWageEur is strictly 0
+    # (unknown) unless explicitly decoded from the save.
+    est_demanded_wage = demanded_raw if (demanded_raw and demanded_raw > 0) else 0
 
     attr_dict["keyPace"] = attr_dict["pace"]
     attr_dict["keyVision"] = attr_dict["vision"]

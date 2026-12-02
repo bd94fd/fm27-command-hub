@@ -358,12 +358,17 @@ function evaluateBudgetGate(
     estimatedFee = rawTransferVal;
   }
 
-  const currentWage = Math.max(
-    0,
-    Math.round(target.currentWagePw ?? target.demandedWageEur ?? 0)
-  );
+  const currentClubWage =
+    typeof target.currentWagePw === 'number' && target.currentWagePw > 0
+      ? Math.round(target.currentWagePw)
+      : 0;
+  const knownDemandedWage =
+    typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0
+      ? Math.round(target.demandedWageEur)
+      : 0;
+  const currentWage = currentClubWage || knownDemandedWage;
 
-  // Determine deal route & expected weekly wage
+  // Determine deal route & expected weekly wage (R141: never treat current club wage as a verified wage demand)
   let dealRoute: ShortlistBudgetEvaluation['dealRoute'] = 'cash_fee';
   let expectedWagePw = currentWage;
   let feeLabel = 'Fee Required';
@@ -373,8 +378,8 @@ function evaluateBudgetGate(
     expectedWagePw = Math.max(
       0,
       Math.round(
-        target.demandedWageEur > 0
-          ? target.demandedWageEur
+        knownDemandedWage > 0
+          ? knownDemandedWage
           : Math.min(
               tierBenchmarks.medianPaidWeeklyWage || 250,
               Math.max(120, Math.round((tierBenchmarks.medianPaidWeeklyWage || 250) * 0.85))
@@ -384,14 +389,12 @@ function evaluateBudgetGate(
     feeLabel = '£0 Free Transfer';
   } else if (target.contractExpiryMonths > 0 && target.contractExpiryMonths <= 6) {
     dealRoute = 'pre_contract';
-    expectedWagePw = currentWage;
+    expectedWagePw = knownDemandedWage > 0 ? knownDemandedWage : currentClubWage;
     feeLabel = `£0 Pre-Contract (${target.contractExpiryMonths}m left)`;
   } else if (target.transferValueState === 'capped') {
-    dealRoute = target.isLoanCandidate ? 'loan_option' : 'not_for_sale';
-    feeLabel = target.isLoanCandidate ? '£0 Loan Path (Not For Sale)' : 'Not For Sale';
-    if (target.isLoanCandidate) {
-      expectedWagePw = Math.round(currentWage * 0.3);
-    }
+    // R141: Never turn a Not For Sale player into a speculative £0 Loan Path
+    dealRoute = 'not_for_sale';
+    feeLabel = 'Not For Sale';
   } else if (
     target.isLoanCandidate &&
     (isInDebt ||
@@ -405,13 +408,13 @@ function evaluateBudgetGate(
       loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ?? Math.round(currentWage * 0.35),
       Math.round(currentWage * 0.35)
     );
-    feeLabel = `£0 Loan Path (Val ${estimatedFee ? formatClubMoney(estimatedFee) : 'Parent Club'})`;
+    feeLabel = `Loan Enquiry · 1-Yr Cover (Val ${estimatedFee ? formatClubMoney(estimatedFee) : 'Club'} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
     if (minReleaseClause && estimatedFee === minReleaseClause) {
       feeLabel = `Clause ${formatClubMoney(minReleaseClause)}`;
     } else if (estimatedFee !== null && estimatedFee > 0) {
-      feeLabel = `Est. Fee ${formatClubMoney(estimatedFee)}`;
+      feeLabel = `Val ${formatClubMoney(estimatedFee)} (asking price unverified)`;
     } else {
       feeLabel = 'Transfer Fee Required';
     }
@@ -491,15 +494,16 @@ function evaluateBudgetGate(
   let whenViableNote: string | null = null;
   if (passesBudgetGate) {
     if (dealRoute === 'free_agent') {
-      budgetSummary = incumbent
-        ? `£0 fee · est. £${expectedWagePw.toLocaleString()}/wk (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves £${Math.abs(netWeeklyWageDelta).toLocaleString()}/wk vs ${incumbent.name}` : `within budget`})`
-        : `£0 Free Transfer · 2-week trial available`;
+      budgetSummary =
+        knownDemandedWage > 0 && incumbent
+          ? `£0 fee · est. £${expectedWagePw.toLocaleString()}/wk (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves £${Math.abs(netWeeklyWageDelta).toLocaleString()}/wk vs ${incumbent.name}` : `within budget`})`
+          : `£0 Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
-      budgetSummary = `£0 Pre-Contract (${target.contractExpiryMonths}m left) · £${expectedWagePw.toLocaleString()}/wk`;
+      budgetSummary = `£0 Pre-Contract (${target.contractExpiryMonths}m left) · current club wage £${currentWage.toLocaleString()}/wk (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
-      budgetSummary = `£0 Loan Fee · est. ~£${expectedWagePw.toLocaleString()}/wk wage share`;
+      budgetSummary = `1-season loan enquiry only · parent club wage £${currentWage.toLocaleString()}/wk (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
-      budgetSummary = `${feeLabel} · £${expectedWagePw.toLocaleString()}/wk (within club budget)`;
+      budgetSummary = `${feeLabel} · current club wage £${currentWage.toLocaleString()}/wk (wage demand & interest unverified)`;
     }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
@@ -507,12 +511,12 @@ function evaluateBudgetGate(
       const monthsToBosman = Math.max(1, target.contractExpiryMonths - 6);
       whenViableNote =
         target.age !== null && target.age <= 23
-          ? `Try a £0-fee / 0%–30% wage-share loan first, or revisit in ${monthsToBosman}m when he enters his pre-contract window.`
-          : `Revisit in ${monthsToBosman}m for a £0 pre-contract, or once club debt/transfer budget clears.`;
+          ? `Check if loan-listed for a 1-season stopgap (ask parent club for terms), or revisit in ${monthsToBosman}m near his pre-contract window.`
+          : `Revisit in ${monthsToBosman}m for a pre-contract check, or once club debt/transfer budget clears.`;
     } else if (!wagePasses) {
       whenViableNote = incumbent
-        ? `Becomes viable once you offload ${incumbent.name} (£${incumbentWage.toLocaleString()}/wk) or clear surplus wages.`
-        : `Becomes viable once surplus wages are cleared from the payroll.`;
+        ? `Only viable after offloading ${incumbent.name} (£${incumbentWage.toLocaleString()}/wk) or clearing surplus wages first.`
+        : `Only viable once surplus wages are actually cleared from the payroll.`;
     }
   }
 
@@ -931,9 +935,12 @@ export function evaluateInGameShortlist(
     } else if (tier === 'future_succession') {
       headline = `U23 ${bucketCode} Successor for Next 12–24 Months (Age ${formatAge(target.age)})`;
       howFitsNow = `Joins as rotational ${bucketCode} cover (${bestIpRole} IP ${ipRoleFitPct}% / ${bestOopRole} OOP ${oopRoleFitPct}%) to learn your ${formationLabel} without blocking your current starter.`;
-      howFitsFuture = isSuccessionGap
-        ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}, Det ${synthetic.attributes.determination}/20).`
-        : `Lined up to take over when expiring ${bucketCode} contracts depart next summer, giving you a low-wage U23 asset with resale value.`;
+      howFitsFuture =
+        budget.dealRoute === 'loan_option'
+          ? `Loan enquiry is strictly a 1-season stopgap (extensions are rare and you do not own the resale asset) unless you negotiate an affordable optional future fee.`
+          : isSuccessionGap
+            ? `Directly fixes your 28+ ${bucketCode} Succession Gap — ready to inherit the starting role within 12–18 months (${character.personalityLabel}, Det ${synthetic.attributes.determination}/20).`
+            : `Potential future ${bucketCode} option when expiring contracts depart — confirm interest and wage demands in FM27 before committing.`;
       whyUpgradeOrHold = `Strong age-curve & character fit (Age ${formatAge(target.age)}, ${character.personalityLabel}${charBit}). ${budget.budgetSummary}.`;
     } else if (tier === 'monitor_budget_blocked') {
       headline = targetIncumbent && beatsStarterClearly
@@ -957,20 +964,20 @@ export function evaluateInGameShortlist(
       whyUpgradeOrHold = `${character.riskSignals.length > 0 ? `Flagged: ${character.riskSignals.join(', ')}. ` : ''}${budget.budgetSummary}.`;
     }
 
-    // Deal Structure Advice
+    // Deal Structure Advice (R141: honest FM27 in-game verification steps)
     if (!budget.passesBudgetGate) {
       dealStructureAdvice =
         budget.whenViableNote ||
         'Keep on your shortlist — do not pay cash fees or break wage cap right now.';
     } else if (budget.dealRoute === 'free_agent') {
       dealStructureAdvice =
-        'Offer a 2-week Free Trial first to confirm hidden traits, then sign on £0 fee with no Unused-Sub bonus.';
+        'Offer a 2-week Free Trial first and Ask Agent About Availability in FM27 to confirm interest, wage demand, signing fee, and any U23 compensation.';
     } else if (budget.dealRoute === 'pre_contract') {
-      dealStructureAdvice = `Approach to sign on a £0 Pre-Contract (${target.contractExpiryMonths}m left on deal) — cap wages at ≤ £${budget.expectedWagePw.toLocaleString()}/wk.`;
+      dealStructureAdvice = `Check domestic Bosman eligibility (${target.contractExpiryMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
     } else if (budget.dealRoute === 'loan_option') {
-      dealStructureAdvice = `Enquire for a £0-fee loan from ${target.currentClub || 'parent club'} targeting 0%–30% wage share (~£${budget.expectedWagePw.toLocaleString()}/wk) with zero Unused-Sub fee.`;
+      dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
     } else {
-      dealStructureAdvice = `Budget-approved ${budget.feeLabel} move — keep basic wage ≤ £${budget.expectedWagePw.toLocaleString()}/wk and include an optional 1-year club extension.`;
+      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify real asking price and wage demands.`;
     }
 
     const tierBaseScore: Record<ShortlistRecommendationTier, number> = {
