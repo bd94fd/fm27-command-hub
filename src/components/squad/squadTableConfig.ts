@@ -4,12 +4,13 @@ import {
   SQUAD_STATS_SORT_KEYS,
 } from '../../utils/squadSortCatalog';
 
-export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'progression';
+export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'training' | 'progression';
 
 export const SQUAD_VIEW_MODES: readonly SquadViewMode[] = [
   'table',
   'analytics',
   'compare',
+  'training',
   'progression',
 ];
 
