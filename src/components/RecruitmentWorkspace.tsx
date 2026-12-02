@@ -45,9 +45,8 @@ import {
 } from '../utils/clubDnaEngine';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { SquadAdviceView } from './recruitment/SquadAdviceView';
-import { LoanStrategyView } from './recruitment/LoanStrategyView';
-import { ContractHorizonView } from './recruitment/ContractHorizonView';
-import { ContractExpiryCentre } from './recruitment/ContractExpiryCentre';
+import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
+import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import {
   buildContractExpiryCentre,
   ContractDecision,
@@ -57,7 +56,6 @@ import {
   writeContractDecision,
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
-import { PositionalDepthView } from './recruitment/PositionalDepthView';
 import { ShortlistView } from './recruitment/ShortlistView';
 import { CompareTargetModal } from './recruitment/CompareTargetModal';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
@@ -133,7 +131,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView'))
   );
   useInnerTabSwipe(
-    ['advice', 'loans', 'contracts', 'depth', 'shortlist'] as const,
+    ['decisions', 'shortlist', 'audit'] as const,
     view,
     setView
   );
@@ -537,6 +535,26 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     };
   }, [compareTarget, shortlistAdviceByUid, auditPlayers]);
 
+  const decisionsSummary = useMemo(
+    () =>
+      buildTransferDecisionsSummary({
+        scopedPlayerAdvice,
+        audit,
+        expiringPlayerCount: contractCentre.playerCount,
+        expiringStaffCount: contractCentre.staffCount,
+        thinPositions,
+        successionGapPositions,
+      }),
+    [
+      scopedPlayerAdvice,
+      audit,
+      contractCentre.playerCount,
+      contractCentre.staffCount,
+      thinPositions,
+      successionGapPositions,
+    ]
+  );
+
   return (
     <div className="space-y-4">
       {/* Header & Club Financial Health Banner */}
@@ -575,70 +593,35 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         <EmptyStatePanel copy={EMPTY_STATES.recruitment} onRequestImport={onRequestImport} />
       ) : (
         <>
-          {/* VIEW 1: TAILORED PLAYER-BY-PLAYER ADVICE (with inline Shortlist Upgrade callouts) */}
-          {view === 'advice' && (
-            <SquadAdviceView
-              scopedPlayerAdvice={scopedPlayerAdvice}
-              scopedCountsByVerdict={scopedCountsByVerdict}
-              verdictFilter={verdictFilter}
-              setVerdictFilter={setVerdictFilter}
-              search={search}
-              setSearch={setSearch}
-              filteredAdvice={filteredAdvice}
-              shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
-              onSelectPlayer={onSelectPlayer}
-              onOpenShortlistTarget={handleOpenTargetCard}
-              onCompareShortlistTarget={setCompareTarget}
-            />
-          )}
-
-          {/* VIEW 1B: CLUB & LEAGUE-CALIBRATED BIDIRECTIONAL LOAN HUB */}
-          {view === 'loans' && (
-            <LoanStrategyView
+          {/* VIEW 1: ACTION-FIRST DECISIONS (4 collapsible queues: Expiring, Move On, Loans, Gaps) */}
+          {view === 'decisions' && (
+            <TransferDecisionsView
+              decisions={decisionsSummary}
               audit={audit}
-              scoutedTargets={scoutedTargets}
-              onSelectPlayer={onSelectPlayer}
-              onAskAnalyst={onAskAnalyst}
-              onJumpToLoanTargets={() => {
-                setShortlistInitialFilter('LOAN');
-                setView('shortlist');
-              }}
-            />
-          )}
-
-          {/* VIEW 2: PHASE 2.3 (v3.0) CONTRACT HORIZON & WAGE RISK MONITOR */}
-          {view === 'contracts' && (
-            <div className="space-y-3">
-              <ContractExpiryCentre
-                summary={contractCentre}
-                onSetDecision={handleSetContractDecision}
-                onSelectPlayer={handleSelectPlayerById}
-                onClearAll={handleClearContractPlan}
-              />
-              <ContractHorizonView
-                contractHorizonSummary={contractHorizonSummary}
-                contractHorizonTier={contractHorizonTier}
-                setContractHorizonTier={setContractHorizonTier}
-                onSelectPlayer={onSelectPlayer}
-              />
-            </div>
-          )}
-
-          {/* VIEW 3: 4-3-3 POSITIONAL DEPTH & SUCCESSION (with embedded Shortlist Gap Fillers) */}
-          {view === 'depth' && (
-            <PositionalDepthView
-              audit={audit}
+              contractCentre={contractCentre}
+              contractHorizonSummary={contractHorizonSummary}
+              contractHorizonTier={contractHorizonTier}
+              setContractHorizonTier={setContractHorizonTier}
               thinPositions={thinPositions}
               promoteInternalPositions={promoteInternalPositions}
               successionGapPositions={successionGapPositions}
               overstockedPositions={overstockedPositions}
               shortlistByBucketCode={shortlistAudit.byBucketCode}
+              scoutedTargets={scoutedTargets}
+              onSetContractDecision={handleSetContractDecision}
+              onClearContractPlan={handleClearContractPlan}
+              onSelectPlayerById={handleSelectPlayerById}
               onSelectPlayer={onSelectPlayer}
               onOpenShortlistTarget={handleOpenTargetCard}
+              onJumpToLoanTargets={() => {
+                setShortlistInitialFilter('LOAN');
+                setView('shortlist');
+              }}
+              onAskAnalyst={onAskAnalyst}
             />
           )}
 
-          {/* VIEW 4: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
+          {/* VIEW 2: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
           {view === 'shortlist' && (
             <ShortlistView
               key={`sl-${shortlistInitialFilter}`}
@@ -652,6 +635,23 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
               handleToggleTrack={handleToggleTrack}
               handleToggleCompareTray={handleToggleCompareTray}
               compareTrayTargets={compareTray.targets}
+            />
+          )}
+
+          {/* VIEW 3: FULL SQUAD AUDIT (searchable/sortable player-by-player verdicts) */}
+          {view === 'audit' && (
+            <SquadAdviceView
+              scopedPlayerAdvice={scopedPlayerAdvice}
+              scopedCountsByVerdict={scopedCountsByVerdict}
+              verdictFilter={verdictFilter}
+              setVerdictFilter={setVerdictFilter}
+              search={search}
+              setSearch={setSearch}
+              filteredAdvice={filteredAdvice}
+              shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
+              onSelectPlayer={onSelectPlayer}
+              onOpenShortlistTarget={handleOpenTargetCard}
+              onCompareShortlistTarget={setCompareTarget}
             />
           )}
         </>

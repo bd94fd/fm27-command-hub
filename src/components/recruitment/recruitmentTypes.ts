@@ -9,21 +9,25 @@ export type SquadAudit = SquadTransferAuditSummary;
 export type PlayerAdviceItem = SquadAudit['playerAdvice'][number];
 export type PositionalNeed = SquadAudit['positionalNeeds'][number];
 
-export type AuditView = 'advice' | 'loans' | 'contracts' | 'depth' | 'shortlist';
+export type AuditView = 'decisions' | 'shortlist' | 'audit';
 
 export const AUDIT_VIEWS: readonly AuditView[] = [
-  'advice',
-  'loans',
-  'contracts',
-  'depth',
+  'decisions',
   'shortlist',
+  'audit',
 ];
 
-/** Falls back to the default view for anything that is not a known view. */
+/** Falls back cleanly and migrates pre-R139 stored view preferences. */
 export function coerceAuditView(value: string | null): AuditView {
-  return value && (AUDIT_VIEWS as readonly string[]).includes(value)
-    ? (value as AuditView)
-    : 'advice';
+  if (!value) return 'decisions';
+  if ((AUDIT_VIEWS as readonly string[]).includes(value)) {
+    return value as AuditView;
+  }
+  if (value === 'advice') return 'audit';
+  if (value === 'loans' || value === 'contracts' || value === 'depth') {
+    return 'decisions';
+  }
+  return 'decisions';
 }
 
 export type ContractHorizonTier =

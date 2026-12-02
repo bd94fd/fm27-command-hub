@@ -4,7 +4,6 @@ import {
   BookOpen,
   Briefcase,
   CalendarClock,
-  Layers,
   Sparkles,
   TrendingDown,
 } from 'lucide-react';
@@ -371,7 +370,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         </div>
       </div>
 
-      {/* Unified emerald single-row scrollable sub-tabs (first on mobile, bottom of header on md+ desktop) */}
+      {/* Unified emerald single-row 3-view Transfers sub-tabs (first on mobile, bottom of header on md+ desktop) */}
       <MobileSubTabBar
         className="order-1 md:order-2 pt-0.5"
         ariaLabel="Transfers views"
@@ -379,35 +378,29 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         onChange={setView}
         items={[
           {
-            id: 'advice',
-            label: `Squad Advice (${scopedPlayerAdvice.length})`,
-            icon: <Sparkles className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'loans',
-            label: `Loans (${
+            id: 'decisions',
+            label: `Decisions (${
+              expiringPlayerCount +
+              expiringStaffCount +
+              audit.countsByVerdict['Sell / Transfer List'] +
+              audit.countsByVerdict['Replace Before Selling'] +
+              audit.countsByVerdict['Let Expire'] +
               audit.loanAdvice.incomingLoanPriorities.length +
               audit.loanAdvice.developmentLoansOut.length +
-              audit.loanAdvice.activeLoansMonitor.length
-            })`,
-            icon: <Layers className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'contracts',
-            label: `Expiring (${expiringPlayerCount}${
-              expiringStaffCount > 0 ? ` + ${expiringStaffCount} staff` : ''
+              audit.loanAdvice.activeLoansMonitor.length +
+              audit.actionableNeedsCount
             })`,
             icon: <CalendarClock className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'depth',
-            label: `Needs (${audit.actionableNeedsCount})`,
-            icon: <Layers className="h-3.5 w-3.5" />,
           },
           {
             id: 'shortlist',
             label: `Shortlist (${scoutedTargets.length}${trackedTargets.length > 0 ? ` · ${trackedTargets.length} ★` : ''})`,
             icon: <Bookmark className="h-3.5 w-3.5" />,
+          },
+          {
+            id: 'audit',
+            label: `Squad Audit (${scopedPlayerAdvice.length})`,
+            icon: <Sparkles className="h-3.5 w-3.5" />,
           },
         ]}
       />
