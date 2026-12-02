@@ -174,9 +174,15 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   const displayOopRole = shortlistAdvice?.bestOopRole ?? intel.bestOopRole;
   const displayRoleFit = shortlistAdvice?.ipRoleFitPct ?? intel.bestRoleFitPct;
   const personality = shortlistAdvice?.character.personalityLabel || target.personality || 'Balanced';
-  const weeklyWage = Math.round(
-    shortlistAdvice?.budget.expectedWagePw ?? target.currentWagePw ?? target.demandedWageEur ?? 0
-  );
+  const currentClubWage = Math.round(target.currentWagePw ?? 0);
+  const knownDemandedWage = Math.round(target.demandedWageEur ?? 0);
+  const wageStatusLabel = target.isFreeAgent
+    ? knownDemandedWage > 0
+      ? `Demand £${knownDemandedWage.toLocaleString()}/wk`
+      : 'Free Agent · wage demand unverified'
+    : currentClubWage > 0
+      ? `Current club wage £${currentClubWage.toLocaleString()}/wk (demand unverified)`
+      : 'Wage demand unverified';
   const clubLabel = target.currentClub || 'Unattached';
   const isGk = (target.primaryPosition || '').toUpperCase().includes('GK');
 
@@ -186,7 +192,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
 
   const handleAsk = () => {
     if (!onAskAnalyst) return;
-    const prompt = `Give me a full FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${weeklyWage > 0 ? `£${weeklyWage.toLocaleString()}/wk` : 'Free Agent'}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Explain how he fills our squad gaps NOW vs over the next 1–3 seasons, compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and confirm whether he fits our club finances.`;
+    const prompt = `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
     onClose();
     onAskAnalyst(prompt);
   };
@@ -226,7 +232,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             </span>{' '}
             ·{' '}
             <span className="font-mono text-slate-200">
-              {weeklyWage > 0 ? `£${weeklyWage.toLocaleString()}/wk` : 'Wage TBD'}
+              {wageStatusLabel}
             </span>
           </p>
         </div>
