@@ -1,0 +1,78 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Unified single-row sub-tab bar (R135 Manager's Desk design system).
+ * Enforces consistent emerald active styling, 38px+ touch targets,
+ * auto-centring active chips on mobile, and clean light/dark surfaces.
+ */
+
+import React, { useRef } from 'react';
+import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+
+export interface MobileSubTabItem<T extends string = string> {
+  readonly id: T;
+  readonly label: string;
+  readonly icon?: React.ReactNode;
+}
+
+export interface MobileSubTabBarProps<T extends string = string> {
+  items: readonly MobileSubTabItem<T>[];
+  activeId: T;
+  onChange: (id: T) => void;
+  ariaLabel: string;
+  /** 'scroll' = horizontal scrollable pill strip (default); 'grid3' = equal 3-column bar on mobile. */
+  layout?: 'scroll' | 'grid3';
+  /** Optional extra container classes (e.g. responsive visibility or order classes). */
+  className?: string;
+}
+
+export function MobileSubTabBar<T extends string = string>({
+  items,
+  activeId,
+  onChange,
+  ariaLabel,
+  layout = 'scroll',
+  className = '',
+}: MobileSubTabBarProps<T>) {
+  const navRef = useRef<HTMLDivElement | null>(null);
+  useAutoCenterActiveChip(navRef, activeId);
+
+  const containerCls =
+    layout === 'grid3'
+      ? 'grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+      : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
+
+  return (
+    <div
+      ref={navRef}
+      role="tablist"
+      aria-label={ariaLabel}
+      className={`${containerCls} ${className}`.trim()}
+    >
+      {items.map((item) => {
+        const isActive = item.id === activeId;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            data-active-chip={isActive ? 'true' : undefined}
+            onClick={() => onChange(item.id)}
+            className={`${
+              layout === 'grid3' ? 'min-w-0 px-2' : 'shrink-0 px-3'
+            } inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              isActive
+                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                : 'bg-white dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            {item.icon && <span className="shrink-0">{item.icon}</span>}
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
