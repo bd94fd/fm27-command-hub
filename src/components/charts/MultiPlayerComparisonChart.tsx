@@ -11,15 +11,18 @@ import {
 export interface MultiPlayerComparisonChartProps {
   dataset: MultiPlayerComparisonDataset;
   initialMode?: ComparisonChartMode;
+  controlledMode?: ComparisonChartMode;
   size?: number;
 }
 
 export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProps> = ({
   dataset,
   initialMode = 'radar',
+  controlledMode,
   size = 280,
 }) => {
-  const [mode, setMode] = useState<ComparisonChartMode>(initialMode);
+  const [internalMode, setInternalMode] = useState<ComparisonChartMode>(initialMode);
+  const mode = controlledMode ?? internalMode;
   const [pinnedAxisKey, setPinnedAxisKey] = useState<string | null>(null);
   const [hoveredAxisKey, setHoveredAxisKey] = useState<string | null>(null);
   const { players, colors, radarAxes, pizzaSlices, barMetrics } = dataset;
@@ -50,36 +53,38 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
   return (
     <div className="space-y-3 min-w-0">
-      {/* Mode switcher — 44px touch targets on mobile */}
+      {/* Mode switcher — hidden when parent renders a unified Head-to-Head + Chart tab bar */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div
-          role="tablist"
-          aria-label="Comparison chart mode"
-          className="inline-flex rounded-xl border border-slate-800 bg-slate-950/85 p-1"
-        >
-          {(
-            [
-              { id: 'radar', label: 'Radar' },
-              { id: 'pizza', label: 'Pizza %' },
-              { id: 'bars', label: 'Bars' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={mode === tab.id}
-              onClick={() => setMode(tab.id)}
-              className={`min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                mode === tab.id
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {!controlledMode && (
+          <div
+            role="tablist"
+            aria-label="Comparison chart mode"
+            className="inline-flex rounded-xl border border-slate-800 bg-slate-950/85 p-1"
+          >
+            {(
+              [
+                { id: 'radar', label: 'Radar' },
+                { id: 'pizza', label: 'Pizza %' },
+                { id: 'bars', label: 'Bars' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={mode === tab.id}
+                onClick={() => setInternalMode(tab.id)}
+                className={`min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  mode === tab.id
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Player color legend */}
         <div className="flex flex-wrap items-center gap-2 text-micro">

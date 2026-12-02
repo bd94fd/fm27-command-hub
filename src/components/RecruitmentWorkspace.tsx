@@ -680,7 +680,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         onAskAnalyst={onAskAnalyst}
       />
 
-      <SelectionCompareDock auditPlayers={auditPlayers} />
+      <SelectionCompareDock auditPlayers={auditPlayers} onAskAnalyst={onAskAnalyst} />
 
       {/* Deep Shortlist Player Profile & Squad Fit Dossier */}
       <ScoutTargetDetailModal

@@ -57,7 +57,8 @@ export interface HeadToHeadEdgeCallout {
 export interface HeadToHeadComparisonModel {
   left: HeadToHeadPlayerProfile;
   right: HeadToHeadPlayerProfile;
-  mode: 'squad_vs_squad' | 'squad_vs_shortlist';
+  mode: 'squad_vs_squad' | 'squad_vs_shortlist' | 'shortlist_vs_shortlist';
+  isGoalkeeperMatchup: boolean;
   profileRows: HeadToHeadMetricRow[];
   outputRows: HeadToHeadMetricRow[];
   hasPer90Comparison: boolean;
@@ -246,18 +247,58 @@ function readPressuresPer90(p: PlayerRecord): number | null {
   return null;
 }
 
+function readSavesPer90(p: PlayerRecord): number | null {
+  if (isFiniteNum(p.savesTotal) && isFiniteNum(p.minutes) && p.minutes > 0) {
+    return (p.savesTotal * 90) / p.minutes;
+  }
+  return null;
+}
+
+function isGoalkeeperPosition(position: string): boolean {
+  return /\bGK\b/i.test(position || '');
+}
+
+/**
+ * Resolves a Compare Tray entry back to the full squad PlayerRecord when that
+ * player belongs to the club (unlocking real per-90 output, stars, and roles),
+ * or keeps the RecruitmentTarget for scouted shortlist players.
+ */
+export function resolveCompareTrayComparable(
+  entry: RecruitmentTarget,
+  auditPlayers: readonly PlayerRecord[]
+): PlayerRecord | RecruitmentTarget {
+  const byUid =
+    typeof entry.uid === 'number' && entry.uid > 0
+      ? auditPlayers.find((p) => p.uid === entry.uid)
+      : undefined;
+  if (byUid) return byUid;
+  const byName = auditPlayers.find(
+    (p) => p.name.toLowerCase() === entry.name.toLowerCase()
+  );
+  return byName ?? entry;
+}
+
 export function buildHeadToHeadComparison(
-  leftInput: PlayerRecord,
+  leftInput: PlayerRecord | RecruitmentTarget,
   rightInput: PlayerRecord | RecruitmentTarget
 ): HeadToHeadComparisonModel {
   const left = buildProfile(leftInput);
   const right = buildProfile(rightInput);
+  const isLeftSquad = isPlayerRecord(leftInput);
   const isRightSquad = isPlayerRecord(rightInput);
-  const mode = isRightSquad ? 'squad_vs_squad' : 'squad_vs_shortlist';
+  const mode: HeadToHeadComparisonModel['mode'] =
+    isLeftSquad && isRightSquad
+      ? 'squad_vs_squad'
+      : isLeftSquad || isRightSquad
+        ? 'squad_vs_shortlist'
+        : 'shortlist_vs_shortlist';
+  const isGoalkeeperMatchup =
+    isGoalkeeperPosition(left.position) && isGoalkeeperPosition(right.position);
 
   const formatPct = (v: number): string => `${Math.round(v)}%`;
   const formatDec2 = (v: number): string => v.toFixed(2);
   const formatDec1 = (v: number): string => v.toFixed(1);
+  const formatSignedDec2 = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
 
   const profileRows: HeadToHeadMetricRow[] = [
     buildRow({
@@ -300,78 +341,124 @@ export function buildHeadToHeadComparison(
     }),
   ];
 
-  const leftHasMins = (left.minutes ?? 0) >= 90;
+  const leftHasMins = isLeftSquad && (left.minutes ?? 0) >= 90;
   const rightHasMins = isRightSquad && (right.minutes ?? 0) >= 90;
   const hasPer90Comparison = leftHasMins && rightHasMins;
 
-  const outputRows: HeadToHeadMetricRow[] = isRightSquad
-    ? [
-        buildRow({
-          key: 'xGPer90',
-          label: 'xG / 90',
-          group: 'Per-90 Output',
-          leftVal: leftHasMins && isFiniteNum(leftInput.xGPer90) ? leftInput.xGPer90 : null,
-          rightVal: rightHasMins && isFiniteNum(rightInput.xGPer90) ? rightInput.xGPer90 : null,
-          format: formatDec2,
-          minDelta: 0.04,
-        }),
-        buildRow({
-          key: 'xAPer90',
-          label: 'xA / 90',
-          group: 'Per-90 Output',
-          leftVal: leftHasMins && isFiniteNum(leftInput.xAPer90) ? leftInput.xAPer90 : null,
-          rightVal: rightHasMins && isFiniteNum(rightInput.xAPer90) ? rightInput.xAPer90 : null,
-          format: formatDec2,
-          minDelta: 0.04,
-        }),
-        buildRow({
-          key: 'prPassesPer90',
-          label: 'Prog. Passes / 90',
-          group: 'Per-90 Output',
-          leftVal:
-            leftHasMins && isFiniteNum(leftInput.prPassesPer90) ? leftInput.prPassesPer90 : null,
-          rightVal:
-            rightHasMins && isFiniteNum(rightInput.prPassesPer90)
-              ? rightInput.prPassesPer90
-              : null,
-          format: formatDec1,
-          minDelta: 0.4,
-        }),
-        buildRow({
-          key: 'pressuresPer90',
-          label: 'Pressures / 90',
-          group: 'Per-90 Output',
-          leftVal: leftHasMins ? readPressuresPer90(leftInput) : null,
-          rightVal: rightHasMins ? readPressuresPer90(rightInput) : null,
-          format: formatDec1,
-          minDelta: 1.0,
-        }),
-        buildRow({
-          key: 'intPer90',
-          label: 'Interceptions / 90',
-          group: 'Per-90 Output',
-          leftVal: leftHasMins && isFiniteNum(leftInput.intPer90) ? leftInput.intPer90 : null,
-          rightVal: rightHasMins && isFiniteNum(rightInput.intPer90) ? rightInput.intPer90 : null,
-          format: formatDec1,
-          minDelta: 0.25,
-        }),
-        buildRow({
-          key: 'rating',
-          label: 'Avg Rating',
-          group: 'Per-90 Output',
-          leftVal:
-            leftHasMins && isFiniteNum(leftInput.rating) && leftInput.rating > 0
-              ? leftInput.rating
-              : null,
-          rightVal:
-            rightHasMins && isFiniteNum(rightInput.rating) && rightInput.rating > 0
-              ? rightInput.rating
-              : null,
-          format: formatDec2,
-          minDelta: 0.08,
-        }),
-      ].filter((r) => r.leftValue !== null || r.rightValue !== null)
-    : [];
+  const outputRows: HeadToHeadMetricRow[] =
+    isLeftSquad && isRightSquad
+      ? (isGoalkeeperMatchup
+          ? [
+              buildRow({
+                key: 'rating',
+                label: 'Avg Rating',
+                group: 'Per-90 Output',
+                leftVal:
+                  leftHasMins && isFiniteNum(leftInput.rating) && leftInput.rating > 0
+                    ? leftInput.rating
+                    : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.rating) && rightInput.rating > 0
+                    ? rightInput.rating
+                    : null,
+                format: formatDec2,
+                minDelta: 0.08,
+              }),
+              buildRow({
+                key: 'savesPer90',
+                label: 'Saves / 90',
+                group: 'Per-90 Output',
+                leftVal: leftHasMins ? readSavesPer90(leftInput) : null,
+                rightVal: rightHasMins ? readSavesPer90(rightInput) : null,
+                format: formatDec1,
+                minDelta: 0.3,
+              }),
+              buildRow({
+                key: 'xGPrevented',
+                label: 'xG Prevented',
+                group: 'Per-90 Output',
+                leftVal:
+                  leftHasMins && isFiniteNum(leftInput.xGPrevented)
+                    ? leftInput.xGPrevented
+                    : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.xGPrevented)
+                    ? rightInput.xGPrevented
+                    : null,
+                format: formatSignedDec2,
+                minDelta: 0.25,
+              }),
+            ]
+          : [
+              buildRow({
+                key: 'xGPer90',
+                label: 'xG / 90',
+                group: 'Per-90 Output',
+                leftVal: leftHasMins && isFiniteNum(leftInput.xGPer90) ? leftInput.xGPer90 : null,
+                rightVal: rightHasMins && isFiniteNum(rightInput.xGPer90) ? rightInput.xGPer90 : null,
+                format: formatDec2,
+                minDelta: 0.04,
+              }),
+              buildRow({
+                key: 'xAPer90',
+                label: 'xA / 90',
+                group: 'Per-90 Output',
+                leftVal: leftHasMins && isFiniteNum(leftInput.xAPer90) ? leftInput.xAPer90 : null,
+                rightVal: rightHasMins && isFiniteNum(rightInput.xAPer90) ? rightInput.xAPer90 : null,
+                format: formatDec2,
+                minDelta: 0.04,
+              }),
+              buildRow({
+                key: 'prPassesPer90',
+                label: 'Prog. Passes / 90',
+                group: 'Per-90 Output',
+                leftVal:
+                  leftHasMins && isFiniteNum(leftInput.prPassesPer90)
+                    ? leftInput.prPassesPer90
+                    : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.prPassesPer90)
+                    ? rightInput.prPassesPer90
+                    : null,
+                format: formatDec1,
+                minDelta: 0.4,
+              }),
+              buildRow({
+                key: 'pressuresPer90',
+                label: 'Pressures / 90',
+                group: 'Per-90 Output',
+                leftVal: leftHasMins ? readPressuresPer90(leftInput) : null,
+                rightVal: rightHasMins ? readPressuresPer90(rightInput) : null,
+                format: formatDec1,
+                minDelta: 1.0,
+              }),
+              buildRow({
+                key: 'intPer90',
+                label: 'Interceptions / 90',
+                group: 'Per-90 Output',
+                leftVal: leftHasMins && isFiniteNum(leftInput.intPer90) ? leftInput.intPer90 : null,
+                rightVal: rightHasMins && isFiniteNum(rightInput.intPer90) ? rightInput.intPer90 : null,
+                format: formatDec1,
+                minDelta: 0.25,
+              }),
+              buildRow({
+                key: 'rating',
+                label: 'Avg Rating',
+                group: 'Per-90 Output',
+                leftVal:
+                  leftHasMins && isFiniteNum(leftInput.rating) && leftInput.rating > 0
+                    ? leftInput.rating
+                    : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.rating) && rightInput.rating > 0
+                    ? rightInput.rating
+                    : null,
+                format: formatDec2,
+                minDelta: 0.08,
+              }),
+            ]
+        ).filter((r) => r.leftValue !== null || r.rightValue !== null)
+      : [];
 
   // Build automatic "Who has the edge" callouts
   const edges: HeadToHeadEdgeCallout[] = [];
@@ -399,32 +486,47 @@ export function buildHeadToHeadComparison(
     }
   }
 
-  if (hasPer90Comparison && isRightSquad) {
-    const leftThreat = (leftInput.xGPer90 || 0) + (leftInput.xAPer90 || 0);
-    const rightThreat = (rightInput.xGPer90 || 0) + (rightInput.xAPer90 || 0);
-    const threatDiff = Number((leftThreat - rightThreat).toFixed(2));
-    if (Math.abs(threatDiff) >= 0.06) {
-      const winner: HeadToHeadSide = threatDiff > 0 ? 'left' : 'right';
-      const winnerName = winner === 'left' ? left.name : right.name;
-      edges.push({
-        category: 'Attacking Output',
-        winner,
-        winnerName,
-        detail: `${winnerName} generates +${Math.abs(threatDiff).toFixed(2)} more xG+xA per 90 (${leftThreat.toFixed(2)} vs ${rightThreat.toFixed(2)}).`,
-      });
-    }
+  if (hasPer90Comparison && isLeftSquad && isRightSquad) {
+    if (isGoalkeeperMatchup) {
+      const lXgp = isFiniteNum(leftInput.xGPrevented) ? leftInput.xGPrevented : null;
+      const rXgp = isFiniteNum(rightInput.xGPrevented) ? rightInput.xGPrevented : null;
+      if (lXgp !== null && rXgp !== null && Math.abs(lXgp - rXgp) >= 0.35) {
+        const winner: HeadToHeadSide = lXgp > rXgp ? 'left' : 'right';
+        const winnerName = winner === 'left' ? left.name : right.name;
+        edges.push({
+          category: 'Shot Stopping',
+          winner,
+          winnerName,
+          detail: `${winnerName} leads xG prevented (${formatSignedDec2(lXgp)} vs ${formatSignedDec2(rXgp)}).`,
+        });
+      }
+    } else {
+      const leftThreat = (leftInput.xGPer90 || 0) + (leftInput.xAPer90 || 0);
+      const rightThreat = (rightInput.xGPer90 || 0) + (rightInput.xAPer90 || 0);
+      const threatDiff = Number((leftThreat - rightThreat).toFixed(2));
+      if (Math.abs(threatDiff) >= 0.06) {
+        const winner: HeadToHeadSide = threatDiff > 0 ? 'left' : 'right';
+        const winnerName = winner === 'left' ? left.name : right.name;
+        edges.push({
+          category: 'Attacking Output',
+          winner,
+          winnerName,
+          detail: `${winnerName} generates +${Math.abs(threatDiff).toFixed(2)} more xG+xA per 90 (${leftThreat.toFixed(2)} vs ${rightThreat.toFixed(2)}).`,
+        });
+      }
 
-    const lp = readPressuresPer90(leftInput);
-    const rp = readPressuresPer90(rightInput);
-    if (lp !== null && rp !== null && Math.abs(lp - rp) >= 1.5) {
-      const winner: HeadToHeadSide = lp > rp ? 'left' : 'right';
-      const winnerName = winner === 'left' ? left.name : right.name;
-      edges.push({
-        category: 'Pressing Volume',
-        winner,
-        winnerName,
-        detail: `${winnerName} leads pressing intensity by +${Math.abs(lp - rp).toFixed(1)} pressures/90 (${lp.toFixed(1)} vs ${rp.toFixed(1)}).`,
-      });
+      const lp = readPressuresPer90(leftInput);
+      const rp = readPressuresPer90(rightInput);
+      if (lp !== null && rp !== null && Math.abs(lp - rp) >= 1.5) {
+        const winner: HeadToHeadSide = lp > rp ? 'left' : 'right';
+        const winnerName = winner === 'left' ? left.name : right.name;
+        edges.push({
+          category: 'Pressing Volume',
+          winner,
+          winnerName,
+          detail: `${winnerName} leads pressing intensity by +${Math.abs(lp - rp).toFixed(1)} pressures/90 (${lp.toFixed(1)} vs ${rp.toFixed(1)}).`,
+        });
+      }
     }
   }
 
@@ -467,6 +569,7 @@ export function buildHeadToHeadComparison(
     left,
     right,
     mode,
+    isGoalkeeperMatchup,
     profileRows,
     outputRows,
     hasPer90Comparison,

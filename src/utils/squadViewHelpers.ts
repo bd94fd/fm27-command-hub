@@ -45,23 +45,93 @@ export type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SquadUnitFilter = 'FIRST_TEAM' | 'YOUTH_RESERVES' | 'ALL';
 export type AvailabilityFilter = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE' | 'EXPIRING';
 
+export type SquadAttributeSortKey =
+  | 'attr_pace'
+  | 'attr_acceleration'
+  | 'attr_stamina'
+  | 'attr_naturalFitness'
+  | 'attr_strength'
+  | 'attr_jumpingReach'
+  | 'attr_agility'
+  | 'attr_balance'
+  | 'attr_passing'
+  | 'attr_firstTouch'
+  | 'attr_technique'
+  | 'attr_dribbling'
+  | 'attr_finishing'
+  | 'attr_crossing'
+  | 'attr_longShots'
+  | 'attr_heading'
+  | 'attr_tackling'
+  | 'attr_marking'
+  | 'attr_corners'
+  | 'attr_freeKicks'
+  | 'attr_penalties'
+  | 'attr_longThrows'
+  | 'attr_decisions'
+  | 'attr_vision'
+  | 'attr_anticipation'
+  | 'attr_composure'
+  | 'attr_offTheBall'
+  | 'attr_positioning'
+  | 'attr_workRate'
+  | 'attr_teamwork'
+  | 'attr_concentration'
+  | 'attr_determination'
+  | 'attr_leadership'
+  | 'attr_bravery'
+  | 'attr_aggression'
+  | 'attr_flair'
+  | 'attr_reflexes'
+  | 'attr_handling'
+  | 'attr_aerialReach'
+  | 'attr_commandOfArea'
+  | 'attr_oneOnOnes'
+  | 'attr_communication'
+  | 'attr_kicking'
+  | 'attr_throwing'
+  | 'attr_rushingOut'
+  | 'attr_punching'
+  | 'attr_eccentricity';
+
 export type SquadSortKey =
   | 'position'
-  | 'name'
-  | 'age'
   | 'stars'
   | 'potential'
+  | 'roleFit'
+  | 'metaScore'
   | 'dna'
-  | 'durability'
-  | 'engine'
+  | 'age'
+  | 'name'
   | 'rating'
   | 'apps'
+  | 'appearances'
   | 'goals'
   | 'assists'
   | 'xGI'
+  | 'xG'
+  | 'xA'
+  | 'xGPer90'
+  | 'xAPer90'
+  | 'prPassesPer90'
+  | 'drbPer90'
+  | 'pressuresPer90'
+  | 'pressureSuccessPct'
+  | 'intPer90'
+  | 'tckPct'
+  | 'hdrPct'
+  | 'xGPrevented'
+  | 'savesTotal'
+  | 'engine'
+  | 'durability'
+  | 'condition'
+  | 'sharpness'
+  | 'morale'
+  | 'heightCm'
   | 'wage'
   | 'value'
-  | 'expiry';
+  | 'expiry'
+  | SquadAttributeSortKey;
 
 export type SquadColumnId =
   | 'pos'
@@ -418,6 +488,8 @@ export interface EnrichedSquadRow {
   physical: PhysicalVerdictCard;
   dnaFitPct: number;
   dnaArchetype: string;
+  bestRoleFitPct: number | null;
+  metaCurrent: number | null;
   contract: ContractStandingInsight;
   development: DevelopmentAdvice;
   hasPlayed: boolean;
@@ -433,11 +505,17 @@ export interface EnrichedSquadRow {
   cleanNote: string | null;
 }
 
+export interface SquadExtraScoreMaps {
+  roleFitById?: ReadonlyMap<string, number>;
+  metaScoreById?: ReadonlyMap<string, number>;
+}
+
 export function buildEnrichedSquadRows(
   players: PlayerRecord[],
   dnaWeights?: ClubDnaPillarWeights,
   nextCompetitionName?: string | null,
-  divisionBenchmarks?: Parameters<typeof evaluatePlayerClubDna>[3]
+  divisionBenchmarks?: Parameters<typeof evaluatePlayerClubDna>[3],
+  extraScores?: SquadExtraScoreMaps
 ): EnrichedSquadRow[] {
   const weights = dnaWeights || loadPersistedClubDnaWeights() || DEFAULT_CLUB_DNA_WEIGHTS;
   return players.map((player) => {
@@ -462,6 +540,8 @@ export function buildEnrichedSquadRows(
     const displayBan = activeNextBan || otherCompBan;
     const expiryYear = player.onTrial ? null : extractExpiryYear(player.expires);
     const isExpiringSoon = !player.onTrial && contract.renewalRisk === 'Expiring Soon';
+    const roleFitRaw = extraScores?.roleFitById?.get(player.id);
+    const metaRaw = extraScores?.metaScoreById?.get(player.id);
 
     return {
       player,
@@ -474,6 +554,10 @@ export function buildEnrichedSquadRows(
       physical,
       dnaFitPct: dna.overallDnaScore,
       dnaArchetype: dna.bestArchetypeShortLabel,
+      bestRoleFitPct:
+        typeof roleFitRaw === 'number' && Number.isFinite(roleFitRaw) ? roleFitRaw : null,
+      metaCurrent:
+        typeof metaRaw === 'number' && Number.isFinite(metaRaw) ? metaRaw : null,
       contract,
       development,
       hasPlayed: hasPlayerMatchStats(player),
@@ -526,6 +610,123 @@ export function countActiveSecondaryFilters(opts: {
   return n;
 }
 
+function isValidFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+export function readSquadSortNumericValue(
+  row: EnrichedSquadRow,
+  sortKey: SquadSortKey
+): number | null {
+  const p = row.player;
+  if (sortKey.startsWith('attr_')) {
+    const attrName = sortKey.slice(5) as keyof PlayerRecord['attributes'];
+    const raw = p.attributes?.[attrName];
+    return isValidFiniteNumber(raw) && raw > 0 ? raw : null;
+  }
+
+  switch (sortKey) {
+    case 'position':
+      return row.posOrder;
+    case 'stars':
+      return isValidFiniteNumber(p.ability) && p.ability > 0 ? p.ability : null;
+    case 'potential':
+      return isValidFiniteNumber(p.potential) && p.potential > 0 ? p.potential : null;
+    case 'roleFit':
+      return row.bestRoleFitPct;
+    case 'metaScore':
+      return row.metaCurrent;
+    case 'dna':
+      return isValidFiniteNumber(row.dnaFitPct) ? row.dnaFitPct : null;
+    case 'age':
+      return isValidFiniteNumber(p.age) && p.age > 0 ? p.age : null;
+    case 'rating':
+      return isValidFiniteNumber(p.rating) && p.rating > 0 ? p.rating : null;
+    case 'apps':
+      return isValidFiniteNumber(p.minutes) ? p.minutes : 0;
+    case 'appearances':
+      return parseAppsCount(p.apps);
+    case 'goals':
+      return isValidFiniteNumber(p.goals) ? p.goals : 0;
+    case 'assists':
+      return isValidFiniteNumber(p.assists) ? p.assists : 0;
+    case 'xGI':
+      return (isValidFiniteNumber(p.xG) ? p.xG : 0) + (isValidFiniteNumber(p.xA) ? p.xA : 0);
+    case 'xG':
+      return isValidFiniteNumber(p.xG) ? p.xG : 0;
+    case 'xA':
+      return isValidFiniteNumber(p.xA) ? p.xA : 0;
+    case 'xGPer90':
+      return row.hasPlayed && isValidFiniteNumber(p.xGPer90) ? p.xGPer90 : null;
+    case 'xAPer90':
+      return row.hasPlayed && isValidFiniteNumber(p.xAPer90) ? p.xAPer90 : null;
+    case 'prPassesPer90':
+      return row.hasPlayed && isValidFiniteNumber(p.prPassesPer90) ? p.prPassesPer90 : null;
+    case 'drbPer90':
+      return row.hasPlayed && isValidFiniteNumber(p.drbPer90) ? p.drbPer90 : null;
+    case 'pressuresPer90':
+      if (isValidFiniteNumber(p.pressuresPer90) && p.pressuresPer90 >= 0) {
+        return p.pressuresPer90;
+      }
+      if (isValidFiniteNumber(p.pressuresAttempted) && isValidFiniteNumber(p.minutes) && p.minutes > 0) {
+        return (p.pressuresAttempted * 90) / p.minutes;
+      }
+      return null;
+    case 'pressureSuccessPct':
+      return isValidFiniteNumber(p.pressureSuccessPct) ? p.pressureSuccessPct : null;
+    case 'intPer90':
+      return row.hasPlayed && isValidFiniteNumber(p.intPer90) ? p.intPer90 : null;
+    case 'tckPct':
+      return row.hasPlayed && isValidFiniteNumber(p.tckPct) && p.tckPct > 0 ? p.tckPct : null;
+    case 'hdrPct':
+      return row.hasPlayed && isValidFiniteNumber(p.hdrPct) && p.hdrPct > 0 ? p.hdrPct : null;
+    case 'xGPrevented':
+      return isValidFiniteNumber(p.xGPrevented) ? p.xGPrevented : null;
+    case 'savesTotal':
+      return isValidFiniteNumber(p.savesTotal) ? p.savesTotal : null;
+    case 'engine':
+      return row.physical.score;
+    case 'durability':
+      return row.durabilityRank;
+    case 'condition':
+      return isValidFiniteNumber(p.condition) && p.condition > 0 ? p.condition : null;
+    case 'sharpness':
+      return isValidFiniteNumber(p.sharpness) && p.sharpness > 0 ? p.sharpness : null;
+    case 'morale':
+      return isValidFiniteNumber(p.rawMorale) && p.rawMorale > 0 ? p.rawMorale : null;
+    case 'heightCm':
+      return isValidFiniteNumber(p.heightCm) && p.heightCm > 0 ? p.heightCm : null;
+    case 'wage':
+      return isValidFiniteNumber(p.wagePw) && p.wagePw > 0 ? p.wagePw : null;
+    case 'value':
+      if (p.marketValueCapped || p.marketValueState === 'capped') return null;
+      return isValidFiniteNumber(p.marketValue) && p.marketValue > 0 ? p.marketValue : null;
+    case 'expiry':
+      return row.expiryYear ? Number(row.expiryYear) : null;
+    case 'name':
+      return null;
+    default:
+      return null;
+  }
+}
+
+function compareNullableNumbers(
+  av: number | null,
+  bv: number | null,
+  dir: 1 | -1
+): number {
+  if (av === null && bv === null) return 0;
+  if (av === null) return 1;
+  if (bv === null) return -1;
+  return (av - bv) * dir;
+}
+
+function fallbackAbilityAndNameTieBreak(a: EnrichedSquadRow, b: EnrichedSquadRow): number {
+  const starDiff = (b.player.ability || 0) - (a.player.ability || 0);
+  if (starDiff !== 0) return starDiff;
+  return (a.player.name || '').localeCompare(b.player.name || '');
+}
+
 export function filterAndSortSquadRows(
   rows: EnrichedSquadRow[],
   opts: SquadFilterOptions
@@ -572,93 +773,47 @@ export function filterAndSortSquadRows(
     return true;
   });
 
-  const dir = opts.sortDir === 'asc' ? 1 : -1;
+  const dir: 1 | -1 = opts.sortDir === 'asc' ? 1 : -1;
 
   return filtered.sort((a, b) => {
-    let cmp = 0;
-    switch (opts.sortKey) {
-      case 'position':
-        cmp = a.posOrder - b.posOrder;
-        if (cmp === 0) {
-          // Best players first within each position
-          return (b.player.ability || 0) - (a.player.ability || 0);
-        }
-        return cmp * dir;
-      case 'name':
-        cmp = (a.player.name || '').localeCompare(b.player.name || '');
-        return cmp * dir;
-      case 'age':
-        cmp = (a.player.age || 0) - (b.player.age || 0);
-        return cmp * dir;
-      case 'stars':
-        cmp = (a.player.ability || 0) - (b.player.ability || 0);
-        if (cmp === 0) cmp = (a.player.potential || 0) - (b.player.potential || 0);
-        return cmp * dir;
-      case 'potential':
-        cmp = (a.player.potential || 0) - (b.player.potential || 0);
-        return cmp * dir;
-      case 'dna':
-        cmp = a.dnaFitPct - b.dnaFitPct;
-        return cmp * dir;
-      case 'durability':
-        cmp = a.durabilityRank - b.durabilityRank;
-        if (cmp === 0) cmp = a.durability.stamina - b.durability.stamina;
-        return cmp * dir;
-      case 'engine':
-        cmp = a.physical.score - b.physical.score;
-        return cmp * dir;
-      case 'rating': {
-        const av = a.player.rating;
-        const bv = b.player.rating;
-        if (av == null && bv == null) return 0;
-        if (av == null) return 1;
-        if (bv == null) return -1;
-        return (av - bv) * dir;
-      }
-      case 'apps':
-        cmp = (a.player.minutes || 0) - (b.player.minutes || 0);
-        if (cmp === 0) cmp = parseAppsCount(a.player.apps) - parseAppsCount(b.player.apps);
-        return cmp * dir;
-      case 'goals':
-        cmp = (a.player.goals || 0) - (b.player.goals || 0);
-        if (cmp === 0) cmp = (a.player.xG || 0) - (b.player.xG || 0);
-        return cmp * dir;
-      case 'assists':
-        cmp = (a.player.assists || 0) - (b.player.assists || 0);
-        if (cmp === 0) cmp = (a.player.xA || 0) - (b.player.xA || 0);
-        return cmp * dir;
-      case 'xGI':
-        cmp =
-          (a.player.xG || 0) +
-          (a.player.xA || 0) -
-          ((b.player.xG || 0) + (b.player.xA || 0));
-        return cmp * dir;
-      case 'wage': {
-        const av = a.player.wagePw;
-        const bv = b.player.wagePw;
-        if (av == null && bv == null) return 0;
-        if (av == null) return 1;
-        if (bv == null) return -1;
-        return (av - bv) * dir;
-      }
-      case 'value': {
-        const av = a.player.marketValue;
-        const bv = b.player.marketValue;
-        if (av == null && bv == null) return 0;
-        if (av == null) return 1;
-        if (bv == null) return -1;
-        return (av - bv) * dir;
-      }
-      case 'expiry': {
-        if (!a.expiryYear && !b.expiryYear) return 0;
-        if (!a.expiryYear) return 1;
-        if (!b.expiryYear) return -1;
-        cmp = Number(a.expiryYear) - Number(b.expiryYear);
-        return cmp * dir;
-      }
-      default:
-        return 0;
+    if (opts.sortKey === 'name') {
+      return (a.player.name || '').localeCompare(b.player.name || '') * dir;
     }
+    if (opts.sortKey === 'position') {
+      const cmp = a.posOrder - b.posOrder;
+      if (cmp !== 0) return cmp * dir;
+      return fallbackAbilityAndNameTieBreak(a, b);
+    }
+
+    const primaryCmp = compareNullableNumbers(
+      readSquadSortNumericValue(a, opts.sortKey),
+      readSquadSortNumericValue(b, opts.sortKey),
+      dir
+    );
+    if (primaryCmp !== 0) return primaryCmp;
+
+    // Smart metric-specific secondary tie-breakers
+    if (opts.sortKey === 'stars') {
+      const pot = (a.player.potential || 0) - (b.player.potential || 0);
+      if (pot !== 0) return pot * dir;
+    } else if (opts.sortKey === 'durability') {
+      const sta = a.durability.stamina - b.durability.stamina;
+      if (sta !== 0) return sta * dir;
+    } else if (opts.sortKey === 'apps') {
+      const appDiff = parseAppsCount(a.player.apps) - parseAppsCount(b.player.apps);
+      if (appDiff !== 0) return appDiff * dir;
+    } else if (opts.sortKey === 'appearances') {
+      const minDiff = (a.player.minutes || 0) - (b.player.minutes || 0);
+      if (minDiff !== 0) return minDiff * dir;
+    } else if (opts.sortKey === 'goals') {
+      const xgDiff = (a.player.xG || 0) - (b.player.xG || 0);
+      if (xgDiff !== 0) return xgDiff * dir;
+    } else if (opts.sortKey === 'assists') {
+      const xaDiff = (a.player.xA || 0) - (b.player.xA || 0);
+      if (xaDiff !== 0) return xaDiff * dir;
+    }
+
+    return fallbackAbilityAndNameTieBreak(a, b);
   });
 }
 

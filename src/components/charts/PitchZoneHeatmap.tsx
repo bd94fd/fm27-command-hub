@@ -2,8 +2,8 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Interactive vertical Pitch Zone Strength Heatmap (R86).
- * Colour-codes all 10 tactical zones by real squad depth & relative star rating,
+ * Interactive vertical Pitch Zone Strength Heatmap (R86, R134).
+ * Colour-codes all 14 FM27 tactical zones by real squad depth & relative star rating,
  * with 1-tap drill-down into the exact players covering each zone.
  */
 
@@ -113,27 +113,27 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* Vertical Football Pitch Heatmap */}
-        <div className="rounded-2xl border border-emerald-500/30 bg-slate-950 p-3 space-y-2.5">
+        {/* Vertical Football Pitch Heatmap (All 14 FM27 Tactical Zones) */}
+        <div className="rounded-2xl border border-emerald-500/30 bg-slate-950 p-3 space-y-2">
+          <div className="grid grid-cols-3 gap-2">
+            <div />
+            {renderZoneButton('ST')}
+            <div />
+          </div>
           <div className="grid grid-cols-3 gap-2">
             {renderZoneButton('LW')}
-            {renderZoneButton('ST')}
+            {renderZoneButton('AM')}
             {renderZoneButton('RW')}
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div />
-            {renderZoneButton('AM')}
-            <div />
-          </div>
-          <div className="border-t border-dashed border-emerald-500/25 pt-2.5 grid grid-cols-3 gap-2">
-            <div />
+          <div className="border-t border-dashed border-emerald-500/25 pt-2 grid grid-cols-3 gap-2">
+            {renderZoneButton('LM')}
             {renderZoneButton('CM')}
-            <div />
+            {renderZoneButton('RM')}
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div />
+            {renderZoneButton('LWB')}
             {renderZoneButton('DM')}
-            <div />
+            {renderZoneButton('RWB')}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {renderZoneButton('LB')}

@@ -8,6 +8,7 @@ import {
   buildMatchdayXgPulse,
   buildPitchZoneHeatmap,
   buildWageValueRows,
+  expandFmPositionKeys,
   resolveInitialAnalyticsDeckTab,
 } from './mobileAnalyticsSelectors';
 
@@ -46,18 +47,45 @@ test('ANALYTICS_DECK_TABS defines 5 unique non-duplicate analytics deck views (R
   assert.equal(resolveInitialAnalyticsDeckTab(false), 'pitch');
 });
 
-test('buildPitchZoneHeatmap classifies all 10 zones by real depth and relative stars (R86)', () => {
+test('expandFmPositionKeys parses flat and bracketed FM27 positions without conflating LM/LWB (R134)', () => {
+  assert.deepEqual(
+    Array.from(expandFmPositionKeys('D/WB (RL)')).sort(),
+    ['DL', 'DR', 'WBL', 'WBR']
+  );
+  assert.deepEqual(
+    Array.from(expandFmPositionKeys('MR, ML, AML, AMR')).sort(),
+    ['AML', 'AMR', 'ML', 'MR']
+  );
+  assert.deepEqual(
+    Array.from(expandFmPositionKeys('M/AM (LC)')).sort(),
+    ['AMC', 'AML', 'MC', 'ML']
+  );
+  assert.deepEqual(Array.from(expandFmPositionKeys('D (C)')), ['DC']);
+  assert.deepEqual(Array.from(expandFmPositionKeys('ST (C)')), ['ST']);
+});
+
+test('buildPitchZoneHeatmap classifies all 14 FM27 zones including LM, RM, LWB, RWB and excludes trialists (R86/R134)', () => {
   const squad = [
     makePlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', ability: 3.5 }),
     makePlayer({ id: 'gk2', name: 'Keeper Two', position: 'GK', ability: 2.5 }),
-    makePlayer({ id: 'cb1', name: 'Defender One', position: 'D (C)', secondaryPositions: ['DC'], ability: 3.0 }),
+    makePlayer({ id: 'cb1', name: 'Defender One', position: 'D (C)', ability: 3.0 }),
+    makePlayer({ id: 'wb1', name: 'Wingback Left', position: 'D/WB (L)', ability: 3.5 }),
+    makePlayer({ id: 'mid1', name: 'Wide Mid', position: 'MR, ML', ability: 4.0 }),
+    makePlayer({
+      id: 'rwb1',
+      name: 'Right Flank',
+      position: 'DR',
+      positionRatings: { DR: 20, WBR: 17, MR: 12 },
+      ability: 3.0,
+    }),
     makePlayer({ id: 'dm1', name: 'Anchor One', position: 'DM', ability: 2.0 }),
     makePlayer({ id: 'st1', name: 'Striker One', position: 'ST (C)', secondaryPositions: ['ST', 'AML'], ability: 4.0 }),
     makePlayer({ id: 'st2', name: 'Striker Two', position: 'ST', ability: 2.5 }),
+    makePlayer({ id: 'trial1', name: 'Trialist Forward', position: 'ST', ability: 4.5, onTrial: true }),
   ];
 
   const zones = buildPitchZoneHeatmap(squad);
-  assert.equal(zones.length, 10);
+  assert.equal(zones.length, 14);
 
   const byCode = new Map(zones.map((z) => [z.code, z]));
 
@@ -68,16 +96,32 @@ test('buildPitchZoneHeatmap classifies all 10 zones by real depth and relative s
   assert.equal(byCode.get('GK')?.health, 'strong');
   assert.equal(byCode.get('GK')?.players[0].id, 'gk1');
 
-  // ST: 2 players, top 4.0★ => strong
+  // ST: 2 club players (trialist excluded), top 4.0★ => strong
   assert.equal(byCode.get('ST')?.count, 2);
   assert.equal(byCode.get('ST')?.topStars, 4.0);
   assert.equal(byCode.get('ST')?.health, 'strong');
 
-  // LW: matched via secondary position AML (1 player, 4.0★) => adequate
+  // LW: only st1 (AML), NOT mid1 (ML belongs to LM)
   assert.equal(byCode.get('LW')?.count, 1);
-  assert.equal(byCode.get('LW')?.health, 'adequate');
+  assert.equal(byCode.get('LW')?.players[0].id, 'st1');
 
-  // CB: 1 player, 3.0★ => adequate
+  // LM & RM: mid1 covers both LM and RM (positionRatings MR: 12 < 15 does not count)
+  assert.equal(byCode.get('LM')?.count, 1);
+  assert.equal(byCode.get('LM')?.players[0].id, 'mid1');
+  assert.equal(byCode.get('RM')?.count, 1);
+  assert.equal(byCode.get('RM')?.players[0].id, 'mid1');
+
+  // LWB & LB: wb1 covers both via D/WB (L)
+  assert.equal(byCode.get('LWB')?.count, 1);
+  assert.equal(byCode.get('LWB')?.players[0].id, 'wb1');
+  assert.equal(byCode.get('LB')?.count, 1);
+
+  // RWB & RB: rwb1 covers both via DR + Accomplished positionRatings WBR: 17
+  assert.equal(byCode.get('RWB')?.count, 1);
+  assert.equal(byCode.get('RWB')?.players[0].id, 'rwb1');
+  assert.equal(byCode.get('RB')?.count, 1);
+
+  // CB: matched via bracketed "D (C)" without secondaryPositions
   assert.equal(byCode.get('CB')?.count, 1);
   assert.equal(byCode.get('CB')?.health, 'adequate');
 
@@ -85,16 +129,16 @@ test('buildPitchZoneHeatmap classifies all 10 zones by real depth and relative s
   assert.equal(byCode.get('DM')?.count, 1);
   assert.equal(byCode.get('DM')?.health, 'thin');
 
-  // RB: 0 players => gap
-  assert.equal(byCode.get('RB')?.count, 0);
-  assert.equal(byCode.get('RB')?.topStars, null);
-  assert.equal(byCode.get('RB')?.avgStars, null);
-  assert.equal(byCode.get('RB')?.health, 'gap');
+  // AM & CM: 0 players => gap
+  assert.equal(byCode.get('AM')?.count, 0);
+  assert.equal(byCode.get('AM')?.health, 'gap');
+  assert.equal(byCode.get('CM')?.count, 0);
+  assert.equal(byCode.get('CM')?.health, 'gap');
 });
 
-test('buildPitchZoneHeatmap returns clean gap zones for an empty squad (zero fake data)', () => {
+test('buildPitchZoneHeatmap returns 14 clean gap zones for an empty squad (zero fake data)', () => {
   const zones = buildPitchZoneHeatmap([]);
-  assert.equal(zones.length, 10);
+  assert.equal(zones.length, 14);
   assert.ok(zones.every((z) => z.count === 0 && z.topStars === null && z.health === 'gap'));
 });
 

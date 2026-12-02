@@ -14,8 +14,10 @@ import {
   formatCompactCurrency,
   SQUAD_COLUMNS,
   SquadColumnId,
+  SquadSortKey,
   SquadViewPresetId,
 } from '../../utils/squadViewHelpers';
+import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
 import { renderColumnValue } from './squadBadges';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 
@@ -29,6 +31,7 @@ interface SquadCardsListProps {
   transferVerdictById: Map<string, TransferActionVerdict>;
   cardMetricColumns: SquadColumnId[];
   activePresetId?: SquadViewPresetId;
+  sortBy?: SquadSortKey;
 }
 
 export const SquadCardsList: React.FC<SquadCardsListProps> = ({
@@ -41,6 +44,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   transferVerdictById,
   cardMetricColumns,
   activePresetId = 'overview',
+  sortBy = 'position',
 }) => {
   const completeColumns = resolveCompleteCardColumns(
     cardMetricColumns,
@@ -213,6 +217,19 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
 
               {/* Line 3 (Mobile < sm): Balanced unboxed inline stat strip (zero nested mini-KPI boxes, zero Manage Load clipping) */}
               <div className="sm:hidden mt-1.5 pt-1.5 border-t border-slate-200/60 dark:border-slate-800/70 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-micro">
+                {(() => {
+                  const activeSortBadge = formatActiveSortBadge(row, sortBy);
+                  return activeSortBadge ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 whitespace-nowrap">
+                      <span className="text-2xs uppercase text-emerald-700 dark:text-emerald-300 font-semibold">
+                        {activeSortBadge.label}
+                      </span>
+                      <span className="text-xs font-mono font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
+                        {activeSortBadge.value}
+                      </span>
+                    </span>
+                  ) : null;
+                })()}
                 {completeColumns.map((colId) => {
                   const meta = SQUAD_COLUMNS[colId];
                   return (
