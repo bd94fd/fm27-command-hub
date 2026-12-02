@@ -14,6 +14,7 @@ import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
 import { BackgroundSyncPill } from './BackgroundSyncPill';
 import { ClubBaselineStrip } from './ClubBaselineStrip';
 import { MobileClubHome } from './MobileClubHome';
+import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -97,6 +98,7 @@ export interface AppMainContentProps {
   externalFmFile: File | null;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
   onSelectTab: (tab: ActiveTab) => void;
+  onOpenHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onQuickSync: () => void;
   onOpenKnowledgeBase: (topicQuery?: string) => void;
@@ -172,6 +174,7 @@ export function AppMainContent(props: AppMainContentProps) {
     externalFmFile,
     getLatestJourneyReportAsync,
     onSelectTab,
+    onOpenHome,
     onOpenMobileSection,
     onQuickSync,
     onOpenKnowledgeBase,
@@ -388,6 +391,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onClearExternalFmFile={onClearExternalFmFile}
                 onBusyStateChange={onBusyStateChange}
                 onOpenCalibrationLab={onOpenCalibrationLab}
+                onOpenHome={onOpenHome}
               />
             </Suspense>
           </AppErrorBoundary>
@@ -565,6 +569,10 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {activeTab === 'staff' && (
           <AppErrorBoundary scopeLabel="Staff Directory">
+            <MobileSectionBanner
+              title="Backroom Staff"
+              onBack={onOpenHome}
+            />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={() => onSelectTab('sync')}

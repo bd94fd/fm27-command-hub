@@ -265,3 +265,153 @@ export function buildMobileClubHomeSummary({
     topPerformers,
   };
 }
+
+export interface TodayAdminTile {
+  id: 'finances' | 'staff' | 'journey' | 'diagnostics';
+  label: string;
+  headline: string;
+  sublabel: string;
+  tone: 'emerald' | 'sky' | 'amber' | 'rose' | 'neutral';
+  tab: ActiveTab;
+  hubPanel?: HubPanel;
+}
+
+export interface TodayAdminTilesInput {
+  hasSave: boolean;
+  hydrated: HydratedSaveState | null;
+  staff: StaffRecord[];
+  matches: MatchLogEntry[];
+  balance: string;
+  saveDate: string;
+}
+
+/**
+ * Builds the 4 live club-admin visual tiles for the Today mobile hub (R135):
+ * Finances, Staff, Season Journey, and Save Diagnostics. Never invents data.
+ */
+export function buildTodayAdminTiles({
+  hasSave,
+  hydrated,
+  staff,
+  matches,
+  balance,
+  saveDate,
+}: TodayAdminTilesInput): TodayAdminTile[] {
+  if (!hasSave) {
+    return [
+      {
+        id: 'finances',
+        label: 'Finances',
+        headline: '--',
+        sublabel: 'Awaiting save',
+        tone: 'neutral',
+        tab: 'sync',
+        hubPanel: 'finances',
+      },
+      {
+        id: 'staff',
+        label: 'Staff',
+        headline: '--',
+        sublabel: 'Awaiting save',
+        tone: 'neutral',
+        tab: 'staff',
+      },
+      {
+        id: 'journey',
+        label: 'Journey',
+        headline: '--',
+        sublabel: 'Awaiting save',
+        tone: 'neutral',
+        tab: 'sync',
+        hubPanel: 'journey',
+      },
+      {
+        id: 'diagnostics',
+        label: 'Save Diagnostics',
+        headline: '--',
+        sublabel: 'Awaiting save',
+        tone: 'neutral',
+        tab: 'sync',
+        hubPanel: 'quality',
+      },
+    ];
+  }
+
+  // 1. Finances tile
+  const runway = hydrated?.financialRunway ?? null;
+  const finSub =
+    runway?.runwayLabel && runway.runwayLabel !== '--'
+      ? runway.runwayLabel
+      : 'Cash & payroll';
+  const finTone: TodayAdminTile['tone'] =
+    runway?.status === 'critical'
+      ? 'rose'
+      : runway?.status === 'warning'
+        ? 'amber'
+        : 'emerald';
+
+  // 2. Staff tile
+  const missingRoles = countMissingNonBoardStaffRoles(staff);
+  const staffSub =
+    missingRoles > 0
+      ? `${missingRoles} gap${missingRoles === 1 ? '' : 's'} to hire`
+      : 'Full core team';
+  const staffTone: TodayAdminTile['tone'] = missingRoles > 0 ? 'amber' : 'sky';
+
+  // 3. Season Journey tile (competitive W-D-L / PPG)
+  const compMatches = matches.filter(
+    (m) => classifyMatchEntryBucket(m) !== 'friendly'
+  );
+  const compW = compMatches.filter((m) => m.result === 'W').length;
+  const compD = compMatches.filter((m) => m.result === 'D').length;
+  const compL = compMatches.filter((m) => m.result === 'L').length;
+  const compPpg =
+    compMatches.length > 0 ? ((compW * 3 + compD) / compMatches.length).toFixed(2) : null;
+  const journeyHeadline =
+    compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
+  const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
+
+  // 4. Save Diagnostics tile
+  const gameVersion = hydrated?.decodedPayload?.meta?.gameVersion;
+  const diagHeadline =
+    saveDate && saveDate !== '--' ? saveDate : 'Save Loaded';
+  const diagSub = gameVersion ? `FM ${gameVersion}` : 'Data quality & lab';
+
+  return [
+    {
+      id: 'finances',
+      label: 'Finances',
+      headline: balance && balance !== '--' ? balance : '--',
+      sublabel: finSub,
+      tone: finTone,
+      tab: 'sync',
+      hubPanel: 'finances',
+    },
+    {
+      id: 'staff',
+      label: 'Staff',
+      headline: `${staff.length} staff`,
+      sublabel: staffSub,
+      tone: staffTone,
+      tab: 'staff',
+    },
+    {
+      id: 'journey',
+      label: 'Journey',
+      headline: journeyHeadline,
+      sublabel: journeySub,
+      tone: 'emerald',
+      tab: 'sync',
+      hubPanel: 'journey',
+    },
+    {
+      id: 'diagnostics',
+      label: 'Save Diagnostics',
+      headline: diagHeadline,
+      sublabel: diagSub,
+      tone: 'neutral',
+      tab: 'sync',
+      hubPanel: 'quality',
+    },
+  ];
+}

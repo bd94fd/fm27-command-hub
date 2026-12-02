@@ -14,18 +14,25 @@ import {
   BookOpen,
   Calendar,
   ChevronRight,
+  Compass,
   MessageSquare,
   Share2,
   ShieldCheck,
   Sparkles,
   Trophy,
   Upload,
+  UserCheck,
+  Wallet,
 } from 'lucide-react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../../types/fm27';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
-import { buildMobileClubHomeSummary } from '../../utils/mobileClubHomeSummary';
+import {
+  buildMobileClubHomeSummary,
+  buildTodayAdminTiles,
+  type TodayAdminTile,
+} from '../../utils/mobileClubHomeSummary';
 
 export interface MobileClubHomeProps {
   clubName: string;
@@ -379,59 +386,76 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         </div>
       )}
 
-      {/* 5. 1-Tap Club Admin & Tools (Staff, Finances, Journey, Playbook, Share, Save Diagnostics) */}
-      <div className="space-y-1.5">
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenSection('staff')}
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <span className="truncate">Staff{staff.length > 0 ? ` (${staff.length})` : ''}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSection('sync', 'finances')}
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <span className="truncate">Finances</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSection('sync', 'journey')}
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <span className="truncate">Journey</span>
-          </button>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenKnowledgeBase}
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span className="truncate">Playbook KB</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenShare}
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <Share2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span className="truncate">Share</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSection('sync', 'quality')}
-            aria-label="Save Diagnostics and Data Info"
-            className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 flex items-center justify-center gap-1.5 text-micro font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-            <span className="truncate">Diagnostics</span>
-          </button>
-        </div>
-      </div>
+      {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Save Diagnostics) + Quick Tools */}
+      {(() => {
+        const adminTiles = buildTodayAdminTiles({
+          hasSave,
+          hydrated,
+          staff,
+          matches,
+          balance,
+          saveDate,
+        });
+        const tileIcon = (id: TodayAdminTile['id']) => {
+          if (id === 'finances') return <Wallet className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+          if (id === 'staff') return <UserCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
+          if (id === 'journey') return <Compass className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+          return <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+        };
+        const tileToneBorder = (tone: TodayAdminTile['tone']) => {
+          if (tone === 'rose') return 'border-rose-500/35';
+          if (tone === 'amber') return 'border-amber-500/35';
+          return 'border-slate-200 dark:border-slate-800';
+        };
+        return (
+          <div className="space-y-2" aria-label="Club sections">
+            <div className="grid grid-cols-2 gap-2">
+              {adminTiles.map((tile) => (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => onOpenSection(tile.tab, tile.hubPanel)}
+                  className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile.tone)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 truncate">
+                      {tileIcon(tile.id)}
+                      <span className="truncate">{tile.label}</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">
+                      {tile.headline}
+                    </div>
+                    <div className="text-2xs text-slate-600 dark:text-slate-400 truncate">
+                      {tile.sublabel}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onOpenKnowledgeBase}
+                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="truncate">Playbook &amp; KB</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenShare}
+                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Share2 aria-hidden="true" className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span className="truncate">Share &amp; Export</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 };

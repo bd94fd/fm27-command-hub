@@ -105,3 +105,69 @@ test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summar
   assert.match(sectionBanner, /ArrowLeft/);
   assert.match(sectionBanner, /min-h-\[38px\]/);
 });
+
+test('R135: AppHeader renders 4-world strip + Ask button, Today renders live admin tiles, and secondary pages use MobileSectionBanner', async () => {
+  const { buildTodayAdminTiles } = await import('./mobileClubHomeSummary');
+  const emptyTiles = buildTodayAdminTiles({
+    hasSave: false,
+    hydrated: null,
+    staff: [],
+    matches: [],
+    balance: '--',
+    saveDate: '--',
+  });
+  assert.equal(emptyTiles.length, 4);
+  assert.deepEqual(
+    emptyTiles.map((t) => t.id),
+    ['finances', 'staff', 'journey', 'diagnostics']
+  );
+  for (const tile of emptyTiles) {
+    assert.equal(tile.headline, '--');
+  }
+
+  const populatedTiles = buildTodayAdminTiles({
+    hasSave: true,
+    hydrated: {
+      financialRunway: {
+        status: 'warning',
+        runwayLabel: '5.2 months runway',
+      },
+      decodedPayload: {
+        meta: { gameVersion: '27.1.1' },
+      },
+    } as never,
+    staff: [{ id: 's1', name: 'Coach A', role: 'Assistant Manager' } as never],
+    matches: [
+      { id: 'm1', competition: 'League', result: 'W', score: '2 - 0', opponent: 'Club B', venue: 'H', date: '10/10/2027' } as never,
+      { id: 'm2', competition: 'League', result: 'D', score: '1 - 1', opponent: 'Club C', venue: 'A', date: '17/10/2027' } as never,
+      { id: 'm3', competition: 'Friendly', result: 'L', score: '0 - 3', opponent: 'Club D', venue: 'H', date: '01/07/2027' } as never,
+    ],
+    balance: '£420K',
+    saveDate: '18/10/2027',
+  });
+  assert.equal(populatedTiles[0].headline, '£420K');
+  assert.equal(populatedTiles[0].sublabel, '5.2 months runway');
+  assert.equal(populatedTiles[0].tone, 'amber');
+  assert.equal(populatedTiles[1].headline, '1 staff');
+  assert.equal(populatedTiles[2].headline, '1W-1D-0L');
+  assert.match(populatedTiles[2].sublabel, /2\.00 PPG/);
+  assert.equal(populatedTiles[3].headline, '18/10/2027');
+  assert.equal(populatedTiles[3].sublabel, 'FM 27.1.1');
+
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /aria-label="Ask AI Analyst"/);
+  assert.match(header, />\s*Ask\s*</);
+
+  const home = readSrc('src/components/shell/MobileClubHome.tsx');
+  assert.match(home, /buildTodayAdminTiles/);
+  assert.match(home, /aria-label="Club sections"/);
+
+  const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(autoSync, /MobileSectionBanner/);
+  assert.match(autoSync, /title="AI Analyst"/);
+
+  const main = readSrc('src/components/shell/AppMainContent.tsx');
+  assert.match(main, /MobileSectionBanner/);
+  assert.match(main, /title="Backroom Staff"/);
+});

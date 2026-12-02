@@ -640,6 +640,7 @@ export default function App() {
           externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
           getLatestJourneyReportAsync={getLatestJourneyReportAsync}
           onSelectTab={handleSelectTab}
+          onOpenHome={handleOpenMobileHome}
           onOpenMobileSection={handleOpenMobileSection}
           onQuickSync={handleMobileQuickSyncClick}
           onOpenKnowledgeBase={handleOpenKnowledgeBase}
