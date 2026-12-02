@@ -8,20 +8,28 @@
  * Swap into XI.
  */
 
-import React, { useState } from 'react';
-import { ArrowLeftRight, Shield } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeftRight, GitCompare, Shield, UserPlus } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
-import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
+import type {
+  PositionCoverCandidate,
+  ShortlistCoverCandidate,
+} from '../../utils/pitchLensHelpers';
+import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { QuickCompareSheet } from '../mobile/QuickCompareSheet';
+
+const EMPTY_SHORTLIST_CANDIDATES: ShortlistCoverCandidate[] = [];
 
 export interface PitchPositionCoverSheetProps {
   isOpen: boolean;
   onClose: () => void;
   slot: SolvedSlot | undefined;
   candidates: PositionCoverCandidate[];
+  shortlistCandidates?: ShortlistCoverCandidate[];
   readOnly?: boolean;
   onSwapIntoSlot?: (playerId: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -33,12 +41,27 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
   onClose,
   slot,
   candidates,
+  shortlistCandidates = EMPTY_SHORTLIST_CANDIDATES,
   readOnly = false,
   onSwapIntoSlot,
   onSelectPlayer,
   onAskAnalyst,
 }) => {
   const [compareCandidate, setCompareCandidate] = useState<PlayerRecord | null>(null);
+  const [compareShortlistTarget, setCompareShortlistTarget] =
+    useState<RecruitmentTarget | null>(null);
+
+  const shortlistComparison = useMemo(() => {
+    if (!compareShortlistTarget || !slot?.player) return null;
+    return {
+      target: compareShortlistTarget,
+      starter: slot.player,
+      comparison: buildTargetVsStarterComparison(
+        compareShortlistTarget,
+        slot.player
+      ),
+    };
+  }, [compareShortlistTarget, slot]);
 
   if (!isOpen || !slot) return null;
 
@@ -50,7 +73,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
         ariaLabel={`Position cover for ${slot.label}`}
         closeAriaLabel="Close position cover"
         maxWidthClass="sm:max-w-lg"
-        bodyClassName="p-3.5 sm:p-4 space-y-3"
+        bodyClassName="p-3.5 sm:p-4 space-y-4"
         header={
           <div className="min-w-0">
             <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
@@ -112,6 +135,101 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
             ))}
           </div>
         )}
+
+        {shortlistCandidates.length > 0 && (
+          <section
+            aria-label={`Shortlist fits for ${slot.label}`}
+            className="pt-3 border-t border-slate-800 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                Shortlist Fits ({shortlistCandidates.length})
+              </div>
+              <span className="text-2xs text-slate-400 truncate">
+                {slot.ipRole} / {slot.oopRole}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {shortlistCandidates.map((item) => {
+                const { target } = item;
+                const badgeToneClass =
+                  item.quoteBadge?.tone === 'emerald'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : item.quoteBadge?.tone === 'amber'
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                      : 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+
+                return (
+                  <div
+                    key={target.uid}
+                    className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-white truncate">
+                            {target.name}
+                          </span>
+                          <span className="text-2xs font-mono text-slate-400">
+                            {target.primaryPosition}
+                            {target.age !== null ? ` · ${target.age}y` : ''}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-2xs text-slate-400 truncate">
+                          {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
+                          {item.wageLabel}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-2xs font-semibold border ${
+                            item.isNaturalPosition
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                              : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                          }`}
+                        >
+                          {item.isNaturalPosition ? 'Natural' : 'Cover'} ·{' '}
+                          {item.combinedFitPct}%
+                        </span>
+                        {item.fitDeltaVsStarter !== null &&
+                          item.fitDeltaVsStarter > 0 && (
+                            <span className="text-2xs font-semibold text-emerald-400">
+                              +{item.fitDeltaVsStarter}% vs Starter
+                            </span>
+                          )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        {item.quoteBadge && (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold ${badgeToneClass}`}
+                          >
+                            {item.quoteBadge.label}
+                          </span>
+                        )}
+                      </div>
+                      {slot.player && (
+                        <button
+                          type="button"
+                          onClick={() => setCompareShortlistTarget(target)}
+                          aria-label={`Compare ${target.name} versus ${slot.player.name}`}
+                          className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                        >
+                          <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                          VS Starter
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </MobileSheetFrame>
 
       {slot.player && compareCandidate && (
@@ -121,6 +239,16 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
           onClose={() => setCompareCandidate(null)}
           leftPlayer={slot.player}
           rightPlayer={compareCandidate}
+          onAskAnalyst={onAskAnalyst}
+        />
+      )}
+
+      {slot.player && shortlistComparison && (
+        <QuickCompareSheet
+          mode="shortlist"
+          isOpen={Boolean(compareShortlistTarget)}
+          onClose={() => setCompareShortlistTarget(null)}
+          activeComparison={shortlistComparison}
           onAskAnalyst={onAskAnalyst}
         />
       )}

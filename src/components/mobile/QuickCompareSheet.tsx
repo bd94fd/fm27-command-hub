@@ -40,9 +40,9 @@ export interface QuickCompareShortlistProps {
   onClose: () => void;
   activeComparison: ActiveComparison | null;
   shortlistAdvice?: ShortlistTargetAdvice | null;
-  trackedTargets: RecruitmentTarget[];
-  onOpenTargetCard: (target: RecruitmentTarget) => void;
-  onToggleTrack: (target: RecruitmentTarget) => void;
+  trackedTargets?: RecruitmentTarget[];
+  onOpenTargetCard?: (target: RecruitmentTarget) => void;
+  onToggleTrack?: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -145,7 +145,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
   const {
     activeComparison,
     shortlistAdvice = null,
-    trackedTargets,
+    trackedTargets = [],
     onOpenTargetCard,
     onToggleTrack,
   } = props;
@@ -210,26 +210,30 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               Ask Analyst
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              const target = activeComparison.target;
-              onClose();
-              onOpenTargetCard(target);
-            }}
-            className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            Open Full Card
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleTrack(activeComparison.target)}
-            className="min-h-[44px] rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition cursor-pointer"
-          >
-            {isScoutTargetTracked(trackedTargets, activeComparison.target)
-              ? '✓ Tracked'
-              : '+ Track'}
-          </button>
+          {onOpenTargetCard && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = activeComparison.target;
+                onClose();
+                onOpenTargetCard(target);
+              }}
+              className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 text-xs font-semibold text-slate-200 transition cursor-pointer"
+            >
+              Open Full Card
+            </button>
+          )}
+          {onToggleTrack && (
+            <button
+              type="button"
+              onClick={() => onToggleTrack(activeComparison.target)}
+              className="min-h-[44px] rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+            >
+              {isScoutTargetTracked(trackedTargets, activeComparison.target)
+                ? '✓ Tracked'
+                : '+ Track'}
+            </button>
+          )}
         </div>
       }
     >
