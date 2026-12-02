@@ -62,7 +62,7 @@ const renderHeader = (players: PlayerRecord[]) =>
       competitionRules: null,
       thinPositions: [],
       successionGapPositions: [],
-      view: 'advice',
+      view: 'decisions',
       setView: () => {},
       scopedPlayerAdvice: [],
       expiringPlayerCount: 0,
