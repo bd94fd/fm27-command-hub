@@ -1,18 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
+import { MobileSheetFrame } from '../MobileSheetFrame';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { buildHeadToHeadComparison } from '../../utils/headToHeadComparison';
+import { buildMultiPlayerComparison } from '../../utils/playerComparisonEngine';
 import {
-  buildMultiPlayerComparison,
-  type ComparisonChartMode,
-} from '../../utils/playerComparisonEngine';
+  computeAttributeHighlight,
+  groupPlayersForComparePicker,
+} from '../../utils/headToHeadViewHelpers';
 
-type UnifiedCompareTab = 'h2h' | ComparisonChartMode | 'attributes';
+type UnifiedCompareTab = 'h2h' | 'charts' | 'attributes';
+type PickerSlot = 'a' | 'b' | 'c' | null;
 
 interface SquadCompareViewProps {
   players: PlayerRecord[];
@@ -25,9 +28,7 @@ interface SquadCompareViewProps {
 
 const COMPARE_TABS: readonly { id: UnifiedCompareTab; label: string }[] = [
   { id: 'h2h', label: 'Head-to-Head' },
-  { id: 'radar', label: 'Radar' },
-  { id: 'pizza', label: 'Pizza %' },
-  { id: 'bars', label: 'Bars' },
+  { id: 'charts', label: 'Charts' },
   { id: 'attributes', label: 'Attributes' },
 ];
 
@@ -42,6 +43,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   const [activeTab, setActiveTab] = useState<UnifiedCompareTab>('h2h');
   const [compareCId, setCompareCId] = useState<string>('');
   const [h2hPairKey, setH2hPairKey] = useState<'ab' | 'ac' | 'bc'>('ab');
+  const [pickerSlot, setPickerSlot] = useState<PickerSlot>(null);
+  const [pickerQuery, setPickerQuery] = useState<string>('');
 
   const comparePlayerC = useMemo(
     () => (compareCId ? players.find((p) => p.id === compareCId) ?? null : null),
@@ -85,6 +88,37 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
   const attributeRows = multiDataset.isGk ? GK_COMPARE_ROWS : COMPARE_ROWS;
 
+  const pickerAnchorPosition = useMemo(() => {
+    if (pickerSlot === 'a') return comparePlayerB?.position || comparePlayerA?.position;
+    if (pickerSlot === 'b') return comparePlayerA?.position || comparePlayerB?.position;
+    if (pickerSlot === 'c') return comparePlayerA?.position || comparePlayerC?.position;
+    return undefined;
+  }, [pickerSlot, comparePlayerA, comparePlayerB, comparePlayerC]);
+
+  const pickerGrouped = useMemo(
+    () =>
+      groupPlayersForComparePicker(
+        players,
+        pickerAnchorPosition,
+        undefined,
+        pickerQuery
+      ),
+    [players, pickerAnchorPosition, pickerQuery]
+  );
+
+  const handleOpenPicker = (slot: Exclude<PickerSlot, null>) => {
+    setPickerQuery('');
+    setPickerSlot(slot);
+  };
+
+  const handleSelectPickerPlayer = (playerId: string) => {
+    if (pickerSlot === 'a') setCompareAId(playerId);
+    else if (pickerSlot === 'b') setCompareBId(playerId);
+    else if (pickerSlot === 'c') setCompareCId(playerId);
+    setPickerSlot(null);
+    setPickerQuery('');
+  };
+
   const handleAddThirdPlayer = () => {
     const candidate = players.find(
       (p) => p.id !== comparePlayerA?.id && p.id !== comparePlayerB?.id
@@ -94,141 +128,158 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     }
   };
 
+  const activePickerId =
+    pickerSlot === 'a'
+      ? comparePlayerA?.id
+      : pickerSlot === 'b'
+        ? comparePlayerB?.id
+        : comparePlayerC?.id;
+
   return (
-    <div className="mt-4 space-y-4">
+    <div className="mt-3 space-y-3.5">
       {players.length < 2 ? (
         <div className="py-8 text-center text-xs text-slate-400">
           Load at least 2 players to run a side-by-side comparison.
         </div>
       ) : (
         <>
-          {/* Player Pickers (2 players default + optional 3rd player) */}
-          <div
-            className={`grid grid-cols-1 gap-3 ${
-              comparePlayerC ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-            }`}
-          >
-            <div className="min-w-0 space-y-1">
-              <label className="block text-micro font-semibold uppercase tracking-wider text-emerald-400">
-                Player A (Emerald)
-              </label>
-              <select
-                aria-label="Select Player A to compare"
-                value={comparePlayerA?.id || ''}
-                onChange={(e) => setCompareAId(e.target.value)}
-                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-slate-950 border border-emerald-500/40 rounded-lg text-slate-100"
+          {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
+          <div className="sticky top-0 z-10 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2">
+              {/* Player A Chip */}
+              <button
+                type="button"
+                aria-label={`Change Player A: ${comparePlayerA?.name || 'Select player'}`}
+                onClick={() => handleOpenPicker('a')}
+                className="min-h-[44px] min-w-0 rounded-xl border border-emerald-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               >
-                {players.map((p) => (
-                  <option key={`a-${p.id}`} value={p.id}>
-                    {p.name} ({p.position}, {p.ability.toFixed(1)}★)
-                  </option>
-                ))}
-              </select>
-              {comparePlayerA && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5 text-2xs font-mono tabular-nums text-slate-400">
-                  <span className="text-emerald-300 font-semibold">{comparePlayerA.position}</span>
-                  <span>·</span>
-                  <span>{comparePlayerA.ability.toFixed(1)}★</span>
-                  <span>·</span>
-                  <span className="text-slate-200 whitespace-nowrap">
-                    {formatWeeklyWage(comparePlayerA.wagePw)}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-emerald-300 truncate">
+                    {comparePlayerA?.name || 'Select Player A'}
                   </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+                  />
                 </div>
-              )}
-            </div>
+                {comparePlayerA && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-mono tabular-nums text-slate-300">
+                    <span className="text-emerald-200 font-semibold">
+                      {comparePlayerA.position}
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span>{comparePlayerA.age > 0 ? `${comparePlayerA.age}y` : '--'}</span>
+                    <span className="text-slate-500">·</span>
+                    <span>{comparePlayerA.ability.toFixed(1)}★</span>
+                    <span className="text-slate-500">·</span>
+                    <span className="text-slate-200 whitespace-nowrap">
+                      {formatWeeklyWage(comparePlayerA.wagePw)}
+                    </span>
+                  </div>
+                )}
+              </button>
 
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="block text-micro font-semibold uppercase tracking-wider text-sky-400">
-                  Player B (Sky Blue)
-                </label>
+              {/* Centre VS Badge + optional +3rd */}
+              <div className="flex flex-col items-center justify-center gap-1 shrink-0">
+                <span className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-2xs font-bold tracking-wider text-slate-200">
+                  VS
+                </span>
                 {!comparePlayerC && players.length >= 3 && (
                   <button
                     type="button"
                     onClick={handleAddThirdPlayer}
-                    className="min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 text-2xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    aria-label="Add 3rd player to comparison"
+                    className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 text-2xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <Plus aria-hidden="true" className="h-3 w-3" />
-                    3rd Player
+                    3rd
                   </button>
                 )}
               </div>
-              <select
-                aria-label="Select Player B to compare"
-                value={comparePlayerB?.id || ''}
-                onChange={(e) => setCompareBId(e.target.value)}
-                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-slate-950 border border-sky-500/40 rounded-lg text-slate-100"
+
+              {/* Player B Chip */}
+              <button
+                type="button"
+                aria-label={`Change Player B: ${comparePlayerB?.name || 'Select player'}`}
+                onClick={() => handleOpenPicker('b')}
+                className="min-h-[44px] min-w-0 rounded-xl border border-sky-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               >
-                {players.map((p) => (
-                  <option key={`b-${p.id}`} value={p.id}>
-                    {p.name} ({p.position}, {p.ability.toFixed(1)}★)
-                  </option>
-                ))}
-              </select>
-              {comparePlayerB && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5 text-2xs font-mono tabular-nums text-slate-400">
-                  <span className="text-sky-300 font-semibold">{comparePlayerB.position}</span>
-                  <span>·</span>
-                  <span>{comparePlayerB.ability.toFixed(1)}★</span>
-                  <span>·</span>
-                  <span className="text-slate-200 whitespace-nowrap">
-                    {formatWeeklyWage(comparePlayerB.wagePw)}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-sky-300 truncate">
+                    {comparePlayerB?.name || 'Select Player B'}
                   </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 text-sky-400 shrink-0"
+                  />
                 </div>
-              )}
+                {comparePlayerB && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-mono tabular-nums text-slate-300">
+                    <span className="text-sky-200 font-semibold">
+                      {comparePlayerB.position}
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : '--'}</span>
+                    <span className="text-slate-500">·</span>
+                    <span>{comparePlayerB.ability.toFixed(1)}★</span>
+                    <span className="text-slate-500">·</span>
+                    <span className="text-slate-200 whitespace-nowrap">
+                      {formatWeeklyWage(comparePlayerB.wagePw)}
+                    </span>
+                  </div>
+                )}
+              </button>
             </div>
 
+            {/* Optional 3rd Player Bar */}
             {comparePlayerC && (
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-micro font-semibold uppercase tracking-wider text-amber-400">
-                    Player C (Amber)
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Remove third player"
-                    onClick={() => {
-                      setCompareCId('');
-                      setH2hPairKey('ab');
-                    }}
-                    className="min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  >
-                    <X aria-hidden="true" className="h-3 w-3" />
-                    Remove
-                  </button>
-                </div>
-                <select
-                  aria-label="Select Player C to compare"
-                  value={comparePlayerC.id}
-                  onChange={(e) => setCompareCId(e.target.value)}
-                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-slate-950 border border-amber-500/40 rounded-lg text-slate-100"
+              <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
+                <button
+                  type="button"
+                  aria-label={`Change Player C: ${comparePlayerC.name}`}
+                  onClick={() => handleOpenPicker('c')}
+                  className="flex-1 min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
                 >
-                  {players.map((p) => (
-                    <option key={`c-${p.id}`} value={p.id}>
-                      {p.name} ({p.position}, {p.ability.toFixed(1)}★)
-                    </option>
-                  ))}
-                </select>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5 text-2xs font-mono tabular-nums text-slate-400">
-                  <span className="text-amber-300 font-semibold">{comparePlayerC.position}</span>
-                  <span>·</span>
-                  <span>{comparePlayerC.ability.toFixed(1)}★</span>
-                  <span>·</span>
-                  <span className="text-slate-200 whitespace-nowrap">
-                    {formatWeeklyWage(comparePlayerC.wagePw)}
-                  </span>
-                </div>
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="text-2xs font-bold uppercase tracking-wider text-amber-300 shrink-0">
+                      3rd
+                    </span>
+                    <span className="text-xs font-bold text-amber-200 truncate">
+                      {comparePlayerC.name}
+                    </span>
+                    <span className="text-2xs font-mono text-slate-400 shrink-0">
+                      {comparePlayerC.position} · {comparePlayerC.ability.toFixed(1)}★ ·{' '}
+                      {formatWeeklyWage(comparePlayerC.wagePw)}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 text-amber-400 shrink-0"
+                  />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove third player"
+                  onClick={() => {
+                    setCompareCId('');
+                    setH2hPairKey('ab');
+                  }}
+                  className="min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  Remove
+                </button>
               </div>
             )}
           </div>
 
           {comparePlayerA && comparePlayerB && (
             <>
-              {/* Unified Compare Mode Switcher (Head-to-Head · Radar · Pizza % · Bars · Attributes) */}
+              {/* Streamlined 3-Tab Switcher (Head-to-Head · Charts · Attributes) */}
               <div
                 role="tablist"
                 aria-label="Unified player comparison views"
-                className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"
+                className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
               >
                 {COMPARE_TABS.map((tab) => {
                   const isActive = activeTab === tab.id;
@@ -239,7 +290,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         isActive
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                           : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -251,7 +302,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 })}
               </div>
 
-              {/* HEAD-TO-HEAD TAB (Inline Visual Head-to-Head: Edge, Role Fit, Per-90, Ask Analyst) */}
+              {/* HEAD-TO-HEAD TAB */}
               {activeTab === 'h2h' && h2hModel && (
                 <div className="space-y-3">
                   {comparePlayerC && (
@@ -265,9 +316,18 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       </span>
                       {(
                         [
-                          { id: 'ab', label: `${comparePlayerA.name.split(' ').slice(-1)[0]} vs ${comparePlayerB.name.split(' ').slice(-1)[0]}` },
-                          { id: 'ac', label: `${comparePlayerA.name.split(' ').slice(-1)[0]} vs ${comparePlayerC.name.split(' ').slice(-1)[0]}` },
-                          { id: 'bc', label: `${comparePlayerB.name.split(' ').slice(-1)[0]} vs ${comparePlayerC.name.split(' ').slice(-1)[0]}` },
+                          {
+                            id: 'ab',
+                            label: `${comparePlayerA.name.split(' ').slice(-1)[0]} vs ${comparePlayerB.name.split(' ').slice(-1)[0]}`,
+                          },
+                          {
+                            id: 'ac',
+                            label: `${comparePlayerA.name.split(' ').slice(-1)[0]} vs ${comparePlayerC.name.split(' ').slice(-1)[0]}`,
+                          },
+                          {
+                            id: 'bc',
+                            label: `${comparePlayerB.name.split(' ').slice(-1)[0]} vs ${comparePlayerC.name.split(' ').slice(-1)[0]}`,
+                          },
                         ] as const
                       ).map((pair) => (
                         <button
@@ -286,22 +346,26 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       ))}
                     </div>
                   )}
-                  <HeadToHeadPanel model={h2hModel} onAskAnalyst={onAskAnalyst} />
+                  <HeadToHeadPanel
+                    model={h2hModel}
+                    hideSnapshotCards
+                    onAskAnalyst={onAskAnalyst}
+                  />
                 </div>
               )}
 
-              {/* RADAR / PIZZA % / BARS TABS (GK-aware multi-player visuals) */}
-              {(activeTab === 'radar' || activeTab === 'pizza' || activeTab === 'bars') && (
+              {/* CHARTS TAB (unified Radar / Pizza % / Bars toggle inside the card) */}
+              {activeTab === 'charts' && (
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
                   <MultiPlayerComparisonChart
                     dataset={multiDataset}
-                    controlledMode={activeTab}
+                    initialMode="radar"
                     size={280}
                   />
                 </div>
               )}
 
-              {/* ATTRIBUTES TABLE TAB (GK-aware side-by-side table) */}
+              {/* ATTRIBUTES TABLE TAB (GK-aware, highlights meaningful >= 2 gaps) */}
               {activeTab === 'attributes' && (
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0">
                   <table className="w-full text-xs">
@@ -320,11 +384,13 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           </th>
                         )}
                         {!comparePlayerC && (
-                          <th className="py-2 pl-1.5 text-right whitespace-nowrap">Delta</th>
+                          <th className="py-2 pl-1.5 text-right whitespace-nowrap">
+                            Delta
+                          </th>
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                    <tbody className="divide-y divide-slate-800 font-mono tabular-nums">
                       {attributeRows.map((row) => {
                         const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
                         const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
@@ -332,29 +398,42 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           ? Number(comparePlayerC.attributes?.[row.key] ?? 0)
                           : null;
                         const diff = va - vb;
+                        const highlight = computeAttributeHighlight(va, vb);
                         return (
                           <tr key={row.key}>
-                            <td className="py-1.5 font-sans text-slate-300">
+                            <td className="py-2 font-sans text-slate-300">
                               {row.label}
                             </td>
-                            <td className="py-1.5 text-right text-emerald-300 font-semibold">
+                            <td
+                              className={`py-2 px-1.5 text-right font-semibold ${
+                                highlight === 'left'
+                                  ? 'text-emerald-300 bg-emerald-500/10 rounded-l'
+                                  : 'text-slate-200'
+                              }`}
+                            >
                               {va > 0 ? va : '--'}
                             </td>
-                            <td className="py-1.5 text-right text-sky-300 font-semibold">
+                            <td
+                              className={`py-2 px-1.5 text-right font-semibold ${
+                                highlight === 'right'
+                                  ? 'text-sky-300 bg-sky-500/10 rounded-r'
+                                  : 'text-slate-200'
+                              }`}
+                            >
                               {vb > 0 ? vb : '--'}
                             </td>
                             {comparePlayerC && (
-                              <td className="py-1.5 text-right text-amber-300 font-semibold">
+                              <td className="py-2 px-1.5 text-right text-amber-300 font-semibold">
                                 {vc && vc > 0 ? vc : '--'}
                               </td>
                             )}
                             {!comparePlayerC && (
                               <td
-                                className={`py-1.5 text-right font-bold ${
-                                  diff > 0
+                                className={`py-2 pl-1.5 text-right font-bold ${
+                                  highlight === 'left'
                                     ? 'text-emerald-400'
-                                    : diff < 0
-                                      ? 'text-rose-400'
+                                    : highlight === 'right'
+                                      ? 'text-sky-400'
                                       : 'text-slate-500'
                                 }`}
                               >
@@ -370,6 +449,120 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               )}
             </>
           )}
+
+          {/* Searchable Same-Position-First Player Picker Sheet */}
+          <MobileSheetFrame
+            isOpen={pickerSlot !== null}
+            onClose={() => setPickerSlot(null)}
+            ariaLabel={`Select Player ${pickerSlot ? pickerSlot.toUpperCase() : ''}`}
+            closeAriaLabel="Close player picker"
+            maxWidthClass="sm:max-w-md"
+            bodyClassName="p-3.5 space-y-3"
+            header={
+              <div className="min-w-0">
+                <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400">
+                  Switch Comparison Player
+                </div>
+                <h3 className="text-sm font-bold text-white">
+                  Choose Player {pickerSlot ? pickerSlot.toUpperCase() : ''}
+                </h3>
+              </div>
+            }
+          >
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
+              />
+              <input
+                type="search"
+                value={pickerQuery}
+                onChange={(e) => setPickerQuery(e.target.value)}
+                placeholder="Search by name or position..."
+                aria-label="Search squad players"
+                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            {pickerGrouped.samePosition.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-2xs font-bold uppercase tracking-wider text-emerald-300 px-1">
+                  Same Position ({pickerGrouped.samePosition.length})
+                </div>
+                <div className="space-y-1">
+                  {pickerGrouped.samePosition.map((p) => {
+                    const isSelected = p.id === activePickerId;
+                    return (
+                      <button
+                        key={`same-${p.id}`}
+                        type="button"
+                        onClick={() => handleSelectPickerPlayer(p.id)}
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
+                            : 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-100'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{p.name}</div>
+                          <div className="text-2xs font-mono text-slate-400">
+                            {p.position} · {p.age > 0 ? `${p.age}y` : '--'} ·{' '}
+                            {formatWeeklyWage(p.wagePw)}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
+                          {p.ability.toFixed(1)}★
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {pickerGrouped.others.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-2xs font-bold uppercase tracking-wider text-slate-400 px-1">
+                  Rest of Squad ({pickerGrouped.others.length})
+                </div>
+                <div className="space-y-1">
+                  {pickerGrouped.others.map((p) => {
+                    const isSelected = p.id === activePickerId;
+                    return (
+                      <button
+                        key={`other-${p.id}`}
+                        type="button"
+                        onClick={() => handleSelectPickerPlayer(p.id)}
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
+                            : 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-100'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{p.name}</div>
+                          <div className="text-2xs font-mono text-slate-400">
+                            {p.position} · {p.age > 0 ? `${p.age}y` : '--'} ·{' '}
+                            {formatWeeklyWage(p.wagePw)}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
+                          {p.ability.toFixed(1)}★
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {pickerGrouped.samePosition.length === 0 &&
+              pickerGrouped.others.length === 0 && (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No matching players found.
+                </div>
+              )}
+          </MobileSheetFrame>
         </>
       )}
     </div>

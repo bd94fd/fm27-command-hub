@@ -2,28 +2,31 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Reusable inline Visual Head-to-Head comparison deck (R117, R133).
- * Shared by Squad → Compare, Compare Tray (SelectionCompareDock), and HeadToHeadCompareModal.
+ * Reusable inline Visual Head-to-Head comparison deck (R117, R133, R137).
+ * Shared by Squad → Compare, QuickCompareSheet, and desktop Compare Tray.
  */
 
-import React from 'react';
-import { Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import {
   buildHeadToHeadAnalystPrompt,
   type HeadToHeadComparisonModel,
   type HeadToHeadMetricRow,
 } from '../utils/headToHeadComparison';
+import { buildCompactEdgeChips } from '../utils/headToHeadViewHelpers';
 
 export interface HeadToHeadPanelProps {
   model: HeadToHeadComparisonModel;
+  /** Suppress the 2-player snapshot cards when the parent renders a sticky VS header (R137). */
+  hideSnapshotCards?: boolean;
   /** Optional inline Ask Analyst CTA (omit when parent renders Ask Analyst in a sheet footer). */
   onAskAnalyst?: (prompt: string) => void;
 }
 
 const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2 text-2xs">
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <span
           className={`font-mono tabular-nums font-semibold ${
             row.edge === 'left' ? 'text-emerald-300' : 'text-slate-300'
@@ -31,7 +34,9 @@ const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
         >
           {row.leftFormatted}
         </span>
-        <span className="text-slate-400 text-center truncate">{row.label}</span>
+        <span className="text-slate-300 font-medium text-center truncate">
+          {row.label}
+        </span>
         <span
           className={`font-mono tabular-nums font-semibold ${
             row.edge === 'right' ? 'text-sky-300' : 'text-slate-300'
@@ -64,66 +69,126 @@ const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
 
 export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   model,
+  hideSnapshotCards = false,
   onAskAnalyst,
 }) => {
+  const [showEdgeDetails, setShowEdgeDetails] = useState(false);
+  const edgeChips = useMemo(
+    () => buildCompactEdgeChips(model.edges),
+    [model.edges]
+  );
+
   return (
     <div className="space-y-3.5">
-      {/* 2-Player Snapshot Cards */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-        <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
-          <div className="text-xs font-bold text-emerald-300 truncate">
-            {model.left.name}
+      {/* Optional 2-Player Snapshot Cards (omitted when parent renders sticky VS header) */}
+      {!hideSnapshotCards && (
+        <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+          <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
+            <div className="text-xs font-bold text-emerald-300 truncate">
+              {model.left.name}
+            </div>
+            <div className="text-2xs text-slate-300 font-mono leading-snug">
+              {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
+            </div>
+            <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+              {model.left.wageLabel}
+            </div>
+            <div className="text-2xs text-slate-400 truncate">
+              IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
+            </div>
+            <div className="text-2xs text-slate-400 truncate">
+              OOP: {model.left.bestOopRole || '--'} ({model.left.bestOopFit ?? '--'}%)
+            </div>
           </div>
-          <div className="text-2xs text-slate-300 font-mono leading-snug">
-            {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
+
+          <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
+            <div className="text-xs font-bold text-sky-300 truncate">
+              {model.right.name}
+            </div>
+            <div className="text-2xs text-slate-300 font-mono leading-snug">
+              {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
+            </div>
+            <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+              {model.right.wageLabel}
+            </div>
+            <div className="text-2xs text-slate-400 truncate">
+              IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
+            </div>
+            <div className="text-2xs text-slate-400 truncate">
+              OOP: {model.right.bestOopRole || '--'} ({model.right.bestOopFit ?? '--'}%)
+            </div>
           </div>
-          <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
-            {model.left.wageLabel}
+        </div>
+      )}
+
+      {/* Scannable Verdict & Compact Edge Chips */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <span className="block text-2xs font-bold uppercase tracking-wider text-amber-300">
+              Who Has the Edge
+            </span>
+            <p className="text-xs font-medium text-slate-100 leading-snug">
+              {model.verdict}
+            </p>
           </div>
-          <div className="text-3xs text-slate-400 truncate">
-            IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
-          </div>
-          <div className="text-3xs text-slate-500 truncate">
-            OOP: {model.left.bestOopRole || '--'} ({model.left.bestOopFit ?? '--'}%)
-          </div>
+          {edgeChips.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowEdgeDetails((prev) => !prev)}
+              aria-expanded={showEdgeDetails}
+              className="min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+            >
+              Why
+              {showEdgeDetails ? (
+                <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
 
-        <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
-          <div className="text-xs font-bold text-sky-300 truncate">
-            {model.right.name}
-          </div>
-          <div className="text-2xs text-slate-300 font-mono leading-snug">
-            {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
-          </div>
-          <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
-            {model.right.wageLabel}
-          </div>
-          <div className="text-3xs text-slate-400 truncate">
-            IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
-          </div>
-          <div className="text-3xs text-slate-500 truncate">
-            OOP: {model.right.bestOopRole || '--'} ({model.right.bestOopFit ?? '--'}%)
-          </div>
-        </div>
-      </div>
-
-      {/* Automatic "Who Has the Edge" Callouts */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-micro font-bold uppercase tracking-wider text-amber-300">
-            Who Has the Edge
-          </span>
-          <span className="text-2xs text-slate-300">{model.verdict}</span>
-        </div>
-        {model.edges.length > 0 && (
-          <ul className="space-y-1.5">
-            {model.edges.map((edge) => (
-              <li
-                key={edge.category}
-                className="flex items-start gap-2 text-2xs text-slate-200 leading-snug"
+        {edgeChips.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {edgeChips.map((chip) => (
+              <span
+                key={chip.key}
+                title={chip.detail}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-2xs font-semibold ${
+                  chip.winner === 'left'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                    : chip.winner === 'right'
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                      : 'border-slate-700 bg-slate-800 text-slate-300'
+                }`}
               >
                 <span
-                  className={`mt-1 h-2 w-2 rounded-full shrink-0 ${
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                    chip.winner === 'left'
+                      ? 'bg-emerald-400'
+                      : chip.winner === 'right'
+                        ? 'bg-sky-400'
+                        : 'bg-slate-400'
+                  }`}
+                />
+                {chip.shortLabel}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {showEdgeDetails && model.edges.length > 0 && (
+          <ul className="space-y-1.5 pt-2 border-t border-slate-800">
+            {model.edges.map((edge) => (
+              <li
+                key={`detail-${edge.category}`}
+                className="flex items-start gap-2 text-xs text-slate-300 leading-snug"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
                     edge.winner === 'left'
                       ? 'bg-emerald-400'
                       : edge.winner === 'right'
@@ -142,7 +207,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
 
       {/* Role & Profile Bars */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
-        <div className="text-micro font-bold uppercase tracking-wider text-slate-300">
+        <div className="text-2xs font-bold uppercase tracking-wider text-slate-300">
           Visible Role Profile &amp; Contract
         </div>
         <div className="space-y-2.5">
@@ -154,7 +219,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
 
       {/* Real Per-90 Output Bars */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
-        <div className="text-micro font-bold uppercase tracking-wider text-slate-300">
+        <div className="text-2xs font-bold uppercase tracking-wider text-slate-300">
           {model.isGoalkeeperMatchup
             ? 'Real Season Goalkeeping Output'
             : 'Real Season Per-90 Output'}
@@ -166,7 +231,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
             ))}
           </div>
         ) : (
-          <div className="text-2xs text-slate-400">
+          <div className="text-xs text-slate-400">
             {model.mode !== 'squad_vs_squad'
               ? 'Scouted shortlist targets do not include club per-90 match stats — comparison uses visible FM27 role profiles and contract data.'
               : 'Both players need at least 90 decoded minutes to compare per-90 match output.'}
