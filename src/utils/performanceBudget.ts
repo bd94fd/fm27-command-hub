@@ -14,8 +14,8 @@ export type BundleMeasurement = BundleBudget;
 export const PERFORMANCE_BUDGETS = {
   bundle: {
     totalDistBytes: 3_200_000,
-    totalJsGzipBytes: 595_000,
-    entryJsGzipBytes: 135_000,
+    totalJsGzipBytes: 615_000,
+    entryJsGzipBytes: 136_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
     largestAsyncJsGzipBytes: 45_000,

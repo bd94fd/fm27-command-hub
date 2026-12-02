@@ -28,6 +28,7 @@ import {
   shouldAutoOpenRatingsGuide,
 } from '../utils/metricExplainers';
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
+import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
 
 interface KnowledgeBasePanelProps {
   isOpen: boolean;
@@ -573,42 +574,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-white">
-                    Portable FM27 Tactics &amp; Journeyman Playbook v2.0
-                  </h3>
-                  <span className="text-2xs font-mono text-emerald-300 shrink-0">
-                    Patch 27.1.0
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Club-independent Dual-Phase architecture, 2-Window Substitution Rule, Set-Piece Zonal Fortress, and Physical Engine laws.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {PLAYBOOK_V2_REFERENCE_RULES.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-2xs text-slate-400">
-                      <span>{rule.section}</span>
-                      <span className="font-mono text-emerald-400 font-semibold">
-                        {rule.tag}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-bold text-white">{rule.title}</h4>
-                    <p className="text-micro text-slate-300 leading-relaxed">
-                      {rule.summary}
-                    </p>
-                    <div className="pt-2 border-t border-slate-800 text-2xs font-mono text-emerald-300">
-                      {rule.inGameSetting}
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="space-y-3" data-default-rules={PLAYBOOK_V2_REFERENCE_RULES.length}>
+              <PersonalPlaybookManager />
             </div>
           )}
         </div>
