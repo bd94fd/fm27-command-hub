@@ -20,11 +20,13 @@ import {
 import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
 import { renderColumnValue } from './squadBadges';
 import { CompareTrayToggle } from '../CompareTrayToggle';
+import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 
 interface SquadCardsListProps {
   visibleRows: EnrichedSquadRow[];
   players: PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  onComparePlayer?: (player: PlayerRecord) => void;
   divisionBenchmarks: DivisionBenchmarks | null;
   lastMatchTactic: LastMatchTacticBlueprint | null;
   governance: ClubGovernanceState | null;
@@ -38,6 +40,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   visibleRows,
   players,
   onSelectPlayer,
+  onComparePlayer,
   divisionBenchmarks,
   lastMatchTactic,
   governance,
@@ -66,11 +69,36 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         const showGoalsFooter = !completeColumns.includes('goalsXg');
         const showValueFooter = !completeColumns.includes('value');
         const showExpiryFooter = !completeColumns.includes('expiry');
+        const cardEval = evaluateSquadPlayerCard(p, players, {
+          divisionBenchmarks,
+          activeTactic: lastMatchTactic,
+          governance,
+          transferVerdict: transferVerdictById.get(p.id) ?? null,
+        });
+        const activeSortBadge = formatActiveSortBadge(row, sortBy);
 
         return (
+          <React.Fragment key={p.id}>
+            <div className="sm:hidden">
+              <MobilePlayerCard
+                player={p}
+                shirtNumber={row.shirtNumber}
+                verdictLabel={cardEval.verdictLabel}
+                verdictTone={cardEval.tone}
+                isBanned={row.isBanned}
+                activeBanMatches={row.activeBanMatches}
+                hasOtherCompBan={row.hasOtherCompBan}
+                isInjured={row.isInjured}
+                monthsLeft={p.contractExpiryMonths ?? null}
+                isSurplus={isSurplus}
+                activeSortBadge={activeSortBadge}
+                onSelect={(player) => onSelectPlayer?.(player)}
+                onCompare={onComparePlayer}
+              />
+            </div>
+
           <div
-            key={p.id}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70 transition overflow-hidden"
+            className="hidden sm:block rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70 transition overflow-hidden"
           >
             <button
               type="button"
@@ -310,10 +338,11 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                 </div>
               )}
             </button>
-            <div className="flex items-center justify-end px-3 pb-2 -mt-1">
+            <div className="hidden sm:flex items-center justify-end px-3 pb-2 -mt-1">
               <CompareTrayToggle player={p} />
             </div>
           </div>
+          </React.Fragment>
         );
       })}
     </div>

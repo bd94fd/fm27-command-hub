@@ -72,6 +72,7 @@ interface SquadListViewProps {
   filteredRows: EnrichedSquadRow[];
   visibleRows: EnrichedSquadRow[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  onComparePlayer?: (player: PlayerRecord) => void;
   divisionBenchmarks: DivisionBenchmarks | null;
   lastMatchTactic: LastMatchTacticBlueprint | null;
   governance: ClubGovernanceState | null;
@@ -124,6 +125,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   filteredRows,
   visibleRows,
   onSelectPlayer,
+  onComparePlayer,
   divisionBenchmarks,
   lastMatchTactic,
   governance,
@@ -213,6 +215,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
           visibleRows={visibleRows}
           players={players}
           onSelectPlayer={onSelectPlayer}
+          onComparePlayer={onComparePlayer}
           divisionBenchmarks={divisionBenchmarks}
           lastMatchTactic={lastMatchTactic}
           governance={governance}

@@ -584,6 +584,20 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             filteredRows={filteredRows}
             visibleRows={visibleRows}
             onSelectPlayer={onSelectPlayer}
+            onComparePlayer={(target) => {
+              setCompareAId(target.id);
+              const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
+              const samePosPeer = players.find(
+                (other) =>
+                  other.id !== target.id &&
+                  primaryPos &&
+                  (other.position || '').split(/[/,\s(]+/)[0] === primaryPos
+              );
+              const fallbackPeer = players.find((other) => other.id !== target.id);
+              if (samePosPeer) setCompareBId(samePosPeer.id);
+              else if (fallbackPeer) setCompareBId(fallbackPeer.id);
+              setViewMode('compare');
+            }}
             divisionBenchmarks={divisionBenchmarks}
             lastMatchTactic={lastMatchTactic}
             governance={governance}
