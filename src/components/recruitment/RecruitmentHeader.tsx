@@ -12,6 +12,7 @@ import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
+import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import type {
   ActiveTransferOffer,
   CompetitionRegistrationRules,
@@ -81,6 +82,13 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
   const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
+  const projectedWageRoom = buildProjectedWageRoomSummary({
+    players,
+    saveDate,
+    wagePayrollWeekly: clubProfile.wagePayrollWeekly,
+    wageBudgetWeekly: clubProfile.wageBudgetWeekly,
+    monthlyBurnRate: clubProfile.monthlyBurnRate,
+  });
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
   useEffect(() => {
     setShowMobileStrategy(false);
@@ -317,6 +325,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             <div className="text-2xs sm:text-micro font-mono tabular-nums text-slate-300 mt-0.5 break-words">
               {clubProfile.wageComplianceLabel}
             </div>
+            {projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0 && (
+              <div className="text-2xs sm:text-micro font-mono tabular-nums text-emerald-300 mt-0.5 break-words">
+                Post-≤{projectedWageRoom.maxMonths}m leavers: {projectedWageRoom.projectedWageRoomLabel} (unbanked)
+              </div>
+            )}
           </div>
           <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
             <div className="text-2xs sm:text-micro text-slate-400">Renew / Youth Protection</div>

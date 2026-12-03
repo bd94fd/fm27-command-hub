@@ -1821,7 +1821,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             mobileHubView === 'finances' ? 'block p-3.5 md:p-0' : 'hidden md:block'
           }
         >
-          <HubFinancesPanel data={financesPanel} players={players} />
+          <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
         </div>
       )}
 
