@@ -637,10 +637,8 @@ export function logTacticalAnalystPayloadDiagnostics(
     },
   });
 
-  if (report.warnings.length > 0) {
-    for (const w of report.warnings) {
-      logger.warn?.(`[FM27 Analyst Diagnostics Warning] ${w}`);
-    }
+  for (const w of report.warnings) {
+    logger.warn?.(`[FM27 Analyst Diagnostics Warning] ${w}`);
   }
 
   const preFlight = validatePreFlightAnalystPayload(report);

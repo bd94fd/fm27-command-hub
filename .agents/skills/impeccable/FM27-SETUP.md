@@ -2,8 +2,8 @@
 
 Source: https://github.com/pbakaus/impeccable
 Licence: Apache-2.0
-Pinned skill: v4.11.0
-Pinned engine: 0.1.30
+Pinned skill: v4.13.1
+Pinned engine: 0.1.35
 
 ## What is safe to use
 
@@ -15,7 +15,7 @@ Start with `critique`, `audit`, `polish`, `layout`, `adapt`, `onboard` and `opti
 - Do not run `live` mode. Its Apply path can start an agent with approvals and sandboxing off.
 - Do not run the installer hook automatically. Do not let it change other tools' configuration without explicit approval.
 - Do not commit `.impeccable/` screenshots, caches or runtime state.
-- Run `scripts/impeccable engine-probe` after an update. It must print `impeccable-engine 0.1.30`.
+- Run `scripts/impeccable engine-probe` after an update. It must print `impeccable-engine 0.1.35`.
 - If the skill is updated, review the diff before replacing this folder.
 
 ## First run in this repository
@@ -31,7 +31,7 @@ Start with `critique`, `audit`, `polish`, `layout`, `adapt`, `onboard` and `opti
 .agents/skills/impeccable/scripts/impeccable engine-probe
 ```
 
-Expected: `impeccable-engine 0.1.30`.
+Expected: `impeccable-engine 0.1.35`.
 
 ## Trial result: 25 November 2026
 

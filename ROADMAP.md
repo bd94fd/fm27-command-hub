@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 28 November 2026
+Last updated: 2 December 2026
 Status: active
 Previous roadmap: [docs/roadmap-2026-11-28.md](./docs/roadmap-2026-11-28.md)
 
@@ -260,6 +260,14 @@ On 28 November 2026:
 | 86 | R139 | Action-First 3-View Transfers (`Decisions · Shortlist · Squad Audit`) & Full Browser Gate Sync | Collapse the 5-tab Transfers maze into 3 calm views across mobile and desktop (`Decisions` collapsible queues for Expiring, Move On, Loans, and Gaps; `Shortlist` with 1-tap `VS Starter`; `Squad Audit`) and lock the full Wave 24 overhaul with all real-save browser gates. | M |
 | 87 | R140 | Personal Custom Playbook & Templates (App + AI Analyst) | Turn the Knowledge Base `Playbook` tab into a personal Playbook manager with **Bobby Dean's Playbook v2.0** as a built-in template, letting managers create, edit, and switch their own tactical philosophy & club aims in user-intent storage and feeding the active Playbook into both app guidance and the live AI Analyst context. | M |
 
+## Wave 26: Tooling Radar Sync & Small-Club Scouting Intelligence
+
+| Rank | ID | Item | Why it matters | Effort |
+| ---: | --- | --- | --- | --- |
+| 91 | R144 | GitHub Radar Watchlist Sync, `impeccable v4.13.1` & `oxlint 1.96.0` | Record the 2 Dec 2026 GitHub radar Watch (`dugout`, `mezzala`, `fm27-explorer`) and Skip decisions in `TOOLING-WATCHLIST.md`, bump `pbakaus/impeccable` (`v4.11.0` → `skill-v4.13.1`, engine `0.1.35`) and `oxlint` (`1.95.0` → `1.96.0`), and queue Wave 26 scouting & wage-room upgrades. | S |
+| 92 | R145 | Shortlist "Near Misses" & Small-Club Quick Searches | Inspired by `j4ckwinter/mezzala` and `tmdavid/dugout` (100% read-only, zero raw CA/PA): when Shortlist filters return 0 or few targets, show the closest near-miss targets and the exact filter each one missed on, plus 1-tap small-club quick filters (Upgrades for XI, Free Agents, Expiring ≤12m). | S |
+| 93 | R146 | Projected Wage Room After Lined-Up Deals & End-of-Season Leavers | Inspired by `j4ckwinter/mezzala` and `tmdavid/dugout` (built on `projectFinanceScenario` in `clubFinances.ts` / `financeScenarios.ts`): surface both current weekly wage room and projected post-leaver wage room after planned/expiring departures in Finances & Transfers, shared with the AI Analyst. | M |
+
 ## Status
 
 - **R54** — Done. Built `fm27-mobile-ux-audit` with `scripts/mobile-ux-audit.mjs` and proved it on the production build with a real `.fm` save at `390×844` and `412×915`.
@@ -349,7 +357,8 @@ On 28 November 2026:
 - **R141** — Done. Fixed FM27 Transfer, Loan & Free-Agent Realism across decoder, Shortlist, and AI Analyst (`public/fm-save-mapper.py` `?v=42`, `public/fm-save-worker.js`, `src/utils/decoderVersion.ts`, `src/utils/shortlistAdviceEngine.ts`, `src/components/ScoutTargetDetailModal.tsx`, `server/prompts.ts`): stopped copying current parent-club wages into `demandedWageEur` when absent; stopped labelling `Not For Sale` or 16–23yo contracted players as an assumed `£0 Loan Path`; labelled current club wages honestly as unverified wage demands; framed loans strictly as 1-season stopgaps; added Rule 12 in `server/prompts.ts` forbidding unbanked-savings spend, fake app-tab in-game clicks, and assumed interest/fees while prompting the Analyst to ask a concise Agent follow-up question; updated `docs/data-parity-contract-map.md` row 117; and locked all invariants in `src/utils/r141TransferLoanRealism.test.ts`.
 - **R142** — Done. Built the **1-Tap FM27 Agent Quote Log** on Shortlist cards (`src/utils/shortlistAgentQuotes.ts`, `src/components/recruitment/AgentQuoteEditorModal.tsx`, `ShortlistView.tsx`, `ScoutTargetDetailModal.tsx`, `RecruitmentWorkspace.tsx`, `tacticalAnalystContext.ts`): stores verified FM27 Agent quotes (interest `Interested / Unsure / Not Interested`, deal type `Free / 1-Yr Loan / Permanent`, quoted weekly wage, quoted fee/monthly loan fee, optional note) in validated user-intent storage (`fm27_shortlist_agent_quotes_v1`, separate from save state); overlays logged quotes onto Shortlist budget checks live; displays colour-coded Agent Quote badges and dims `Not Interested` targets; feeds verified quotes into `ScoutTargetDetailModal` and the live AI Analyst (`shortlist_agent_quotes` `P3` block); updates `docs/data-parity-contract-map.md` row 118; and locks all invariants in `src/utils/r142AgentQuoteLog.test.ts`.
 - **R143** — Done. Added **Shortlist Fits** directly inside `PitchPositionCoverSheet` (`src/utils/pitchLensHelpers.ts` `findShortlistCoverTargets`, `src/components/pitch/PitchPositionCoverSheet.tsx`, `src/components/InteractivePitchBuilder.tsx`, `src/components/TacticalWarRoom.tsx`, `src/components/mobile/QuickCompareSheet.tsx`): tapping any pitch slot → `Cover (N)` now shows the top 3 shortlisted targets who fit that exact slot's IP/OOP roles and flank (reusing `evaluatePlayerForSlot` + `buildScoutTargetPlayerRecord`), excludes `Not For Sale` targets and `Not Interested` Agent Quotes from R142, displays verified Agent Quotes or honest unverified wage status, and provides a 1-tap `VS Starter` button that opens `QuickCompareSheet` in shortlist comparison mode with zero initial-bundle growth; locked all invariants in `src/utils/r143PitchShortlistCover.test.ts`.
-- **Next up:** Ready for Wave 26 / next user-requested improvement.
+- **R144** — Done. Recorded the 2 Dec 2026 GitHub radar Watch (`tmdavid/dugout`, `j4ckwinter/mezzala`, `aitester2025tgl-collab/fm27-explorer`) and Skip (`Malm4l/SaveRay`, `gabriel-arquiter/radar-fm27`, `HerikR0drigues/pitchlens`, `hawkers63/Box2Box`, `tozmoz/FMLibreEditor`, `Ishtare/FM27E0-CAgrowth`) decisions and updated `rhiever/fmsave` tracked issues in `TOOLING-WATCHLIST.md`; bumped `pbakaus/impeccable` (`v4.11.0` → `skill-v4.13.1`, pinned engine `0.1.35`, checksum-verified, no live mode/hooks) and `oxlint` (`1.95.0` → `1.96.0`); and queued `R145`–`R146` in Wave 26.
+- **Next up:** **R145** — Shortlist "Near Misses" & Small-Club Quick Searches.
 
 The closed roadmap and its delivered history are in
 [`docs/roadmap-2026-11-28.md`](./docs/roadmap-2026-11-28.md).

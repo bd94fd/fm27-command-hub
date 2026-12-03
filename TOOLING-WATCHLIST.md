@@ -1,6 +1,6 @@
 # FM27 tooling watchlist
 
-Last updated: 28 November 2026
+Last updated: 2 December 2026
 Purpose: remember tools and skills worth adding later, so we do not search for them again.
 
 ## How to use this list
@@ -76,15 +76,18 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.17.0`, shipped competition objectives, pending contract renewals, agent contract discussions, preferred-position/role promises, verified player morale labels, unused monthly loan fees, RM/LM/RWB/LWB match positions, and sponsorship recovery). Tracking `#143` (Inbox), `#141` (Board/Supporter confidence), plus confirmed `0.17.0` limits checked in R127 (agreed future incoming transfers/loans and captain/vice-captain armbands not yet exposed). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.17.0`, shipped competition objectives, pending contract renewals, agent contract discussions, preferred-position/role promises, verified player morale labels, unused monthly loan fees, RM/LM/RWB/LWB match positions, and sponsorship recovery). Tracking `#152` (club captain/vice-captain), `#151` (individual player training), `#138` (training & youth facility ratings), `#143` (Inbox), `#141` (Board/Supporter confidence), plus confirmed `0.17.0` limits checked in R127 (agreed future incoming transfers/loans) and upcoming FM27 `27.2.0` patch support. | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
-| `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave`. | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
-| `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod. | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
+| `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave` (v0.3.1). | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
+| `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod (v5.17.11, prepping for FM27 `27.2.0`). | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
+| `tmdavid/dugout` | Browser scouting, league report & season story built on `fmsave`, aimed at small clubs (MIT). | https://github.com/tmdavid/dugout | Reference only (Watch, R145/R146); read-only inspiration for small-club quick searches & "What's coming" snapshot; never adopt raw CA/PA. |
+| `j4ckwinter/mezzala` | FM27 MCP server answering natural-language save questions (MIT). | https://github.com/j4ckwinter/mezzala | Reference only (Watch, R145/R146); read-only inspiration for "near misses" search feedback & post-leaver wage room; never adopt hidden attributes. |
+| `aitester2025tgl-collab/fm27-explorer` | Browser tactic-aware scouting built on `fmsave` (MIT). | https://github.com/aitester2025tgl-collab/fm27-explorer | Reference only (Watch); read-only role-fit scouting reference; never adopt raw CA/PA or hidden attributes. |
 | `mavarobli/FMSuperScout` | Open-source FM27/FM26 scouting tool. Reference for scouting filters and presentation. | https://github.com/mavarobli/FMSuperScout | Reference only; keep zero raw CA/PA rule. |
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |
 | `caiograco289/Fm-Match-Lab` | FM27 match engine lab and `.fmf` tactic/set-piece parser. | https://github.com/caiograco289/Fm-Match-Lab | Reference only; macOS local simulator. |
-| `barak14/fm-editor` | Detailed FM27 contract and staff layout documentation. | https://github.com/barak14/fm-editor | Docs reference only if a future FM27 patch shifts fields; never adopt memory writing. |
+| `barak14/fm-editor` | Detailed FM27 contract and staff layout documentation (v0.5.1, Steam/Game Pass `27.1.1`). | https://github.com/barak14/fm-editor | Docs reference only if a future FM27 patch shifts fields; never adopt memory writing. |
 
 ## MCP status (Google Antigravity)
 
@@ -104,6 +107,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 - 26 Nov 2026: R28 added the Safari leg of the device matrix. Playwright stays an on-demand tool, not a dependency: `scripts/webkit-matrix.mjs` imports `playwright` if present and exits with install instructions if not, so `npm install` and CI do not download a second browser engine. WebKit on this Linux image needed `libgstreamer-plugins-bad1.0-0`, `libgtk-4-1`, `libsecret-1-0`, `libenchant-2-2` and `libmanette-0.2-0` before `webkit.launch()` would start.
 - 28 Nov 2026: R41 used Node's built-in test coverage (`--experimental-test-coverage`) and its threshold flags instead of adding `c8` or `nyc`. No new dependency, and the same runner and transform already drive the suite. The threshold flags were checked on Node 22.23.5, the version CI installs, as well as Node 24.
 - 28 Nov 2026: R42 added `oxlint` and `prettier`. Oxlint runs the `correctness` category only: TypeScript already owns types and unused locals, and the four `unicorn` rules it flagged were style preferences on deliberate patterns, so those rules are off. Prettier is scoped to workflows, configs, scripts and `server/`; `src/` is left out until a separate formatting pass so a mechanical reformat does not hide behaviour changes.
+- 2 Dec 2026: R144 GitHub radar sweep bumped `pbakaus/impeccable` (`v4.11.0` → `skill-v4.13.1`, engine `0.1.35`, checksum-verified, no live mode/hooks) and `oxlint` (`1.95.0` → `1.96.0`); added `tmdavid/dugout`, `j4ckwinter/mezzala`, and `aitester2025tgl-collab/fm27-explorer` as read-only Watch references; logged 6 desktop/memory-editor/raw-CA-PA repos under Rejected for now; and queued R145–R146 in Wave 26.
 
 ## Rejected for now
 
@@ -120,3 +124,9 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 | `google/skills` | Mostly Ads/Cloud/Gerrit/Rust skills; nothing needed for our Vite/React/Gemini stack. |
 | `hukun2005/scoutmind-fm27` | Windows desktop tool using live memory scanning (`FMSuperScout`) and exposing raw numeric CA/PA; conflicts with phone-first read-only `.fm` save and zero-raw-CA/PA rules. |
 | `pangzixiang/fm27-ai-assistant` | PC-only BepInEx 6 IL2CPP in-game mod; we stay phone-first read-only `.fm` save analysis. |
+| `Malm4l/SaveRay` | Centres on hidden attributes and raw CA/PA; conflicts with zero-raw-CA/PA rule. |
+| `gabriel-arquiter/radar-fm27` | Windows BepInEx 6 IL2CPP in-game mod; conflicts with phone-first read-only `.fm` save rule. |
+| `HerikR0drigues/pitchlens` | Desktop live-memory scouting reader; conflicts with phone-first `.fm` save-file workflow. |
+| `hawkers63/Box2Box` | Proprietary Windows desktop fixture viewer (All Rights Reserved); not open-source or mobile-web. |
+| `tozmoz/FMLibreEditor` | Live memory / save editor; strictly excluded by read-only save policy. |
+| `Ishtare/FM27E0-CAgrowth` | Live memory / CA-growth cheat editor; strictly excluded by read-only and zero-raw-CA/PA policy. |
