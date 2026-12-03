@@ -9,7 +9,6 @@ import {
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
   ShortlistAuditSummary,
-  ShortlistRecommendationTier,
   ShortlistTargetAdvice,
 } from '../../utils/shortlistAdviceEngine';
 import { isScoutTargetTracked } from '../../services/fmStorage';
@@ -28,20 +27,20 @@ import {
   sortShortlistItems,
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
-
-type ShortlistFilterKey =
-  | 'ALL'
-  | 'ACTIONABLE'
-  | ShortlistRecommendationTier
-  | 'LOAN'
-  | 'PINNED';
-
-const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
-
+import {
+  countShortlistQuickFilters,
+  findShortlistNearMisses,
+  matchesShortlistSearch,
+  matchesShortlistTierFilter,
+  type ShortlistFilterKey,
+  type ShortlistRelaxAction,
+} from '../../utils/shortlistFilterEngine';
 import {
   formatAgentQuoteBadge,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
+
+const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
 interface ShortlistViewProps {
   shortlistAudit: ShortlistAuditSummary;
@@ -90,34 +89,35 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     const matching = shortlistAudit.items.filter((item) => {
-      if (tierFilter === 'ACTIONABLE' && !item.isActionable) return false;
-      if (tierFilter === 'LOAN' && item.budget.dealRoute !== 'loan_option') return false;
-      if (
-        tierFilter === 'PINNED' &&
-        !isScoutTargetTracked(trackedTargets, item.target)
-      ) {
-        return false;
-      }
-      if (
-        tierFilter !== 'ALL' &&
-        tierFilter !== 'ACTIONABLE' &&
-        tierFilter !== 'LOAN' &&
-        tierFilter !== 'PINNED' &&
-        item.tier !== tierFilter
-      ) {
-        return false;
-      }
+      if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets)) return false;
       if (posFilter !== 'ALL' && item.bucketCode !== posFilter) return false;
-      if (q) {
-        const hay = `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (!matchesShortlistSearch(item, search)) return false;
       return true;
     });
     return sortShortlistItems(matching, sortBy, sortDir);
   }, [shortlistAudit.items, tierFilter, posFilter, search, trackedTargets, sortBy, sortDir]);
+
+  const nearMisses = useMemo(
+    () =>
+      findShortlistNearMisses({
+        allItems: shortlistAudit.items,
+        matchedItems: filteredItems,
+        tierFilter,
+        posFilter,
+        search,
+        trackedTargets,
+        agentQuotes,
+        limit: 3,
+      }),
+    [shortlistAudit.items, filteredItems, tierFilter, posFilter, search, trackedTargets, agentQuotes]
+  );
+
+  const handleRelaxFilter = (action: ShortlistRelaxAction) => {
+    if (action.kind === 'clear_pos') setPosFilter('ALL');
+    else if (action.kind === 'clear_tier') setTierFilter('ALL');
+    else if (action.kind === 'clear_search') setSearch('');
+  };
 
   // A save can carry hundreds of shortlisted players, and each card is heavy, so
   // render a page at a time instead of the whole shortlist at once.
@@ -130,20 +130,27 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [filteredItems, visibleLimit]
   );
 
+  const quickCounts = useMemo(
+    () => countShortlistQuickFilters(shortlistAudit.items),
+    [shortlistAudit.items]
+  );
+
   const shortlistChips = useMemo(
     () =>
       [
         { id: 'ALL' as const, label: `All (${shortlistAudit.items.length})` },
+        { id: 'direct_xi_upgrade' as const, label: `Upgrades for XI (${shortlistAudit.directUpgrades.length})` },
+        { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
+        { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
         { id: 'ACTIONABLE' as const, label: `Budget-Ready (${shortlistAudit.actionableCount})` },
-        { id: 'direct_xi_upgrade' as const, label: `Direct XI (${shortlistAudit.directUpgrades.length})` },
+        { id: 'LOAN' as const, label: `Loans (${shortlistAudit.loanViableTargets.length})` },
         { id: 'fills_gap_now' as const, label: `Fills Gap (${shortlistAudit.gapFillersNow.length})` },
         { id: 'cheaper_squad_upgrade' as const, label: `Cheaper (${shortlistAudit.cheaperBackups.length})` },
         { id: 'future_succession' as const, label: `Future U23 (${shortlistAudit.futureSuccessors.length})` },
         { id: 'monitor_budget_blocked' as const, label: `Blocked (${shortlistAudit.budgetBlocked.length})` },
-        { id: 'LOAN' as const, label: `Loans (${shortlistAudit.loanViableTargets.length})` },
         { id: 'PINNED' as const, label: `★ Pinned (${trackedTargets.length})` },
       ] as const,
-    [shortlistAudit, trackedTargets.length]
+    [shortlistAudit, quickCounts, trackedTargets.length]
   );
 
   return (
@@ -469,6 +476,94 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {nearMisses.length > 0 && (
+        <div
+          className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-3 sm:p-3.5 space-y-2.5"
+          aria-label="Closest shortlist near misses"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h4 className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                Closest Near Misses ({nearMisses.length})
+              </h4>
+              <p className="text-micro text-slate-400 mt-0.5">
+                Missed your active filter on 1 detail — tap a player to inspect or widen that filter.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {nearMisses.map((nm) => {
+              const { target } = nm.item;
+              return (
+                <div
+                  key={`near-${target.uid || target.name}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleOpenTargetCard(target)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleOpenTargetCard(target);
+                    }
+                  }}
+                  className="rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition cursor-pointer"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                      <span className="font-bold text-white truncate">
+                        {target.name}
+                      </span>
+                      <span className="text-micro text-slate-400 font-mono">
+                        {formatAge(target.age)}y ·{' '}
+                        <span className="text-emerald-300 font-semibold">
+                          {target.primaryPosition}
+                        </span>{' '}
+                        · {nm.item.ipRoleFitPct}% {nm.item.bestIpRole}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-200">
+                        Missed: {nm.missedReasons[0]}
+                      </span>
+                      <span className="text-2xs text-slate-400 truncate">
+                        {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCompareTarget(target);
+                      }}
+                      className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                    >
+                      <GitCompare className="h-3 w-3 shrink-0" />
+                      <span>VS Starter</span>
+                    </button>
+                    {nm.relaxAction && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRelaxFilter(nm.relaxAction!);
+                        }}
+                        className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
+                      >
+                        {nm.relaxAction.label}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

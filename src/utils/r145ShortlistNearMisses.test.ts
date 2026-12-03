@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import {
+  countShortlistQuickFilters,
+  findShortlistNearMisses,
+  isShortlistExpiring12m,
+  isShortlistFreeAgent,
+  matchesShortlistSearch,
+  matchesShortlistTierFilter,
+} from './shortlistFilterEngine';
+
+function makeAdvice(
+  overrides: Partial<ShortlistTargetAdvice> & {
+    targetOverrides?: Partial<RecruitmentTarget>;
+    budgetOverrides?: Partial<ShortlistTargetAdvice['budget']>;
+  } = {}
+): ShortlistTargetAdvice {
+  const target: RecruitmentTarget = {
+    uid: 1001,
+    name: 'Test Target',
+    age: 23,
+    nationality: 'BEL',
+    primaryPosition: 'DC',
+    currentClub: 'KSC Lokeren',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    demandedWageEur: 450,
+    attributes: {},
+    ...overrides.targetOverrides,
+  };
+
+  const syntheticPlayer = {
+    id: `t-${target.uid}`,
+    name: target.name,
+  } as unknown as PlayerRecord;
+
+  return {
+    target,
+    syntheticPlayer,
+    bucketCode: 'CB',
+    exactSlot: 'DC',
+    tier: 'fills_gap_now',
+    tierLabel: 'Fills Gap Now',
+    badgeTone: 'sky',
+    priorityScore: 72,
+    isActionable: true,
+    bestIpRole: 'Ball Playing Defender',
+    bestOopRole: 'Centre Back',
+    ipRoleFitPct: 78,
+    oopRoleFitPct: 76,
+    dnaFitPct: 74,
+    archetypeName: 'Ball-Playing CB',
+    archetypeScore: 75,
+    targetIncumbent: null,
+    incumbentRoleLabel: null,
+    comparison: null,
+    footballDelta: 4,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'cash_fee',
+      estimatedFee: 25000,
+      feeLabel: '£25K',
+      expectedWagePw: 450,
+      netWeeklyWageDelta: -50,
+      budgetSummary: 'Fits wage structure',
+      whenViableNote: null,
+      ...overrides.budgetOverrides,
+    },
+    character: {
+      modifier: 2,
+      personalityLabel: 'Professional',
+      positiveSignals: [],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: 'Ready-made CB cover',
+    howFitsNow: 'Steps straight into rotation',
+    howFitsFuture: 'Long-term starter',
+    whyUpgradeOrHold: 'Solid defensive profile',
+    dealStructureAdvice: 'Negotiate modest fee',
+    ...overrides,
+  };
+}
+
+test('R145: Free Agent and Expiring <=12m quick-search predicates handle real & missing data honestly', () => {
+  const freeAgent = makeAdvice({
+    targetOverrides: { uid: 1, name: 'Free Man', isFreeAgent: true, contractExpiryMonths: 0, currentClub: '' },
+    budgetOverrides: { dealRoute: 'free_agent', feeLabel: 'Free' },
+  });
+  const expiring6m = makeAdvice({
+    targetOverrides: { uid: 2, name: 'Six Month', isFreeAgent: false, contractExpiryMonths: 6 },
+    budgetOverrides: { dealRoute: 'pre_contract', feeLabel: 'Pre-Contract' },
+  });
+  const expiring12m = makeAdvice({
+    targetOverrides: { uid: 3, name: 'Twelve Month', isFreeAgent: false, contractExpiryMonths: 12 },
+  });
+  const longDeal = makeAdvice({
+    targetOverrides: { uid: 4, name: 'Long Deal', isFreeAgent: false, contractExpiryMonths: 24 },
+  });
+  const unknownExpiry = makeAdvice({
+    targetOverrides: { uid: 5, name: 'Unknown Expiry', isFreeAgent: false, contractExpiryMonths: 0 },
+  });
+
+  assert.equal(isShortlistFreeAgent(freeAgent), true);
+  assert.equal(isShortlistExpiring12m(freeAgent), false, 'Free agents should not double-count as Expiring <=12m');
+  assert.equal(isShortlistExpiring12m(expiring6m), true);
+  assert.equal(isShortlistExpiring12m(expiring12m), true);
+  assert.equal(isShortlistExpiring12m(longDeal), false);
+  assert.equal(isShortlistExpiring12m(unknownExpiry), false, 'Missing/0 expiry months must not falsely match Expiring <=12m');
+
+  const counts = countShortlistQuickFilters([
+    freeAgent,
+    expiring6m,
+    expiring12m,
+    longDeal,
+    unknownExpiry,
+  ]);
+  assert.deepEqual(counts, { freeAgents: 1, expiring12m: 2 });
+});
+
+test('R145: Near Misses explain the exact missed filter and prioritise secondary-position cover', () => {
+  const lbWhoCoversRb = makeAdvice({
+    bucketCode: 'LB',
+    priorityScore: 70,
+    targetOverrides: {
+      uid: 10,
+      name: 'Versatile Full-Back',
+      primaryPosition: 'DL',
+      secondaryPositions: ['DR', 'WBR'],
+      positionRatings: { dl: 20, dr: 15 },
+    },
+  });
+  const pureSt = makeAdvice({
+    bucketCode: 'ST',
+    priorityScore: 85,
+    targetOverrides: {
+      uid: 11,
+      name: 'Pure Striker',
+      primaryPosition: 'ST',
+      secondaryPositions: [],
+    },
+  });
+
+  const nearMisses = findShortlistNearMisses({
+    allItems: [pureSt, lbWhoCoversRb],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'RB',
+    search: '',
+    trackedTargets: [],
+  });
+
+  assert.equal(nearMisses.length, 2);
+  assert.equal(nearMisses[0].item.target.name, 'Versatile Full-Back');
+  assert.equal(nearMisses[0].hasSecondaryPositionCover, true);
+  assert.match(nearMisses[0].missedReasons[0], /can cover RB/);
+  assert.deepEqual(nearMisses[0].relaxAction, { kind: 'clear_pos', label: 'All Pos' });
+});
+
+test('R145: Near Misses surface 18m-left players on Expiring <=12m filter and exclude Not Interested quotes', () => {
+  const almostExpiring = makeAdvice({
+    targetOverrides: { uid: 20, name: 'Eighteen Months', contractExpiryMonths: 18 },
+  });
+  const rejectedByAgent = makeAdvice({
+    targetOverrides: { uid: 21, name: 'Not Interested Target', contractExpiryMonths: 15 },
+  });
+
+  const nearMisses = findShortlistNearMisses({
+    allItems: [almostExpiring, rejectedByAgent],
+    matchedItems: [],
+    tierFilter: 'EXPIRING_12M',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+    agentQuotes: {
+      '21': {
+        targetUid: 21,
+        interest: 'not_interested',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        notes: '',
+        updatedAt: '2026-12-02',
+      },
+    },
+  });
+
+  assert.equal(nearMisses.length, 1);
+  assert.equal(nearMisses[0].item.target.name, 'Eighteen Months');
+  assert.match(nearMisses[0].missedReasons[0], /18m left \(filter: ≤12m\)/);
+  assert.deepEqual(nearMisses[0].relaxAction, { kind: 'clear_tier', label: 'Show All Tiers' });
+});
+
+test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches already exist, and never leak raw CA/PA', () => {
+  const items = [
+    makeAdvice({ targetOverrides: { uid: 31, name: 'A' } }),
+    makeAdvice({ targetOverrides: { uid: 32, name: 'B' } }),
+    makeAdvice({ targetOverrides: { uid: 33, name: 'C' } }),
+    makeAdvice({ bucketCode: 'ST', targetOverrides: { uid: 34, name: 'D', primaryPosition: 'ST' } }),
+  ];
+
+  // No active filter -> empty
+  assert.deepEqual(
+    findShortlistNearMisses({
+      allItems: items,
+      matchedItems: items,
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      search: '',
+      trackedTargets: [],
+    }),
+    []
+  );
+
+  // 3 exact matches -> empty
+  assert.deepEqual(
+    findShortlistNearMisses({
+      allItems: items,
+      matchedItems: items.slice(0, 3),
+      tierFilter: 'ALL',
+      posFilter: 'CB',
+      search: '',
+      trackedTargets: [],
+    }),
+    []
+  );
+
+  // Search-only with zero token overlap -> empty (no unrelated spam)
+  assert.deepEqual(
+    findShortlistNearMisses({
+      allItems: items,
+      matchedItems: [],
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      search: 'zzzznonexistent',
+      trackedTargets: [],
+    }),
+    []
+  );
+
+  // Quick helper sanity + zero raw CA/PA check
+  assert.equal(matchesShortlistTierFilter(items[0], 'ACTIONABLE', []), true);
+  assert.equal(matchesShortlistSearch(items[0], 'cb'), true);
+
+  const missed = findShortlistNearMisses({
+    allItems: items,
+    matchedItems: [],
+    tierFilter: 'LOAN',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+  });
+  assert.equal(missed.length, 3, 'Capped at top 3 near misses');
+  for (const nm of missed) {
+    for (const reason of nm.missedReasons) {
+      assert.doesNotMatch(reason, /\b(CA|PA)\b/, 'Near-miss reason must never mention raw CA/PA');
+    }
+  }
+});
+
+test('R145: ShortlistView wires Small-Club Quick Searches and Closest Near Misses into a single chip bar', () => {
+  const src = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/recruitment/ShortlistView.tsx'),
+    'utf8'
+  );
+  assert.match(src, /Upgrades for XI/);
+  assert.match(src, /Free Agents/);
+  assert.match(src, /Expiring ≤12m/);
+  assert.match(src, /Closest Near Misses/);
+  assert.match(src, /findShortlistNearMisses/);
+});
