@@ -42,6 +42,10 @@ import {
   formatSeasonRecapForAnalyst,
 } from './seasonRecapAwards';
 import {
+  buildProjectedWageRoomSummary,
+  formatProjectedWageRoomForAnalyst,
+} from './projectedWageRoom';
+import {
   CustomSlotOverride,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -618,6 +622,17 @@ export function buildLiveTacticalAnalystContext(
     ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net £${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)`
     : '';
   const cashflowLedger = buildCashflowLedgerSummary(decoded?.monthlyFinances ?? null);
+  const projectedWageRoomLine = formatProjectedWageRoomForAnalyst(
+    buildProjectedWageRoomSummary({
+      players,
+      saveDate,
+      wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
+      wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
+      balance: decoded?.finances?.balance ?? null,
+      monthlyNet: cashflowLedger.latest?.netCashflow ?? null,
+      monthlyBurnRate: runway?.monthlyBurnRate ?? null,
+    })
+  );
   const clubLines: string[] = [
     '=== LIVE CLUB SNAPSHOT ===',
     `Club: ${clubName !== '--' ? clubName : decoded?.meta.clubName || 'Managed Club'} | Mgr: ${managerName !== '--' ? managerName : decoded?.meta.managerName || 'Human Manager'} | Date: ${saveDate}`,
@@ -626,6 +641,7 @@ export function buildLiveTacticalAnalystContext(
     `Next: ${nextFixture}${nextCompetitionName ? ` [${nextCompetitionName}]` : ''}`,
     `Finances: Bal ${balance} | Player Wage Bill ${wageSpend}${runwayLabel}${sponsorshipSummary}${jobCentreSummary}`,
     ...(cashflowLedger.analystSummaryLine ? [cashflowLedger.analystSummaryLine] : []),
+    ...(projectedWageRoomLine ? [projectedWageRoomLine] : []),
     payrollIsCanonical
       ? 'Payroll Scope: "Player Wage Bill" is finance-table player wages only; Staff wages are separate and can exceed it. Never present it as total club payroll; per-player wages are individual contracts.'
       : 'Payroll Scope: no player wage bill decoded; per-player wages are individual contracts only — do not sum them as club payroll or staff wages.',

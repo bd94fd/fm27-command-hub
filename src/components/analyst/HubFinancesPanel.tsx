@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Info, Wallet } from 'lucide-react';
 import type { ClubFinancesPanelData } from '../../utils/clubFinances';
 import type { PlayerRecord } from '../../types/fm27';
+import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
 import { MetricInfoPopover } from '../MetricInfoPopover';
@@ -34,16 +35,32 @@ const FinancesStat: React.FC<{
 export interface HubFinancesPanelProps {
   data: ClubFinancesPanelData;
   players: PlayerRecord[];
+  saveDate?: string | null;
 }
 
 /** Cash, payroll, 12-month cashflow ledger, and sponsorship decoded from the save. */
 export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   data: financesPanel,
   players,
+  saveDate,
 }) => {
   const [showFullLedger, setShowFullLedger] = useState(false);
   const ledger = financesPanel.cashflowLedger;
   const latest = ledger.latest;
+  const projectedWageRoom = useMemo(
+    () =>
+      buildProjectedWageRoomSummary({
+        players,
+        saveDate,
+        wagePayrollWeekly: financesPanel.payroll.wagePayrollWeekly,
+        wageBudgetWeekly: financesPanel.payroll.wageBudgetWeekly,
+        balance: financesPanel.cash.balanceAmount,
+        monthlyNet: financesPanel.cash.monthlyNetAmount,
+        monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
+        currencySymbol: financesPanel.currencySymbol,
+      }),
+    [players, saveDate, financesPanel]
+  );
 
   return (
     <section
@@ -389,6 +406,50 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             hint="Included inside the Player Wage Bill above (not extra). Sum of individual player contracts — a subset of the player wage bill, lower because youth, loan, and bonus commitments are separate"
           />
         </div>
+        {projectedWageRoom.available && projectedWageRoom.expiringCount > 0 && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="text-micro font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
+              </div>
+              <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                {projectedWageRoom.expiringReliefLabel} unbanked relief ({projectedWageRoom.expiringCount} expiring)
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="min-w-0">
+                <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Current Wage Room
+                </div>
+                <div className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  {projectedWageRoom.currentWageRoomLabel}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  After ≤{projectedWageRoom.maxMonths}m Expiring Contracts
+                </div>
+                <div className="font-mono text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {projectedWageRoom.projectedWageRoomLabel}
+                </div>
+              </div>
+            </div>
+            {projectedWageRoom.topExpiringEarners.length > 0 && (
+              <div className="text-micro text-slate-600 dark:text-slate-400">
+                Largest expiring deals:{' '}
+                {projectedWageRoom.topExpiringEarners
+                  .map((e) => `${e.name} (${e.wageLabel})`)
+                  .join(' · ')}
+                {projectedWageRoom.expiringMissingWageCount > 0
+                  ? ` · ${projectedWageRoom.expiringMissingWageCount} without listed wage excluded`
+                  : ''}
+              </div>
+            )}
+            <p className="text-2xs text-slate-500 dark:text-slate-400">
+              {projectedWageRoom.unbankedNote}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">
