@@ -52,6 +52,15 @@ const PROFILES = [
     note: 'Pixel 7 portrait',
   },
   {
+    name: 'pixel-10-pro-xl',
+    viewport: { width: 448, height: 998 },
+    deviceScaleFactor: 2.625,
+    mobile: true,
+    touch: true,
+    userAgent: ANDROID_UA,
+    note: 'Pixel 10 Pro XL portrait',
+  },
+  {
     name: 'android-small',
     viewport: { width: 320, height: 568 },
     deviceScaleFactor: 2,

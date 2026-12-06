@@ -20,7 +20,13 @@
  * test; the manual checklist in docs/accessibility.md still applies.
  */
 
-import { connect, sleep, startBrowser, TAB_TARGETS } from './lib/browser.mjs';
+import {
+  connect,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
 
 const TABS = Object.keys(TAB_TARGETS);
 
@@ -210,8 +216,10 @@ function summariseStops(stops) {
 }
 
 async function sweepSection(client, args, tab, results, check) {
+  await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
+  await sleep(100);
   const opened = await client.evaluate(`(() => {
-    const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
+    const nav = [...document.querySelectorAll('nav[aria-label="Mobile sections"], nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
     return nav ? nav.querySelectorAll('button').length > 0 : false;
   })()`);
   if (!opened) {
@@ -220,33 +228,74 @@ async function sweepSection(client, args, tab, results, check) {
   }
   // Navigate with the keyboard, then confirm the section rendered.
   const target = TAB_TARGETS[tab];
-  if (target.nav) {
+  const isDesktopNav = await client.evaluate(`(() => {
+    const desktopNav = document.querySelector('nav[aria-label="Primary sections"]');
+    return Boolean(desktopNav && desktopNav.getClientRects().length > 0);
+  })()`);
+
+  if (isDesktopNav && (target.nav || target.sheet)) {
     await client.evaluate(`(() => {
-      const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
-      const button = [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(target.nav)}));
+      const nav = document.querySelector('nav[aria-label="Primary sections"]');
+      const label = ${JSON.stringify(target.nav || target.sheet)};
+      const button = [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(label));
       button?.focus();
-      return true;
+      return Boolean(button);
     })()`);
     await pressActivationKey(client, 'Enter');
     await sleep(900);
+  } else if (target.mobileHeaderAria) {
+    await client.evaluate(`(() => {
+      const btn = document.querySelector('button[aria-label=${JSON.stringify(target.mobileHeaderAria)}]');
+      btn?.focus();
+      return Boolean(btn);
+    })()`);
+    await pressActivationKey(client, 'Enter');
+    await sleep(900);
+  } else if (target.mobileNav && target.tab !== 'staff') {
+    await client.evaluate(`(() => {
+      const strip = [...document.querySelectorAll('nav[aria-label="Mobile sections"]')].find((n) => n.getClientRects().length > 0);
+      const button = strip ? [...strip.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(target.mobileNav)})) : null;
+      button?.focus();
+      return Boolean(button);
+    })()`);
+    await pressActivationKey(client, 'Enter');
+    await sleep(700);
+    if (target.mobileSubTab) {
+      await client.evaluate(`(() => {
+        const subLabel = ${JSON.stringify(target.mobileSubTab)};
+        const scope = document.querySelector('main') || document;
+        const subTabs = [...scope.querySelectorAll('[role="tablist"] button[role="tab"]')].filter((b) => b.getClientRects().length > 0);
+        const button = subTabs.find((b) => b.textContent.trim() === subLabel || b.textContent.trim().startsWith(subLabel));
+        button?.focus();
+        return Boolean(button);
+      })()`);
+      await pressActivationKey(client, 'Enter');
+      await sleep(700);
+    }
   } else {
-    // Matches and Staff sit behind the mobile More sheet, which this sweep opens
-    // and closes on the way; here it only has to reach the section.
+    // Staff and secondary workspaces sit inside the Menu quick-switcher drawer on mobile.
     const reached = await client.evaluate(`(() => {
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.focus();
+        return true;
+      }
       const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
       const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
       if (!more) return false;
-      more.click();
+      more.focus();
       return true;
     })()`);
-    await sleep(600);
     if (reached) {
+      await pressActivationKey(client, 'Enter');
+      await sleep(600);
       await client.evaluate(`(() => {
         const sheet = document.getElementById('mobile-more-sheet') || document;
-        const button = [...sheet.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(target.sheet)}));
-        button?.click();
-        return true;
+        const button = [...sheet.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(target.sheet || target.nav)}));
+        button?.focus();
+        return Boolean(button);
       })()`);
+      await pressActivationKey(client, 'Enter');
       await sleep(900);
     }
   }
@@ -428,15 +477,13 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   });
   await client.setFileInput('input[accept=".fm"]', savePath);
   await client
-    .waitFor(`/(\\d+)\\s*First Team/.test(document.body.innerText || '')`, {
+    .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
       timeout: args.timeout,
       interval: 1500,
       label: 'the squad after import',
     })
     .catch(() => null);
-  const loaded = await client.evaluate(
-    `/(\\d+)\\s*First Team/.test(document.body.innerText || '')`,
-  );
+  const loaded = Boolean(await client.evaluate(SAVE_HYDRATED_MARKER_EXPR));
   if (!loaded) {
     const visible = await client.evaluate(
       `(document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 240)`,
@@ -451,11 +498,12 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   }
 
   // Opening a player from the squad table is the path a keyboard user needs most.
+  await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
   await client.evaluate(`(() => {
-    const nav = [...document.querySelectorAll('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
-    const button = [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Squad'));
+    const nav = [...document.querySelectorAll('nav[aria-label="Mobile sections"], nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]')].find((n) => n.getClientRects().length > 0);
+    const button = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Squad')) : null;
     button?.click();
-    return true;
+    return Boolean(button);
   })()`);
   await sleep(1000);
   const opener = await client.evaluate(`(() => {

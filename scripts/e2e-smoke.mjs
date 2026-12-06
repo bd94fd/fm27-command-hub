@@ -39,7 +39,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { clickTab, connect, fetchJson, sleep, startBrowser, TAB_TARGETS } from './lib/browser.mjs';
+import {
+  clickTab,
+  connect,
+  fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
 const TABS = Object.keys(TAB_TARGETS);
@@ -187,7 +195,8 @@ async function resetStorage(client, url) {
 async function readSummary(client) {
   return client.evaluate(`(() => {
     const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-    const firstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
+    const desktopFirstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
+    const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*\\d+\\s*staff/) || [])[1] || 0);
     const pool = Number((text.match(/(\\d+)\\s*Full Pool/) || [])[1] || 0);
     const matches = Number((text.match(/(\\d+)\\s*matches?/) || [])[1] || 0);
     const date = (text.match(/(\\d{2}\\/\\d{2}\\/\\d{4})/) || [])[1] || null;
@@ -204,6 +213,7 @@ async function readSummary(client) {
         };
       }
     } catch {}
+    const firstTeam = desktopFirstTeam || mobilePlayers || stored?.players || 0;
     return { text: text.slice(0, 400), firstTeam, pool, matches, date, club, stored };
   })()`);
 }
@@ -342,10 +352,11 @@ async function runProfile(
   await resetStorage(client, args.url);
   const landed = await client.evaluate(`(() => {
     const text = document.querySelector('main')?.innerText || '';
+    const hasSave = Boolean(${SAVE_HYDRATED_MARKER_EXPR});
     return {
       hasShell: Boolean(document.querySelector('main[data-active-tab]')),
-      mentionsSave: /Start with your save file|\\.fm/i.test(text),
-      alreadyLoaded: /First Team/.test(text),
+      mentionsSave: /Start with your save file|\\.fm|Import/i.test(text),
+      alreadyLoaded: hasSave,
     };
   })()`);
   check(
@@ -375,20 +386,15 @@ async function runProfile(
     )
     .catch(() => null);
   check('a half-written save is refused with a readable message', Boolean(refused));
-  const stillEmpty = await client.evaluate(`!/First Team/.test(document.body.innerText || '')`);
+  const stillEmpty = await client.evaluate(`!Boolean(${SAVE_HYDRATED_MARKER_EXPR})`);
   check('a refused save does not half-load the app', stillEmpty);
 
   // Step 2: import the save, whichever way this profile decodes it.
   await client.setFileInput('input[accept=".fm"]', savePath);
   const importStarted = Date.now();
-  const loadExpr = `(() => {
-    const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-    const firstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
-    return firstTeam > 0 ? firstTeam : 0;
-  })()`;
   let loaded = 0;
   try {
-    loaded = await client.waitFor(loadExpr, {
+    loaded = await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {
       timeout: args.timeout,
       interval: 1500,
       label: 'the squad to appear after import',
@@ -563,13 +569,36 @@ async function runProfile(
   // Step 5: back up, wipe, restore. A missing control or a missing file is a
   // failure, never a quiet skip, or a broken export would read as a pass.
   const before = await readSummary(client);
-  const exported = await client.evaluate(`(() => {
-    const button = [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'));
-    if (!button) return false;
-    button.click();
-    return true;
+  const exportMode = await client.evaluate(`(() => {
+    const direct = [...document.querySelectorAll('button')].find(
+      (b) => b.getClientRects().length > 0 && (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'),
+    );
+    if (direct) {
+      direct.click();
+      return 'direct';
+    }
+    const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+    if (menuBtn && menuBtn.getClientRects().length > 0) {
+      menuBtn.click();
+      return 'opened-sheet';
+    }
+    return '';
   })()`);
-  check('the Backup control is on screen and clickable', Boolean(exported));
+  let exported = exportMode === 'direct';
+  if (exportMode === 'opened-sheet') {
+    await sleep(500);
+    exported = Boolean(
+      await client.evaluate(`(() => {
+        const sheet = document.getElementById('mobile-more-sheet');
+        if (!sheet) return false;
+        const btn = [...sheet.querySelectorAll('button')].find((b) => /Export JSON Backup|Backup/i.test(b.textContent || ''));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`),
+    );
+  }
+  check('the Backup control is on screen and clickable', exported);
 
   let backupPath = null;
   if (exported) {
@@ -605,9 +634,7 @@ async function runProfile(
     check('the restored campaign survives a reload', false, 'no backup file to restore');
   } else {
     await resetStorage(client, args.url);
-    const emptyAgain = await client.evaluate(
-      `!/First Team/.test(document.querySelector('main')?.innerText || '')`,
-    );
+    const emptyAgain = await client.evaluate(`!Boolean(${SAVE_HYDRATED_MARKER_EXPR})`);
     check('wiping the browser really clears the save', emptyAgain);
 
     await client.setFileInput('input[accept=".json"]', backupPath);

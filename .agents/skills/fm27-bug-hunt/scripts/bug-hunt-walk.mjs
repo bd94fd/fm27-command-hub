@@ -21,6 +21,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
   TAB_TARGETS,
@@ -31,11 +32,17 @@ const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
 function parseArgs(argv) {
+  const parseViewportItem = (item) => {
+    const [w, h] = item.trim().toLowerCase().split('x').map(Number);
+    if (!w || !h) throw new Error(`Invalid viewport: ${item}`);
+    return { name: `${w}x${h}`, width: w, height: h, mobile: w <= 600 };
+  };
   const args = {
     url: process.env.BUG_HUNT_URL || 'http://localhost:12000',
     cdp: process.env.CDP_URL || 'http://127.0.0.1:9222',
     save: null,
     viewport: { name: '390x844', width: 390, height: 844, mobile: true },
+    viewports: [{ name: '390x844', width: 390, height: 844, mobile: true }],
     out: '.agents_tmp/bug-hunt',
     json: false,
     timeout: 420000,
@@ -50,10 +57,12 @@ function parseArgs(argv) {
     else if (key === '--save' && value) args.save = value;
     else if (key === '--out' && value) args.out = value;
     else if (key === '--timeout' && value) args.timeout = Number(value);
-    else if (key === '--viewport' && value) {
-      const [w, h] = value.trim().toLowerCase().split('x').map(Number);
-      if (!w || !h) throw new Error(`Invalid viewport: ${value}`);
-      args.viewport = { name: `${w}x${h}`, width: w, height: h, mobile: w <= 600 };
+    else if (key === '--viewports' && value) {
+      args.viewports = value.split(',').map(parseViewportItem);
+      args.viewport = args.viewports[0];
+    } else if (key === '--viewport' && value) {
+      args.viewport = parseViewportItem(value);
+      args.viewports = [args.viewport];
     } else if (key === '--json') args.json = true;
     else if (key === '--help' || key === '-h') args.help = true;
     else throw new Error(`Unknown argument: ${raw}`);
@@ -254,161 +263,195 @@ async function main() {
   try {
     client = await connect(args.cdp);
     const origin = new URL(args.url).origin;
-    await clearBrowserState(client, origin);
-    await applyViewport(client, args.viewport);
+    const viewportReports = [];
 
-    const steps = [];
+    for (const vp of args.viewports) {
+      await clearBrowserState(client, origin);
+      await applyViewport(client, vp);
 
-    // 1. Clean first-run boot
-    steps.push(
-      await runStep(client, 'First-run boot (clean storage)', async () => {
-        await client.navigate(args.url, 2000);
-        const hasInput = await client.waitFor(
-          `Boolean(document.querySelector('input[accept=".fm"]'))`,
-          { timeout: 15000, label: '.fm file input' },
-        );
-        return { hasFileInput: Boolean(hasInput) };
-      }),
-    );
+      const steps = [];
 
-    // 2. Real .fm save import
-    steps.push(
-      await runStep(client, 'Import real .fm save', async () => {
-        const started = Date.now();
-        await client.setFileInput('input[accept=".fm"]', savePath);
-        const hydratedMarker = await client.waitFor(
-          `(() => {
-            const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-            const firstTeamMatch = text.match(/(\\d+)\\s*First Team/);
-            if (firstTeamMatch && Number(firstTeamMatch[1]) > 0) {
-              return { mode: 'desktop-hub', firstTeamCount: Number(firstTeamMatch[1]) };
-            }
-            if (/Live Save\\s*·/i.test(text) && !/Awaiting \\.fm Save/i.test(text)) {
-              return { mode: 'mobile-home', liveSave: true };
-            }
-            return null;
-          })()`,
-          { timeout: args.timeout, interval: 1500, label: 'real save hydration' },
-        );
-        // Wait for background Stage 4/4 sync pill to finish if still decoding
-        await client
-          .waitFor(
-            `(() => {
-              const body = (document.body?.innerText || '').replace(/\\s+/g, ' ');
-              return !/Stage \\d\\/4|Finishing background decode|Loading fixtures/i.test(body);
-            })()`,
-            { timeout: 180000, interval: 2000, label: 'background decode completion' },
-          )
-          .catch(() => null);
-        await sleep(1000);
-        return { ...hydratedMarker, importSeconds: Math.round((Date.now() - started) / 1000) };
-      }),
-    );
-
-    // 3. Walk all 6 sections
-    for (const tabLabel of TABS) {
+      // 1. Clean first-run boot
       steps.push(
-        await runStep(client, `Section: ${tabLabel}`, async () => {
-          const switched = await clickTab(client.evaluate, sleep, tabLabel);
-          if (!switched) throw new Error(`Failed to switch to section ${tabLabel}`);
-          await sleep(500);
-          return { switched };
+        await runStep(client, 'First-run boot (clean storage)', async () => {
+          await client.navigate(args.url, 2000);
+          const hasInput = await client.waitFor(
+            `Boolean(document.querySelector('input[accept=".fm"]'))`,
+            { timeout: 15000, label: '.fm file input' },
+          );
+          return { hasFileInput: Boolean(hasInput) };
         }),
       );
+
+      // 2. Real .fm save import
+      steps.push(
+        await runStep(client, 'Import real .fm save', async () => {
+          const started = Date.now();
+          await client.setFileInput('input[accept=".fm"]', savePath);
+          const hydratedCount = await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+            timeout: args.timeout,
+            interval: 1500,
+            label: 'real save hydration',
+          });
+          // Wait for background Stage 4/4 sync pill to finish if still decoding
+          await client
+            .waitFor(
+              `(() => {
+                const body = (document.body?.innerText || '').replace(/\\s+/g, ' ');
+                return !/Stage \\d\\/4|Finishing background decode|Loading fixtures/i.test(body);
+              })()`,
+              { timeout: 180000, interval: 2000, label: 'background decode completion' },
+            )
+            .catch(() => null);
+          await sleep(1000);
+          return { hydratedCount, importSeconds: Math.round((Date.now() - started) / 1000) };
+        }),
+      );
+
+      // 3. Walk all 6 sections
+      for (const tabLabel of TABS) {
+        steps.push(
+          await runStep(client, `Section: ${tabLabel}`, async () => {
+            const switched = await clickTab(client.evaluate, sleep, tabLabel);
+            if (!switched) throw new Error(`Failed to switch to section ${tabLabel}`);
+            await sleep(500);
+            return { switched };
+          }),
+        );
+      }
+
+      // 4. Walk core overlays: Menu / More sheet
+      steps.push(
+        await runStep(client, 'Overlay: Menu / More sheet', async () => {
+          const opened = await client.evaluate(`(() => {
+            const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+            if (menuBtn && menuBtn.getClientRects().length > 0) {
+              menuBtn.click();
+              return true;
+            }
+            const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+            const btn = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`);
+          if (opened) {
+            await sleep(500);
+            await client.pressEscape();
+            await sleep(300);
+          }
+          return { opened };
+        }),
+      );
+
+      // 5. Walk core overlays: Share & Export modal (header button on desktop or MobileMoreSheet on mobile)
+      steps.push(
+        await runStep(client, 'Overlay: Share & Export', async () => {
+          const triggerMode = await client.evaluate(`(() => {
+            const btn = [...document.querySelectorAll('button')].find(
+              (b) =>
+                b.getClientRects().length > 0 &&
+                (/share/i.test(b.getAttribute('aria-label') || '') ||
+                  /^Share$/i.test(b.textContent.trim())),
+            );
+            if (btn) {
+              btn.click();
+              return 'direct';
+            }
+            const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+            if (menuBtn && menuBtn.getClientRects().length > 0) {
+              menuBtn.click();
+              return 'opened-sheet';
+            }
+            return '';
+          })()`);
+          let opened = triggerMode === 'direct';
+          if (triggerMode === 'opened-sheet') {
+            await sleep(450);
+            opened = Boolean(
+              await client.evaluate(`(() => {
+                const sheet = document.getElementById('mobile-more-sheet');
+                if (!sheet) return false;
+                const btn = [...sheet.querySelectorAll('button')].find((b) => /Share/i.test(b.textContent || ''));
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`),
+            );
+          }
+          if (opened) {
+            await sleep(600);
+            await client.pressEscape();
+            await sleep(300);
+          }
+          return { opened };
+        }),
+      );
+
+      // 6. Walk core overlays: Player Detail modal (from Squad)
+      steps.push(
+        await runStep(client, 'Overlay: Player Detail', async () => {
+          await clickTab(client.evaluate, sleep, 'Squad');
+          await sleep(500);
+          const opened = await client.evaluate(`(() => {
+            const main = document.querySelector('main');
+            if (!main) return false;
+            const rowBtn = [...main.querySelectorAll('button, tr[tabindex="0"], [role="button"]')].find(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                /★/.test(el.textContent || '') &&
+                !/show all|show more|filter|sort|compare|export/i.test(el.textContent || ''),
+            );
+            if (!rowBtn) return false;
+            rowBtn.click();
+            return true;
+          })()`);
+          if (opened) {
+            await sleep(700);
+            await client.pressEscape();
+            await sleep(300);
+          }
+          return { opened };
+        }),
+      );
+
+      const allIssues = steps.flatMap((s) => s.issues);
+      viewportReports.push({
+        viewport: vp,
+        summary: {
+          stepsRun: steps.length,
+          stepsPassed: steps.filter((s) => s.ok).length,
+          totalIssues: allIssues.length,
+          p0: allIssues.filter((i) => i.severity === 'P0').length,
+          p1: allIssues.filter((i) => i.severity === 'P1').length,
+          p2: allIssues.filter((i) => i.severity === 'P2').length,
+        },
+        steps,
+      });
     }
 
-    // 4. Walk core overlays: Menu / More sheet
-    steps.push(
-      await runStep(client, 'Overlay: Menu / More sheet', async () => {
-        const opened = await client.evaluate(`(() => {
-          const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
-          if (menuBtn && menuBtn.getClientRects().length > 0) {
-            menuBtn.click();
-            return true;
-          }
-          const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-          const btn = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`);
-        if (opened) {
-          await sleep(500);
-          await client.pressEscape();
-          await sleep(300);
-        }
-        return { opened };
-      }),
+    const combinedSteps = viewportReports.flatMap((r) =>
+      r.steps.map((s) => ({ ...s, step: `[${r.viewport.name}] ${s.step}` })),
     );
-
-    // 5. Walk core overlays: Share & Export modal
-    steps.push(
-      await runStep(client, 'Overlay: Share & Export', async () => {
-        const opened = await client.evaluate(`(() => {
-          const btn = [...document.querySelectorAll('button')].find(
-            (b) =>
-              b.getClientRects().length > 0 &&
-              (/share/i.test(b.getAttribute('aria-label') || '') ||
-                /^Share$/i.test(b.textContent.trim())),
-          );
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`);
-        if (opened) {
-          await sleep(600);
-          await client.pressEscape();
-          await sleep(300);
-        }
-        return { opened };
-      }),
-    );
-
-    // 6. Walk core overlays: Player Detail modal (from Squad)
-    steps.push(
-      await runStep(client, 'Overlay: Player Detail', async () => {
-        await clickTab(client.evaluate, sleep, 'Squad');
-        await sleep(500);
-        const opened = await client.evaluate(`(() => {
-          const main = document.querySelector('main');
-          if (!main) return false;
-          const rowBtn = [...main.querySelectorAll('button, tr[tabindex="0"], [role="button"]')].find(
-            (el) =>
-              el.getClientRects().length > 0 &&
-              /★/.test(el.textContent || '') &&
-              !/show all|show more|filter|sort|compare|export/i.test(el.textContent || ''),
-          );
-          if (!rowBtn) return false;
-          rowBtn.click();
-          return true;
-        })()`);
-        if (opened) {
-          await sleep(700);
-          await client.pressEscape();
-          await sleep(300);
-        }
-        return { opened };
-      }),
-    );
-
-    const allIssues = steps.flatMap((s) => s.issues);
+    const allIssues = combinedSteps.flatMap((s) => s.issues);
     const report = {
       generatedAt: new Date().toISOString(),
       url: args.url,
-      viewport: args.viewport,
+      viewport: viewportReports[0].viewport,
+      viewports: viewportReports,
       save: {
         name: basename(savePath),
         sizeMB: Number((saveStat.size / (1024 * 1024)).toFixed(1)),
       },
       summary: {
-        stepsRun: steps.length,
-        stepsPassed: steps.filter((s) => s.ok).length,
+        stepsRun: combinedSteps.length,
+        stepsPassed: combinedSteps.filter((s) => s.ok).length,
         totalIssues: allIssues.length,
         p0: allIssues.filter((i) => i.severity === 'P0').length,
         p1: allIssues.filter((i) => i.severity === 'P1').length,
         p2: allIssues.filter((i) => i.severity === 'P2').length,
       },
-      steps,
+      steps: combinedSteps,
     };
 
     const outDir = resolve(args.out);

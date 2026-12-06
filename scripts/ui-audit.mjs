@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { findChromeBinary } from './lib/browser.mjs';
 
 const MIN_TAP_PX = 36;
 const TABS = ['Hub & Analyst', 'Squad', 'Tactics & Corners', 'Transfers', 'Matches', 'Staff'];
@@ -27,6 +28,14 @@ const VIEWPORTS = [
     width: 390,
     height: 844,
     deviceScaleFactor: 2,
+    mobile: true,
+    enforceTargets: true,
+  },
+  {
+    name: 'pixel-10-pro-xl',
+    width: 448,
+    height: 998,
+    deviceScaleFactor: 2.625,
     mobile: true,
     enforceTargets: true,
   },
@@ -73,7 +82,7 @@ async function ensureBrowser(cdp) {
   }
 
   const port = new URL(cdp).port || '9222';
-  const binary = process.env.CHROME_BIN || 'chromium';
+  const binary = findChromeBinary();
   const profile = mkdtempSync(join(tmpdir(), 'fm27-ui-audit-'));
   const child = spawn(
     binary,
