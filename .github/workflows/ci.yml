@@ -40,6 +40,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PYTHONPYCACHEPREFIX: /tmp/fm27-pycache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -82,11 +84,8 @@ jobs:
         continue-on-error: true
         run: npm run check:fmsave
 
-      - name: Run unit test suite
-        run: npm test
-
-      - name: Run test coverage gate
-        run: npm run test:coverage
+      - name: Run test and coverage gate
+        run: npm run test:coverage:quiet
 
       - name: Build production bundle
         run: npm run build
