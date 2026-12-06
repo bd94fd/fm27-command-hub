@@ -6,7 +6,7 @@ import {
   computeDynamicSquadTierBenchmarks,
   parseSignedMoneyString,
 } from './transferAudit';
-import { computeDynamicScatterScale } from '../components/FootballAnalyticsCharts';
+import { computeDynamicScatterScale } from '../components/charts/chartScaleHelpers';
 import { DivisionBenchmarks } from '../types/fmSave';
 
 function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {

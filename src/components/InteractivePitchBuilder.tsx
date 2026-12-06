@@ -27,6 +27,7 @@ import {
   OUT_OF_POSSESSION_ROLES,
 } from '../utils/fm27RoleMatcher';
 import {
+  type BestXiResult,
   buildLineupFromSavedTactic,
   buildSuspensionLookup,
   computeDurabilityProfile,
@@ -247,6 +248,7 @@ export interface InteractivePitchBuilderProps {
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly: (val: boolean) => void;
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
+  preSolvedResult?: BestXiResult | null;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
 }
@@ -307,6 +309,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onChangeCustomSlots,
   onChangeApplyToAnalystOnly,
   onSolvedLineupChange,
+  preSolvedResult = null,
   onSelectPlayer,
   onAskAnalyst,
 }) => {
@@ -346,19 +349,28 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const effectiveLineupMode: 'save' | 'best' | 'bteam' =
     lineupMode === 'save' && !savedTacticLineup ? 'best' : lineupMode;
 
-  const solved = useMemo(
-    () =>
-      solveBestXi(players, {
-        shape: activeShape,
-        customSlots,
-        excludeInjured: true,
-        excludeSuspended: true,
-        activeSuspensions,
-        nextCompetitionName,
-        minSharpness: sharpnessFilter ? 70 : undefined,
-      }),
-    [players, activeShape, customSlots, activeSuspensions, nextCompetitionName, sharpnessFilter]
-  );
+  const solved = useMemo(() => {
+    if (!sharpnessFilter && preSolvedResult) {
+      return preSolvedResult;
+    }
+    return solveBestXi(players, {
+      shape: activeShape,
+      customSlots,
+      excludeInjured: true,
+      excludeSuspended: true,
+      activeSuspensions,
+      nextCompetitionName,
+      minSharpness: sharpnessFilter ? 70 : undefined,
+    });
+  }, [
+    players,
+    activeShape,
+    customSlots,
+    activeSuspensions,
+    nextCompetitionName,
+    sharpnessFilter,
+    preSolvedResult,
+  ]);
 
   // Merge manual player overrides from customSlots onto the active XI
   const activeSlots: SolvedSlot[] = useMemo(() => {

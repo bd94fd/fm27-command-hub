@@ -1,5 +1,4 @@
 import { PlayerRecord } from '../types/fm27';
-export { inferFm27Roles } from '../utils/fm27RoleMatcher';
 
 /**
  * Clean baseline metadata before a .fm save or CSV export is imported.

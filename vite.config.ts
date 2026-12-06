@@ -162,6 +162,9 @@ export default defineConfig(({ command, mode }) => {
               {
                 includeDependenciesRecursively: false,
                 name(moduleId) {
+                  if (/[\\/]src[\\/]data[\\/]fm27Roles\.json$/.test(moduleId)) {
+                    return 'fm27-roles-data';
+                  }
                   const match = moduleId.match(
                     /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]([^/\\]+)\.m?js$/,
                   );

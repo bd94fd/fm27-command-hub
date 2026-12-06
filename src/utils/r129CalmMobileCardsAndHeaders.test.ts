@@ -64,7 +64,7 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
   const home = readSrc('src/components/shell/MobileClubHome.tsx');
   const shortlist = readSrc('src/components/recruitment/ShortlistView.tsx');
   const compareView = readSrc('src/components/squad/SquadCompareView.tsx');
-  const h2hModal = readSrc('src/components/HeadToHeadCompareModal.tsx');
+  const h2hPanel = readSrc('src/components/HeadToHeadPanel.tsx');
   const seasonRecap = readSrc('src/components/SeasonRecapAwardsCard.tsx');
   const depthCard = readSrc('src/components/squad/SquadDepthVerdictCard.tsx');
 
@@ -79,9 +79,9 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
     /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap/
   );
 
-  // Compare shows unclipped Player A & B wages below selects & in H2H modal
+  // Compare shows unclipped Player A & B wages below selects & in H2H panel
   assert.match(compareView, /formatWeeklyWage\(comparePlayerB\.wagePw\)/);
-  assert.match(h2hModal, /model\.right\.wageLabel/);
+  assert.match(h2hPanel, /model\.right\.wageLabel/);
 
   // Season Recap uses 2x2 mobile grid + full Clean Sheets label (never Clean Sh.)
   assert.match(seasonRecap, /grid grid-cols-2 sm:grid-cols-4/);

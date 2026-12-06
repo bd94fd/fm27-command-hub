@@ -65,7 +65,6 @@ import {
   formatStepTimingLabel,
 } from '../utils/fmSaveUiHelpers';
 import { buildSaveDataQualityReport } from '../utils/saveDataQuality';
-import { DataQualityPanel } from './DataQualityPanel';
 import type {
   FmSaveProgressStage,
   FmImportScope,
@@ -107,7 +106,6 @@ import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
 import { AnalystChatFeed } from './analyst/AnalystChatFeed';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { AnalystLevelPicker } from './analyst/AnalystLevelPicker';
-import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 import { NextMatchBriefingCard } from './analyst/NextMatchBriefingCard';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
@@ -120,9 +118,24 @@ import {
   mergeAnalystCitations,
   stripInlineCitations,
 } from '../utils/analystCitations';
-import { SaveCompatibilityPanel } from './SaveCompatibilityPanel';
 
 export { isUsableSponsorshipDeal, filterUsableSponsorshipDeals } from '../utils/clubFinances';
+
+const HubFinancesPanel = lazy(() =>
+  import('./analyst/HubFinancesPanel').then((m) => ({
+    default: m.HubFinancesPanel,
+  }))
+);
+const DataQualityPanel = lazy(() =>
+  import('./DataQualityPanel').then((m) => ({
+    default: m.DataQualityPanel,
+  }))
+);
+const SaveCompatibilityPanel = lazy(() =>
+  import('./SaveCompatibilityPanel').then((m) => ({
+    default: m.SaveCompatibilityPanel,
+  }))
+);
 
 const SaveSnapshotDiffPanel = lazy(() =>
   import('./SaveSnapshotDiffPanel').then((m) => ({
@@ -451,6 +464,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setLivePreFlightValidation(null);
       return;
     }
+    if (!isDesktopViewport && mobileHubView !== 'chat') {
+      return;
+    }
     let cancelled = false;
     const runValidation = () => {
       void import('../utils/analystPayload')
@@ -496,6 +512,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     };
   }, [
     hasLoadedSave,
+    isDesktopViewport,
+    mobileHubView,
     clubName,
     managerName,
     currentSaveDate,
@@ -862,22 +880,22 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     disarmClearChat();
   }, [chatClubKey, setTurns, disarmClearChat]);
 
-  const financesPanel = useMemo(
-    () =>
-      buildFinancesPanelFromSave({
-        hydratedSave: hydratedFmSave,
-        players,
-        staff,
-        balanceLabel: balance,
-        wageSpendLabel: wageSpend,
-      }),
-    [hydratedFmSave, balance, wageSpend, staff, players]
-  );
+  const financesPanel = useMemo(() => {
+    if (!isDesktopViewport && mobileHubView !== 'finances') return null;
+    return buildFinancesPanelFromSave({
+      hydratedSave: hydratedFmSave,
+      players,
+      staff,
+      balanceLabel: balance,
+      wageSpendLabel: wageSpend,
+    });
+  }, [hydratedFmSave, balance, wageSpend, staff, players, isDesktopViewport, mobileHubView]);
 
   const dataQualityReport = useMemo(() => {
+    if (!isDesktopViewport && mobileHubView !== 'data') return null;
     const decoded = hydratedFmSave?.decodedPayload;
     return decoded ? buildSaveDataQualityReport(decoded) : null;
-  }, [hydratedFmSave]);
+  }, [hydratedFmSave, isDesktopViewport, mobileHubView]);
 
   const saveCompatibility = useMemo(
     () => resolveSaveCompatibility(hydratedFmSave?.decodedPayload?.meta),
@@ -1821,7 +1839,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             mobileHubView === 'finances' ? 'block p-3.5 md:p-0' : 'hidden md:block'
           }
         >
-          <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
+          {financesPanel && (
+            <Suspense fallback={null}>
+              <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
+            </Suspense>
+          )}
         </div>
       )}
 
@@ -1835,10 +1857,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           }
         >
           {dataQualityReport ? (
-            <>
+            <Suspense fallback={null}>
               <DataQualityPanel report={dataQualityReport} />
               <SaveCompatibilityPanel compatibility={saveCompatibility} />
-            </>
+            </Suspense>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
