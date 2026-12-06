@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { PlayerRecord } from '../types/fm27';
@@ -224,4 +225,37 @@ test('R138: InteractivePitchBuilder renders Tactic Pulse Strip (IP/OOP + Setup) 
   assert.match(html, />Status</);
   assert.match(html, />Rest Def</);
   assert.match(html, />Form</);
+});
+
+test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstructions into >= 36px mobile drawers while keeping desktop inline', () => {
+  const warRoom = readFileSync(
+    new URL('../components/TacticalWarRoom.tsx', import.meta.url),
+    'utf8'
+  );
+
+  // Independent mobile disclosure state + auto-reset on sub-tab switch
+  assert.match(warRoom, /const \[showMobileLastMatch, setShowMobileLastMatch\] = useState/);
+  assert.match(warRoom, /const \[showMobilePlayCheck, setShowMobilePlayCheck\] = useState/);
+  assert.match(
+    warRoom,
+    /useEffect\(\(\) => \{\s*setShowMobileLastMatch\(false\);\s*setShowMobilePlayCheck\(false\);\s*\}, \[subTab\]\);/
+  );
+
+  // Pitch builder remains first on mobile above the fold
+  assert.match(warRoom, /className="order-1 md:order-2">\s*<InteractivePitchBuilder/);
+
+  // Mobile drawer toggles use >= 40px height, aria-expanded, and Lucide ChevronDown/ChevronUp
+  assert.match(
+    warRoom,
+    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*md:hidden[^>]*min-h-\[40px\]/
+  );
+  assert.match(
+    warRoom,
+    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*md:hidden[^>]*min-h-\[40px\]/
+  );
+  assert.match(warRoom, /import \{[^}]*ChevronDown[^}]*ChevronUp[^}]*\} from 'lucide-react'/s);
+
+  // Desktop renders inline transparently via hidden md:block
+  assert.match(warRoom, /className=\{showMobileLastMatch \? 'block' : 'hidden md:block'\}/);
+  assert.match(warRoom, /className=\{showMobilePlayCheck \? 'block' : 'hidden md:block'\}/);
 });

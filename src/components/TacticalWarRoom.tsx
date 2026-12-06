@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Crosshair,
   Shield,
@@ -110,6 +112,13 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [companionMode, setCompanionMode] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
+  const [showMobileLastMatch, setShowMobileLastMatch] = useState<boolean>(false);
+  const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
+
+  useEffect(() => {
+    setShowMobileLastMatch(false);
+    setShowMobilePlayCheck(false);
+  }, [subTab]);
 
   const activeShape = controlledShape ?? localShape;
   const customSlots = controlledCustomSlots ?? localCustomSlots;
@@ -388,18 +397,63 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
             })()}
 
             <div className="flex flex-col gap-5">
-              {hydratedFmSave && (hydratedFmSave.lastMatchTactic || (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) && (
-                <div className="order-2 md:order-1">
-                  <LastMatchTacticBlueprintCard
-                    decodedPayload={hydratedFmSave.decodedPayload}
-                    defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
-                    players={players}
-                    dictionaryVersion={dictionaryVersion}
-                    onOpenCalibrationLab={onOpenCalibrationLab}
-                    onAskAnalyst={onAskAnalyst}
-                  />
-                </div>
-              )}
+              {hydratedFmSave && (hydratedFmSave.lastMatchTactic || (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) && (() => {
+                const lmt = hydratedFmSave.lastMatchTactic;
+                const fallbackTac = hydratedFmSave.decodedPayload?.tactics?.[0];
+                const lastMatchSummary = lmt
+                  ? [
+                      lmt.tacticName,
+                      lmt.inPossessionFormation,
+                      lmt.mentality,
+                      typeof lmt.tacticalEffectivenessScore === 'number'
+                        ? `${lmt.tacticalEffectivenessScore}/100`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : fallbackTac?.name || 'Active Save Tactic';
+
+                return (
+                  <div className="order-2 md:order-1 space-y-2 md:space-y-0">
+                    <button
+                      type="button"
+                      aria-expanded={showMobileLastMatch}
+                      className="md:hidden w-full min-h-[40px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                      onClick={() => setShowMobileLastMatch((prev) => !prev)}
+                    >
+                      <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                        <Shield className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            Last Match Tactic Blueprint
+                          </div>
+                          <div className="text-micro text-slate-600 dark:text-slate-400 truncate">
+                            {lastMatchSummary}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center gap-1 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span>{showMobileLastMatch ? 'Hide' : 'View'}</span>
+                        {showMobileLastMatch ? (
+                          <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+                    <div className={showMobileLastMatch ? 'block' : 'hidden md:block'}>
+                      <LastMatchTacticBlueprintCard
+                        decodedPayload={hydratedFmSave.decodedPayload}
+                        defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
+                        players={players}
+                        dictionaryVersion={dictionaryVersion}
+                        onOpenCalibrationLab={onOpenCalibrationLab}
+                        onAskAnalyst={onAskAnalyst}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="order-1 md:order-2">
                 <InteractivePitchBuilder
@@ -424,13 +478,45 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               </div>
             </div>
 
-            <PlayVsInstructionsCard
-              matches={matches}
-              tactic={hydratedFmSave?.lastMatchTactic ?? null}
-              players={players}
-              onAskAnalyst={onAskAnalyst}
-              onOpenKnowledgeBase={onOpenKnowledgeBase}
-            />
+            <div className="space-y-2 md:space-y-0">
+              <button
+                type="button"
+                aria-expanded={showMobilePlayCheck}
+                className="md:hidden w-full min-h-[40px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                onClick={() => setShowMobilePlayCheck((prev) => !prev)}
+              >
+                <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                  <ClipboardList className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      Play vs Instructions
+                    </div>
+                    <div className="text-micro text-slate-600 dark:text-slate-400 truncate">
+                      {matches.length >= 3
+                        ? `${matches.length} logged matches · Check if play matches setup`
+                        : 'Compare match stats against active instructions'}
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 inline-flex items-center gap-1 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span>{showMobilePlayCheck ? 'Hide' : 'View'}</span>
+                  {showMobilePlayCheck ? (
+                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+              <div className={showMobilePlayCheck ? 'block' : 'hidden md:block'}>
+                <PlayVsInstructionsCard
+                  matches={matches}
+                  tactic={hydratedFmSave?.lastMatchTactic ?? null}
+                  players={players}
+                  onAskAnalyst={onAskAnalyst}
+                  onOpenKnowledgeBase={onOpenKnowledgeBase}
+                />
+              </div>
+            </div>
 
             {competitionRules?.matchdaySubsLimit && (
               <div className="px-4 py-2.5 rounded-xl border border-sky-500/30 bg-sky-950/20 text-xs text-sky-200 flex flex-wrap items-center justify-between gap-2">
