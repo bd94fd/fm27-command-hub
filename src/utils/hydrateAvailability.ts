@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { normalizePlayerName } from './fmFileImporter';
+import { normalizePlayerName } from './displayValue';
 import type { ActiveSuspensionRecord } from '../types/fmSave';
 
 export interface AvailabilityIndex {

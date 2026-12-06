@@ -164,16 +164,6 @@ export function classifyMatchEntryBucket(
   return base;
 }
 
-export function matchesCompetitionFilter(
-  competition: string | null | undefined,
-  filter: MatchCompetitionFilter
-): boolean {
-  if (filter === 'all') return true;
-  const bucket = classifyMatchCompetitionBucket(competition);
-  if (filter === 'competitive') return bucket === 'league' || bucket === 'cup';
-  return bucket === filter;
-}
-
 export function matchesEntryCompetitionFilter(
   match: Pick<MatchLogEntry, 'competition' | 'date' | 'result'>,
   filter: MatchCompetitionFilter,

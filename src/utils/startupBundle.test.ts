@@ -86,3 +86,57 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
     );
   }
 });
+
+test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modules stay gone, and lazy UI chunks stay off index-*.js', () => {
+  const displaySource = readFileSync(new URL('./displayValue.ts', import.meta.url), 'utf8');
+  const hydratorSource = readFileSync(new URL('./fmSaveHydrator.ts', import.meta.url), 'utf8');
+  const mergeSource = readFileSync(new URL('./hydratePlayerMerge.ts', import.meta.url), 'utf8');
+  const availabilitySource = readFileSync(
+    new URL('./hydrateAvailability.ts', import.meta.url),
+    'utf8'
+  );
+  const squadCardsSource = readFileSync(
+    new URL('../components/squad/SquadCardsList.tsx', import.meta.url),
+    'utf8'
+  );
+  const scatterSource = readFileSync(
+    new URL('../components/charts/SquadScatterAndPlannerCharts.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(displaySource, /export function normalizePlayerName\(/);
+  assert.doesNotMatch(hydratorSource, /from '\.\/fmFileImporter'/);
+  assert.doesNotMatch(mergeSource, /from '\.\/fmFileImporter'/);
+  assert.doesNotMatch(availabilitySource, /from '\.\/fmFileImporter'/);
+
+  assert.equal(
+    existsSync(path.resolve(process.cwd(), 'src', 'services', 'liveBridge.ts')),
+    false,
+    'Retired liveBridge.ts must stay deleted'
+  );
+
+  const cardEvalMatches = squadCardsSource.match(/evaluateSquadPlayerCard\(/g) ?? [];
+  assert.equal(
+    cardEvalMatches.length,
+    1,
+    `SquadCardsList.tsx should call evaluateSquadPlayerCard once per row, found ${cardEvalMatches.length}`
+  );
+  assert.doesNotMatch(scatterSource, /SquadAgeValueScatterPlot/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (existsSync(distAssetsDir)) {
+    const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+    const indexAsset = jsAssets.find((name) => name.startsWith('index-'));
+    if (indexAsset) {
+      const indexSource = readFileSync(path.join(distAssetsDir, indexAsset), 'utf8');
+      const staticImports = [...indexSource.matchAll(/from\s*["'](\.\/[^"']+)["']/g)].map(
+        (m) => m[1]
+      );
+      assert.equal(
+        staticImports.some((imp) => /lucide-lazy-icons|shared-lazy-ui/.test(imp)),
+        false,
+        `index-*.js must not statically import lazy icon/UI chunks: ${staticImports.join(', ')}`
+      );
+    }
+  }
+});

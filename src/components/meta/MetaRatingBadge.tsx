@@ -18,7 +18,7 @@ import {
 } from '../../utils/metaScoreEngine';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 
-export const META_TIER_LEGEND: Array<{
+const META_TIER_LEGEND: Array<{
   tier: PlayerMetaEvaluation['tier'];
   range: string;
 }> = [

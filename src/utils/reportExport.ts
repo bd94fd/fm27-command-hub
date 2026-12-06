@@ -145,10 +145,6 @@ export function buildSquadRows(players: ReadonlyArray<PlayerRecord>): Array<Arra
   return [header, ...rows] as Array<Array<string | number>>;
 }
 
-export function buildSquadCsv(players: ReadonlyArray<PlayerRecord>): string {
-  return withBom(toCsv(buildSquadRows(players)));
-}
-
 export function buildStaffRows(
   staff: ReadonlyArray<StaffRecord>,
   saveDate = ''
@@ -174,13 +170,6 @@ export function buildStaffRows(
     member.nation,
   ]);
   return [header, ...rows] as Array<Array<string | number>>;
-}
-
-export function buildStaffCsv(
-  staff: ReadonlyArray<StaffRecord>,
-  saveDate = ''
-): string {
-  return withBom(toCsv(buildStaffRows(staff, saveDate)));
 }
 
 export function buildMatchRows(matches: ReadonlyArray<MatchLogEntry>): Array<Array<string | number>> {
@@ -221,10 +210,6 @@ export function buildMatchRows(matches: ReadonlyArray<MatchLogEntry>): Array<Arr
   return [header, ...rows] as Array<Array<string | number>>;
 }
 
-export function buildMatchesCsv(matches: ReadonlyArray<MatchLogEntry>): string {
-  return withBom(toCsv(buildMatchRows(matches)));
-}
-
 export function buildFinanceRows(finances: ClubFinancesPanelData | null | undefined): Array<Array<string | number>> {
   const header = ['Section', 'Line', 'Value'];
   if (!finances) return [header];
@@ -244,10 +229,6 @@ export function buildFinanceRows(finances: ClubFinancesPanelData | null | undefi
     rows.push(['Sponsorship', deal.name, `${deal.annualValueLabel} until ${deal.expires}`]);
   }
   return [header, ...rows] as Array<Array<string | number>>;
-}
-
-export function buildFinancesCsv(finances: ClubFinancesPanelData | null | undefined): string {
-  return withBom(toCsv(buildFinanceRows(finances)));
 }
 
 export function buildContractRows(
@@ -284,14 +265,6 @@ export function buildContractRows(
       `${days} days`,
     ]);
   return [header, ...playerRows, ...staffRows] as Array<Array<string | number>>;
-}
-
-export function buildContractsCsv(
-  players: ReadonlyArray<PlayerRecord>,
-  staff: ReadonlyArray<StaffRecord>,
-  saveDate = ''
-): string {
-  return withBom(toCsv(buildContractRows(players, staff, saveDate)));
 }
 
 export function buildReportRows(kind: ReportKind, context: ReportContext): Array<Array<string | number>> {

@@ -81,7 +81,7 @@ export function getResponsiveChartBox(
     };
   }
 
-  // Scatter plots (InteractiveScatterExplorer & SquadAgeValueScatterPlot)
+  // Scatter plot (InteractiveScatterExplorer)
   const width = isMobile ? 360 : 520;
   const height = isMobile ? 255 : 265;
   const padL = isMobile ? 54 : 60;

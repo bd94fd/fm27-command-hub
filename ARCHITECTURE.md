@@ -41,7 +41,6 @@ Quick file index so developers and AI agents can jump directly to the right modu
 ## 5. Persistence, Bridge & UI (`src/services/` & `src/components/`)
 - `src/services/fmStorage.ts` & `src/services/saveCache.ts` / `saveCacheDb.ts` — `localStorage` + IndexedDB persistence, quota handling, IndexedDB store plumbing, and `selectCacheKeysToPrune` (isolating saved Journey briefings from `.fm` full-save eviction and snapshot history deletion).
 - `src/services/chatStorage.ts`, `transferPlan.ts`, `contractPlan.ts` — Per-club chat history and the user's plan keys. Plans are never merged into decoded save state.
-- `src/services/liveBridge.ts` — Local `fm-cli` bridge (`http://127.0.0.1:7777`, `/state`, `/status`, `/health`).
 - `src/components/AutoSyncWorkspace.tsx` — Save upload hub and Analyst chat. Its markup is split into `src/components/analyst/` panels.
 - `src/components/TacticalWarRoom.tsx` & `src/components/InteractivePitchBuilder.tsx` — Last Match XI / Best XI / Rotated XI pitch and Rest Defence view.
 - `src/components/SquadAnalyticsTable.tsx` & `src/components/squad/` — FM-style table, mobile cards, analytics, compare and progression.
