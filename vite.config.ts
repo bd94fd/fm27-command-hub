@@ -75,6 +75,9 @@ export default defineConfig(({ command, mode }) => {
             '**/fm_layout_patcher.py',
             '**/__pycache__/**',
             '**/*.pyc',
+            '**/*-cyrillic-*.woff2',
+            '**/*-greek-*.woff2',
+            '**/*-vietnamese-*.woff2',
           ],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
@@ -153,6 +156,54 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            minSize: 4096,
+            groups: [
+              {
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  const match = moduleId.match(
+                    /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]([^/\\]+)\.m?js$/,
+                  );
+                  if (!match) {
+                    return null;
+                  }
+                  const lazyOnlyIcons = new Set([
+                    'activity',
+                    'arrow-down',
+                    'arrow-up-right',
+                    'award',
+                    'briefcase',
+                    'chevron-left',
+                    'chevron-up',
+                    'circle-question-mark',
+                    'clock',
+                    'compass',
+                    'copy',
+                    'file-text',
+                    'funnel',
+                    'git-compare',
+                    'layers',
+                    'link-2',
+                    'plus',
+                    'printer',
+                    'star',
+                    'sun',
+                    'target',
+                    'wallet',
+                    'zap',
+                  ]);
+                  return lazyOnlyIcons.has(match[1]) ? 'lucide-lazy-icons' : null;
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

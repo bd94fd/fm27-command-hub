@@ -10,7 +10,7 @@
 
 import { Suspense, lazy } from 'react';
 import type { ComponentProps } from 'react';
-import { SharedReportView } from '../SharedReportView';
+import type { SharedReportView as SharedReportViewComponent } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
@@ -31,7 +31,6 @@ import type {
 } from '../../types/fm27';
 import type { FeedbackMessage } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
-import type { buildFinancesPanelFromSave } from '../../utils/clubFinances';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import type { BackgroundSyncStatus } from './backgroundSync';
@@ -58,6 +57,9 @@ const Fm27BinaryCalibrationLab = lazy(() =>
   import('../Fm27BinaryCalibrationLab').then((m) => ({
     default: m.Fm27BinaryCalibrationLab,
   }))
+);
+const SharedReportView = lazy(() =>
+  import('../SharedReportView').then((m) => ({ default: m.SharedReportView }))
 );
 
 export interface AppOverlaysProps {
@@ -89,11 +91,12 @@ export interface AppOverlaysProps {
   trackedTargets: RecruitmentTarget[];
   clubName: string;
   saveDate: string;
+  balanceLabel: string;
+  wageSpendLabel: string;
   activeShape: FormationPresetKey;
   recentViews: RecentView[];
-  shareFinancesPanel: ReturnType<typeof buildFinancesPanelFromSave>;
   shareToken: string | null;
-  sharedSummary: ComponentProps<typeof SharedReportView>['summary'];
+  sharedSummary: ComponentProps<typeof SharedReportViewComponent>['summary'];
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
   usageSignalsEnabled: boolean;
@@ -153,9 +156,10 @@ export function AppOverlays(props: AppOverlaysProps) {
     trackedTargets,
     clubName,
     saveDate,
+    balanceLabel,
+    wageSpendLabel,
     activeShape,
     recentViews,
-    shareFinancesPanel,
     shareToken,
     sharedSummary,
     hasLoadedSave,
@@ -258,7 +262,9 @@ export function AppOverlays(props: AppOverlaysProps) {
             players={players}
             staff={staff}
             matches={matches}
-            finances={shareFinancesPanel}
+            hydratedFmSave={hydratedFmSave}
+            balanceLabel={balanceLabel}
+            wageSpendLabel={wageSpendLabel}
             onToast={onToast}
           />
         </Suspense>
@@ -266,11 +272,13 @@ export function AppOverlays(props: AppOverlaysProps) {
 
       {/* Read-only view for a link someone shared. Never reads or writes the local save. */}
       {shareToken && (
-        <SharedReportView
-          summary={sharedSummary}
-          rawToken={shareToken}
-          onOpenOwnHub={onOpenOwnHub}
-        />
+        <Suspense fallback={null}>
+          <SharedReportView
+            summary={sharedSummary}
+            rawToken={shareToken}
+            onOpenOwnHub={onOpenOwnHub}
+          />
+        </Suspense>
       )}
 
       {/* Global Floating Toast Notification */}

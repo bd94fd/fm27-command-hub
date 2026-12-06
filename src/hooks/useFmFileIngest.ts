@@ -19,7 +19,6 @@ import {
 } from '../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
-import { assertValidDecodedFmSavePayload } from '../utils/fmSaveValidation';
 import {
   finishSaveLoadBenchmark,
   markSaveLoadCacheHit,
@@ -27,7 +26,6 @@ import {
   recordSaveLoadDetails,
   startSaveLoadBenchmark,
 } from '../utils/saveLoadBenchmark';
-import { recordFm27BuildRun } from '../utils/fm27BuildMemory';
 import { trackFeatureOpen } from '../utils/usageSignals';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import type {
@@ -35,7 +33,6 @@ import type {
   FmSaveProgressStage,
   UploadController,
 } from '../services/fmSaveReader';
-import { compressImageFile } from './../utils/imageCompression';
 import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
 
 export interface UploadedImage {
@@ -187,6 +184,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             paused: false,
           });
 
+          const { assertValidDecodedFmSavePayload } = await import(
+            '../utils/fmSaveValidation'
+          );
           let fingerprint: string | null = null;
           let decoded: DecodedFmSavePayload | null = null;
           const fingerprintStartedAt = performance.now();
@@ -344,6 +344,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               })
             : undefined;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
+          const { recordFm27BuildRun } = await import('../utils/fm27BuildMemory');
           recordFm27BuildRun(decoded);
           trackFeatureOpen('save_import', {
             transport: routeTarget === 'server' ? 'server' : 'phone',
@@ -436,6 +437,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         }
       } else if (file.type.startsWith('image/')) {
         try {
+          const { compressImageFile } = await import('../utils/imageCompression');
           const compressed = await compressImageFile(file);
           if (compressed.base64) {
             setUploadedImages((prev) => [...prev, compressed]);

@@ -4,33 +4,26 @@
  */
 
 import { useMemo } from 'react';
-import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { computeCompetitiveSummary } from '../utils/competitiveSummary';
-import { buildFinancesPanelFromSave } from '../utils/clubFinances';
 
 interface CampaignSummaryOptions {
   players: PlayerRecord[];
   matches: MatchLogEntry[];
-  staff: StaffRecord[];
   saveDate: string;
-  balance: string;
-  wageSpend: string;
   hydratedFmSave: HydratedSaveState | null;
 }
 
 /**
  * The numbers the shell shows that are computed from the campaign rather than
- * read from the save: the league record, the payroll, the manual-match count,
- * the club name and the figures the shared report is built from.
+ * read from the save: the league record, the payroll, the manual-match count
+ * and the club/manager names.
  */
 export function useCampaignSummaries({
   players,
   matches,
-  staff,
   saveDate,
-  balance,
-  wageSpend,
   hydratedFmSave,
 }: CampaignSummaryOptions) {
   const summary = useMemo(() => computeCompetitiveSummary(matches, saveDate), [matches, saveDate]);
@@ -47,18 +40,6 @@ export function useCampaignSummaries({
     [matches]
   );
 
-  const shareFinancesPanel = useMemo(
-    () =>
-      buildFinancesPanelFromSave({
-        hydratedSave: hydratedFmSave,
-        players,
-        staff,
-        balanceLabel: balance,
-        wageSpendLabel: wageSpend,
-      }),
-    [hydratedFmSave, players, staff, balance, wageSpend]
-  );
-
   const clubName = hydratedFmSave?.decodedPayload?.meta?.clubName || 'FM27 Command Hub';
   const managerName = hydratedFmSave?.decodedPayload?.meta?.managerName || '--';
 
@@ -67,7 +48,6 @@ export function useCampaignSummaries({
     playerBasicWeekly,
     manualMatchCount,
     hasManualMatches: manualMatchCount > 0,
-    shareFinancesPanel,
     clubName,
     managerName,
   };

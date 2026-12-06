@@ -18,6 +18,28 @@ test('App shell imports display and summary helpers without the heavy squad engi
   // campaign summaries hook.
   assert.match(scoutTargetSource, /from '\.\/displayValue'/);
   assert.match(summariesSource, /from '\.\.\/utils\/competitiveSummary'/);
+  assert.doesNotMatch(summariesSource, /from '\.\.\/utils\/clubFinances'/);
   assert.doesNotMatch(appSource, /from '\.\/utils\/squadViewHelpers'/);
   assert.doesNotMatch(appSource, /from '\.\/utils\/fmSyncEngine'/);
+});
+
+test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically', () => {
+  const overlaysSource = readFileSync(
+    new URL('../components/shell/AppOverlays.tsx', import.meta.url),
+    'utf8'
+  );
+  const ingestSource = readFileSync(
+    new URL('../hooks/useFmFileIngest.ts', import.meta.url),
+    'utf8'
+  );
+  const shareModalSource = readFileSync(
+    new URL('../components/ShareReportModal.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(overlaysSource, /const SharedReportView = lazy\(/);
+  assert.match(shareModalSource, /buildFinancesPanelFromSave/);
+  assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*assertValidDecodedFmSavePayload/m);
+  assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*recordFm27BuildRun/m);
+  assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*compressImageFile/m);
 });
