@@ -9,7 +9,7 @@ import {
   clampConditionSharpness,
 } from '../types/fmSave';
 import type { DecodedFmSavePlayer, DecodedFmSavePayload } from './fmSaveHydrator';
-import { normalizePlayerName } from './fmFileImporter';
+import { normalizePlayerName } from './displayValue';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { formatWeeklyWage, MISSING_VALUE } from './squadViewHelpers';
 import { formatPlayerMoraleLabel } from './clubGovernanceAndTactics';

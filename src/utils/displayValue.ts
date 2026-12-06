@@ -60,3 +60,21 @@ export function formatShortContractExpiry(expires?: string | null): string {
   if (iso) return `${iso[2]}/${iso[1]}`;
   return raw;
 }
+
+/**
+ * Normalizes player names to handle minor OCR / FM export spelling variations
+ * (e.g., Nathan Kaninda <-> Nathan Karinda, Bjerre Verlinden <-> Bjarne Verlinden, diacritics).
+ */
+export function normalizePlayerName(name: string): string {
+  const cleaned = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (cleaned === 'nathan kaninda') return 'nathan karinda';
+  if (cleaned === 'bjerre verlinden') return 'bjarne verlinden';
+  return cleaned;
+}

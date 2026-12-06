@@ -67,3 +67,19 @@ clamp, or if a `£${…}` template prints a lowercase `k` unit with `/wk`, `/ 3y
   because they deliberately keep fractional input.
 - **Server modules** — `server/*` has no orphan files. The route table imports
   every module, including the ones the client never calls directly.
+
+## 6 December 2026 pass (R156)
+
+Follow-up dead-code, duplicate-render, and dependency-boundary cleanup ahead of Wave 30:
+
+- **Deleted dead modules & retired legacy code:**
+  - `src/services/liveBridge.ts` + `src/services/liveBridge.test.ts` (retired `fm-cli` bridge with 0 production callers; `ARCHITECTURE.md` updated).
+  - `SquadAgeValueScatterPlot` (`src/components/charts/SquadScatterAndPlannerCharts.tsx`, 0 callers — superseded by `InteractiveScatterExplorer`).
+  - `inspectFmSaveBuffer` / `FmBinaryInspectionResult` / `FM_KEYWORDS` / `formatBytes` in `src/utils/fmFileImporter.ts` (retired pre-`fmsave` binary sniffer).
+  - Retired `evaluateDoubleGwLoad`, `buildDocAndSheetSyncPrompts`, `buildDynamicTacticalPlan`, and private scoring helpers in `src/utils/fmSyncEngine.ts` (superseded by `bestXiSolver` and the live Hub).
+  - Unused static constants `DOUBLE_GW_LOAD_TRACKER`, `SET_PIECE_ROUTINES`, `SEPTEMBER_TRAINING_CALENDAR`, `BOBBY_DEAN_PLAYBOOK_V2_TEXT`, `MASTER_GOOGLE_DOC_CLEAN` (`src/data/matchAndTacticsData.ts`) and `FM27_ENGINE_KNOWLEDGE_BASE` (`src/utils/tacticalAnalystContext.ts`).
+  - Zero-caller exports across `MetaRatingBadge.tsx` (`META_TIER_LEGEND` kept module-private), `recruitmentBadges.ts` (`archetypeBadgeClass`), `squadTableConfig.ts` (`SORT_OPTIONS`), `clubDnaEngine.ts` (`savePersistedClubDnaWeights`), `matchScopeHelpers.ts` (`matchesCompetitionFilter`), `progressionDiff.ts` (`saveProgressionArchiveToIdb` / `loadProgressionArchiveFromIdb`), `reportExport.ts` (`buildSquadCsv` / `buildStaffCsv` / `buildMatchesCsv` / `buildFinancesCsv` / `buildContractsCsv`), `squadViewHelpers.ts` (`resolveDefaultSortKey`), and `viewPreferences.ts` (`clearViewPreferences`).
+- **Consolidated & deduplicated:**
+  - Moved `normalizePlayerName` into `src/utils/displayValue.ts` and repointed `fmSaveHydrator.ts`, `hydratePlayerMerge.ts`, `hydrateAvailability.ts`, and `fmFileImporter.ts` to it so save hydration no longer statically references `fmFileImporter.ts`.
+  - Removed the duplicate `evaluateSquadPlayerCard()` call and the unreachable nested `sm:hidden` block inside `hidden sm:block` in `src/components/squad/SquadCardsList.tsx`.
+- **Guarded:** `src/utils/startupBundle.test.ts` asserts `normalizePlayerName` placement, `liveBridge.ts` absence, single `evaluateSquadPlayerCard` per row, `SquadAgeValueScatterPlot` removal, and `index-*.js` isolation from `lucide-lazy-icons` and `shared-lazy-ui`.

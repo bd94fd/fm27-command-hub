@@ -185,15 +185,6 @@ export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
   }
 }
 
-export function savePersistedClubDnaWeights(weights: ClubDnaPillarWeights): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(DNA_STORAGE_KEY, JSON.stringify(weights));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 function readAttr(
   attrs: Partial<PlayerRecord['attributes']> | Partial<PlayerAttributes> | undefined,
   key: string,

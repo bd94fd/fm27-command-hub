@@ -94,15 +94,6 @@ export function writeViewPreference(
   }
 }
 
-export function clearViewPreferences(storage: WritableStorage | null): void {
-  if (!storage) return;
-  try {
-    storage.setItem(VIEW_PREFS_KEY, '{}');
-  } catch {
-    // ignore
-  }
-}
-
 const isHref = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('?') && value.length <= 120;
 

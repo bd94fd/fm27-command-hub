@@ -438,11 +438,6 @@ export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));
 }
 
-export function resolveDefaultSortKey(players: PlayerRecord[]): SquadSortKey {
-  if (players.length === 0) return 'position';
-  return 'position';
-}
-
 export function formatCompactCurrency(value?: number | null): string {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     return MISSING_VALUE;

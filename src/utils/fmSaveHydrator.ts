@@ -32,7 +32,7 @@ import {
   TeamMatchStat,
   TransferWindowInfo,
 } from '../types/fmSave';
-import { normalizePlayerName } from './fmFileImporter';
+import { normalizePlayerName } from './displayValue';
 import {
   buildClubGovernanceState,
   buildLastMatchTacticBlueprint,

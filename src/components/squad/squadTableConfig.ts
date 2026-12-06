@@ -1,8 +1,5 @@
 import type { PlayerRecord } from '../../types/fm27';
-import {
-  SQUAD_SORT_OPTIONS,
-  SQUAD_STATS_SORT_KEYS,
-} from '../../utils/squadSortCatalog';
+import { SQUAD_STATS_SORT_KEYS } from '../../utils/squadSortCatalog';
 
 export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'training' | 'progression';
 
@@ -58,5 +55,4 @@ export const GK_COMPARE_ROWS: Array<{
   { label: 'Concentration', key: 'concentration' },
 ];
 
-export const SORT_OPTIONS = SQUAD_SORT_OPTIONS;
 export const STATS_SORT_KEYS = SQUAD_STATS_SORT_KEYS;

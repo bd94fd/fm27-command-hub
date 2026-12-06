@@ -3,37 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  inspectFmSaveBuffer,
   parseFmStructuredExport,
   mergeParsedPlayersIntoSquad,
 } from './fmFileImporter';
 import { SQUAD_PLAYERS } from '../data/squadData';
-
-test('inspectFmSaveBuffer detects FMF binary header, version, date, and club metadata without fabricating tables', () => {
-  const samplePayload =
-    'fmf.\x03\x00\x00\x00Football Manager 27 27.1.0\x00KVV Zelzate\x00Bobby Dean\x0018/09/2027\x00Mbey Epolo\x00Matteo Polizzi\x00\x78\x9c\xed\x01';
-  const buf = new ArrayBuffer(samplePayload.length);
-  const view = new Uint8Array(buf);
-  for (let i = 0; i < samplePayload.length; i++) {
-    view[i] = samplePayload.charCodeAt(i);
-  }
-
-  const res = inspectFmSaveBuffer(
-    buf,
-    'KVV_Zelzate_Sep2027.fm',
-    Date.now(),
-    ['Mbey Epolo', 'Matteo Polizzi']
-  );
-
-  assert.equal(res.canExtractFullTables, false);
-  assert.equal(res.isCompressedOrEncrypted, true);
-  assert.match(res.containerFormat, /FMF Archive/i);
-  assert.equal(res.detectedVersion, '27.1.0');
-  assert.ok(res.detectedDates.includes('18/09/2027'));
-  assert.ok(res.detectedClubsOrKeywords.includes('KVV Zelzate'));
-  assert.ok(res.matchedSquadPlayers.includes('Mbey Epolo'));
-  assert.ok(res.matchedSquadPlayers.includes('Matteo Polizzi'));
-});
 
 test('parseFmStructuredExport parses real FM27 Attributes CSV and merges attribute changes into squad', () => {
   const csvPath = path.resolve(

@@ -1,57 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evaluateDoubleGwLoad,
   computeCompetitiveSummary,
-  buildDocAndSheetSyncPrompts,
   computeFm27EngineMetrics,
-  buildDynamicTacticalPlan,
   buildDynamicSetPieceRoutines,
   buildDynamicTrainingSchedule,
 } from './fmSyncEngine';
-import { MatchLogEntry, ChronicleEvent, PlayerRecord } from '../types/fm27';
-
-test('evaluateDoubleGwLoad enforces 125m cap for standard outfielders and 150m for high-stamina striker', () => {
-  const wingerCheck = evaluateDoubleGwLoad({
-    player: 'Winger A (LW)',
-    stamina: 6,
-    sat11SepTienen: 62,
-    wed15SepKnokke: 62,
-    sat18SepJongCercle: 62,
-    rolePlanKnokke: 'Start 62m',
-    rolePlanJongCercle: 'Start 62m',
-  });
-  assert.equal(wingerCheck.combinedMinutes, 124);
-  assert.equal(wingerCheck.capLimit, 125);
-  assert.equal(wingerCheck.passed, true);
-  assert.equal(wingerCheck.riskTier, 'Protected');
-
-  const strikerCheck = evaluateDoubleGwLoad({
-    player: 'Striker B (ST)',
-    stamina: 13,
-    sat11SepTienen: 90,
-    wed15SepKnokke: 75,
-    sat18SepJongCercle: 75,
-    rolePlanKnokke: 'Start 75m',
-    rolePlanJongCercle: 'Start 75m',
-  });
-  assert.equal(strikerCheck.combinedMinutes, 150);
-  assert.equal(strikerCheck.capLimit, 150);
-  assert.equal(strikerCheck.passed, true);
-
-  const overloadCheck = evaluateDoubleGwLoad({
-    player: 'Overworked Midfielder',
-    stamina: 8,
-    sat11SepTienen: 90,
-    wed15SepKnokke: 90,
-    sat18SepJongCercle: 60,
-    rolePlanKnokke: '90m',
-    rolePlanJongCercle: '60m',
-  });
-  assert.equal(overloadCheck.combinedMinutes, 150);
-  assert.equal(overloadCheck.passed, false);
-  assert.equal(overloadCheck.riskTier, 'Overload Risk');
-});
+import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 
 test('computeCompetitiveSummary calculates exact league points and xG differential', () => {
   const sampleMatches: MatchLogEntry[] = [
@@ -111,7 +66,7 @@ test('computeCompetitiveSummary calculates exact league points and xG differenti
   assert.equal(summary.xgDiff, 0);
 });
 
-test('buildDynamicTacticalPlan and buildDynamicSetPieceRoutines build Dual-Phase 4-3-3 XI, 62m/75m subs, and Aerial/Corner rankings strictly from imported squad', () => {
+test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rankings and schedules strictly from imported squad', () => {
   const makePlayer = (
     id: string,
     num: number,
@@ -173,12 +128,6 @@ test('buildDynamicTacticalPlan and buildDynamicSetPieceRoutines build Dual-Phase
 
   const squad: PlayerRecord[] = [
     makePlayer('gk1', 1, 'Keeper One', 'GK', { jumpingReach: 14 }),
-    makePlayer('rb1', 2, 'Right Back', 'D (R)', {
-      pace: 15,
-      acceleration: 15,
-      stamina: 9,
-      tackling: 14,
-    }),
     makePlayer('cb1', 4, 'Tower CB', 'D (C)', {
       jumpingReach: 17,
       heading: 16,
@@ -191,16 +140,17 @@ test('buildDynamicTacticalPlan and buildDynamicSetPieceRoutines build Dual-Phase
       tackling: 14,
       stamina: 13,
     }),
+    makePlayer('st1', 9, 'Target Striker', 'ST (C)', {
+      jumpingReach: 15,
+      heading: 14,
+      finishing: 16,
+      stamina: 13,
+    }),
     makePlayer('lb1', 3, 'Speed LB', 'D (L)', {
       pace: 16,
       acceleration: 16,
       stamina: 14,
       tackling: 13,
-    }),
-    makePlayer('dm1', 6, 'Anchor DM', 'DM', {
-      stamina: 10,
-      tackling: 15,
-      decisions: 14,
     }),
     makePlayer(
       'cm1',
@@ -230,47 +180,7 @@ test('buildDynamicTacticalPlan and buildDynamicSetPieceRoutines build Dual-Phase
       },
       { leftFoot: 10, rightFoot: 20, preferredFoot: 'Right' }
     ),
-    makePlayer('rw1', 7, 'Fast RW', 'AM (R)', {
-      pace: 16,
-      acceleration: 15,
-      stamina: 8,
-    }),
-    makePlayer('lw1', 11, 'Low Stamina LW', 'AM (L)', {
-      pace: 15,
-      acceleration: 15,
-      stamina: 6,
-    }),
-    makePlayer('st1', 9, 'Target Striker', 'ST (C)', {
-      jumpingReach: 15,
-      heading: 14,
-      finishing: 16,
-      stamina: 13,
-    }),
-    makePlayer('sub1', 14, 'Bench Winger', 'AM (RL)', { stamina: 14 }),
-    makePlayer('sub2', 15, 'Bench Mid', 'DM, M (C)', { stamina: 15 }),
-    makePlayer('sub3', 16, 'Bench FB', 'D (RL)', { stamina: 14 }),
-    makePlayer('sub4', 19, 'Bench Striker', 'ST (C)', {
-      pace: 16,
-      finishing: 14,
-    }),
   ];
-
-  const tacticalPlan = buildDynamicTacticalPlan(squad);
-  assert.equal(tacticalPlan.startingXI.length, 11);
-  // Both CBs locked for 90m
-  assert.match(tacticalPlan.cbPairNames, /Tower CB/);
-  assert.match(tacticalPlan.cbPairNames, /Partner CB/);
-  // Wide forwards set to Tracking Winger OOP
-  const rwSlot = tacticalPlan.startingXI.find((s) => s.slotCode === 'RW');
-  const lwSlot = tacticalPlan.startingXI.find((s) => s.slotCode === 'LW');
-  assert.equal(rwSlot?.oopRole, 'Tracking Winger (TW)');
-  assert.equal(lwSlot?.oopRole, 'Tracking Winger (TW)');
-  // Lowest-stamina non-CB starters targeted at 62m
-  assert.ok(
-    tacticalPlan.subPlan.some(
-      (sub) => sub.minute === 62 && sub.playerOff === 'Low Stamina LW'
-    )
-  );
 
   const setPieces = buildDynamicSetPieceRoutines(squad);
   assert.equal(setPieces.aerialThreats[0].name, 'Tower CB');
@@ -300,49 +210,6 @@ test('buildDynamicTacticalPlan and buildDynamicSetPieceRoutines build Dual-Phase
   assert.match(schedule[1].fixtureContext, /CONGESTED GW — vs Chelsea/);
 });
 
-test('buildDocAndSheetSyncPrompts embeds non-destructive anchor tag and TSV fields', () => {
-  const match: MatchLogEntry = {
-    id: 'md1',
-    eventNumber: 1,
-    date: '15/09/2027',
-    competition: 'League MD1',
-    opponent: 'Opponent FC',
-    venue: 'H',
-    result: 'W',
-    score: '2 - 1',
-    xGFor: 1.47,
-    xGAgainst: 0.82,
-    possession: 51,
-    shotsFor: '12 (5)',
-    shotsAgainst: '8 (3)',
-    cccFor: 2,
-    cccAgainst: 0,
-    passCompletion: 84,
-    goalTimeline: '33m Goal, 71m Goal',
-    potm: 'Star Player (7.80)',
-    defensiveWatchpoints: 'Switch AML/AMR OOP to Tracking Winger',
-    tacticalAudit: 'Controlled midfield Zone 5',
-  };
-
-  const chronicle: ChronicleEvent = {
-    eventNumber: 1,
-    date: '15/09/2027',
-    phase: '2027/28 Season',
-    category: 'Match Result & Data Hub',
-    title: 'Managed Club 2 - 1 Opponent FC',
-    headlineMetric: 'W 2-1 (1.47 - 0.82 xG)',
-    notes: 'Star Player 7.80 MOTM',
-  };
-
-  const output = buildDocAndSheetSyncPrompts(match, chronicle, '15/09/2027');
-  assert.ok(
-    output.docPrompt.includes('[INSERT NEXT CHRONOLOGICAL EVENT HERE]')
-  );
-  assert.ok(output.docPrompt.includes('Event #1 (15/09/2027)'));
-  assert.ok(output.sheetPrompt.includes('TABLE 1G (MATCH LOG)'));
-  assert.ok(output.rawTsvRow1G.includes('\t'));
-});
-
 test('computeFm27EngineMetrics computes accurate Patch 27.1.0 physics metrics', () => {
   const mockPlayer = {
     attributes: {
@@ -365,84 +232,4 @@ test('computeFm27EngineMetrics computes accurate Patch 27.1.0 physics metrics', 
   assert.equal(metrics.topSpeedMps, 9.7);
   assert.equal(metrics.jumpHeightMeters, 0.63);
   assert.equal(metrics.sprintDrainRate, 1.98);
-});
-
-test('buildDynamicTacticalPlan respects uppercase positionRatings and never puts an LB at CB over natural CBs', () => {
-  const makePlayer = (
-    id: string,
-    name: string,
-    position: string,
-    ability: number,
-    positionRatings: Record<string, number>
-  ): PlayerRecord => ({
-    id,
-    number: 1,
-    name,
-    position,
-    apps: '5',
-    minutes: 450,
-    rating: 7.1,
-    goals: 0,
-    xG: 0,
-    xGPer90: 0,
-    assists: 0,
-    xA: 0,
-    xAPer90: 0,
-    drbPer90: 0,
-    prPassesPer90: 0,
-    hdrPct: 60,
-    intPer90: 1.5,
-    tckPct: 75,
-    personality: 'Balanced',
-    age: 24,
-    ability,
-    potential: ability,
-    condition: 95,
-    sharpness: 95,
-    expires: '30/06/2028',
-    nation: 'BEL',
-    wagePw: 300,
-    status: 'Starter',
-    positionRatings,
-    attributes: {
-      pace: 13,
-      acceleration: 13,
-      stamina: 13,
-      jumpingReach: 13,
-      determination: 13,
-      passing: 12,
-      finishing: 10,
-      tackling: 13,
-      firstTouch: 12,
-      decisions: 12,
-      workRate: 13,
-      offTheBall: 11,
-    },
-    ipRole: 'Centre-Back (CB)',
-    oopRole: 'Centre-Back (CB)',
-    notes: '',
-  });
-
-  const squad: PlayerRecord[] = [
-    makePlayer('gk1', 'Keeper One', 'GK', 3.5, { GK: 20 }),
-    makePlayer('lb1', 'Star LeftBack', 'D (L)', 5.0, { DL: 20, WBL: 18, DC: 6 }),
-    makePlayer('cb1', 'Natural CB One', 'D (C)', 3.0, { DC: 20, DL: 4 }),
-    makePlayer('cb2', 'Natural CB Two', 'D (C)', 3.0, { DC: 19, DR: 5 }),
-    makePlayer('rb1', 'Natural RB', 'D (R)', 3.5, { DR: 20, DC: 7 }),
-  ];
-
-  const plan = buildDynamicTacticalPlan(squad);
-  const rcb = plan.startingXI.find((s) => s.slotCode === 'RCB');
-  const lcb = plan.startingXI.find((s) => s.slotCode === 'LCB');
-  const lb = plan.startingXI.find((s) => s.slotCode === 'LB');
-
-  assert.equal(lb?.player.name, 'Star LeftBack');
-  assert.ok(
-    [rcb?.player.name, lcb?.player.name].includes('Natural CB One'),
-    'Natural CB One must be selected at CB'
-  );
-  assert.ok(
-    [rcb?.player.name, lcb?.player.name].includes('Natural CB Two'),
-    'Natural CB Two must be selected at CB'
-  );
 });

@@ -14,7 +14,7 @@ test('R129: SquadCardsList, MatchLogCard, and ShortlistView use balanced unboxed
 
   // Mobile cards keep desktop 4-col / 2-col grids behind hidden sm:grid
   assert.match(squadCards, /hidden sm:grid sm:grid-cols-4/);
-  assert.match(squadCards, /sm:hidden mt-1\.5 pt-1\.5/);
+  assert.match(squadCards, /<MobilePlayerCard/);
   assert.match(matchCard, /hidden sm:grid sm:grid-cols-4/);
   assert.match(matchCard, /sm:hidden flex flex-wrap items-center justify-between/);
   assert.match(shortlist, /hidden sm:grid sm:grid-cols-2/);
