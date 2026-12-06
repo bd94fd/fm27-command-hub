@@ -43,7 +43,7 @@ fails CI when the formatted surface drifts.
 The formatted surface is deliberately scoped to:
 
 - `.github/**/*.yml`
-- `package.json`, `tsconfig.json`, `server.ts`, `vite.config.ts`
+- `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`
 - `scripts/**/*.mjs`
 - `server/**/*.ts`
 
@@ -56,8 +56,10 @@ same style by hand. A separate formatting pass can widen the scope later.
 
 Vercel is connected to the repository. Every pull request gets a preview URL,
 and the `Vercel` check appears on the PR. `main` deploys to production after a
-merge. The repository does not keep a Vercel config file; the project settings
-hold the build command and output directory.
+merge. `vercel.json` defines the static SPA rewrites (excluding `/api/*`), shell
+and SW `no-cache` headers, immutable `/assets/*` caching, and the same strict
+CSP and security headers tested against `server/contentSecurityPolicy.ts`
+(so browser Pyodide `.fm` decoding works cleanly on Vercel previews too).
 
 ## Releases
 

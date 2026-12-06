@@ -28,7 +28,8 @@ Common options:
 
 - `--save=<path>`: Path to a real `.fm` save. Defaults to the newest `.fm` file in `.agents_tmp/uploads/`.
 - `--url=<url>`: Target server URL. Defaults to `http://localhost:12000`.
-- `--viewport=390x844`: Viewport to walk (defaults to mobile `390x844`; pass `--viewport=1440x900` for desktop).
+- `--viewport=390x844`: Single viewport to walk (defaults to mobile `390x844`; pass `--viewport=1440x900` for desktop).
+- `--viewports=390x844,448x998,1440x900`: Comma-separated list of viewports (mobile `390x844`, Pixel 10 Pro XL `448x998`, desktop `1440x900`) combined into one report.
 - `--out=<dir>`: Output directory for `report.json` and `report.md`. Defaults to `.agents_tmp/bug-hunt`.
 - `--json`: Print the full JSON report to stdout.
 

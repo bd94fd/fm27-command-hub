@@ -63,27 +63,26 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
   `WORKERFS`. The server upload is a user choice, not a silent default.
 - The server route accepts saves up to 1 GB in 2 MB slices (four at a time),
   with an 8 MB per-request cap, resume, retry and a `507` OOM fallback.
-- `fmsave` is pinned and tested at `0.14.5` in the Dockerfile and CI. `0.14.6`
-  is not a drop-in: the runtime patcher fails against it. Leave the pin until
-  the patcher is reviewed (see `docs/upstream-fmsave-reports.md`).
-- The worker, mapper and hydrator share cache-buster `?v=26`. Any decoder
+- `fmsave` is pinned and tested at `0.17.0` in the Dockerfile and CI. Install it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
+- The worker, mapper and hydrator share cache-buster `?v=42`. Any decoder
   change must bump every synced reference in the same pull request, including
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
   `gemini-3.6-flash` (Deep), with 45 s / 60 s timeouts and automatic failover.
-- The unit suite is 1006 TypeScript tests plus 57 Python tests (44 run, 13 local
-  private-save cases skip without the corpus). The last local run measured
-  93.22% lines, 80.41% branches and 89.85% functions on Node 24.22.2; CI uses
-  Node 22, so expect small coverage wobble between the two.
+- The unit suite passes all TypeScript tests plus Python tests (keeping 13 local
+  private-save cases skipped when `fmsave` is absent from system `python3`),
+  above the 92% lines / 79% branches / 89% functions coverage floors.
 - CI runs Python compile/tests, `npm run lint` (TypeScript plus `oxlint`),
   `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`,
   `npm run budget:check`, `npm run verify:precache` and publishes a bundle size
   summary.
 - A `v*` tag runs `.github/workflows/release.yml`, which tests, builds and
   creates or updates the GitHub release from the commits since the last tag.
-- Vercel provides pull-request previews and the production deploy. The Render
-  blueprint runs the free plan, so treat memory as limited and keep the OOM
-  fallback intact.
+- Vercel (`vercel.json`) provides pull-request previews and the static
+  production deploy (with CSP/security headers matching `server/contentSecurityPolicy.ts`
+  and `server/contentSecurityPolicy.test.ts`). The Render blueprint runs the free
+  plan, so treat memory as limited and keep the `507` OOM fallback and bounded
+  25 MB global body cap intact.
 
 ## Current guardrails
 
@@ -110,12 +109,11 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
   `auto_save.fm` (253 MB), `last_save_overwrite_backup.fm` (252 MB) and
   `auto_save_v03_.fm` (243 MB). They are local only and must never be committed.
 - All three are the same club, KVV Zelzate. R60 needs a second club.
-- `fmsave` is not installed in this workspace, so the Python real-save cases
-  skip locally. The browser smoke and the three-save decoder regression still
-  exercise the real save. CI keeps the opt-in job.
-- The app server was not running when this handoff was written.
-- Playwright MCP and Chrome DevTools MCP are available. Use Playwright for live
-  UI work and a repeatable script for the gate, not both for the same check.
+- Install `fmsave==0.17.0` only into `/tmp/fmsave-venv` (passed via
+  `FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3`) so system `python3` stays clean
+  for `fm27PatchDiagnostics.test.ts` while Python real-save regression and
+  server decode can still run locally.
+- The app server is started transiently when running browser gates (`npm run ui:audit`, `device:matrix`, `mobile:gate`, `bug:hunt`, `sanity:check`, `a11y:audit`, `offline:check`), which drive headless Chrome (`/usr/bin/google-chrome`) directly over CDP via `scripts/lib/browser.mjs` (or optional Playwright/DevTools MCP if exposed).
 
 ## Verification before handing work back
 

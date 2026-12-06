@@ -3,21 +3,21 @@
 Quick file index so developers and AI agents can jump directly to the right module without scanning the repository. Keep this page short; subsystem detail belongs in `docs/`.
 
 ## 1. Entrypoints, Shell & Deployment
-- `server.ts` — Express 5 app entrypoint (`trust proxy`, Helmet, gzip, JSON `/api/{*splat}` 404, Vite dev / static `dist/` SPA fallback).
+- `server.ts` — Express 5 app entrypoint (`trust proxy`, Helmet, gzip, pre-body `HUB_ACCESS_TOKEN` gate on `/api/fm27`, 25 MB global body cap, JSON `/api/{*splat}` 404, Vite dev / static `dist/` SPA fallback).
 - `src/App.tsx` — Root React 19 shell. It keeps the shared tab state, derived summaries and the render tree, and passes counts and callbacks down.
 - `src/hooks/` — App-level logic: `useAppNavigation`, `useSavePersistence`, `useFmSaveImport`, `useFmFileIngest`, `useAnalystDispatch`, `useOverlayState`, `useCampaignSummaries`, `useLiveGovernance`, `usePwaLifecycle`, `useUploadWakeLock` and the other state hooks.
 - `src/components/shell/` — `AppHeader`, `AppMainContent`, `AppOverlays`, `BackgroundSyncPill` and `ClubBaselineStrip`. `docs/component-map.md` records ownership.
-- `Dockerfile` / `render.yaml` — 2-stage container with `/opt/fmsave-venv` (`fmsave==0.14.5`), `PORT=8080`, `GET /api/health`.
+- `Dockerfile` / `render.yaml` — 2-stage container with `/opt/fmsave-venv` (`fmsave==0.17.0`), `PORT=8080`, `GET /api/health`.
 - `.github/workflows/ci.yml` — Python compile and tests, `npm run lint` (TypeScript plus `oxlint`), `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, then a bundle size summary.
 - `.github/workflows/release.yml` — A `v*` tag runs lint, tests, build and `budget:check`, writes notes from commits since the previous tag, and creates or updates the GitHub release. See `docs/release-process.md`.
-- Vercel — Pull-request previews and the production deploy after merge. No deploy config lives in the repository.
+- Vercel (`vercel.json`) — Pull-request previews and production static deploy after merge; mirrors `server/contentSecurityPolicy.ts` production CSP, security headers, shell `no-cache` headers, and SPA rewrites excluding `/api/`.
 
 ## 2. `.fm` Save Decoding Pipeline (Mobile-First & Large-Save Safe)
-- `public/fm-save-mapper.py` — Pass 0 Python extractor (capable on `fmsave 0.14.4+`, pinned and tested at `0.14.5`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON streaming and the `step_*` API. **Large file (~8.8k lines): search with `rg -n` before reading bounded ranges.**
+- `public/fm-save-mapper.py` — Pass 0 Python extractor (capable on `fmsave 0.14.4+`, pinned and tested at `0.17.0`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON streaming and the `step_*` API. **Large file (~11k lines): search with `rg -n` before reading bounded ranges.**
 - `public/fm_layout_patcher.py` — Runtime FM27 layout patcher, dynamic build registration and per-save telemetry reset.
-- `public/fm-save-worker.js` — Browser Web Worker running Pyodide `314.0.8` (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, cache-buster `?v=26`).
-- `server/routes/fmDecodeRoutes.ts` — Chunked upload (`/init`, `/chunk`, `/finish`, `/job/:jobId`), 1 GB total cap, 8 MB per-chunk cap, JSON `413`/`400` handling, single-job `503` guard, `507` OOM fallback and raw JSON passthrough (`rawPayloadJson`).
-- `src/services/fmSaveReader.ts` & `src/workers/fmSaveWorkerClient.ts` — On-phone decode client and the opt-in server upload path (2 MB slices, four at a time), with resume, retries and Pyodide fallback.
+- `public/fm-save-worker.js` — Browser Web Worker running Pyodide `314.0.8` (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, synced cache-buster `?v=42`).
+- `server/routes/fmDecodeRoutes.ts` — Chunked upload (`/init`, `/chunk`, `/finish`, `/job/:jobId`), 1 GB total cap, 8 MB per-chunk cap, JSON `413`/`400` handling, single-job `503` guard, `507` OOM fallback, optional `layoutBase` forwarding, and raw JSON passthrough (`rawPayloadJson`).
+- `src/services/fmSaveReader.ts` & `src/workers/fmSaveWorkerClient.ts` — On-phone decode client (terminating the shared Pyodide worker after completion/cancel/recovery to reclaim WASM heap) and opt-in server upload path (2 MB slices, four at a time), with bounded poll timeouts, retries and Pyodide fallback.
 - `src/utils/fmSaveHydrator.ts` — Converts decoded payloads into app state (`PlayerRecord`, `StaffRecord`, `MatchLogEntry`, injuries, governance, finances). `hydrateAnalystContext.ts` owns the block the Analyst receives; `analystPayload.ts` owns diagnostics and pre-flight validation.
 
 ## 3. Server AI & Prompts
@@ -39,7 +39,7 @@ Quick file index so developers and AI agents can jump directly to the right modu
 - `src/utils/errorReport.ts` & `src/utils/usageSignals.ts` — Redacted error reports with the current section, and opt-out first-party tab/feature signals that never carry save data. See `docs/privacy-usage-signals.md`.
 
 ## 5. Persistence, Bridge & UI (`src/services/` & `src/components/`)
-- `src/services/fmStorage.ts` & `src/services/saveCache.ts` / `saveCacheDb.ts` — `localStorage` + IndexedDB persistence, cache pruning, quota handling and the IndexedDB store plumbing.
+- `src/services/fmStorage.ts` & `src/services/saveCache.ts` / `saveCacheDb.ts` — `localStorage` + IndexedDB persistence, quota handling, IndexedDB store plumbing, and `selectCacheKeysToPrune` (isolating saved Journey briefings from `.fm` full-save eviction and snapshot history deletion).
 - `src/services/chatStorage.ts`, `transferPlan.ts`, `contractPlan.ts` — Per-club chat history and the user's plan keys. Plans are never merged into decoded save state.
 - `src/services/liveBridge.ts` — Local `fm-cli` bridge (`http://127.0.0.1:7777`, `/state`, `/status`, `/health`).
 - `src/components/AutoSyncWorkspace.tsx` — Save upload hub and Analyst chat. Its markup is split into `src/components/analyst/` panels.

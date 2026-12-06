@@ -1,6 +1,6 @@
 # FM27 skill map
 
-Last updated: 25 November 2026
+Last updated: 6 December 2026
 
 This map links each roadmap item to the skills that should be used. Every skill below lives in `.agents/skills` for Google Antigravity (and stays portable across any agent runner).
 
@@ -11,7 +11,7 @@ This map links each roadmap item to the skills that should be used. Every skill 
 - If an item has no good match, do not force a skill. Use the closest one and record the gap.
 - When a new skill is added, update this map and the roadmap.
 
-## Active roadmap (R54–R65)
+## Active roadmap (R54–R65 + Wave 27 `R147`–`R149` in `ROADMAP.md`)
 
 | Skill | Use it for | Active items |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ It is kept as history. Use `ROADMAP.md` for current items.
 | `fm27-save-safety` | Defines backup, restore, fixture and re-sync checks for real saves. | R01, R03, R12 |
 | `fm27-performance-audit` | Defines the Android-first 250–265 MB save benchmark and memory checks. | R05, R14, R15, R17, R18, R20, R45 |
 | `fm27-release-check` | Runs the full project gate and guards cache busters, Python files and generated files. | R42 |
+| `fm27-improvement-radar` | External-first discovery sweep (`npm run radar:sweep`) for FM27 ecosystem repos and QA tooling. | R105, R144 |
 
 Existing skills that also support the roadmap:
 
@@ -149,7 +150,7 @@ Use them in this order:
 
 `ui-ux-audit` is useful, but its source repository is small. Keep it as a supporting rubric, not the only audit. For automated checks, use Playwright with axe-core or Pa11y when those tools are added.
 
-Impeccable is pinned to skill v4.11.0 and engine 0.1.30. The launcher verifies the engine SHA-256 against `scripts/engine-checksums.txt`. Do not run its live mode or installer hooks without explicit approval. A first trial on the loaded Staff and Hub screens found real small-text and contrast problems, but the detector repeats findings once per card. Use `--json` and dedupe; do not make it a blocking CI gate yet.
+Impeccable is pinned to skill v4.13.1 and engine 0.1.35. The launcher verifies the engine SHA-256 against `scripts/engine-checksums.txt`. Do not run its live mode or installer hooks without explicit approval. A first trial on the loaded Staff and Hub screens found real small-text and contrast problems, but the detector repeats findings once per card. Use `--json` and dedupe; do not make it a blocking CI gate yet.
 
 ## Skills deliberately not added
 
