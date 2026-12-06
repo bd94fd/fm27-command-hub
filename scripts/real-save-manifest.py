@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build or refresh the safe real-save regression manifest from local .fm files.
 
-Run this with a Python interpreter that has fmsave 0.17.0 installed. The .fm
+Run this with a Python interpreter that has fmsave 0.18.0 installed. The .fm
 files stay local; only hashes, counts, totals, and build metadata are written.
 When updating from a partial local directory, unmounted saves already recorded
 in the manifest are preserved unless `--replace-all` is passed.

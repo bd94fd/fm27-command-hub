@@ -25,7 +25,7 @@ import unittest
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PUBLIC_DIR = os.path.join(REPO_ROOT, "public")
 
-# Snapshot of fmsave 0.14.4 fmsave/readers/tactics.py.
+# Snapshot of fmsave 0.18.0 fmsave/readers/tactics.py.
 FMSAVE_0144_IP_ROLES = (
     ("GOALKEEPER", 0x401000, "Ball-Playing Goalkeeper"),
     ("DEFENDER_RIGHT", 0x400004, "Full-Back"),
@@ -43,7 +43,10 @@ FMSAVE_0144_IP_ROLES = (
     ("ATTACKING_MIDFIELDER_RIGHT", 0x8800000, "Inside Forward"),
     ("ATTACKING_MIDFIELDER_LEFT", 0x400000, "Inverted Winger"),
     ("ATTACKING_MIDFIELDER_LEFT", 0x8800000, "Inside Forward"),
+    ("ATTACKING_MIDFIELDER_CENTRE", 0x820000, "Advanced Playmaker"),
     ("STRIKER_CENTRE", 0x800800, "Centre Forward"),
+    ("STRIKER_CENTRE", 0x880000, "Poacher"),
+    ("STRIKER_CENTRE", 0x80800000, "Channel Forward"),
 )
 FMSAVE_0144_OOP_ROLES = (
     ("GOALKEEPER", 0x400001, "Goalkeeper"),
@@ -57,8 +60,12 @@ FMSAVE_0144_OOP_ROLES = (
     ("DEFENSIVE_MIDFIELDER", 0x420000, "Pressing Defensive Midfielder"),
     ("MIDFIELDER_RIGHT", 0x400000, "Wide Midfielder"),
     ("MIDFIELDER_LEFT", 0x400000, "Wide Midfielder"),
+    ("MIDFIELDER_CENTRE", 0x500000, "Central Midfielder"),
+    ("MIDFIELDER_CENTRE", 0x8800000, "Pressing Central Midfielder"),
     ("ATTACKING_MIDFIELDER_RIGHT", 0x200000, "Tracking Winger"),
+    ("ATTACKING_MIDFIELDER_RIGHT", 0x400000, "Winger"),
     ("ATTACKING_MIDFIELDER_LEFT", 0x200000, "Tracking Winger"),
+    ("ATTACKING_MIDFIELDER_LEFT", 0x400000, "Winger"),
     ("ATTACKING_MIDFIELDER_CENTRE", 0x80200000, "Tracking Attacking Midfielder"),
     ("ATTACKING_MIDFIELDER_CENTRE", 0x40400000, "Attacking Midfielder"),
     ("STRIKER_CENTRE", 0x400000, "Centre Forward"),
@@ -72,7 +79,9 @@ EXPECTED_NATIVE_GAPS_OOP = frozenset(
         ("MIDFIELDER_RIGHT", 0x400000),
         ("MIDFIELDER_LEFT", 0x400000),
         ("ATTACKING_MIDFIELDER_RIGHT", 0x200000),
+        ("ATTACKING_MIDFIELDER_RIGHT", 0x400000),
         ("ATTACKING_MIDFIELDER_LEFT", 0x200000),
+        ("ATTACKING_MIDFIELDER_LEFT", 0x400000),
         ("STRIKER_CENTRE", 0x400000),
     }
 )

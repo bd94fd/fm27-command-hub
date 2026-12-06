@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=42"
+MAPPER_CACHE_BUSTER = "?v=43"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -77,6 +77,19 @@ def _format_morale_label(raw_label: Any) -> str | None:
     if not cleaned or cleaned == "unknown":
         return None
     return cleaned.replace("_", " ").title()
+
+
+_VALID_TRAINING_INTENSITIES = frozenset({"half", "normal", "double", "automatic"})
+
+
+def _normalize_individual_training_intensity(raw_val: Any) -> str | None:
+    """Normalise fmsave 0.18.0+ Player.individual_training_intensity to canonical lowercase."""
+    if not isinstance(raw_val, str):
+        return None
+    cleaned = raw_val.strip().lower()
+    if cleaned in _VALID_TRAINING_INTENSITIES:
+        return cleaned
+    return None
 
 
 def _format_match_position_code(
@@ -869,6 +882,46 @@ def _resolve_player_nationality(
     return default
 
 
+def _extract_staff_scouting_knowledge(
+    staff_obj: Any, nation_lookup: dict[int, str] | None = None
+) -> list[dict[str, Any]]:
+    """Extract fmsave 0.18.0+ Staff.scouting_knowledge into resolved top-5 nations."""
+    if staff_obj is None:
+        return []
+    raw_entries = getattr(staff_obj, "scouting_knowledge", None)
+    if not raw_entries:
+        return []
+    nation_map = nation_lookup if nation_lookup is not None else (_STATE.get("nation_lookup") or {})
+    best_by_nation: dict[int, tuple[str, int]] = {}
+    try:
+        iterator = iter(raw_entries)
+    except TypeError:
+        return []
+    for entry in iterator:
+        n_id = _int(getattr(entry, "nation_id", None), None)
+        pct = _int(getattr(entry, "raw_knowledge", None), None)
+        if pct is None:
+            pct = _int(getattr(entry, "knowledge_pct", None), None)
+        if n_id is None or pct is None or pct <= 0:
+            continue
+        nation_name = nation_map.get(n_id)
+        if not nation_name or not str(nation_name).strip():
+            continue
+        clamped_pct = min(100, pct)
+        clean_name = str(nation_name).strip()
+        prev = best_by_nation.get(n_id)
+        if prev is None or clamped_pct > prev[1]:
+            best_by_nation[n_id] = (clean_name, clamped_pct)
+    ranked = sorted(
+        best_by_nation.items(),
+        key=lambda item: (-item[1][1], item[1][0]),
+    )
+    return [
+        {"nation": name, "nationId": n_id, "knowledgePct": pct}
+        for n_id, (name, pct) in ranked[:5]
+    ]
+
+
 def _to_json_safe(obj: Any, depth: int = 0) -> Any:
     if depth > 3 or obj is None or isinstance(obj, (bool, int, float, str)):
         return obj
@@ -1382,6 +1435,91 @@ def _build_patch_compatibility(
         "advisory": None,
         "generatedAtIso": None,
     }
+
+
+def _extract_captaincy(
+    save: Any,
+    club_uid: int | None,
+    player_name_by_uid: dict[int, str] | None = None,
+) -> dict[str, Any] | None:
+    """Extract fmsave 0.18.0+ Save.captaincy() captain/vice-captain assignment for the club."""
+    captaincy_fn = getattr(save, "captaincy", None)
+    if not callable(captaincy_fn):
+        return None
+    try:
+        rows = captaincy_fn() or ()
+    except Exception:
+        return None
+    name_map = player_name_by_uid or {}
+    for item in rows:
+        item_club = _int(getattr(item, "club_uid", None), None)
+        if club_uid is not None and item_club is not None and item_club != club_uid:
+            continue
+        cap_uid = _int(getattr(item, "captain_uid", None), None)
+        vc_uid = _int(getattr(item, "vice_captain_uid", None), None)
+        if cap_uid is None and vc_uid is None:
+            continue
+        return {
+            "captainUid": cap_uid,
+            "captainName": name_map.get(cap_uid) if cap_uid is not None else None,
+            "viceCaptainUid": vc_uid,
+            "viceCaptainName": name_map.get(vc_uid) if vc_uid is not None else None,
+        }
+    return None
+
+
+def _append_club_loan_offers(
+    save: Any,
+    club_uid: int | None,
+    active_offers_out: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Append active Save.loan_offers() involving club_uid including fmsave 0.18.0 wage %."""
+    loan_offers_fn = getattr(save, "loan_offers", None)
+    if not callable(loan_offers_fn) or len(active_offers_out) >= 20:
+        return active_offers_out
+    try:
+        raw_loans = loan_offers_fn() or ()
+        for item in raw_loans:
+            borrower_uid = _int(getattr(item, "borrower_club_uid", None))
+            lender_uid = _int(getattr(item, "lender_club_uid", None))
+            if club_uid is not None and borrower_uid != club_uid and lender_uid != club_uid:
+                continue
+            direction = "incoming" if borrower_uid == club_uid else "outgoing"
+            other_club = (
+                getattr(item, "lender_club_name", None)
+                if direction == "incoming"
+                else getattr(item, "borrower_club_name", None)
+            )
+            status_lbl = _label(getattr(item, "status", None))
+            monthly_fee = _int(getattr(item, "playing_monthly_fee", None), None)
+            unused_monthly_fee = _int(getattr(item, "unused_monthly_fee", None), None)
+            playing_wage_pct = _int(getattr(item, "playing_wage_percent", None), None)
+            unused_wage_pct = _int(getattr(item, "unused_wage_percent", None), None)
+            active_offers_out.append({
+                "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
+                "playerUid": _int(getattr(item, "player_uid", None)),
+                "playerName": str(getattr(item, "player_name", None) or "Unknown Player"),
+                "direction": direction,
+                "otherClubName": str(other_club) if other_club else None,
+                "fee": 0,
+                "installmentsTotal": 0,
+                "appearanceFeesTotal": 0,
+                "isLoan": True,
+                "playingMonthlyFee": monthly_fee,
+                "unusedMonthlyFee": unused_monthly_fee,
+                "playingWagePercent": playing_wage_pct,
+                "unusedWagePercent": unused_wage_pct,
+                "status": (
+                    status_lbl.replace("_", " ").title()
+                    if status_lbl and status_lbl.lower() != "unknown"
+                    else "Active"
+                ),
+            })
+            if len(active_offers_out) >= 20:
+                break
+    except Exception:
+        pass
+    return active_offers_out
 
 
 def step_open(
@@ -1944,44 +2082,13 @@ def step_open(
         except Exception:
             active_offers_out = []
 
-    # fmsave 0.16.0+ / 0.17.0+: active loan_offers() involving managed club (with unused_monthly_fee)
-    loan_offers_fn = getattr(save, "loan_offers", None)
-    if callable(loan_offers_fn) and len(active_offers_out) < 20:
-        try:
-            raw_loans = loan_offers_fn() or ()
-            for item in raw_loans:
-                borrower_uid = _int(getattr(item, "borrower_club_uid", None))
-                lender_uid = _int(getattr(item, "lender_club_uid", None))
-                if club_uid is not None and borrower_uid != club_uid and lender_uid != club_uid:
-                    continue
-                direction = "incoming" if borrower_uid == club_uid else "outgoing"
-                other_club = (
-                    getattr(item, "lender_club_name", None)
-                    if direction == "incoming"
-                    else getattr(item, "borrower_club_name", None)
-                )
-                status_lbl = _label(getattr(item, "status", None))
-                monthly_fee = _int(getattr(item, "playing_monthly_fee", None), None)
-                unused_monthly_fee = _int(getattr(item, "unused_monthly_fee", None), None)
-                active_offers_out.append({
-                    "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
-                    "playerUid": _int(getattr(item, "player_uid", None)),
-                    "playerName": str(getattr(item, "player_name", None) or "Unknown Player"),
-                    "direction": direction,
-                    "otherClubName": str(other_club) if other_club else None,
-                    "fee": 0,
-                    "installmentsTotal": 0,
-                    "appearanceFeesTotal": 0,
-                    "isLoan": True,
-                    "playingMonthlyFee": monthly_fee,
-                    "unusedMonthlyFee": unused_monthly_fee,
-                    "status": status_lbl.replace("_", " ").title() if status_lbl and status_lbl.lower() != "unknown" else "Active",
-                })
-                if len(active_offers_out) >= 20:
-                    break
-        except Exception:
-            pass
+    # fmsave 0.16.0+ / 0.18.0: active loan_offers() involving managed club (fees + wage %)
+    _append_club_loan_offers(save, club_uid, active_offers_out)
     _STATE["active_transfer_offers"] = active_offers_out
+
+    captaincy_out = _extract_captaincy(save, club_uid)
+    if captaincy_out is not None:
+        probed_fields.append("save.captaincy()")
 
     mgr_contract_obj = getattr(target_club, "manager_contract", None) if target_club is not None else None
     mgr_wage = _int(getattr(mgr_contract_obj, "wage", None), None) if mgr_contract_obj is not None else _int(_first_attr(target_club, ("manager_wage",)), None)
@@ -2008,6 +2115,7 @@ def step_open(
         "boardRequests": board_requests_out,
         "pendingContractRenewals": pending_renewals_out,
         "agentContractDiscussions": agent_discussions_out,
+        "captaincy": captaincy_out,
         "binaryProbedFields": probed_fields,
     }
 
@@ -3086,6 +3194,19 @@ def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | N
             contract_layout = find_layout(
                 ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
             ).layout
+            player_decoder_kwargs: dict[str, Any] = {}
+            try:
+                decoder_params = inspect.signature(build_player_decoder).parameters
+                if "has_individual_training" in decoder_params:
+                    player_decoder_kwargs["has_individual_training"] = (
+                        save_info.game == "FM27" and game_db_schema == 4000
+                    )
+                if "has_verified_training_intensity" in decoder_params:
+                    player_decoder_kwargs["has_verified_training_intensity"] = (
+                        save_info.build == "27.1.1+2511875"
+                    )
+            except (TypeError, ValueError):
+                pass
             decoder = build_player_decoder(
                 layout,
                 club_index,
@@ -3094,6 +3215,7 @@ def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | N
                 person_layout,
                 contract_layout,
                 save_info.file_name,
+                **player_decoder_kwargs,
             )
 
             susp_layout = find_layout(
@@ -3408,6 +3530,14 @@ def step_players() -> str:
             "personalityLabel": personality_label,
             "rawMorale": _int(getattr(p, "raw_morale", None)),
             "moraleLabel": _format_morale_label(getattr(p, "morale", None)),
+            "weakerFootTraining": (
+                getattr(p, "weaker_foot_training", None)
+                if isinstance(getattr(p, "weaker_foot_training", None), bool)
+                else None
+            ),
+            "individualTrainingIntensity": _normalize_individual_training_intensity(
+                getattr(p, "individual_training_intensity", None)
+            ),
             "condition": cond_pct,
             "sharpness": sharp_pct,
             "leftFoot": left_foot,
@@ -4688,6 +4818,15 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             from fmsave.readers.staff import _read_job_ratings
         except ImportError:  # fmsave < 0.14.4
             _read_job_ratings = None  # type: ignore[assignment]
+        _job_ratings_arity = (
+            len(inspect.signature(_read_job_ratings).parameters)
+            if _read_job_ratings is not None
+            else 0
+        )
+        try:
+            from fmsave.readers.staff import _read_scouting_knowledge
+        except ImportError:  # fmsave < 0.18.0
+            _read_scouting_knowledge = None  # type: ignore[assignment]
 
         save_info = ctx.info
         clock = save_info.game_date
@@ -4942,20 +5081,39 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
                     "person": person,
                     "block": block,
                 }
-                # fmsave 0.14.4 grew `end` (secondary-job bound) and `job_ratings`.
+                # fmsave 0.14.4+ grew `end` (secondary-job bound), `job_ratings`, and (0.18.0) `scouting_knowledge`.
                 if "end" in person_object_fields:
                     object_kwargs["end"] = min(
                         closing_offset or len(game_db), next_header or len(game_db)
                     )
                 if "job_ratings" in person_object_fields:
-                    object_kwargs["job_ratings"] = (
-                        None
-                        if is_human_manager or _read_job_ratings is None
-                        else _read_job_ratings(
+                    if is_human_manager or _read_job_ratings is None:
+                        object_kwargs["job_ratings"] = None
+                    elif _job_ratings_arity >= 5:
+                        object_kwargs["job_ratings"] = _read_job_ratings(
+                            game_db,
+                            header,
+                            tag_offset,
+                            person_decoder.last_block_start,
+                            layouts,
+                        )
+                    else:
+                        object_kwargs["job_ratings"] = _read_job_ratings(
                             game_db,
                             header if tag_offset is None else tag_offset + contract_fields_end,
                             person_decoder.last_block_start,
                             layouts,
+                        )
+                if "scouting_knowledge" in person_object_fields:
+                    object_kwargs["scouting_knowledge"] = (
+                        None
+                        if block is None or closing_offset is None or person is None or _read_scouting_knowledge is None
+                        else _read_scouting_knowledge(
+                            game_db,
+                            header,
+                            closing_offset,
+                            block,
+                            staff_layout,
                         )
                     )
                 objects[person_id] = _PersonObject(**object_kwargs)
@@ -5212,6 +5370,7 @@ def step_3_2_staff() -> str:
                     "expires": s_expires,
                     "secondaryJob": _resolve_staff_secondary_job(s),
                     "jobRatings": _resolve_staff_job_ratings(s),
+                    "scoutingKnowledge": _extract_staff_scouting_knowledge(s, staff_nation_lookup),
                     "coachingDefending": s_def,
                     "coachingAttacking": s_att,
                     "coachingTactical": s_tac,
@@ -6639,9 +6798,11 @@ def _extract_club_injuries_fast(
 
 
 def _format_facility_rating(val: Any) -> str | None:
-    """Format an fmsave ClubFacilities CodedValue as a clean label or honest N/20 rating."""
-    if val is None:
+    """Format an fmsave ClubFacilities CodedValue or plain integer rating as label or honest N/20."""
+    if val is None or isinstance(val, bool):
         return None
+    if isinstance(val, int):
+        return f"{val}/20" if 1 <= val <= 20 else None
     lbl = _label(val)
     if lbl and lbl.lower() != "unknown":
         return lbl.replace("_", " ").title()
@@ -6678,15 +6839,29 @@ def _extract_club_facilities_fast(save: Any, club_uid: int | None) -> dict[str, 
 
             fin_layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
             fac_layout = find_facility_layout(game_db_schema, save_info.build)
+            fac_kwargs: dict[str, Any] = {}
+            try:
+                if "read_fm27_grades" in inspect.signature(read_club_facilities).parameters:
+                    fac_kwargs["read_fm27_grades"] = (
+                        save_info.build == "27.1.1+2511875" and game_db_schema == 4000
+                    )
+            except (TypeError, ValueError):
+                pass
             rows, _stats = read_club_facilities(
-                game_db, _MiniClubs(our_club), (our_span,), fin_layouts, fac_layout, True  # type: ignore[arg-type]
+                game_db, _MiniClubs(our_club), (our_span,), fin_layouts, fac_layout, True, **fac_kwargs  # type: ignore[arg-type]
             )
             facilities: dict[str, Any] = {}
             if rows:
                 f0 = rows[0]
                 corp = _format_facility_rating(getattr(f0, "corporate_facilities", None))
-                trn = _format_facility_rating(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
-                yth = _format_facility_rating(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                trn_raw = getattr(f0, "training_facilities", None)
+                if trn_raw is None:
+                    trn_raw = getattr(f0, "training", None)
+                yth_raw = getattr(f0, "youth_facilities", None)
+                if yth_raw is None:
+                    yth_raw = getattr(f0, "youth", None)
+                trn = _format_facility_rating(trn_raw)
+                yth = _format_facility_rating(yth_raw)
                 acad = _format_facility_rating(getattr(f0, "academy_coaching", None))
                 yrec = _format_facility_rating(getattr(f0, "youth_recruitment", None))
                 if corp:
@@ -6848,8 +7023,14 @@ def step_3_3_facilities(fast_sync: bool | None = None) -> str:
                     if rows:
                         f0 = rows[0]
                         corp = _format_facility_rating(getattr(f0, "corporate_facilities", None))
-                        trn = _format_facility_rating(getattr(f0, "training_facilities", None) or getattr(f0, "training", None))
-                        yth = _format_facility_rating(getattr(f0, "youth_facilities", None) or getattr(f0, "youth", None))
+                        trn_raw = getattr(f0, "training_facilities", None)
+                        if trn_raw is None:
+                            trn_raw = getattr(f0, "training", None)
+                        yth_raw = getattr(f0, "youth_facilities", None)
+                        if yth_raw is None:
+                            yth_raw = getattr(f0, "youth", None)
+                        trn = _format_facility_rating(trn_raw)
+                        yth = _format_facility_rating(yth_raw)
                         acad = _format_facility_rating(getattr(f0, "academy_coaching", None))
                         yrec = _format_facility_rating(getattr(f0, "youth_recruitment", None))
                         if corp:
@@ -9751,11 +9932,25 @@ def _build_current_payload() -> dict[str, Any]:
         "boardRequestsCount": len(gov_state.get("boardRequests") or []),
         "pendingContractRenewalsCount": len(gov_state.get("pendingContractRenewals") or []),
         "agentContractDiscussionsCount": len(gov_state.get("agentContractDiscussions") or []),
+        "hasCaptaincy": bool(
+            isinstance(gov_state.get("captaincy"), dict)
+            and (
+                gov_state["captaincy"].get("captainUid") is not None
+                or gov_state["captaincy"].get("viceCaptainUid") is not None
+            )
+        ),
+        "scoutingKnowledgeStaffCount": sum(
+            1
+            for st in (_STATE.get("staff_out") or [])
+            if isinstance(st, dict)
+            and isinstance(st.get("scoutingKnowledge"), list)
+            and len(st["scoutingKnowledge"]) > 0
+        ),
         "warningsCount": len(_STATE.get("warnings") or []),
         "fastSync": bool(_STATE.get("fast_sync", False)),
     }
 
-    # Enrich fmsave 0.15.0+ / 0.17.0+ governance player names from decoded squad players
+    # Enrich fmsave 0.15.0+ / 0.18.0 governance player names from decoded squad players
     player_name_by_uid: dict[int, str] = {
         int(p["uid"]): str(p["name"])
         for p in players_out
@@ -9774,6 +9969,16 @@ def _build_current_payload() -> dict[str, Any]:
                     resolved = player_name_by_uid.get(int(entry["playerUid"]))
                     if resolved:
                         entry["playerName"] = resolved
+    cap_state = gov_state.get("captaincy")
+    if isinstance(cap_state, dict):
+        if not cap_state.get("captainName") and cap_state.get("captainUid") is not None:
+            resolved_cap = player_name_by_uid.get(int(cap_state["captainUid"]))
+            if resolved_cap:
+                cap_state["captainName"] = resolved_cap
+        if not cap_state.get("viceCaptainName") and cap_state.get("viceCaptainUid") is not None:
+            resolved_vc = player_name_by_uid.get(int(cap_state["viceCaptainUid"]))
+            if resolved_vc:
+                cap_state["viceCaptainName"] = resolved_vc
 
     # Enrich fmsave 0.15.0 training.coachAssignments staffName from decoded club staff
     staff_out = _STATE.get("staff_out", [])
