@@ -43,3 +43,18 @@ test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*recordFm27BuildRun/m);
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*compressImageFile/m);
 });
+
+test('R152: src/index.css loads only latin and latin-ext font subsets without cyrillic, greek, or vietnamese woff2', () => {
+  const indexCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(indexCss, /@import\s+["']@fontsource-variable\/plus-jakarta-sans["']/);
+  assert.doesNotMatch(indexCss, /@import\s+["']@fontsource-variable\/jetbrains-mono["']/);
+  assert.match(indexCss, /@import\s+["']@fontsource-variable\/outfit["'];/);
+
+  assert.match(indexCss, /plus-jakarta-sans-latin-ext-wght-normal\.woff2/);
+  assert.match(indexCss, /plus-jakarta-sans-latin-wght-normal\.woff2/);
+  assert.match(indexCss, /jetbrains-mono-latin-ext-wght-normal\.woff2/);
+  assert.match(indexCss, /jetbrains-mono-latin-wght-normal\.woff2/);
+
+  assert.doesNotMatch(indexCss, /cyrillic|greek|vietnamese/i);
+});
