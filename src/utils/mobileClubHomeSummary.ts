@@ -13,7 +13,7 @@ import type { HubPanel } from './navigationUrl';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
-import { formatWeeklyAmount } from './clubFinances';
+import { formatWeeklyAmount } from './moneyFormat';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { countExpiringPlayerContracts } from './contractExpiryHelper';
 

@@ -140,3 +140,129 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
     }
   }
 });
+
+test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry shell and dist/*.py is safely compacted', async () => {
+  const { statSync } = await import('node:fs');
+  const { spawnSync } = await import('node:child_process');
+
+  const moneyFormatSource = readFileSync(new URL('./moneyFormat.ts', import.meta.url), 'utf8');
+  const mobileHomeSummarySource = readFileSync(
+    new URL('./mobileClubHomeSummary.ts', import.meta.url),
+    'utf8'
+  );
+  const campaignStateSource = readFileSync(new URL('./campaignState.ts', import.meta.url), 'utf8');
+
+  assert.match(moneyFormatSource, /export function formatClubMoney\(/);
+  assert.match(moneyFormatSource, /export function formatWeeklyAmount\(/);
+  assert.match(moneyFormatSource, /export function formatSignedClubMoney\(/);
+  assert.doesNotMatch(moneyFormatSource, /^import\s/m);
+
+  assert.match(mobileHomeSummarySource, /from '\.\/moneyFormat'/);
+  assert.doesNotMatch(mobileHomeSummarySource, /from '\.\/clubFinances'/);
+  assert.doesNotMatch(campaignStateSource, /from '\.\.\/data\/matchAndTacticsData'/);
+
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const distAssetsDir = path.join(distDir, 'assets');
+  if (existsSync(distAssetsDir)) {
+    const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+    const indexAsset = jsAssets.find((name) => name.startsWith('index-'));
+    assert.ok(indexAsset, 'Expected index-*.js inside dist/assets');
+    const indexSource = readFileSync(path.join(distAssetsDir, indexAsset), 'utf8');
+    const staticImports = [...indexSource.matchAll(/from\s*["'](\.\/[^"']+)["']/g)].map(
+      (m) => m[1]
+    );
+    assert.equal(
+      staticImports.some((imp) => /lucide-lazy-icons|fm27-roles-data|shared-lazy-/.test(imp)),
+      false,
+      `index-*.js must not statically import lazy chunks: ${staticImports.join(', ')}`
+    );
+    assert.equal(
+      indexSource.includes('buildClubFinancesPanel'),
+      false,
+      'index-*.js must not bundle clubFinances.ts'
+    );
+    assert.equal(
+      indexSource.includes('computeWeeklyStaffPayroll'),
+      false,
+      'index-*.js must not bundle staffRatings.ts'
+    );
+    assert.equal(
+      indexSource.includes('PLAYBOOK_V2_REFERENCE_RULES'),
+      false,
+      'index-*.js must not bundle matchAndTacticsData.ts'
+    );
+
+    const adj = new Map<string, string[]>();
+    for (const file of jsAssets) {
+      const code = readFileSync(path.join(distAssetsDir, file), 'utf8');
+      const staticDeps = [
+        ...code.matchAll(/from\s*["']\.\/([^"']+)["']/g),
+        ...code.matchAll(/import\s*["']\.\/([^"']+)["']/g),
+      ].map((m) => m[1]);
+      adj.set(file, [...new Set(staticDeps)]);
+    }
+    const color = new Map<string, number>(jsAssets.map((file) => [file, 0]));
+    const stack: string[] = [];
+    const cycles: string[] = [];
+    const dfs = (node: string): void => {
+      color.set(node, 1);
+      stack.push(node);
+      for (const next of adj.get(node) ?? []) {
+        const state = color.get(next);
+        if (state === 1) {
+          cycles.push(stack.slice(stack.indexOf(next)).concat(next).join(' -> '));
+        } else if (state === 0) {
+          dfs(next);
+        }
+      }
+      stack.pop();
+      color.set(node, 2);
+    };
+    for (const file of jsAssets) {
+      if (color.get(file) === 0) dfs(file);
+    }
+    assert.equal(
+      cycles.length,
+      0,
+      `Static chunk import cycles cause TDZ crashes in production: ${cycles.join('; ')}`
+    );
+  }
+
+  const pyPairs = [
+    ['fm-save-mapper.py', true],
+    ['fm_layout_patcher.py', false],
+  ] as const;
+  const distPyFiles = pyPairs
+    .map(([name]) => path.join(distDir, name))
+    .filter((filePath) => existsSync(filePath));
+  if (distPyFiles.length === pyPairs.length) {
+    const distMapperSource = readFileSync(path.join(distDir, 'fm-save-mapper.py'), 'utf8');
+    assert.match(distMapperSource, /MAPPER_CACHE_BUSTER/);
+
+    const probe = spawnSync('python3', ['-B', '-c', 'import sys; print(sys.version_info >= (3, 9))'], {
+      env: { ...process.env, PYTHONPYCACHEPREFIX: '/tmp/fm27-pycache' },
+      encoding: 'utf8',
+    });
+    const pythonMissing =
+      probe.error && 'code' in probe.error && probe.error.code === 'ENOENT';
+    if (!pythonMissing && probe.status === 0 && probe.stdout.trim() === 'True') {
+      for (const [name] of pyPairs) {
+        const pubSize = statSync(path.resolve(process.cwd(), 'public', name)).size;
+        const distSize = statSync(path.join(distDir, name)).size;
+        assert.ok(
+          distSize < pubSize,
+          `Expected dist/${name} (${distSize} B) to be smaller than public/${name} (${pubSize} B)`
+        );
+      }
+      const compile = spawnSync('python3', ['-m', 'py_compile', ...distPyFiles], {
+        env: { ...process.env, PYTHONPYCACHEPREFIX: '/tmp/fm27-pycache' },
+        encoding: 'utf8',
+      });
+      assert.equal(
+        compile.status,
+        0,
+        `dist/*.py must compile cleanly: ${compile.stderr || compile.stdout}`
+      );
+    }
+  }
+});
