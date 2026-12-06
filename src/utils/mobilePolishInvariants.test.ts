@@ -37,30 +37,23 @@ test('MatchLogCard uses crisp 1px hairline framing (zero border-l-4) and >= 44px
   assert.match(src, /bg-white\s+dark:bg-slate-950\/60/);
 });
 
-test('Mobile sticky chrome (header + MobileBottomNav) stays strictly within <= 15% of 360x800–430x932 viewports', () => {
+test('Mobile sticky chrome (header + 4-world mobile strip) stays strictly within <= 15% of 360x800–430x932 viewports', () => {
   const appSrc = readSrc('src/components/shell/AppHeader.tsx');
-  const navSrc = readSrc('src/components/MobileBottomNav.tsx');
 
-  // Verify tightened header and bottom nav classes exist in source
+  // Retired MobileBottomNav stays deleted; AppHeader owns the 4-world mobile strip.
+  assert.equal(fs.existsSync(path.join(ROOT, 'src/components/MobileBottomNav.tsx')), false);
   assert.match(appSrc, /paddingTop:\s*'calc\(0\.35rem \+ env\(safe-area-inset-top, 0px\)\)'/);
   assert.match(appSrc, /pb-1\.5\s+sm:pb-3/);
-  assert.match(navSrc, /paddingBottom:\s*'calc\(0\.3rem \+ env\(safe-area-inset-bottom, 0px\)\)'/);
-  assert.match(navSrc, /min-h-\[46px\]/);
-  assert.match(navSrc, /bg-white\/95\s+dark:bg-slate-900\/95/);
-  assert.match(navSrc, /motion-reduce:animate-none/);
 
   // Computed mobile sticky chrome height with 0px safe-area inset (16px root font):
-  // Header: 0.35rem (5.6px) + 44px CTA + 6px (pb-1.5) + 1px border = 56.6px
-  // BottomNav: 4px (pt-1) + 46px button + 0.3rem (4.8px) + 1px border = 55.8px
-  const headerPx = 5.6 + 44 + 6 + 1;
-  const bottomNavPx = 4 + 46 + 4.8 + 1;
-  const totalStickyPx = headerPx + bottomNavPx;
+  // Header top padding (5.6px) + 44px CTA + bottom padding (6px) + 1px border + 40px strip = 96.6px
+  const headerPx = 5.6 + 44 + 6 + 1 + 40;
 
   for (const viewportHeight of [800, 915, 932]) {
-    const ratio = totalStickyPx / viewportHeight;
+    const ratio = headerPx / viewportHeight;
     assert.ok(
       ratio <= 0.15,
-      `Sticky chrome ${totalStickyPx.toFixed(1)}px exceeds 15% of ${viewportHeight}px (${(ratio * 100).toFixed(2)}%)`
+      `Sticky chrome ${headerPx.toFixed(1)}px exceeds 15% of ${viewportHeight}px (${(ratio * 100).toFixed(2)}%)`
     );
   }
 });

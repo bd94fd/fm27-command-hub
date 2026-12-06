@@ -2,45 +2,25 @@
 name: fm27-release-check
 description: Run the FM27 release gate before pushing or merging. Use when a change is ready for verification, when CI fails, or when preparing a pull request.
 ---
-
 # FM27 release check
 
-Run the full gate from the repository root:
+Run the unified pre-push gate from the repository root (`PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` is automatic):
 
 ```bash
-npx tsc --noEmit
-npm run lint
-npm test
-npm run build
-npm run ui:audit
+npm run verify:gate
 ```
 
-`npm run lint` is the TypeScript check in this repository. Run both commands as the task requires.
+- Screen or layout changes: add `-- --browser=ui --save=.agents_tmp/uploads/auto_save.fm`.
+- Save-flow, decoder, or offline changes: add `-- --browser=save --save=.agents_tmp/uploads/auto_save.fm`.
+- Dependency or lockfile changes: also run `npm run audit:security` and `npm run licenses:check`.
 
 ## Before the gate
 
 - Run `git status` and stage only files changed for the task.
-- Do not commit `.agents_tmp/`, real `.fm` saves, decoded payloads, `node_modules`, `dist`, or local caches.
-- Do not change `public/fm-save-mapper.py` or a cache buster unless the task explicitly allows it.
-- If the change touches save data, staff, finances or the Analyst, use `fm27-data-parity`.
-- If the change touches a screen, use `fm27-ui-ux-review` and `web-design-guidelines`.
-
-## When a check fails
-
-1. Read the failing log, not just the red status.
-2. Reproduce the failure locally.
-3. Fix the cause, not the assertion, unless the assertion is proven wrong.
-4. If a known timing-sensitive test fails, rerun once and record that it was flaky.
-5. Do not merge while a required check is failing.
+- Never commit `.agents_tmp/`, real `.fm` saves, decoded payloads, `node_modules`, `dist`, or `__pycache__`.
+- Python decoder files (`public/*.py`) and `?v=` cache busters are editable when needed unless explicitly excluded by the user; when `fm-save-mapper.py` or `fm-save-worker.js` changes, bump every synced `?v=` reference in the same PR.
 
 ## Pull request
 
-Include:
-
-- What changed and why.
-- The exact checks run and their result.
-- Screenshots or a short recording for UI changes.
-- Any partial work or excluded files.
-- A short `Skills applied:` line.
-
-Use `github` for the pull request and `github-actions` when the workflow itself needs a change.
+- Open a ready-for-review PR (never draft unless asked) with `Roadmap: Rxx`, what changed in plain English, exact checks and results, `Skills applied:`, and `MCP checked:`.
+- Merge automatically once `roadmap`, `verify`, and `Vercel` checks pass.

@@ -22,6 +22,7 @@ import {
 } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import {
+  type BestXiResult,
   FormationPresetKey,
   SolvedSlot,
   isSuspensionActiveForCompetition,
@@ -180,9 +181,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     [activeSuspensions, scopedPlayers]
   );
 
-  const effectiveSolvedSlots = useMemo(() => {
-    if (solvedSlots.length > 0) return solvedSlots;
-    if (!hasSquad) return [];
+  const memoizedBestXi: BestXiResult | null = useMemo(() => {
+    if (!hasSquad) return null;
     const nextComp =
       hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
     return solveBestXi(scopedPlayers, {
@@ -192,9 +192,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       excludeSuspended: true,
       activeSuspensions: combinedSuspensions,
       nextCompetitionName: nextComp,
-    }).startingXI;
+    });
   }, [
-    solvedSlots,
     hasSquad,
     hydratedFmSave,
     scopedPlayers,
@@ -202,6 +201,11 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     customSlots,
     combinedSuspensions,
   ]);
+
+  const effectiveSolvedSlots = useMemo(
+    () => (solvedSlots.length > 0 ? solvedSlots : (memoizedBestXi?.startingXI ?? [])),
+    [solvedSlots, memoizedBestXi]
+  );
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
@@ -472,6 +476,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   onChangeCustomSlots={handleCustomSlotsChange}
                   onChangeApplyToAnalystOnly={handleApplyOnlyChange}
                   onSolvedLineupChange={handleSolvedLineupChange}
+                  preSolvedResult={memoizedBestXi}
                   onSelectPlayer={onSelectPlayer}
                   onAskAnalyst={onAskAnalyst}
                 />

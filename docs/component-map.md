@@ -52,8 +52,7 @@ in `src/components/shell/`, so the shell component keeps state and routing.
 | `src/hooks/useModalDialog.ts` | The keyboard contract every modal surface shares: body scroll lock, first focus, Tab trap, Escape, and focus back to the opener (or the section navigation if the opener is gone) |
 | `src/utils/focusTrap.ts` | The building blocks underneath it: the focusable query, the reference-counted scroll lock, the Tab wrap and the focus-return anchor |
 
-`src/components/MobileBottomNav.tsx` was already its own file and stays the
-owner of the phone tab bar; `MobileMoreSheet` owns the sheet behind it.
+`AppHeader.tsx` owns the 4-world mobile section strip (`Today · Matchday · Squad · Transfers`) and `MobileMoreSheet` owns the drawer behind `Menu`.
 
 The same rule applies: a shell component takes props and holds no app state.
 The header does not read the save; it is told the counts and the callbacks.

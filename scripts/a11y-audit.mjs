@@ -233,19 +233,7 @@ async function runKeyboardChecks(client, results, check) {
   return structure;
 }
 
-async function runProfile(client, browserSend, profile, args, axeSource, savePath, results) {
-  const started = Date.now();
-  const check = (name, ok, detail = '') => {
-    results.push({ profile: profile.name, check: name, ok, detail });
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
-    return ok;
-  };
-  const audit = async (screen) => {
-    const label = { profile: profile.name, screen };
-    await runAxe(client, label, results);
-    console.log(`  axe ${screen}: done`);
-  };
-
+async function configureProfileViewport(client, browserSend, profile) {
   await browserSend('Page.bringToFront').catch(() => null);
   await browserSend('Network.enable');
   await browserSend('Network.setCacheDisabled', { cacheDisabled: true });
@@ -267,37 +255,77 @@ async function runProfile(client, browserSend, profile, args, axeSource, savePat
     enabled: profile.touch,
     maxTouchPoints: profile.touch ? 5 : 1,
   });
-  if (profile.userAgent) {
-    await browserSend('Emulation.setUserAgentOverride', { userAgent: profile.userAgent });
-  }
-
-  // Clear from the browser side: deleting IndexedDB from inside the page leaves the
-  // app's own connection half-closed, and the import that follows cannot save. Leave the
-  // page first, or the clear waits for a connection the live app never releases.
-  await client.navigate('about:blank', 500).catch(() => null);
-  await browserSend('Storage.clearDataForOrigin', {
-    origin: new URL(args.url).origin,
-    storageTypes: 'all',
+  await browserSend('Emulation.setUserAgentOverride', {
+    userAgent: profile.userAgent || '',
   }).catch(() => null);
+}
+
+async function runFirstRunChecks(client, browserSend, profile, args, axeSource, results) {
+  const check = (name, ok, detail = '') => {
+    results.push({ profile: profile.name, check: name, ok, detail });
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+    return ok;
+  };
+  await configureProfileViewport(client, browserSend, profile);
   await client.navigate(args.url, 3000);
   await client.evaluate(axeSource);
-
-  await audit('first run');
+  await runAxe(client, { profile: profile.name, screen: 'first run' }, results);
+  console.log(`  axe first run: done`);
   await runKeyboardChecks(client, results, check);
+}
 
-  if (!savePath) {
-    console.log(`  save audits skipped (no --save); ${Math.round((Date.now() - started) / 1000)}s`);
-    return;
+async function runLoadedSaveChecks(
+  client,
+  browserSend,
+  profile,
+  args,
+  axeSource,
+  savePath,
+  results,
+  { shouldImportSave },
+) {
+  const started = Date.now();
+  const check = (name, ok, detail = '') => {
+    results.push({ profile: profile.name, check: name, ok, detail });
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+    return ok;
+  };
+  const audit = async (screen) => {
+    const label = { profile: profile.name, screen };
+    await runAxe(client, label, results);
+    console.log(`  axe ${screen}: done`);
+  };
+
+  await configureProfileViewport(client, browserSend, profile);
+  await client.navigate(args.url, 2500);
+
+  if (shouldImportSave) {
+    await client.setFileInput('input[accept=".fm"]', savePath);
+    await client
+      .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+        timeout: args.timeout,
+        interval: 1500,
+        label: 'the squad after import',
+      })
+      .catch(() => null);
+    // Allow debounced localStorage snapshot flush before subsequent viewports reload from storage.
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const stored = await client.evaluate(
+        `Boolean(localStorage.getItem('fm27_command_hub_state_v1'))`,
+      );
+      if (stored) break;
+      await sleep(200);
+    }
+  } else {
+    await client
+      .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+        timeout: 20000,
+        interval: 400,
+        label: 'hydrated save from storage',
+      })
+      .catch(() => null);
   }
 
-  await client.setFileInput('input[accept=".fm"]', savePath);
-  await client
-    .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
-      timeout: args.timeout,
-      interval: 1500,
-      label: 'the squad after import',
-    })
-    .catch(() => null);
   const loaded = Boolean(await client.evaluate(SAVE_HYDRATED_MARKER_EXPR));
   if (!loaded) {
     const visible = await client.evaluate(
@@ -471,11 +499,44 @@ async function main() {
   try {
     await client.send('Page.enable');
     await client.send('Runtime.enable');
+
+    // Clear from the browser side once so first-run landmark checks run on empty storage
+    // before the real .fm save is imported once and shared across subsequent profiles.
+    await client.navigate('about:blank', 500).catch(() => null);
+    await client
+      .send('Storage.clearDataForOrigin', {
+        origin: new URL(args.url).origin,
+        storageTypes: 'all',
+      })
+      .catch(() => null);
+
     for (const name of args.profiles) {
       const profile = VIEWPORTS[name];
       if (!profile) throw new Error(`Unknown profile ${name}`);
-      console.log(`\n${name} ${profile.viewport.width}x${profile.viewport.height}`);
-      await runProfile(client, client.send, profile, args, axeSource, args.save, results);
+      console.log(`\n${name} ${profile.viewport.width}x${profile.viewport.height} (first run)`);
+      await runFirstRunChecks(client, client.send, profile, args, axeSource, results);
+    }
+
+    if (!args.save) {
+      console.log('  save audits skipped (no --save)');
+    } else {
+      for (let idx = 0; idx < args.profiles.length; idx += 1) {
+        const name = args.profiles[idx];
+        const profile = VIEWPORTS[name];
+        console.log(`\n${name} ${profile.viewport.width}x${profile.viewport.height} (loaded save)`);
+        await runLoadedSaveChecks(
+          client,
+          client.send,
+          profile,
+          args,
+          axeSource,
+          args.save,
+          results,
+          {
+            shouldImportSave: idx === 0,
+          },
+        );
+      }
     }
   } finally {
     client.close();

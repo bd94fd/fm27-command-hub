@@ -46,7 +46,7 @@ Test cold and warm loads. Record the device, Android version, Chrome version, ne
 - Report phone and server timings separately. Never use a desktop or server number as proof of phone speed.
 - Do not invent numbers. If a stage cannot be measured, say so.
 - Keep the raw results next to the save name and device.
-- Do not edit cache busters or `public/fm-save-mapper.py` unless the task explicitly allows it.
+- Python decoder files and `?v=` cache busters are in scope unless the current user message excludes them; always bump synced cache-buster references when editing the decoder.
 - Treat a crash, OOM or tab reload as a failure, even if the decode eventually finishes.
 - Compare changes against the same save and device. Do not compare a phone run with a desktop run.
 

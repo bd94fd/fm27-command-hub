@@ -13,7 +13,7 @@ import {
 import {
   computeSquadRelativePercentile,
   getPizzaSlicesForPosition,
-} from '../components/FootballAnalyticsCharts';
+} from '../components/charts/PlayerRadarAndPizzaCharts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
