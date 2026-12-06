@@ -101,3 +101,14 @@ test('a panel entry never inherits a closed overlay state', () => {
     { __t: 'squad' }
   );
 });
+
+test('hasExplicitNavigationTarget detects deep links and PWA shortcut params cleanly', async () => {
+  const { hasExplicitNavigationTarget } = await import('./navigationUrl.ts');
+  assert.equal(hasExplicitNavigationTarget(''), false);
+  assert.equal(hasExplicitNavigationTarget('?utm_source=test'), false);
+  assert.equal(hasExplicitNavigationTarget('?tab=squad'), true);
+  assert.equal(hasExplicitNavigationTarget('?tab=sync&panel=chat'), true);
+  assert.equal(hasExplicitNavigationTarget('?panel=finances'), true);
+  assert.equal(hasExplicitNavigationTarget('?action=sync'), true);
+  assert.equal(hasExplicitNavigationTarget('?action=open-fm'), true);
+});

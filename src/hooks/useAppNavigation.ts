@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   defaultPanelForTab,
+  hasExplicitNavigationTarget,
   isValidPanel,
   parseNavigationParams,
   type HubPanel,
@@ -34,6 +35,7 @@ export type ActiveTab =
 export interface NavSection {
   tab: string;
   panel: string | null;
+  mobileHome?: boolean;
 }
 
 /** Reads the tab and panels a cold start should open from `?tab=`, `?panel=` and PWA shortcuts. */
@@ -64,10 +66,13 @@ export interface AppNavigation {
   activeTab: ActiveTab;
   hubPanel: HubPanel;
   tacticsSubTab: TacticsPanel;
+  mobileHomeOpen: boolean;
+  setMobileHomeOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  openMobileHome: () => void;
   navSection: NavSection;
   recentViews: RecentView[];
   setActiveTab: React.Dispatch<React.SetStateAction<ActiveTab>>;
-  selectTab: (tab: ActiveTab) => void;
+  selectTab: (tab: ActiveTab, overridePanel?: HubPanel) => void;
   changeHubPanel: (panel: HubPanel) => void;
   changeTacticsSubTab: (panel: TacticsPanel) => void;
   openRecentView: (href: string) => void;
@@ -87,6 +92,11 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
   const [hubPanel, setHubPanelState] = useState<HubPanel>(initial.hubPanel);
   const [tacticsSubTab, setTacticsSubTabState] = useState<TacticsPanel>(
     initial.tacticsSubTab
+  );
+  const [mobileHomeOpen, setMobileHomeOpen] = useState<boolean>(() =>
+    typeof window === 'undefined'
+      ? true
+      : !hasExplicitNavigationTarget(window.location.search)
   );
   const [recentViews, setRecentViews] = useState<RecentView[]>(() =>
     readRecentViews(browserViewStorage())
@@ -110,8 +120,9 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
           : activeTab === 'tactics'
             ? tacticsSubTab
             : defaultPanelForTab(activeTab),
+      mobileHome: mobileHomeOpen,
     }),
-    [activeTab, hubPanel, tacticsSubTab]
+    [activeTab, hubPanel, mobileHomeOpen, tacticsSubTab]
   );
 
   useEffect(() => {
@@ -128,27 +139,36 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
   }, [navSection.tab, navSection.panel]);
 
   const applySection = useCallback(
-    (tab: ActiveTab, panel: string | null) => {
+    (tab: ActiveTab, panel: string | null, mobileHome?: boolean) => {
       setActiveTab(tab);
       if (tab === 'sync' && panel) setHubPanelState(panel as HubPanel);
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
+      if (typeof mobileHome === 'boolean') setMobileHomeOpen(mobileHome);
       scrollToTop();
     },
     [scrollToTop]
   );
 
   const { pushSection, replaceSection } = useSectionHistory(navSection, (next) =>
-    applySection(next.tab as ActiveTab, next.panel)
+    applySection(next.tab as ActiveTab, next.panel, next.mobileHome)
   );
 
   const selectTab = useCallback(
-    (tab: ActiveTab) => {
-      const target = resolveTabTarget(tab, hubPanel);
+    (tab: ActiveTab, overridePanel?: HubPanel) => {
+      const nextHubPanel = tab === 'sync' && overridePanel ? overridePanel : hubPanel;
+      if (tab === 'sync' && overridePanel) {
+        setHubPanelState(overridePanel);
+      }
+      const target: NavSection = {
+        ...resolveTabTarget(tab, nextHubPanel),
+        mobileHome: false,
+      };
       if (tab === 'setpieces') {
         setTacticsSubTabState('setpieces');
       } else if (tab === 'tactics') {
         setTacticsSubTabState('pitch');
       }
+      setMobileHomeOpen(false);
       // A tab chosen while an overlay is open replaces that overlay's history entry
       // instead of stacking a stale entry behind the new tab.
       if (overlayRef.current()) {
@@ -162,15 +182,30 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
     [hubPanel, pushSection, replaceSection, scrollToTop]
   );
 
+  const openMobileHome = useCallback(() => {
+    setMobileHomeOpen(true);
+    pushSection({
+      tab: navSection.tab,
+      panel: navSection.panel,
+      mobileHome: true,
+    });
+    scrollToTop();
+  }, [navSection.panel, navSection.tab, pushSection, scrollToTop]);
+
   const openRecentView = useCallback(
     (href: string) => {
       const { tab, panel } = parseNavigationParams(href);
       if (!tab) return;
       const nextTab = tab as ActiveTab;
+      setMobileHomeOpen(false);
       setActiveTab(nextTab);
       if (nextTab === 'sync' && panel) setHubPanelState(panel as HubPanel);
       if (nextTab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
-      pushSection({ tab: nextTab, panel: panel ?? defaultPanelForTab(nextTab) });
+      pushSection({
+        tab: nextTab,
+        panel: panel ?? defaultPanelForTab(nextTab),
+        mobileHome: false,
+      });
       scrollToTop();
     },
     [pushSection, scrollToTop]
@@ -178,6 +213,7 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
 
   const changeHubPanel = useCallback(
     (panel: HubPanel) => {
+      setMobileHomeOpen(false);
       setHubPanelState(panel);
       pushSection({ tab: 'sync', panel });
     },
@@ -186,6 +222,7 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
 
   const changeTacticsSubTab = useCallback(
     (panel: TacticsPanel) => {
+      setMobileHomeOpen(false);
       setTacticsSubTabState(panel);
       pushSection({ tab: 'tactics', panel });
     },
@@ -196,6 +233,9 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
     activeTab,
     hubPanel,
     tacticsSubTab,
+    mobileHomeOpen,
+    setMobileHomeOpen,
+    openMobileHome,
     navSection,
     recentViews,
     setActiveTab,

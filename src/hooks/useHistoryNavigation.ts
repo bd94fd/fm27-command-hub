@@ -84,21 +84,30 @@ export function useSheetHistory(isOpen: boolean, onClose: () => void): void {
   }, [isOpen]);
 }
 
+const HOME_STATE_KEY = '__fm27MobileHome';
+
 export interface NavSection {
   tab: string;
   panel: string | null;
+  mobileHome?: boolean;
 }
 
 function sectionState(section: NavSection, current: Record<string, unknown>) {
-  return buildSectionHistoryState(section.tab, section.panel, current, {
+  const state = buildSectionHistoryState(section.tab, section.panel, current, {
     tab: TAB_STATE_KEY,
     panel: PANEL_STATE_KEY,
     sheet: SHEET_STATE_KEY,
   });
+  state[HOME_STATE_KEY] = Boolean(section.mobileHome);
+  return state;
 }
 
 function sameSection(a: NavSection, b: NavSection): boolean {
-  return a.tab === b.tab && (a.panel ?? null) === (b.panel ?? null);
+  return (
+    a.tab === b.tab &&
+    (a.panel ?? null) === (b.panel ?? null) &&
+    Boolean(a.mobileHome) === Boolean(b.mobileHome)
+  );
 }
 
 /**
@@ -135,10 +144,16 @@ export function useSectionHistory<S extends NavSection>(
         typeof state?.[PANEL_STATE_KEY] === 'string'
           ? (state[PANEL_STATE_KEY] as string)
           : null;
-      if (sameSection({ tab: nextTab, panel: nextPanel }, sectionRef.current)) return;
+      const nextMobileHome = Boolean(state?.[HOME_STATE_KEY]);
+      const poppedSection: NavSection = {
+        tab: nextTab,
+        panel: nextPanel,
+        mobileHome: nextMobileHome,
+      };
+      if (sameSection(poppedSection, sectionRef.current)) return;
       applyingPopRef.current = true;
-      writtenRef.current = { tab: nextTab, panel: nextPanel };
-      onPopRef.current({ ...sectionRef.current, tab: nextTab, panel: nextPanel });
+      writtenRef.current = poppedSection;
+      onPopRef.current({ ...sectionRef.current, ...poppedSection });
       window.setTimeout(() => {
         applyingPopRef.current = false;
       }, 0);
@@ -160,19 +175,25 @@ export function useSectionHistory<S extends NavSection>(
       buildSectionUrl(window.location.href, current.tab, current.panel)
     );
     writtenRef.current = current;
-  }, [section.tab, section.panel]);
+  }, [section.tab, section.panel, section.mobileHome]);
 
   const pushSection = useCallback((next: S) => {
     if (typeof window === 'undefined' || applyingPopRef.current) return;
     writtenRef.current = next;
     if (sameSection(next, sectionRef.current)) return;
-    pushState(sectionState(next, readHistoryState()), buildSectionUrl(window.location.href, next.tab, next.panel));
+    pushState(
+      sectionState(next, readHistoryState()),
+      buildSectionUrl(window.location.href, next.tab, next.panel)
+    );
   }, []);
 
   const replaceSection = useCallback((next: S) => {
     if (typeof window === 'undefined') return;
     writtenRef.current = next;
-    replaceState(sectionState(next, readHistoryState()), buildSectionUrl(window.location.href, next.tab, next.panel));
+    replaceState(
+      sectionState(next, readHistoryState()),
+      buildSectionUrl(window.location.href, next.tab, next.panel)
+    );
   }, []);
 
   return { pushSection, replaceSection };

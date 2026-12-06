@@ -144,7 +144,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       ) : (
         <>
           {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
-          <div className="sticky top-0 z-10 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm">
+          <div className="sticky top-[var(--app-header-offset,0px)] md:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2">
               {/* Player A Chip */}
               <button
