@@ -415,16 +415,12 @@ export default function App() {
     playerBasicWeekly,
     manualMatchCount,
     hasManualMatches,
-    shareFinancesPanel,
     clubName,
     managerName,
   } = useCampaignSummaries({
     players,
     matches,
-    staff,
     saveDate,
-    balance,
-    wageSpend,
     hydratedFmSave,
   });
 
@@ -718,9 +714,10 @@ export default function App() {
         trackedTargets={trackedTargets}
         clubName={clubName}
         saveDate={saveDate}
+        balanceLabel={balance}
+        wageSpendLabel={wageSpend}
         activeShape={activeShape}
         recentViews={recentViews}
-        shareFinancesPanel={shareFinancesPanel}
         shareToken={shareToken}
         sharedSummary={sharedSummary}
         hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}

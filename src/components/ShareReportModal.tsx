@@ -13,7 +13,11 @@ import {
   Share2,
 } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
-import type { ClubFinancesPanelData } from '../utils/clubFinances';
+import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import {
+  buildFinancesPanelFromSave,
+  type ClubFinancesPanelData,
+} from '../utils/clubFinances';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -47,7 +51,10 @@ interface ShareReportModalProps {
   players: PlayerRecord[];
   staff: StaffRecord[];
   matches: MatchLogEntry[];
-  finances: ClubFinancesPanelData | null;
+  hydratedFmSave?: HydratedSaveState | null;
+  balanceLabel?: string;
+  wageSpendLabel?: string;
+  finances?: ClubFinancesPanelData | null;
   onToast?: (message: string) => void;
 }
 
@@ -70,6 +77,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   players,
   staff,
   matches,
+  hydratedFmSave = null,
+  balanceLabel = '--',
+  wageSpendLabel = '--',
   finances,
   onToast,
 }) => {
@@ -77,9 +87,23 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
 
+  const resolvedFinances = useMemo(
+    () =>
+      finances !== undefined
+        ? finances
+        : buildFinancesPanelFromSave({
+            hydratedSave: hydratedFmSave,
+            players,
+            staff,
+            balanceLabel,
+            wageSpendLabel,
+          }),
+    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel]
+  );
+
   const context: ReportContext = useMemo(
-    () => ({ clubName, saveDate, players, staff, matches, finances }),
-    [clubName, saveDate, players, staff, matches, finances]
+    () => ({ clubName, saveDate, players, staff, matches, finances: resolvedFinances }),
+    [clubName, saveDate, players, staff, matches, resolvedFinances]
   );
 
   const cardModel = useMemo(() => buildReportCardModel(context, kind), [context, kind]);
