@@ -183,7 +183,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
         <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-0.5 text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
+          <span className="inline-flex items-center gap-0.5 min-w-0 flex-1 text-2xs font-semibold uppercase tracking-wider text-slate-400">
             <span className="truncate">Durability</span>
             <MetricInfoPopover metricId="durability" />
           </span>

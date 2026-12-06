@@ -104,7 +104,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
         aria-expanded={open}
         aria-haspopup="dialog"
         title={`What is ${entry.title}?`}
-        className={`inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 ${className}`}
+        className={`inline-flex items-center justify-center rounded-full min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] -my-2 -mx-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
       >
         <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
@@ -128,7 +128,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   role="dialog"
                   aria-label={`About ${entry.title}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2"
+                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-bold text-white leading-snug">
@@ -140,7 +140,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                       aria-label={`Close ${entry.title} explanation`}
                       className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                   <p className="text-xs text-slate-200 leading-relaxed">
