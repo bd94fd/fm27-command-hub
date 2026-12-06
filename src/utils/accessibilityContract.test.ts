@@ -66,3 +66,20 @@ test('MobilePlayerCard keeps WCAG contrast and includes visible VS text in aria-
   assert.doesNotMatch(src, /dark:text-slate-500/);
   assert.match(src, /aria-label=\{`VS — Compare \$\{p\.name\}`\}/);
 });
+
+test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch viewports and avoids outer truncate clipping', () => {
+  const popover = read('src/components/MetricInfoPopover.tsx');
+  assert.match(popover, /min-h-\[36px\]\s+min-w-\[36px\]/);
+  assert.doesNotMatch(popover, /sm:min-h-\[2\dpx\]/);
+  assert.doesNotMatch(popover, /sm:min-w-\[2\dpx\]/);
+
+  const strip = read('src/components/PlayerModalMobileStrip.tsx');
+  assert.doesNotMatch(
+    strip,
+    /className="[^"]*truncate[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover/
+  );
+  assert.match(
+    strip,
+    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/
+  );
+});

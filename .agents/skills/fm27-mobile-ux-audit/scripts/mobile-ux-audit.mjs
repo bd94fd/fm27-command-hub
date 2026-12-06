@@ -190,8 +190,12 @@ const MEASURE_TAB_EXPRESSION = `(() => {
   const isVisible = (el) => {
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    if (el.closest('[aria-hidden="true"]')) return false;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return false;
+    if (rect.width <= 1 && rect.height <= 1 && style.position === 'absolute') return false;
+    return true;
   };
 
   const main = document.querySelector('main') || document.body;
@@ -338,8 +342,14 @@ const MEASURE_OVERLAY_EXPRESSION = `(() => {
   }
 
   const interactive = [...dialog.querySelectorAll('button, a[href], input, select, [role="button"]')].filter((el) => {
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    if (el.closest('[aria-hidden="true"]')) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    if (r.width <= 0 || r.height <= 0) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return false;
+    if (r.width <= 1 && r.height <= 1 && style.position === 'absolute') return false;
+    return true;
   });
   let inThumbZone = 0;
   let under36 = 0;
