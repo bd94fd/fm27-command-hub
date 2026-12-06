@@ -309,8 +309,12 @@ test('formatSignedClubMoney marks the direction of a change in compact money', (
   assert.equal(formatSignedClubMoney(950), '+£950');
   assert.equal(formatSignedClubMoney(0), '+£0');
   assert.equal(formatSignedClubMoney(-802_000), '-£802K');
+  assert.equal(formatSignedClubMoney(-500, '€'), '-€500');
   assert.equal(formatSignedClubMoney(null), '--');
+  assert.equal(formatSignedClubMoney(undefined), '--');
   assert.equal(formatSignedClubMoney(Number.NaN), '--');
+  assert.equal(formatClubMoney(undefined), '--');
+  assert.equal(formatClubMoney(1_500, '€'), '€2K');
 });
 
 test('money and attribute formatting stay in one place', () => {
@@ -326,9 +330,14 @@ test('money and attribute formatting stay in one place', () => {
   const offenders: string[] = [];
   for (const rel of files) {
     const text = fs.readFileSync(path.join(root, rel), 'utf8');
-    const isMoneyHome = rel === path.join('src', 'utils', 'clubFinances.ts');
+    const isMoneyHome = rel === path.join('src', 'utils', 'moneyFormat.ts');
     const isClampHome = rel === path.join('src', 'types', 'fmSave.ts');
-    if (!isMoneyHome && /function format(?:CompactMoney|CompactMoneyDelta|WeeklyExact|WeeklyMoney)\b/.test(text)) {
+    if (
+      !isMoneyHome &&
+      /function format(?:ClubMoney|SignedClubMoney|WeeklyAmount|CompactMoney|CompactMoneyDelta|WeeklyExact|WeeklyMoney)\b/.test(
+        text
+      )
+    ) {
       offenders.push(`${rel} defines its own compact or weekly money formatter`);
     }
     if (!isClampHome && /Math\.max\(1,\s*Math\.min\(20,\s*Math\.round\(/.test(text)) {

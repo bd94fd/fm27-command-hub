@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
@@ -152,6 +153,63 @@ export default defineConfig(({ command, mode }) => {
           }
         },
       },
+      // Compact emitted dist/*.py files via AST docstring stripping + 4-to-1 indent collapse
+      // with strict AST equivalence verification, leaving public/*.py untouched in Git.
+      {
+        name: 'compact-dist-python',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const targets = ['fm-save-mapper.py', 'fm_layout_patcher.py']
+            .map((name) => path.join(distDir, name))
+            .filter((filePath) => fs.existsSync(filePath));
+          if (targets.length === 0) {
+            return;
+          }
+          const pyScript = `
+import ast, pathlib, re, sys
+if sys.version_info < (3, 9):
+    sys.exit(0)
+class StripDocstrings(ast.NodeTransformer):
+    def _strip(self, node):
+        self.generic_visit(node)
+        body = getattr(node, "body", None)
+        if body and len(body) > 1:
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                node.body = body[1:]
+        return node
+    visit_Module = _strip
+    visit_ClassDef = _strip
+    visit_FunctionDef = _strip
+    visit_AsyncFunctionDef = _strip
+for arg in sys.argv[1:]:
+    p = pathlib.Path(arg)
+    raw = p.read_text("utf-8")
+    tree = StripDocstrings().visit(ast.parse(raw))
+    ast.fix_missing_locations(tree)
+    unparsed = ast.unparse(tree)
+    compacted = re.sub(r"^(?:    )+", lambda m: " " * (len(m.group(0)) // 4), unparsed, flags=re.M) + "\\n"
+    assert ast.dump(ast.parse(compacted)) == ast.dump(tree), f"AST mismatch after compacting {arg}"
+    if len(compacted.encode("utf-8")) < len(raw.encode("utf-8")):
+        p.write_text(compacted, "utf-8")
+`;
+          try {
+            execFileSync('python3', ['-B', '-c', pyScript, ...targets], {
+              env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+              stdio: 'pipe',
+            });
+          } catch (err: unknown) {
+            if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+              return;
+            }
+            throw err;
+          }
+        },
+      },
     ],
     build: {
       rolldownOptions: {
@@ -160,6 +218,7 @@ export default defineConfig(({ command, mode }) => {
             minSize: 4096,
             groups: [
               {
+                debugName: 'fm27-roles-and-lucide-lazy',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (/[\\/]src[\\/]data[\\/]fm27Roles\.json$/.test(moduleId)) {
@@ -263,14 +322,127 @@ export default defineConfig(({ command, mode }) => {
                 },
               },
               {
+                debugName: 'shared-lazy-core-utils',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/]useModalDialog\.ts|utils[\\/]mobileChartHelpers\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:fm27AccuracyCheck|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-core-utils';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-finances-staff',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|clubFinances|financeScenarios|projectedWageRoom)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-finances-staff';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-save-utils',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-save-utils';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-tactics-data',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-tactics-data';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-save-runtime',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:workers[\\/]fmSaveWorkerClient\.ts|services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|fmFileImporter)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-save-runtime';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-analysis-engines',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|seasonRecapAwards|cardIntelligenceEngine|progressionDiff|offlineBriefingEngine|reportExport|reportDelivery)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-analysis-engines';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-ui',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|DataQualityPanel|SaveCompatibilityPanel)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/]useModalDialog\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
                     return 'shared-lazy-ui';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-sheets',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/](?:ShareReportModal|StaffDetailModal|SharedReportView|CommandPaletteModal|MobileMoreSheet)\.tsx|components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/](?:paletteSearch|mobileNavHelpers|playerComparisonEngine)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-sheets';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-squad-views',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView)\.tsx|components[\\/]MentoringOptimizerCard\.tsx|components[\\/]charts[\\/](?:WageValueAndPulseCharts|PlayerRadarAndPizzaCharts)\.tsx|utils[\\/]mobileAnalyticsSelectors\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-squad-views';
                   }
                   return null;
                 },

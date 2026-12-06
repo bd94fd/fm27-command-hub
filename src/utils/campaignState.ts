@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import { EMPTY_CLUB_META, SQUAD_PLAYERS } from '../data/squadData';
 import type { PersistedCustomSlot, FmHubPersistedState } from '../services/fmStorage';
 import type {
@@ -42,12 +41,13 @@ export interface CampaignState {
 }
 
 export const DEFAULT_ACTIVE_SHAPE: FormationPresetKey = '4-3-3 DM Wide';
+const EMPTY_MATCH_LOGS: MatchLogEntry[] = [];
 
 /** The demo squad the Hub opens with before any save is imported. */
 export function initialCampaignState(): CampaignState {
   return {
     players: SQUAD_PLAYERS,
-    matches: COMPETITIVE_MATCH_LOGS,
+    matches: EMPTY_MATCH_LOGS,
     staff: [],
     recruitmentCases: [],
     shortlists: [],
