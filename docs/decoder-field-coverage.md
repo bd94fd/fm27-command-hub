@@ -507,9 +507,15 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Squad stats | Pressure win % | `players[].pressureSuccessPct` | decoder-optional | 19/47 | partial | Decoded by fmsave 0.16.0+ (R112/R113). |
 | Squad stats | GK xG prevented | `players[].xGPrevented` | decoder-optional | 28/47 | partial | Decoded in R103 for GK evaluation & pizza chart. |
 | Squad stats | GK saves total | `players[].savesTotal` | decoder-optional | 2/47 | partial | Decoded in R103 for GK evaluation & pizza chart. |
-| Recruitment | Active transfer & loan bids | `activeTransferOffers` | decoder-optional | 0/1 | empty | Decoded by fmsave 0.15.0+/0.17.0+ and formatted via formatActiveTransferOffersSummary. |
+| Recruitment | Active transfer & loan bids | `activeTransferOffers` | decoder-optional | 0/1 | empty | Decoded by fmsave 0.15.0+/0.18.0+ (including fees and positive loan wage share %) and formatted via formatActiveTransferOffersSummary. |
 | Governance | Board requests | `governance.boardRequests` | decoder-optional | 1/1 | supplied | Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary. |
 | Governance | Pending contract renewals | `governance.pendingContractRenewals` | decoder-optional | 0/1 | empty | Decoded from fmsave 0.17.0 pending_contract_renewals() (R121). |
 | Governance | Agent contract discussions | `governance.agentContractDiscussions` | decoder-optional | 0/1 | empty | Decoded from fmsave 0.17.0 agent_contract_discussions() (R121). |
 | Governance | Academy coaching | `facilities.academyCoaching` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Governance | Youth recruitment | `facilities.youthRecruitment` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
+| Squad profile | Weaker-foot training flag | `players[].weakerFootTraining` | decoder-optional | 47/47 | supplied | Decoded from fmsave 0.18.0 Player.weaker_foot_training (FM27) and formatted via formatPlayerTrainingPlanBadge (R150). |
+| Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | missing | Decoded from fmsave 0.18.0 Player.individual_training_intensity (27.1.1+); null on 27.1.0 builds (R150). |
+| Staff | Staff nation scouting knowledge | `staff[].scoutingKnowledge` | decoder-optional | 38/118 | partial | Decoded from fmsave 0.18.0 Staff.scouting_knowledge (top-5 resolved nations) (R150). |
+| Governance | Club captaincy (captain & vice-captain) | `governance.captaincy` | decoder-optional | 1/1 | supplied | Decoded from fmsave 0.18.0 Save.captaincy() and formatted via formatCaptaincySummary (R150). |
+| Diagnostics | Captaincy availability | `extractionManifest.hasCaptaincy` | decoder-optional | 1/1 | supplied | True when fmsave 0.18.0 Save.captaincy() resolves a captain or vice-captain (R150). |
+| Diagnostics | Staff scouting-knowledge count | `extractionManifest.scoutingKnowledgeStaffCount` | decoder-optional | 1/1 | supplied | Count of club staff with resolved scoutingKnowledge nations in fmsave 0.18.0 (R150). |
