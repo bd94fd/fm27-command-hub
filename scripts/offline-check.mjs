@@ -17,7 +17,14 @@
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { connect, fetchJson, sleep, startBrowser, clickTab } from './lib/browser.mjs';
+import {
+  clickTab,
+  connect,
+  fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+  startBrowser,
+} from './lib/browser.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
@@ -91,10 +98,7 @@ const CLEAR_SAVE_ONLY = `(async () => {
   return true;
 })()`;
 
-const SQUAD_LOADED = `(() => {
-  const text = ${TEXT};
-  return /First Team/.test(text) ? Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 1) : 0;
-})()`;
+const SQUAD_LOADED = SAVE_HYDRATED_MARKER_EXPR;
 
 async function ensureBrowser(cdp) {
   try {
@@ -207,7 +211,7 @@ async function main() {
       const text = ${PAGE_TEXT};
       return {
         hasMain: Boolean(document.querySelector('main[data-active-tab]')),
-        firstTeam: Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0),
+        firstTeam: ${SAVE_HYDRATED_MARKER_EXPR},
         banner: (text.match(/Offline mode[^|]*/) || [''])[0].slice(0, 260),
       };
     })()`);
@@ -215,7 +219,7 @@ async function main() {
     check(
       'the save is still there after an offline reload',
       (shell?.firstTeam ?? 0) > 0,
-      `${shell?.firstTeam ?? 0} first team`,
+      `${shell?.firstTeam ?? 0} squad marker`,
     );
     check(
       'the offline banner explains what still works',
@@ -281,18 +285,47 @@ async function main() {
     );
 
     const backupClicked = await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((b) => /backup/i.test(b.textContent || ''));
-      if (!button) return false;
-      button.click();
-      return true;
+      const direct = [...document.querySelectorAll('button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          (/backup/i.test(b.textContent || '') ||
+            /Export campaign snapshot/i.test(b.getAttribute('aria-label') || '')),
+      );
+      if (direct) {
+        direct.click();
+        return 'direct';
+      }
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        return 'opened-sheet';
+      }
+      return '';
     })()`);
+    let backupTriggered = backupClicked === 'direct';
+    if (backupClicked === 'opened-sheet') {
+      await sleep(500);
+      backupTriggered = Boolean(
+        await evaluate(`(() => {
+          const sheet = document.getElementById('mobile-more-sheet');
+          if (!sheet) return false;
+          const btn = [...sheet.querySelectorAll('button')].find((b) =>
+            /Export JSON Backup|Backup/i.test(b.textContent || ''),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+    }
     await sleep(3000);
-    check('backup export still works offline', Boolean(backupClicked));
+    check('backup export still works offline', backupTriggered);
 
     // ---- Offline, on a device that has no save yet: a fresh install in a tunnel.
     console.log('\noffline with no save');
     await evaluate(CLEAR_SAVE_ONLY);
     await client.navigate(URL_BASE, 5000);
+    await clickTab(evaluate, sleep, 'Hub & Analyst');
     const firstRun = await evaluate(`(() => {
       const text = ${PAGE_TEXT};
       return {

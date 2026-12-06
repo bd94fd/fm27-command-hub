@@ -482,10 +482,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         // timeouts (504) and overload (503/429) go straight to the Fast fallback
         // so the user is not left waiting on a second Deep timeout.
         const shouldRetrySameMode =
-          failure.kind === 'network' ||
-          failure.kind === 'non-json' ||
-          failure.isHtml ||
-          failure.status === 502;
+          failure.status !== 404 &&
+          (failure.kind === 'network' ||
+            failure.kind === 'non-json' ||
+            failure.isHtml ||
+            failure.status === 502);
         if (shouldRetrySameMode) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           if (requestAbort?.signal.aborted) {
@@ -517,11 +518,18 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           failure.message
         );
 
-        if (keyMissing) {
+        if (keyMissing || failure.status === 404) {
+          const isStaticMissingBackend = failure.status === 404 && !keyMissing;
           setChatFallbackNotice(
-            `Analyst unavailable — ${primaryDetail}. Showing the local offline briefing instead.`
+            isStaticMissingBackend
+              ? 'Live AI Analyst backend is not mounted on this static preview. Showing the local offline briefing instead.'
+              : `Analyst unavailable — ${primaryDetail}. Showing the local offline briefing instead.`
           );
-          await appendOfflineBriefing('no external LLM API key configured');
+          await appendOfflineBriefing(
+            isStaticMissingBackend
+              ? 'live Analyst API unavailable on this static host'
+              : 'no external LLM API key configured'
+          );
           return;
         }
 

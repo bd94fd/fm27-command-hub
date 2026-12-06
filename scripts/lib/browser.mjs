@@ -9,11 +9,24 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function findChromeBinary() {
+  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+  for (const candidate of [
+    '/usr/bin/chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/chrome',
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return 'chromium';
+}
 
 export async function fetchJson(url) {
   const response = await fetch(url);
@@ -24,7 +37,7 @@ export async function fetchJson(url) {
 /** Launches a throwaway headless Chromium and resolves once the endpoint answers. */
 export async function startBrowser(cdp) {
   const port = new URL(cdp).port || '9222';
-  const binary = process.env.CHROME_BIN || 'chromium';
+  const binary = findChromeBinary();
   const profile = mkdtempSync(join(tmpdir(), 'fm27-browser-'));
   const child = spawn(
     binary,
@@ -233,9 +246,36 @@ export async function connect(cdp, { listeners = [] } = {}) {
   };
 }
 
+export const SAVE_HYDRATED_MARKER_EXPR = `(() => {
+  const main = document.querySelector('main');
+  const text = (main?.innerText || document.body?.innerText || '').replace(/\\s+/g, ' ');
+  const firstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
+  if (firstTeam > 0) return firstTeam;
+  const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*\\d+\\s*staff/) || [])[1] || 0);
+  if (mobilePlayers > 0) return mobilePlayers;
+  if (/Live Save\\s*·/i.test(text) && !/Awaiting \\.fm Save/i.test(text)) return 1;
+  const h1 = (document.querySelector('header h1')?.textContent || '').trim();
+  const hasClubHeader = Boolean(h1) && h1 !== 'FM27 Command Hub' && !/Awaiting \\.fm Save|^--$/i.test(h1);
+  const hasProgressBar = Boolean(document.querySelector('[role="progressbar"]'));
+  if (
+    hasClubHeader &&
+    !hasProgressBar &&
+    !/Stage \\d\\/4|Decoding|Uploading|Scanning/i.test(text) &&
+    !/Awaiting \\.fm Save/i.test(text)
+  ) {
+    return 1;
+  }
+  return 0;
+})()`;
+
 /** Where each section lives in the mobile bar and the desktop rail. */
 export const TAB_TARGETS = {
-  'Hub & Analyst': { nav: 'Hub', mobileNav: 'Analyst', tab: 'sync' },
+  'Hub & Analyst': {
+    nav: 'Hub',
+    mobileHeaderAria: 'Ask AI Analyst',
+    mobileNav: 'Ask',
+    tab: 'sync',
+  },
   Squad: { nav: 'Squad', mobileNav: 'Squad', tab: 'squad' },
   'Tactics & Corners': {
     nav: 'Tactics',
@@ -251,7 +291,7 @@ export const TAB_TARGETS = {
     mobileSubTab: 'Matches',
     tab: 'matches',
   },
-  Staff: { sheet: 'Staff', mobileNav: 'Staff', tab: 'staff' },
+  Staff: { nav: 'Staff', sheet: 'Staff', mobileNav: 'Staff', tab: 'staff' },
 };
 
 /** Clicks the visible navigation for a section and confirms the section rendered. */
@@ -259,11 +299,23 @@ export async function clickTab(evaluate, sleep, label) {
   const target = TAB_TARGETS[label];
   if (!target) throw new Error(`No navigation target for tab ${label}`);
 
+  // Reveal auto-hidden mobile header before inspecting visible header controls
+  await evaluate(`window.scrollTo(0, 0)`).catch(() => null);
+  await sleep(100);
+
   const clickMode =
-    target.nav || target.mobileNav
+    target.nav || target.mobileNav || target.mobileHeaderAria
       ? await evaluate(`(() => {
           const mobileStrip = [...document.querySelectorAll('nav[aria-label="Mobile sections"]')].find((n) => n.getClientRects().length > 0);
           if (mobileStrip) {
+            const headerAria = ${JSON.stringify(target.mobileHeaderAria || '')};
+            if (headerAria) {
+              const headerBtn = document.querySelector('button[aria-label="' + headerAria + '"]');
+              if (headerBtn && headerBtn.getClientRects().length > 0) {
+                headerBtn.click();
+                return 'mobile-header';
+              }
+            }
             const mLabel = ${JSON.stringify(target.mobileNav || target.nav || target.sheet)};
             const buttons = [...mobileStrip.querySelectorAll('button')];
             const button = buttons.find((b) => b.textContent.trim() === mLabel) || buttons.find((b) => b.textContent.trim().startsWith(mLabel));
@@ -320,7 +372,10 @@ export async function clickTab(evaluate, sleep, label) {
     await evaluate(`(() => {
       const subLabel = ${JSON.stringify(target.mobileSubTab)};
       const scope = document.querySelector('main') || document;
-      const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+      const subTabs = [...scope.querySelectorAll('[role="tablist"] button[role="tab"]')].filter((b) => b.getClientRects().length > 0);
+      const buttons = subTabs.length > 0
+        ? subTabs
+        : [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
       const subBtn =
         buttons.find((b) => b.textContent.trim() === subLabel) ||
         buttons.find((b) => b.textContent.trim().startsWith(subLabel));

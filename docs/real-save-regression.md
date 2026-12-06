@@ -35,38 +35,38 @@ If no sandbox holds the files, say so plainly before asking for an upload.
 Install the pinned decoder dependency in a throwaway environment:
 
 ```bash
-python3 -m venv /tmp/fm27-fmsave
-/tmp/fm27-fmsave/bin/pip install fmsave==0.14.5
+python3 -m venv /tmp/fmsave-venv
+/tmp/fmsave-venv/bin/pip install fmsave==0.17.0
 ```
 
 Run the guard against the default local folder:
 
 ```bash
-/tmp/fm27-fmsave/bin/python -m unittest tests.python.test_real_save_regression -v
+/tmp/fmsave-venv/bin/python -m unittest tests.python.test_real_save_regression -v
 ```
 
-`npm run test:python` also runs the manifest self-check and skips the corpus test when fmsave is not installed. `npm run test:real-saves` is a shortcut for the direct test, but it uses the active `python3`, so run it from the fmsave environment when you want the corpus to run.
+`npm run test:python` also runs the manifest self-check and skips the corpus test when fmsave is not installed. `npm run test:real-saves` is a shortcut for the direct test, but it uses the active `python3`, so run it from `/tmp/fmsave-venv` (or pass `FMSAVE_PYTHON`) while keeping system `python3` clean of `fmsave`.
 
 Or point it at another folder:
 
 ```bash
 FM27_REAL_SAVE_DIR=/path/to/saves \
-  /tmp/fm27-fmsave/bin/python -m unittest tests.python.test_real_save_regression -v
+  /tmp/fmsave-venv/bin/python -m unittest tests.python.test_real_save_regression -v
 ```
 
 Set `FM27_REAL_SAVE_REQUIRED=1` to turn a missing folder, missing file, or missing fmsave install into a failure instead of a skip. `FM27_REAL_SAVE_TIMEOUT_SEC` changes the per-save timeout from its 600-second default. `FM27_REAL_SAVE_MANIFEST` points at a temporary manifest when you want to prove a known-bad control fails.
 
 ## Update the manifest
 
-Only update the manifest after an intentional decoder change. Run the generator with an interpreter that has fmsave 0.14.5 installed:
+Only update the manifest after an intentional decoder change. `scripts/real-save-manifest.py` preserves existing entries (such as `auto_save_v03_` and `last_save_overwrite_backup`) and updates matching entries in place by default; pass `--replace-all` only when intentionally rebuilding the full corpus:
 
 ```bash
-/tmp/fm27-fmsave/bin/python scripts/real-save-manifest.py \
+/tmp/fmsave-venv/bin/python scripts/real-save-manifest.py \
   --save-dir .agents_tmp/uploads \
   --output tests/fixtures/real-saves/manifest.json
 ```
 
-Review the manifest diff before committing it. A changed hash is a signal, not an automatic approval.
+Review the manifest diff before committing it. A changed hash is a signal, not an automatic approval. On 6 December 2026 (`R149`), `auto_save` was refreshed on `fmsave==0.17.0` to include the `promisesCount` (9) and `boardRequestsCount` (3) fields added across Waves 21–25 while preserving all prior corpus entries.
 
 ## CI
 

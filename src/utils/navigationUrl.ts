@@ -140,3 +140,14 @@ export function buildSectionHistoryState(
   }
   return state;
 }
+
+export function hasExplicitNavigationTarget(search: string): boolean {
+  if (!search) return false;
+  const params = new URLSearchParams(search);
+  const rawTab = (params.get('tab') || '').trim();
+  const rawPanel = (params.get('panel') || '').trim();
+  const rawAction = (params.get('action') || '').trim().toLowerCase();
+  return Boolean(
+    rawTab || rawPanel || rawAction === 'sync' || rawAction === 'open-fm'
+  );
+}

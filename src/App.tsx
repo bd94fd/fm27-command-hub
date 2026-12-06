@@ -71,6 +71,9 @@ export default function App() {
     activeTab,
     hubPanel,
     tacticsSubTab,
+    mobileHomeOpen,
+    setMobileHomeOpen,
+    openMobileHome,
     recentViews,
     setActiveTab,
     selectTab,
@@ -248,14 +251,14 @@ export default function App() {
   // Switch straight to Hub when a .fm save is opened via PWA file_handlers
   useEffect(() => {
     if (pwa.launchedFmFile) {
+      setMobileHomeOpen(false);
       setActiveTab('sync');
     }
-  }, [pwa.launchedFmFile]);
+  }, [pwa.launchedFmFile, setActiveTab, setMobileHomeOpen]);
 
 
   const handleScrollToTop = scrollToTop;
   const handleOpenRecentView = openRecentView;
-  const [mobileHomeOpen, setMobileHomeOpen] = useState(true);
 
   const handleHubPanelChange = changeHubPanel;
   const handleTacticsSubTabChange = changeTacticsSubTab;
@@ -263,21 +266,17 @@ export default function App() {
   // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
   const handleSelectTab = (tab: ActiveTab) => {
     setShowMoreSheet(false);
-    setMobileHomeOpen(false);
     selectTab(tab);
   };
 
   const handleOpenMobileHome = () => {
     setShowMoreSheet(false);
-    setMobileHomeOpen(true);
-    handleScrollToTop();
+    openMobileHome();
   };
 
   const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel) => {
-    if (tab === 'sync' && panel) {
-      handleHubPanelChange(panel);
-    }
-    handleSelectTab(tab);
+    setShowMoreSheet(false);
+    selectTab(tab, panel);
   };
 
   const mainContentRef = useRef<HTMLElement | null>(null);
@@ -494,19 +493,21 @@ export default function App() {
       const picked = e.target.files?.[0] ?? null;
       e.target.value = '';
       if (!picked) return;
-      setActiveTab('sync');
+      setMobileHomeOpen(false);
+      selectTab('sync');
       setQuickPickedFmFile(picked);
     },
-    []
+    [selectTab, setMobileHomeOpen]
   );
 
   const handleMobileQuickSyncClick = useCallback(() => {
     if (backgroundSyncStatus) {
-      setActiveTab('sync');
+      setMobileHomeOpen(false);
+      selectTab('sync');
       return;
     }
     quickFmFileInputRef.current?.click();
-  }, [backgroundSyncStatus]);
+  }, [backgroundSyncStatus, selectTab, setMobileHomeOpen]);
 
   const handleApplyDecodedFmSave = applyDecodedSave;
 
@@ -541,7 +542,16 @@ export default function App() {
 
   return (
     <CompareTrayProvider>
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
+        style={
+          {
+            '--app-header-offset': headerHidden
+              ? '0px'
+              : 'calc(6.25rem + env(safe-area-inset-top, 0px))',
+          } as React.CSSProperties & { '--app-header-offset': string }
+        }
+      >
       <AppHeader
         clubName={clubName}
         activeTab={activeTab}

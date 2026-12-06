@@ -21,7 +21,15 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clickTab, connect, fetchJson, sleep, startBrowser, TAB_TARGETS } from './lib/browser.mjs';
+import {
+  clickTab,
+  connect,
+  fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 const TABS = Object.keys(TAB_TARGETS);
@@ -283,18 +291,14 @@ async function runProfile(client, browserSend, profile, args, axeSource, savePat
   }
 
   await client.setFileInput('input[accept=".fm"]', savePath);
-  const saveHydratedExpr = `(() => {
-    const text = (document.body.innerText || '').replace(/\\s+/g, ' ');
-    return /(\\d+)\\s*First Team/.test(text) || /Live Save\\s*·/.test(text) || /(\\d+)\\s*players\\s*·\\s*(\\d+)\\s*staff/.test(text);
-  })()`;
   await client
-    .waitFor(saveHydratedExpr, {
+    .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
       timeout: args.timeout,
       interval: 1500,
       label: 'the squad after import',
     })
     .catch(() => null);
-  const loaded = await client.evaluate(saveHydratedExpr);
+  const loaded = Boolean(await client.evaluate(SAVE_HYDRATED_MARKER_EXPR));
   if (!loaded) {
     const visible = await client.evaluate(
       `(document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)`,

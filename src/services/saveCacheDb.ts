@@ -13,6 +13,42 @@ export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 export const SAVE_CACHE_STORE = 'parsed_saves';
 export const SNAPSHOT_HISTORY_STORE = 'snapshot_history';
 export const MAX_CACHED_SAVES = 5;
+export const MAX_CACHED_BRIEFINGS = 20;
+
+export function isBriefingCacheKey(key: string): boolean {
+  const normalized = key.trim().toLowerCase();
+  return (
+    normalized.startsWith('journey_brief_v2_') ||
+    normalized.startsWith('journey_brief_v2::')
+  );
+}
+
+export function selectCacheKeysToPrune(
+  entries: ReadonlyArray<{ key: string; cachedAt: string }>,
+  activeKey: string,
+  maxSaves: number = MAX_CACHED_SAVES,
+  maxBriefings: number = MAX_CACHED_BRIEFINGS
+): { storeKeysToDelete: string[]; historyKeysToDelete: string[] } {
+  const activeIsBriefing = isBriefingCacheKey(activeKey);
+  const limit = activeIsBriefing ? maxBriefings : maxSaves;
+  const partition = entries.filter(
+    (entry) => Boolean(entry.key) && isBriefingCacheKey(entry.key) === activeIsBriefing
+  );
+  if (partition.length <= limit) {
+    return { storeKeysToDelete: [], historyKeysToDelete: [] };
+  }
+  partition.sort((a, b) => {
+    const cmp = a.cachedAt.localeCompare(b.cachedAt);
+    if (cmp !== 0) return cmp;
+    if (a.key === activeKey && b.key !== activeKey) return 1;
+    if (b.key === activeKey && a.key !== activeKey) return -1;
+    return 0;
+  });
+  const excess = partition.slice(0, partition.length - limit);
+  const storeKeysToDelete = excess.map((old) => old.key);
+  const historyKeysToDelete = activeIsBriefing ? [] : storeKeysToDelete;
+  return { storeKeysToDelete, historyKeysToDelete };
+}
 
 export function openSaveCacheDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -103,12 +139,19 @@ export async function evictOldestCachedSavesForQuota(
       const deleteOldest = () => {
         const candidates = entries
           .filter((e) => e.key && e.key !== excludeKey)
-          .sort((a, b) => a.cachedAt.localeCompare(b.cachedAt))
+          .sort((a, b) => {
+            const aBriefing = isBriefingCacheKey(a.key) ? 1 : 0;
+            const bBriefing = isBriefingCacheKey(b.key) ? 1 : 0;
+            if (aBriefing !== bBriefing) return aBriefing - bBriefing;
+            return a.cachedAt.localeCompare(b.cachedAt);
+          })
           .slice(0, maxToEvict);
         for (const c of candidates) {
           store.delete(c.key);
-          // Evicted payloads must not leave their Journey history orphaned.
-          historyStore?.delete(c.key);
+          // Only full-save cache entries own snapshot history rows.
+          if (!isBriefingCacheKey(c.key)) {
+            historyStore?.delete(c.key);
+          }
           evictedCount += 1;
         }
       };
@@ -176,21 +219,13 @@ export function writeCachedSavePayloadOnce<T>(
       store.put({ key, cachedAt, payload }, key);
 
       const pruneEntries = (meta: Array<{ key: string; cachedAt: string }>) => {
-        if (meta.length <= MAX_CACHED_SAVES) return;
-        meta.sort((a, b) => {
-          const cmp = a.cachedAt.localeCompare(b.cachedAt);
-          if (cmp !== 0) return cmp;
-          if (a.key === key && b.key !== key) return 1;
-          if (b.key === key && a.key !== key) return -1;
-          return 0;
-        });
-        const excess = meta.slice(0, meta.length - MAX_CACHED_SAVES);
-        for (const old of excess) {
-          if (old.key) {
-            store.delete(old.key);
-            // Pruned payloads must not leave their Journey history orphaned.
-            historyStore?.delete(old.key);
-          }
+        const { storeKeysToDelete, historyKeysToDelete } = selectCacheKeysToPrune(meta, key);
+        for (const oldKey of storeKeysToDelete) {
+          store.delete(oldKey);
+        }
+        for (const oldHistoryKey of historyKeysToDelete) {
+          // Pruned save payloads must not leave their Journey history orphaned.
+          historyStore?.delete(oldHistoryKey);
         }
       };
 

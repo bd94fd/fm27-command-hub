@@ -14,7 +14,11 @@ import {
   createFmDecodeRouter,
   warmServerPythonRuntime,
 } from './server/routes/fmDecodeRoutes.ts';
-import { createSecurityGuard } from './server/middleware/securityGuard.ts';
+import {
+  createSecurityGuard,
+  extractProvidedHubToken,
+  verifyHubAccessToken,
+} from './server/middleware/securityGuard.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
 import { buildServerErrorEvent, logServerError } from './server/errorReporting.ts';
 import { redactSensitiveText } from './src/utils/errorRedaction.ts';
@@ -67,8 +71,22 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     res.setHeader('X-Request-Id', requestId);
     next();
   });
-  app.use(express.json({ limit: '100mb' }));
-  app.use(express.urlencoded({ limit: '100mb', extended: true }));
+  // Reject unauthenticated /api/fm27/* requests before buffering up to 25 MB of JSON/binary payload
+  if (config.hubAccessToken) {
+    const expectedHubToken = config.hubAccessToken;
+    app.use('/api/fm27', (req, res, next) => {
+      const provided = extractProvidedHubToken(req);
+      if (!verifyHubAccessToken(provided, expectedHubToken)) {
+        return res.status(401).json({
+          error: 'Unauthorized: invalid or missing HUB_ACCESS_TOKEN.',
+        });
+      }
+      next();
+    });
+  }
+
+  app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ limit: '25mb', extended: true }));
 
   // Mount modular API routers under /api
   app.use('/api', createFm27Router({ geminiService }));

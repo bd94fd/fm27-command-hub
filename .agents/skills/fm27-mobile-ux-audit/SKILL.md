@@ -5,7 +5,7 @@ description: This skill should be used when the user asks to "audit mobile UX", 
 
 # FM27 Mobile UX Audit
 
-Run a repeatable, measured mobile UX audit against the shipped FM27 Command Hub production build loaded with a real `.fm` save. Measure all six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`) and core mobile overlays (`More` sheet, `Share & Export` dialog, `Player Detail` sheet) at both `390x844` and `412x915`.
+Run a repeatable, measured mobile UX audit against the shipped FM27 Command Hub production build loaded with a real `.fm` save. Measure all six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`) and core mobile overlays (`More` sheet, `Share & Export` dialog, `Player Detail` sheet) across `390x844`, `412x915`, and `448x998` (Pixel 10 Pro XL portrait).
 
 Use this skill alongside `fm27-ui-ux-review` and `accessibility` before and after any mobile layout, scroll-depth, or overlay change.
 
@@ -28,7 +28,7 @@ Common options:
 
 - `--save=<path>`: Path to a real `.fm` save. Defaults to the newest `.fm` file in `.agents_tmp/uploads/`.
 - `--url=<url>`: Target server URL. Defaults to `http://localhost:12000`.
-- `--viewports=390x844,412x915`: Comma-separated mobile viewports to measure.
+- `--viewports=390x844,412x915,448x998`: Comma-separated mobile viewports to measure.
 - `--out=<dir>`: Output directory for `report.json` and `report.md`. Defaults to `.agents_tmp/mobile-ux-audit`.
 - `--compare=<baseline.json>`: Compare the current run against a prior `report.json` and print before/after deltas.
 - `--json`: Print the full JSON report to stdout.
@@ -41,8 +41,8 @@ The script clears origin storage from the browser side (`Storage.clearDataForOri
 
 1. **Scroll depth**: `scrollHeight`, `innerHeight`, `screens = scrollHeight / innerHeight`, and median screens across the six sections.
 2. **First-action position**: Top/bottom Y coordinates of the first primary interactive control in `main` and whether it sits within one screen (`bottom <= innerHeight`).
-3. **Bottom-nav clearance**: Bounding-box overlap checks between `nav[aria-label="Mobile navigation"]` and floating docks, sticky bars, or bottom-of-page actions.
-4. **Overlay stacking**: Verifies active dialogs and sheets (`[role="dialog"]`, `#mobile-more-sheet`) sit above the bottom nav in `z-index` without clipping ancestors (`overflow: hidden`, `transform`, `backdrop-filter`).
+3. **Bottom-nav clearance**: Bounding-box overlap checks between `nav[aria-label="Mobile sections"], nav[aria-label="Mobile navigation"]` and floating docks, sticky bars, or bottom-of-page actions.
+4. **Overlay stacking**: Verifies active dialogs and sheets (`[role="dialog"]`, `#mobile-more-sheet`) sit above mobile navigation in `z-index` without clipping ancestors (`overflow: hidden`, `transform`, `backdrop-filter`).
 5. **One-hand reach**: Share of primary actions and overlay close/action controls inside the lower 60% thumb zone (`y >= innerHeight * 0.40`), plus a list of top-edge-only controls.
 6. **Tap targets**: Counts and offenders below `36px` tall (FM27 minimum) and below `44x44px` (mobile preferred).
 7. **Horizontal overflow**: `document.documentElement.scrollWidth > window.innerWidth` and overflow delta in pixels.
@@ -77,4 +77,4 @@ Consult `references/metrics-and-rubric.md` for exact thresholds, severity rules,
 
 ### Scripts
 
-- **`scripts/mobile-ux-audit.mjs`** — Repeatable headless-Chromium CDP audit runner for `390x844` and `412x915`.
+- **`scripts/mobile-ux-audit.mjs`** — Repeatable headless-Chromium CDP audit runner for `390x844`, `412x915`, and `448x998`.

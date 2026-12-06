@@ -54,6 +54,8 @@ export interface DecodeFmSaveOptions {
   clubHint?: string;
   scope?: FmImportScope;
   fastSync?: boolean;
+  /** Optional remembered layout base hint ('27.0' | '27.1') for fast server decode routing */
+  layoutBase?: '27.0' | '27.1';
   /** Internal/testing override: skip server probe and go straight to browser Pyodide */
   forceBrowserWorker?: boolean;
   /** Optional resumable upload controller (manual pause/resume & local fallback) */
@@ -101,6 +103,14 @@ function getFmSaveWorker(): Worker {
 }
 
 let decoderWarmupPosted = false;
+
+function terminateSharedDecoderWorker(): void {
+  if (sharedWorker) {
+    sharedWorker.terminate();
+    sharedWorker = null;
+  }
+  decoderWarmupPosted = false;
+}
 
 /** Start the phone's local Python decoder before the user picks a save. */
 export function warmBrowserDecoder(): void {
@@ -184,6 +194,8 @@ export const SERVER_POLL_MAX_RETRIES = 5;
 export const SERVER_INIT_TIMEOUT_MS = 15_000;
 export const SERVER_CHUNK_READ_TIMEOUT_MS = 25_000;
 export const SERVER_CHUNK_UPLOAD_TIMEOUT_MS = 35_000;
+export const SERVER_JOB_POLL_TIMEOUT_MS = 20_000;
+export const SERVER_JOB_MAX_POLL_MS = 510_000;
 
 const TRANSIENT_SERVER_STATUSES = new Set([408, 429, 502, 503, 504, 520, 522, 524]);
 
@@ -347,8 +359,11 @@ export async function decodeFmSaveViaServer(
     clubHint?: string;
     scope?: FmImportScope;
     fastSync?: boolean;
+    layoutBase?: '27.0' | '27.1';
     chunkSizeBytes?: number;
     pollIntervalMs?: number;
+    pollTimeoutMs?: number;
+    maxPollDurationMs?: number;
     retryBaseDelayMs?: number;
     uploadConcurrency?: number;
     uploadControl?: UploadController;
@@ -385,6 +400,14 @@ export async function decodeFmSaveViaServer(
   const pollIntervalMs = Math.max(
     10,
     options.pollIntervalMs ?? SERVER_JOB_POLL_INTERVAL_MS
+  );
+  const pollTimeoutMs = Math.max(
+    10,
+    options.pollTimeoutMs ?? SERVER_JOB_POLL_TIMEOUT_MS
+  );
+  const maxPollDurationMs = Math.max(
+    20,
+    options.maxPollDurationMs ?? SERVER_JOB_MAX_POLL_MS
   );
   const retryBaseDelayMs = Math.max(10, options.retryBaseDelayMs ?? 1_000);
   const stallTipThresholdMs =
@@ -1100,6 +1123,7 @@ export async function decodeFmSaveViaServer(
           scope: scopeValue,
           fastSync: Boolean(options.fastSync),
           clubHint: options.clubHint || '',
+          ...(options.layoutBase ? { layoutBase: options.layoutBase } : {}),
         }),
       },
       true,
@@ -1126,19 +1150,47 @@ export async function decodeFmSaveViaServer(
     let lastProgress = 'Opening .fm save…';
     let consecutivePollErrors = 0;
     let emittedCheckpointStage: string | null = null;
+    const pollStartedAtMs = Date.now();
     while (true) {
       throwIfCancelledOrFallback();
+      if (Date.now() - pollStartedAtMs >= maxPollDurationMs) {
+        throw new ServerDecodeUnavailableError(
+          'Server decode timed out before completing; switching to local browser decoder.',
+          504
+        );
+      }
 
       let jobRes: Response;
+      const pollController =
+        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const onCallerAbortPoll = () => pollController?.abort();
+      const pauseSignal = controller.getAttemptSignal();
+      const onPauseAbortPoll = () => pollController?.abort();
+      signal?.addEventListener('abort', onCallerAbortPoll, { once: true });
+      pauseSignal?.addEventListener('abort', onPauseAbortPoll, { once: true });
+      let pollTimedOut = false;
+      const pollTimer =
+        pollController && pollTimeoutMs > 0
+          ? setTimeout(() => {
+              pollTimedOut = true;
+              pollController.abort();
+            }, pollTimeoutMs)
+          : null;
       try {
-        jobRes = await fetchImpl(
-          `/api/fm27/decode-save/job/${encodeURIComponent(jobId)}`,
-          {
-            method: 'GET',
-            cache: 'no-store',
-            signal: signal,
-          }
-        );
+        try {
+          jobRes = await fetchImpl(
+            `/api/fm27/decode-save/job/${encodeURIComponent(jobId)}`,
+            {
+              method: 'GET',
+              cache: 'no-store',
+              signal: pollController?.signal ?? signal,
+            }
+          );
+        } finally {
+          if (pollTimer !== null) clearTimeout(pollTimer);
+          signal?.removeEventListener('abort', onCallerAbortPoll);
+          pauseSignal?.removeEventListener('abort', onPauseAbortPoll);
+        }
       } catch (err: unknown) {
         if (signal?.aborted) {
           throw new Error('CANCELLED_BY_USER');
@@ -1148,7 +1200,7 @@ export async function decodeFmSaveViaServer(
             'Switching to local on-device decoder as requested.'
           );
         }
-        if (err instanceof Error && err.name === 'AbortError') {
+        if (err instanceof Error && err.name === 'AbortError' && !pollTimedOut) {
           throw new Error('CANCELLED_BY_USER');
         }
         consecutivePollErrors += 1;
@@ -1345,9 +1397,8 @@ export function cancelFmSaveDecode(reason: string = 'CANCELLED_BY_USER'): void {
     const fn = activeCancelFn;
     activeCancelFn = null;
     fn();
-  } else if (sharedWorker) {
-    sharedWorker.terminate();
-    sharedWorker = null;
+  } else {
+    terminateSharedDecoderWorker();
   }
   if (reason !== 'CANCELLED_BY_USER') {
     console.warn(`[fmSaveReader] Active decode terminated: ${reason}`);
@@ -1419,8 +1470,7 @@ export function decodeFmSaveInBrowserWorker(
       const elapsedMs = Date.now() - startedAtMs;
       const elapsedSec = elapsedMs / 1000;
       cleanup();
-      sharedWorker?.terminate();
-      sharedWorker = null;
+      terminateSharedDecoderWorker();
 
       if (latestCheckpoint && isValidSquadCheckpoint(latestCheckpoint.payload)) {
         const warning = buildCheckpointRecoveryWarning(
@@ -1561,6 +1611,7 @@ export function decodeFmSaveInBrowserWorker(
         if (settled) return;
         settled = true;
         cleanup();
+        terminateSharedDecoderWorker();
         if (options.benchmarkId) {
           markSaveLoadStage(options.benchmarkId, 'transfer_start', { overwrite: true });
           markSaveLoadStage(options.benchmarkId, 'transfer_complete', { overwrite: true });
@@ -1593,8 +1644,7 @@ export function decodeFmSaveInBrowserWorker(
       if (settled) return;
       settled = true;
       cleanup();
-      sharedWorker?.terminate();
-      sharedWorker = null;
+      terminateSharedDecoderWorker();
       reject(new Error('CANCELLED_BY_USER'));
     };
 
@@ -1634,6 +1684,8 @@ export async function decodeFmSaveWithServerFirst(
     viewportWidth?: number;
     chunkSizeBytes?: number;
     pollIntervalMs?: number;
+    pollTimeoutMs?: number;
+    maxPollDurationMs?: number;
     retryBaseDelayMs?: number;
     uploadConcurrency?: number;
     isOffline?: () => boolean;
@@ -1706,8 +1758,11 @@ export async function decodeFmSaveWithServerFirst(
             clubHint,
             scope,
             fastSync: serverFastSync,
+            layoutBase: options.layoutBase,
             chunkSizeBytes: options.chunkSizeBytes,
             pollIntervalMs: options.pollIntervalMs,
+            pollTimeoutMs: options.pollTimeoutMs,
+            maxPollDurationMs: options.maxPollDurationMs,
             retryBaseDelayMs: options.retryBaseDelayMs,
             uploadConcurrency: options.uploadConcurrency,
             uploadControl: options.uploadControl,

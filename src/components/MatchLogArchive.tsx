@@ -232,12 +232,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         }),
       });
       if (!res.ok) {
-        let errDetail = `AI debrief unavailable (HTTP ${res.status})`;
-        try {
-          const errJson = (await res.json()) as { error?: string };
-          if (errJson?.error) errDetail = errJson.error;
-        } catch {
-          // keep status fallback
+        let errDetail =
+          res.status === 404
+            ? 'Live AI debrief requires the Node/Render server (not mounted on this static preview).'
+            : `AI debrief unavailable (HTTP ${res.status})`;
+        if (res.status !== 404) {
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (errJson?.error) errDetail = errJson.error;
+          } catch {
+            // keep status fallback
+          }
         }
         setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: errDetail }));
         return;
@@ -614,14 +619,13 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
       {matches.length >= 2 && (
         <div
-          role="tablist"
-          aria-label="Matches mobile view"
+          role="group"
+          aria-label="Matches view mode"
           className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={mobileSection === 'matches'}
+            aria-pressed={mobileSection === 'matches'}
             onClick={() => setMobileSection('matches')}
             className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               mobileSection === 'matches'
@@ -633,12 +637,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={mobileSection === 'trends'}
+            aria-pressed={mobileSection === 'trends'}
             onClick={() => setMobileSection('trends')}
             className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               mobileSection === 'trends'
-                ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
+                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-600 dark:text-slate-400 border border-transparent'
             }`}
           >
@@ -729,7 +732,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setChronicleScope(opt.id)}
-                      className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
+                      className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md transition cursor-pointer ${
                         chronicleScope === opt.id
                           ? 'bg-emerald-500/20 text-emerald-300'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'

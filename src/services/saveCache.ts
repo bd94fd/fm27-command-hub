@@ -18,6 +18,8 @@ export {
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
   MAX_CACHED_SAVES,
+  MAX_CACHED_BRIEFINGS,
+  isBriefingCacheKey,
 } from './saveCacheDb';
 import {
   openSaveCacheDb,

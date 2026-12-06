@@ -154,7 +154,7 @@ test('R136: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareDock w
   const card = readSrc('src/components/mobile/MobilePlayerCard.tsx');
   assert.match(card, /export const MobilePlayerCard|export function MobilePlayerCard/);
   assert.match(card, /buildPlayerCardSignals/);
-  assert.match(card, /aria-label=\{`Compare \$\{/);
+  assert.match(card, /aria-label=\{`VS — Compare \$\{/);
 
   const squadCards = readSrc('src/components/squad/SquadCardsList.tsx');
   assert.match(squadCards, /MobilePlayerCard/);

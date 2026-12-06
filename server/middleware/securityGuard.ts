@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   DEFAULT_RATE_LIMIT_MAX_REQUESTS,
   DEFAULT_RATE_LIMIT_WINDOW_MS,
@@ -22,12 +23,41 @@ function estimateBase64DecodedBytes(b64: string): number {
   return Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
 }
 
-function extractClientIp(req: Request): string {
+export function extractClientIp(req: Request): string {
+  const reqIp = typeof req.ip === 'string' ? req.ip.trim() : '';
+  if (reqIp) {
+    return reqIp;
+  }
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
+    const parts = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts[parts.length - 1];
+    }
   }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+export function extractProvidedHubToken(req: Request): string {
+  const authHeader =
+    typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const headerToken =
+    typeof req.headers['x-hub-access-token'] === 'string'
+      ? req.headers['x-hub-access-token'].trim()
+      : '';
+  return bearerToken || headerToken;
+}
+
+export function verifyHubAccessToken(provided: string, expected: string): boolean {
+  const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }
 
 export function createSecurityGuard(options: SecurityGuardOptions = {}) {
@@ -66,17 +96,8 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
   return function securityGuard(req: Request, res: Response, next: NextFunction) {
     // 1. Optional HUB_ACCESS_TOKEN verification
     if (hubAccessToken) {
-      const authHeader =
-        typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
-      const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
-        ? authHeader.slice(7).trim()
-        : '';
-      const headerToken =
-        typeof req.headers['x-hub-access-token'] === 'string'
-          ? req.headers['x-hub-access-token'].trim()
-          : '';
-      const provided = bearerToken || headerToken;
-      if (provided !== hubAccessToken) {
+      const provided = extractProvidedHubToken(req);
+      if (!verifyHubAccessToken(provided, hubAccessToken)) {
         return res.status(401).json({
           error: 'Unauthorized: invalid or missing HUB_ACCESS_TOKEN.',
         });

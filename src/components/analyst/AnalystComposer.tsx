@@ -58,7 +58,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   return (
     <form
       onSubmit={onSubmit}
-      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-1.5 pb-1 md:p-0 space-y-1.5 md:space-y-2"
+      className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] md:p-0 space-y-1.5 md:space-y-2"
     >
       <div className="flex items-end gap-1.5 sm:gap-2">
         <button

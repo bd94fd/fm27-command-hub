@@ -34,3 +34,50 @@ test('development keeps the policy off so Vite hot reload still works', () => {
   assert.deepEqual(buildContentSecurityPolicy('development'), { enabled: false });
   assert.deepEqual(buildContentSecurityPolicy('test'), { enabled: false });
 });
+
+test('vercel.json stays in exact CSP, security-header, and no-cache parity with production server.ts', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const raw = fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8');
+  const parsed = JSON.parse(raw) as {
+    headers?: Array<{
+      source: string;
+      headers: Array<{ key: string; value: string }>;
+    }>;
+    rewrites?: Array<{ source: string; destination: string }>;
+  };
+
+  const csp = buildContentSecurityPolicy('production');
+  if (!csp.enabled) throw new Error('expected production CSP');
+  const expectedCsp = Object.entries(csp.directives)
+    .map(([directive, values]) =>
+      values.length > 0 ? `${directive} ${values.join(' ')}` : directive,
+    )
+    .join('; ');
+
+  const rootHeaders = parsed.headers?.find((entry) => entry.source === '/(.*)')?.headers ?? [];
+  const headerMap = new Map(rootHeaders.map((h) => [h.key.toLowerCase(), h.value]));
+  assert.equal(headerMap.get('content-security-policy'), expectedCsp);
+  assert.equal(headerMap.get('x-content-type-options'), 'nosniff');
+  assert.equal(headerMap.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(headerMap.get('referrer-policy'), 'no-referrer');
+
+  for (const noCacheSource of [
+    '/sw.js',
+    '/fm-save-worker.js',
+    '/fm-save-mapper.py',
+    '/index.html',
+  ]) {
+    const rule = parsed.headers?.find((entry) => entry.source === noCacheSource);
+    const cacheHeader = rule?.headers.find((h) => h.key.toLowerCase() === 'cache-control')?.value;
+    assert.equal(
+      cacheHeader,
+      'no-cache, no-store, must-revalidate',
+      `${noCacheSource} must disable caching`,
+    );
+  }
+
+  const spaRewrite = parsed.rewrites?.find((entry) => entry.destination === '/index.html');
+  assert.ok(spaRewrite, 'vercel.json must rewrite app routes to /index.html');
+  assert.match(spaRewrite.source, /api\//);
+});

@@ -21,6 +21,7 @@ import {
   clickTab,
   connect,
   fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
   TAB_TARGETS,
@@ -30,6 +31,7 @@ const TABS = Object.keys(TAB_TARGETS);
 const DEFAULT_VIEWPORTS = [
   { name: '390x844', width: 390, height: 844, deviceScaleFactor: 2 },
   { name: '412x915', width: 412, height: 915, deviceScaleFactor: 2 },
+  { name: '448x998', width: 448, height: 998, deviceScaleFactor: 2.625 },
 ];
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -158,18 +160,12 @@ async function importRealSave(client, savePath, timeoutMs) {
 
   await client.setFileInput('input[accept=".fm"]', savePath);
 
-  // Wait until the decoded save is hydrated into the UI (First Team or MobileClubHome Live Save).
-  await client.waitFor(
-    `(() => {
-      const text = (document.body?.innerText || '').replace(/\\s+/g, ' ');
-      const firstTeam = Number((text.match(/(\\d+)\\s*First Team/) || [])[1] || 0);
-      const mobilePlayers = Number((text.match(/(\\d+)\\s*players\\s*·\\s*(\\d+)\\s*staff/) || [])[1] || 0);
-      if (firstTeam > 0) return firstTeam;
-      if (mobilePlayers > 0) return mobilePlayers;
-      return /Live Save\\s*·/.test(text) ? 1 : 0;
-    })()`,
-    { timeout: timeoutMs, interval: 1500, label: 'real save hydration' },
-  );
+  // Wait until the decoded save is hydrated into the UI (desktop, MobileClubHome, or AI Analyst).
+  await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+    timeout: timeoutMs,
+    interval: 1500,
+    label: 'real save hydration',
+  });
 
   // Wait for the debounced auto-save to land so reloading at the second viewport keeps the save.
   for (let attempt = 0; attempt < 25; attempt += 1) {
@@ -310,7 +306,9 @@ const MEASURE_OVERLAY_EXPRESSION = `(() => {
     document.getElementById('mobile-more-sheet');
   if (!dialog) return { opened: false };
 
-  const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+  const nav =
+    document.querySelector('nav[aria-label="Mobile sections"]') ||
+    document.querySelector('nav[aria-label="Mobile navigation"]');
   const parseZ = (el) => {
     let cur = el;
     while (cur && cur !== document.documentElement) {
@@ -383,15 +381,36 @@ async function measureOverlays(client) {
     await sleep(400);
   }
 
-  // 2. Share & Export dialog (via More sheet or header button)
-  const shareOpened = await client.evaluate(`(() => {
-    const direct = [...document.querySelectorAll('button')].find((b) => /share|export/i.test(b.textContent || b.getAttribute('aria-label') || ''));
-    if (direct && direct.getClientRects().length > 0) {
+  // 2. Share & Export dialog (via More sheet on mobile or direct button on desktop)
+  const shareTrigger = await client.evaluate(`(() => {
+    const direct = [...document.querySelectorAll('button')].find(
+      (b) => b.getClientRects().length > 0 && /share|export/i.test(b.textContent || b.getAttribute('aria-label') || ''),
+    );
+    if (direct) {
       direct.click();
-      return true;
+      return 'direct';
     }
-    return false;
+    const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+    if (menuBtn && menuBtn.getClientRects().length > 0) {
+      menuBtn.click();
+      return 'opened-sheet';
+    }
+    return '';
   })()`);
+  let shareOpened = shareTrigger === 'direct';
+  if (shareTrigger === 'opened-sheet') {
+    await sleep(450);
+    shareOpened = Boolean(
+      await client.evaluate(`(() => {
+        const sheet = document.getElementById('mobile-more-sheet');
+        if (!sheet) return false;
+        const btn = [...sheet.querySelectorAll('button')].find((b) => /Share/i.test(b.textContent || ''));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`),
+    );
+  }
   if (shareOpened) {
     await sleep(600);
     const result = await client.evaluate(MEASURE_OVERLAY_EXPRESSION);
@@ -402,10 +421,20 @@ async function measureOverlays(client) {
 
   // 3. Player Detail modal from Squad tab
   await clickTab(client.evaluate, sleep, 'Squad');
+  await sleep(450);
   const playerOpened = await client.evaluate(`(() => {
     const main = document.querySelector('main');
     if (!main) return false;
-    const rowBtn = main.querySelector('table tbody tr button, [data-player-id] button, [role="row"] button');
+    const rowBtn =
+      [...main.querySelectorAll('table tbody tr button, [data-player-id] button, [role="row"] button')].find(
+        (b) => b.getClientRects().length > 0,
+      ) ||
+      [...main.querySelectorAll('button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          /★/.test(b.textContent || '') &&
+          !/show all|show more|filter|sort|compare|export/i.test(b.textContent || ''),
+      );
     if (!rowBtn) return false;
     rowBtn.click();
     return true;
@@ -565,6 +594,13 @@ async function main() {
         await importRealSave(client, savePath, args.timeout);
       } else {
         await client.navigate(args.url, 1800);
+        await client
+          .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+            timeout: 15000,
+            interval: 200,
+            label: 'reloaded save hydration',
+          })
+          .catch(() => null);
       }
 
       const tabs = [];
