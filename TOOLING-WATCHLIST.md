@@ -1,6 +1,6 @@
 # FM27 tooling watchlist
 
-Last updated: 2 December 2026
+Last updated: 6 December 2026
 Purpose: remember tools and skills worth adding later, so we do not search for them again.
 
 ## How to use this list
@@ -76,7 +76,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.17.0`, shipped competition objectives, pending contract renewals, agent contract discussions, preferred-position/role promises, verified player morale labels, unused monthly loan fees, RM/LM/RWB/LWB match positions, and sponsorship recovery). Tracking `#152` (club captain/vice-captain), `#151` (individual player training), `#138` (training & youth facility ratings), `#143` (Inbox), `#141` (Board/Supporter confidence), plus confirmed `0.17.0` limits checked in R127 (agreed future incoming transfers/loans) and upcoming FM27 `27.2.0` patch support. | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (currently pinned `0.17.0`; `0.18.0` published 6 Dec 2026 and queued as Wave 28 `R150` adding `#152` club captain/vice-captain, `#151` player individual training intensity & weaker-foot training, plain-int `0..20` training/youth facilities, staff `scouting_knowledge`, and loan `playing_wage_percent`/`unused_wage_percent`; still tracking `#143` Inbox, `#141` Board/Supporter confidence, confirmed agreed future transfers limit, and upcoming FM27 `27.2.0` patch support). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
 | `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave` (v0.3.1). | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
 | `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod (v5.17.11, prepping for FM27 `27.2.0`). | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
@@ -108,6 +108,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 - 28 Nov 2026: R41 used Node's built-in test coverage (`--experimental-test-coverage`) and its threshold flags instead of adding `c8` or `nyc`. No new dependency, and the same runner and transform already drive the suite. The threshold flags were checked on Node 22.23.5, the version CI installs, as well as Node 24.
 - 28 Nov 2026: R42 added `oxlint` and `prettier`. Oxlint runs the `correctness` category only: TypeScript already owns types and unused locals, and the four `unicorn` rules it flagged were style preferences on deliberate patterns, so those rules are off. Prettier is scoped to workflows, configs, scripts and `server/`; `src/` is left out until a separate formatting pass so a mechanical reformat does not hide behaviour changes.
 - 2 Dec 2026: R144 GitHub radar sweep bumped `pbakaus/impeccable` (`v4.11.0` → `skill-v4.13.1`, engine `0.1.35`, checksum-verified, no live mode/hooks) and `oxlint` (`1.95.0` → `1.96.0`); added `tmdavid/dugout`, `j4ckwinter/mezzala`, and `aitester2025tgl-collab/fm27-explorer` as read-only Watch references; logged 6 desktop/memory-editor/raw-CA-PA repos under Rejected for now; and queued R145–R146 in Wave 26.
+- 6 Dec 2026: R152 checked `pbakaus/impeccable` `engine-v0.1.38` (prebuilt engine-only release with no new `skill-v*` release tag, keeping checksum-verified `skill-v4.13.1` / engine `0.1.35` with no live mode/hooks), bumped `lucide-react` (`1.87.0` → `1.88.0`), trimmed non-Latin `.woff2` font subsets (`src/index.css`), and queued `rhiever/fmsave 0.18.0` (published 6 Dec 2026) as Wave 28 `R150`.
 
 ## Rejected for now
 
