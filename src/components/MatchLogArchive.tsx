@@ -232,12 +232,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         }),
       });
       if (!res.ok) {
-        let errDetail = `AI debrief unavailable (HTTP ${res.status})`;
-        try {
-          const errJson = (await res.json()) as { error?: string };
-          if (errJson?.error) errDetail = errJson.error;
-        } catch {
-          // keep status fallback
+        let errDetail =
+          res.status === 404
+            ? 'Live AI debrief requires the Node/Render server (not mounted on this static preview).'
+            : `AI debrief unavailable (HTTP ${res.status})`;
+        if (res.status !== 404) {
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (errJson?.error) errDetail = errJson.error;
+          } catch {
+            // keep status fallback
+          }
         }
         setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: errDetail }));
         return;

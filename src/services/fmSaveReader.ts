@@ -104,6 +104,14 @@ function getFmSaveWorker(): Worker {
 
 let decoderWarmupPosted = false;
 
+function terminateSharedDecoderWorker(): void {
+  if (sharedWorker) {
+    sharedWorker.terminate();
+    sharedWorker = null;
+  }
+  decoderWarmupPosted = false;
+}
+
 /** Start the phone's local Python decoder before the user picks a save. */
 export function warmBrowserDecoder(): void {
   if (decoderWarmupPosted || isJobActive) return;
@@ -1389,9 +1397,8 @@ export function cancelFmSaveDecode(reason: string = 'CANCELLED_BY_USER'): void {
     const fn = activeCancelFn;
     activeCancelFn = null;
     fn();
-  } else if (sharedWorker) {
-    sharedWorker.terminate();
-    sharedWorker = null;
+  } else {
+    terminateSharedDecoderWorker();
   }
   if (reason !== 'CANCELLED_BY_USER') {
     console.warn(`[fmSaveReader] Active decode terminated: ${reason}`);
@@ -1463,8 +1470,7 @@ export function decodeFmSaveInBrowserWorker(
       const elapsedMs = Date.now() - startedAtMs;
       const elapsedSec = elapsedMs / 1000;
       cleanup();
-      sharedWorker?.terminate();
-      sharedWorker = null;
+      terminateSharedDecoderWorker();
 
       if (latestCheckpoint && isValidSquadCheckpoint(latestCheckpoint.payload)) {
         const warning = buildCheckpointRecoveryWarning(
@@ -1605,6 +1611,7 @@ export function decodeFmSaveInBrowserWorker(
         if (settled) return;
         settled = true;
         cleanup();
+        terminateSharedDecoderWorker();
         if (options.benchmarkId) {
           markSaveLoadStage(options.benchmarkId, 'transfer_start', { overwrite: true });
           markSaveLoadStage(options.benchmarkId, 'transfer_complete', { overwrite: true });
@@ -1637,8 +1644,7 @@ export function decodeFmSaveInBrowserWorker(
       if (settled) return;
       settled = true;
       cleanup();
-      sharedWorker?.terminate();
-      sharedWorker = null;
+      terminateSharedDecoderWorker();
       reject(new Error('CANCELLED_BY_USER'));
     };
 
