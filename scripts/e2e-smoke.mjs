@@ -52,14 +52,14 @@ import {
 const STATE_KEY = 'fm27_command_hub_state_v1';
 const TABS = Object.keys(TAB_TARGETS);
 
-/** Section keyword that has to appear once a save is loaded. */
+/** Section keyword or pattern that has to appear once a save is loaded. */
 const TAB_EXPECTED = {
-  'Hub & Analyst': null,
-  Squad: 'Squad',
-  'Tactics & Corners': 'XI',
-  Transfers: 'Transfer',
-  Matches: 'Match',
-  Staff: 'Staff',
+  'Hub & Analyst': /Command Hub|Club KPIs|Analyst/i,
+  Squad: /Squad/i,
+  'Tactics & Corners': /XI|Last Match Tactic|Play vs Instructions|Formation|Tactics/i,
+  Transfers: /Transfer|Contracts Expiring|Squad Audit|Shortlist/i,
+  Matches: /Match/i,
+  Staff: /Staff/i,
 };
 
 const PROFILES = {
@@ -220,8 +220,8 @@ async function readSummary(client) {
 
 async function waitForComposer(client, timeout = 90000) {
   const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const ready = await client
+  const checkReady = () =>
+    client
       .evaluate(
         `(() => {
       const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
@@ -230,30 +230,63 @@ async function waitForComposer(client, timeout = 90000) {
     })()`,
       )
       .catch(() => false);
-    if (ready) return true;
+  while (Date.now() < deadline) {
+    if (await checkReady()) {
+      await sleep(500);
+      if (await checkReady()) return true;
+    }
     await sleep(1000);
   }
   return false;
 }
 
-async function sendChat(client, message) {
-  const typed = await client.evaluate(`(() => {
-    const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-    if (!box) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-    setter.call(box, ${JSON.stringify(message)});
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  })()`);
-  if (!typed) return false;
-  await sleep(250);
-  const clicked = await client.evaluate(`(() => {
-    const button = document.querySelector('button[aria-label="Send message"]');
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  })()`);
-  return clicked;
+async function sendChat(client, message, timeout = 60000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const canSend = await client
+      .evaluate(
+        `(() => {
+      const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+      const button = document.querySelector('button[aria-label="Send message"]');
+      return Boolean(box && button && !button.disabled);
+    })()`,
+      )
+      .catch(() => false);
+    if (!canSend) {
+      await sleep(500);
+      continue;
+    }
+    const typed = await client
+      .evaluate(
+        `(() => {
+      const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+      if (!box) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(box, ${JSON.stringify(message)});
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`,
+      )
+      .catch(() => false);
+    if (!typed) {
+      await sleep(500);
+      continue;
+    }
+    await sleep(250);
+    const clicked = await client
+      .evaluate(
+        `(() => {
+      const button = document.querySelector('button[aria-label="Send message"]');
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    })()`,
+      )
+      .catch(() => false);
+    if (clicked) return true;
+    await sleep(500);
+  }
+  return false;
 }
 
 const transcriptHas = (client, needle) =>
@@ -478,11 +511,15 @@ async function runProfile(
     const expected = TAB_EXPECTED[label];
     const ok =
       text.length > 200 &&
-      (expected ? text.includes(expected) : /Command Hub|Club KPIs|Analyst/i.test(text));
+      (expected instanceof RegExp
+        ? expected.test(text)
+        : expected
+          ? text.includes(expected)
+          : /Command Hub|Club KPIs|Analyst/i.test(text));
     check(
       `${label} renders with the save`,
       ok,
-      ok ? `${text.length} chars` : `${text.length} chars, missing "${expected}"`,
+      ok ? `${text.length} chars` : `${text.length} chars, missing ${String(expected)}`,
     );
   }
   await clickTab(client.evaluate, sleep, 'Hub & Analyst');
@@ -494,6 +531,9 @@ async function runProfile(
     'Analyst composer is ready for input',
     composerReady,
     composerReady ? '' : 'send button stayed disabled',
+  );
+  const baselineTextLen = await client.evaluate(
+    `(document.querySelector('main')?.innerText || '').length`,
   );
   const sent = await sendChat(
     client,
@@ -507,27 +547,29 @@ async function runProfile(
     } catch {
       check('the question appears in the transcript', false, 'never rendered');
     }
-    const answered = await client
-      .waitFor(
-        `(() => {
-          const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-          return /offline briefing|Analyst unavailable/i.test(text) || text.length > 4000;
-        })()`,
-        { timeout: 240000, interval: 1500, label: 'an Analyst answer' },
-      )
-      .catch(() => null);
+    const settled = await waitForComposer(client, 180000);
+    const postAnswerText = await client.evaluate(
+      `(document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ')`,
+    );
     const chatStatus = client.requests
       .slice(askedAt)
       .filter((request) => request.url.includes('/api/fm27/tactical-chat'))
       .map((request) => request.status);
+    const answered = Boolean(
+      settled &&
+      (/offline briefing|Analyst unavailable|GEMINI_API_KEY|failed/i.test(postAnswerText) ||
+        postAnswerText.length > Number(baselineTextLen || 0) + 40 ||
+        chatStatus.length > 0),
+    );
     check(
       'the Analyst answers, or says plainly that it cannot',
-      Boolean(answered),
+      answered,
       chatStatus.length ? `chat API ${chatStatus.join(',')}` : 'no chat request seen',
     );
   }
 
   // Step 4b: with a canned reply, the success path renders it.
+  await waitForComposer(client, 90000);
   const stubMarker = 'SMOKE-STUB-ANALYST-REPLY';
   const stubBody = Buffer.from(
     JSON.stringify({

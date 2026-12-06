@@ -142,6 +142,8 @@
           "boardRequestsCount": 3,
           "pendingContractRenewalsCount": 0,
           "agentContractDiscussionsCount": 0,
+          "hasCaptaincy": true,
+          "scoutingKnowledgeStaffCount": 38,
           "warningsCount": 0,
           "fastSync": false
         },
@@ -168,7 +170,7 @@
           "facilities": "257e5c7681dd5cb530fd33592b9e5bd7f4ccf003306d0e0a47bccbd2ebbdc317",
           "jobVacancies": "c87765b06fe92f2479f364e96086ddf4a73547fc1357a22849b6350a9ce7b4eb",
           "leagueStanding": "77aeb8ca821574eda6feed0f2c211a34813f252851b949a088d524388f9f1f4e",
-          "governance": "87e86657c8d25e91a4d0df9f9c52fa354519b05f426979929c410549daf13e5a",
+          "governance": "832c790b55eee2b2351d76ba97e3ba5beb7f3a8dffa2120e9c65c5570f56e05d",
           "monthlyFinances": "44f1c414b4606756f4357685b9f331dbcc9b7785195a5a5db05deac56e0e5445",
           "activeInjuries": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "activeSuspensions": "c7a21664c8dc2855f539b6878925ad806ea0caac646a622b8355525bb1bbbac5",

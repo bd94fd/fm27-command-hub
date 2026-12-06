@@ -13,6 +13,7 @@ import { ClubGovernanceState, FmExtractionManifest } from '../types/fmSave';
 import {
   formatAgentContractDiscussionsSummary,
   formatBoardRequestsSummary,
+  formatCaptaincySummary,
   formatPendingContractRenewalsSummary,
 } from '../utils/clubGovernanceAndTactics';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
@@ -43,11 +44,13 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     boardRequests = [],
     pendingContractRenewals = [],
     agentContractDiscussions = [],
+    captaincy = null,
     playerPromiseAudits,
   } = governance;
   const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
   const pendingRenewalsSummary = formatPendingContractRenewalsSummary(pendingContractRenewals);
   const agentDiscussionsSummary = formatAgentContractDiscussionsSummary(agentContractDiscussions);
+  const captaincySummary = formatCaptaincySummary(captaincy);
 
   const atRiskAudits = playerPromiseAudits.filter(
     (a) => a.status === 'breached' || a.status === 'at_risk'
@@ -207,13 +210,23 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         </div>
       </div>
 
-      {/* Board Objectives + Club Promises + Board Requests + Contract Talks row (only rendered when extracted from save) */}
+      {/* Board Objectives + Club Promises + Board Requests + Contract Talks + Captaincy row (only rendered when extracted from save) */}
       {(boardObjectives.length > 0 ||
         clubPromises.length > 0 ||
         boardRequestsSummary ||
         pendingRenewalsSummary ||
-        agentDiscussionsSummary) && (
+        agentDiscussionsSummary ||
+        captaincySummary) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+          {captaincySummary && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+                Club Leadership
+              </div>
+              <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
+            </div>
+          )}
+
           {boardObjectives.length > 0 && (
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
               <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400 font-semibold">
@@ -366,6 +379,8 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           <div>Shortlist: {extractionManifest.shortlistScouted}</div>
           <div>Set Pieces: {extractionManifest.setPieceRoutines ?? 0}</div>
           <div>Mentoring: {extractionManifest.mentoringGroups ?? 0}</div>
+          <div>Captaincy: {extractionManifest.hasCaptaincy ? 'Decoded' : '--'}</div>
+          <div>Staff Knowledge: {extractionManifest.scoutingKnowledgeStaffCount ?? 0}</div>
         </div>
       )}
     </section>

@@ -16,6 +16,7 @@ import {
   formatNation,
   formatWeeklyWage,
 } from '../utils/squadViewHelpers';
+import { formatStaffScoutingKnowledgeSummary } from '../utils/clubGovernanceAndTactics';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
@@ -250,6 +251,35 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
           </div>
         </div>
       )}
+
+      {(() => {
+        const knowledgeSummary = formatStaffScoutingKnowledgeSummary(
+          staff.scoutingKnowledge,
+          5
+        );
+        if (!knowledgeSummary || !staff.scoutingKnowledge?.length) return null;
+        return (
+          <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Scouting Knowledge
+            </h4>
+            <p className="sr-only">{knowledgeSummary}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {staff.scoutingKnowledge.slice(0, 5).map((entry) => (
+                <span
+                  key={`${entry.nation}-${entry.nationId ?? 'x'}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-xs"
+                >
+                  <span className="text-slate-200">{entry.nation}</span>
+                  <span className="font-mono font-semibold text-emerald-300 tabular-nums">
+                    {entry.knowledgePct}%
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
     </MobileSheetFrame>
   );
 };

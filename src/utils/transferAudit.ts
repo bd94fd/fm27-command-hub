@@ -1072,7 +1072,8 @@ export function buildSquadTransferAudit(
     const weakPers = isWeakPersonality(p);
     const isMentor = p.age >= 26 && positivePers && squadTier === 'senior';
     const normalizedName = p.name.trim().toLowerCase();
-    const isNamedCaptain = captainNameSet.has(normalizedName);
+    const isNamedCaptain =
+      Boolean(p.isCaptain || p.isViceCaptain) || captainNameSet.has(normalizedName);
     const isActiveMentoringAnchor =
       squadTier === 'senior' &&
       !isSurplus &&

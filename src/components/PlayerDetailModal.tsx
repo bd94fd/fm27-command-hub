@@ -416,6 +416,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       On Trial
                     </span>
                   )}
+                  {player.isCaptain && (
+                    <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-micro font-semibold text-amber-300">
+                      Club Captain
+                    </span>
+                  )}
+                  {player.isViceCaptain && !player.isCaptain && (
+                    <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-2 py-0.5 text-micro font-semibold text-sky-300">
+                      Vice-Captain
+                    </span>
+                  )}
                   {player.morale && (
                     <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-micro text-slate-300">
                       Morale: {player.morale}
@@ -534,6 +544,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {player.onTrial && (
                 <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
                   On Trial
+                </span>
+              )}
+              {player.isCaptain && (
+                <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-micro font-semibold text-amber-300">
+                  Club Captain
+                </span>
+              )}
+              {player.isViceCaptain && !player.isCaptain && (
+                <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-2 py-0.5 text-micro font-semibold text-sky-300">
+                  Vice-Captain
                 </span>
               )}
               {player.morale && (

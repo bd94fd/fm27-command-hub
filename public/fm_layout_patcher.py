@@ -15,6 +15,10 @@ fmsave._layouts and fmsave.readers in-memory at runtime:
    FM27 27.x.y+z builds so known_build=True and layouts resolve cleanly.
 5. Future-patch self-diagnostics: classify unseen 27.x builds, track which runtime
    fallbacks fired, and emit a structured patchCompatibility summary for the UI.
+
+Audited against fmsave 0.18.0 on real 27.1.0+2505117 saves (R150): upstream
+still omits KNOWN_BUILDS for 27.1.0/27.1.1, so all 6 overlays remain required
+(including rescuing both tactics() and new captaincy() from set-piece ReaderCheckError).
 """
 
 from __future__ import annotations

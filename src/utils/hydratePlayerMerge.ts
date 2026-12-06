@@ -1,6 +1,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import {
   FormTrend,
+  IndividualTrainingIntensity,
   InternalReliabilityFlags,
   PlayerMatchRating,
   ScoutBadge,
@@ -26,6 +27,22 @@ export interface PlayerMergeResult {
   removedPlayers: PlayerRecord[];
 }
 
+function normalizeTrainingIntensity(
+  rawVal: unknown
+): IndividualTrainingIntensity | null {
+  if (typeof rawVal !== 'string') return null;
+  const cleaned = rawVal.trim().toLowerCase();
+  if (
+    cleaned === 'half' ||
+    cleaned === 'normal' ||
+    cleaned === 'double' ||
+    cleaned === 'automatic'
+  ) {
+    return cleaned;
+  }
+  return null;
+}
+
 /**
  * Matches the squad the app already holds against the players in a new save.
  *
@@ -40,6 +57,16 @@ export function mergeSquadWithSave({
   availability,
 }: PlayerMergeInput): PlayerMergeResult {
   const { bansByUid, isInjured: isPlayerActivelyInjured } = availability;
+  const rawCaptainUid = decoded.governance?.captaincy?.captainUid;
+  const rawViceUid = decoded.governance?.captaincy?.viceCaptainUid;
+  const captainUid =
+    typeof rawCaptainUid === 'number' && Number.isFinite(rawCaptainUid)
+      ? rawCaptainUid
+      : null;
+  const viceCaptainUid =
+    typeof rawViceUid === 'number' && Number.isFinite(rawViceUid)
+      ? rawViceUid
+      : null;
 
   const byUid = new Map<number, DecodedFmSavePlayer>();
   const byNorm = new Map<string, DecodedFmSavePlayer>();
@@ -261,6 +288,13 @@ export function mergeSquadWithSave({
     if (Array.isArray(dp.secondaryPositions)) {
       next.secondaryPositions = dp.secondaryPositions;
     }
+    next.isCaptain = captainUid !== null && dp.uid === captainUid;
+    next.isViceCaptain = viceCaptainUid !== null && dp.uid === viceCaptainUid;
+    next.weakerFootTraining =
+      typeof dp.weakerFootTraining === 'boolean' ? dp.weakerFootTraining : null;
+    next.individualTrainingIntensity = normalizeTrainingIntensity(
+      dp.individualTrainingIntensity
+    );
 
     if (dp.condition !== undefined && dp.condition !== null) {
       next.condition = clampConditionSharpness(dp.condition);
@@ -524,6 +558,13 @@ export function mergeSquadWithSave({
       seasonHistory: pHistory.length > 0 ? pHistory : undefined,
       ipRole,
       oopRole,
+      isCaptain: captainUid !== null && dp.uid === captainUid,
+      isViceCaptain: viceCaptainUid !== null && dp.uid === viceCaptainUid,
+      weakerFootTraining:
+        typeof dp.weakerFootTraining === 'boolean' ? dp.weakerFootTraining : null,
+      individualTrainingIntensity: normalizeTrainingIntensity(
+        dp.individualTrainingIntensity
+      ),
       notes: 'Synced directly from .fm save',
     });
     changedPlayers.push({

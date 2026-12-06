@@ -27,7 +27,7 @@ test('R122: formatDecodedSetPiecesSummary summarizes decoded routines and return
   );
 });
 
-test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and tracks fmsave 0.17.0 fields', () => {
+test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and tracks fmsave 0.17.0/0.18.0 fields', () => {
   const unusedFields = DECODER_FIELD_EXPECTATIONS.filter(
     (item) => item.origin === 'unused'
   ).map((item) => item.path);
@@ -41,6 +41,10 @@ test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and track
   for (const requiredPath of [
     'players[].moraleLabel',
     'players[].subApps',
+    'players[].weakerFootTraining',
+    'players[].individualTrainingIntensity',
+    'staff[].scoutingKnowledge',
+    'governance.captaincy',
     'governance.pendingContractRenewals',
     'governance.agentContractDiscussions',
     'activeTransferOffers',

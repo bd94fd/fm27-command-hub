@@ -197,7 +197,7 @@ test('R127: In-form dressing-room leaders & active mentors are not flagged to se
   assert.match(expAdvice?.rationale || '', /leadership|mentoring|season form/i);
 });
 
-test('R127: Analyst context strips 2Sen/3Ready shorthand and notes fmsave 0.17.0 future-transfer & captaincy scope', () => {
+test('R127: Analyst context strips 2Sen/3Ready shorthand and notes fmsave 0.18.0 future-transfer & captaincy scope', () => {
   const squad = [
     makePlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', wagePw: 250 }),
     makePlayer({ id: 'cb1', name: 'Defender One', position: 'DC', wagePw: 300 }),

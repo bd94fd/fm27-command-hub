@@ -68,9 +68,12 @@ import {
   formatActiveTransferOffersSummary,
   formatAgentContractDiscussionsSummary,
   formatBoardRequestsSummary,
+  formatCaptaincySummary,
   formatClubFacilitiesSummary,
   formatPendingContractRenewalsSummary,
   formatPlayerPressingSummary,
+  formatPlayerTrainingPlanBadge,
+  formatStaffScoutingKnowledgeSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { normalizeJobVacancy } from './jobVacancies';
@@ -834,6 +837,10 @@ export function buildLiveTacticalAnalystContext(
     if (boardRequestsLine) {
       govLines.push(`Board Requests: ${boardRequestsLine}`);
     }
+    const captaincyLine = formatCaptaincySummary(gov.captaincy);
+    if (captaincyLine) {
+      govLines.push(`Captaincy: ${captaincyLine}`);
+    }
     const pendingRenewalsLine = formatPendingContractRenewalsSummary(gov.pendingContractRenewals);
     if (pendingRenewalsLine) {
       govLines.push(`Pending Contract Renewals: ${pendingRenewalsLine}`);
@@ -1108,6 +1115,10 @@ export function buildLiveTacticalAnalystContext(
       boardObjectiveSummary:
         hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
       mentoringGroups: decoded?.mentoring ?? null,
+      captainNames: [
+        hydratedFmSave?.governance?.captaincy?.captainName,
+        hydratedFmSave?.governance?.captaincy?.viceCaptainName,
+      ].filter((n): n is string => Boolean(n && n.trim())),
     }
   );
 
@@ -1125,11 +1136,19 @@ export function buildLiveTacticalAnalystContext(
       .slice(0, 3)
       .map((w) => `${w.player.name}(${w.player.position},${formatWeeklyWage(w.player.wagePw)})`)
       .join(', ') || 'None';
+  const hasDecodedCaptaincy = Boolean(
+    hydratedFmSave?.governance?.captaincy &&
+      (hydratedFmSave.governance.captaincy.captainUid != null ||
+        hydratedFmSave.governance.captaincy.viceCaptainUid != null)
+  );
+  const scopeLine = hasDecodedCaptaincy
+    ? 'Scope (fmsave 0.18.0): agreed future transfers/loans are not decoded — trust manager notes; captaincy armbands decoded from save.'
+    : 'Scope (fmsave 0.18.0): agreed future transfers/loans & captaincy armbands are not decoded in this save — trust manager notes.';
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
     `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed £${cal.divisionMedianWeeklyWage}/wk` : ''})`,
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
-    `Scope (fmsave 0.17.0): agreed future transfers/loans & captaincy armbands are not decoded — trust manager notes.`,
+    scopeLine,
   ];
   if (transferAudit.tierBenchmarks.divisionDeficits.length > 0) {
     calibrationLines.push(
@@ -1447,6 +1466,9 @@ export function buildLiveTacticalAnalystContext(
           expires: s.expires ?? MISSING_VALUE,
           secondaryJob: s.secondaryJob ?? null,
           jobRatings: s.jobRatings ?? null,
+          scoutingKnowledge: Array.isArray(s.scoutingKnowledge)
+            ? s.scoutingKnowledge
+            : undefined,
           notes: '',
         }));
   if (effectiveStaff.length > 0) {
@@ -1462,6 +1484,14 @@ export function buildLiveTacticalAnalystContext(
       .filter((st) => Boolean(st.jobRatings))
       .slice(0, 6)
       .map((st) => `${st.name}(${formatStaffJobRatings(st.jobRatings)})`);
+    const staffKnowledgeNotes = effectiveStaff
+      .map((st) => {
+        const knowledgeList = 'scoutingKnowledge' in st ? st.scoutingKnowledge : undefined;
+        const summary = formatStaffScoutingKnowledgeSummary(knowledgeList, 3);
+        return summary ? `${st.name} (${summary})` : null;
+      })
+      .filter((entry): entry is string => Boolean(entry))
+      .slice(0, 4);
     const staffPayrollLabel = formatWeeklyStaffPayroll(
       computeWeeklyStaffPayroll(effectiveStaff)
     );
@@ -1498,6 +1528,10 @@ export function buildLiveTacticalAnalystContext(
       preferredJobs.length > 0
         ? `\n${PREFERRED_JOB_AFFINITY_CAPTION}: ${preferredJobs.slice(0, 4).join(' | ')}`
         : ''
+    }${
+      staffKnowledgeNotes.length > 0
+        ? `\nScouting Knowledge: ${staffKnowledgeNotes.slice(0, 3).join(' | ')}`
+        : ''
     }`;
     blocks.push({
       id: 'backroom_staff',
@@ -1518,6 +1552,10 @@ export function buildLiveTacticalAnalystContext(
       }${
         preferredJobs.length > 0
           ? `\n${PREFERRED_JOB_AFFINITY_CAPTION}: ${preferredJobs.join(' | ')}`
+          : ''
+      }${
+        staffKnowledgeNotes.length > 0
+          ? `\nScouting Knowledge: ${staffKnowledgeNotes.join(' | ')}`
           : ''
       }`,
       compactText: staffCompactText,
@@ -1951,7 +1989,10 @@ export function buildLiveTacticalAnalystContext(
         : '';
     const pressingSummary = formatPlayerPressingSummary(p);
     const pressingStr = pressingSummary ? `|Pr:${pressingSummary}` : '';
-    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${trialTag}${banTag}${injTag}`;
+    const captainTag = p.isCaptain ? '|C' : p.isViceCaptain ? '|VC' : '';
+    const trainingPlan = formatPlayerTrainingPlanBadge(p);
+    const trainingStr = trainingPlan ? `|Tr:${trainingPlan}` : '';
+    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${trialTag}${banTag}${injTag}`;
   });
 
   const hasTrialistsInPool = profiledSquad.some((p) => p.onTrial);

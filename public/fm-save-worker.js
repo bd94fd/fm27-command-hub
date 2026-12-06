@@ -1,15 +1,15 @@
 /**
  * FM27 Command Hub — Browser Web Worker for local FM26/FM27 .fm Save Parsing.
  *
- * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.17.0)
+ * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.18.0)
  * + zero-copy WORKERFS so large 50–300 MB .fm save files are mounted and read
  * directly from disk inside the browser with zero network upload and zero ArrayBuffer copies.
  */
 
 const PYODIDE_VERSION = '314.0.8';
-const FMSAVE_VERSION = '0.17.0';
+const FMSAVE_VERSION = '0.18.0';
 const FMSAVE_WHEEL_URL =
-  'https://files.pythonhosted.org/packages/c8/73/3e60f6eb46a6a802b28b0d058ef7ece1af73f2401754b933f36878d0b7e2/fmsave-0.17.0-py3-none-any.whl';
+  'https://files.pythonhosted.org/packages/6a/71/85b257f21d8baf44b6cd1e295ec53d20789f0de8aa2c5365423397e608a3/fmsave-0.18.0-py3-none-any.whl';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -67,7 +67,7 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=42', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=43', origin || self.location.origin).href;
       try {
         const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
         if (patcherResp.ok) {
@@ -78,7 +78,7 @@ async function ensureBooted(reply, origin) {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=42', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=43', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);

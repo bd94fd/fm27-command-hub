@@ -18,11 +18,11 @@ import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
  */
 const EXPECTED = {
   'public/fm-save-worker.js':
-    'ba90dcbef9e7cfadc86e902a046954fa25006b517c66ba311fbc7db31e56cbdb',
+    '92615f6496ec09fdee41b3e2642bd052187f90767ab9115f27d5e88e9fd21c2d',
   'public/fm-save-mapper.py':
-    'ca2cd03ff73da26a62ade3f3c57ccb79024afed0e18fbfa85780d88b28fe473b',
+    '0343f3df8c1d0ff33034bbb53bd5bf36fe5c4dad21a3fc709a206076b14b9bcc',
   'public/fm_layout_patcher.py':
-    '260bea07d358145799f56f38c483f507ca665dfc83638f46670e28f79abe3d49',
+    '27ab964860d2b13518a791f27b9a2b194b8f1d67f5b61270e27eb7d0b98063ae',
 };
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));

@@ -104,6 +104,22 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
                 {p.name}
               </span>
+              {p.isCaptain && (
+                <span
+                  className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 text-2xs font-bold uppercase text-amber-700 dark:text-amber-300 shrink-0"
+                  title="Club Captain"
+                >
+                  C
+                </span>
+              )}
+              {p.isViceCaptain && !p.isCaptain && (
+                <span
+                  className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 text-2xs font-bold uppercase text-sky-700 dark:text-sky-300 shrink-0"
+                  title="Vice-Captain"
+                >
+                  VC
+                </span>
+              )}
               <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:text-slate-200">
                 {p.position}
               </span>

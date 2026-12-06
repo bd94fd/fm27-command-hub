@@ -63,8 +63,8 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
   `WORKERFS`. The server upload is a user choice, not a silent default.
 - The server route accepts saves up to 1 GB in 2 MB slices (four at a time),
   with an 8 MB per-request cap, resume, retry and a `507` OOM fallback.
-- `fmsave` is pinned and tested at `0.17.0` in the Dockerfile and CI. Install it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
-- The worker, mapper and hydrator share cache-buster `?v=42`. Any decoder
+- `fmsave` is pinned and tested at `0.18.0` in the Dockerfile and CI. Install it locally only in `/tmp/fmsave-venv` (passed via `FMSAVE_PYTHON`) so system `python3` remains clean for `fm27PatchDiagnostics.test.ts`.
+- The worker, mapper and hydrator share cache-buster `?v=43`. Any decoder
   change must bump every synced reference in the same pull request, including
   `README.md`, `ARCHITECTURE.md` and `.agent/rules/fm-save-parser.md`.
 - Gemini models are `gemini-3.5-flash-lite` (Fast / Fallback) and
@@ -109,7 +109,7 @@ claim “no known P0/P1 bugs”, not “all bugs are impossible”.
   `auto_save.fm` (253 MB), `last_save_overwrite_backup.fm` (252 MB) and
   `auto_save_v03_.fm` (243 MB). They are local only and must never be committed.
 - All three are the same club, KVV Zelzate. R60 needs a second club.
-- Install `fmsave==0.17.0` only into `/tmp/fmsave-venv` (passed via
+- Install `fmsave==0.18.0` only into `/tmp/fmsave-venv` (passed via
   `FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3`) so system `python3` stays clean
   for `fm27PatchDiagnostics.test.ts` while Python real-save regression and
   server decode can still run locally.

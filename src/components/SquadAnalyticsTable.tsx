@@ -384,9 +384,15 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         players,
         saveDate,
         finances ?? undefined,
-        divisionBenchmarks
+        divisionBenchmarks,
+        {
+          captainNames: [
+            governance?.captaincy?.captainName,
+            governance?.captaincy?.viceCaptainName,
+          ].filter((n): n is string => Boolean(n && n.trim())),
+        }
       ),
-    [players, saveDate, finances, divisionBenchmarks]
+    [players, saveDate, finances, divisionBenchmarks, governance?.captaincy]
   );
 
   const transferVerdictById = useMemo(

@@ -1,7 +1,31 @@
 import type { StaffRecord } from '../types/fm27';
-import { clampAttributeValue } from '../types/fmSave';
+import {
+  clampAttributeValue,
+  type StaffScoutingKnowledgeEntry,
+} from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { MISSING_VALUE } from './squadViewHelpers';
+
+function sanitizeStaffScoutingKnowledge(
+  rawEntries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined
+): StaffScoutingKnowledgeEntry[] | undefined {
+  if (!Array.isArray(rawEntries) || rawEntries.length === 0) return undefined;
+  const cleaned: StaffScoutingKnowledgeEntry[] = [];
+  for (const entry of rawEntries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const nation = typeof entry.nation === 'string' ? entry.nation.trim() : '';
+    const rawPct = Number(entry.knowledgePct);
+    if (!nation || !Number.isFinite(rawPct) || rawPct <= 0) continue;
+    const knowledgePct = Math.min(100, Math.round(rawPct));
+    cleaned.push({
+      nation,
+      nationId: typeof entry.nationId === 'number' && Number.isFinite(entry.nationId) ? entry.nationId : null,
+      knowledgePct,
+    });
+    if (cleaned.length >= 5) break;
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
 
 /**
  * Turns the save's staff rows into directory records, filling unknown attribute
@@ -25,6 +49,7 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
       rawRole.toLowerCase() === 'manager' &&
       (s.name || '').trim().toLowerCase() !== humanManagerName;
     const role = isSecondaryClubManager ? 'Reserve / Youth Manager' : rawRole;
+    const scoutingKnowledge = sanitizeStaffScoutingKnowledge(s.scoutingKnowledge);
 
     return {
       id: `fm-staff-${s.uid || idx}`,
@@ -45,6 +70,7 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
       expires: s.expires?.trim() || MISSING_VALUE,
       secondaryJob: s.secondaryJob ?? null,
       jobRatings: s.jobRatings ?? null,
+      ...(scoutingKnowledge ? { scoutingKnowledge } : {}),
     attributes: s.attributes || {
       attacking: clampAttributeValue(s.coachingAttacking ?? 10),
       defending: clampAttributeValue(s.coachingDefending ?? 10),
