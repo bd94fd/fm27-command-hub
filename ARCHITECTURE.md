@@ -7,15 +7,15 @@ Quick file index so developers and AI agents can jump directly to the right modu
 - `src/App.tsx` — Root React 19 shell. It keeps the shared tab state, derived summaries and the render tree, and passes counts and callbacks down.
 - `src/hooks/` — App-level logic: `useAppNavigation`, `useSavePersistence`, `useFmSaveImport`, `useFmFileIngest`, `useAnalystDispatch`, `useOverlayState`, `useCampaignSummaries`, `useLiveGovernance`, `usePwaLifecycle`, `useUploadWakeLock` and the other state hooks.
 - `src/components/shell/` — `AppHeader`, `AppMainContent`, `AppOverlays`, `BackgroundSyncPill` and `ClubBaselineStrip`. `docs/component-map.md` records ownership.
-- `Dockerfile` / `render.yaml` — 2-stage container with `/opt/fmsave-venv` (`fmsave==0.17.0`), `PORT=8080`, `GET /api/health`.
+- `Dockerfile` / `render.yaml` — 2-stage container with `/opt/fmsave-venv` (`fmsave==0.18.0`), `PORT=8080`, `GET /api/health`.
 - `.github/workflows/ci.yml` — Python compile and tests, `npm run lint` (TypeScript plus `oxlint`), `npm run format:check`, `npm test`, `npm run test:coverage`, `npm run build`, `npm run budget:check`, `npm run verify:precache`, then a bundle size summary.
 - `.github/workflows/release.yml` — A `v*` tag runs lint, tests, build and `budget:check`, writes notes from commits since the previous tag, and creates or updates the GitHub release. See `docs/release-process.md`.
 - Vercel (`vercel.json`) — Pull-request previews and production static deploy after merge; mirrors `server/contentSecurityPolicy.ts` production CSP, security headers, shell `no-cache` headers, and SPA rewrites excluding `/api/`.
 
 ## 2. `.fm` Save Decoding Pipeline (Mobile-First & Large-Save Safe)
-- `public/fm-save-mapper.py` — Pass 0 Python extractor (capable on `fmsave 0.14.4+`, pinned and tested at `0.17.0`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON streaming and the `step_*` API. **Large file (~11k lines): search with `rg -n` before reading bounded ranges.**
+- `public/fm-save-mapper.py` — Pass 0 Python extractor (capable on `fmsave 0.14.4+`, pinned and tested at `0.18.0`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON streaming and the `step_*` API. **Large file (~11k lines): search with `rg -n` before reading bounded ranges.**
 - `public/fm_layout_patcher.py` — Runtime FM27 layout patcher, dynamic build registration and per-save telemetry reset.
-- `public/fm-save-worker.js` — Browser Web Worker running Pyodide `314.0.8` (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, synced cache-buster `?v=42`).
+- `public/fm-save-worker.js` — Browser Web Worker running Pyodide `314.0.8` (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, synced cache-buster `?v=43`).
 - `server/routes/fmDecodeRoutes.ts` — Chunked upload (`/init`, `/chunk`, `/finish`, `/job/:jobId`), 1 GB total cap, 8 MB per-chunk cap, JSON `413`/`400` handling, single-job `503` guard, `507` OOM fallback, optional `layoutBase` forwarding, and raw JSON passthrough (`rawPayloadJson`).
 - `src/services/fmSaveReader.ts` & `src/workers/fmSaveWorkerClient.ts` — On-phone decode client (terminating the shared Pyodide worker after completion/cancel/recovery to reclaim WASM heap) and opt-in server upload path (2 MB slices, four at a time), with bounded poll timeouts, retries and Pyodide fallback.
 - `src/utils/fmSaveHydrator.ts` — Converts decoded payloads into app state (`PlayerRecord`, `StaffRecord`, `MatchLogEntry`, injuries, governance, finances). `hydrateAnalystContext.ts` owns the block the Analyst receives; `analystPayload.ts` owns diagnostics and pre-flight validation.

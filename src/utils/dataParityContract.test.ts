@@ -175,6 +175,27 @@ const SELECTOR_PROBES: SelectorProbe[] = [
     analystFile: 'src/utils/tacticalAnalystContext.ts',
     analystSelectors: ['buildSponsorshipPanelRows'],
   },
+  {
+    label: 'Club captaincy',
+    uiFile: 'src/components/ClubGovernanceBanner.tsx',
+    uiSelectors: ['formatCaptaincySummary'],
+    analystFile: 'src/utils/tacticalAnalystContext.ts',
+    analystSelectors: ['formatCaptaincySummary'],
+  },
+  {
+    label: 'Staff scouting knowledge',
+    uiFile: 'src/components/StaffDetailModal.tsx',
+    uiSelectors: ['formatStaffScoutingKnowledgeSummary'],
+    analystFile: 'src/utils/tacticalAnalystContext.ts',
+    analystSelectors: ['formatStaffScoutingKnowledgeSummary'],
+  },
+  {
+    label: 'Player individual training plan',
+    uiFile: 'src/components/player-detail/OverviewTab.tsx',
+    uiSelectors: ['formatPlayerTrainingPlanBadge'],
+    analystFile: 'src/utils/tacticalAnalystContext.ts',
+    analystSelectors: ['formatPlayerTrainingPlanBadge'],
+  },
 ];
 
 function hasAnySelector(source: string, selectors: string[]): boolean {

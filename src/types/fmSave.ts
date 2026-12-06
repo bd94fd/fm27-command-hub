@@ -446,6 +446,21 @@ export interface PendingContractRenewalRecord {
   playingTime?: string | null;
 }
 
+export type IndividualTrainingIntensity = 'half' | 'normal' | 'double' | 'automatic';
+
+export interface CaptaincyAssignment {
+  captainUid: number | null;
+  captainName?: string | null;
+  viceCaptainUid: number | null;
+  viceCaptainName?: string | null;
+}
+
+export interface StaffScoutingKnowledgeEntry {
+  nation: string;
+  nationId?: number | null;
+  knowledgePct: number;
+}
+
 export interface AgentContractDiscussionRecord {
   id: string;
   playerUid?: number | null;
@@ -466,6 +481,7 @@ export interface ClubGovernanceState {
   boardRequests?: BoardRequestRecord[];
   pendingContractRenewals?: PendingContractRenewalRecord[];
   agentContractDiscussions?: AgentContractDiscussionRecord[];
+  captaincy?: CaptaincyAssignment | null;
   playerPromiseAudits: PlayerPromiseAudit[];
   promisesAtRiskCount: number;
   binaryProbedFields: string[];
@@ -641,6 +657,8 @@ export interface ActiveTransferOffer {
   isLoan?: boolean;
   playingMonthlyFee?: number | null;
   unusedMonthlyFee?: number | null;
+  playingWagePercent?: number | null;
+  unusedWagePercent?: number | null;
   status: string;
   submittedOn?: string | null;
   transferDate?: string | null;
@@ -706,6 +724,8 @@ export interface FmExtractionManifest {
   boardRequestsCount?: number;
   pendingContractRenewalsCount?: number;
   agentContractDiscussionsCount?: number;
+  hasCaptaincy?: boolean;
+  scoutingKnowledgeStaffCount?: number;
   warningsCount: number;
   fastSync: boolean;
 }

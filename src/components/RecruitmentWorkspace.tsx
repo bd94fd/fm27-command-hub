@@ -279,6 +279,12 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
             leagueContext?.boardObjectiveSummary ??
             governance?.boardObjectives?.[0]?.target ??
             null,
+          captainNames:
+            leagueContext?.captainNames ??
+            ([
+              governance?.captaincy?.captainName,
+              governance?.captaincy?.viceCaptainName,
+            ].filter((n): n is string => Boolean(n && n.trim())) || undefined),
         }
       ),
     [

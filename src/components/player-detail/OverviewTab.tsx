@@ -9,6 +9,7 @@ import { PlayerOverviewKpiStrip } from '../PlayerModalMobileStrip';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { attrColorClass, durabilityBadgeClass, tierBadgeClass } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type { CardIntelligenceSummary } from '../../utils/cardIntelligenceEngine';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -386,6 +387,14 @@ export function OverviewTab({
         <div className="text-micro text-slate-300">
           Focus: <span className="text-emerald-300">{analysis.development.trainingFocus.join(', ')}</span>
         </div>
+        {(() => {
+          const livePlan = formatPlayerTrainingPlanBadge(player);
+          return livePlan ? (
+            <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-2xs font-medium text-emerald-300">
+              Live Plan: {livePlan}
+            </div>
+          ) : null;
+        })()}
         <p className="text-micro text-slate-400 leading-relaxed">
           {analysis.development.note}
         </p>

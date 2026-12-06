@@ -2,9 +2,11 @@ import {
   ActiveSuspensionRecord,
   ContractDetails,
   FormTrend,
+  IndividualTrainingIntensity,
   PlayerMatchRating,
   ScoutBadge,
   SeasonHistoryEntry,
+  StaffScoutingKnowledgeEntry,
 } from './fmSave';
 
 export interface PlayerRecord {
@@ -129,6 +131,14 @@ export interface PlayerRecord {
   };
   ipRole: string;
   oopRole: string;
+  /** True when decoded from Save.captaincy() in fmsave 0.18.0+ (club captain). */
+  isCaptain?: boolean;
+  /** True when decoded from Save.captaincy() in fmsave 0.18.0+ (vice-captain). */
+  isViceCaptain?: boolean;
+  /** Weaker-foot individual training focus decoded in fmsave 0.18.0+ (FM27). */
+  weakerFootTraining?: boolean | null;
+  /** Individual training intensity decoded in fmsave 0.18.0+ (FM27 27.1.1+). */
+  individualTrainingIntensity?: IndividualTrainingIntensity | null;
   notes: string;
 }
 
@@ -191,6 +201,8 @@ export interface StaffRecord {
   secondaryJob?: string | null;
   /** FM27 Preferred Jobs ratings (fmsave 0.14.4+); display-only, never fed into star ratings. */
   jobRatings?: StaffJobRatings | null;
+  /** Resolved top-5 nation scouting knowledge decoded in fmsave 0.18.0+. */
+  scoutingKnowledge?: StaffScoutingKnowledgeEntry[];
 }
 
 export type InterestStatus =

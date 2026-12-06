@@ -13,6 +13,7 @@ import {
   FinancialRunway,
   FmExtractionManifest,
   HydratedSquadPlayer,
+  IndividualTrainingIntensity,
   InternalReliabilityFlags,
   JobVacancyEntry,
   LastMatchTacticBlueprint,
@@ -27,6 +28,7 @@ import {
   SeasonHistoryEntry,
   SponsorshipDeal,
   SquadPlannerSlot,
+  StaffScoutingKnowledgeEntry,
   TeamMatchStat,
   TransferWindowInfo,
 } from '../types/fmSave';
@@ -254,6 +256,8 @@ export interface DecodedFmSavePlayer {
   morale?: string | null;
   rawMorale?: number | null;
   moraleLabel?: string | null;
+  weakerFootTraining?: boolean | null;
+  individualTrainingIntensity?: IndividualTrainingIntensity | string | null;
   nation?: string | null;
   /** Optional internal-only fields from legacy payloads; never emitted by Pass 0 Python extractor or exposed to UI/AI */
   ca?: number;
@@ -328,6 +332,7 @@ export interface DecodedFmSaveStaff {
   expires?: string | null;
   secondaryJob?: string | null;
   jobRatings?: StaffJobRatings | null;
+  scoutingKnowledge?: StaffScoutingKnowledgeEntry[] | null;
   coachingDefending?: number;
   coachingAttacking?: number;
   coachingTactical?: number;

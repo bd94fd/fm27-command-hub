@@ -4,16 +4,19 @@ import {
   AgentContractDiscussionRecord,
   BoardObjectiveRecord,
   BoardRequestRecord,
+  CaptaincyAssignment,
   ClubFacilitiesSummary,
   ClubGovernanceState,
   ClubPromiseRecord,
   DeepTacticRecord,
   GovernanceConfidenceGrade,
+  IndividualTrainingIntensity,
   LastMatchTacticBlueprint,
   LastMatchTacticSubstitute,
   ManagerContractInfo,
   PendingContractRenewalRecord,
   PlayerPromiseAudit,
+  StaffScoutingKnowledgeEntry,
   TacticSlotAssignment,
   TacticTeamInstructions,
 } from '../types/fmSave';
@@ -428,6 +431,32 @@ export function buildClubGovernanceState(
       )
     : [];
 
+  const rawCap = rawGov?.captaincy;
+  const rawCapUid =
+    rawCap && typeof rawCap.captainUid === 'number' && Number.isFinite(rawCap.captainUid)
+      ? rawCap.captainUid
+      : null;
+  const rawVcUid =
+    rawCap &&
+    typeof rawCap.viceCaptainUid === 'number' &&
+    Number.isFinite(rawCap.viceCaptainUid)
+      ? rawCap.viceCaptainUid
+      : null;
+  const lookupSquadName = (uid: number | null): string | null => {
+    if (uid === null) return null;
+    const match = players.find((pl) => pl.uid === uid);
+    return match?.name?.trim() || null;
+  };
+  const captaincy: CaptaincyAssignment | null =
+    rawCapUid !== null || rawVcUid !== null
+      ? {
+          captainUid: rawCapUid,
+          captainName: rawCap?.captainName?.trim() || lookupSquadName(rawCapUid),
+          viceCaptainUid: rawVcUid,
+          viceCaptainName: rawCap?.viceCaptainName?.trim() || lookupSquadName(rawVcUid),
+        }
+      : null;
+
   return {
     managerContract,
     boardConfidence,
@@ -437,6 +466,7 @@ export function buildClubGovernanceState(
     boardRequests,
     pendingContractRenewals,
     agentContractDiscussions,
+    captaincy,
     playerPromiseAudits,
     promisesAtRiskCount,
     binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields)
@@ -500,9 +530,38 @@ export function formatPlayerMoraleLabel(
   return null;
 }
 
+function normalizeFacilityDisplayValue(
+  val: string | number | null | undefined
+): string | null {
+  if (val === null || val === undefined || typeof val === 'boolean') return null;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || val < 1 || val > 20) return null;
+    return `${Math.round(val)}/20`;
+  }
+  const trimmed = String(val).trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'unknown' || lower === 'none' || lower === 'n/a' || lower === '--') {
+    return null;
+  }
+  if (/^0+(?:\s*\/\s*20)?$/i.test(trimmed)) return null;
+  if (/^\d{1,2}$/.test(trimmed)) {
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 1 || n > 20) return null;
+    return `${n}/20`;
+  }
+  const slashMatch = trimmed.match(/^(\d{1,2})\s*\/\s*20$/);
+  if (slashMatch) {
+    const n = Number(slashMatch[1]);
+    if (!Number.isFinite(n) || n < 1 || n > 20) return null;
+    return `${n}/20`;
+  }
+  return trimmed;
+}
+
 /**
- * Shared club facilities formatter for UI cards and both AI Analyst contexts (R110).
- * Includes Academy Coaching & Youth Recruitment from fmsave 0.15.0 when decoded.
+ * Shared club facilities formatter for UI cards and both AI Analyst contexts (R110, R150).
+ * Accepts plain 1..20 integers from fmsave 0.18.0 and rejects 0 / '0/20' / 'Unknown' placeholders.
  */
 export function formatClubFacilitiesSummary(
   facilities: ClubFacilitiesSummary | null | undefined
@@ -511,24 +570,103 @@ export function formatClubFacilitiesSummary(
     return 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
   }
   const parts: string[] = [];
-  if (facilities.training != null && String(facilities.training).trim()) {
-    parts.push(`Training=${String(facilities.training).trim()}`);
-  }
-  if (facilities.youth != null && String(facilities.youth).trim()) {
-    parts.push(`Youth=${String(facilities.youth).trim()}`);
-  }
-  if (facilities.academyCoaching != null && String(facilities.academyCoaching).trim()) {
-    parts.push(`Academy Coaching=${String(facilities.academyCoaching).trim()}`);
-  }
-  if (facilities.youthRecruitment != null && String(facilities.youthRecruitment).trim()) {
-    parts.push(`Youth Recruitment=${String(facilities.youthRecruitment).trim()}`);
-  }
-  if (facilities.corporate != null && String(facilities.corporate).trim()) {
-    parts.push(`Corporate=${String(facilities.corporate).trim()}`);
-  }
+  const trn = normalizeFacilityDisplayValue(facilities.training);
+  if (trn) parts.push(`Training=${trn}`);
+  const yth = normalizeFacilityDisplayValue(facilities.youth);
+  if (yth) parts.push(`Youth=${yth}`);
+  const acad = normalizeFacilityDisplayValue(facilities.academyCoaching);
+  if (acad) parts.push(`Academy Coaching=${acad}`);
+  const yrec = normalizeFacilityDisplayValue(facilities.youthRecruitment);
+  if (yrec) parts.push(`Youth Recruitment=${yrec}`);
+  const corp = normalizeFacilityDisplayValue(facilities.corporate);
+  if (corp) parts.push(`Corporate=${corp}`);
   return parts.length > 0
     ? parts.join(', ')
     : 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
+}
+
+/**
+ * Shared club captaincy summary for ClubGovernanceBanner UI and Analyst context (R150).
+ */
+export function formatCaptaincySummary(
+  captaincy: CaptaincyAssignment | null | undefined
+): string | null {
+  if (!captaincy || typeof captaincy !== 'object') return null;
+  const capName = typeof captaincy.captainName === 'string' ? captaincy.captainName.trim() : '';
+  const vcName =
+    typeof captaincy.viceCaptainName === 'string' ? captaincy.viceCaptainName.trim() : '';
+  const parts: string[] = [];
+  if (capName) {
+    parts.push(`Captain: ${capName}`);
+  } else if (typeof captaincy.captainUid === 'number' && Number.isFinite(captaincy.captainUid)) {
+    parts.push(`Captain: #${captaincy.captainUid}`);
+  }
+  if (vcName) {
+    parts.push(`Vice-Captain: ${vcName}`);
+  } else if (
+    typeof captaincy.viceCaptainUid === 'number' &&
+    Number.isFinite(captaincy.viceCaptainUid)
+  ) {
+    parts.push(`Vice-Captain: #${captaincy.viceCaptainUid}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * Shared staff nation scouting knowledge formatter for StaffDetailModal and Analyst context (R150).
+ */
+export function formatStaffScoutingKnowledgeSummary(
+  entries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined,
+  maxNations = 3
+): string | null {
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  const limit = Math.max(1, Math.min(5, Math.round(maxNations)));
+  const items = entries
+    .filter(
+      (e) =>
+        e &&
+        typeof e.nation === 'string' &&
+        e.nation.trim().length > 0 &&
+        typeof e.knowledgePct === 'number' &&
+        Number.isFinite(e.knowledgePct) &&
+        e.knowledgePct > 0
+    )
+    .slice(0, limit)
+    .map((e) => `${e.nation.trim()} ${Math.min(100, Math.round(e.knowledgePct))}%`);
+  return items.length > 0 ? items.join(', ') : null;
+}
+
+const TRAINING_INTENSITY_LABELS: Record<IndividualTrainingIntensity, string> = {
+  half: 'Half intensity',
+  normal: 'Normal intensity',
+  double: 'Double intensity',
+  automatic: 'Auto intensity',
+};
+
+/**
+ * Shared individual training plan badge formatter for Player OverviewTab and Analyst context (R150).
+ */
+export function formatPlayerTrainingPlanBadge(player: {
+  weakerFootTraining?: boolean | null;
+  individualTrainingIntensity?: IndividualTrainingIntensity | string | null;
+}): string | null {
+  const parts: string[] = [];
+  const rawIntensity =
+    typeof player.individualTrainingIntensity === 'string'
+      ? player.individualTrainingIntensity.trim().toLowerCase()
+      : '';
+  if (
+    rawIntensity === 'half' ||
+    rawIntensity === 'normal' ||
+    rawIntensity === 'double' ||
+    rawIntensity === 'automatic'
+  ) {
+    parts.push(TRAINING_INTENSITY_LABELS[rawIntensity]);
+  }
+  if (player.weakerFootTraining === true) {
+    parts.push('Weaker foot');
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**
@@ -654,6 +792,12 @@ export function formatActiveTransferOffersSummary(
         }
         if (typeof o.unusedMonthlyFee === 'number' && o.unusedMonthlyFee > 0) {
           feeParts.push(`${formatClubMoney(o.unusedMonthlyFee)}/mo unused fee`);
+        }
+        if (typeof o.playingWagePercent === 'number' && o.playingWagePercent > 0) {
+          feeParts.push(`${Math.round(o.playingWagePercent)}% playing wage`);
+        }
+        if (typeof o.unusedWagePercent === 'number' && o.unusedWagePercent > 0) {
+          feeParts.push(`${Math.round(o.unusedWagePercent)}% unused wage`);
         }
         const loanFeeText = feeParts.length > 0 ? feeParts.join(' · ') : 'Loan';
         return `${dir} ${o.playerName}${club} (${loanFeeText}, ${o.status})`;

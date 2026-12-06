@@ -36,7 +36,7 @@ Install the pinned decoder dependency in a throwaway environment:
 
 ```bash
 python3 -m venv /tmp/fmsave-venv
-/tmp/fmsave-venv/bin/pip install fmsave==0.17.0
+/tmp/fmsave-venv/bin/pip install fmsave==0.18.0
 ```
 
 Run the guard against the default local folder:
@@ -66,7 +66,7 @@ Only update the manifest after an intentional decoder change. `scripts/real-save
   --output tests/fixtures/real-saves/manifest.json
 ```
 
-Review the manifest diff before committing it. A changed hash is a signal, not an automatic approval. On 6 December 2026 (`R149`), `auto_save` was refreshed on `fmsave==0.17.0` to include the `promisesCount` (9) and `boardRequestsCount` (3) fields added across Waves 21–25 while preserving all prior corpus entries.
+Review the manifest diff before committing it. A changed hash is a signal, not an automatic approval. On 6 December 2026 (`R149`), `auto_save` was refreshed on `fmsave==0.17.0` to include the `promisesCount` (9) and `boardRequestsCount` (3) fields added across Waves 21–25 while preserving all prior corpus entries, and `R150` refreshed `auto_save` on `fmsave==0.18.0` (`hasCaptaincy: true`, `scoutingKnowledgeStaffCount: 38`, `warningsCount: 0`).
 
 ## CI
 
