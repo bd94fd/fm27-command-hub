@@ -24,6 +24,7 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+.venv-fmsave/
 
 # Playwright skill install artifacts
 .agents/skills/*/node_modules/

@@ -1287,6 +1287,7 @@ export function createFmDecodeRouter(options?: {
       scope?: unknown;
       fastSync?: unknown;
       clubHint?: unknown;
+      layoutBase?: unknown;
     };
 
     const uploadId = typeof body.uploadId === 'string' ? body.uploadId.trim() : '';
@@ -1346,6 +1347,8 @@ export function createFmDecodeRouter(options?: {
     const scope = normalizeServerScope(body.scope);
     const fastSync = normalizeServerFastSync(body.fastSync);
     const clubHint = sanitizeClubHint(body.clubHint);
+    const layoutBase =
+      body.layoutBase === '27.0' || body.layoutBase === '27.1' ? body.layoutBase : undefined;
     const jobId = crypto.randomUUID();
 
     startAsyncNativeFmDecodeJob(jobId, runtime.pythonBin, resolvedMapperPath, entry.filePath, {
@@ -1354,6 +1357,7 @@ export function createFmDecodeRouter(options?: {
       clubHint,
       displayFilename,
       autoTryLayout,
+      layoutBase,
     });
 
     return res.json({ jobId });

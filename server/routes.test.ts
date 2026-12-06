@@ -948,4 +948,74 @@ describe('server routes & JSON 404', () => {
       await decodeSrv.close();
     }
   });
+
+  it('prevents X-Forwarded-For spoofing in securityGuard, verifies tokens in constant time, and rejects unauthenticated /api/fm27 before body parsing', async () => {
+    const { createSecurityGuard, extractClientIp, verifyHubAccessToken } =
+      await import('./middleware/securityGuard.ts');
+    const expressMod = await import('express');
+
+    assert.equal(
+      extractClientIp({
+        ip: '198.51.100.7',
+        headers: { 'x-forwarded-for': '1.2.3.4, 198.51.100.7' },
+      } as unknown as import('express').Request),
+      '198.51.100.7',
+    );
+    assert.equal(
+      extractClientIp({
+        ip: '',
+        headers: { 'x-forwarded-for': 'spoofed-client, 203.0.113.9' },
+      } as unknown as import('express').Request),
+      '203.0.113.9',
+    );
+    assert.equal(verifyHubAccessToken('secret-token-123', 'secret-token-123'), true);
+    assert.equal(verifyHubAccessToken('short', 'secret-token-123'), false);
+
+    // Rate limit cannot be bypassed by varying leftmost X-Forwarded-For when req.ip is fixed
+    const guard = createSecurityGuard({
+      rateLimitWindowMs: 60_000,
+      rateLimitMaxRequests: 1,
+      now: () => 1_000,
+    });
+    const guardApp = expressMod.default();
+    guardApp.use((req, _res, next) => {
+      Object.defineProperty(req, 'ip', { value: '198.51.100.7', configurable: true });
+      next();
+    });
+    guardApp.post('/limited', guard, (_req, res) => res.json({ ok: true }));
+    const guardSrv = await startTestServer(guardApp);
+    try {
+      const r1 = await fetch(`${guardSrv.baseUrl}/limited`, {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.0.1' },
+      });
+      assert.equal(r1.status, 200);
+      const r2 = await fetch(`${guardSrv.baseUrl}/limited`, {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.0.2' },
+      });
+      assert.equal(r2.status, 429);
+    } finally {
+      await guardSrv.close();
+    }
+
+    // Pre-body auth on /api/fm27 blocks unauthenticated large requests before body parser
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      HUB_ACCESS_TOKEN: 'top-secret-hub-token',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const healthRes = await fetch(`${srv.baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+
+    const blockedRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'test' }),
+    });
+    assert.equal(blockedRes.status, 401);
+  });
 });

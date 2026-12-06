@@ -253,3 +253,129 @@ test('forceBrowserWorker stays on the phone without probing or uploading to the 
   assert.equal(browserFallbackCalled, true);
   assert.equal(result.meta.clubName, 'Phone Decoded Club');
 });
+
+test('decodeFmSaveViaServer forwards layoutBase to /finish and bounds wedged job polling', async () => {
+  const captured: { finishBody: Record<string, unknown> | null } = { finishBody: null };
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/decode-save/init')) {
+      return new Response(
+        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/decode-save/chunk')) {
+      return new Response(JSON.stringify({ ok: true, bytesReceived: 8 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.endsWith('/decode-save/finish')) {
+      captured.finishBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.includes('/decode-save/job/')) {
+      return new Response(JSON.stringify({ status: 'running', progress: 'Still parsing…' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      decodeFmSaveViaServer(
+        new Blob([new Uint8Array(8)]),
+        {
+          fileName: 'zelzate.fm',
+          layoutBase: '27.1',
+          chunkSizeBytes: 8,
+          pollIntervalMs: 10,
+          pollTimeoutMs: 50,
+          maxPollDurationMs: 40,
+          retryBaseDelayMs: 10,
+          enableOfflineAutoPause: false,
+        },
+        undefined,
+        mockFetch
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof ServerDecodeUnavailableError);
+      assert.equal(err.statusCode, 504);
+      return true;
+    }
+  );
+  assert.equal(captured.finishBody?.layoutBase, '27.1');
+});
+
+test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rather than user cancellation', async () => {
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/decode-save/init')) {
+      return new Response(
+        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/decode-save/chunk')) {
+      return new Response(JSON.stringify({ ok: true, bytesReceived: 8 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.endsWith('/decode-save/finish')) {
+      return new Response(
+        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.includes('/decode-save/job/')) {
+      return await new Promise<Response>((_resolve, reject) => {
+        const reqSignal = init?.signal;
+        if (reqSignal?.aborted) {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+          return;
+        }
+        reqSignal?.addEventListener(
+          'abort',
+          () => {
+            const err = new Error('Aborted');
+            err.name = 'AbortError';
+            reject(err);
+          },
+          { once: true }
+        );
+      });
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      decodeFmSaveViaServer(
+        new Blob([new Uint8Array(8)]),
+        {
+          fileName: 'zelzate.fm',
+          chunkSizeBytes: 8,
+          pollIntervalMs: 10,
+          pollTimeoutMs: 15,
+          maxPollDurationMs: 2_000,
+          retryBaseDelayMs: 10,
+          enableOfflineAutoPause: false,
+        },
+        undefined,
+        mockFetch
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof ServerDecodeUnavailableError);
+      assert.match(err.message, /switching to local browser decoder/i);
+      return true;
+    }
+  );
+});
