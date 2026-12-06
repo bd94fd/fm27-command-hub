@@ -115,7 +115,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             </div>
             <div className="shrink-0 font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
               {(p.ability || 0).toFixed(1)}★
-              <span className="text-slate-400 dark:text-slate-500 font-normal">
+              <span className="text-slate-600 dark:text-slate-400 font-normal">
                 /{(p.potential || 0).toFixed(1)}★
               </span>
             </div>
@@ -181,7 +181,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             <button
               type="button"
               onClick={() => onCompare(p)}
-              aria-label={`Compare ${p.name}`}
+              aria-label={`VS — Compare ${p.name}`}
               title={`Compare ${p.name} head-to-head`}
               className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[36px] min-w-[44px] px-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >

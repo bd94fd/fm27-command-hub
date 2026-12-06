@@ -127,7 +127,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                 </div>
                 <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
                   {(p.ability || 0).toFixed(1)}★
-                  <span className="text-slate-500 font-normal">
+                  <span className="text-slate-600 dark:text-slate-400 font-normal">
                     /{(p.potential || 0).toFixed(1)}★
                   </span>
                 </div>

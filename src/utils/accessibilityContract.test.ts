@@ -60,3 +60,9 @@ test('icon-only send button keeps an accessible name on mobile', () => {
   const submit = src.slice(src.indexOf('type="submit"'), src.indexOf('type="submit"') + 400);
   assert.match(submit, /aria-label="Send message"/, 'the label is hidden below 640px');
 });
+
+test('MobilePlayerCard keeps WCAG contrast and includes visible VS text in aria-label', () => {
+  const src = read('src/components/mobile/MobilePlayerCard.tsx');
+  assert.doesNotMatch(src, /dark:text-slate-500/);
+  assert.match(src, /aria-label=\{`VS — Compare \$\{p\.name\}`\}/);
+});
