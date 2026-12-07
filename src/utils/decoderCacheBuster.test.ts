@@ -18,9 +18,9 @@ import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
  */
 const EXPECTED = {
   'public/fm-save-worker.js':
-    '92615f6496ec09fdee41b3e2642bd052187f90767ab9115f27d5e88e9fd21c2d',
+    '707a8f02cb2d4ad126af897de8b7ab1199767b57a9358c6d0bb34bffd78690b6',
   'public/fm-save-mapper.py':
-    '0343f3df8c1d0ff33034bbb53bd5bf36fe5c4dad21a3fc709a206076b14b9bcc',
+    '08b9e756ddc46d487b4a6bc43d29753bb053b81f0805d2c6ddd3c25357310254',
   'public/fm_layout_patcher.py':
     '27ab964860d2b13518a791f27b9a2b194b8f1d67f5b61270e27eb7d0b98063ae',
 };

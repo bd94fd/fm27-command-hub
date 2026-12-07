@@ -1042,6 +1042,179 @@ class TestFmsave0170Parity(unittest.TestCase):
         self.assertIsNone(mapper._format_morale_label(None))
 
 
+class TestR158LoanWatchDecoder(unittest.TestCase):
+    def setUp(self) -> None:
+        mapper.step_close()
+
+    def tearDown(self) -> None:
+        mapper.step_close()
+
+    def test_extract_loan_terms_reads_wage_share_without_picking_future_permanent_chain_entry(self) -> None:
+        from types import SimpleNamespace
+
+        chain = (
+            SimpleNamespace(club_uid=685, club_name="Middlesbrough", wage=40000, start=date(2026, 7, 1), end=date(2030, 6, 30), has_terms=True),
+            SimpleNamespace(club_uid=645, club_name="Derby County", wage=36000, start=date(2027, 9, 1), end=None, has_terms=False),
+            SimpleNamespace(club_uid=645, club_name="Derby County", wage=20000, start=date(2028, 6, 29), end=date(2030, 6, 30), has_terms=True),
+        )
+        contract = SimpleNamespace(wage=40000, chain=chain)
+        player = SimpleNamespace(
+            loan_parent_club_name="Middlesbrough",
+            loan_parent_club_uid=685,
+            loan_start=date(2027, 9, 1),
+            loan_end=date(2028, 6, 29),
+        )
+        terms = mapper._extract_loan_terms(player, contract, 645, date(2027, 9, 15))
+        self.assertEqual(terms["parentClub"], "Middlesbrough")
+        self.assertEqual(terms["parentClubUid"], 685)
+        self.assertEqual(terms["loanStart"], "01/09/2027")
+        self.assertEqual(terms["loanEnd"], "29/06/2028")
+        self.assertEqual(terms["loanMonthsLeft"], 9)
+        self.assertEqual(terms["parentWagePw"], 40000)
+        self.assertEqual(terms["borrowerWagePw"], 36000)
+        self.assertEqual(terms["wageSharePct"], 90)
+
+        zero_contract = SimpleNamespace(
+            wage=1000,
+            chain=(
+                SimpleNamespace(club_uid=263, wage=1000, start=date(2027, 7, 1), end=date(2029, 6, 30), has_terms=True),
+                SimpleNamespace(club_uid=1003, wage=0, start=date(2027, 9, 1), end=None, has_terms=False),
+            ),
+        )
+        zero_player = SimpleNamespace(
+            loan_parent_club_name="Charleroi",
+            loan_parent_club_uid=263,
+            loan_start=date(2027, 9, 1),
+            loan_end=date(2028, 6, 29),
+        )
+        zero_terms = mapper._extract_loan_terms(zero_player, zero_contract, 1003, date(2027, 9, 15))
+        self.assertEqual(zero_terms["borrowerWagePw"], 0)
+        self.assertEqual(zero_terms["wageSharePct"], 0)
+
+        missing_terms = mapper._extract_loan_terms(SimpleNamespace(), None, 999, date(2027, 9, 15))
+        self.assertIsNone(missing_terms["parentClub"])
+        self.assertIsNone(missing_terms["borrowerWagePw"])
+        self.assertIsNone(missing_terms["wageSharePct"])
+
+    def test_step_players_and_season_stats_emit_loans_out_without_polluting_players(self) -> None:
+        from types import SimpleNamespace
+
+        class FakeTable(list):
+            def where(self, **_kw):
+                return [p for p in self if p.club_uid == _kw.get("club_uid")]
+
+        perm_player = SimpleNamespace(
+            uid=1,
+            name="Club Starter",
+            club_uid=100,
+            team_club_uid=100,
+            club_name="My Club",
+            natural_positions=("MC",),
+            accomplished_positions=(),
+            age=24,
+            on_loan=False,
+            ability=SimpleNamespace(current=110, potential=120),
+            contract=SimpleNamespace(wage=500, start=date(2026, 7, 1), end=date(2029, 6, 30), squad_status="FIRST_TEAM", clauses=(), chain=()),
+            attributes=SimpleNamespace(determination=14),
+            personality=None,
+        )
+        loan_in_player = SimpleNamespace(
+            uid=2,
+            name="Borrowed Winger",
+            club_uid=100,
+            team_club_uid=100,
+            club_name="My Club",
+            natural_positions=("AMR",),
+            accomplished_positions=(),
+            age=20,
+            on_loan=True,
+            loan_parent_club_name="Parent FC",
+            loan_parent_club_uid=200,
+            loan_start=date(2027, 8, 1),
+            loan_end=date(2028, 6, 30),
+            ability=SimpleNamespace(current=108, potential=135),
+            contract=SimpleNamespace(
+                wage=2000,
+                start=date(2026, 7, 1),
+                end=date(2030, 6, 30),
+                squad_status="SQUAD_PLAYER",
+                clauses=(),
+                chain=(
+                    SimpleNamespace(club_uid=200, wage=2000, start=date(2026, 7, 1), end=date(2030, 6, 30), has_terms=True),
+                    SimpleNamespace(club_uid=100, wage=1000, start=date(2027, 8, 1), end=None, has_terms=False),
+                ),
+            ),
+            attributes=SimpleNamespace(determination=13),
+            personality=None,
+        )
+        loan_out_player = SimpleNamespace(
+            uid=3,
+            name="Developing Striker",
+            club_uid=300,
+            team_club_uid=300,
+            club_name="Loan Partner FC",
+            natural_positions=("ST",),
+            accomplished_positions=(),
+            age=19,
+            on_loan=True,
+            loan_parent_club_name="My Club",
+            loan_parent_club_uid=100,
+            loan_start=date(2027, 8, 1),
+            loan_end=date(2028, 6, 30),
+            ability=SimpleNamespace(current=98, potential=138),
+            contract=SimpleNamespace(
+                wage=400,
+                start=date(2026, 7, 1),
+                end=date(2028, 6, 30),
+                squad_status="BREAKTHROUGH_PROSPECT",
+                clauses=(),
+                chain=(
+                    SimpleNamespace(club_uid=100, wage=400, start=date(2026, 7, 1), end=date(2028, 6, 30), has_terms=True),
+                    SimpleNamespace(club_uid=300, wage=200, start=date(2027, 8, 1), end=None, has_terms=False),
+                ),
+            ),
+            attributes=SimpleNamespace(determination=15),
+            personality=None,
+        )
+        stat_rows = FakeTable([
+            SimpleNamespace(player_uid=1, club_uid=100, team_slot=0, kind="overall", season_year=2027, starts=8, substitute_appearances=0, minutes=720, average_rating=7.1, goals=2, assists=3),
+            SimpleNamespace(player_uid=3, club_uid=300, team_slot=0, kind="overall", season_year=2027, starts=7, substitute_appearances=1, minutes=640, average_rating=7.15, goals=5, assists=1),
+        ])
+        fake_save = SimpleNamespace(
+            players=lambda: FakeTable([perm_player, loan_in_player, loan_out_player]),
+            player_season_stats=lambda: stat_rows,
+            nations=lambda: [],
+        )
+        mapper.step_close()
+        mapper._STATE["save"] = fake_save
+        mapper._STATE["club_uid"] = 100
+        mapper._STATE["club_name"] = "My Club"
+        mapper._STATE["game_date"] = date(2027, 10, 15)
+
+        step2_res = json.loads(mapper.step_players())
+        self.assertEqual(step2_res["playerCount"], 2)
+        self.assertEqual(step2_res["loansOutCount"], 1)
+
+        mapper.step_4_1_season_stats()
+        payload = mapper._build_current_payload()
+
+        self.assertEqual([p["name"] for p in payload["players"]], ["Club Starter", "Borrowed Winger"])
+        borrowed = payload["players"][1]
+        self.assertTrue(borrowed["onLoan"])
+        self.assertEqual(borrowed["loanDetails"]["parentClub"], "Parent FC")
+        self.assertEqual(borrowed["loanDetails"]["wageSharePct"], 50)
+        self.assertEqual(len(payload["loansOut"]), 1)
+        out_entry = payload["loansOut"][0]
+        self.assertEqual(out_entry["name"], "Developing Striker")
+        self.assertEqual(out_entry["loanClub"], "Loan Partner FC")
+        self.assertEqual(out_entry["wageSharePct"], 50)
+        self.assertEqual(out_entry["apps"], "7 (1)")
+        self.assertEqual(out_entry["minutes"], 640)
+        self.assertEqual(out_entry["rating"], 7.15)
+        self.assertNotIn("ca", out_entry)
+        self.assertNotIn("pa", out_entry)
+
+
 if __name__ == "__main__":
     unittest.main()
 

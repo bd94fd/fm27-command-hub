@@ -515,6 +515,8 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Governance | Youth recruitment | `facilities.youthRecruitment` | decoder-optional | 1/1 | supplied | Decoded by fmsave 0.15.0+ and formatted via formatClubFacilitiesSummary. |
 | Squad profile | Weaker-foot training flag | `players[].weakerFootTraining` | decoder-optional | 47/47 | supplied | Decoded from fmsave 0.18.0 Player.weaker_foot_training (FM27) and formatted via formatPlayerTrainingPlanBadge (R150). |
 | Squad profile | Individual training intensity | `players[].individualTrainingIntensity` | decoder-optional | 0/47 | missing | Decoded from fmsave 0.18.0 Player.individual_training_intensity (27.1.1+); null on 27.1.0 builds (R150). |
+| Squad profile | Loan-in terms & wage split | `players[].loanDetails` | decoder-optional | 0/47 | partial | Decoded from active `has_terms=False` contract chain entry for loaned-in players (R158). |
+| Loans Out | Club-owned players away on loan | `loansOut[]` | decoder-optional | 0/40 | partial | Decoded via contract-chain scan without polluting `players[]`, with season stats & wage split (R158). |
 | Staff | Staff nation scouting knowledge | `staff[].scoutingKnowledge` | decoder-optional | 38/118 | partial | Decoded from fmsave 0.18.0 Staff.scouting_knowledge (top-5 resolved nations) (R150). |
 | Governance | Club captaincy (captain & vice-captain) | `governance.captaincy` | decoder-optional | 1/1 | supplied | Decoded from fmsave 0.18.0 Save.captaincy() and formatted via formatCaptaincySummary (R150). |
 | Diagnostics | Captaincy availability | `extractionManifest.hasCaptaincy` | decoder-optional | 1/1 | supplied | True when fmsave 0.18.0 Save.captaincy() resolves a captain or vice-captain (R150). |

@@ -491,6 +491,8 @@ export function AppMainContent(props: AppMainContentProps) {
                 players={players}
                 staff={staff}
                 saveDate={saveDate}
+                loansOut={hydratedFmSave?.loansOut ?? null}
+                fastSync={hydratedFmSave?.fastSync === true}
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}

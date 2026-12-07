@@ -206,6 +206,8 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
   row('Squad contract', 'players[].contractDetails.bonuses', 'Contract bonuses', false, 'decoder-optional'),
   row('Squad contract', 'players[].contractDetails.loanWageContributionPct', 'Loan wage contribution', false, 'decoder-optional', 'Null for permanent contracts; the UI shows no loan contribution.'),
   row('Squad contract', 'players[].onLoan', 'Loan flag', true, 'decoder'),
+  row('Squad contract', 'players[].loanDetails', 'Incoming loan terms & wage split', false, 'decoder-optional', 'Populated for loaned-in players (parent club, dates, wage share %); null for permanent players (R158).'),
+  row('Squad contract', 'loansOut[]', 'Loaned-out club players & loan club stats', false, 'decoder-optional', 'Club-owned players away on loan with loan club, terms, and competitive stats (R158).'),
   row('Squad contract', 'players[].onTrial', 'Trialist flag', true, 'decoder'),
   row('Squad contract', 'players[].teamSlot', 'Squad slot', true, 'decoder'),
 
