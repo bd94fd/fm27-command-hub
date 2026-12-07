@@ -410,11 +410,11 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                 </div>
               )}
 
-              {/* 4. Out on Loan */}
+              {/* 4. On Loan In */}
               {b.onLoanPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
                   <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-indigo-300">
-                    <span>Out on Loan</span>
+                    <span>On Loan In</span>
                     <span>{b.onLoanPlayers.length}</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">

@@ -9,11 +9,9 @@ import {
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
-import {
-  formatAge,
-  formatContractExpiry,
-  formatWeeklyWage,
-} from '../../utils/squadViewHelpers';
+import type { LoanWatchSummary } from '../../utils/loanWatch';
+import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { LoanWatchSection } from './LoanWatchSection';
 
 interface LoanStrategyViewProps {
   audit: SquadTransferAuditSummary;
@@ -21,6 +19,9 @@ interface LoanStrategyViewProps {
   onSelectPlayer: (player: PlayerRecord) => void;
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
+  /** R158: shared Loan Watch summary (same object the Analyst reads). */
+  loanWatch?: LoanWatchSummary | null;
+  onSelectPlayerById?: (id: string) => void;
 }
 
 export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
@@ -29,6 +30,8 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   onSelectPlayer,
   onJumpToLoanTargets,
   onAskAnalyst,
+  loanWatch,
+  onSelectPlayerById,
 }) => {
   const { loanAdvice, leagueLevelCalibration, tierBenchmarks } = audit;
   const loanCandidatesCount = scoutedTargets.filter((t) => t.isLoanCandidate).length;
@@ -123,6 +126,14 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           {loanAdvice.leagueLoanRulesNote}
         </div>
       </div>
+
+      {loanWatch && (
+        <LoanWatchSection
+          summary={loanWatch}
+          onSelectPlayerById={onSelectPlayerById}
+          onAskAnalyst={onAskAnalyst}
+        />
+      )}
 
       {/* 2. Incoming Loan Priorities */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
@@ -290,7 +301,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
           <h3 className="text-xs sm:text-sm font-bold text-rose-300 flex items-center gap-1.5">
             <ShieldAlert className="h-4 w-4 text-rose-400" />
-            Do NOT Loan Out Guardrails &amp; Active Loans
+            Do NOT Loan Out Guardrails
           </h3>
           {loanAdvice.doNotLoanGuardrails.length > 0 && (
             <div className="space-y-1.5">
@@ -321,35 +332,11 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             </div>
           )}
 
-          {loanAdvice.activeLoansMonitor.length > 0 ? (
-            <div className="space-y-1.5 pt-1">
-              <div className="text-micro font-semibold text-indigo-300">
-                Currently On Loan ({loanAdvice.activeLoansMonitor.length})
-              </div>
-              {loanAdvice.activeLoansMonitor.map((item) => (
-                <div
-                  key={item.player.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-indigo-500/25 bg-indigo-950/15 px-3 py-1.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayer(item.player)}
-                    className="font-semibold text-white hover:text-indigo-300 transition text-left cursor-pointer"
-                  >
-                    {item.player.name} ({item.player.position})
-                  </button>
-                  <span className="font-mono text-micro text-slate-300">
-                    exp {formatContractExpiry(item.player.expires)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            loanAdvice.doNotLoanGuardrails.length === 0 && (
-              <p className="text-xs text-slate-400">
-                0 active loans currently registered on the club sheet.
-              </p>
-            )
+          {loanAdvice.doNotLoanGuardrails.length === 0 && (
+            <p className="text-xs text-slate-400">
+              No U21 starters need protecting from a loan right now. Active loans are tracked in
+              Loan Watch above.
+            </p>
           )}
         </div>
       </div>

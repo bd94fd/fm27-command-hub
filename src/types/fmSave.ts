@@ -108,6 +108,46 @@ export interface ContractDetails {
   loanWageContributionPct: number | null;
 }
 
+export interface PlayerLoanDetails {
+  parentClub: string | null;
+  parentClubUid: number | null;
+  loanStart: string | null;
+  loanEnd: string | null;
+  loanMonthsLeft: number | null;
+  parentWagePw: number | null;
+  borrowerWagePw: number | null;
+  wageSharePct: number | null;
+}
+
+export interface DecodedLoanedOutPlayer {
+  uid: number;
+  name: string;
+  position: string;
+  primaryPosition?: string;
+  age: number | null;
+  abilityStars: number;
+  potentialStars: number;
+  loanClub: string | null;
+  loanClubUid: number | null;
+  loanStart: string | null;
+  loanEnd: string | null;
+  loanMonthsLeft: number | null;
+  parentContractEnd: string | null;
+  parentContractMonthsLeft: number | null;
+  parentWagePw: number | null;
+  borrowerWagePw: number | null;
+  wageSharePct: number | null;
+  apps: string;
+  starts?: number;
+  subApps?: number;
+  minutes: number;
+  rating: number | null;
+  goals: number;
+  assists: number;
+  statsSource?: 'Season Stats' | 'From Recent Matches';
+  last5Ratings?: PlayerMatchRating[];
+}
+
 export interface ActiveSuspensionRecord {
   playerUid: number;
   playerName?: string | null;

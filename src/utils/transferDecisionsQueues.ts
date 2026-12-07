@@ -35,6 +35,8 @@ const MOVE_ON_VERDICTS = new Set([
 export function buildTransferDecisionsSummary(params: {
   scopedPlayerAdvice: readonly PlayerAdviceItem[];
   audit: SquadAudit;
+  /** R158: club-owned players currently away on loan (Loan Watch). */
+  loansOutCount?: number;
   expiringPlayerCount: number;
   expiringStaffCount: number;
   thinPositions: readonly PositionalNeed[];
@@ -63,7 +65,8 @@ export function buildTransferDecisionsSummary(params: {
   const loansCount =
     audit.loanAdvice.incomingLoanPriorities.length +
     audit.loanAdvice.developmentLoansOut.length +
-    audit.loanAdvice.activeLoansMonitor.length;
+    audit.loanAdvice.activeLoansMonitor.length +
+    (params.loansOutCount ?? 0);
 
   const gapCodes = new Set<string>();
   for (const pos of thinPositions) gapCodes.add(pos.code);

@@ -16,11 +16,13 @@ import {
   IndividualTrainingIntensity,
   InternalReliabilityFlags,
   JobVacancyEntry,
+  DecodedLoanedOutPlayer,
   LastMatchTacticBlueprint,
   LeagueTableRow,
   MonthlyFinance,
   Pass0ExtractionPayload,
   PlayerAttributes,
+  PlayerLoanDetails,
   PlayerMatchRating,
   PatchCompatibilitySummary,
   RecruitmentTarget,
@@ -275,6 +277,7 @@ export interface DecodedFmSavePlayer {
   contractExpiryMonths?: number;
   contractDetails?: ContractDetails | null;
   onLoan: boolean;
+  loanDetails?: PlayerLoanDetails | null;
   onTrial?: boolean;
   homeGrownClub?: boolean;
   homeGrownNation?: boolean;
@@ -492,6 +495,8 @@ export interface DecodedFmSavePayload {
   selections?: Record<string, unknown>;
   setPieces?: Record<string, unknown>;
   training?: Record<string, unknown>;
+  /** R158: club-owned players currently away on loan (never in `players`). */
+  loansOut?: DecodedLoanedOutPlayer[];
   squadPlanner?: Array<{
     seasonOffset: number;
     slot: number;
@@ -534,6 +539,8 @@ export interface HydratedSaveState {
   governance?: ClubGovernanceState | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   squadPlanner?: SquadPlannerSlot[];
+  /** R158: sanitised Loans Out list (no raw CA/PA). */
+  loansOut?: DecodedLoanedOutPlayer[];
   extractionWarnings: string[];
   fastSync: boolean;
   stepTimingsMs: Record<string, number>;
@@ -629,6 +636,7 @@ export function hydrateAppFromDecodedFmSave(
   const squadPlanner: SquadPlannerSlot[] = Array.isArray(decoded.squadPlanner)
     ? decoded.squadPlanner
     : [];
+  const loansOut = sanitizeLoansOut(decoded.loansOut);
 
   return {
     updatedSquad: finalSquad,
@@ -656,6 +664,7 @@ export function hydrateAppFromDecodedFmSave(
     governance,
     lastMatchTactic,
     squadPlanner,
+    loansOut,
     extractionWarnings: mergedWarnings,
     fastSync: usedFastSync,
     stepTimingsMs:
@@ -673,4 +682,20 @@ export function hydrateAppFromDecodedFmSave(
       ),
     },
   };
+}
+
+/** R158: defensively strip hidden ability numbers from decoded Loans Out rows. */
+export function sanitizeLoansOut(raw: unknown): DecodedLoanedOutPlayer[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DecodedLoanedOutPlayer[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = { ...(item as Record<string, unknown>) };
+    delete rec.ca;
+    delete rec.pa;
+    delete rec.internalReliability;
+    if (typeof rec.name !== 'string' || !rec.name) continue;
+    out.push(rec as unknown as DecodedLoanedOutPlayer);
+  }
+  return out;
 }

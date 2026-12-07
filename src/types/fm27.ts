@@ -3,6 +3,7 @@ import {
   ContractDetails,
   FormTrend,
   IndividualTrainingIntensity,
+  PlayerLoanDetails,
   PlayerMatchRating,
   ScoutBadge,
   SeasonHistoryEntry,
@@ -58,6 +59,7 @@ export interface PlayerRecord {
   teamSlot?: number;
   squadUnit?: 'First Team' | 'Reserves' | 'U21' | 'U18';
   onLoan?: boolean;
+  loanDetails?: PlayerLoanDetails | null;
   onTrial?: boolean;
   homeGrownClub?: boolean;
   homeGrownNation?: boolean;

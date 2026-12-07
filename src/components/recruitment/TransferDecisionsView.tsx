@@ -31,6 +31,7 @@ import type {
   DecisionQueueId,
   TransferDecisionsSummary,
 } from '../../utils/transferDecisionsQueues';
+import type { LoanWatchSummary } from '../../utils/loanWatch';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { ContractExpiryCentre } from './ContractExpiryCentre';
@@ -58,6 +59,7 @@ export interface TransferDecisionsViewProps {
   onOpenShortlistTarget: (target: RecruitmentTarget) => void;
   onJumpToLoanTargets: () => void;
   onAskAnalyst?: (prompt: string) => void;
+  loanWatch?: LoanWatchSummary | null;
 }
 
 const TONE_BADGE_CLS = {
@@ -88,6 +90,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onOpenShortlistTarget,
   onJumpToLoanTargets,
   onAskAnalyst,
+  loanWatch = null,
 }) => {
   const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() => ({
     expiring: decisions.defaultOpenQueue === 'expiring',
@@ -177,7 +180,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       title: 'Loan Decisions',
       subtitle:
         decisions.loansCount > 0
-          ? `${audit.loanAdvice.incomingLoanPriorities.length} in · ${audit.loanAdvice.developmentLoansOut.length} out · ${audit.loanAdvice.activeLoansMonitor.length} active`
+          ? `${audit.loanAdvice.incomingLoanPriorities.length} in · ${audit.loanAdvice.developmentLoansOut.length} out · ${loanWatch ? loanWatch.totalActive : audit.loanAdvice.activeLoansMonitor.length} active`
           : 'No active loan recommendations',
       count: decisions.loansCount,
       tone: decisions.loansCount > 0 ? 'sky' : 'slate',
@@ -189,6 +192,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
           onSelectPlayer={onSelectPlayer}
           onAskAnalyst={onAskAnalyst}
           onJumpToLoanTargets={onJumpToLoanTargets}
+          loanWatch={loanWatch}
+          onSelectPlayerById={onSelectPlayerById}
         />
       ),
     },

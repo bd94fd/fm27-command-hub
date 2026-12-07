@@ -285,6 +285,7 @@ export function mergeSquadWithSave({
     if (typeof dp.onTrial === 'boolean') {
       next.onTrial = dp.onTrial;
     }
+    next.loanDetails = dp.onLoan === true && dp.onTrial !== true ? (dp.loanDetails ?? null) : null;
     if (Array.isArray(dp.secondaryPositions)) {
       next.secondaryPositions = dp.secondaryPositions;
     }
@@ -544,6 +545,7 @@ export function mergeSquadWithSave({
       squadUnit: resolveSquadUnit(dp.teamSlot),
       onLoan: Boolean(dp.onLoan),
       onTrial: Boolean(dp.onTrial),
+      loanDetails: dp.onLoan && !dp.onTrial ? (dp.loanDetails ?? null) : null,
       attributes: clampedAttrs,
       traits: dp.traits || [],
       scoutBadges: resolveScoutBadges(dp),

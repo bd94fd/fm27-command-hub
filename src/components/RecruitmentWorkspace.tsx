@@ -13,6 +13,7 @@ import {
   ActiveTransferOffer,
   ClubGovernanceState,
   CompetitionRegistrationRules,
+  DecodedLoanedOutPlayer,
   DivisionBenchmarks,
   FinancialRunway,
   LastMatchTacticBlueprint,
@@ -47,6 +48,7 @@ import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { SquadAdviceView } from './recruitment/SquadAdviceView';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
+import { buildLoanWatchSummary } from '../utils/loanWatch';
 import {
   buildContractExpiryCentre,
   ContractDecision,
@@ -86,6 +88,9 @@ interface RecruitmentWorkspaceProps {
   players: PlayerRecord[];
   staff?: StaffRecord[];
   saveDate: string;
+  /** R158: decoded Loans Out list and sync mode for Loan Watch. */
+  loansOut?: DecodedLoanedOutPlayer[] | null;
+  fastSync?: boolean;
   wageSpend?: string;
   balance?: string;
   clubName?: string;
@@ -118,6 +123,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   players,
   staff = [],
   saveDate,
+  loansOut = null,
+  fastSync = false,
   wageSpend = '--',
   balance = '--',
   clubName,
@@ -578,11 +585,17 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     };
   }, [compareTarget, shortlistAdviceByUid, auditPlayers]);
 
+  const loanWatch = useMemo(
+    () => buildLoanWatchSummary({ players, loansOut, saveDate, fastSync }),
+    [players, loansOut, saveDate, fastSync]
+  );
+
   const decisionsSummary = useMemo(
     () =>
       buildTransferDecisionsSummary({
         scopedPlayerAdvice,
         audit,
+        loansOutCount: loanWatch.loansOut.length,
         expiringPlayerCount: contractCentre.playerCount,
         expiringStaffCount: contractCentre.staffCount,
         thinPositions,
@@ -591,6 +604,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     [
       scopedPlayerAdvice,
       audit,
+      loanWatch.loansOut.length,
       contractCentre.playerCount,
       contractCentre.staffCount,
       thinPositions,
@@ -661,6 +675,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                 setView('shortlist');
               }}
               onAskAnalyst={onAskAnalyst}
+              loanWatch={loanWatch}
             />
           )}
 

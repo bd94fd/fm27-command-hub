@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=43"
+MAPPER_CACHE_BUSTER = "?v=44"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -1224,6 +1224,7 @@ def step_close() -> None:
     _STATE["game_date"] = None
     _STATE["wage_budget_weekly"] = None
     _STATE["squad_uids"] = set()
+    _STATE["loans_out_uids"] = set()
     _STATE["squad_pindex_map"] = {}
     _STATE["squad_season_players_by_uid"] = {}
     _STATE["squad_history_selectors"] = {}
@@ -1234,6 +1235,9 @@ def step_close() -> None:
     _STATE["missing_contract_uids"] = set()
     _STATE["suspensions_hint_uids"] = set()
     _STATE["players_out"] = []
+    _STATE["loans_out"] = []
+    _STATE["raw_loans_out"] = []
+    _STATE["loans_out_pos_by_uid"] = {}
     _STATE["staff_out"] = []
     _STATE["played_matches"] = []
     _STATE["upcoming_fixtures"] = []
@@ -2437,6 +2441,99 @@ def _extract_contract_details(
     }
 
 
+def _extract_loan_terms(
+    player_obj: Any,
+    contract_obj: Any,
+    borrower_club_uid: int | None,
+    game_date: Any,
+    contract_details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Decode real loan terms and wage split without inventing missing values."""
+    parent_club_name = getattr(player_obj, "loan_parent_club_name", None) or (
+        getattr(contract_obj, "loan_parent_club_name", None) if contract_obj else None
+    )
+    parent_club_uid = _int(
+        getattr(player_obj, "loan_parent_club_uid", None)
+        or (getattr(contract_obj, "loan_parent_club_uid", None) if contract_obj else None),
+        None,
+    )
+    loan_start = getattr(player_obj, "loan_start", None) or (
+        getattr(contract_obj, "loan_start", None) if contract_obj else None
+    )
+    loan_end = getattr(player_obj, "loan_end", None) or (
+        getattr(contract_obj, "loan_end", None) if contract_obj else None
+    )
+    loan_months_left = (
+        _months_until(loan_end, game_date)
+        if (loan_end is not None and game_date is not None)
+        else None
+    )
+
+    chain = list(getattr(contract_obj, "chain", None) or []) if contract_obj else []
+    parent_wage_pw: int | None = None
+    borrower_wage_pw: int | None = None
+
+    for entry in chain:
+        e_cid = _int(getattr(entry, "club_uid", None), None)
+        e_wage = _int(getattr(entry, "wage", None), None)
+        e_terms = getattr(entry, "has_terms", None)
+        if parent_club_uid is not None and e_cid == parent_club_uid and e_terms is True and e_wage is not None:
+            parent_wage_pw = e_wage
+        if borrower_club_uid is not None and e_cid == borrower_club_uid and e_wage is not None:
+            e_start = getattr(entry, "start", None)
+            e_end = getattr(entry, "end", None)
+            # FM27 stores the active loan wage split on a chain record with has_terms=False
+            # (or end is None / matching loan_start); never mistake a future permanent move
+            # starting when the loan ends (has_terms=True) for the current loan wage share.
+            if e_terms is False and (loan_start is None or e_start == loan_start or e_end is None):
+                borrower_wage_pw = e_wage
+            elif borrower_wage_pw is None and e_terms is not True and (e_end is None or (loan_start is not None and e_start == loan_start)):
+                borrower_wage_pw = e_wage
+
+    if parent_wage_pw is None and contract_obj is not None:
+        fallback_wage = _int(getattr(contract_obj, "wage", None), None)
+        if fallback_wage is not None and fallback_wage >= 0:
+            parent_wage_pw = fallback_wage
+
+    wage_share_pct: int | None = None
+    if (
+        parent_wage_pw is not None
+        and parent_wage_pw > 0
+        and borrower_wage_pw is not None
+        and 0 <= borrower_wage_pw <= parent_wage_pw
+    ):
+        wage_share_pct = round((borrower_wage_pw / parent_wage_pw) * 100)
+    else:
+        raw_pct = (
+            (contract_details or {}).get("loanWageContributionPct")
+            if isinstance(contract_details, dict)
+            else None
+        )
+        if raw_pct is None and contract_obj is not None:
+            raw_pct = _int(
+                _first_attr(
+                    contract_obj,
+                    ("loan_wage_contribution_pct", "wage_contribution_pct", "loan_wage_pct"),
+                ),
+                None,
+            )
+        if isinstance(raw_pct, int) and 0 <= raw_pct <= 100:
+            wage_share_pct = raw_pct
+            if borrower_wage_pw is None and parent_wage_pw is not None and parent_wage_pw > 0:
+                borrower_wage_pw = round(parent_wage_pw * (raw_pct / 100.0))
+
+    return {
+        "parentClub": str(parent_club_name) if parent_club_name else None,
+        "parentClubUid": parent_club_uid,
+        "loanStart": _dmy(loan_start) if loan_start else None,
+        "loanEnd": _dmy(loan_end) if loan_end else None,
+        "loanMonthsLeft": loan_months_left,
+        "parentWagePw": parent_wage_pw,
+        "borrowerWagePw": borrower_wage_pw,
+        "wageSharePct": wage_share_pct,
+    }
+
+
 def _normalize_suspension_scope(comp_name: str, raw_scope: Any) -> str:
     txt = f"{comp_name} {_label(raw_scope) or ''}".lower()
     if "all" in txt or "global" in txt or "worldwide" in txt:
@@ -3288,6 +3385,103 @@ def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | N
                 )
                 decoded_club_players.append(player)
 
+            raw_loans_out: list[Any] = []
+            loans_out_pos_by_uid: dict[int, int] = {}
+            try:
+                tag_bytes = getattr(contract_layout, "tag", b"")
+                c_tid_off = getattr(contract_layout, "team_id_offset", None)
+                c_sel_off = getattr(contract_layout, "selector_offset", None)
+                c_win_start = getattr(contract_layout, "chain_window_start_offset", -30)
+                if (
+                    isinstance(tag_bytes, (bytes, bytearray))
+                    and len(tag_bytes) > 0
+                    and isinstance(c_tid_off, int)
+                    and isinstance(c_sel_off, int)
+                    and len(record_offsets) > 0
+                    and c_tid_off >= len(tag_bytes)
+                ):
+                    gap = c_tid_off - len(tag_bytes)
+                    alt = b"|".join(re.escape(struct.pack("<I", t)) for t in sorted(club_team_ids))
+                    if alt:
+                        pat = re.compile(
+                            re.escape(bytes(tag_bytes))
+                            + rb".{"
+                            + str(gap).encode()
+                            + rb"}(?:"
+                            + alt
+                            + rb")",
+                            re.DOTALL,
+                        )
+                        pindex_to_pos = {
+                            pi: idx_pos
+                            for idx_pos, pi in enumerate(player_records.pindexes)
+                            if idx_pos not in ambiguous_positions
+                        }
+                        club_pos_set = set(matching_positions)
+                        scan_start = max(0, record_offsets[0] + int(c_win_start))
+                        scan_end = window_end(player_records, last_position, game_db_length)
+                        scan_t0 = time.monotonic()
+                        cand_positions: list[int] = []
+                        seen_cand: set[int] = set()
+                        for mo in pat.finditer(game_db, scan_start, scan_end):
+                            if len(cand_positions) >= 120 or (time.monotonic() - scan_t0) >= 2.0:
+                                break
+                            chain_tag_off = mo.start()
+                            sel_pos = chain_tag_off + c_sel_off
+                            if sel_pos < 0 or sel_pos + 4 > game_db_length:
+                                continue
+                            pindex = u32_unpack(game_db, sel_pos)[0] - 1
+                            pos_cand = pindex_to_pos.get(pindex)
+                            if (
+                                pos_cand is None
+                                or pos_cand in club_pos_set
+                                or pos_cand in seen_cand
+                            ):
+                                continue
+                            if u32_unpack(game_db, record_offsets[pos_cand] + team_off)[0] in club_team_ids:
+                                continue
+                            seen_cand.add(pos_cand)
+                            cand_positions.append(pos_cand)
+
+                        for pos_cand in cand_positions:
+                            if len(raw_loans_out) >= 40 or (time.monotonic() - scan_t0) >= 2.5:
+                                break
+                            rec_off_c = record_offsets[pos_cand]
+                            rec_end_c = window_end(player_records, pos_cand, game_db_length)
+                            try:
+                                p_lo, _c_lo = decoder.decode(
+                                    game_db,
+                                    rec_off_c,
+                                    rec_end_c,
+                                    is_last_record=(pos_cand == last_position),
+                                    next_record_ambiguous=((pos_cand + 1) in ambiguous_positions),
+                                    suspension_entries=(),
+                                )
+                            except Exception:
+                                continue
+                            if (
+                                bool(getattr(p_lo, "on_loan", False))
+                                and _int(getattr(p_lo, "loan_parent_club_uid", None), None) == club_uid
+                                and _int(getattr(p_lo, "club_uid", None), None) != club_uid
+                            ):
+                                lo_uid_val = _int(getattr(p_lo, "uid", None), None)
+                                if lo_uid_val is not None:
+                                    raw_loans_out.append(p_lo)
+                                    loans_out_pos_by_uid[lo_uid_val] = pos_cand
+                                    history_selectors[lo_uid_val] = history_selector(
+                                        game_db,
+                                        decoder.person_decoder.last_block_start,
+                                        rec_off_c,
+                                        rec_end_c,
+                                        history_layout,
+                                    )
+            except Exception:
+                raw_loans_out = []
+                loans_out_pos_by_uid = {}
+
+            _STATE["raw_loans_out"] = raw_loans_out
+            _STATE["loans_out_pos_by_uid"] = loans_out_pos_by_uid
+
             # Seed context caches so tactics(), selections(), mentoring(), and season_history
             # resolve our squad immediately without triggering a 160k global players() decode.
             cache = getattr(ctx, "_cache", None)
@@ -3314,11 +3508,14 @@ def step_players() -> str:
 
     players_out: list[dict[str, Any]] = []
     squad_uids: set[int] = set()
+    _STATE["raw_loans_out"] = []
+    _STATE["loans_out_pos_by_uid"] = {}
 
     raw_players = _extract_club_players_fast(save, club_uid)
     if raw_players is None:
         p_table = save.players()
         raw_players = []
+        fallback_loans_out: list[Any] = []
         if club_uid is not None:
             try:
                 raw_players = list(p_table.where(club_uid=club_uid))
@@ -3342,8 +3539,28 @@ def step_players() -> str:
                         matches_club = True
                     if matches_club:
                         raw_players.append(p)
+                    elif (
+                        club_uid is not None
+                        and bool(getattr(p, "on_loan", False))
+                        and _int(getattr(p, "loan_parent_club_uid", None), None) == club_uid
+                        and _int(getattr(p, "club_uid", None), None) != club_uid
+                    ):
+                        fallback_loans_out.append(p)
             except Exception as exc:
                 _STATE["warnings"].append(f"players_scan: {type(exc).__name__}: {exc}")
+        elif club_uid is not None and hasattr(p_table, "__len__") and len(p_table) <= 5000:
+            try:
+                for p in p_table:
+                    if (
+                        bool(getattr(p, "on_loan", False))
+                        and _int(getattr(p, "loan_parent_club_uid", None), None) == club_uid
+                        and _int(getattr(p, "club_uid", None), None) != club_uid
+                    ):
+                        fallback_loans_out.append(p)
+            except Exception:
+                pass
+        if fallback_loans_out:
+            _STATE["raw_loans_out"] = fallback_loans_out[:40]
 
     # Compute internal squad median solely for relative 1.0–5.0 star scaling (never emitted raw)
     internal_ca_values: list[int] = []
@@ -3486,6 +3703,12 @@ def step_players() -> str:
 
         # Attach baseline contract details from player.contract (enriched further from save.contracts() below)
         contract_details = _extract_contract_details(contract, p, is_on_trial=is_on_trial)
+        is_on_loan = bool(getattr(p, "on_loan", False)) and not is_on_trial
+        loan_details = (
+            _extract_loan_terms(p, contract, club_uid, game_date, contract_details)
+            if is_on_loan
+            else None
+        )
 
         raw_tv = getattr(p, "transfer_value", None)
         raw_tv_state = getattr(p, "transfer_value_state", None)
@@ -3552,7 +3775,8 @@ def step_players() -> str:
             "expires": _dmy(contract_end) if contract_end else None,
             "contractExpiryMonths": contract_months,
             "contractDetails": contract_details,
-            "onLoan": bool(getattr(p, "on_loan", False)),
+            "onLoan": is_on_loan,
+            "loanDetails": loan_details,
             "onTrial": is_on_trial,
             "homeGrownClub": bool(
                 club_uid is not None
@@ -3706,6 +3930,9 @@ def step_players() -> str:
             rec_offsets = getattr(player_records, "record_offsets", None) if player_records is not None else None
             ambiguous_pos = getattr(player_records, "ambiguous_positions", frozenset()) if player_records is not None else frozenset()
 
+            loans_out_raw_list: list[Any] = _STATE.get("raw_loans_out") or []
+            loans_out_pos_map: dict[int, int] = _STATE.get("loans_out_pos_by_uid") or {}
+
             for rp in raw_players:
                 r_uid = _int(getattr(rp, "uid", None), None)
                 if r_uid is None or r_uid not in squad_uids:
@@ -3730,8 +3957,93 @@ def step_players() -> str:
                         cur_off = rec_offsets[pos_idx]
                         nxt_off = rec_offsets[pos_idx + 1] if (pos_idx + 1) < len(rec_offsets) else -1
                         squad_match_windows[pos_idx] = (cur_off, nxt_off, r_uid, sp)
+
+            for rlo in loans_out_raw_list:
+                lo_uid = _int(getattr(rlo, "uid", None), None)
+                if lo_uid is None or lo_uid in squad_uids:
+                    continue
+                sp_lo = SeasonPlayer(
+                    uid=lo_uid,
+                    name=getattr(rlo, "name", None),
+                    team_id=getattr(rlo, "team_id", None),
+                    goalkeeper=GOALKEEPER_POSITION in (getattr(rlo, "natural_positions", None) or ()),
+                )
+                squad_season_players_by_uid[lo_uid] = sp_lo
+                if isinstance(raw_selectors, dict) and lo_uid in raw_selectors:
+                    squad_history_selectors[lo_uid] = raw_selectors[lo_uid]
+                pos_idx_lo = loans_out_pos_map.get(lo_uid)
+                if pos_idx_lo is None and pos_by_uid is not None and lo_uid in pos_by_uid:
+                    pos_idx_lo = pos_by_uid[lo_uid]
+                if pos_idx_lo is not None and pindexes is not None:
+                    squad_pindex_map[pindexes[pos_idx_lo]] = sp_lo
+                    if rec_offsets is not None and pos_idx_lo not in ambiguous_pos:
+                        cur_off = rec_offsets[pos_idx_lo]
+                        nxt_off = rec_offsets[pos_idx_lo + 1] if (pos_idx_lo + 1) < len(rec_offsets) else -1
+                        squad_match_windows[pos_idx_lo] = (cur_off, nxt_off, lo_uid, sp_lo)
     except Exception:
         pass
+
+    loans_out: list[dict[str, Any]] = []
+    loans_out_uids: set[int] = set()
+    for p_lo in _STATE.pop("raw_loans_out", []) or []:
+        if not getattr(p_lo, "name", None):
+            continue
+        lo_uid = _int(getattr(p_lo, "uid", None), None)
+        if lo_uid is None or lo_uid in squad_uids or lo_uid in loans_out_uids:
+            continue
+        loans_out_uids.add(lo_uid)
+        lo_nat = list(getattr(p_lo, "natural_positions", None) or [])
+        lo_acc = list(getattr(p_lo, "accomplished_positions", None) or [])
+        lo_pos_str = (
+            ", ".join(lo_nat)
+            if lo_nat
+            else (", ".join(lo_acc) if lo_acc else "UTL")
+        )
+        lo_ability = getattr(p_lo, "ability", None)
+        lo_ca = _int(getattr(lo_ability, "current", None), 0) or 0
+        lo_pa = _int(getattr(lo_ability, "potential", None), 0) or 0
+        lo_ab_stars = _compute_relative_star(lo_ca, squad_median)
+        lo_pot_stars = max(lo_ab_stars, _compute_relative_star(lo_pa, squad_median))
+        lo_contract = getattr(p_lo, "contract", None)
+        lo_contract_end = getattr(lo_contract, "end", None) if lo_contract else None
+        lo_contract_months = (
+            _int(
+                getattr(p_lo, "contract_expiry_months", None),
+                _months_until(lo_contract_end, game_date) if lo_contract_end else None,
+            )
+            if (lo_contract_end is not None or getattr(p_lo, "contract_expiry_months", None) is not None)
+            else None
+        )
+        borrower_uid = _int(getattr(p_lo, "club_uid", None), None)
+        lo_terms = _extract_loan_terms(p_lo, lo_contract, borrower_uid, game_date)
+        loans_out.append({
+            "uid": lo_uid,
+            "name": p_lo.name,
+            "position": lo_pos_str,
+            "primaryPosition": lo_nat[0] if lo_nat else (lo_acc[0] if lo_acc else lo_pos_str),
+            "age": _int(getattr(p_lo, "age", None)),
+            "abilityStars": lo_ab_stars,
+            "potentialStars": lo_pot_stars,
+            "loanClub": getattr(p_lo, "club_name", None) or (getattr(lo_contract, "club_name", None) if lo_contract else None),
+            "loanClubUid": borrower_uid,
+            "loanStart": lo_terms["loanStart"],
+            "loanEnd": lo_terms["loanEnd"],
+            "loanMonthsLeft": lo_terms["loanMonthsLeft"],
+            "parentContractEnd": _dmy(lo_contract_end) if lo_contract_end else None,
+            "parentContractMonthsLeft": lo_contract_months,
+            "parentWagePw": lo_terms["parentWagePw"],
+            "borrowerWagePw": lo_terms["borrowerWagePw"],
+            "wageSharePct": lo_terms["wageSharePct"],
+            "apps": "0",
+            "starts": 0,
+            "subApps": 0,
+            "minutes": 0,
+            "rating": None,
+            "goals": 0,
+            "assists": 0,
+        })
+    _STATE.pop("loans_out_pos_by_uid", None)
+    loans_out.sort(key=lambda x: (-(x.get("abilityStars") or 0), x["name"]))
 
     players_out.sort(key=lambda x: (-sort_keys.get(x["uid"], 0.0), x["name"]))
     _STATE["direct_injuries"] = direct_injuries[:15]
@@ -3747,12 +4059,15 @@ def step_players() -> str:
     _STATE["club_index_refs"] = club_index_refs
     _STATE["players_fast_decoded"] = club_index_refs is not None
     _STATE["players_out"] = players_out
+    _STATE["loans_out"] = loans_out
     _STATE["squad_uids"] = squad_uids
+    _STATE["loans_out_uids"] = loans_out_uids
     del raw_players, sort_keys, bans_by_uid
     gc.collect()
     elapsed_ms = _record_step_timing("step_2_players", t0)
     return json.dumps({
         "playerCount": len(players_out),
+        "loansOutCount": len(loans_out),
         "suspensionsCount": len(direct_suspensions),
         "directInjuriesCount": len(_STATE["direct_injuries"]),
         "missingContractUidsCount": len(missing_contract_uids),
@@ -8296,9 +8611,17 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     club_uid = _STATE["club_uid"]
     squad_uids = _STATE["squad_uids"]
     players_out = _STATE["players_out"]
+    loans_out = _STATE.get("loans_out") or []
+    loans_out_uids = _STATE.get("loans_out_uids") or set()
+    all_stat_uids = set(squad_uids or ()) | set(loans_out_uids)
+    loan_club_uid_by_uid = {
+        int(lo["uid"]): lo.get("loanClubUid")
+        for lo in loans_out
+        if lo.get("uid") is not None
+    }
     game_date = _STATE.get("game_date")
     t0 = time.monotonic()
-    if not squad_uids or save is None:
+    if not all_stat_uids or save is None:
         _STATE["squad_pindex_map"] = {}
         return json.dumps({"skipped": False, "matchedStats": 0, "elapsedSec": 0.0, "elapsedMs": 0, "timedOut": False})
 
@@ -8307,6 +8630,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         current_season_year = game_date.year if game_date.month >= 7 else game_date.year - 1
 
     best_by_uid: dict[int, tuple[int, int, Any]] = {}
+    best_loan_by_uid: dict[int, tuple[tuple[int, int, int, int, int], Any]] = {}
     league_matched_uids: set[int] = set()
     timed_out = False
     warning_msg: str | None = None
@@ -8322,12 +8646,12 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
 
     def _consume_stat_row(row: Any) -> None:
         p_uid = getattr(row, "player_uid", None)
-        if p_uid not in squad_uids:
+        if p_uid not in all_stat_uids:
             return
         row_team_slot = getattr(row, "team_slot", None)
         if row_team_slot not in (None, 0):
             return
-        if _STATE.get("first_team_id") is None and row_team_slot in (None, 0):
+        if _STATE.get("first_team_id") is None and row_team_slot in (None, 0) and p_uid in squad_uids:
             tid = _int(getattr(row, "team_id", None), None)
             if tid:
                 _STATE["first_team_id"] = tid
@@ -8363,6 +8687,21 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             return
 
         new_mins = int(getattr(row, "minutes", 0) or 0)
+        if p_uid in loans_out_uids:
+            expected_loan_club = loan_club_uid_by_uid.get(p_uid)
+            club_match = (
+                1
+                if expected_loan_club is not None
+                and getattr(row, "club_uid", None) == expected_loan_club
+                else 0
+            )
+            cand_key = (club_match, row_year, 1 if new_mins > 0 else 0, kind_priority, new_mins)
+            prev_loan = best_loan_by_uid.get(p_uid)
+            if prev_loan is None or cand_key > prev_loan[0]:
+                best_loan_by_uid[p_uid] = (cand_key, row)
+            if p_uid not in squad_uids:
+                return
+
         if kind_priority == 2 and new_mins > 0 and (current_season_year is None or row_year == current_season_year):
             league_matched_uids.add(int(p_uid))
 
@@ -8405,10 +8744,10 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
                 timed_out = True
                 break
             # O(1) set lookup immediately at top of loop
-            if getattr(row, "player_uid", None) not in squad_uids:
+            if getattr(row, "player_uid", None) not in all_stat_uids:
                 continue
             _consume_stat_row(row)
-            if len(league_matched_uids) >= len(squad_uids):
+            if not loans_out_uids and len(league_matched_uids) >= len(squad_uids):
                 break
 
     if _is_fm27_27_1_unsupported_stats_build(save):
@@ -8437,7 +8776,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
                 save,
                 "player_season_stats",
                 club_uid=club_uid,
-                squad_uids=squad_uids,
+                squad_uids=all_stat_uids,
                 try_where_club=True,
             )
             if primary_iter is not None:
@@ -8450,10 +8789,22 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
                     if (
                         used_scoped
                         and not best_by_uid
+                        and not best_loan_by_uid
                         and fallback_table is not None
                         and not timed_out
                         and (time.monotonic() - t0) < SEASON_STATS_BUDGET_SEC
                     ):
+                        _scan_stream(fallback_table)
+                    elif (
+                        used_scoped
+                        and loans_out_uids
+                        and any(u not in best_loan_by_uid for u in loans_out_uids)
+                        and fallback_table is not None
+                        and not timed_out
+                        and (time.monotonic() - t0) < SEASON_STATS_BUDGET_SEC
+                    ):
+                        # R158: club-scoped streams miss rows logged at the
+                        # loan club, so rescan unscoped for loaned-out players.
                         _scan_stream(fallback_table)
 
         if timed_out:
@@ -8534,12 +8885,31 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             p["pressuresPer90"] = None
             p["pressureSuccessPct"] = None
 
+    for lo in loans_out:
+        loan_pair = best_loan_by_uid.get(lo["uid"])
+        if not loan_pair:
+            continue
+        st_lo = loan_pair[1]
+        matched += 1
+        mins = int(st_lo.minutes) if getattr(st_lo, "minutes", None) is not None else 0
+        starts = int(st_lo.starts) if getattr(st_lo, "starts", None) is not None else 0
+        subs = int(st_lo.substitute_appearances) if getattr(st_lo, "substitute_appearances", None) is not None else 0
+        raw_rat = getattr(st_lo, "average_rating", None)
+        lo["apps"] = f"{starts} ({subs})" if subs > 0 else str(starts)
+        lo["starts"] = starts
+        lo["subApps"] = subs
+        lo["minutes"] = mins
+        lo["rating"] = round(float(raw_rat), 2) if isinstance(raw_rat, (int, float)) and raw_rat > 0 else None
+        lo["goals"] = int(getattr(st_lo, "goals", 0) or 0)
+        lo["assists"] = int(getattr(st_lo, "assists", 0) or 0)
+        lo["statsSource"] = "Season Stats"
+
     players_out.sort(
         key=lambda x: (x["teamSlot"] or 0, -(x["minutes"] or 0), -(x.get("abilityStars") or 0))
     )
     _reconcile_player_match_stats_with_season_stats()
     _STATE["squad_pindex_map"] = {}
-    del best_by_uid, stats_by_uid, league_matched_uids
+    del best_by_uid, best_loan_by_uid, stats_by_uid, league_matched_uids
     gc.collect()
     elapsed_ms = _record_step_timing("step_4_1_season_stats", t0)
     return json.dumps({
@@ -8559,7 +8929,10 @@ def _reconcile_player_match_stats_with_season_stats() -> dict[str, list[dict[str
         return _STATE.get("player_match_stats") or {}
 
     players_out = _STATE.get("players_out") or []
+    loans_out = _STATE.get("loans_out") or []
     season_mins_by_uid = {str(p["uid"]): int(p.get("minutes") or 0) for p in players_out}
+    for lo in loans_out:
+        season_mins_by_uid.setdefault(str(lo["uid"]), int(lo.get("minutes") or 0))
     any_squad_season_stats = any(m > 0 for m in season_mins_by_uid.values())
     non_comp_ids: set[int] = set()
     if any_squad_season_stats:
@@ -8594,6 +8967,13 @@ def _reconcile_player_match_stats_with_season_stats() -> dict[str, list[dict[str
         else:
             p.pop("last5Ratings", None)
 
+    for lo in loans_out:
+        uid_key = str(lo["uid"])
+        if uid_key in cleaned_match_stats:
+            lo["last5Ratings"] = cleaned_match_stats[uid_key]
+        else:
+            lo.pop("last5Ratings", None)
+
     _STATE["player_match_stats"] = cleaned_match_stats
     if any_squad_season_stats:
         _STATE.pop("player_match_stats_raw", None)
@@ -8616,8 +8996,10 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
     save = _STATE["save"]
     club_uid = _STATE["club_uid"]
     squad_uids = _STATE["squad_uids"]
+    loans_out_uids = _STATE.get("loans_out_uids") or set()
+    all_pms_uids = set(squad_uids or ()) | set(loans_out_uids)
     t0 = time.monotonic()
-    if not squad_uids or save is None:
+    if not all_pms_uids or save is None:
         return json.dumps({"skipped": False, "formPlayers": 0, "elapsedSec": 0.0, "timedOut": False})
 
     player_match_stats: dict[str, list[dict[str, Any]]] = {}
@@ -8645,7 +9027,7 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
 
     def _consume_pms(stat: Any) -> None:
         p_uid = _int(getattr(stat, "player_uid", None))
-        if p_uid not in squad_uids:
+        if p_uid not in all_pms_uids:
             return
         if not getattr(stat, "has_stats", True):
             return
@@ -8698,7 +9080,7 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
             if (seen & 255) == 0 and (time.monotonic() - t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
                 timed_out = True
                 break
-            if getattr(row, "player_uid", None) not in squad_uids:
+            if getattr(row, "player_uid", None) not in all_pms_uids:
                 continue
             _consume_pms(row)
 
@@ -8711,7 +9093,7 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
                 save,
                 "player_match_stats",
                 club_uid=club_uid,
-                squad_uids=squad_uids,
+                squad_uids=all_pms_uids,
                 try_where_club=True,
             )
             if primary_iter is not None:
@@ -8742,6 +9124,19 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
 
     _STATE["player_match_stats_raw"] = player_match_stats
     cleaned = _reconcile_player_match_stats_with_season_stats()
+    for lo in _STATE.get("loans_out") or []:
+        if (lo.get("minutes") or 0) == 0:
+            rows = cleaned.get(str(lo["uid"])) or []
+            if rows:
+                mins_sum = sum(int(r.get("minutes") or 0) for r in rows)
+                ratings = [float(r["rating"]) for r in rows if isinstance(r.get("rating"), (int, float)) and r["rating"] > 0]
+                lo["starts"] = len(rows)
+                lo["apps"] = str(len(rows))
+                lo["minutes"] = mins_sum
+                lo["goals"] = sum(int(r.get("goals") or 0) for r in rows)
+                lo["assists"] = sum(int(r.get("assists") or 0) for r in rows)
+                lo["rating"] = round(sum(ratings) / len(ratings), 2) if ratings else None
+                lo["statsSource"] = "From Recent Matches"
     form_count = len(cleaned)
     _STATE["squad_match_windows"] = {}
     del player_match_stats
@@ -10008,6 +10403,7 @@ def _build_current_payload() -> dict[str, Any]:
         "meta": meta_out,
         "clubUid": _STATE["club_uid"],
         "players": players_out,
+        "loansOut": _STATE.get("loans_out", []),
         "staff": staff_out,
         "playedMatches": _STATE["played_matches"],
         "upcomingFixtures": _STATE["upcoming_fixtures"],

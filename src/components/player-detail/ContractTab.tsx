@@ -159,6 +159,33 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               : ''}
           </span>
         </div>
+        {player.onLoan && player.loanDetails && (
+          <>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-slate-400">Parent Club:</span>
+              <span className="font-semibold text-sky-300 text-right">
+                {player.loanDetails.parentClub || 'Unknown'}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-slate-400">Loan Ends:</span>
+              <span className="font-mono text-sky-300 text-right tabular-nums">
+                {player.loanDetails.loanEnd || '--'}
+                {typeof player.loanDetails.loanMonthsLeft === 'number'
+                  ? ` (${player.loanDetails.loanMonthsLeft}m left)`
+                  : ''}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-slate-400">Wage Share:</span>
+              <span className="font-mono text-slate-200 text-right tabular-nums">
+                {typeof player.loanDetails.wageSharePct === 'number'
+                  ? `${Math.round(player.loanDetails.wageSharePct)}%`
+                  : 'Unknown'}
+              </span>
+            </div>
+          </>
+        )}
         {typeof player.marketValue === 'number' && player.marketValue >= 0 && (
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-slate-400">Market Value:</span>

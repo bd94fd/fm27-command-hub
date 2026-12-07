@@ -21,6 +21,7 @@ import {
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
+import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
 import { formatContractClauseSummary } from './recruitmentHelpers';
 import {
   buildPlayVsInstructionsReport,
@@ -1118,6 +1119,13 @@ export function buildLiveTacticalAnalystContext(
       `Div Gaps: ${transferAudit.tierBenchmarks.divisionDeficits.slice(0, 3).join(' | ')}`
     );
   }
+  const loanWatchSummary = buildLoanWatchSummary({
+    players,
+    loansOut: hydratedFmSave?.loansOut ?? null,
+    saveDate,
+    fastSync: hydratedFmSave?.fastSync === true,
+  });
+  calibrationLines.push(formatLoanWatchForAnalyst(loanWatchSummary));
   blocks.push({
     id: 'league_level_and_loans',
     tier: 'P0',
