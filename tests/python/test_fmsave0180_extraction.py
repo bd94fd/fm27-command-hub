@@ -252,6 +252,28 @@ class TestFmsave0180Extraction(unittest.TestCase):
         self.assertEqual(captured_seed_args[0], b"\x01\x02\x03")
         self.assertIsInstance(captured_seed_args[1], re.Pattern)
 
+    def test_populate_deferred_player_promises_populates_governance(self) -> None:
+        mapper._STATE["governance"] = {"clubPromises": [], "binaryProbedFields": []}
+        save = types.SimpleNamespace(
+            player_promises=lambda: [
+                types.SimpleNamespace(
+                    club_uid=100,
+                    player_uid=555,
+                    kind=types.SimpleNamespace(name="PREFERRED_POSITION", raw=4),
+                    position=types.SimpleNamespace(name="STRIKER", raw=1),
+                    role="Advanced Forward",
+                    made_on=None,
+                    deadline=None,
+                )
+            ]
+        )
+        mapper._populate_deferred_player_promises(save, 100)
+        gov = mapper._STATE["governance"]
+        self.assertIn("save.player_promises()", gov["binaryProbedFields"])
+        self.assertEqual(len(gov["clubPromises"]), 1)
+        self.assertEqual(gov["clubPromises"][0]["playerUid"], 555)
+        self.assertEqual(gov["clubPromises"][0]["role"], "Advanced Forward")
+
 
 if __name__ == "__main__":
     unittest.main()

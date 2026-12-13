@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=45"
+MAPPER_CACHE_BUSTER = "?v=46"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -1843,69 +1843,11 @@ def step_open(
             except Exception:
                 pass
 
-    # fmsave 0.15.0+ / 0.17.0+: typed player_promises() with preferred-position & role labels
-    player_promises_fn = getattr(save, "player_promises", None)
-    if callable(player_promises_fn):
+    # R163: save.player_promises() triggers ctx.player_records() (~16s cold scan); defer execution
+    # to the end of step_players() after player_records is already warm so step_open returns
+    # club name, save date, and 22% progress immediately while keeping binaryProbedFields order identical.
+    if callable(getattr(save, "player_promises", None)):
         probed_fields.append("save.player_promises()")
-        try:
-            raw_pp = _safe_call(player_promises_fn, "player_promises", default=()) or ()
-            seen_pp: set[tuple[Any, ...]] = set()
-            for idx, item in enumerate(raw_pp):
-                item_club = getattr(item, "club_uid", None)
-                if club_uid is not None and item_club is not None and item_club != club_uid:
-                    continue
-                p_uid = _int(getattr(item, "player_uid", None))
-                kind_obj = getattr(item, "kind", None)
-                kind_lbl = _label(kind_obj)
-                kind_raw = _int(getattr(kind_obj, "raw", None))
-                if kind_lbl and kind_lbl.lower() != "unknown":
-                    subject = kind_lbl.replace("_", " ").title()
-                elif kind_raw is not None:
-                    subject = f"Player Promise #{kind_raw}"
-                else:
-                    subject = "Player Promise"
-                pos_obj = getattr(item, "position", None)
-                pos_code = _format_match_position_code(pos_obj)
-                if not pos_code:
-                    pos_lbl = _label(pos_obj)
-                    if pos_lbl and pos_lbl.lower() != "unknown":
-                        pos_code = _MATCH_POSITION_SHORT_CODES.get(pos_lbl.upper(), pos_lbl.replace("_", " ").title())
-                raw_role = getattr(item, "role", None)
-                role_lbl = str(raw_role).strip() if isinstance(raw_role, str) and raw_role.strip() else None
-                made_dmy = _dmy(getattr(item, "made_on", None))
-                due_dmy = _dmy(getattr(item, "deadline", None))
-                dedup_key = (p_uid, subject, pos_code, role_lbl, made_dmy, due_dmy)
-                if dedup_key in seen_pp:
-                    continue
-                seen_pp.add(dedup_key)
-                summary_parts = [subject]
-                if role_lbl and pos_code:
-                    summary_parts.append(f"Play as {role_lbl} ({pos_code})")
-                elif role_lbl:
-                    summary_parts.append(f"Play as {role_lbl}")
-                elif pos_code:
-                    summary_parts.append(f"Position: {pos_code}")
-                if made_dmy:
-                    summary_parts.append(f"Made {made_dmy}")
-                if due_dmy:
-                    summary_parts.append(f"Due {due_dmy}")
-                club_promises_out.append({
-                    "id": f"fmsave_promise_{idx}_{p_uid or 0}",
-                    "playerUid": p_uid,
-                    "subject": subject,
-                    "targetName": None,
-                    "position": pos_code,
-                    "role": role_lbl,
-                    "summary": " · ".join(summary_parts),
-                    "dueDate": due_dmy,
-                    "madeDate": made_dmy,
-                    "status": "active",
-                    "source": "save_binary",
-                })
-                if len(club_promises_out) >= 16:
-                    break
-        except Exception:
-            pass
 
     # fmsave 0.17.0+: typed competition_objectives() for managed clubs (Club Vision)
     comp_objectives_fn = getattr(save, "competition_objectives", None)
@@ -4062,6 +4004,7 @@ def step_players() -> str:
     _STATE["loans_out"] = loans_out
     _STATE["squad_uids"] = squad_uids
     _STATE["loans_out_uids"] = loans_out_uids
+    _populate_deferred_player_promises(save, club_uid)
     del raw_players, sort_keys, bans_by_uid
     gc.collect()
     elapsed_ms = _record_step_timing("step_2_players", t0)
@@ -4073,6 +4016,83 @@ def step_players() -> str:
         "missingContractUidsCount": len(missing_contract_uids),
         "elapsedMs": elapsed_ms,
     })
+
+
+def _populate_deferred_player_promises(save: Any, club_uid: int | None) -> None:
+    """Populate typed save.player_promises() once step_players() has warmed ctx.player_records()."""
+    gov = _STATE.get("governance")
+    if not isinstance(gov, dict):
+        return
+    club_promises_out = gov.get("clubPromises")
+    probed_fields = gov.get("binaryProbedFields")
+    if not isinstance(club_promises_out, list) or not isinstance(probed_fields, list):
+        return
+    player_promises_fn = getattr(save, "player_promises", None)
+    if not callable(player_promises_fn):
+        return
+    if "save.player_promises()" not in probed_fields:
+        probed_fields.append("save.player_promises()")
+    try:
+        raw_pp = _safe_call(player_promises_fn, "player_promises", default=()) or ()
+        seen_pp: set[tuple[Any, ...]] = set()
+        for idx, item in enumerate(raw_pp):
+            item_club = getattr(item, "club_uid", None)
+            if club_uid is not None and item_club is not None and item_club != club_uid:
+                continue
+            p_uid = _int(getattr(item, "player_uid", None))
+            kind_obj = getattr(item, "kind", None)
+            kind_lbl = _label(kind_obj)
+            kind_raw = _int(getattr(kind_obj, "raw", None))
+            if kind_lbl and kind_lbl.lower() != "unknown":
+                subject = kind_lbl.replace("_", " ").title()
+            elif kind_raw is not None:
+                subject = f"Player Promise #{kind_raw}"
+            else:
+                subject = "Player Promise"
+            pos_obj = getattr(item, "position", None)
+            pos_code = _format_match_position_code(pos_obj)
+            if not pos_code:
+                pos_lbl = _label(pos_obj)
+                if pos_lbl and pos_lbl.lower() != "unknown":
+                    pos_code = _MATCH_POSITION_SHORT_CODES.get(
+                        pos_lbl.upper(), pos_lbl.replace("_", " ").title()
+                    )
+            raw_role = getattr(item, "role", None)
+            role_lbl = str(raw_role).strip() if isinstance(raw_role, str) and raw_role.strip() else None
+            made_dmy = _dmy(getattr(item, "made_on", None))
+            due_dmy = _dmy(getattr(item, "deadline", None))
+            dedup_key = (p_uid, subject, pos_code, role_lbl, made_dmy, due_dmy)
+            if dedup_key in seen_pp:
+                continue
+            seen_pp.add(dedup_key)
+            summary_parts = [subject]
+            if role_lbl and pos_code:
+                summary_parts.append(f"Play as {role_lbl} ({pos_code})")
+            elif role_lbl:
+                summary_parts.append(f"Play as {role_lbl}")
+            elif pos_code:
+                summary_parts.append(f"Position: {pos_code}")
+            if made_dmy:
+                summary_parts.append(f"Made {made_dmy}")
+            if due_dmy:
+                summary_parts.append(f"Due {due_dmy}")
+            club_promises_out.append({
+                "id": f"fmsave_promise_{idx}_{p_uid or 0}",
+                "playerUid": p_uid,
+                "subject": subject,
+                "targetName": None,
+                "position": pos_code,
+                "role": role_lbl,
+                "summary": " · ".join(summary_parts),
+                "dueDate": due_dmy,
+                "madeDate": made_dmy,
+                "status": "active",
+                "source": "save_binary",
+            })
+            if len(club_promises_out) >= 16:
+                break
+    except Exception:
+        pass
 
 
 def _classify_pos_group_py(pos: str) -> str:

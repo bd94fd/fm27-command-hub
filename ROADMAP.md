@@ -16,8 +16,8 @@ Archived roadmaps:
 
 ## Current baseline (13 December 2026)
 
-- **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=45`).
-- **Tests & coverage:** `1,243+` TypeScript tests + `81` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
+- **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=46`).
+- **Tests & coverage:** `1,245+` TypeScript tests + `82` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
 - **App shell:** Six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`); 4-world mobile strip (`Today · Matchday · Squad · Transfers` + header `Ask`) verified at `390×844`, `412×915`, and `448×998`.
 
 ## Deferred trust items (only when explicitly requested)
@@ -32,5 +32,6 @@ Archived roadmaps:
 
 - **R160** — Done. Deep space reclaim & Neon medium-thinking quota diet: pruned 22 unused generic skills from `.agents/skills/` (`3.4 MB → 196 KB`, `30 → 8` indexed skills); archived `R153`–`R159` to `docs/roadmap-2026-12-13.md` and trimmed `ROADMAP.md`, `ARCHITECTURE.md`, `AGENTS.md`, and `.agent/rules/*.md` (`35.9 KB → ~18 KB` always-loaded context); extended `vite.config.ts` `compact-dist-python` with AST-verified type-annotation stripping (`dist/*.py` `-11.4 KB`) and added build-time `esbuild` minification of `dist/fm-save-worker.js` (`-7.8 KB`), leaving `public/` source files and `?v=45` untouched; verified with `verify:gate`, real-save regression, and `smoke:e2e`.
 - **R161** — Done. Evicted `saveDataQuality` (`37.9 KB` / `8.6 KiB` gz, including `decoderFieldCoverage.ts`) from `AutoSyncWorkspace.tsx`'s eager Hub mount by computing `buildSaveDataQualityReport` lazily inside `DataQualityPanel.tsx`, extracted `src/components/analyst/HubOnboardingCard.tsx`, and locked the lazy boundary in `src/utils/startupBundle.test.ts`.
-- **R162** — Done. Added `scripts/run-tests.mjs` using `--experimental-test-isolation=none` for the 191 unit test files while keeping process-memory stress tests (`server/fmDecodeStress.test.ts`) isolated, fixed `globalThis.window` cleanup in `fmStorage.test.ts` and listener guards in `fmSaveReader.ts`, cutting `test:coverage:quiet` wall-clock time from `~129s` to `~30s` (4× faster local & CI verification) with full coverage floors preserved.
-- **Next up:** **R163** (on-phone Pyodide decode profiling & speedup) and **R164** (`Fm27BinaryCalibrationLab` lazy tab splitting).
+- **R162** — Done. Added `scripts/run-tests.mjs` using `--experimental-test-isolation=none` for the 191 unit test files while keeping process-memory stress tests (`server/fmDecodeStress.test.ts`) isolated, fixed `globalThis.window` cleanup in `fmStorage.test.ts` and listener guards in `fmSaveReader.ts`, cutting `test:coverage:quiet` wall-clock time from `~129s` to `~25s` (5.4× faster local & CI verification) with full coverage floors preserved.
+- **R163** — Done. Profiled `auto_save.fm` on `fmsave 0.18.4` and deferred `save.player_promises()` out of `step_open()` into `step_players()` (`_populate_deferred_player_promises`, `?v=46`) so `step_open()` no longer blocks on the ~16s cold `ctx.player_records()` scan before returning club name, game date, and Stage 1 progress; preserved 100% real-save fingerprint parity (`45.7s`, 0 warnings) and verified with Python unit tests, `verify:gate`, and mobile Pyodide `smoke:e2e`.
+- **Next up:** **R164** (`Fm27BinaryCalibrationLab` lazy tab splitting).
