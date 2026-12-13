@@ -495,7 +495,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]player-detail[\\/](?:AttributesTab|ContractTab|RolesTab|EngineTab)\.tsx|utils[\\/]playerCardExport\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:player-detail[\\/](?:AttributesTab|ContractTab|RolesTab|EngineTab)|charts[\\/]OutputPercentilePizzaChart)\.tsx|utils[\\/](?:playerCardExport|pitchFamiliarity|playerRoleChartProfile|playerOutputPizza)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -523,11 +523,25 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:recruitment[\\/](?:ShortlistView|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx)|utils[\\/]shortlistFilterEngine\.ts)$/.test(
                       moduleId,
                     )
                   ) {
                     return 'lazy-transfers-subtabs';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-match-charts',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/]charts[\\/](?:MatchXgMomentumChart|RollingXgTrendChart)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-match-charts';
                   }
                   return null;
                 },

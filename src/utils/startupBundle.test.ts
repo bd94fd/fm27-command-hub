@@ -354,3 +354,20 @@ test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports 
   assert.doesNotMatch(modalSource, /^import\s+\{[^}]*exportPlayerCardPng/m);
   assert.match(modalSource, /import\('\.\.\/utils\/playerCardExport'\)/);
 });
+
+test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable dynamically imports clearAllSaveCache', () => {
+  const matchArchiveSource = readFileSync(
+    new URL('../components/MatchLogArchive.tsx', import.meta.url),
+    'utf8'
+  );
+  const squadTableSource = readFileSync(
+    new URL('../components/SquadAnalyticsTable.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(matchArchiveSource, /const MatchXgMomentumChart = lazy\(/);
+  assert.match(matchArchiveSource, /const RollingXgTrendChart = lazy\(/);
+  assert.match(matchArchiveSource, /const MatchdayXgPulseRibbon = lazy\(/);
+  assert.doesNotMatch(squadTableSource, /^import\s+\{[^}]*clearAllSaveCache/m);
+  assert.match(squadTableSource, /import\('\.\.\/services\/saveCache'\)/);
+});
