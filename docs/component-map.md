@@ -16,6 +16,7 @@ and no hidden state.
 | `src/components/analyst/AnalystChatFeed.tsx` | The scrollable conversation: user turns, Analyst replies, collapsible older turns on mobile, the grounded-in chips, latest-turn follow-up buttons, Jump to latest pill and the stop button |
 | `src/utils/analystFeedHelpers.ts` | Pure multi-turn feed helpers: latest assistant turn lookup, mobile auto-collapse rules, follow-up scoping, and collapsed plain-text previews |
 | `src/components/analyst/AnalystComposer.tsx` | The message box, attach and paste buttons, and the on-device and Fast Sync switches |
+| `src/components/analyst/HubOnboardingCard.tsx` | First-entry welcome hero, save-location guide, decode target & Fast Sync controls, and quick-start links |
 | `src/components/analyst/MobileHubTabs.tsx` | The four-tab strip that shows one panel at a time on a phone, plus the `MobileHubView` type |
 | `src/components/analyst/HubFinancesPanel.tsx` | The Club Finances panel: cash and runway, the what-if sandboxes, the payroll breakdown and the sponsorship list |
 | `src/utils/analystResponse.ts` | Parsing the model answer before anything trusts it (see `docs/type-safety.md`) |

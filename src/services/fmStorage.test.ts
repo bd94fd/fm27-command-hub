@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   savePersistedFmState,
@@ -30,9 +30,22 @@ const mockLocalStorage = {
   clear: () => storageMap.clear(),
 };
 
-(globalThis as unknown as { window: { localStorage: typeof mockLocalStorage } }).window = {
-  localStorage: mockLocalStorage,
-};
+const hadOriginalWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+const originalWindow = (globalThis as unknown as { window?: unknown }).window;
+
+before(() => {
+  (globalThis as unknown as { window: { localStorage: typeof mockLocalStorage } }).window = {
+    localStorage: mockLocalStorage,
+  };
+});
+
+after(() => {
+  if (hadOriginalWindow) {
+    (globalThis as unknown as { window: unknown }).window = originalWindow;
+  } else {
+    delete (globalThis as unknown as { window?: unknown }).window;
+  }
+});
 
 const samplePlayer: PlayerRecord = {
   id: 'p1',

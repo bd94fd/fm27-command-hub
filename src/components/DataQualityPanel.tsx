@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,10 +6,15 @@ import {
   ChevronUp,
   ShieldCheck,
 } from 'lucide-react';
-import type { SaveDataQualityReport } from '../utils/saveDataQuality';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import {
+  buildSaveDataQualityReport,
+  type SaveDataQualityReport,
+} from '../utils/saveDataQuality';
 
 interface DataQualityPanelProps {
-  report: SaveDataQualityReport;
+  report?: SaveDataQualityReport | null;
+  decodedSave?: DecodedFmSavePayload | null;
 }
 
 function scoreTone(score: number): string {
@@ -38,8 +43,17 @@ const DataQualityTile: React.FC<{
   </div>
 );
 
-export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({ report }) => {
+export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
+  report: providedReport,
+  decodedSave,
+}) => {
   const [expanded, setExpanded] = useState(false);
+  const report = useMemo(
+    () => providedReport ?? (decodedSave ? buildSaveDataQualityReport(decodedSave) : null),
+    [providedReport, decodedSave]
+  );
+  if (!report) return null;
+
   const gaps = report.sections.flatMap((section) =>
     section.gaps
       .filter((gap) => gap.missing > 0 && gap.severity !== 'info')

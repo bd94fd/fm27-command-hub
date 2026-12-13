@@ -295,3 +295,19 @@ test('R160: .agents/skills stays lean with fm27-* repo skills only', () => {
   assert.ok(skillDirs.includes('fm27-release-check'));
   assert.ok(skillDirs.includes('fm27-performance-audit'));
 });
+
+test('R161: AutoSyncWorkspace does not statically import saveDataQuality and delegates onboarding to HubOnboardingCard', () => {
+  const workspaceSource = readFileSync(
+    new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
+    'utf8'
+  );
+  const dataQualityPanelSource = readFileSync(
+    new URL('../components/DataQualityPanel.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/saveDataQuality'/);
+  assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/decoderFieldCoverage'/);
+  assert.match(workspaceSource, /from '\.\/analyst\/HubOnboardingCard'/);
+  assert.match(dataQualityPanelSource, /buildSaveDataQualityReport/);
+});
