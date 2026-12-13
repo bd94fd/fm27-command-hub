@@ -341,3 +341,16 @@ test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tab
   assert.match(transfersSource, /const ScoutTargetDetailModal = lazy\(/);
   assert.match(transfersSource, /const AgentQuoteEditorModal = lazy\(/);
 });
+
+test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports playerCardExport', () => {
+  const modalSource = readFileSync(
+    new URL('../components/PlayerDetailModal.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(modalSource, /const AttributesTab = lazy\(/);
+  assert.match(modalSource, /const ContractTab = lazy\(/);
+  assert.match(modalSource, /const RolesTab = lazy\(/);
+  assert.match(modalSource, /const EngineTab = lazy\(/);
+  assert.doesNotMatch(modalSource, /^import\s+\{[^}]*exportPlayerCardPng/m);
+  assert.match(modalSource, /import\('\.\.\/utils\/playerCardExport'\)/);
+});

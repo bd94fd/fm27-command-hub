@@ -1,13 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitcher';
-import { AttributesTab } from './player-detail/AttributesTab';
 import { OverviewTab } from './player-detail/OverviewTab';
-import { ContractTab } from './player-detail/ContractTab';
-import { RolesTab } from './player-detail/RolesTab';
-import { EngineTab } from './player-detail/EngineTab';
 import {
   formatFootLabel,
   normalizeAttrKey,
@@ -44,9 +40,29 @@ import {
 import { isSuspensionActiveForCompetition } from '../utils/bestXiSolver';
 import { formatDynamicCurrency } from './charts/chartScaleHelpers';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
-import { buildPlayerCardModel, exportPlayerCardPng } from '../utils/playerCardExport';
 import { MetaRatingBadge } from './meta/MetaRatingBadge';
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
+
+const AttributesTab = lazy(() =>
+  import('./player-detail/AttributesTab').then((m) => ({
+    default: m.AttributesTab,
+  }))
+);
+const ContractTab = lazy(() =>
+  import('./player-detail/ContractTab').then((m) => ({
+    default: m.ContractTab,
+  }))
+);
+const RolesTab = lazy(() =>
+  import('./player-detail/RolesTab').then((m) => ({
+    default: m.RolesTab,
+  }))
+);
+const EngineTab = lazy(() =>
+  import('./player-detail/EngineTab').then((m) => ({
+    default: m.EngineTab,
+  }))
+);
 
 interface PlayerDetailModalProps {
   player: PlayerRecord | null;
@@ -310,17 +326,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   };
 
   const handleExportPlayerCardPng = () => {
-    const model = buildPlayerCardModel({
-      player,
-      analysis,
-      effectiveIpRole,
-      effectiveOopRole,
-      isGoalkeeper,
-      scoutBadges,
-    });
-    if (!exportPlayerCardPng(model)) return;
-    setExportFeedback('PNG Exported');
-    setTimeout(() => setExportFeedback(null), 2200);
+    void import('../utils/playerCardExport')
+      .then(({ buildPlayerCardModel, exportPlayerCardPng }) => {
+        const model = buildPlayerCardModel({
+          player,
+          analysis,
+          effectiveIpRole,
+          effectiveOopRole,
+          isGoalkeeper,
+          scoutBadges,
+        });
+        if (!exportPlayerCardPng(model)) return;
+        setExportFeedback('PNG Exported');
+        setTimeout(() => setExportFeedback(null), 2200);
+      })
+      .catch(() => {
+        // Ignore transient chunk load failure
+      });
   };
 
   return (
@@ -629,51 +651,63 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
           {/* TAB 2: ATTRIBUTES */}
           {activeTab === 'attributes' && (
-            <AttributesTab
-              player={player}
-              scoutBadges={scoutBadges}
-              traits={traits}
-              formTrend={formTrend}
-              isGoalkeeper={isGoalkeeper}
-              gkAttrs={gkAttrs}
-              technicalAttrs={technicalAttrs}
-              mentalAttrs={mentalAttrs}
-              physicalAttrs={physicalAttrs}
-              highlightedKeys={highlightedKeys}
-              scopedIpRoles={scopedIpRoles}
-              scopedOopRoles={scopedOopRoles}
-              effectiveIpRole={effectiveIpRole}
-              effectiveOopRole={effectiveOopRole}
-              naturalDefaults={naturalDefaults}
-              mobileAttrGroup={mobileAttrGroup}
-              onMobileAttrGroupChange={setMobileAttrGroup}
-              onSelectIpRole={setSelectedIpRole}
-              onSelectOopRole={setSelectedOopRole}
-            />
+            <Suspense fallback={null}>
+              <AttributesTab
+                player={player}
+                scoutBadges={scoutBadges}
+                traits={traits}
+                formTrend={formTrend}
+                isGoalkeeper={isGoalkeeper}
+                gkAttrs={gkAttrs}
+                technicalAttrs={technicalAttrs}
+                mentalAttrs={mentalAttrs}
+                physicalAttrs={physicalAttrs}
+                highlightedKeys={highlightedKeys}
+                scopedIpRoles={scopedIpRoles}
+                scopedOopRoles={scopedOopRoles}
+                effectiveIpRole={effectiveIpRole}
+                effectiveOopRole={effectiveOopRole}
+                naturalDefaults={naturalDefaults}
+                mobileAttrGroup={mobileAttrGroup}
+                onMobileAttrGroupChange={setMobileAttrGroup}
+                onSelectIpRole={setSelectedIpRole}
+                onSelectOopRole={setSelectedOopRole}
+              />
+            </Suspense>
           )}
 
           {/* TAB 3: ROLES & PITCH */}
-          {activeTab === 'positions' && <RolesTab player={player} analysis={analysis} />}
+          {activeTab === 'positions' && (
+            <Suspense fallback={null}>
+              <RolesTab player={player} analysis={analysis} />
+            </Suspense>
+          )}
 
           {/* TAB 4: ENGINE & CHARTS */}
           {activeTab === 'metrics' && (
-            <EngineTab
-              player={player}
-              analysis={analysis}
-              squadPlayers={squadPlayers}
-              divisionBenchmarks={divisionBenchmarks}
-              effectiveIpRole={effectiveIpRole}
-              effectiveOopRole={effectiveOopRole}
-              highlightedPrimaryKeys={highlightedKeys.keySet}
-              compareCandidates={compareCandidates}
-              comparePlayerId={comparePlayerId}
-              onComparePlayerChange={setComparePlayerId}
-              resolvedComparePlayer={resolvedComparePlayer}
-            />
+            <Suspense fallback={null}>
+              <EngineTab
+                player={player}
+                analysis={analysis}
+                squadPlayers={squadPlayers}
+                divisionBenchmarks={divisionBenchmarks}
+                effectiveIpRole={effectiveIpRole}
+                effectiveOopRole={effectiveOopRole}
+                highlightedPrimaryKeys={highlightedKeys.keySet}
+                compareCandidates={compareCandidates}
+                comparePlayerId={comparePlayerId}
+                onComparePlayerChange={setComparePlayerId}
+                resolvedComparePlayer={resolvedComparePlayer}
+              />
+            </Suspense>
           )}
 
           {/* TAB 5: STATS & CONTRACT */}
-          {activeTab === 'contract' && <ContractTab player={player} analysis={analysis} />}
+          {activeTab === 'contract' && (
+            <Suspense fallback={null}>
+              <ContractTab player={player} analysis={analysis} />
+            </Suspense>
+          )}
     </MobileSheetFrame>
   );
 };
