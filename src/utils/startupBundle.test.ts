@@ -311,3 +311,12 @@ test('R161: AutoSyncWorkspace does not statically import saveDataQuality and del
   assert.match(workspaceSource, /from '\.\/analyst\/HubOnboardingCard'/);
   assert.match(dataQualityPanelSource, /buildSaveDataQualityReport/);
 });
+
+test('R164: Fm27BinaryCalibrationLab lazy-loads CalibrationGovernanceTab', () => {
+  const labSource = readFileSync(
+    new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(labSource, /const CalibrationGovernanceTab = lazy\(/);
+  assert.match(labSource, /import\('\.\/calibration\/CalibrationGovernanceTab'\)/);
+});

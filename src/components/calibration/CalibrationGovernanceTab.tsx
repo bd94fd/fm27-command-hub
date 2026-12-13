@@ -1,0 +1,461 @@
+import React from 'react';
+import { Copy, Layers, RotateCcw, Trash2, Upload } from 'lucide-react';
+import type { PatchCompatibilitySectionStatus } from '../../types/fmSave';
+import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
+import {
+  deleteDictionaryRule,
+  exportAnonymizedProbeSummary,
+  resetFm27BinaryDictionary,
+  type DictionaryMergePreview,
+  type Fm27BinaryDictionary,
+} from '../../utils/fm27BinaryDictionary';
+import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
+
+const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
+  clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+  patched: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+  fallback: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+  unavailable: 'border-slate-700 bg-slate-900 text-slate-400',
+};
+
+function formatBytes(n?: number | null): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '--';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export interface CalibrationGovernanceTabProps {
+  decodedPayload: DecodedFmSavePayload | null;
+  dict: Fm27BinaryDictionary;
+  patchCompat: NonNullable<DecodedFmSavePayload['meta']['patchCompatibility']> | null;
+  handoffVerdict: { headline: string; detail: string };
+  buildProfile: Fm27BuildProfile | null;
+  priorBuildRuns: number;
+  mappingCounts: {
+    roles: number;
+    teamInstructions: number;
+    styleCodes: number;
+    playerInstructions: number;
+    governanceRules: number;
+    total: number;
+  };
+  jsonFileInputRef: React.RefObject<HTMLInputElement | null>;
+  importJsonText: string;
+  mergePreview: DictionaryMergePreview | null;
+  overwriteConflicts: boolean;
+  onChangeOverwriteConflicts: (checked: boolean) => void;
+  onCopyPatchDiagnosticReport: () => void;
+  onCopyAgentHandoff: () => void;
+  onImportJsonPreview: (raw: string) => void;
+  onApplyImportMerge: () => void;
+  onDownloadTextFile: (filename: string, content: string) => void;
+  onNotifySaved: (nextDict: Fm27BinaryDictionary, msg: string) => void;
+  onSetStatusNotice: (msg: string) => void;
+}
+
+export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> = ({
+  decodedPayload,
+  dict,
+  patchCompat,
+  handoffVerdict,
+  buildProfile,
+  priorBuildRuns,
+  mappingCounts,
+  jsonFileInputRef,
+  importJsonText,
+  mergePreview,
+  overwriteConflicts,
+  onChangeOverwriteConflicts,
+  onCopyPatchDiagnosticReport,
+  onCopyAgentHandoff,
+  onImportJsonPreview,
+  onApplyImportMerge,
+  onDownloadTextFile,
+  onNotifySaved,
+  onSetStatusNotice,
+}) => {
+  const forensics = decodedPayload?.binaryForensics ?? null;
+
+  return (
+    <div className="space-y-6">
+      {/* Patch Compatibility Self-Diagnostics */}
+      <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              Patch Compatibility Self-Diagnostics
+            </h3>
+            <p className="text-xs text-slate-400">
+              Detects future FM27 builds and shows which sections decoded cleanly versus
+              through a runtime fallback.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onCopyPatchDiagnosticReport}
+              disabled={!decodedPayload}
+              className="min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-micro font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Copy className="h-3.5 w-3.5 text-sky-400" /> Copy Patch Diagnostic Report
+            </button>
+            <button
+              type="button"
+              onClick={onCopyAgentHandoff}
+              disabled={!decodedPayload}
+              title="Copy a Markdown packet to paste into an agent that can investigate the decode failure"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-micro font-medium text-amber-100 hover:border-amber-400/60 hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Copy className="h-3.5 w-3.5 text-amber-300" /> Copy Agent Handoff
+            </button>
+          </div>
+        </div>
+        {patchCompat ? (
+          <>
+            <p className="text-xs text-slate-300">
+              <span className="font-semibold text-slate-100">
+                {handoffVerdict.headline}.
+              </span>{' '}
+              {handoffVerdict.detail}
+            </p>
+            <p className="text-xs font-mono tabular-nums text-slate-400">
+              {patchCompat.summary}
+            </p>
+            {buildProfile && (
+              <p className="text-micro text-slate-400">
+                {priorBuildRuns > 0
+                  ? `Seen ${buildProfile.seenCount} times`
+                  : 'First run for this build'}
+                {' · '}first {buildProfile.firstSeenIso.slice(0, 10)}
+                {' · '}last {buildProfile.lastSeenIso.slice(0, 10)}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              {patchCompat.sections.map((section) => (
+                <span
+                  key={section.id}
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-mono ${
+                    PATCH_SECTION_CHIP_STYLES[section.status] ??
+                    PATCH_SECTION_CHIP_STYLES.unavailable
+                  }`}
+                >
+                  <span>{section.label}:</span>
+                  <strong className="font-semibold text-white">{section.status}</strong>
+                  {section.fallbacks ? <span>({section.fallbacks})</span> : null}
+                </span>
+              ))}
+            </div>
+            {patchCompat.advisory && (
+              <p className="text-xs text-sky-300">{patchCompat.advisory}</p>
+            )}
+          </>
+        ) : (
+          <p className="text-xs text-slate-400">
+            No patch diagnostics yet — import a live .fm save to populate this panel.
+          </p>
+        )}
+      </div>
+
+      {/* Shareable JSON Dictionary Manager */}
+      <div className="space-y-3 pb-5 border-b border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              Shareable FM27 JSON ID Dictionary
+            </h3>
+            <p className="text-xs text-slate-400 font-mono tabular-nums">
+              Roles: {mappingCounts.roles} · Team Instr: {mappingCounts.teamInstructions} ·
+              Styles: {mappingCounts.styleCodes} · Player Instr:{' '}
+              {mappingCounts.playerInstructions} · Governance Rules:{' '}
+              {mappingCounts.governanceRules}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={jsonFileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                f.text()
+                  .then((txt) => onImportJsonPreview(txt))
+                  .catch(() => onSetStatusNotice('Could not read JSON file.'));
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => jsonFileInputRef.current?.click()}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white"
+            >
+              <Upload className="h-3.5 w-3.5 text-sky-400" /> Import JSON File
+            </button>
+            {decodedPayload && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDownloadTextFile(
+                    `fm27-anonymized-structure-probe-${(decodedPayload.meta.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                    exportAnonymizedProbeSummary({
+                      fmBuild: decodedPayload.meta.build || 'unknown',
+                      fmsaveVersion: decodedPayload.meta.fmsaveVersion,
+                      tactics: decodedPayload.tactics || [],
+                      binaryForensics: decodedPayload.binaryForensics ?? null,
+                    })
+                  )
+                }
+                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-300 hover:text-white"
+              >
+                <Layers className="h-3.5 w-3.5 text-amber-400" /> Export Anonymized Probe
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const cleared = resetFm27BinaryDictionary(
+                  decodedPayload?.meta?.build || dict.fmBuild
+                );
+                onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
+              }}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Reset
+            </button>
+          </div>
+        </div>
+
+        {/* Paste JSON Box + Merge Preview */}
+        <div className="space-y-2">
+          <textarea
+            value={importJsonText}
+            onChange={(e) => onImportJsonPreview(e.target.value)}
+            rows={3}
+            placeholder="Paste a shared FM27 Binary Dictionary JSON here to preview and merge rules…"
+            className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+          />
+
+          {mergePreview && (
+            <div
+              className={`rounded-lg border p-3 text-xs space-y-2 ${
+                mergePreview.valid
+                  ? 'border-emerald-500/35 bg-emerald-500/5 text-slate-200'
+                  : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              {!mergePreview.valid ? (
+                <div>Invalid dictionary JSON: {mergePreview.error}</div>
+              ) : (
+                <>
+                  <div className="font-mono tabular-nums">
+                    Ready to merge: +{mergePreview.stats.newRoles} roles · +
+                    {mergePreview.stats.newTeamInstructions} team instr · +
+                    {mergePreview.stats.newStyleCodes} styles · +
+                    {mergePreview.stats.newPlayerInstructions} player instr · +
+                    {mergePreview.stats.newGovernanceRules} gov rules ·{' '}
+                    {mergePreview.stats.conflicts} conflict(s)
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={overwriteConflicts}
+                        onChange={(e) => onChangeOverwriteConflicts(e.target.checked)}
+                      />
+                      Overwrite existing conflicting rules
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onApplyImportMerge}
+                      className="min-h-[34px] rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 font-semibold text-white"
+                    >
+                      Apply Merge
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Active Dictionary Rules List (Quick Delete) */}
+        {mappingCounts.total > 0 && (
+          <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-48 overflow-y-auto text-xs">
+            {Object.values(dict.roleMappings).map((r) => (
+              <div
+                key={r.key}
+                className="px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="truncate">
+                  <span className="font-mono text-emerald-300">{r.key}</span>
+                  <span className="text-slate-400"> → </span>
+                  <span className="text-white font-medium">{r.roleName}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNotifySaved(
+                      deleteDictionaryRule(dict, 'roleMappings', r.key),
+                      `Removed role rule ${r.key}`
+                    )
+                  }
+                  aria-label={`Delete rule ${r.key}`}
+                  className="text-slate-500 hover:text-rose-400 p-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+            {Object.values(dict.teamInstructionMappings).map((ti) => (
+              <div
+                key={ti.key}
+                className="px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="truncate">
+                  <span className="font-mono text-amber-300">
+                    TI[{String(ti.byteIndex).padStart(2, '0')}]={ti.matchValue}
+                  </span>
+                  <span className="text-slate-400"> → </span>
+                  <span className="text-white font-medium">{ti.label}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNotifySaved(
+                      deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key),
+                      `Removed TI rule ${ti.key}`
+                    )
+                  }
+                  aria-label={`Delete rule ${ti.key}`}
+                  className="text-slate-500 hover:text-rose-400 p-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+            {Object.values(dict.governanceOffsetRules).map((gr) => (
+              <div
+                key={gr.id}
+                className="px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="truncate">
+                  <span className="font-mono text-sky-300">
+                    {gr.section}.{gr.anchorLabel} +{gr.relOffset}
+                  </span>
+                  <span className="text-slate-400"> → </span>
+                  <span className="text-white font-medium">
+                    {gr.targetField} ({gr.encoding})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNotifySaved(
+                      deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id),
+                      `Removed governance rule ${gr.id}`
+                    )
+                  }
+                  aria-label={`Delete rule ${gr.id}`}
+                  className="text-slate-500 hover:text-rose-400 p-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* .fm Section Schema Inventory & Binary Probes */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            .fm Archive Section Inventory ({forensics?.sections?.length ?? 0})
+          </h4>
+          {!forensics || forensics.sections.length === 0 ? (
+            <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
+              Re-import your <span className="font-mono">.fm</span> save with v19 to populate
+              the archive section inventory.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Section</th>
+                    <th className="py-2 px-3 font-medium text-right">Schema</th>
+                    <th className="py-2 px-3 font-medium text-right">Size</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70 font-mono text-micro tabular-nums">
+                  {forensics.sections.map((sec) => (
+                    <tr key={sec.name}>
+                      <td className="py-1.5 px-3 text-slate-200">{sec.name}</td>
+                      <td className="py-1.5 px-3 text-right text-slate-400">
+                        {sec.schema ?? '--'}
+                      </td>
+                      <td className="py-1.5 px-3 text-right text-slate-400">
+                        {formatBytes(sec.sizeBytes)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Anchored Governance Probes ({forensics?.governanceProbes?.length ?? 0}) &amp;
+            Promise Candidates ({forensics?.promiseCandidates?.length ?? 0})
+          </h4>
+          {!forensics ||
+          (forensics.governanceProbes.length === 0 &&
+            forensics.promiseCandidates.length === 0) ? (
+            <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
+              Anchored binary probes and player promise candidates appear here once decoded
+              from your <span className="font-mono">.fm</span> save.
+            </div>
+          ) : (
+            <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs">
+              {forensics.governanceProbes.map((pr) => (
+                <div key={pr.id} className="p-2.5 space-y-1">
+                  <div className="flex items-center justify-between font-mono text-micro tabular-nums">
+                    <span className="text-sky-300">
+                      {pr.section}.{pr.anchorLabel}
+                    </span>
+                    <span className="text-slate-500">@{pr.anchorOffset}</span>
+                  </div>
+                  <div className="text-micro text-slate-400">
+                    {pr.u8Values.length}B window
+                    {pr.candidateDates?.length
+                      ? ` · Dates: ${pr.candidateDates
+                          .slice(0, 3)
+                          .map((d) => d.dmy)
+                          .join(', ')}`
+                      : ''}
+                  </div>
+                </div>
+              ))}
+              {forensics.promiseCandidates.map((pc) => (
+                <div key={pc.id} className="p-2.5 space-y-0.5 bg-slate-900/50">
+                  <div className="font-medium text-amber-200">
+                    Promise Candidate · {pc.playerName || `UID ${pc.playerUid}`}
+                  </div>
+                  <div className="font-mono text-micro text-slate-400 tabular-nums">
+                    {pc.section}@{pc.anchorOffset} · Due {pc.dueDateDmy || '--'} · type=
+                    {pc.typeCode ?? '--'} · status={pc.statusCode ?? '--'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
