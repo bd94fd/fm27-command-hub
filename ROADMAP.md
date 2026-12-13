@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 13 December 2026 · Status: active
+Last updated: 13 December 2026 · Status: complete (all active items R01–R169 done; R60, R62, R63 deferred)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -39,4 +39,5 @@ Archived roadmaps:
 - **R166** — Done. Lazy-split `PlayerDetailModal.tsx` (`AttributesTab`, `ContractTab`, `RolesTab`, `EngineTab` via `React.lazy` + on-demand `import('../utils/playerCardExport')` on PNG export), cutting the player modal chunk sharply and locked in `src/utils/startupBundle.test.ts`.
 - **R167** — Done. Removed `DataQualityPanel` from `shared-lazy-ui` in `vite.config.ts` so `saveDataQuality` stays truly isolated on the Data Quality tab, and consolidated the 13 tiny secondary sub-tab chunks from `R165`–`R166` into 3 cycle-free domain lazy chunks (`lazy-player-detail-tabs`, `lazy-tactics-subtabs`, `lazy-transfers-subtabs`) to reclaim gzipped app JS headroom and precache entries.
 - **R168** — Done. Lazy-loaded `MatchXgMomentumChart`, `RollingXgTrendChart`, and `MatchdayXgPulseRibbon` in `MatchLogArchive.tsx` (grouped cleanly in `lazy-match-charts` in `vite.config.ts`), severed `SquadAnalyticsTable.tsx` from eager `shared-lazy-save-runtime` via dynamic `import('../services/saveCache')` on archive reset, folded exclusive helpers (`pitchFamiliarity`, `OutputPercentilePizzaChart`, `playerRoleChartProfile`, `playerOutputPizza`, `shortlistFilterEngine`) into their owning `lazy-*` groups to eliminate static chunk import cycles (`54` precache entries), and locked the new boundaries in `src/utils/startupBundle.test.ts`.
-- **Next up:** Select the next item with Bobby (recommended: **R169**; excluding `R60`, `R62`, and `R63`).
+- **R169** — Done. Cleared all 4 moderate npm audit advisories (`glob` / `minimatch` under `vite-plugin-pwa` → `workbox-build`) via semver-compatible `overrides` (`glob@^14.0.9`, `minimatch@^11.0.13`) in `package.json` (`0` vulnerabilities, `553` licences clean), and completed full release sign-off across all 15 verification gates including `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `a11y:audit` (43 checks), `mobile:gate`, `offline:check` (29 checks), and real-save `smoke:e2e` (52 checks across desktop + mobile Pyodide on `auto_save.fm`).
+- **Next up:** Active roadmap complete (`R01`–`R169` done). Only the 3 explicitly deferred physical-device / second-save items remain (`R60`, `R62`, `R63`).
