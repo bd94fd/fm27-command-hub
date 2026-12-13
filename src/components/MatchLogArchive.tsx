@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter, Trophy } from 'lucide-react';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
@@ -20,10 +20,23 @@ import {
   parseScoreGoals,
   summarizeMatchesByScope,
 } from '../utils/matchScopeHelpers';
-import { MatchXgMomentumChart } from './charts/MatchXgMomentumChart';
-import { MatchdayXgPulseRibbon } from './charts/WageValueAndPulseCharts';
-import { RollingXgTrendChart } from './charts/RollingXgTrendChart';
 import { MatchLogCard } from './MatchLogCard';
+
+const MatchXgMomentumChart = lazy(() =>
+  import('./charts/MatchXgMomentumChart').then((m) => ({
+    default: m.MatchXgMomentumChart,
+  }))
+);
+const MatchdayXgPulseRibbon = lazy(() =>
+  import('./charts/WageValueAndPulseCharts').then((m) => ({
+    default: m.MatchdayXgPulseRibbon,
+  }))
+);
+const RollingXgTrendChart = lazy(() =>
+  import('./charts/RollingXgTrendChart').then((m) => ({
+    default: m.RollingXgTrendChart,
+  }))
+);
 import {
   MOBILE_LIST_PAGE_SIZE,
   nextWindowLimit,
@@ -651,20 +664,22 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       )}
 
       <div className={mobileSection === 'trends' ? 'space-y-4' : 'hidden md:block space-y-4'}>
-      <MatchdayXgPulseRibbon matches={matches} />
-      <RollingXgTrendChart matches={matches} />
-      {matches.length >= 2 && (
-        <MatchXgMomentumChart
-          matches={matches}
-          saveDate={saveDate}
-          title="Match xG Momentum & Finishing Trends"
-          controlledSeason={activeSeason}
-          onSeasonChange={setSelectedSeason}
-          controlledScope={activeCompFilter}
-          onScopeChange={setCompFilter}
-          hideRankedListToggle
-        />
-      )}
+      <Suspense fallback={null}>
+        <MatchdayXgPulseRibbon matches={matches} />
+        <RollingXgTrendChart matches={matches} />
+        {matches.length >= 2 && (
+          <MatchXgMomentumChart
+            matches={matches}
+            saveDate={saveDate}
+            title="Match xG Momentum & Finishing Trends"
+            controlledSeason={activeSeason}
+            onSeasonChange={setSelectedSeason}
+            controlledScope={activeCompFilter}
+            onScopeChange={setCompFilter}
+            hideRankedListToggle
+          />
+        )}
+      </Suspense>
 
       {momentumSummary && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

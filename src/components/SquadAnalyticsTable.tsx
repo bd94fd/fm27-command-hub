@@ -30,7 +30,6 @@ import {
   computeProgressionDiff,
   loadProgressionArchive,
 } from '../utils/progressionDiff';
-import { clearAllSaveCache } from '../services/saveCache';
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import {
@@ -367,6 +366,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     }
     setConfirmClearProgression(false);
     clearProgressionArchive();
+    const { clearAllSaveCache } = await import('../services/saveCache');
     await clearAllSaveCache();
     setBaselineIdx(0);
     setProgressionRefreshNonce((n) => n + 1);
