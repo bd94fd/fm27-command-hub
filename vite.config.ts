@@ -453,7 +453,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|DataQualityPanel|SaveCompatibilityPanel)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/]useModalDialog\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/]useModalDialog\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -486,6 +486,48 @@ for arg in sys.argv[1:]:
                     )
                   ) {
                     return 'shared-lazy-squad-views';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-player-detail-tabs',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]player-detail[\\/](?:AttributesTab|ContractTab|RolesTab|EngineTab)\.tsx|utils[\\/]playerCardExport\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-player-detail-tabs';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-tactics-subtabs',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-tactics-subtabs';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-transfers-subtabs',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:recruitment[\\/](?:ShortlistView|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-transfers-subtabs';
                   }
                   return null;
                 },
