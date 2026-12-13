@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'child_process';
+import { transformSync } from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
@@ -153,8 +154,8 @@ export default defineConfig(({ command, mode }) => {
           }
         },
       },
-      // Compact emitted dist/*.py files via AST docstring stripping + 4-to-1 indent collapse
-      // with strict AST equivalence verification, leaving public/*.py untouched in Git.
+      // Compact emitted dist/*.py files via AST docstring + type-annotation stripping and
+      // 4-to-1 indent collapse with strict AST equivalence verification, leaving public/*.py untouched.
       {
         name: 'compact-dist-python',
         apply: 'build',
@@ -173,23 +174,42 @@ export default defineConfig(({ command, mode }) => {
 import ast, pathlib, re, sys
 if sys.version_info < (3, 9):
     sys.exit(0)
-class StripDocstrings(ast.NodeTransformer):
-    def _strip(self, node):
-        self.generic_visit(node)
+class CompactPy(ast.NodeTransformer):
+    def _strip_doc(self, node):
         body = getattr(node, "body", None)
         if body and len(body) > 1:
             first = body[0]
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
                 node.body = body[1:]
+    def visit_Module(self, node):
+        self.generic_visit(node)
+        self._strip_doc(node)
         return node
-    visit_Module = _strip
-    visit_ClassDef = _strip
-    visit_FunctionDef = _strip
-    visit_AsyncFunctionDef = _strip
+    def visit_ClassDef(self, node):
+        self.generic_visit(node)
+        self._strip_doc(node)
+        return node
+    def visit_FunctionDef(self, node):
+        node.returns = None
+        for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+            a.annotation = None
+        if node.args.vararg:
+            node.args.vararg.annotation = None
+        if node.args.kwarg:
+            node.args.kwarg.annotation = None
+        self.generic_visit(node)
+        self._strip_doc(node)
+        return node
+    visit_AsyncFunctionDef = visit_FunctionDef
+    def visit_AnnAssign(self, node):
+        self.generic_visit(node)
+        if node.value is not None:
+            return ast.Assign(targets=[node.target], value=node.value)
+        return None
 for arg in sys.argv[1:]:
     p = pathlib.Path(arg)
     raw = p.read_text("utf-8")
-    tree = StripDocstrings().visit(ast.parse(raw))
+    tree = CompactPy().visit(ast.parse(raw))
     ast.fix_missing_locations(tree)
     unparsed = ast.unparse(tree)
     compacted = re.sub(r"^(?:    )+", lambda m: " " * (len(m.group(0)) // 4), unparsed, flags=re.M) + "\\n"
@@ -207,6 +227,29 @@ for arg in sys.argv[1:]:
               return;
             }
             throw err;
+          }
+        },
+      },
+      // Minify emitted dist/fm-save-worker.js at build time while leaving public/fm-save-worker.js untouched.
+      {
+        name: 'minify-dist-worker',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const workerPath = path.resolve(import.meta.dirname, 'dist', 'fm-save-worker.js');
+          if (!fs.existsSync(workerPath)) {
+            return;
+          }
+          const raw = fs.readFileSync(workerPath, 'utf8');
+          const { code } = transformSync(raw, {
+            minify: true,
+            loader: 'js',
+            target: 'es2022',
+          });
+          if (code.length < raw.length) {
+            fs.writeFileSync(workerPath, code, 'utf8');
           }
         },
       },
