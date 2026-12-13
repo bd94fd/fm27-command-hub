@@ -265,4 +265,33 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
       );
     }
   }
+
+  const distWorkerPath = path.join(distDir, 'fm-save-worker.js');
+  if (existsSync(distWorkerPath)) {
+    const pubWorkerSize = statSync(path.resolve(process.cwd(), 'public', 'fm-save-worker.js')).size;
+    const distWorkerSize = statSync(distWorkerPath).size;
+    assert.ok(
+      distWorkerSize < pubWorkerSize,
+      `Expected dist/fm-save-worker.js (${distWorkerSize} B) to be smaller than public/fm-save-worker.js (${pubWorkerSize} B)`
+    );
+    const distWorkerSrc = readFileSync(distWorkerPath, 'utf8');
+    assert.match(distWorkerSrc, /fm-save-mapper\.py/);
+    assert.match(distWorkerSrc, /fmsave-/);
+  }
+});
+
+test('R160: .agents/skills stays lean with fm27-* repo skills only', () => {
+  const skillsDir = path.resolve(process.cwd(), '.agents', 'skills');
+  if (!existsSync(skillsDir)) return;
+  const skillDirs = readdirSync(skillsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const nonFm27 = skillDirs.filter((name) => !name.startsWith('fm27-'));
+  assert.deepEqual(
+    nonFm27,
+    [],
+    `Unexpected non-fm27 skill directories inflate per-turn quota: ${nonFm27.join(', ')}`
+  );
+  assert.ok(skillDirs.includes('fm27-release-check'));
+  assert.ok(skillDirs.includes('fm27-performance-audit'));
 });

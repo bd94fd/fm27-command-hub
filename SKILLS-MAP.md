@@ -1,8 +1,8 @@
 # FM27 skill map
 
-Last updated: 6 December 2026
+Last updated: 13 December 2026
 
-Repo skills live in `.agents/skills`. To keep session costs low, read this file only when adding or tuning skills — normal tasks load only **1–2 primary `fm27-*` skills** whose domain rules apply.
+Repo skills live in `.agents/skills` (strictly the 8 repo-specific `fm27-*` skills — generic third-party skills were pruned in `R160` to cut ~3.1 MB of repo space and per-turn skill-index token overhead). Load only **1–2 matching `fm27-*` skills** per task.
 
 ## Active task-to-skill guide
 
@@ -16,7 +16,5 @@ Repo skills live in `.agents/skills`. To keep session costs low, read this file 
 | `fm27-bug-hunt` | Measured `npm run bug:hunt` sweep on a real save and P0/P1/P2 triage. | Bug triage |
 | `fm27-improvement-radar` | On-demand external FM27 ecosystem + QA tooling sweep (`npm run radar:sweep`). | Tooling radar |
 | `fm27-release-check` | Pre-PR gate (`npm run verify:gate`) and merge readiness. | All PRs |
-
-Supporting skills (load **only** when explicitly running that specialised pass): `accessibility` / `qa-changes` (R62 screen-reader pass), `impeccable` (explicit UI critique/polish), `playwright-skill` (new scripted flows), `github-actions` (workflow edits), `security` (auth/privacy audit), `skill-creator` (authoring a new skill).
 
 *Closed November roadmap skill history (`R01`–`R46`) was moved to [docs/roadmap-2026-11-28.md](./docs/roadmap-2026-11-28.md).*
