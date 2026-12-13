@@ -1,6 +1,6 @@
 # Production 2-Stage Dockerfile for FM27 Command Hub
 # Uses Debian slim (glibc) for full Vite 8 / Rolldown, tsx, and native Python 3.14 fmsave 0.18.0 decoding
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv-bin
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv-bin
 
 # Stage 1: Build Frontend & Prune Dev Dependencies
 FROM node:26-slim AS builder
