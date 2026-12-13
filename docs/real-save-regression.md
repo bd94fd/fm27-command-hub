@@ -36,7 +36,7 @@ Install the pinned decoder dependency in a throwaway environment:
 
 ```bash
 python3 -m venv /tmp/fmsave-venv
-/tmp/fmsave-venv/bin/pip install fmsave==0.18.0
+/tmp/fmsave-venv/bin/pip install fmsave==0.18.4
 ```
 
 Run the guard against the default local folder:

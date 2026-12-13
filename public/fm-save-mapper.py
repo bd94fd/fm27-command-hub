@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=44"
+MAPPER_CACHE_BUSTER = "?v=45"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -9884,6 +9884,7 @@ def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) ->
         return None
     try:
         from collections import Counter
+        import inspect
         from fmsave._layouts import MatchReportLayout, find_layout
         from fmsave._save import MATCH_REPORTS_SECTION
         from fmsave.models.team_match_stats import TeamMatchStats
@@ -9903,7 +9904,14 @@ def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) ->
             return []
         match = find_layout(MatchReportLayout, MATCH_REPORTS_SECTION, schema, info.build)
         layout = match.layout
-        seed_pattern = re.compile(b"(?=" + re.escape(layout.anchor_run) + b")")
+        # fmsave 0.18.3+ replaced the regex seed_pattern with raw bytes seed_run (layout.anchor_run).
+        squads_params = list(inspect.signature(_squads).parameters.keys())
+        uses_seed_run = len(squads_params) >= 3 and squads_params[2] == "seed_run"
+        seed_arg: Any = (
+            layout.anchor_run
+            if uses_seed_run
+            else re.compile(b"(?=" + re.escape(layout.anchor_run) + b")")
+        )
         check_borrowed = not match.exact or not info.known_build
 
         scan_t0 = time.monotonic()
@@ -9950,7 +9958,7 @@ def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) ->
                         (cand for prefix, cand in layout.record_variants if report.startswith(prefix)),
                         layout,
                     )
-                    squads = _squads(report, record_layout, seed_pattern)
+                    squads = _squads(report, record_layout, seed_arg)
                     if squads is None:
                         continue
                     if getattr(squads, "trailing_walk", False):

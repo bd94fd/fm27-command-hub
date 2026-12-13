@@ -173,6 +173,85 @@ class TestFmsave0180Extraction(unittest.TestCase):
         self.assertEqual(offers[0]["playingWagePercent"], 50)
         self.assertEqual(offers[0]["unusedWagePercent"], 100)
 
+    def test_team_match_stats_fast_supports_seed_run_bytes_and_legacy_regex(self) -> None:
+        import contextlib
+        import re
+        from unittest import mock
+
+        captured_seed_args: list[object] = []
+
+        class FakeLayout:
+            anchor_run = b"\x01\x02\x03"
+            record_variants = ()
+            maximum_expansion = None
+            maximum_report_bytes = None
+
+        class FakeMatch:
+            layout = FakeLayout()
+            exact = True
+
+        class FakeHeader:
+            home_team_id = 100
+            away_team_id = 200
+
+        class FakeContext:
+            info = types.SimpleNamespace(
+                section_schemas={"match_reports": object()},
+                build="27.2.0",
+                known_build=True,
+                file_name="test.fm",
+            )
+
+            @contextlib.contextmanager
+            def section(self, _name: str):
+                yield b"payload"
+
+        save = types.SimpleNamespace(_context=FakeContext())
+
+        def make_fake_tms_module(squads_fn):
+            mod = types.ModuleType("fmsave.readers.team_match_stats")
+            mod._decompress = lambda _view, _layout: b"report"
+            mod._header = lambda _report, _layout: FakeHeader()
+            mod._possession = lambda _h, _a: (50, 50)
+            mod._shares_half_up = lambda _h, _a: (50, 50)
+            mod._squads = squads_fn
+            mod._team_values = lambda *_args: {}
+            mod.index_entries = lambda *_args, **_kwargs: [(0, 4)]
+            return mod
+
+        def squads_new(report, layout, seed_run):
+            captured_seed_args.append(seed_run)
+            return None
+
+        def squads_old(report, layout, seed_pattern):
+            captured_seed_args.append(seed_pattern)
+            return None
+
+        fake_layouts = types.ModuleType("fmsave._layouts")
+        fake_layouts.MatchReportLayout = object
+        fake_layouts.find_layout = lambda *_args: FakeMatch()
+
+        fake_save = types.ModuleType("fmsave._save")
+        fake_save.MATCH_REPORTS_SECTION = "match_reports"
+
+        fake_models = types.ModuleType("fmsave.models.team_match_stats")
+        fake_models.TeamMatchStats = object
+
+        for squads_fn in (squads_new, squads_old):
+            modules = {
+                "fmsave._layouts": fake_layouts,
+                "fmsave._save": fake_save,
+                "fmsave.models.team_match_stats": fake_models,
+                "fmsave.readers.team_match_stats": make_fake_tms_module(squads_fn),
+            }
+            with mock.patch.dict(sys.modules, modules):
+                result = mapper._extract_club_team_match_stats_fast(save, 100)
+                self.assertEqual(result, [])
+
+        self.assertEqual(len(captured_seed_args), 2)
+        self.assertEqual(captured_seed_args[0], b"\x01\x02\x03")
+        self.assertIsInstance(captured_seed_args[1], re.Pattern)
+
 
 if __name__ == "__main__":
     unittest.main()
