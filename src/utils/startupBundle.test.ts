@@ -320,3 +320,24 @@ test('R164: Fm27BinaryCalibrationLab lazy-loads CalibrationGovernanceTab', () =>
   assert.match(labSource, /const CalibrationGovernanceTab = lazy\(/);
   assert.match(labSource, /import\('\.\/calibration\/CalibrationGovernanceTab'\)/);
 });
+
+test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tabs and modals', () => {
+  const tacticsSource = readFileSync(
+    new URL('../components/TacticalWarRoom.tsx', import.meta.url),
+    'utf8'
+  );
+  const transfersSource = readFileSync(
+    new URL('../components/RecruitmentWorkspace.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(tacticsSource, /const SetPiecesAndTraining = lazy\(/);
+  assert.match(tacticsSource, /const MatchPrepCard = lazy\(/);
+  assert.match(tacticsSource, /const MatchdayCompanionView = lazy\(/);
+  assert.match(tacticsSource, /const PlayVsInstructionsCard = lazy\(/);
+
+  assert.match(transfersSource, /const ShortlistView = lazy\(/);
+  assert.match(transfersSource, /const SquadAdviceView = lazy\(/);
+  assert.match(transfersSource, /const ScoutTargetDetailModal = lazy\(/);
+  assert.match(transfersSource, /const AgentQuoteEditorModal = lazy\(/);
+});

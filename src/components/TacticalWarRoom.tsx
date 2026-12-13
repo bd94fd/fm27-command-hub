@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -31,10 +31,25 @@ import {
 import { PersistedCustomSlot } from '../services/fmStorage';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
 import { LastMatchTacticBlueprintCard } from './LastMatchTacticBlueprintCard';
-import { MatchPrepCard } from './MatchPrepCard';
-import { MatchdayCompanionView } from './MatchdayCompanionView';
-import { PlayVsInstructionsCard } from './PlayVsInstructionsCard';
-import { SetPiecesAndTraining } from './SetPiecesAndTraining';
+
+const MatchPrepCard = lazy(() =>
+  import('./MatchPrepCard').then((m) => ({ default: m.MatchPrepCard }))
+);
+const MatchdayCompanionView = lazy(() =>
+  import('./MatchdayCompanionView').then((m) => ({
+    default: m.MatchdayCompanionView,
+  }))
+);
+const PlayVsInstructionsCard = lazy(() =>
+  import('./PlayVsInstructionsCard').then((m) => ({
+    default: m.PlayVsInstructionsCard,
+  }))
+);
+const SetPiecesAndTraining = lazy(() =>
+  import('./SetPiecesAndTraining').then((m) => ({
+    default: m.SetPiecesAndTraining,
+  }))
+);
 
 export type TacticsSubTab = 'pitch' | 'prep' | 'setpieces';
 
@@ -513,13 +528,15 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 </span>
               </button>
               <div className={showMobilePlayCheck ? 'block' : 'hidden md:block'}>
-                <PlayVsInstructionsCard
-                  matches={matches}
-                  tactic={hydratedFmSave?.lastMatchTactic ?? null}
-                  players={players}
-                  onAskAnalyst={onAskAnalyst}
-                  onOpenKnowledgeBase={onOpenKnowledgeBase}
-                />
+                <Suspense fallback={null}>
+                  <PlayVsInstructionsCard
+                    matches={matches}
+                    tactic={hydratedFmSave?.lastMatchTactic ?? null}
+                    players={players}
+                    onAskAnalyst={onAskAnalyst}
+                    onOpenKnowledgeBase={onOpenKnowledgeBase}
+                  />
+                </Suspense>
               </div>
             </div>
 
@@ -540,58 +557,62 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
       {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
       {subTab === 'prep' && (
-        <div className="space-y-4">
-          {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
-            <MatchdayCompanionView
-              clubName={displayClub}
-              nextFixture={nextFixture}
-              activeShape={activeShape}
-              slots={effectiveSolvedSlots}
-              allPlayers={scopedPlayers}
-            />
-          ) : (
-            <MatchPrepCard
-              players={scopedPlayers}
-              activeSlots={effectiveSolvedSlots}
-              hydratedFmSave={hydratedFmSave}
-              activeSuspensions={combinedSuspensions}
-              clubName={clubName}
-              onRequestImport={onRequestImport}
-            />
-          )}
-          {!companionMode && (
-            <div className="md:hidden">
-              <SetPiecesAndTraining
+        <Suspense fallback={null}>
+          <div className="space-y-4">
+            {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
+              <MatchdayCompanionView
+                clubName={displayClub}
+                nextFixture={nextFixture}
+                activeShape={activeShape}
+                slots={effectiveSolvedSlots}
+                allPlayers={scopedPlayers}
+              />
+            ) : (
+              <MatchPrepCard
                 players={scopedPlayers}
-                allPlayers={players}
-                mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-                setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-                saveDate={saveDate}
-                upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                activeSlots={effectiveSolvedSlots}
+                hydratedFmSave={hydratedFmSave}
+                activeSuspensions={combinedSuspensions}
                 clubName={clubName}
                 onRequestImport={onRequestImport}
-                onAskAnalyst={onAskAnalyst}
-                onOpenKnowledgeBase={onOpenKnowledgeBase}
               />
-            </div>
-          )}
-        </div>
+            )}
+            {!companionMode && (
+              <div className="md:hidden">
+                <SetPiecesAndTraining
+                  players={scopedPlayers}
+                  allPlayers={players}
+                  mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+                  setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+                  saveDate={saveDate}
+                  upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                  clubName={clubName}
+                  onRequestImport={onRequestImport}
+                  onAskAnalyst={onAskAnalyst}
+                  onOpenKnowledgeBase={onOpenKnowledgeBase}
+                />
+              </div>
+            )}
+          </div>
+        </Suspense>
       )}
 
       {/* SUB-TAB 3: SET PIECES (CORNERS) */}
       {subTab === 'setpieces' && (
-        <SetPiecesAndTraining
-          players={scopedPlayers}
-          allPlayers={players}
-          mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-          setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-          saveDate={saveDate}
-          upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
-          clubName={clubName}
-          onRequestImport={onRequestImport}
-          onAskAnalyst={onAskAnalyst}
-          onOpenKnowledgeBase={onOpenKnowledgeBase}
-        />
+        <Suspense fallback={null}>
+          <SetPiecesAndTraining
+            players={scopedPlayers}
+            allPlayers={players}
+            mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+            setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+            saveDate={saveDate}
+            upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+            clubName={clubName}
+            onRequestImport={onRequestImport}
+            onAskAnalyst={onAskAnalyst}
+            onOpenKnowledgeBase={onOpenKnowledgeBase}
+          />
+        </Suspense>
       )}
     </div>
   );

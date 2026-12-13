@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { CheckCircle2 } from 'lucide-react';
@@ -29,7 +29,6 @@ import {
 } from '../utils/transferAudit';
 import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
-import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
 import {
   buildTargetVsStarterComparison,
   computeTargetBestRoleFit,
@@ -45,7 +44,6 @@ import {
   loadPersistedClubDnaWeights,
 } from '../utils/clubDnaEngine';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
-import { SquadAdviceView } from './recruitment/SquadAdviceView';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
@@ -58,8 +56,27 @@ import {
   writeContractDecision,
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
-import { ShortlistView } from './recruitment/ShortlistView';
-import { AgentQuoteEditorModal } from './recruitment/AgentQuoteEditorModal';
+
+const SquadAdviceView = lazy(() =>
+  import('./recruitment/SquadAdviceView').then((m) => ({
+    default: m.SquadAdviceView,
+  }))
+);
+const ShortlistView = lazy(() =>
+  import('./recruitment/ShortlistView').then((m) => ({
+    default: m.ShortlistView,
+  }))
+);
+const AgentQuoteEditorModal = lazy(() =>
+  import('./recruitment/AgentQuoteEditorModal').then((m) => ({
+    default: m.AgentQuoteEditorModal,
+  }))
+);
+const ScoutTargetDetailModal = lazy(() =>
+  import('./ScoutTargetDetailModal').then((m) => ({
+    default: m.ScoutTargetDetailModal,
+  }))
+);
 import {
   applyAgentQuotesToTargets,
   getAgentQuoteForTarget,
@@ -681,38 +698,42 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
           {/* VIEW 2: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
           {view === 'shortlist' && (
-            <ShortlistView
-              key={`sl-${shortlistInitialFilter}`}
-              shortlistAudit={shortlistAudit}
-              trackedTargets={trackedTargets}
-              initialFilter={shortlistInitialFilter}
-              agentQuotes={agentQuotes}
-              onLogAgentQuote={setQuoteTarget}
-              onAskAnalyst={onAskAnalyst}
-              handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
-              handleOpenTargetCard={handleOpenTargetCard}
-              setCompareTarget={setCompareTarget}
-              handleToggleTrack={handleToggleTrack}
-              handleToggleCompareTray={handleToggleCompareTray}
-              compareTrayTargets={compareTray.targets}
-            />
+            <Suspense fallback={null}>
+              <ShortlistView
+                key={`sl-${shortlistInitialFilter}`}
+                shortlistAudit={shortlistAudit}
+                trackedTargets={trackedTargets}
+                initialFilter={shortlistInitialFilter}
+                agentQuotes={agentQuotes}
+                onLogAgentQuote={setQuoteTarget}
+                onAskAnalyst={onAskAnalyst}
+                handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
+                handleOpenTargetCard={handleOpenTargetCard}
+                setCompareTarget={setCompareTarget}
+                handleToggleTrack={handleToggleTrack}
+                handleToggleCompareTray={handleToggleCompareTray}
+                compareTrayTargets={compareTray.targets}
+              />
+            </Suspense>
           )}
 
           {/* VIEW 3: FULL SQUAD AUDIT (searchable/sortable player-by-player verdicts) */}
           {view === 'audit' && (
-            <SquadAdviceView
-              scopedPlayerAdvice={scopedPlayerAdvice}
-              scopedCountsByVerdict={scopedCountsByVerdict}
-              verdictFilter={verdictFilter}
-              setVerdictFilter={setVerdictFilter}
-              search={search}
-              setSearch={setSearch}
-              filteredAdvice={filteredAdvice}
-              shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
-              onSelectPlayer={onSelectPlayer}
-              onOpenShortlistTarget={handleOpenTargetCard}
-              onCompareShortlistTarget={setCompareTarget}
-            />
+            <Suspense fallback={null}>
+              <SquadAdviceView
+                scopedPlayerAdvice={scopedPlayerAdvice}
+                scopedCountsByVerdict={scopedCountsByVerdict}
+                verdictFilter={verdictFilter}
+                setVerdictFilter={setVerdictFilter}
+                search={search}
+                setSearch={setSearch}
+                filteredAdvice={filteredAdvice}
+                shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
+                onSelectPlayer={onSelectPlayer}
+                onOpenShortlistTarget={handleOpenTargetCard}
+                onCompareShortlistTarget={setCompareTarget}
+              />
+            </Suspense>
           )}
         </>
       )}
@@ -740,41 +761,39 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         onAskAnalyst={onAskAnalyst}
       />
 
-      <AgentQuoteEditorModal
-        target={quoteTarget}
-        existingQuote={
-          quoteTarget ? getAgentQuoteForTarget(agentQuotes, quoteTarget.uid) : null
-        }
-        onClose={() => setQuoteTarget(null)}
-        onSave={handleSaveAgentQuote}
-        onClear={handleClearAgentQuote}
-      />
+      {quoteTarget && (
+        <Suspense fallback={null}>
+          <AgentQuoteEditorModal
+            target={quoteTarget}
+            existingQuote={getAgentQuoteForTarget(agentQuotes, quoteTarget.uid)}
+            onClose={() => setQuoteTarget(null)}
+            onSave={handleSaveAgentQuote}
+            onClear={handleClearAgentQuote}
+          />
+        </Suspense>
+      )}
 
       <SelectionCompareDock auditPlayers={auditPlayers} onAskAnalyst={onAskAnalyst} />
 
       {/* Deep Shortlist Player Profile & Squad Fit Dossier */}
-      <ScoutTargetDetailModal
-        target={deepScoutTarget}
-        shortlistAdvice={
-          deepScoutTarget ? shortlistAdviceByUid.get(deepScoutTarget.uid) ?? null : null
-        }
-        agentQuote={
-          deepScoutTarget ? getAgentQuoteForTarget(agentQuotes, deepScoutTarget.uid) : null
-        }
-        squadPlayers={players}
-        divisionBenchmarks={divisionBenchmarks}
-        lastMatchTactic={lastMatchTactic}
-        governance={governance}
-        clubDnaWeights={clubDnaWeights}
-        isTracked={
-          deepScoutTarget
-            ? isScoutTargetTracked(trackedTargets, deepScoutTarget)
-            : false
-        }
-        onToggleTrack={handleToggleTrack}
-        onAskAnalyst={onAskAnalyst}
-        onClose={() => setDeepScoutTarget(null)}
-      />
+      {deepScoutTarget && (
+        <Suspense fallback={null}>
+          <ScoutTargetDetailModal
+            target={deepScoutTarget}
+            shortlistAdvice={shortlistAdviceByUid.get(deepScoutTarget.uid) ?? null}
+            agentQuote={getAgentQuoteForTarget(agentQuotes, deepScoutTarget.uid)}
+            squadPlayers={players}
+            divisionBenchmarks={divisionBenchmarks}
+            lastMatchTactic={lastMatchTactic}
+            governance={governance}
+            clubDnaWeights={clubDnaWeights}
+            isTracked={isScoutTargetTracked(trackedTargets, deepScoutTarget)}
+            onToggleTrack={handleToggleTrack}
+            onAskAnalyst={onAskAnalyst}
+            onClose={() => setDeepScoutTarget(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
