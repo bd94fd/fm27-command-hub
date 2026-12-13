@@ -89,14 +89,16 @@ test('every first task points at a tab that exists', () => {
 
 test('the Hub renders the first-run copy instead of its own hardcoded pitch', () => {
   const hub = readSrc('src/components/AutoSyncWorkspace.tsx');
+  const onboardingCard = readSrc('src/components/analyst/HubOnboardingCard.tsx');
   const app = readSrc('src/components/shell/AppMainContent.tsx');
 
-  assert.match(hub, /ONBOARDING_TITLE/);
-  assert.match(hub, /ONBOARDING_STEPS\.map/);
-  assert.match(hub, /SAVE_FILE_LOCATIONS\.map/);
-  assert.match(hub, /FIRST_TASKS\.map/);
-  assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
-  assert.match(hub, /<summary[\s\S]{0,200}Where is my save file\?/);
+  assert.match(hub, /<HubOnboardingCard/);
+  assert.match(onboardingCard, /ONBOARDING_TITLE/);
+  assert.match(onboardingCard, /ONBOARDING_STEPS\.map/);
+  assert.match(onboardingCard, /SAVE_FILE_LOCATIONS\.map/);
+  assert.match(onboardingCard, /FIRST_TASKS\.map/);
+  assert.match(onboardingCard, /onNavigate\?\.\(task\.tab\)/);
+  assert.match(onboardingCard, /<summary[\s\S]{0,200}Where is my save file\?/);
   assert.match(app, /onNavigate=\{onSelectTab\}/);
   assert.doesNotMatch(hub, /500-target Club DNA scouting/);
   assert.doesNotMatch(hub, /dual-phase IP\/OOP pitch/);

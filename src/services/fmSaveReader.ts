@@ -106,7 +106,7 @@ let decoderWarmupPosted = false;
 
 function terminateSharedDecoderWorker(): void {
   if (sharedWorker) {
-    sharedWorker.terminate();
+    sharedWorker.terminate?.();
     sharedWorker = null;
   }
   decoderWarmupPosted = false;
@@ -521,14 +521,22 @@ export async function decodeFmSaveViaServer(
     }
   });
 
-  if (enableOfflineAutoPause && networkTarget) {
+  if (
+    enableOfflineAutoPause &&
+    networkTarget &&
+    typeof networkTarget.addEventListener === 'function'
+  ) {
     networkTarget.addEventListener('offline', onBrowserOffline);
     networkTarget.addEventListener('online', onBrowserOnline);
   }
 
   const cleanupListeners = () => {
     unsubscribeController();
-    if (enableOfflineAutoPause && networkTarget) {
+    if (
+      enableOfflineAutoPause &&
+      networkTarget &&
+      typeof networkTarget.removeEventListener === 'function'
+    ) {
       networkTarget.removeEventListener('offline', onBrowserOffline);
       networkTarget.removeEventListener('online', onBrowserOnline);
     }
@@ -1455,9 +1463,9 @@ export function decodeFmSaveInBrowserWorker(
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
-      worker.removeEventListener('message', handleMessage);
-      worker.removeEventListener('error', handleError);
-      worker.removeEventListener('messageerror', handleMessageError);
+      worker.removeEventListener?.('message', handleMessage);
+      worker.removeEventListener?.('error', handleError);
+      worker.removeEventListener?.('messageerror', handleMessageError);
     };
 
     const recoverOrReject = (

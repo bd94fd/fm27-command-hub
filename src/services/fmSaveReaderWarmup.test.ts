@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { warmBrowserDecoder } from './fmSaveReader.ts';
+import { cancelFmSaveDecode, warmBrowserDecoder } from './fmSaveReader.ts';
 
 test('the decoder warmup waits for the service worker to take control', () => {
   const posted: Array<{ type?: string }> = [];
@@ -45,6 +45,7 @@ test('the decoder warmup waits for the service worker to take control', () => {
     assert.equal(posted.length, 1, 'the warmup starts once the page is controlled');
     assert.equal(posted[0]?.type, 'warmup');
   } finally {
+    cancelFmSaveDecode();
     globals.Worker = originalWorker;
     globals.window = originalWindow;
     Object.defineProperty(globalThis, 'navigator', {

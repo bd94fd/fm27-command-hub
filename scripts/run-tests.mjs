@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Fast unit-test runner (R162).
+ * Runs all unit test files under `src/` and `server/` in one Node process via
+ * `--experimental-test-isolation=none` (~4–5x faster than spawning 190+ tsx
+ * child processes), while keeping process-memory stress tests
+ * (`server/fmDecodeStress.test.ts`) in an isolated process so peak heap/RSS
+ * budgets remain accurate.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const REPO_ROOT = process.cwd();
+const ISOLATED_TESTS = new Set(['server/fmDecodeStress.test.ts']);
+
+function collectTestFiles(dir) {
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectTestFiles(full));
+    } else if (entry.name.endsWith('.test.ts')) {
+      results.push(relative(REPO_ROOT, full).replace(/\\/g, '/'));
+    }
+  }
+  return results.sort();
+}
+
+const args = new Set(process.argv.slice(2));
+const quiet = args.has('--quiet');
+const coverage = args.has('--coverage');
+
+const allTests = [
+  ...collectTestFiles(join(REPO_ROOT, 'src')),
+  ...collectTestFiles(join(REPO_ROOT, 'server')),
+];
+const sharedTests = allTests.filter((file) => !ISOLATED_TESTS.has(file));
+const isolatedTests = allTests.filter((file) => ISOLATED_TESTS.has(file));
+
+const reporterArgs = quiet ? ['--test-reporter=./scripts/lib/quiet-test-reporter.mjs'] : [];
+const coverageArgs = coverage
+  ? [
+      '--experimental-test-coverage',
+      '--test-coverage-include=src/**/*.ts',
+      '--test-coverage-include=server/**/*.ts',
+      '--test-coverage-exclude=**/*.test.ts',
+      '--test-coverage-lines=92',
+      '--test-coverage-branches=79',
+      '--test-coverage-functions=89',
+    ]
+  : [];
+
+const mainRun = spawnSync(
+  process.execPath,
+  [
+    '--import',
+    'tsx',
+    '--test',
+    '--experimental-test-isolation=none',
+    ...coverageArgs,
+    ...reporterArgs,
+    ...sharedTests,
+  ],
+  { cwd: REPO_ROOT, stdio: 'inherit' },
+);
+if (mainRun.status !== 0) {
+  process.exit(mainRun.status ?? 1);
+}
+
+if (isolatedTests.length > 0) {
+  const isoRun = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--test', ...reporterArgs, ...isolatedTests],
+    { cwd: REPO_ROOT, stdio: 'inherit' },
+  );
+  if (isoRun.status !== 0) {
+    process.exit(isoRun.status ?? 1);
+  }
+}
