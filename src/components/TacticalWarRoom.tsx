@@ -30,7 +30,12 @@ import {
 } from '../utils/bestXiSolver';
 import { PersistedCustomSlot } from '../services/fmStorage';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
-import { LastMatchTacticBlueprintCard } from './LastMatchTacticBlueprintCard';
+
+const LastMatchTacticBlueprintCard = lazy(() =>
+  import('./LastMatchTacticBlueprintCard').then((m) => ({
+    default: m.LastMatchTacticBlueprintCard,
+  }))
+);
 
 const MatchPrepCard = lazy(() =>
   import('./MatchPrepCard').then((m) => ({ default: m.MatchPrepCard }))
@@ -461,14 +466,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       </span>
                     </button>
                     <div className={showMobileLastMatch ? 'block' : 'hidden md:block'}>
-                      <LastMatchTacticBlueprintCard
-                        decodedPayload={hydratedFmSave.decodedPayload}
-                        defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
-                        players={players}
-                        dictionaryVersion={dictionaryVersion}
-                        onOpenCalibrationLab={onOpenCalibrationLab}
-                        onAskAnalyst={onAskAnalyst}
-                      />
+                      <Suspense fallback={null}>
+                        <LastMatchTacticBlueprintCard
+                          decodedPayload={hydratedFmSave.decodedPayload}
+                          defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
+                          players={players}
+                          dictionaryVersion={dictionaryVersion}
+                          onOpenCalibrationLab={onOpenCalibrationLab}
+                          onAskAnalyst={onAskAnalyst}
+                        />
+                      </Suspense>
                     </div>
                   </div>
                 );

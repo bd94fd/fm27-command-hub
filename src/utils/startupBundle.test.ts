@@ -371,3 +371,19 @@ test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable dynamic
   assert.doesNotMatch(squadTableSource, /^import\s+\{[^}]*clearAllSaveCache/m);
   assert.match(squadTableSource, /import\('\.\.\/services\/saveCache'\)/);
 });
+
+test('R172: AutoSyncWorkspace stays off squadViewHelpers and TacticalWarRoom lazy-loads LastMatchTacticBlueprintCard', () => {
+  const workspaceSource = readFileSync(
+    new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
+    'utf8'
+  );
+  const tacticsSource = readFileSync(
+    new URL('../components/TacticalWarRoom.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/squadViewHelpers'/);
+  assert.match(workspaceSource, /from '\.\.\/utils\/squadPoolSummary'/);
+  assert.match(tacticsSource, /const LastMatchTacticBlueprintCard = lazy\(/);
+  assert.match(tacticsSource, /import\('\.\/LastMatchTacticBlueprintCard'\)/);
+});

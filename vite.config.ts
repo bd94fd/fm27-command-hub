@@ -509,7 +509,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx$/.test(
                       moduleId,
                     )
                   ) {
