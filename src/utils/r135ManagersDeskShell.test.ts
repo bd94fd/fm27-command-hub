@@ -12,7 +12,6 @@ import {
   stepMobileSection,
 } from './mobileSwipeNav';
 import {
-  isLegacyPlaybookPanelParam,
   parseNavigationParams,
   TACTICS_PANELS,
 } from './navigationUrl';
@@ -59,7 +58,7 @@ test('R135: 4-world primary mobile nav puts Analyst in secondary/header and rena
   assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
 });
 
-test('R135: SquadViewMode includes training and legacy Playbook URL panel is detected cleanly', () => {
+test('R135: SquadViewMode includes training and Tactics panels omit playbook', () => {
   assert.deepEqual(SQUAD_VIEW_MODES, [
     'table',
     'analytics',
@@ -76,9 +75,6 @@ test('R135: SquadViewMode includes training and legacy Playbook URL panel is det
     tab: 'tactics',
     panel: 'setpieces',
   });
-  assert.equal(isLegacyPlaybookPanelParam('?tab=tactics&panel=playbook'), true);
-  assert.equal(isLegacyPlaybookPanelParam('?tab=tactics&panel=pitch'), false);
-  assert.equal(isLegacyPlaybookPanelParam('?tab=squad&panel=playbook'), false);
 });
 
 test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summary chevrons, and section banners', () => {
