@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R179 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R180 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -42,4 +42,5 @@ Archived roadmaps:
 - **R177** — Done. Lazy-loaded `AnalystChatFeed` (gated on active turns/sending), `AnalystLevelPicker`, and `NextMatchBriefingCard` out of `AutoSyncWorkspace.tsx` into a cycle-free `lazy-analyst-panels` chunk in `vite.config.ts`, shrinking the Hub chunk sharply and locked in `src/utils/startupBundle.test.ts`.
 - **R178** — Done. Analysed Chrome DevTools `performance_start_trace` (`RenderBlocking`) and switched `VitePWA` `injectRegister` from `'auto'` to `'script-defer'` in `vite.config.ts` so `/registerSW.js` no longer blocks first paint (`0` render-blocking JS requests), verified in a follow-up live trace and locked in `src/utils/startupBundle.test.ts`.
 - **R179** — Done. Closed out Wave 34 (`R176`–`R179`) and tagged `v1.0.0` on `main` to publish the first official GitHub Release via `.github/workflows/release.yml`.
+- **R180** — Done. Bounded pre-redaction input length (`maxLength + 1024`, capped at `16,384` chars) and replaced the two quadratic backtracking regexes (key-value secret assignment and email) in `src/utils/errorRedaction.ts` with linear-time patterns, preventing Node.js event-loop stalls on large repeated-punctuation payloads to `POST /api/fm27/client-error`, with regression tests in `src/utils/errorReport.test.ts`.
 - **Next up:** None — roadmap complete (`0` open items).
