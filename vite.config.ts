@@ -546,6 +546,20 @@ for arg in sys.argv[1:]:
                   return null;
                 },
               },
+              {
+                debugName: 'lazy-analyst-panels',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-analyst-panels';
+                  }
+                  return null;
+                },
+              },
             ],
           },
         },

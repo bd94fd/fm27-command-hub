@@ -92,12 +92,25 @@ import {
   type DecodeTarget,
 } from '../utils/decodeTarget';
 import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
-import { AnalystChatFeed } from './analyst/AnalystChatFeed';
 import { AnalystComposer } from './analyst/AnalystComposer';
-import { AnalystLevelPicker } from './analyst/AnalystLevelPicker';
-import { NextMatchBriefingCard } from './analyst/NextMatchBriefingCard';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
+
+const AnalystChatFeed = lazy(() =>
+  import('./analyst/AnalystChatFeed').then((m) => ({
+    default: m.AnalystChatFeed,
+  }))
+);
+const AnalystLevelPicker = lazy(() =>
+  import('./analyst/AnalystLevelPicker').then((m) => ({
+    default: m.AnalystLevelPicker,
+  }))
+);
+const NextMatchBriefingCard = lazy(() =>
+  import('./analyst/NextMatchBriefingCard').then((m) => ({
+    default: m.NextMatchBriefingCard,
+  }))
+);
 type MobileHubView = 'chat' | 'finances' | 'journey' | 'data';
 import {
   buildFinancesPanelFromSave,
@@ -1077,10 +1090,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 className="border-0 bg-transparent dark:bg-transparent p-0"
                 rightSlot={
                   <>
-                    <AnalystLevelPicker
-                      value={reasoningMode}
-                      onChange={(next) => setReasoningMode(next)}
-                    />
+                    <Suspense fallback={null}>
+                      <AnalystLevelPicker
+                        value={reasoningMode}
+                        onChange={(next) => setReasoningMode(next)}
+                      />
+                    </Suspense>
                     {(showSyncStatusControl || turns.length > 0) && (
                       <button
                         type="button"
@@ -1126,10 +1141,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
 
             <div className="hidden md:flex items-center gap-1.5 shrink-0">
-              <AnalystLevelPicker
-                value={reasoningMode}
-                onChange={(next) => setReasoningMode(next)}
-              />
+              <Suspense fallback={null}>
+                <AnalystLevelPicker
+                  value={reasoningMode}
+                  onChange={(next) => setReasoningMode(next)}
+                />
+              </Suspense>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
@@ -1520,16 +1537,20 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           ))}
         </div>
 
-        <AnalystChatFeed
-          turns={turns}
-          isSending={isSending}
-          copiedId={copiedId}
-          displayManagerLabel={displayManagerLabel}
-          feedEndRef={feedEndRef}
-          onCopyTurn={(turn) => handleCopyText(turn.id, formatTurnForCopy(turn))}
-          onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
-          onCancel={() => analystAbortRef.current?.abort()}
-        />
+        {(turns.length > 0 || isSending) && (
+          <Suspense fallback={null}>
+            <AnalystChatFeed
+              turns={turns}
+              isSending={isSending}
+              copiedId={copiedId}
+              displayManagerLabel={displayManagerLabel}
+              feedEndRef={feedEndRef}
+              onCopyTurn={(turn) => handleCopyText(turn.id, formatTurnForCopy(turn))}
+              onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
+              onCancel={() => analystAbortRef.current?.abort()}
+            />
+          </Suspense>
+        )}
 
         {chatFallbackNotice && (
           <div
@@ -1633,13 +1654,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 : 'hidden md:block md:px-0'
             }
           >
-            <NextMatchBriefingCard
-              briefing={nextBriefing}
-              onAskAnalyst={(prompt) => {
-                setMobileHubView('chat');
-                void handleSendToAnalyst(undefined, prompt);
-              }}
-            />
+            <Suspense fallback={null}>
+              <NextMatchBriefingCard
+                briefing={nextBriefing}
+                onAskAnalyst={(prompt) => {
+                  setMobileHubView('chat');
+                  void handleSendToAnalyst(undefined, prompt);
+                }}
+              />
+            </Suspense>
           </div>
         );
       })()}

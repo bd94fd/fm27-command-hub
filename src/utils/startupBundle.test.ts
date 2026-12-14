@@ -399,3 +399,14 @@ test('R176: public/robots.txt is valid and PwaStatusBanners install prompt uses 
   assert.match(robotsTxt, /^Disallow:\s*\/api\//m);
   assert.match(pwaBannersSource, /fixed\s+bottom-\[/);
 });
+
+test('R177: AutoSyncWorkspace lazy-loads AnalystChatFeed, AnalystLevelPicker, and NextMatchBriefingCard', () => {
+  const workspaceSource = readFileSync(
+    new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(workspaceSource, /const AnalystChatFeed = lazy\(/);
+  assert.match(workspaceSource, /const AnalystLevelPicker = lazy\(/);
+  assert.match(workspaceSource, /const NextMatchBriefingCard = lazy\(/);
+});
