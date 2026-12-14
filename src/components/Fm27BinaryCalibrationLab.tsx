@@ -870,6 +870,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
                         <select
+                          aria-label="Team instruction phase"
                           value={tiBindPhase}
                           onChange={(e) => {
                             const nextPhase = e.target.value as TeamInstructionPhase;
@@ -890,6 +891,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction category"
                           value={tiBindCategory}
                           onChange={(e) => {
                             const nextCat = e.target.value;
@@ -907,6 +909,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction option"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
                           className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
@@ -920,6 +923,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                         <div className="flex items-center gap-2">
                           <select
+                            aria-label="Team instruction match type"
                             value={tiBindMatchType}
                             onChange={(e) =>
                               setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')
