@@ -74,6 +74,8 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         <input
           ref={fileInputRef}
           id="chat-multi-file-upload"
+          name="analystAttachments"
+          aria-label="Import .fm save or attach image"
           type="file"
           accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
           multiple
@@ -94,6 +96,8 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 
         <textarea
           ref={textareaRef}
+          id="analyst-chat-input"
+          name="analystMessage"
           rows={2}
           aria-label="Message your FM27 Tactical Analyst"
           placeholder="Ask tactics, drop a .fm save, or paste screenshots…"

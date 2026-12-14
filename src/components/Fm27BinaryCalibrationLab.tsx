@@ -1093,6 +1093,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 <div>
                   <input
                     ref={diffFileInputRef}
+                    id="calibration-diff-fm-upload"
+                    name="comparisonFmSave"
+                    aria-label="Load comparison .fm save"
                     type="file"
                     accept=".fm"
                     className="hidden"

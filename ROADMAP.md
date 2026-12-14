@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R174 done; 0 open items)
+Last updated: 14 December 2026 · Status: complete (all items R01–R175 done; 0 open items)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -37,4 +37,5 @@ Archived roadmaps:
 - **R172** — Done. Extracted lightweight `src/utils/squadPoolSummary.ts` (`isFirstTeamPlayer`, `countSquadPool`, `describeSquadPool`) and re-exported it from `squadViewHelpers.ts` so `AutoSyncWorkspace.tsx` no longer eagerly pulls the `79 KB` `squadViewHelpers` chunk on Hub load; lazy-loaded `LastMatchTacticBlueprintCard` in `TacticalWarRoom.tsx` into `lazy-tactics-subtabs` in `vite.config.ts` (`0` chunk cycles) and locked both boundaries in `src/utils/startupBundle.test.ts`.
 - **R173** — Done. Dynamically imported `chatStorage` inside `src/hooks/useClearAllData.ts` so chat persistence stays off the initial shell, and added `src/utils/r173EdgeCoverage.test.ts` covering `chatStorage`, `shortlistAgentQuotes`, and `playerRoleChartProfile` edge branches to raise branch coverage headroom cleanly above the `79%` CI floor.
 - **R174** — Done. Ran upstream & release hygiene checks, upgraded `fmsave` `0.18.4 → 0.18.5` (`?v=48`, 100% real-save parity on `auto_save.fm`), `vite` `8.4.2 → 8.4.3`, and `prettier` `3.10.2 → 3.10.3` with `0` vulnerabilities and `553` licences clean.
+- **R175** — Done. Ran Chrome DevTools MCP accessibility audit (`Lighthouse 100/100` Accessibility & Best Practices, heading hierarchy, landmarks, keyboard Tab focus, and DevTools native issues); added `id`, `name`, and `aria-label` to all 6 hidden `<input type="file">` elements across `AppHeader`, `HubOnboardingCard`, `AnalystComposer`, `Fm27BinaryCalibrationLab`, `CalibrationGovernanceTab`, and `SquadTrainingView`, reducing Chrome DevTools form-field issues and orphaned inputs to `0`, locked in `src/utils/r173EdgeCoverage.test.ts`.
 - **Next up:** None — roadmap complete (`0` open items).

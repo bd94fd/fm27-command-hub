@@ -371,3 +371,23 @@ test('R173: playerRoleChartProfile resolves all position groups and fallback pro
     assert.ok(profile.strengths.length > 0);
   }
 });
+
+test('R175: all hidden file inputs declare id, name, and aria-label for Chrome a11y audits', () => {
+  const files = [
+    '../components/shell/AppHeader.tsx',
+    '../components/analyst/HubOnboardingCard.tsx',
+    '../components/analyst/AnalystComposer.tsx',
+    '../components/Fm27BinaryCalibrationLab.tsx',
+    '../components/calibration/CalibrationGovernanceTab.tsx',
+  ];
+  for (const relPath of files) {
+    const src = readFileSync(new URL(relPath, import.meta.url), 'utf8');
+    const fileInputs = src.match(/<input[\s\S]*?type="file"[\s\S]*?\/>/g) ?? [];
+    assert.ok(fileInputs.length > 0, `Expected file input in ${relPath}`);
+    for (const tag of fileInputs) {
+      assert.match(tag, /\bid="[^"]+"/, `Missing id on file input in ${relPath}`);
+      assert.match(tag, /\bname="[^"]+"/, `Missing name on file input in ${relPath}`);
+      assert.match(tag, /\baria-label="[^"]+"/, `Missing aria-label on file input in ${relPath}`);
+    }
+  }
+});

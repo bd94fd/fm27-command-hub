@@ -189,6 +189,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               Import Schedule JSON/CSV
               <input
                 id="fm27-trainer-import"
+                name="trainerScheduleFile"
                 type="file"
                 accept=".json,.csv,.txt"
                 onChange={handleImportTrainerFile}

@@ -204,6 +204,9 @@ export function AppHeader({
         <div className="flex items-center gap-2 shrink-0">
           <input
             ref={quickFmInputRef}
+            id="header-quick-fm-upload"
+            name="quickFmSave"
+            aria-label="Import .fm save file"
             type="file"
             accept=".fm"
             onChange={onQuickFmPicked}
@@ -211,6 +214,9 @@ export function AppHeader({
           />
           <input
             ref={backupInputRef}
+            id="header-backup-restore-upload"
+            name="campaignBackupJson"
+            aria-label="Restore campaign JSON backup"
             type="file"
             accept=".json"
             onChange={onImportBackup}
