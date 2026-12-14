@@ -1327,14 +1327,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       : 'text-amber-300'
                   }`}
                 >
-                  Pre-Flight Payload Check:{' '}
+                  Save Data Check:{' '}
                   {(() => {
                     const coreFieldCount = Object.values(
                       activePreFlightValidation.fields
                     ).filter((f) => !f.informational).length;
                     return activePreFlightValidation.valid
-                      ? `All ${coreFieldCount} Core Fields Mapped`
-                      : `${activePreFlightValidation.missingFields.length}/${coreFieldCount} Core Fields Failed Extraction`;
+                      ? `All ${coreFieldCount} core club details loaded`
+                      : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
                   })()}
                 </span>
                 {activePreFlightValidation.needsReimport && (
