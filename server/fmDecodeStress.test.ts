@@ -514,4 +514,358 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
     assert.ok(removed >= 1);
     assert.equal(fs.existsSync(orphanOut), false);
   });
+
+  it('streams a 10 MB Stage 2 checkpoint from disk without blocking the event loop or exceeding heap budget, and cleans up all temp files', async () => {
+    const tracker = createMemoryTracker();
+    const t0 = performance.now();
+
+    const PLAYER_COUNT = 10_000;
+    const BIO_LEN = 960;
+    const mockMapperPath = path.join(os.tmpdir(), `fm27-stress-10mb-cp-${crypto.randomUUID()}.py`);
+    tempScripts.push(mockMapperPath);
+    await fs.promises.writeFile(
+      mockMapperPath,
+      [
+        'import argparse, json, sys, time',
+        'p = argparse.ArgumentParser()',
+        'p.add_argument("--file", required=True)',
+        'p.add_argument("--scope", default="club_only")',
+        'p.add_argument("--fast-sync", default="0")',
+        'p.add_argument("--filename", default="big-cp.fm")',
+        'p.add_argument("--checkpoint-file", default="")',
+        'p.add_argument("--club-hint", default="")',
+        'args = p.parse_args()',
+        `bio = "p" * ${BIO_LEN}`,
+        'if args.checkpoint_file:',
+        '    cp_path = args.checkpoint_file[:-5] + "-stage_2_club_core.json"',
+        '    with open(cp_path, "w", encoding="utf-8") as f:',
+        '        f.write(\'{"meta":{"clubName":"Checkpoint FC"},"players":[\')',
+        `        for i in range(${PLAYER_COUNT}):`,
+        '            if i > 0: f.write(",")',
+        '            f.write(\'{"uid":\' + str(i + 1) + \',"name":"Player \' + str(i + 1) + \'","bio":"\' + bio + \'"}\')',
+        '        f.write("]}")',
+        '    print("CHECKPOINT: stage_2_club_core", file=sys.stderr, flush=True)',
+        'print("PROGRESS: Stage 2 checkpoint written", file=sys.stderr, flush=True)',
+        'time.sleep(0.5)',
+        'sys.stdout.write(json.dumps({"meta": {"clubName": "Checkpoint FC"}, "final": True}))',
+        'sys.stdout.flush()',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const srv = await startDecodeServer(mockMapperPath);
+    try {
+      const initRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 16 }),
+      });
+      assert.equal(initRes.status, 200);
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+      const chunkRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+          'x-fm-chunk-length': '16',
+        },
+        body: Buffer.alloc(16, 0x55),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      // Periodic 10 ms timer measuring max event-loop lag during checkpoint ingestion & streaming
+      let maxEventLoopLagMs = 0;
+      let lastTick = performance.now();
+      const lagTimer = setInterval(() => {
+        const now = performance.now();
+        const lag = Math.max(0, now - lastTick - 10);
+        if (lag > maxEventLoopLagMs) maxEventLoopLagMs = lag;
+        lastTick = now;
+        tracker.sample();
+      }, 10);
+
+      let checkpointRawBuf: Buffer | null = null;
+      let checkpointDeliveryCount = 0;
+      let finalBody: { status?: string; payload?: Record<string, unknown> } | null = null;
+      let jobId = '';
+      let memAtDelivery = tracker.report();
+
+      try {
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'big-10mb-cp.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        ({ jobId } = (await finishRes.json()) as { jobId: string });
+
+        const deadline = Date.now() + 30_000;
+        while (Date.now() < deadline) {
+          const res = await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          assert.equal(res.status, 200);
+          // Read response as raw bytes without calling JSON.parse while lag monitor is active
+          const rawBuf = Buffer.from(await res.arrayBuffer());
+          tracker.sample();
+          if (rawBuf.byteLength > 1024 * 1024) {
+            checkpointDeliveryCount += 1;
+            checkpointRawBuf = rawBuf;
+            memAtDelivery = tracker.report();
+            clearInterval(lagTimer);
+          } else {
+            const smallBody = JSON.parse(rawBuf.toString('utf8')) as {
+              status?: string;
+              payload?: Record<string, unknown>;
+            };
+            if (smallBody.status === 'done' || smallBody.status === 'error') {
+              finalBody = smallBody;
+              break;
+            }
+          }
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      } finally {
+        clearInterval(lagTimer);
+      }
+
+      assert.equal(checkpointDeliveryCount, 1, 'Stage 2 checkpoint must be delivered exactly once');
+      assert.ok(checkpointRawBuf, '10 MB checkpoint response buffer must be received');
+      assert.equal(finalBody?.status, 'done');
+      assert.equal(finalBody?.payload?.final, true);
+
+      // Verify delivered checkpoint JSON parses identically to the generated payload
+      const parsedCp = JSON.parse(checkpointRawBuf.toString('utf8')) as {
+        status: string;
+        checkpointStage: string;
+        checkpointPayload: {
+          meta: { clubName: string };
+          players: Array<{ uid: number; name: string; bio: string }>;
+        };
+      };
+      assert.equal(parsedCp.status, 'running');
+      assert.equal(parsedCp.checkpointStage, 'stage_2_club_core');
+      assert.equal(parsedCp.checkpointPayload.meta.clubName, 'Checkpoint FC');
+      assert.equal(parsedCp.checkpointPayload.players.length, PLAYER_COUNT);
+      assert.equal(parsedCp.checkpointPayload.players[0].uid, 1);
+      assert.equal(parsedCp.checkpointPayload.players[0].name, 'Player 1');
+      assert.equal(parsedCp.checkpointPayload.players[0].bio.length, BIO_LEN);
+      assert.equal(parsedCp.checkpointPayload.players[PLAYER_COUNT - 1].uid, PLAYER_COUNT);
+      assert.equal(
+        parsedCp.checkpointPayload.players[PLAYER_COUNT - 1].name,
+        `Player ${PLAYER_COUNT}`,
+      );
+
+      // All temp checkpoint and output files must be unlinked after delivery
+      await new Promise((r) => setTimeout(r, 40));
+      const tmpDir = path.resolve(os.tmpdir());
+      assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json`)), false);
+      assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json.tmp`)), false);
+      assert.equal(
+        fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}-stage_2_club_core.json`)),
+        false,
+      );
+      assert.equal(
+        fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}-stage_2_club_core.json.tmp`)),
+        false,
+      );
+      assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-out-${jobId}.json`)), false);
+
+      const elapsedMs = Math.round(performance.now() - t0);
+      console.log(
+        `[Phase 4 Stress] 10 MB Stage 2 Checkpoint Streaming: ${elapsedMs}ms | peakRSS=${memAtDelivery.peakRssMb} MB | peakHeapUsed=${memAtDelivery.peakHeapUsedMb} MB | maxEventLoopLag=${maxEventLoopLagMs.toFixed(1)}ms`,
+      );
+      assertMemoryBudget(memAtDelivery);
+      assert.ok(
+        maxEventLoopLagMs < 40,
+        `max event-loop lag ${maxEventLoopLagMs.toFixed(1)}ms exceeded 40ms threshold (synchronous JSON.parse regression?)`,
+      );
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('cleans up superseded, invalid, and client-aborted checkpoint temp files without leaking', async () => {
+    // 1. Superseded + invalid checkpoints: stage 1 superseded by stage 2, stage 3 malformed (non-fatal)
+    const edgeMapperPath = path.join(os.tmpdir(), `fm27-stress-cp-edge-${crypto.randomUUID()}.py`);
+    tempScripts.push(edgeMapperPath);
+    await fs.promises.writeFile(
+      edgeMapperPath,
+      [
+        'import argparse, json, sys, time',
+        'p = argparse.ArgumentParser()',
+        'p.add_argument("--file", required=True)',
+        'p.add_argument("--scope", default="club_only")',
+        'p.add_argument("--fast-sync", default="0")',
+        'p.add_argument("--filename", default="edge.fm")',
+        'p.add_argument("--checkpoint-file", default="")',
+        'p.add_argument("--club-hint", default="")',
+        'args = p.parse_args()',
+        'base = args.checkpoint_file[:-5]',
+        'with open(base + "-stage_1_old.json", "w", encoding="utf-8") as f:',
+        '    json.dump({"stage": 1}, f)',
+        'print("CHECKPOINT: stage_1_old", file=sys.stderr, flush=True)',
+        'time.sleep(0.05)',
+        'with open(base + "-stage_2_new.json", "w", encoding="utf-8") as f:',
+        '    json.dump({"stage": 2}, f)',
+        'print("CHECKPOINT: stage_2_new", file=sys.stderr, flush=True)',
+        'time.sleep(0.05)',
+        'with open(base + "-stage_3_bad.json", "w", encoding="utf-8") as f:',
+        '    f.write("{broken-json")',
+        'print("CHECKPOINT: stage_3_bad", file=sys.stderr, flush=True)',
+        'time.sleep(0.6)',
+        'sys.stdout.write(json.dumps({"ok": True}))',
+        'sys.stdout.flush()',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const srv = await startDecodeServer(edgeMapperPath);
+    try {
+      const initRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 8 }),
+      });
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+      await fetch(`${srv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.alloc(8, 0x01),
+      });
+      const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId }),
+      });
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+
+      // Wait deterministically for stage_2_new to arrive and supersede stage_1_old (and stage_3_bad to be unlinked)
+      const tmpDir = path.resolve(os.tmpdir());
+      const stage1File = path.resolve(tmpDir, `fm27-cp-${jobId}-stage_1_old.json`);
+      const stage2File = path.resolve(tmpDir, `fm27-cp-${jobId}-stage_2_new.json`);
+      const stage3File = path.resolve(tmpDir, `fm27-cp-${jobId}-stage_3_bad.json`);
+      const waitDeadline = Date.now() + 5_000;
+      while (Date.now() < waitDeadline) {
+        if (fs.existsSync(stage2File) && !fs.existsSync(stage1File) && !fs.existsSync(stage3File)) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.equal(
+        fs.existsSync(stage1File),
+        false,
+        'superseded stage_1_old checkpoint must be unlinked',
+      );
+      assert.equal(
+        fs.existsSync(stage3File),
+        false,
+        'invalid stage_3_bad checkpoint must be unlinked',
+      );
+
+      const terminal = await waitForJobTerminal(srv.baseUrl, jobId);
+      assert.equal(terminal.body.status, 'done');
+      assert.equal(terminal.checkpointSeen, true);
+      assert.equal(terminal.checkpointStage, 'stage_2_new');
+
+      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(fs.existsSync(stage2File), false);
+      assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-out-${jobId}.json`)), false);
+    } finally {
+      await srv.close();
+    }
+
+    // 2. Client disconnect mid-stream unlinks checkpoint temp file cleanly
+    const abortMapperPath = path.join(
+      os.tmpdir(),
+      `fm27-stress-cp-abort-${crypto.randomUUID()}.py`,
+    );
+    tempScripts.push(abortMapperPath);
+    await fs.promises.writeFile(
+      abortMapperPath,
+      [
+        'import argparse, json, sys, time',
+        'p = argparse.ArgumentParser()',
+        'p.add_argument("--file", required=True)',
+        'p.add_argument("--scope", default="club_only")',
+        'p.add_argument("--fast-sync", default="0")',
+        'p.add_argument("--filename", default="abort.fm")',
+        'p.add_argument("--checkpoint-file", default="")',
+        'p.add_argument("--club-hint", default="")',
+        'args = p.parse_args()',
+        'cp_path = args.checkpoint_file[:-5] + "-stage_2_club_core.json"',
+        'with open(cp_path, "w", encoding="utf-8") as f:',
+        '    f.write(\'{"pad":"\' + ("a" * (3 * 1024 * 1024)) + \'"}\')',
+        'print("CHECKPOINT: stage_2_club_core", file=sys.stderr, flush=True)',
+        'time.sleep(0.45)',
+        'sys.stdout.write(json.dumps({"ok": True}))',
+        'sys.stdout.flush()',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const abortSrv = await startDecodeServer(abortMapperPath);
+    try {
+      const initRes = await fetch(`${abortSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 8 }),
+      });
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+      await fetch(`${abortSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.alloc(8, 0x01),
+      });
+      const finishRes = await fetch(`${abortSrv.baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId }),
+      });
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+
+      // Poll until the checkpoint response starts streaming, then abort mid-stream
+      let abortedCheckpoint = false;
+      const abortDeadline = Date.now() + 10_000;
+      while (!abortedCheckpoint && Date.now() < abortDeadline) {
+        await new Promise<void>((resolve) => {
+          const req = http.get(`${abortSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`, (res) => {
+            let buffered = '';
+            res.on('data', (chunk: Buffer) => {
+              if (abortedCheckpoint) return;
+              buffered += chunk.toString('utf8', 0, Math.min(chunk.length, 256));
+              if (buffered.includes('"checkpointPayload":')) {
+                abortedCheckpoint = true;
+                req.destroy();
+                resolve();
+              }
+            });
+            res.on('end', () => resolve());
+            res.on('error', () => resolve());
+          });
+          req.on('error', () => resolve());
+        });
+        if (!abortedCheckpoint) {
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      }
+      assert.equal(abortedCheckpoint, true, 'must trigger and abort checkpoint stream mid-flight');
+
+      await new Promise((r) => setTimeout(r, 60));
+      const cpFile = path.resolve(os.tmpdir(), `fm27-cp-${jobId}-stage_2_club_core.json`);
+      assert.equal(fs.existsSync(cpFile), false, 'aborted checkpoint stream must unlink temp file');
+
+      const terminal = await waitForJobTerminal(abortSrv.baseUrl, jobId);
+      assert.equal(terminal.body.status, 'done');
+    } finally {
+      await abortSrv.close();
+    }
+  });
 });
