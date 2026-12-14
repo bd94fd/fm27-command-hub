@@ -2,7 +2,12 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
-import { extractStructuredJsonObject, normalizeTacticalChatHistory } from './jsonExtractor.ts';
+import {
+  extractStructuredJsonObject,
+  MAX_HISTORY_TOTAL_CHARS,
+  MAX_HISTORY_TURN_CHARS,
+  normalizeTacticalChatHistory,
+} from './jsonExtractor.ts';
 import {
   AnalystTimeoutError,
   DEEP_MODEL_ID,
@@ -133,6 +138,88 @@ describe('Phase 5: Resilient structured JSON extraction & chat alternation', () 
     assert.equal(merged[0].parts[0].text, 'Q1\n\nQ1 extra');
     assert.equal(merged[1].role, 'model');
     assert.equal(merged[1].parts[0].text, 'A1\n\nA1 extra');
+  });
+
+  it('caps individual turns, merged same-role turns, and total combined history length cleanly', () => {
+    // 1. Consecutive same-role turns merged together stay <= MAX_HISTORY_TURN_CHARS
+    const mergedBounded = normalizeTacticalChatHistory([
+      { role: 'user', text: 'U'.repeat(3_000) },
+      { role: 'user', text: 'V'.repeat(3_000) },
+      { role: 'assistant', text: 'M'.repeat(MAX_HISTORY_TURN_CHARS + 2_000) },
+    ]);
+    assert.equal(mergedBounded.length, 2);
+    assert.equal(mergedBounded[0].parts[0].text.length, MAX_HISTORY_TURN_CHARS);
+    assert.equal(mergedBounded[1].parts[0].text.length, MAX_HISTORY_TURN_CHARS);
+
+    // 2. 3 pairs of 4,000-char turns (24,000 total) drop oldest pair to stay <= 16,000
+    const threeHeavyPairs = normalizeTacticalChatHistory([
+      { role: 'user', text: '1'.repeat(MAX_HISTORY_TURN_CHARS) },
+      { role: 'model', text: '2'.repeat(MAX_HISTORY_TURN_CHARS) },
+      { role: 'user', text: '3'.repeat(MAX_HISTORY_TURN_CHARS) },
+      { role: 'model', text: '4'.repeat(MAX_HISTORY_TURN_CHARS) },
+      { role: 'user', text: '5'.repeat(MAX_HISTORY_TURN_CHARS) },
+      { role: 'model', text: '6'.repeat(MAX_HISTORY_TURN_CHARS) },
+    ]);
+    assert.equal(threeHeavyPairs.length, 4);
+    assert.equal(threeHeavyPairs[0].parts[0].text[0], '3');
+    assert.equal(threeHeavyPairs[3].parts[0].text[0], '6');
+    const total = threeHeavyPairs.reduce((sum, t) => sum + t.parts[0].text.length, 0);
+    assert.equal(total, MAX_HISTORY_TOTAL_CHARS);
+
+    // 3. Single remaining pair exceeding tight custom maxTotalChars trims within budget
+    const tightPair = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: 'Q'.repeat(100) },
+        { role: 'model', text: 'A'.repeat(900) },
+      ],
+      6,
+      1_000,
+      500,
+    );
+    assert.equal(tightPair.length, 2);
+    assert.equal(tightPair[0].parts[0].text.length, 100);
+    assert.equal(tightPair[1].parts[0].text.length, 400);
+
+    const symmetricTight = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: 'Q'.repeat(900) },
+        { role: 'model', text: 'A'.repeat(900) },
+      ],
+      6,
+      1_000,
+      500,
+    );
+    assert.equal(symmetricTight.length, 2);
+    assert.equal(
+      symmetricTight[0].parts[0].text.length + symmetricTight[1].parts[0].text.length,
+      500,
+    );
+
+    // 4. Invalid/too-small budgets return empty cleanly
+    assert.deepEqual(
+      normalizeTacticalChatHistory(
+        [
+          { role: 'user', text: 'Hi' },
+          { role: 'model', text: 'Hello' },
+        ],
+        6,
+        1_000,
+        1,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      normalizeTacticalChatHistory(
+        [
+          { role: 'user', text: 'Hi' },
+          { role: 'model', text: 'Hello' },
+        ],
+        6,
+        0,
+        1_000,
+      ),
+      [],
+    );
   });
 });
 

@@ -239,21 +239,33 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
+export const MAX_HISTORY_TURN_CHARS = 4_000;
+export const MAX_HISTORY_TOTAL_CHARS = 16_000;
+
 /**
  * Normalizes multi-turn chat history into strict alternating `user -> model`
  * turns suitable for Gemini `generateContent`:
  * - Maps `'assistant'` to `'model'`, drops invalid/empty turns
- * - Merges consecutive same-role turns with `\n\n`
+ * - Merges consecutive same-role turns with `\n\n` and caps each turn to `maxTurnChars`
  * - Strips leading `'model'` turns
  * - Strips trailing unanswered `'user'` turns so appending the current user
  *   turn ALWAYS yields strict `user -> model -> ... -> user` alternation
  * - Caps output to at most `maxTurns` (preserving even-length completed pairs)
+ * - Caps total combined history length to `maxTotalChars` while keeping the newest pairs
  */
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
+  maxTurnChars = MAX_HISTORY_TURN_CHARS,
+  maxTotalChars = MAX_HISTORY_TOTAL_CHARS,
 ): NormalizedGeminiTurn[] {
-  if (!Array.isArray(history) || history.length === 0 || maxTurns < 2) {
+  if (
+    !Array.isArray(history) ||
+    history.length === 0 ||
+    maxTurns < 2 ||
+    maxTurnChars <= 0 ||
+    maxTotalChars <= 0
+  ) {
     return [];
   }
 
@@ -276,11 +288,16 @@ export function normalizeTacticalChatHistory(
       continue;
     }
 
+    const boundedText = text.length > maxTurnChars ? text.slice(0, maxTurnChars) : text;
     const prev = normalized[normalized.length - 1];
     if (prev && prev.role === role) {
-      prev.parts[0].text = `${prev.parts[0].text}\n\n${text}`;
+      if (prev.parts[0].text.length + 2 < maxTurnChars) {
+        const merged = `${prev.parts[0].text}\n\n${boundedText}`;
+        prev.parts[0].text =
+          merged.length > maxTurnChars ? merged.slice(0, maxTurnChars).trimEnd() : merged;
+      }
     } else {
-      normalized.push({ role, parts: [{ text }] });
+      normalized.push({ role, parts: [{ text: boundedText }] });
     }
   }
 
@@ -296,16 +313,40 @@ export function normalizeTacticalChatHistory(
 
   // Cap to an even number of turns (<= maxTurns) so user->model pairing stays intact
   const maxPairsTurns = maxTurns - (maxTurns % 2);
-  if (normalized.length > maxPairsTurns) {
-    const sliced = normalized.slice(-maxPairsTurns);
-    while (sliced.length > 0 && sliced[0].role !== 'user') {
-      sliced.shift();
-    }
-    while (sliced.length > 0 && sliced[sliced.length - 1].role === 'user') {
-      sliced.pop();
-    }
-    return sliced;
+  const bounded = normalized.length > maxPairsTurns ? normalized.slice(-maxPairsTurns) : normalized;
+  while (bounded.length > 0 && bounded[0].role !== 'user') {
+    bounded.shift();
+  }
+  while (bounded.length > 0 && bounded[bounded.length - 1].role === 'user') {
+    bounded.pop();
   }
 
-  return normalized;
+  // Enforce total combined history character budget (dropping oldest pairs first)
+  let totalChars = bounded.reduce((sum, turn) => sum + turn.parts[0].text.length, 0);
+  while (bounded.length > 2 && totalChars > maxTotalChars) {
+    totalChars -= bounded[0].parts[0].text.length + bounded[1].parts[0].text.length;
+    bounded.splice(0, 2);
+  }
+
+  if (bounded.length === 2 && totalChars > maxTotalChars) {
+    if (maxTotalChars < 2) {
+      return [];
+    }
+    const half = Math.floor(maxTotalChars / 2);
+    const userLen = bounded[0].parts[0].text.length;
+    const modelLen = bounded[1].parts[0].text.length;
+    const userBudget = modelLen <= half ? maxTotalChars - modelLen : half;
+    const modelBudget = userLen <= half ? maxTotalChars - userLen : maxTotalChars - userBudget;
+    if (userLen > userBudget) {
+      bounded[0].parts[0].text = bounded[0].parts[0].text.slice(0, userBudget).trimEnd();
+    }
+    if (modelLen > modelBudget) {
+      bounded[1].parts[0].text = bounded[1].parts[0].text.slice(0, modelBudget).trimEnd();
+    }
+    if (!bounded[0].parts[0].text || !bounded[1].parts[0].text) {
+      return [];
+    }
+  }
+
+  return bounded;
 }

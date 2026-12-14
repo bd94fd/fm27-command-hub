@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
 import { createApp } from '../server.ts';
-import { loadServerConfig } from './config.ts';
+import {
+  loadServerConfig,
+  MAX_ACTIVE_SHAPE_CHARS,
+  MAX_CLUB_NAME_CHARS,
+  MAX_COMPACT_PAYLOAD_CHARS,
+  MAX_MESSAGE_CHARS,
+} from './config.ts';
+import { MAX_HISTORY_TOTAL_CHARS, MAX_HISTORY_TURN_CHARS } from './jsonExtractor.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import { createFmDecodeRouter } from './routes/fmDecodeRoutes.ts';
@@ -1017,5 +1024,159 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ prompt: 'test' }),
     });
     assert.equal(blockedRes.status, 401);
+  });
+
+  it('bounds oversized message, history, clubName, activeShape, and matchSummary payloads before reaching geminiService', async () => {
+    interface CapturedRequest {
+      contents:
+        | Array<{ role: string; parts: Array<{ text?: string }> }>
+        | { parts: Array<{ text?: string }> };
+      config?: { systemInstruction?: string };
+    }
+    const capturedRequests: CapturedRequest[] = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }],
+          }),
+          generateContent: (async (req: CapturedRequest) => {
+            capturedRequests.push(req);
+            return {
+              get text() {
+                return JSON.stringify({
+                  analysisMarkdown: 'Bounded OK',
+                  headlineVerdict: 'Bounded OK',
+                  headline: 'Bounded OK',
+                  screenDetected: 'Tactical Review',
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // 1. POST /api/fm27/tactical-chat: oversized clubName, message, and history
+    const oversizedClub = 'C'.repeat(MAX_CLUB_NAME_CHARS + 300);
+    const oversizedMessage = 'M'.repeat(MAX_MESSAGE_CHARS + 4_000);
+    const oversizedHistory = [
+      { role: 'user', text: 'A'.repeat(MAX_HISTORY_TURN_CHARS + 1_500) },
+      { role: 'user', text: 'B'.repeat(2_000) },
+      { role: 'assistant', text: 'D'.repeat(MAX_HISTORY_TURN_CHARS + 1_000) },
+      { role: 'user', text: 'E'.repeat(MAX_HISTORY_TURN_CHARS + 500) },
+      { role: 'model', text: 'F'.repeat(MAX_HISTORY_TURN_CHARS + 500) },
+      { role: 'user', text: 'G'.repeat(MAX_HISTORY_TURN_CHARS + 500) },
+      { role: 'assistant', text: 'H'.repeat(MAX_HISTORY_TURN_CHARS + 500) },
+    ];
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: oversizedClub,
+        message: oversizedMessage,
+        history: oversizedHistory,
+      }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatReq = capturedRequests[0];
+    assert.ok(chatReq);
+    const chatSystem = chatReq.config?.systemInstruction ?? '';
+    assert.ok(chatSystem.includes('C'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(chatSystem.includes('C'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
+
+    assert.ok(Array.isArray(chatReq.contents));
+    const historyTurns = chatReq.contents.slice(0, -1);
+    const currentTurn = chatReq.contents[chatReq.contents.length - 1];
+    assert.equal(historyTurns.length % 2, 0);
+    assert.ok(historyTurns.length >= 2);
+    let totalHistoryChars = 0;
+    for (let i = 0; i < historyTurns.length; i++) {
+      assert.equal(historyTurns[i].role, i % 2 === 0 ? 'user' : 'model');
+      const turnText = historyTurns[i].parts[0].text ?? '';
+      assert.ok(
+        turnText.length <= MAX_HISTORY_TURN_CHARS,
+        `Expected history turn length <= ${MAX_HISTORY_TURN_CHARS}, got ${turnText.length}`,
+      );
+      totalHistoryChars += turnText.length;
+    }
+    assert.ok(
+      totalHistoryChars <= MAX_HISTORY_TOTAL_CHARS,
+      `Expected total history length <= ${MAX_HISTORY_TOTAL_CHARS}, got ${totalHistoryChars}`,
+    );
+
+    const currentTurnText = currentTurn.parts[0].text ?? '';
+    assert.ok(currentTurnText.includes('M'.repeat(MAX_MESSAGE_CHARS)));
+    assert.equal(currentTurnText.includes('M'.repeat(MAX_MESSAGE_CHARS + 1)), false);
+
+    // 2. POST /api/fm27/match-debrief: oversized clubName, activeShape, and matchSummary
+    const oversizedShape = 'S'.repeat(MAX_ACTIVE_SHAPE_CHARS + 150);
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'K'.repeat(MAX_CLUB_NAME_CHARS + 250),
+        activeShape: oversizedShape,
+        matchSummary: {
+          opponent: 'KVK Ninove',
+          result: 'W',
+          score: '2 - 0',
+          padding: 'P'.repeat(MAX_COMPACT_PAYLOAD_CHARS + 10_000),
+        },
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+    const debriefReq = capturedRequests[1];
+    assert.ok(debriefReq);
+    const debriefSystem = debriefReq.config?.systemInstruction ?? '';
+    assert.ok(debriefSystem.includes('K'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(debriefSystem.includes('K'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
+
+    assert.ok(Array.isArray(debriefReq.contents));
+    const debriefPrompt = debriefReq.contents[0].parts[0].text ?? '';
+    assert.ok(debriefPrompt.includes('S'.repeat(MAX_ACTIVE_SHAPE_CHARS)));
+    assert.equal(debriefPrompt.includes('S'.repeat(MAX_ACTIVE_SHAPE_CHARS + 1)), false);
+    const payloadStart = debriefPrompt.indexOf(':\n');
+    assert.ok(payloadStart !== -1);
+    const compactPayload = debriefPrompt.slice(payloadStart + 2);
+    assert.ok(
+      compactPayload.length <= MAX_COMPACT_PAYLOAD_CHARS,
+      `Expected match-debrief compactPayload <= ${MAX_COMPACT_PAYLOAD_CHARS}, got ${compactPayload.length}`,
+    );
+
+    // 3. POST /api/fm27/analyze-screenshot & /api/fm27/journey-report: bounded clubName
+    const screenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'Z'.repeat(MAX_CLUB_NAME_CHARS + 120),
+        notes: 'Quick screen audit',
+      }),
+    });
+    assert.equal(screenRes.status, 200);
+    const screenSystem = capturedRequests[2]?.config?.systemInstruction ?? '';
+    assert.ok(screenSystem.includes('Z'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(screenSystem.includes('Z'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        journeySummary: {
+          clubName: 'J'.repeat(MAX_CLUB_NAME_CHARS + 120),
+          diffBlob: 'D'.repeat(MAX_COMPACT_PAYLOAD_CHARS + 5_000),
+        },
+      }),
+    });
+    assert.equal(journeyRes.status, 200);
+    const journeySystem = capturedRequests[3]?.config?.systemInstruction ?? '';
+    assert.ok(journeySystem.includes('J'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(journeySystem.includes('J'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
   });
 });
