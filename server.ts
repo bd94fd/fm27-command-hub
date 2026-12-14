@@ -85,8 +85,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     });
   }
 
-  app.use(express.json({ limit: '25mb' }));
-  app.use(express.urlencoded({ limit: '25mb', extended: true }));
+  app.use(express.urlencoded({ limit: '64kb', extended: true }));
 
   // Mount modular API routers under /api
   app.use('/api', createFm27Router({ geminiService }));

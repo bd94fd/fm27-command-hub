@@ -239,21 +239,43 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
+export const DEFAULT_MAX_HISTORY_TURN_CHARS = 4_000;
+export const DEFAULT_MAX_HISTORY_TOTAL_CHARS = 16_000;
+
+export interface NormalizeTacticalChatHistoryOptions {
+  maxTurnChars?: number;
+  maxTotalChars?: number;
+}
+
+function trimToChars(value: string, maxChars: number): string {
+  return value.length > maxChars ? value.slice(0, maxChars) : value;
+}
+
 /**
  * Normalizes multi-turn chat history into strict alternating `user -> model`
  * turns suitable for Gemini `generateContent`:
  * - Maps `'assistant'` to `'model'`, drops invalid/empty turns
- * - Merges consecutive same-role turns with `\n\n`
+ * - Merges consecutive same-role turns with `\n\n` while enforcing `maxTurnChars`
  * - Strips leading `'model'` turns
  * - Strips trailing unanswered `'user'` turns so appending the current user
  *   turn ALWAYS yields strict `user -> model -> ... -> user` alternation
  * - Caps output to at most `maxTurns` (preserving even-length completed pairs)
+ * - Caps aggregate character count across returned turns to `maxTotalChars`
  */
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
+  options: NormalizeTacticalChatHistoryOptions = {},
 ): NormalizedGeminiTurn[] {
-  if (!Array.isArray(history) || history.length === 0 || maxTurns < 2) {
+  const maxTurnChars = Math.floor(options.maxTurnChars ?? DEFAULT_MAX_HISTORY_TURN_CHARS);
+  const maxTotalChars = Math.floor(options.maxTotalChars ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS);
+  if (
+    !Array.isArray(history) ||
+    history.length === 0 ||
+    maxTurns < 2 ||
+    maxTurnChars < 1 ||
+    maxTotalChars < 2
+  ) {
     return [];
   }
 
@@ -263,8 +285,9 @@ export function normalizeTacticalChatHistory(
     if (!item || typeof item !== 'object') continue;
     const rec = item as { role?: unknown; text?: unknown };
     if (typeof rec.text !== 'string') continue;
-    const text = rec.text.trim();
-    if (!text) continue;
+    const trimmed = rec.text.trim();
+    if (!trimmed) continue;
+    const text = trimToChars(trimmed, maxTurnChars);
 
     const rawRole = typeof rec.role === 'string' ? rec.role.trim().toLowerCase() : '';
     let role: 'user' | 'model';
@@ -278,7 +301,7 @@ export function normalizeTacticalChatHistory(
 
     const prev = normalized[normalized.length - 1];
     if (prev && prev.role === role) {
-      prev.parts[0].text = `${prev.parts[0].text}\n\n${text}`;
+      prev.parts[0].text = trimToChars(`${prev.parts[0].text}\n\n${text}`, maxTurnChars);
     } else {
       normalized.push({ role, parts: [{ text }] });
     }
@@ -296,16 +319,43 @@ export function normalizeTacticalChatHistory(
 
   // Cap to an even number of turns (<= maxTurns) so user->model pairing stays intact
   const maxPairsTurns = maxTurns - (maxTurns % 2);
-  if (normalized.length > maxPairsTurns) {
-    const sliced = normalized.slice(-maxPairsTurns);
-    while (sliced.length > 0 && sliced[0].role !== 'user') {
-      sliced.shift();
+  let bounded = normalized;
+  if (bounded.length > maxPairsTurns) {
+    bounded = bounded.slice(-maxPairsTurns);
+    while (bounded.length > 0 && bounded[0].role !== 'user') {
+      bounded.shift();
     }
-    while (sliced.length > 0 && sliced[sliced.length - 1].role === 'user') {
-      sliced.pop();
+    while (bounded.length > 0 && bounded[bounded.length - 1].role === 'user') {
+      bounded.pop();
     }
-    return sliced;
   }
 
-  return normalized;
+  // Enforce aggregate character cap across complete user->model pairs (keeping newest first)
+  const kept: NormalizedGeminiTurn[] = [];
+  let totalChars = 0;
+  for (let i = bounded.length - 2; i >= 0; i -= 2) {
+    const userTurn = bounded[i];
+    const modelTurn = bounded[i + 1];
+    const pairChars = userTurn.parts[0].text.length + modelTurn.parts[0].text.length;
+    if (totalChars + pairChars <= maxTotalChars) {
+      kept.unshift(userTurn, modelTurn);
+      totalChars += pairChars;
+      continue;
+    }
+    if (kept.length === 0) {
+      const modelBudget = Math.min(modelTurn.parts[0].text.length, Math.floor(maxTotalChars / 2));
+      const userBudget = Math.min(userTurn.parts[0].text.length, maxTotalChars - modelBudget);
+      const finalModelBudget = Math.min(modelTurn.parts[0].text.length, maxTotalChars - userBudget);
+      kept.push(
+        { role: 'user', parts: [{ text: trimToChars(userTurn.parts[0].text, userBudget) }] },
+        {
+          role: 'model',
+          parts: [{ text: trimToChars(modelTurn.parts[0].text, finalModelBudget) }],
+        },
+      );
+    }
+    break;
+  }
+
+  return kept;
 }

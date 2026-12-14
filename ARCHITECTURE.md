@@ -3,7 +3,7 @@
 Quick module index; subsystem detail lives in `docs/`.
 
 ## 1. Entrypoints, Shell & Deployment
-- `server.ts` — Express 5 entrypoint (`trust proxy`, Helmet, gzip, pre-body `HUB_ACCESS_TOKEN` gate on `/api/fm27`, 25 MB cap, JSON `/api/{*splat}` 404, Vite dev / `dist/` SPA fallback).
+- `server.ts` — Express 5 entrypoint (`trust proxy`, Helmet, gzip, pre-body `HUB_ACCESS_TOKEN` gate on `/api/fm27`, route-scoped JSON limits, JSON `/api/{*splat}` 404, Vite dev / `dist/` SPA fallback).
 - `src/App.tsx`, `src/hooks/`, `src/components/shell/` — Root React 19 shell, app hooks (`useAppNavigation`, `useSavePersistence`, `useFmSaveImport`, `useFmFileIngest`, `useAnalystDispatch`, `useOverlayState`, `useCampaignSummaries`, `useLiveGovernance`, `usePwaLifecycle`, `useUploadWakeLock`), and chrome (`AppHeader`, `AppMainContent`, `AppOverlays`, `BackgroundSyncPill`, `ClubBaselineStrip`). See `docs/component-map.md`.
 - `Dockerfile` / `render.yaml` — 2-stage container (`/opt/fmsave-venv` `fmsave==0.18.5`, `PORT=8080`, `GET /api/health`).
 - `.github/workflows/ci.yml` & `release.yml` — CI (`py_compile`, Python tests, `lint`, `format:check`, `test:coverage:quiet`, `build`, `budget:check`, `verify:precache`) and `v*` tag releases (`docs/release-process.md`).

@@ -3,17 +3,59 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   DEFAULT_RATE_LIMIT_MAX_REQUESTS,
   DEFAULT_RATE_LIMIT_WINDOW_MS,
+  MAX_ACTIVE_SHAPE_CHARS,
+  MAX_AGGREGATE_PROMPT_CHARS,
+  MAX_CLUB_NAME_CHARS,
   MAX_CONTEXT_CHARS,
+  MAX_HISTORY_INPUT_CHARS,
   MAX_IMAGE_BYTES,
+  MAX_JOURNEY_SUMMARY_CHARS,
+  MAX_MATCH_SUMMARY_CHARS,
+  MAX_MESSAGE_CHARS,
+  MAX_SAVE_DATE_CHARS,
+  MAX_TACTIC_SUMMARY_CHARS,
 } from '../config.ts';
 
 export interface SecurityGuardOptions {
   hubAccessToken?: string | null;
   maxImageBytes?: number;
   maxContextChars?: number;
+  maxMessageChars?: number;
+  maxClubNameChars?: number;
+  maxSaveDateChars?: number;
+  maxActiveShapeChars?: number;
+  maxTacticSummaryChars?: number;
+  maxMatchSummaryChars?: number;
+  maxJourneySummaryChars?: number;
+  maxHistoryInputChars?: number;
+  maxAggregatePromptChars?: number;
   rateLimitWindowMs?: number;
   rateLimitMaxRequests?: number;
   now?: () => number;
+}
+
+function measureStructuredFieldChars(value: unknown): number | null {
+  if (typeof value === 'string') {
+    return value.length;
+  }
+  if (value !== null && typeof value === 'object') {
+    try {
+      return JSON.stringify(value).length;
+    } catch {
+      return null;
+    }
+  }
+  return 0;
+}
+
+function measureHistoryTextChars(history: unknown[]): number {
+  let total = 0;
+  for (const item of history) {
+    if (item && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string') {
+      total += (item as { text: string }).text.length;
+    }
+  }
+  return total;
 }
 
 function estimateBase64DecodedBytes(b64: string): number {
@@ -64,9 +106,32 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
   const hubAccessToken = options.hubAccessToken ?? null;
   const maxImageBytes = options.maxImageBytes ?? MAX_IMAGE_BYTES;
   const maxContextChars = options.maxContextChars ?? MAX_CONTEXT_CHARS;
+  const maxMessageChars = options.maxMessageChars ?? MAX_MESSAGE_CHARS;
+  const maxClubNameChars = options.maxClubNameChars ?? MAX_CLUB_NAME_CHARS;
+  const maxSaveDateChars = options.maxSaveDateChars ?? MAX_SAVE_DATE_CHARS;
+  const maxActiveShapeChars = options.maxActiveShapeChars ?? MAX_ACTIVE_SHAPE_CHARS;
+  const maxTacticSummaryChars = options.maxTacticSummaryChars ?? MAX_TACTIC_SUMMARY_CHARS;
+  const maxMatchSummaryChars = options.maxMatchSummaryChars ?? MAX_MATCH_SUMMARY_CHARS;
+  const maxJourneySummaryChars = options.maxJourneySummaryChars ?? MAX_JOURNEY_SUMMARY_CHARS;
+  const maxHistoryInputChars = options.maxHistoryInputChars ?? MAX_HISTORY_INPUT_CHARS;
+  const maxAggregatePromptChars = options.maxAggregatePromptChars ?? MAX_AGGREGATE_PROMPT_CHARS;
   const windowMs = options.rateLimitWindowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS;
   const maxRequests = options.rateLimitMaxRequests ?? DEFAULT_RATE_LIMIT_MAX_REQUESTS;
   const now = options.now ?? (() => Date.now());
+
+  const stringFieldLimits: ReadonlyArray<readonly [string, number]> = [
+    ['message', maxMessageChars],
+    ['clubName', maxClubNameChars],
+    ['currentSaveDate', maxSaveDateChars],
+    ['activeShape', maxActiveShapeChars],
+    ['activeTacticSummary', maxTacticSummaryChars],
+  ];
+
+  const structuredFieldLimits: ReadonlyArray<readonly [string, number]> = [
+    ['matchSummary', maxMatchSummaryChars],
+    ['journeySummary', maxJourneySummaryChars],
+    ['journeyData', maxJourneySummaryChars],
+  ];
 
   const requestTimestampsByIp = new Map<string, number[]>();
   const MAX_TRACKED_IPS = 2000;
@@ -152,11 +217,69 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
         }
       }
 
-      // 10k-char context cap (trim gracefully if over cap so large live contexts still succeed safely)
-      for (const field of ['liveAppContext', 'importedFileContext', 'notes'] as const) {
-        if (typeof body[field] === 'string' && body[field].length > maxContextChars) {
-          body[field] = body[field].slice(0, maxContextChars);
+      // Strict per-field string character caps
+      let aggregatePromptChars = 0;
+      for (const [field, limit] of stringFieldLimits) {
+        const value = body[field];
+        if (typeof value === 'string') {
+          if (value.length > limit) {
+            return res.status(413).json({
+              error: `Field "${field}" exceeds the ${limit.toLocaleString('en-US')}-character limit.`,
+            });
+          }
+          aggregatePromptChars += value.length;
         }
+      }
+
+      // Strict per-field JSON/structured prompt caps
+      for (const [field, limit] of structuredFieldLimits) {
+        const value = body[field];
+        if (value === undefined || value === null) continue;
+        const charCount = measureStructuredFieldChars(value);
+        if (charCount === null) {
+          return res.status(400).json({
+            error: `Field "${field}" could not be serialized.`,
+          });
+        }
+        if (charCount > limit) {
+          return res.status(413).json({
+            error: `Field "${field}" exceeds the ${limit.toLocaleString('en-US')}-character limit.`,
+          });
+        }
+        aggregatePromptChars += charCount;
+      }
+
+      // Raw history input cap
+      if (Array.isArray(body.history)) {
+        const historySerializedChars = measureStructuredFieldChars(body.history);
+        if (historySerializedChars === null) {
+          return res.status(400).json({
+            error: 'Field "history" could not be serialized.',
+          });
+        }
+        if (historySerializedChars > maxHistoryInputChars) {
+          return res.status(413).json({
+            error: `Field "history" exceeds the ${maxHistoryInputChars.toLocaleString('en-US')}-character limit.`,
+          });
+        }
+        aggregatePromptChars += measureHistoryTextChars(body.history);
+      }
+
+      // Context cap (trim gracefully if over cap so large live contexts still succeed safely)
+      for (const field of ['liveAppContext', 'importedFileContext', 'notes'] as const) {
+        if (typeof body[field] === 'string') {
+          if (body[field].length > maxContextChars) {
+            body[field] = body[field].slice(0, maxContextChars);
+          }
+          aggregatePromptChars += (body[field] as string).length;
+        }
+      }
+
+      // Aggregate prompt text budget across all text/JSON fields
+      if (aggregatePromptChars > maxAggregatePromptChars) {
+        return res.status(413).json({
+          error: `Combined prompt text exceeds the ${maxAggregatePromptChars.toLocaleString('en-US')}-character limit.`,
+        });
       }
     }
 

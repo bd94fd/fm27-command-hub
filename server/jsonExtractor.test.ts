@@ -134,6 +134,76 @@ describe('Phase 5: Resilient structured JSON extraction & chat alternation', () 
     assert.equal(merged[1].role, 'model');
     assert.equal(merged[1].parts[0].text, 'A1\n\nA1 extra');
   });
+
+  it('enforces per-turn and aggregate character caps in normalizeTacticalChatHistory including after merging consecutive same-role turns', () => {
+    // 1. Consecutive same-role turns merged and still capped at per-turn limit
+    const mergedCapped = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: 'U'.repeat(3_000) },
+        { role: 'user', text: 'V'.repeat(3_000) },
+        { role: 'assistant', text: 'A'.repeat(3_500) },
+        { role: 'model', text: 'B'.repeat(3_500) },
+      ],
+      6,
+      { maxTurnChars: 4_000, maxTotalChars: 16_000 },
+    );
+    assert.equal(mergedCapped.length, 2);
+    assert.equal(mergedCapped[0].role, 'user');
+    assert.equal(mergedCapped[0].parts[0].text.length, 4_000);
+    assert.equal(mergedCapped[1].role, 'model');
+    assert.equal(mergedCapped[1].parts[0].text.length, 4_000);
+
+    // 2. Aggregate cap drops older completed pairs while keeping newest pairs intact
+    const aggregateCapped = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: '1'.repeat(3_500) },
+        { role: 'assistant', text: '2'.repeat(3_500) },
+        { role: 'user', text: '3'.repeat(3_500) },
+        { role: 'assistant', text: '4'.repeat(3_500) },
+        { role: 'user', text: '5'.repeat(3_500) },
+        { role: 'assistant', text: '6'.repeat(3_500) },
+      ],
+      6,
+      { maxTurnChars: 4_000, maxTotalChars: 16_000 },
+    );
+    assert.equal(aggregateCapped.length, 4);
+    assert.deepEqual(
+      aggregateCapped.map((t) => t.role),
+      ['user', 'model', 'user', 'model'],
+    );
+    assert.equal(aggregateCapped[0].parts[0].text[0], '3');
+    assert.equal(aggregateCapped[3].parts[0].text[0], '6');
+    const totalChars = aggregateCapped.reduce((sum, t) => sum + t.parts[0].text.length, 0);
+    assert.ok(totalChars <= 16_000);
+
+    // 3. Single pair exceeding aggregate cap is trimmed cleanly without breaking alternation
+    const singlePairTrimmed = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: 'X'.repeat(400) },
+        { role: 'assistant', text: 'Y'.repeat(400) },
+      ],
+      6,
+      { maxTurnChars: 400, maxTotalChars: 300 },
+    );
+    assert.equal(singlePairTrimmed.length, 2);
+    assert.equal(singlePairTrimmed[0].role, 'user');
+    assert.equal(singlePairTrimmed[1].role, 'model');
+    const singleTotal = singlePairTrimmed.reduce((sum, t) => sum + t.parts[0].text.length, 0);
+    assert.equal(singleTotal, 300);
+
+    // 4. Invalid cap bounds return empty history
+    assert.deepEqual(
+      normalizeTacticalChatHistory(
+        [
+          { role: 'user', text: 'Hi' },
+          { role: 'assistant', text: 'Hello' },
+        ],
+        6,
+        { maxTurnChars: 0, maxTotalChars: 100 },
+      ),
+      [],
+    );
+  });
 });
 
 describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', () => {

@@ -1018,4 +1018,195 @@ describe('server routes & JSON 404', () => {
     });
     assert.equal(blockedRes.status, 401);
   });
+
+  it('enforces route-scoped JSON limits, per-field 413 caps, aggregate text budgets, and preserves graceful context truncation and image uploads', async () => {
+    let generateCalls = 0;
+    let lastCapturedPromptText = '';
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (req: {
+            contents?:
+              { parts?: Array<{ text?: string }> } | Array<{ parts?: Array<{ text?: string }> }>;
+            config?: { systemInstruction?: string };
+          }) => {
+            generateCalls += 1;
+            const chunks: string[] = [];
+            if (req.config?.systemInstruction) chunks.push(req.config.systemInstruction);
+            if (Array.isArray(req.contents)) {
+              for (const turn of req.contents) {
+                for (const part of turn.parts ?? []) {
+                  if (typeof part.text === 'string') chunks.push(part.text);
+                }
+              }
+            } else if (req.contents && Array.isArray(req.contents.parts)) {
+              for (const part of req.contents.parts) {
+                if (typeof part.text === 'string') chunks.push(part.text);
+              }
+            }
+            lastCapturedPromptText = chunks.join('\n');
+            return {
+              get text() {
+                return JSON.stringify({
+                  analysisMarkdown: 'OK',
+                  headlineVerdict: 'OK',
+                  headline: 'OK',
+                  screenDetected: 'Data Hub',
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const marker = 'A'.repeat(200_000);
+
+    // 1. Oversized payloads on all four AI routes return HTTP 413 JSON and never call Gemini
+    const oversizedCases: Array<{ label: string; path: string; body: Record<string, unknown> }> = [
+      {
+        label: 'tactical-chat oversized message + history',
+        path: '/api/fm27/tactical-chat',
+        body: {
+          message: marker,
+          history: [
+            { role: 'user', text: marker },
+            { role: 'assistant', text: marker },
+          ],
+        },
+      },
+      {
+        label: 'tactical-chat oversized history only',
+        path: '/api/fm27/tactical-chat',
+        body: {
+          message: 'Short question',
+          history: [
+            { role: 'user', text: marker },
+            { role: 'assistant', text: 'Short reply' },
+          ],
+        },
+      },
+      {
+        label: 'tactical-chat oversized currentSaveDate',
+        path: '/api/fm27/tactical-chat',
+        body: { message: 'Short question', currentSaveDate: '2'.repeat(100) },
+      },
+      {
+        label: 'match-debrief oversized activeTacticSummary + matchSummary (route 128kb parser)',
+        path: '/api/fm27/match-debrief',
+        body: { activeTacticSummary: marker, matchSummary: { pad: marker } },
+      },
+      {
+        label: 'match-debrief oversized activeShape (field guard)',
+        path: '/api/fm27/match-debrief',
+        body: { activeShape: '4'.repeat(200), matchSummary: { score: '1 - 0' } },
+      },
+      {
+        label: 'match-debrief oversized matchSummary (field guard under 128kb)',
+        path: '/api/fm27/match-debrief',
+        body: { matchSummary: { pad: 'M'.repeat(20_000) } },
+      },
+      {
+        label: 'analyze-screenshot oversized clubName',
+        path: '/api/fm27/analyze-screenshot',
+        body: { clubName: marker },
+      },
+      {
+        label: 'journey-report oversized clubName (route 128kb parser)',
+        path: '/api/fm27/journey-report',
+        body: { clubName: marker, journeySummary: { from: 'Sep', to: 'Nov' } },
+      },
+      {
+        label: 'journey-report oversized journeyData (field guard under 128kb)',
+        path: '/api/fm27/journey-report',
+        body: { clubName: 'KVV Zelzate', journeyData: { pad: 'J'.repeat(30_000) } },
+      },
+      {
+        label: 'tactical-chat aggregate text budget exceeded across individually valid fields',
+        path: '/api/fm27/tactical-chat',
+        body: {
+          message: 'Q'.repeat(7_500),
+          liveAppContext: 'L'.repeat(18_000),
+          importedFileContext: 'I'.repeat(18_000),
+          history: [
+            { role: 'user', text: 'H'.repeat(10_000) },
+            { role: 'assistant', text: 'R'.repeat(10_000) },
+          ],
+        },
+      },
+    ];
+
+    for (const tc of oversizedCases) {
+      const res = await fetch(`${srv.baseUrl}${tc.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tc.body),
+      });
+      assert.equal(res.status, 413, `Expected 413 for ${tc.label}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const json = (await res.json()) as { error?: string };
+      assert.ok(
+        typeof json.error === 'string' && json.error.length > 0,
+        `Missing error for ${tc.label}`,
+      );
+    }
+    assert.equal(
+      generateCalls,
+      0,
+      'GeminiService.generateContent must not be called on 413 rejections',
+    );
+
+    // 2. Legitimate >256 KB base64 screenshot payload still succeeds on /api/fm27/analyze-screenshot
+    //    and large notes/liveAppContext are gracefully truncated at MAX_CONTEXT_CHARS (18,000)
+    const mediumBase64Image = Buffer.alloc(300 * 1024, 0x42).toString('base64');
+    const okScreenshot = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        mimeType: 'image/png',
+        imageBase64: mediumBase64Image,
+        notes: 'N'.repeat(25_000),
+      }),
+    });
+    assert.equal(okScreenshot.status, 200);
+    assert.equal(generateCalls, 1);
+    assert.ok(
+      !lastCapturedPromptText.includes('N'.repeat(18_001)),
+      'notes must be gracefully truncated to 18,000 chars',
+    );
+
+    // 3. Route-level aggregate budget still protects generateContent even if a custom pass-through guard is supplied
+    const bypassApp = express();
+    bypassApp.use(
+      '/api',
+      createFm27Router({
+        geminiService,
+        securityGuard: (_req, _res, next) => next(),
+      }),
+    );
+    const bypassSrv = await startTestServer(bypassApp);
+    try {
+      const overBudget = await fetch(`${bypassSrv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Z'.repeat(65_000),
+        }),
+      });
+      assert.equal(overBudget.status, 413);
+      assert.equal(generateCalls, 1);
+    } finally {
+      await bypassSrv.close();
+    }
+  });
 });
