@@ -5,7 +5,6 @@
 
 import { useRef, useState } from 'react';
 import { clearPersistedFmState } from '../services/fmStorage';
-import { clearAllChatHistory } from '../services/chatStorage';
 
 interface ClearAllDataOptions {
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
@@ -60,10 +59,12 @@ export function useClearAllData({
     pauseAutosave();
     cancelPendingRestore();
     await clearPersistedFmState();
-    const [{ clearProgressionArchive }, { clearAllSaveCache }] = await Promise.all([
-      import('../utils/progressionDiff'),
-      import('../services/saveCache'),
-    ]);
+    const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
+      await Promise.all([
+        import('../utils/progressionDiff'),
+        import('../services/saveCache'),
+        import('../services/chatStorage'),
+      ]);
     clearProgressionArchive();
     clearAllChatHistory();
     await clearAllSaveCache();
