@@ -462,7 +462,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <input
             ref={inputRef}
             id="command-palette-search"
-            name="command-palette-search"
+            name="commandPaletteSearch"
             type="text"
             role="combobox"
             aria-label="Search players, staff, tabs, or status"

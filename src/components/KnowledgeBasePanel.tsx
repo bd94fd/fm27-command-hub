@@ -248,7 +248,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 </div>
                 <textarea
                   rows={2}
-                  aria-label="Paste tactical advice or AI reply to check FM27 accuracy"
+                  aria-label="FM27 Accuracy Checker input"
                   value={verifyInput}
                   onChange={(e) => setVerifyInput(e.target.value)}
                   placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"

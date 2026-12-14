@@ -93,6 +93,7 @@ export function AttributesTab({
 }: AttributesTabProps) {
   const ipRoleSelectId = useId();
   const oopRoleSelectId = useId();
+
   const renderAttrRow = (item: AttrRowItem) => (
     <AttributeRow key={item.label} item={item} highlightedKeys={highlightedKeys} />
   );

@@ -234,7 +234,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         {/* Paste JSON Box + Merge Preview */}
         <div className="space-y-2">
           <textarea
-            aria-label="Paste FM27 Binary Dictionary JSON to preview and merge"
+            aria-label="Import FM27 Binary Dictionary JSON"
             value={importJsonText}
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}

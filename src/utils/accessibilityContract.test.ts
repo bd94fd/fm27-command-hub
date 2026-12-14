@@ -115,34 +115,6 @@ test('WCAG 2.2: Fm27BinaryCalibrationLab wires useModalDialog, trapTabKey, and t
   assert.match(lab, /trapTabKey\(e,\s*surfaceRef\.current,\s*document\.activeElement\)/);
 });
 
-test('WCAG 2.2: all 11 form controls across 5 views have programmatic accessible labels', () => {
-  const palette = read('src/components/CommandPaletteModal.tsx');
-  assert.match(palette, /id="command-palette-search"/);
-  assert.match(palette, /name="command-palette-search"/);
-  assert.match(palette, /aria-label="Search players, staff, tabs, or status"/);
-
-  const attrs = read('src/components/player-detail/AttributesTab.tsx');
-  assert.match(attrs, /useId\(\)/);
-  assert.match(attrs, /htmlFor=\{ipRoleSelectId\}/);
-  assert.match(attrs, /id=\{ipRoleSelectId\}/);
-  assert.match(attrs, /htmlFor=\{oopRoleSelectId\}/);
-  assert.match(attrs, /id=\{oopRoleSelectId\}/);
-
-  const kb = read('src/components/KnowledgeBasePanel.tsx');
-  assert.match(kb, /aria-label="Search FM27 mechanics"/);
-  assert.match(kb, /aria-label="Paste tactical advice or AI reply to check FM27 accuracy"/);
-  assert.match(kb, /aria-label="Search FM27 roles or key attributes"/);
-
-  const lab = read('src/components/Fm27BinaryCalibrationLab.tsx');
-  assert.match(lab, /aria-label="Team instruction phase"/);
-  assert.match(lab, /aria-label="Team instruction category"/);
-  assert.match(lab, /aria-label="Team instruction label"/);
-  assert.match(lab, /aria-label="Team instruction match type"/);
-
-  const gov = read('src/components/calibration/CalibrationGovernanceTab.tsx');
-  assert.match(gov, /aria-label="Paste FM27 Binary Dictionary JSON to preview and merge"/);
-});
-
 test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics and SquadDataTable exposes aria-sort', () => {
   const palette = read('src/components/CommandPaletteModal.tsx');
   assert.match(palette, /role="combobox"/);

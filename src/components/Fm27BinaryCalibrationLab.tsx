@@ -60,6 +60,7 @@ import {
   isNewFm27BuildDetected,
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
+import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 
@@ -78,41 +79,6 @@ interface Fm27BinaryCalibrationLabProps {
   players: PlayerRecord[];
   onClose: () => void;
   onDictionaryChanged: () => void;
-}
-
-function downloadTextFile(filename: string, content: string): void {
-  const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-function copyTextToClipboard(text: string): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(text);
-  }
-  return new Promise<void>((resolve, reject) => {
-    try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', 'true');
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      const copied = document.execCommand('copy');
-      document.body.removeChild(area);
-      if (copied) resolve();
-      else reject(new Error('Clipboard copy was rejected.'));
-    } catch (err) {
-      reject(err instanceof Error ? err : new Error('Clipboard copy failed.'));
-    }
-  });
 }
 
 export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> = ({
@@ -203,17 +169,25 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   };
 
   const handleCopyPatchDiagnosticReport = () => {
-    copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload))
-      .then(() => setStatusNotice('Patch diagnostic report copied to clipboard.'))
-      .catch(() => setStatusNotice('Could not copy the patch diagnostic report automatically.'));
+    void copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload)).then((copied) => {
+      setStatusNotice(
+        copied
+          ? 'Patch diagnostic report copied to clipboard.'
+          : 'Could not copy the patch diagnostic report automatically.'
+      );
+    });
   };
 
   const handleCopyAgentHandoff = () => {
-    copyTextToClipboard(
+    void copyTextToClipboard(
       formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile))
-    )
-      .then(() => setStatusNotice('Agent handoff packet copied to clipboard.'))
-      .catch(() => setStatusNotice('Could not copy the agent handoff packet automatically.'));
+    ).then((copied) => {
+      setStatusNotice(
+        copied
+          ? 'Agent handoff packet copied to clipboard.'
+          : 'Could not copy the agent handoff packet automatically.'
+      );
+    });
   };
 
   // Current active save as a CompactBinaryDiffSnapshot
@@ -480,7 +454,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               onClick={() =>
                 downloadTextFile(
                   `fm27-binary-dictionary-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
-                  exportDictionaryJson(dict)
+                  exportDictionaryJson(dict),
+                  'application/json'
                 )
               }
               className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap"
@@ -920,7 +895,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
-                          aria-label="Team instruction label"
+                          aria-label="Team instruction option"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
                           className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
@@ -1464,7 +1439,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 onCopyAgentHandoff={handleCopyAgentHandoff}
                 onImportJsonPreview={handleImportJsonPreview}
                 onApplyImportMerge={handleApplyImportMerge}
-                onDownloadTextFile={downloadTextFile}
+                onDownloadTextFile={(filename, content) => {
+                  downloadTextFile(filename, content, 'application/json');
+                }}
                 onNotifySaved={notifySaved}
                 onSetStatusNotice={setStatusNotice}
               />
