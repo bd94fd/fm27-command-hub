@@ -455,7 +455,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <Search className="h-4 w-4 text-emerald-400 shrink-0" />
           <input
             ref={inputRef}
+            id="command-palette-search"
+            name="commandPaletteSearch"
             type="text"
+            aria-label="Search players, staff, tabs, or status"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search player, staff, tab, or status (trial, expiring, free…)"
