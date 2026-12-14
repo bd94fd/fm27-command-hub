@@ -7,7 +7,7 @@
  * everything down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useMemo } from 'react';
 import type { ComponentProps } from 'react';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
@@ -35,6 +35,64 @@ import type { PersistedCustomSlot } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
+import type {
+  ClubFinancialInput,
+  ClubLeagueContextInput,
+} from '../../utils/transferAudit';
+
+export function buildClubFinancialInput(
+  hydratedFmSave: HydratedSaveState | null
+): ClubFinancialInput | null {
+  return hydratedFmSave?.decodedPayload?.finances ||
+    hydratedFmSave?.canonicalBalanceNum !== null
+    ? {
+        balanceNum:
+          hydratedFmSave?.canonicalBalanceNum ??
+          hydratedFmSave?.decodedPayload?.finances?.balance ??
+          null,
+        wagePayrollWeekly:
+          hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null,
+        wageBudgetWeekly:
+          hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
+        transferBudgetRemaining:
+          hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ??
+          null,
+        monthlyBurnRate:
+          hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+      }
+    : null;
+}
+
+export function buildRecruitmentLeagueContext(
+  hydratedFmSave: HydratedSaveState | null,
+  liveGovernance: ClubGovernanceState | null
+): ClubLeagueContextInput {
+  return {
+    competitionName:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
+      hydratedFmSave?.divisionBenchmarks?.competitionName ??
+      hydratedFmSave?.competitionRules?.competitionName ??
+      null,
+    leaguePosition:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
+    totalClubs:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
+      hydratedFmSave?.divisionBenchmarks?.clubCount ??
+      null,
+    points: hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null,
+    played: hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null,
+    competitionRules: hydratedFmSave?.competitionRules ?? null,
+    transferWindowOpen:
+      typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen ===
+      'boolean'
+        ? hydratedFmSave.decodedPayload.transferWindows.isOpen
+        : null,
+    boardObjectiveSummary:
+      (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]
+        ?.target ?? null,
+    mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
+  };
+}
 
 const AutoSyncWorkspace = lazy(() =>
   import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace }))
@@ -207,6 +265,16 @@ export function AppMainContent(props: AppMainContentProps) {
     onDeleteShortlist,
     onRemoveFromShortlist,
   } = props;
+
+  const clubFinances = useMemo(
+    () => buildClubFinancialInput(hydratedFmSave),
+    [hydratedFmSave]
+  );
+
+  const recruitmentLeagueContext = useMemo(
+    () => buildRecruitmentLeagueContext(hydratedFmSave, liveGovernance),
+    [hydratedFmSave, liveGovernance]
+  );
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
   const leagueRecordLabel =
@@ -438,28 +506,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 matches={matches}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
                 saveDate={saveDate}
-                finances={
-                  hydratedFmSave?.decodedPayload?.finances ||
-                  hydratedFmSave?.canonicalBalanceNum !== null
-                    ? {
-                        balanceNum:
-                          hydratedFmSave?.canonicalBalanceNum ??
-                          hydratedFmSave?.decodedPayload?.finances?.balance ??
-                          null,
-                        wagePayrollWeekly:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.wagePayrollWeekly ?? null,
-                        wageBudgetWeekly:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.wageBudgetWeekly ?? null,
-                        transferBudgetRemaining:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.transferBudgetRemaining ?? null,
-                        monthlyBurnRate:
-                          hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
-                      }
-                    : null
-                }
+                finances={clubFinances}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
@@ -496,56 +543,9 @@ export function AppMainContent(props: AppMainContentProps) {
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
-                finances={
-                  hydratedFmSave?.decodedPayload?.finances ||
-                  hydratedFmSave?.canonicalBalanceNum !== null
-                    ? {
-                        balanceNum:
-                          hydratedFmSave?.canonicalBalanceNum ??
-                          hydratedFmSave?.decodedPayload?.finances?.balance ??
-                          null,
-                        wagePayrollWeekly:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.wagePayrollWeekly ?? null,
-                        wageBudgetWeekly:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.wageBudgetWeekly ?? null,
-                        transferBudgetRemaining:
-                          hydratedFmSave?.decodedPayload?.finances
-                            ?.transferBudgetRemaining ?? null,
-                        monthlyBurnRate:
-                          hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
-                      }
-                    : null
-                }
+                finances={clubFinances}
                 financialRunway={hydratedFmSave?.financialRunway ?? null}
-                leagueContext={{
-                  competitionName:
-                    hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
-                    hydratedFmSave?.divisionBenchmarks?.competitionName ??
-                    hydratedFmSave?.competitionRules?.competitionName ??
-                    null,
-                  leaguePosition:
-                    hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
-                  totalClubs:
-                    hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
-                    hydratedFmSave?.divisionBenchmarks?.clubCount ??
-                    null,
-                  points:
-                    hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null,
-                  played:
-                    hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null,
-                  competitionRules: hydratedFmSave?.competitionRules ?? null,
-                  transferWindowOpen:
-                    typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen ===
-                    'boolean'
-                      ? hydratedFmSave.decodedPayload.transferWindows.isOpen
-                      : null,
-                  boardObjectiveSummary:
-                    (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]
-                      ?.target ?? null,
-                  mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
-                }}
+                leagueContext={recruitmentLeagueContext}
                 transferWindows={hydratedFmSave?.decodedPayload?.transferWindows ?? null}
                 activeTransferOffers={hydratedFmSave?.decodedPayload?.activeTransferOffers ?? []}
                 competitionRules={hydratedFmSave?.competitionRules ?? null}
