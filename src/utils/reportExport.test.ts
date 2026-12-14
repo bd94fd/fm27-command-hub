@@ -187,6 +187,42 @@ test('CSV cells are quoted only when they need to be', () => {
   assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
 });
 
+test('csvCell neutralizes formula prefixes in strings while preserving signed numbers', () => {
+  assert.equal(csvCell('=1+1'), "'=1+1");
+  assert.equal(csvCell('+1+1'), "'+1+1");
+  assert.equal(csvCell('-1+1'), "'-1+1");
+  assert.equal(csvCell('@SUM(1,1)'), '"\'@SUM(1,1)"');
+  assert.equal(csvCell('\t=1+1'), '"\'\t=1+1"');
+  assert.equal(csvCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(csvCell(' =1+1'), "' =1+1");
+  assert.equal(csvCell('  +CMD()'), "'  +CMD()");
+  assert.equal(csvCell(' \tfoo'), '"\' \tfoo"');
+  assert.equal(csvCell('=HYPERLINK("http://example.test","go")'), '"\'=HYPERLINK(""http://example.test"",""go"")"');
+  assert.equal(csvCell('-5'), "'-5");
+  assert.equal(csvCell(-5), '-5');
+  assert.equal(csvCell(-12.5), '-12.5');
+});
+
+test('buildReportCsv neutralizes untrusted formula prefixes in squad player names', () => {
+  const hostileNames = ['=1+1', '+1+1', '-1+1', '@SUM(1+1)', '\t=1+1', '\r=1+1', ' =1+1'];
+  for (const name of hostileNames) {
+    const reportCsv = buildReportCsv('squad', {
+      clubName: 'Test Club',
+      saveDate: '2026-12-14',
+      players: [makePlayer({ id: 'hostile', name, position: 'ST' })],
+    });
+    const dataRow = reportCsv.replace(/^\uFEFF/, '').split('\r\n')[1];
+    assert.ok(dataRow, `expected data row for ${JSON.stringify(name)}`);
+    const firstComma = dataRow.indexOf(',');
+    const nameFieldStart = dataRow.slice(firstComma + 1);
+    const unquotedStart = nameFieldStart.startsWith('"') ? nameFieldStart.slice(1) : nameFieldStart;
+    assert.ok(
+      unquotedStart.startsWith("'"),
+      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`
+    );
+  }
+});
+
 test('toCsv uses CRLF line endings and one row per line', () => {
   const csv = toCsv([
     ['a', 'b'],
