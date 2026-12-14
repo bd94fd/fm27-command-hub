@@ -12,7 +12,6 @@ import {
   formatStaffJobRatings,
   formatStars,
   formatWeeklyStaffPayroll,
-  getBestStaffRoleRating,
   getHeadlineStaffRoleRating,
   getStaffHeadlineDisplay,
   isStaffContractExpiringSoon,
@@ -60,7 +59,7 @@ const sampleCoach: StaffRecord = {
 test('calculateAllStaffRoleRatings ranks highest coaching specialty first', () => {
   const ratings = calculateAllStaffRoleRatings(sampleCoach.attributes);
   assert.ok(ratings.length >= 10);
-  const best = getBestStaffRoleRating(sampleCoach);
+  const best = getHeadlineStaffRoleRating(sampleCoach);
   assert.match(best.label, /Attacking/);
   assert.ok(best.stars >= 4.0);
   assert.equal(formatStars(best.stars), `${best.stars.toFixed(1)}★`);
