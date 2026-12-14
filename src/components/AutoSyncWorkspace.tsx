@@ -91,7 +91,10 @@ import {
   shouldPrewarmLocalDecoder,
   type DecodeTarget,
 } from '../utils/decodeTarget';
-import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
+import {
+  shouldRunPreFlightAnalystValidation,
+  shouldShowPreFlightWarningBanner,
+} from '../utils/analystFeedHelpers';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
@@ -182,6 +185,8 @@ export type PlayerAutoUpdate = ExtendedPlayerAutoUpdate;
 
 
 interface AutoSyncWorkspaceProps {
+  isActive?: boolean;
+  isMobileHomeOpen?: boolean;
   matches: MatchLogEntry[];
   players: PlayerRecord[];
   staff?: StaffRecord[];
@@ -237,6 +242,8 @@ interface AutoSyncWorkspaceProps {
 }
 
 export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
+  isActive = true,
+  isMobileHomeOpen = false,
   matches,
   players,
   staff = [],
@@ -466,7 +473,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setLivePreFlightValidation(null);
       return;
     }
-    if (!isDesktopViewport && mobileHubView !== 'chat') {
+    if (
+      !shouldRunPreFlightAnalystValidation({
+        hasLoadedSave,
+        isActive,
+        isDesktopViewport,
+        isMobileHomeOpen,
+        mobileHubView,
+      })
+    ) {
       return;
     }
     let cancelled = false;
@@ -514,6 +529,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     };
   }, [
     hasLoadedSave,
+    isActive,
+    isMobileHomeOpen,
     isDesktopViewport,
     mobileHubView,
     clubName,
