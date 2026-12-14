@@ -5,14 +5,14 @@ Quick module index; subsystem detail lives in `docs/`.
 ## 1. Entrypoints, Shell & Deployment
 - `server.ts` — Express 5 entrypoint (`trust proxy`, Helmet, gzip, pre-body `HUB_ACCESS_TOKEN` gate on `/api/fm27`, 25 MB cap, JSON `/api/{*splat}` 404, Vite dev / `dist/` SPA fallback).
 - `src/App.tsx`, `src/hooks/`, `src/components/shell/` — Root React 19 shell, app hooks (`useAppNavigation`, `useSavePersistence`, `useFmSaveImport`, `useFmFileIngest`, `useAnalystDispatch`, `useOverlayState`, `useCampaignSummaries`, `useLiveGovernance`, `usePwaLifecycle`, `useUploadWakeLock`), and chrome (`AppHeader`, `AppMainContent`, `AppOverlays`, `BackgroundSyncPill`, `ClubBaselineStrip`). See `docs/component-map.md`.
-- `Dockerfile` / `render.yaml` — 2-stage container (`/opt/fmsave-venv` `fmsave==0.18.4`, `PORT=8080`, `GET /api/health`).
+- `Dockerfile` / `render.yaml` — 2-stage container (`/opt/fmsave-venv` `fmsave==0.18.5`, `PORT=8080`, `GET /api/health`).
 - `.github/workflows/ci.yml` & `release.yml` — CI (`py_compile`, Python tests, `lint`, `format:check`, `test:coverage:quiet`, `build`, `budget:check`, `verify:precache`) and `v*` tag releases (`docs/release-process.md`).
 - `vercel.json` — PR previews & production static deploy; mirrors `server/contentSecurityPolicy.ts` CSP and SPA rewrites excluding `/api/`.
 
 ## 2. `.fm` Save Decoding Pipeline
-- `public/fm-save-mapper.py` — Pass 0 Python extractor (`fmsave 0.14.4+`, pinned `0.18.4`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON & `step_*` API. **Large (~11k lines): use `rg -n` + bounded reads.**
+- `public/fm-save-mapper.py` — Pass 0 Python extractor (`fmsave 0.14.4+`, pinned `0.18.5`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON & `step_*` API. **Large (~11k lines): use `rg -n` + bounded reads.**
 - `public/fm_layout_patcher.py` — Runtime FM27 layout patcher, dynamic build registration, telemetry reset.
-- `public/fm-save-worker.js` — Pyodide `314.0.8` Web Worker (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, `?v=47`).
+- `public/fm-save-worker.js` — Pyodide `314.0.8` Web Worker (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, `?v=48`).
 - `server/routes/fmDecodeRoutes.ts` — Opt-in chunked upload (`/init`, `/chunk`, `/finish`, `/job/:jobId`), 1 GB total / 8 MB chunk caps, single-job `503`, `507` OOM fallback, `rawPayloadJson` passthrough.
 - `src/services/fmSaveReader.ts` & `src/workers/fmSaveWorkerClient.ts` — On-phone decode client (terminates worker after decode/cancel) + opt-in server upload (2 MB slices × 4) with Pyodide fallback.
 - `src/utils/fmSaveHydrator.ts`, `hydrateAnalystContext.ts`, `analystPayload.ts` — Payload hydration, Analyst context block, diagnostics & pre-flight validation.
