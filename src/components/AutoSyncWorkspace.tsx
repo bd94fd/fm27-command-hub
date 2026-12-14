@@ -783,24 +783,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const handleCopyText = async (id: string, text: string) => {
     if (!text.trim()) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
+    const { copyTextToClipboard } = await import('../utils/reportDelivery');
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       setCopiedId(id);
       window.setTimeout(() => {
         setCopiedId((curr) => (curr === id ? null : curr));
       }, 1800);
-    } catch {
+    } else {
       setChatError('Could not copy to clipboard in this browser.');
     }
   };
