@@ -22,7 +22,11 @@ test('production allows exactly the sources the decoder needs', () => {
   const csp = buildContentSecurityPolicy('production');
   if (!csp.enabled) throw new Error('expected enforcement');
   assert.ok(csp.directives['script-src'].includes("'wasm-unsafe-eval'"));
-  assert.ok(csp.directives['script-src'].includes('https://cdn.jsdelivr.net'));
+  assert.ok(csp.directives['script-src'].includes('https://cdn.jsdelivr.net/pyodide/'));
+  assert.ok(
+    !csp.directives['script-src'].includes('https://cdn.jsdelivr.net'),
+    'bare cdn.jsdelivr.net origin must not be allowed in script-src',
+  );
   assert.ok(csp.directives['connect-src'].includes('https://cdn.jsdelivr.net'));
   // micropip installs the fmsave wheel from PyPI on first use.
   assert.ok(csp.directives['connect-src'].includes('https://pypi.org'));
