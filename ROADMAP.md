@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 13 December 2026 · Status: complete (all active items R01–R169 done; R60, R62, R63 deferred)
+Last updated: 14 December 2026 · Status: complete (all items R01–R170 done; 0 open items)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -14,19 +14,11 @@ Archived roadmaps:
 - Read-only share links remain club summaries; never commit `.fm` saves, decoded payloads, screenshots, `__pycache__/`, or build output.
 - **Bug terms:** **P0** crash/data loss/broken boot; **P1** wrong result or screen/Analyst disagreement; **P2** layout, scroll, wording, or minor visual fault.
 
-## Current baseline (13 December 2026)
+## Current baseline (14 December 2026)
 
 - **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=46`).
 - **Tests & coverage:** `1,245+` TypeScript tests + `82` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
 - **App shell:** Six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`); 4-world mobile strip (`Today · Matchday · Squad · Transfers` + header `Ask`) verified at `390×844`, `412×915`, and `448×998`.
-
-## Deferred trust items (only when explicitly requested)
-
-| ID | Item | Status / Note | Effort |
-| --- | --- | --- | --- |
-| R60 | Second-club real-save coverage | Deferred — needs second-club `.fm` file & self-hosted runner (`FM27_REAL_SAVE_DIR`). | M |
-| R62 | Manual screen-reader pass | Deferred — requires hands-on TalkBack/VoiceOver walk (`a11y:audit` covers WCAG 2.2 AA). | M |
-| R63 | Real-phone offline proof | Deferred — requires physical Android PWA offline check (`offline:check` covers Chromium). | M |
 
 ## Status
 
@@ -40,4 +32,5 @@ Archived roadmaps:
 - **R167** — Done. Removed `DataQualityPanel` from `shared-lazy-ui` in `vite.config.ts` so `saveDataQuality` stays truly isolated on the Data Quality tab, and consolidated the 13 tiny secondary sub-tab chunks from `R165`–`R166` into 3 cycle-free domain lazy chunks (`lazy-player-detail-tabs`, `lazy-tactics-subtabs`, `lazy-transfers-subtabs`) to reclaim gzipped app JS headroom and precache entries.
 - **R168** — Done. Lazy-loaded `MatchXgMomentumChart`, `RollingXgTrendChart`, and `MatchdayXgPulseRibbon` in `MatchLogArchive.tsx` (grouped cleanly in `lazy-match-charts` in `vite.config.ts`), severed `SquadAnalyticsTable.tsx` from eager `shared-lazy-save-runtime` via dynamic `import('../services/saveCache')` on archive reset, folded exclusive helpers (`pitchFamiliarity`, `OutputPercentilePizzaChart`, `playerRoleChartProfile`, `playerOutputPizza`, `shortlistFilterEngine`) into their owning `lazy-*` groups to eliminate static chunk import cycles (`54` precache entries), and locked the new boundaries in `src/utils/startupBundle.test.ts`.
 - **R169** — Done. Cleared all 4 moderate npm audit advisories (`glob` / `minimatch` under `vite-plugin-pwa` → `workbox-build`) via semver-compatible `overrides` (`glob@^14.0.9`, `minimatch@^11.0.13`) in `package.json` (`0` vulnerabilities, `553` licences clean), and completed full release sign-off across all 15 verification gates including `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `a11y:audit` (43 checks), `mobile:gate`, `offline:check` (29 checks), and real-save `smoke:e2e` (52 checks across desktop + mobile Pyodide on `auto_save.fm`).
-- **Next up:** Active roadmap complete (`R01`–`R169` done). Only the 3 explicitly deferred physical-device / second-save items remain (`R60`, `R62`, `R63`).
+- **R170** — Done. Closed and removed the 3 optional deferred manual items (`R60`, `R62`, `R63`) at Bobby's request — automated coverage (`a11y:audit`, `offline:check`, real-save `smoke:e2e`, and unit/Python suites) remains active.
+- **Next up:** None — roadmap complete (`0` open items).
