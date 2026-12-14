@@ -166,3 +166,90 @@ test('recommendTrainingFromEffectiveness sorts weakest measured factors first an
   assert.equal(recs[1].factorLabel, 'Opposition Scouting');
   assert.equal(recs[1].priority, 'Medium');
 });
+
+test('FM27_TOUCHLINE_ROLES precomputes allowedPositions sets and preserves exact parity with direct scoreTouchlineRole', () => {
+  for (const role of FM27_TOUCHLINE_ROLES) {
+    assert.ok(role.allowedPositions instanceof Set);
+    assert.ok(role.allowedPositions.size > 0, `Role ${role.name} should have precomputed positions`);
+  }
+
+  const fixtures: PlayerRecord[] = [
+    makeStriker({ id: 'p-st', position: 'ST', positionRatings: { ST: 20, AML: 16, MC: 4 } }),
+    makeStriker({ id: 'p-dc', position: 'DC', positionRatings: { DC: 20, DM: 15 } }),
+    makeStriker({ id: 'p-fb', position: 'DL', positionRatings: { DL: 18, DR: 20, WBL: 16 } }),
+    makeStriker({
+      id: 'p-zero-fit',
+      position: 'DL',
+      positionRatings: { DL: 15, DR: 20 },
+      attributes: {
+        pace: 1,
+        acceleration: 1,
+        finishing: 1,
+        offTheBall: 1,
+        composure: 1,
+        anticipation: 1,
+        firstTouch: 1,
+        dribbling: 1,
+        workRate: 1,
+        stamina: 1,
+        decisions: 1,
+        determination: 1,
+        tackling: 1,
+        strength: 1,
+        jumpingReach: 1,
+        agility: 1,
+        balance: 1,
+        teamwork: 1,
+        aggression: 1,
+        passing: 1,
+        technique: 1,
+        heading: 1,
+        marking: 1,
+        positioning: 1,
+        concentration: 1,
+        crossing: 1,
+        vision: 1,
+      },
+    }),
+    makeStriker({
+      id: 'p-empty-attrs',
+      position: 'MC',
+      positionRatings: { MC: 20 },
+      attributes: {} as PlayerRecord['attributes'],
+    }),
+  ];
+
+  for (const player of fixtures) {
+    const profile = evaluateDualPhaseRoles(player, 5);
+    const expectedIn = FM27_TOUCHLINE_ROLES.filter((r) => r.phase === 'in')
+      .map((r) => scoreTouchlineRole(r, player))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s && s.eligible))
+      .sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0) || b.fit - a.fit);
+    const expectedOut = FM27_TOUCHLINE_ROLES.filter((r) => r.phase === 'out')
+      .map((r) => scoreTouchlineRole(r, player))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s && s.eligible))
+      .sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0) || b.fit - a.fit);
+
+    assert.deepEqual(profile.bestInPossession, expectedIn[0] ?? null);
+    assert.deepEqual(profile.bestOutOfPossession, expectedOut[0] ?? null);
+    assert.deepEqual(profile.topInPossession, expectedIn.slice(0, 5));
+    assert.deepEqual(profile.topOutOfPossession, expectedOut.slice(0, 5));
+  }
+});
+
+test('evaluateDualPhaseRoles short-circuits ineligible roles and evaluates 500 players rapidly', () => {
+  const striker = makeStriker({ positionRatings: { ST: 20 } });
+  const gkRole = FM27_TOUCHLINE_ROLES.find((r) => r.position_groups.includes('Goalkeeper'));
+  assert.ok(gkRole);
+
+  // eligibleOnly=true returns null immediately without computing attribute fit
+  assert.equal(scoreTouchlineRole(gkRole, striker, { ST: 20 }, true), null);
+
+  const start = performance.now();
+  for (let i = 0; i < 500; i += 1) {
+    const profile = evaluateDualPhaseRoles(striker, 3);
+    assert.ok(profile.bestInPossession !== null);
+  }
+  const elapsedMs = performance.now() - start;
+  assert.ok(elapsedMs < 500, `Expected 500 role evaluations in <500ms, took ${elapsedMs.toFixed(1)}ms`);
+});

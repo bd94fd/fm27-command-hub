@@ -134,6 +134,7 @@ const decodeJobs = new Map<string, DecodeJobEntry>();
 const activeTempPaths = new Set<string>();
 const activeDecodeChildren = new Set<ReturnType<typeof spawn>>();
 let cachedPythonRuntime: ServerPythonRuntime | null = null;
+let inFlightPythonProbe: Promise<ServerPythonRuntime> | null = null;
 
 function getTotalPendingUploadBytes(excludeUploadId?: string): number {
   let total = 0;
@@ -434,7 +435,21 @@ const cleanupInterval = setInterval(() => {
 }, 60_000);
 cleanupInterval.unref();
 
-async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPythonRuntime> {
+export type PythonProbeExecutor = (
+  bin: string,
+  args: string[],
+  options: { timeout: number; maxBuffer: number },
+) => Promise<{ stdout: string }>;
+
+export function resetPythonProbeStateForTests(): void {
+  cachedPythonRuntime = null;
+  inFlightPythonProbe = null;
+}
+
+export async function detectServerPythonFmsave(
+  forceRefresh = false,
+  probeExec: PythonProbeExecutor = execFileAsync,
+): Promise<ServerPythonRuntime> {
   const now = Date.now();
   const cacheTtlMs = cachedPythonRuntime?.available
     ? PYTHON_PROBE_SUCCESS_TTL_MS
@@ -442,54 +457,68 @@ async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPyt
   if (!forceRefresh && cachedPythonRuntime && now - cachedPythonRuntime.checkedAtMs < cacheTtlMs) {
     return cachedPythonRuntime;
   }
-
-  const candidates = Array.from(
-    new Set(
-      [
-        process.env.FMSAVE_PYTHON,
-        '/opt/fmsave-venv/bin/python3',
-        '/opt/fmsave-venv/bin/python',
-        path.join(process.cwd(), '.venv-fmsave', 'bin', 'python3'),
-        'python3',
-      ].filter((v): v is string => Boolean(v && v.trim())),
-    ),
-  );
-
-  for (const bin of candidates) {
-    try {
-      const { stdout } = await execFileAsync(
-        bin,
-        [
-          '-c',
-          'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
-        ],
-        { timeout: 20_000, maxBuffer: 64 * 1024 },
-      );
-      const parsed = JSON.parse((stdout || '').trim()) as {
-        py?: string;
-        fm?: string;
-      };
-      cachedPythonRuntime = {
-        available: true,
-        pythonBin: bin,
-        pythonVersion: parsed.py || null,
-        fmsaveVersion: parsed.fm || null,
-        checkedAtMs: now,
-      };
-      return cachedPythonRuntime;
-    } catch {
-      // Try next Python binary candidate
-    }
+  if (!forceRefresh && inFlightPythonProbe) {
+    return inFlightPythonProbe;
   }
 
-  cachedPythonRuntime = {
-    available: false,
-    pythonBin: null,
-    pythonVersion: null,
-    fmsaveVersion: null,
-    checkedAtMs: now,
-  };
-  return cachedPythonRuntime;
+  const probePromise = (async (): Promise<ServerPythonRuntime> => {
+    const candidates = Array.from(
+      new Set(
+        [
+          process.env.FMSAVE_PYTHON,
+          '/opt/fmsave-venv/bin/python3',
+          '/opt/fmsave-venv/bin/python',
+          path.join(process.cwd(), '.venv-fmsave', 'bin', 'python3'),
+          'python3',
+        ].filter((v): v is string => Boolean(v && v.trim())),
+      ),
+    );
+
+    for (const bin of candidates) {
+      try {
+        const { stdout } = await probeExec(
+          bin,
+          [
+            '-c',
+            'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
+          ],
+          { timeout: 20_000, maxBuffer: 64 * 1024 },
+        );
+        const parsed = JSON.parse((stdout || '').trim()) as {
+          py?: string;
+          fm?: string;
+        };
+        cachedPythonRuntime = {
+          available: true,
+          pythonBin: bin,
+          pythonVersion: parsed.py || null,
+          fmsaveVersion: parsed.fm || null,
+          checkedAtMs: now,
+        };
+        return cachedPythonRuntime;
+      } catch {
+        // Try next Python binary candidate
+      }
+    }
+
+    cachedPythonRuntime = {
+      available: false,
+      pythonBin: null,
+      pythonVersion: null,
+      fmsaveVersion: null,
+      checkedAtMs: now,
+    };
+    return cachedPythonRuntime;
+  })();
+
+  inFlightPythonProbe = probePromise;
+  try {
+    return await probePromise;
+  } finally {
+    if (inFlightPythonProbe === probePromise) {
+      inFlightPythonProbe = null;
+    }
+  }
 }
 
 /**

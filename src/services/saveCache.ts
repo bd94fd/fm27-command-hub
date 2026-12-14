@@ -358,9 +358,9 @@ export async function getCachedDecodedSavePayload<T>(
   );
 }
 
-function writeSaveHistoryPointOnce(
+function writeSaveHistoryPointsOnce(
   db: IDBDatabase,
-  point: SaveHistoryPoint
+  points: readonly SaveHistoryPoint[]
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -372,7 +372,9 @@ function writeSaveHistoryPointOnce(
     try {
       const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
       const store = tx.objectStore(SNAPSHOT_HISTORY_STORE);
-      store.put(point, point.cacheKey);
+      for (const point of points) {
+        store.put(point, point.cacheKey);
+      }
 
       const pruneMeta = (meta: Array<{ cacheKey: string; capturedAt: string }>) => {
         if (meta.length <= MAX_SNAPSHOT_POINTS) return;
@@ -432,21 +434,23 @@ function writeSaveHistoryPointOnce(
 }
 
 /**
- * Persists a compact SaveHistoryPoint in IndexedDB (pruning oldest beyond MAX_SNAPSHOT_POINTS,
- * with automatic 1-shot QuotaExceededError eviction of cached full saves).
+ * Persists multiple SaveHistoryPoint snapshots in a single IndexedDB connection,
+ * single readwrite transaction, and single prune pass enforcing MAX_SNAPSHOT_POINTS
+ * (with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
-export async function putSaveHistoryPoint(
-  point: SaveHistoryPoint
+export async function putSaveHistoryPointsBatch(
+  points: readonly SaveHistoryPoint[]
 ): Promise<boolean> {
+  if (points.length === 0) return true;
   const db = await openSaveCacheDb();
   if (!db) return false;
   try {
-    const first = await writeSaveHistoryPointOnce(db, point);
+    const first = await writeSaveHistoryPointsOnce(db, points);
     if (first.ok) return true;
     if (first.quotaExceeded) {
       const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
       if (evicted > 0) {
-        const retry = await writeSaveHistoryPointOnce(db, point);
+        const retry = await writeSaveHistoryPointsOnce(db, points);
         return retry.ok;
       }
     }
@@ -458,6 +462,16 @@ export async function putSaveHistoryPoint(
       // ignore close errors
     }
   }
+}
+
+/**
+ * Persists a compact SaveHistoryPoint in IndexedDB (pruning oldest beyond MAX_SNAPSHOT_POINTS,
+ * with automatic 1-shot QuotaExceededError eviction of cached full saves).
+ */
+export async function putSaveHistoryPoint(
+  point: SaveHistoryPoint
+): Promise<boolean> {
+  return putSaveHistoryPointsBatch([point]);
 }
 
 /**

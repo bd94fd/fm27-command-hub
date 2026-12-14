@@ -6,7 +6,11 @@ import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
-import { createFmDecodeRouter } from './routes/fmDecodeRoutes.ts';
+import {
+  createFmDecodeRouter,
+  detectServerPythonFmsave,
+  resetPythonProbeStateForTests,
+} from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
 async function startTestServer(app: Awaited<ReturnType<typeof createApp>>) {
@@ -1017,5 +1021,70 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ prompt: 'test' }),
     });
     assert.equal(blockedRes.status, 401);
+  });
+
+  it('coalesces concurrent detectServerPythonFmsave probes into a single execution', async () => {
+    resetPythonProbeStateForTests();
+    let execCalls = 0;
+    const mockExec = async () => {
+      execCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return { stdout: JSON.stringify({ py: '3.13.2', fm: '0.18.5' }) };
+    };
+
+    try {
+      const concurrent = await Promise.all([
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+      ]);
+
+      assert.equal(execCalls, 1, 'Concurrent cold-start probes should coalesce into one execution');
+      for (const runtime of concurrent) {
+        assert.equal(runtime.available, true);
+        assert.equal(runtime.fmsaveVersion, '0.18.5');
+        assert.strictEqual(runtime, concurrent[0]);
+      }
+
+      // Subsequent call within TTL hits cache without re-probing
+      const cached = await detectServerPythonFmsave(false, mockExec);
+      assert.equal(execCalls, 1);
+      assert.strictEqual(cached, concurrent[0]);
+
+      // forceRefresh starts a fresh probe
+      const refreshed = await detectServerPythonFmsave(true, mockExec);
+      assert.equal(execCalls, 2);
+      assert.equal(refreshed.available, true);
+
+      // Concurrent failing probes also coalesce and clear inFlightPythonProbe in finally
+      resetPythonProbeStateForTests();
+      let failProbeRuns = 0;
+      const seenBins = new Set<string>();
+      const failingExec = async (bin: string) => {
+        if (!seenBins.has(bin)) {
+          seenBins.add(bin);
+          if (seenBins.size === 1) failProbeRuns += 1;
+        } else {
+          failProbeRuns += 1;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        throw new Error('python not found');
+      };
+
+      const failedResults = await Promise.all([
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+      ]);
+      assert.equal(failProbeRuns, 1);
+      for (const runtime of failedResults) {
+        assert.equal(runtime.available, false);
+        assert.strictEqual(runtime, failedResults[0]);
+      }
+    } finally {
+      resetPythonProbeStateForTests();
+    }
   });
 });

@@ -8,6 +8,9 @@ import {
   diffSaveHistoryPoints,
   getSaveCacheStats,
   listSaveHistoryPoints,
+  MAX_SNAPSHOT_POINTS,
+  putSaveHistoryPointsBatch,
+  SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -204,4 +207,188 @@ test('IndexedDB helpers degrade safely in Node/non-IDB environments', async () =
   const stats = await getSaveCacheStats();
   assert.equal(stats.indexedDbAvailable, false);
   assert.equal(stats.snapshotPointsCount, 0);
+});
+
+function createCountingMockIndexedDb() {
+  const stores = new Map<string, Map<string, unknown>>([
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+  ]);
+  const counts = { open: 0, transaction: 0, openCursor: 0, close: 0 };
+
+  const mockIndexedDb = {
+    open() {
+      counts.open += 1;
+      const req: {
+        result: unknown;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+        onblocked: (() => void) | null;
+        onupgradeneeded: (() => void) | null;
+      } = {
+        result: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+        onupgradeneeded: null,
+      };
+
+      const db = {
+        objectStoreNames: {
+          contains: (name: string) => stores.has(name),
+        },
+        createObjectStore: (name: string) => {
+          if (!stores.has(name)) stores.set(name, new Map());
+        },
+        close: () => {
+          counts.close += 1;
+        },
+        transaction: (storeNames: string | string[]) => {
+          counts.transaction += 1;
+          const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+          const tx: {
+            error: unknown;
+            oncomplete: (() => void) | null;
+            onerror: (() => void) | null;
+            onabort: (() => void) | null;
+            objectStore: (name: string) => unknown;
+          } = {
+            error: null,
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: (name: string) => {
+              if (!names.includes(name)) throw new Error(`Store ${name} not in transaction`);
+              const map = stores.get(name) ?? new Map<string, unknown>();
+              stores.set(name, map);
+              return {
+                put: (value: unknown, key: string) => {
+                  map.set(key, value);
+                },
+                delete: (key: string) => {
+                  map.delete(key);
+                },
+                getAll: () => {
+                  const getReq: { result: unknown[]; onsuccess: (() => void) | null } = {
+                    result: Array.from(map.values()),
+                    onsuccess: null,
+                  };
+                  queueMicrotask(() => getReq.onsuccess?.());
+                  return getReq;
+                },
+                openCursor: () => {
+                  counts.openCursor += 1;
+                  const entries = Array.from(map.entries());
+                  let idx = 0;
+                  const cursorReq: {
+                    result: { key: string; value: unknown; continue: () => void } | null;
+                    onsuccess: (() => void) | null;
+                  } = {
+                    result: null,
+                    onsuccess: null,
+                  };
+                  const step = () => {
+                    if (idx < entries.length) {
+                      const [key, value] = entries[idx];
+                      idx += 1;
+                      cursorReq.result = {
+                        key,
+                        value,
+                        continue: () => queueMicrotask(step),
+                      };
+                    } else {
+                      cursorReq.result = null;
+                    }
+                    cursorReq.onsuccess?.();
+                    if (cursorReq.result === null) {
+                      queueMicrotask(() => tx.oncomplete?.());
+                    }
+                  };
+                  queueMicrotask(step);
+                  return cursorReq;
+                },
+              };
+            },
+          };
+          return tx;
+        },
+      };
+
+      req.result = db;
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  return { mockIndexedDb, stores, counts };
+}
+
+test('putSaveHistoryPointsBatch persists all snapshots and enforces MAX_SNAPSHOT_POINTS in a single DB open and transaction', async () => {
+  const prevIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const { mockIndexedDb, stores, counts } = createCountingMockIndexedDb();
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+
+  try {
+    // Empty batch should short-circuit without opening IndexedDB
+    assert.equal(await putSaveHistoryPointsBatch([]), true);
+    assert.equal(counts.open, 0);
+
+    // Batch write 5 snapshots -> 1 DB open, 1 transaction, 1 cursor pass
+    const smallBatch = Array.from({ length: 5 }, (_, i) => ({
+      ...createSaveHistoryPoint({
+        saveName: 'zelzate.fm',
+        inGameDate: `0${i + 1}/09/2027`,
+        clubName: 'KVV Zelzate',
+        players: [makePlayer()],
+      }),
+      capturedAt: `2027-09-0${i + 1}T12:00:00.000Z`,
+    }));
+
+    assert.equal(await putSaveHistoryPointsBatch(smallBatch), true);
+    assert.equal(counts.open, 1);
+    assert.equal(counts.transaction, 1);
+    assert.equal(counts.openCursor, 1);
+    assert.equal(counts.close, 1);
+    assert.equal(stores.get(SNAPSHOT_HISTORY_STORE)?.size, 5);
+
+    // Batch write MAX_SNAPSHOT_POINTS + 5 snapshots -> enforces MAX_SNAPSHOT_POINTS in 1 DB open
+    stores.get(SNAPSHOT_HISTORY_STORE)?.clear();
+    counts.open = 0;
+    counts.transaction = 0;
+    counts.openCursor = 0;
+    counts.close = 0;
+
+    const totalToWrite = MAX_SNAPSHOT_POINTS + 5;
+    const largeBatch = Array.from({ length: totalToWrite }, (_, i) => {
+      const day = String(i + 1).padStart(3, '0');
+      return {
+        ...createSaveHistoryPoint({
+          saveName: `zelzate_${day}.fm`,
+          inGameDate: '01/10/2027',
+          clubName: 'KVV Zelzate',
+          players: [makePlayer()],
+        }),
+        capturedAt: `2027-10-01T00:00:${day}Z`,
+      };
+    });
+
+    assert.equal(await putSaveHistoryPointsBatch(largeBatch), true);
+    assert.equal(counts.open, 1);
+    assert.equal(counts.transaction, 1);
+    assert.equal(counts.openCursor, 1);
+    assert.equal(counts.close, 1);
+
+    const remaining = stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(remaining.size, MAX_SNAPSHOT_POINTS);
+    // Oldest 5 should be pruned, newest retained
+    assert.equal(remaining.has(largeBatch[0].cacheKey), false);
+    assert.equal(remaining.has(largeBatch[4].cacheKey), false);
+    assert.equal(remaining.has(largeBatch[5].cacheKey), true);
+    assert.equal(remaining.has(largeBatch[totalToWrite - 1].cacheKey), true);
+  } finally {
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
 });
