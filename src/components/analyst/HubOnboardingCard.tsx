@@ -76,6 +76,8 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
       <input
         ref={welcomeFileInputRef}
         id="welcome-fm-upload"
+        name="welcomeFmSave"
+        aria-label="Import .fm save file"
         type="file"
         accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
         multiple

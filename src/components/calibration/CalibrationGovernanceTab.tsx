@@ -175,6 +175,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={jsonFileInputRef}
+              id="calibration-dictionary-json-upload"
+              name="dictionaryImportJson"
+              aria-label="Import calibration dictionary JSON"
               type="file"
               accept=".json,application/json"
               className="hidden"
