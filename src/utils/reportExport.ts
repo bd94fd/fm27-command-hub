@@ -68,9 +68,18 @@ function num(value: number | null | undefined, digits = 0): string {
   return value.toFixed(digits);
 }
 
-/** RFC 4180 quoting: wrap when the value holds a comma, quote, tab or newline. */
+const FORMULA_PREFIX = /^\s*[=+\-@\t\r]/;
+const PLAIN_NEGATIVE_NUMBER = /^-\d+(?:\.\d+)?$/;
+
+function neutralizeCsvFormula(value: unknown, text: string): string {
+  if (typeof value === 'number' || text.length === 0) return text;
+  if (PLAIN_NEGATIVE_NUMBER.test(text)) return text;
+  return FORMULA_PREFIX.test(text) ? `'${text}` : text;
+}
+
+/** RFC 4180 quoting with CWE-1236 formula neutralization for spreadsheet safety. */
 export function csvCell(value: unknown): string {
-  const text = cell(value);
+  const text = neutralizeCsvFormula(value, cell(value));
   if (!/["\t\r\n,]/.test(text)) return text;
   return `"${text.replace(/"/g, '""')}"`;
 }

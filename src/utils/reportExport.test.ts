@@ -187,6 +187,131 @@ test('CSV cells are quoted only when they need to be', () => {
   assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
 });
 
+test('csvCell neutralizes formula-triggering characters while preserving legitimate negative numbers', () => {
+  assert.equal(csvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(csvCell('+CMD|"/C calc"!A0'), '"\'+CMD|""/C calc""!A0"');
+  assert.equal(csvCell('-2+3+cmd|"/C calc"!A0'), '"\'-2+3+cmd|""/C calc""!A0"');
+  assert.equal(csvCell('@SUM(1+1)'), "'@SUM(1+1)");
+  assert.equal(csvCell('\t=1+1'), '"\'\t=1+1"');
+  assert.equal(csvCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(csvCell('  =1+1'), "'  =1+1");
+  assert.equal(csvCell(' \tSponsor'), '"\' \tSponsor"');
+  assert.equal(csvCell(' \rOpponent'), '"\' \rOpponent"');
+  assert.equal(csvCell('\n+1+1'), '"\'\n+1+1"');
+
+  // Legitimate negative numbers remain intact
+  assert.equal(csvCell(-12), '-12');
+  assert.equal(csvCell(-1.5), '-1.5');
+  assert.equal(csvCell('-12'), '-12');
+  assert.equal(csvCell('-1.5'), '-1.5');
+});
+
+test('buildReportCsv neutralizes formula injection in player, staff, match, and sponsor names', () => {
+  const hostilePlayers: PlayerRecord[] = [
+    makePlayer({ id: 'hp1', name: '=HYPERLINK("http://evil.example","Click")', position: 'ST' }),
+    makePlayer({ id: 'hp2', name: '+1+1', position: 'MC', rating: -1.5 }),
+  ];
+  const hostileStaff: StaffRecord[] = [
+    {
+      ...staff[0],
+      id: 'hs1',
+      name: '-Coach Evil',
+      role: '@Manager',
+    } as unknown as StaffRecord,
+  ];
+  const hostileMatches: MatchLogEntry[] = [
+    {
+      ...matches[0],
+      id: 'hm1',
+      competition: '\tCup',
+      opponent: '\rRival FC',
+      potm: '  =IMPORTXML("http://evil.example","//a")',
+    } as unknown as MatchLogEntry,
+  ];
+  const hostileFinances: ClubFinancesPanelData = {
+    ...finances,
+    sponsorships: [
+      {
+        name: '=SponsorCo',
+        type: 'Main',
+        annualValueLabel: '£250K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+      {
+        name: '+PlusSponsor',
+        type: 'Kit',
+        annualValueLabel: '£100K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+      {
+        name: '-MinusSponsor',
+        type: 'Sleeve',
+        annualValueLabel: '£50K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+      {
+        name: '@AtSponsor',
+        type: 'Stadium',
+        annualValueLabel: '£75K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+      {
+        name: '\tTabSponsor',
+        type: 'Training',
+        annualValueLabel: '£25K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+      {
+        name: '\rCrSponsor',
+        type: 'Partner',
+        annualValueLabel: '£10K',
+        start: '01/07/2026',
+        expires: '30/06/2028',
+        datesReordered: false,
+      },
+    ],
+  };
+
+  const hostileContext: ReportContext = {
+    ...context,
+    players: hostilePlayers,
+    staff: hostileStaff,
+    matches: hostileMatches,
+    finances: hostileFinances,
+  };
+
+  const squadCsv = buildReportCsv('squad', hostileContext);
+  assert.ok(squadCsv.includes('"\'=HYPERLINK(""http://evil.example"",""Click"")"'));
+  assert.ok(squadCsv.includes(",'+1+1,"));
+  assert.ok(squadCsv.includes(',-1.50,'));
+
+  const staffCsv = buildReportCsv('staff', hostileContext);
+  assert.ok(staffCsv.includes("'-Coach Evil,'@Manager,"));
+
+  const matchesCsv = buildReportCsv('matches', hostileContext);
+  assert.ok(matchesCsv.includes('"\'\tCup"'));
+  assert.ok(matchesCsv.includes('"\'\rRival FC"'));
+  assert.ok(matchesCsv.includes('"\'  =IMPORTXML(""http://evil.example"",""//a"")"'));
+
+  const financesCsv = buildReportCsv('finances', hostileContext);
+  assert.ok(financesCsv.includes("Sponsorship,'=SponsorCo,"));
+  assert.ok(financesCsv.includes("Sponsorship,'+PlusSponsor,"));
+  assert.ok(financesCsv.includes("Sponsorship,'-MinusSponsor,"));
+  assert.ok(financesCsv.includes("Sponsorship,'@AtSponsor,"));
+  assert.ok(financesCsv.includes('Sponsorship,"\'\tTabSponsor",'));
+  assert.ok(financesCsv.includes('Sponsorship,"\'\rCrSponsor",'));
+});
+
 test('toCsv uses CRLF line endings and one row per line', () => {
   const csv = toCsv([
     ['a', 'b'],
