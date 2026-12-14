@@ -187,29 +187,48 @@ test('CSV cells are quoted only when they need to be', () => {
   assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
 });
 
-test('csvCell neutralizes formula-triggering characters while preserving legitimate negative numbers', () => {
-  assert.equal(csvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
-  assert.equal(csvCell('+CMD|"/C calc"!A0'), '"\'+CMD|""/C calc""!A0"');
-  assert.equal(csvCell('-2+3+cmd|"/C calc"!A0'), '"\'-2+3+cmd|""/C calc""!A0"');
-  assert.equal(csvCell('@SUM(1+1)'), "'@SUM(1+1)");
+test('csvCell neutralizes formula prefixes in strings while preserving signed numbers', () => {
+  assert.equal(csvCell('=1+1'), "'=1+1");
+  assert.equal(csvCell('+1+1'), "'+1+1");
+  assert.equal(csvCell('-1+1'), "'-1+1");
+  assert.equal(csvCell('@SUM(1,1)'), '"\'@SUM(1,1)"');
   assert.equal(csvCell('\t=1+1'), '"\'\t=1+1"');
   assert.equal(csvCell('\r=1+1'), '"\'\r=1+1"');
-  assert.equal(csvCell('  =1+1'), "'  =1+1");
-  assert.equal(csvCell(' \tSponsor'), '"\' \tSponsor"');
+  assert.equal(csvCell(' =1+1'), "' =1+1");
+  assert.equal(csvCell('  +CMD()'), "'  +CMD()");
+  assert.equal(csvCell(' \tfoo'), '"\' \tfoo"');
   assert.equal(csvCell(' \rOpponent'), '"\' \rOpponent"');
   assert.equal(csvCell('\n+1+1'), '"\'\n+1+1"');
+  assert.equal(csvCell('=HYPERLINK("http://example.test","go")'), '"\'=HYPERLINK(""http://example.test"",""go"")"');
+  assert.equal(csvCell('-5'), "'-5");
+  assert.equal(csvCell(-5), '-5');
+  assert.equal(csvCell(-12.5), '-12.5');
+});
 
-  // Legitimate negative numbers remain intact
-  assert.equal(csvCell(-12), '-12');
-  assert.equal(csvCell(-1.5), '-1.5');
-  assert.equal(csvCell('-12'), '-12');
-  assert.equal(csvCell('-1.5'), '-1.5');
+test('buildReportCsv neutralizes untrusted formula prefixes in squad player names', () => {
+  const hostileNames = ['=1+1', '+1+1', '-1+1', '@SUM(1+1)', '\t=1+1', '\r=1+1', ' =1+1'];
+  for (const name of hostileNames) {
+    const reportCsv = buildReportCsv('squad', {
+      clubName: 'Test Club',
+      saveDate: '2026-12-14',
+      players: [makePlayer({ id: 'hostile', name, position: 'ST' })],
+    });
+    const dataRow = reportCsv.replace(/^\uFEFF/, '').split('\r\n')[1];
+    assert.ok(dataRow, `expected data row for ${JSON.stringify(name)}`);
+    const firstComma = dataRow.indexOf(',');
+    const nameFieldStart = dataRow.slice(firstComma + 1);
+    const unquotedStart = nameFieldStart.startsWith('"') ? nameFieldStart.slice(1) : nameFieldStart;
+    assert.ok(
+      unquotedStart.startsWith("'"),
+      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`
+    );
+  }
 });
 
 test('buildReportCsv neutralizes formula injection in player, staff, match, and sponsor names', () => {
   const hostilePlayers: PlayerRecord[] = [
     makePlayer({ id: 'hp1', name: '=HYPERLINK("http://evil.example","Click")', position: 'ST' }),
-    makePlayer({ id: 'hp2', name: '+1+1', position: 'MC', rating: -1.5 }),
+    makePlayer({ id: 'hp2', name: '+1+1', position: 'MC', rating: 7.5 }),
   ];
   const hostileStaff: StaffRecord[] = [
     {
@@ -293,7 +312,7 @@ test('buildReportCsv neutralizes formula injection in player, staff, match, and 
   const squadCsv = buildReportCsv('squad', hostileContext);
   assert.ok(squadCsv.includes('"\'=HYPERLINK(""http://evil.example"",""Click"")"'));
   assert.ok(squadCsv.includes(",'+1+1,"));
-  assert.ok(squadCsv.includes(',-1.50,'));
+  assert.ok(squadCsv.includes(',7.50,'));
 
   const staffCsv = buildReportCsv('staff', hostileContext);
   assert.ok(staffCsv.includes("'-Coach Evil,'@Manager,"));

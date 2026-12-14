@@ -77,18 +77,6 @@ export function defaultPanelForTab(tab: string): string | null {
 }
 
 /**
- * Detects legacy `?tab=tactics&panel=playbook` links after Playbook moved into
- * Knowledge Base (R135), so App.tsx can open Knowledge Base on the Playbook tab.
- */
-export function isLegacyPlaybookPanelParam(search: string): boolean {
-  if (!search) return false;
-  const params = new URLSearchParams(search);
-  const rawTab = (params.get('tab') || '').trim().toLowerCase();
-  const rawPanel = (params.get('panel') || '').trim().toLowerCase();
-  return rawTab === 'tactics' && rawPanel === 'playbook';
-}
-
-/**
  * Reads `?tab=` and `?panel=`. Unknown values become null instead of being trusted, so a
  * hand-edited or stale URL cannot leave the app in a state it cannot render.
  */

@@ -68,20 +68,19 @@ function num(value: number | null | undefined, digits = 0): string {
   return value.toFixed(digits);
 }
 
-const FORMULA_PREFIX = /^\s*[=+\-@\t\r]/;
-const PLAIN_NEGATIVE_NUMBER = /^-\d+(?:\.\d+)?$/;
+const CSV_FORMULA_PREFIX = /^[ \t\r\n\f\v]*[=+\-@\t\r]/;
 
-function neutralizeCsvFormula(value: unknown, text: string): string {
-  if (typeof value === 'number' || text.length === 0) return text;
-  if (PLAIN_NEGATIVE_NUMBER.test(text)) return text;
-  return FORMULA_PREFIX.test(text) ? `'${text}` : text;
-}
-
-/** RFC 4180 quoting with CWE-1236 formula neutralization for spreadsheet safety. */
+/**
+ * RFC 4180 quoting with spreadsheet formula-prefix neutralization:
+ * non-number strings starting with =, +, -, @, tab, or CR (even after leading
+ * ASCII whitespace) are prefixed with a single quote so spreadsheet apps treat
+ * them as literal text rather than formulas.
+ */
 export function csvCell(value: unknown): string {
-  const text = neutralizeCsvFormula(value, cell(value));
-  if (!/["\t\r\n,]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
+  const text = cell(value);
+  const safe = typeof value !== 'number' && CSV_FORMULA_PREFIX.test(text) ? `'${text}` : text;
+  if (!/["\t\r\n,]/.test(safe)) return safe;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function toCsv(rows: ReadonlyArray<ReadonlyArray<unknown>>): string {
