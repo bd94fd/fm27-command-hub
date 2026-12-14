@@ -39,7 +39,7 @@
 ## Verification & operational lessons
 
 - **Single-command gate:** run `npm run verify:gate` before pushing (Python compile/tests under `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`, `lint`, `format:check`, `test:coverage:quiet`, `build`, `budget:check`, `verify:precache`). Add `-- --browser=ui` for screen changes or `-- --browser=save` for save/decode/offline changes (`--browser=all` runs all serial Chrome gates on port `12000`/`9222`). Run one browser gate at a time.
-- **Python venv:** keep system `python3` free of `fmsave`; use `FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3` (`fmsave==0.18.4`) for local server decode and real-save Python tests.
+- **Python venv:** keep system `python3` free of `fmsave`; use `FMSAVE_PYTHON=/tmp/fmsave-venv/bin/python3` (`fmsave==0.18.5`) for local server decode and real-save Python tests.
 - **Floors:** `test:coverage:quiet` enforces `92%` lines / `79%` branches / `89%` functions across `src/**/*.ts` and `server/**/*.ts`; `budget:check` enforces `performanceBudget.ts`; run `audit:security` and `licenses:check` after dependency changes.
 - **Browser gates:** clear origin storage (`Storage.clearDataForOrigin`), handle `beforeunload`, disable HTTP cache, and unregister stale service workers before trusting a failed measurement. Use one server in-place for `parity:snapshot`/`parity:compare`.
 - **Security & telemetry:** mirror CSP between `server/contentSecurityPolicy.ts` and `vercel.json`; never bundle `HUB_ACCESS_TOKEN`; keep usage signals strictly allow-listed in `src/types/usageSignals.ts`.

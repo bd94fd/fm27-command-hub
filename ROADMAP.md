@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: active (Wave 33: R171–R174)
+Last updated: 14 December 2026 · Status: complete (all items R01–R174 done; 0 open items)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -16,8 +16,8 @@ Archived roadmaps:
 
 ## Current baseline (14 December 2026)
 
-- **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=47`).
-- **Tests & coverage:** `1,245+` TypeScript tests + `83` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
+- **Save decoder:** `fmsave==0.18.5` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=48`).
+- **Tests & coverage:** `1,254` TypeScript tests + `83` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
 - **App shell:** Six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`); 4-world mobile strip (`Today · Matchday · Squad · Transfers` + header `Ask`) verified at `390×844`, `412×915`, and `448×998`.
 
 ## Status
@@ -36,4 +36,5 @@ Archived roadmaps:
 - **R171** — Done. Profiled `step_open()` with `cProfile` on `auto_save.fm` and discovered `_extract_captaincy()` was still triggering the cold `ctx.player_records()` binary scan during Stage 1; deferred `save.captaincy()` into `step_players()` (`_populate_deferred_captaincy`, `?v=47`), cutting `step_open()` nearly in half (`22.04s → 11.41s`, `-10.6s`) while preserving 100% real-save fingerprint parity and exact `binaryProbedFields` ordering.
 - **R172** — Done. Extracted lightweight `src/utils/squadPoolSummary.ts` (`isFirstTeamPlayer`, `countSquadPool`, `describeSquadPool`) and re-exported it from `squadViewHelpers.ts` so `AutoSyncWorkspace.tsx` no longer eagerly pulls the `79 KB` `squadViewHelpers` chunk on Hub load; lazy-loaded `LastMatchTacticBlueprintCard` in `TacticalWarRoom.tsx` into `lazy-tactics-subtabs` in `vite.config.ts` (`0` chunk cycles) and locked both boundaries in `src/utils/startupBundle.test.ts`.
 - **R173** — Done. Dynamically imported `chatStorage` inside `src/hooks/useClearAllData.ts` so chat persistence stays off the initial shell, and added `src/utils/r173EdgeCoverage.test.ts` covering `chatStorage`, `shortlistAgentQuotes`, and `playerRoleChartProfile` edge branches to raise branch coverage headroom cleanly above the `79%` CI floor.
-- **Next up:** **R174** (upstream & release hygiene check).
+- **R174** — Done. Ran upstream & release hygiene checks, upgraded `fmsave` `0.18.4 → 0.18.5` (`?v=48`, 100% real-save parity on `auto_save.fm`), `vite` `8.4.2 → 8.4.3`, and `prettier` `3.10.2 → 3.10.3` with `0` vulnerabilities and `553` licences clean.
+- **Next up:** None — roadmap complete (`0` open items).
