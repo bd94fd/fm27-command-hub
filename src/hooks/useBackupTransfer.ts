@@ -59,13 +59,8 @@ export function useBackupTransfer({
       emitFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return;
     }
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = backupFileName(current.saveDate);
-    a.click();
-    URL.revokeObjectURL(url);
+    const { downloadTextFile } = await import('../utils/reportDelivery');
+    downloadTextFile(backupFileName(current.saveDate), json, 'application/json');
     notify();
   }, []);
 
