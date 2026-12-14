@@ -7,7 +7,7 @@
  *
  * Two allowances are real requirements, not convenience:
  * - `'wasm-unsafe-eval'`: the phone decoder compiles WebAssembly.
- * - `https://cdn.jsdelivr.net`: Pyodide is loaded from there by the save worker.
+ * - `https://cdn.jsdelivr.net/pyodide/`: Pyodide is loaded from there by the save worker.
  *
  * Development is left alone because the Vite dev server injects inline scripts
  * and needs a websocket for hot reload.
@@ -22,7 +22,7 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
     enabled: true,
     directives: {
       'default-src': ["'self'"],
-      'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net'],
+      'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net/pyodide/'],
       'worker-src': ["'self'", 'blob:'],
       'child-src': ["'self'", 'blob:'],
       'connect-src': [

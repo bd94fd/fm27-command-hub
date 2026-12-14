@@ -187,6 +187,76 @@ test('CSV cells are quoted only when they need to be', () => {
   assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
 });
 
+test('CSV cells neutralize formula prefixes for strings while preserving numeric values', () => {
+  // Formula triggers at start of string
+  assert.equal(csvCell('=CMD()'), "'=CMD()");
+  assert.equal(csvCell('+1+1'), "'+1+1");
+  assert.equal(csvCell('-2+3'), "'-2+3");
+  assert.equal(csvCell('@SUM(1+1)'), "'@SUM(1+1)");
+  assert.equal(csvCell('\t=1+1'), `"'\t=1+1"`);
+  assert.equal(csvCell('\r=1+1'), `"'\r=1+1"`);
+  assert.equal(csvCell('\tplain'), `"'\tplain"`);
+  assert.equal(csvCell('\rplain'), `"'\rplain"`);
+  // Leading spaces before formula triggers
+  assert.equal(csvCell('  =HYPERLINK("http://evil")'), `"'  =HYPERLINK(""http://evil"")"`);
+  assert.equal(csvCell('  +CMD'), "'  +CMD");
+  assert.equal(csvCell('  -1+2'), "'  -1+2");
+  assert.equal(csvCell('  @SUM(A1,B1)'), `"'  @SUM(A1,B1)"`);
+  // Legitimate numeric values remain intact
+  assert.equal(csvCell(-12), '-12');
+  assert.equal(csvCell(-1.5), '-1.5');
+  assert.equal(csvCell(0), '0');
+  assert.equal(csvCell(42.5), '42.5');
+});
+
+test('CSV exports neutralize formula-prefixed player, staff, match, and sponsor names', () => {
+  const hostileContext: ReportContext = {
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players: [makePlayer({ id: 'h1', name: '=HYPERLINK("http://evil","Click")', position: 'ST' })],
+    staff: [
+      {
+        ...staff[0],
+        name: '+1+1 Coach',
+      },
+    ],
+    matches: [
+      {
+        ...matches[0],
+        opponent: '-2+3 United',
+        potm: '@SUM(A1)',
+      },
+    ],
+    finances: {
+      ...finances,
+      sponsorships: [
+        {
+          ...finances.sponsorships[0],
+          name: '\t=Sponsor',
+        },
+        {
+          ...finances.sponsorships[0],
+          name: '\r=Backer',
+        },
+      ],
+    },
+  };
+
+  const squadCsv = buildReportCsv('squad', hostileContext);
+  assert.ok(squadCsv.includes(`"'=HYPERLINK(""http://evil"",""Click"")"`));
+
+  const staffCsv = buildReportCsv('staff', hostileContext);
+  assert.ok(staffCsv.includes("'+1+1 Coach"));
+
+  const matchesCsv = buildReportCsv('matches', hostileContext);
+  assert.ok(matchesCsv.includes("'-2+3 United"));
+  assert.ok(matchesCsv.includes("'@SUM(A1)"));
+
+  const financesCsv = buildReportCsv('finances', hostileContext);
+  assert.ok(financesCsv.includes(`"'\t=Sponsor"`));
+  assert.ok(financesCsv.includes(`"'\r=Backer"`));
+});
+
 test('toCsv uses CRLF line endings and one row per line', () => {
   const csv = toCsv([
     ['a', 'b'],

@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R179 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R180 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -42,4 +42,5 @@ Archived roadmaps:
 - **R177** — Done. Lazy-loaded `AnalystChatFeed` (gated on active turns/sending), `AnalystLevelPicker`, and `NextMatchBriefingCard` out of `AutoSyncWorkspace.tsx` into a cycle-free `lazy-analyst-panels` chunk in `vite.config.ts`, shrinking the Hub chunk sharply and locked in `src/utils/startupBundle.test.ts`.
 - **R178** — Done. Analysed Chrome DevTools `performance_start_trace` (`RenderBlocking`) and switched `VitePWA` `injectRegister` from `'auto'` to `'script-defer'` in `vite.config.ts` so `/registerSW.js` no longer blocks first paint (`0` render-blocking JS requests), verified in a follow-up live trace and locked in `src/utils/startupBundle.test.ts`.
 - **R179** — Done. Closed out Wave 34 (`R176`–`R179`) and tagged `v1.0.0` on `main` to publish the first official GitHub Release via `.github/workflows/release.yml`.
+- **R180** — Done. Hardened application security across four fronts: enforced strict per-field character caps on AI request fields (`clubName`, `message`, `activeShape`, `history`, and `match-debrief` `compactPayload`), neutralized CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) in `csvCell` while preserving numeric values, scoped CSP `script-src` to `https://cdn.jsdelivr.net/pyodide/` in `server/contentSecurityPolicy.ts` and `vercel.json`, and allow-listed Python decoder subprocess environment variables in `server/routes/fmDecodeRoutes.ts`.
 - **Next up:** None — roadmap complete (`0` open items).
