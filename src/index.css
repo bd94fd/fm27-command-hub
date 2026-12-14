@@ -101,6 +101,10 @@
   outline-color: #34d399;
 }
 
+[data-scrollable-table-region]:focus-visible {
+  outline-offset: -2px;
+}
+
 /*
  * slate-500 lands at ~4.1:1 on the slate-950 surfaces used across the app,
  * below the 4.5:1 AA minimum for small text. In dark mode it resolves to

@@ -6,6 +6,7 @@ import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
 import { MetricInfoPopover } from '../MetricInfoPopover';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
 const FinancesStat: React.FC<{
   label: string;
@@ -256,7 +257,10 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           )}
 
           {showFullLedger && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <ScrollableTableRegion
+              label="Monthly cashflow ledger"
+              className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"
+            >
               <table className="w-full text-left font-mono text-xs tabular-nums">
                 <thead className="bg-slate-100 dark:bg-slate-900 text-micro uppercase text-slate-500 dark:text-slate-400">
                   <tr>
@@ -325,7 +329,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           )}
         </div>
       )}
