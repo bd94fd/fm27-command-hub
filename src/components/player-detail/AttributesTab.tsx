@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useId } from 'react';
 import { scorePlayerForFm27Role, type Fm27RoleItem } from '../../utils/fm27RoleMatcher';
 import { attrColorClass, normalizeAttrKey, type AttrRowItem } from '../../utils/playerDetailFormat';
 import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionInsights';
@@ -90,6 +91,8 @@ export function AttributesTab({
   onSelectIpRole,
   onSelectOopRole,
 }: AttributesTabProps) {
+  const ipRoleSelectId = useId();
+  const oopRoleSelectId = useId();
   const renderAttrRow = (item: AttrRowItem) => (
     <AttributeRow key={item.label} item={item} highlightedKeys={highlightedKeys} />
   );
@@ -209,10 +212,14 @@ export function AttributesTab({
       {/* IP / OOP role highlight selector with live Fit % */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
         <div className="min-w-0">
-          <label className="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+          <label
+            htmlFor={ipRoleSelectId}
+            className="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1"
+          >
             In-Possession (IP) Role Highlight
           </label>
           <select
+            id={ipRoleSelectId}
             value={effectiveIpRole}
             onChange={(e) => onSelectIpRole(e.target.value)}
             className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
@@ -229,10 +236,14 @@ export function AttributesTab({
           </select>
         </div>
         <div className="min-w-0">
-          <label className="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1">
+          <label
+            htmlFor={oopRoleSelectId}
+            className="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1"
+          >
             Out-of-Possession (OOP) Role Highlight
           </label>
           <select
+            id={oopRoleSelectId}
             value={effectiveOopRole}
             onChange={(e) => onSelectOopRole(e.target.value)}
             className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"

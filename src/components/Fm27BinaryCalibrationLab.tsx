@@ -60,6 +60,8 @@ import {
   isNewFm27BuildDetected,
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
+import { useModalDialog } from '../hooks/useModalDialog';
+import { trapTabKey } from '../utils/focusTrap';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -122,6 +124,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   onDictionaryChanged,
 }) => {
   const [activeTab, setActiveTab] = useState<CalibrationLabTab>(initialTab);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
   const [dict, setDict] = useState<Fm27BinaryDictionary>(() => loadFm27BinaryDictionary());
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -432,12 +437,18 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="FM27 Binary Calibration Lab"
     >
-      <div className="flex flex-col w-full max-w-6xl max-h-[92vh] rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl">
+      <div
+        ref={surfaceRef}
+        tabIndex={-1}
+        onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
+        className="flex flex-col w-full max-w-6xl max-h-[92vh] rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl focus:outline-none"
+      >
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/70">
           <div className="min-w-0">
@@ -870,6 +881,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
                         <select
+                          aria-label="Team instruction phase"
                           value={tiBindPhase}
                           onChange={(e) => {
                             const nextPhase = e.target.value as TeamInstructionPhase;
@@ -890,6 +902,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction category"
                           value={tiBindCategory}
                           onChange={(e) => {
                             const nextCat = e.target.value;
@@ -907,6 +920,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction label"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
                           className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
@@ -920,6 +934,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                         <div className="flex items-center gap-2">
                           <select
+                            aria-label="Team instruction match type"
                             value={tiBindMatchType}
                             onChange={(e) =>
                               setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')

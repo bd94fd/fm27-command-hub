@@ -15,6 +15,7 @@ import {
   getAnalystLevelOption,
   type AnalystLevelId,
 } from '../../utils/metricExplainers';
+import { usePopoverFocus } from '../../hooks/usePopoverFocus';
 
 export interface AnalystLevelPickerProps {
   value: AnalystLevelId;
@@ -56,15 +57,16 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
     setCoords({ top: rect.bottom + 6, left });
   }, []);
 
+  usePopoverFocus({
+    isOpen: open,
+    isModal: isNarrow,
+    panelRef,
+    triggerRef,
+    onClose: close,
+  });
+
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        close();
-        triggerRef.current?.focus();
-      }
-    };
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
@@ -72,12 +74,10 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
       if (panelRef.current?.contains(target)) return;
       close();
     };
-    window.addEventListener('keydown', onKeyDown);
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('resize', updatePosition);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('resize', updatePosition);
@@ -142,7 +142,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
         type="button"
         aria-label={`Analyst Reasoning Depth: ${active.label} ${active.speedLabel}`}
         aria-expanded={open}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         onClick={() => {
           if (open) {
             close();
@@ -173,10 +173,12 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 />
                 <div
                   ref={panelRef}
+                  tabIndex={-1}
                   role="dialog"
+                  aria-modal="true"
                   aria-label="Analyst reasoning level guide"
                   onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl space-y-3"
+                  className="relative z-10 mx-3 mb-4 rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl space-y-3 focus:outline-none"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -194,7 +196,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                       aria-label="Close Analyst level picker"
                       className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                   {optionsList}
@@ -203,6 +205,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
             ) : coords ? (
               <div
                 ref={panelRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-label="Analyst reasoning level guide"
                 style={{
@@ -211,7 +214,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                   left: coords.left,
                   width: PICKER_WIDTH,
                 }}
-                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl space-y-2"
+                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl space-y-2 focus:outline-none"
               >
                 <div className="flex items-center justify-between gap-2 px-0.5">
                   <span className="text-micro font-bold uppercase tracking-wider text-slate-300">
@@ -223,7 +226,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                     aria-label="Close Analyst level picker"
                     className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
                 {optionsList}

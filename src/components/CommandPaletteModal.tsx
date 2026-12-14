@@ -394,6 +394,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   if (!isOpen) return null;
 
+  const getOptionId = (id: string) =>
+    `command-palette-option-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const activeOptionId = filteredItems[activeIndex]
+    ? getOptionId(filteredItems[activeIndex].id)
+    : undefined;
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -455,7 +461,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <Search className="h-4 w-4 text-emerald-400 shrink-0" />
           <input
             ref={inputRef}
+            id="command-palette-search"
+            name="command-palette-search"
             type="text"
+            role="combobox"
+            aria-label="Search players, staff, tabs, or status"
+            aria-expanded={filteredItems.length > 0}
+            aria-controls="command-palette-listbox"
+            aria-autocomplete="list"
+            aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search player, staff, tab, or status (trial, expiring, free…)"
@@ -501,7 +515,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }
     >
       {/* Results List */}
-      <div className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1">
+      <div
+        id="command-palette-listbox"
+        role="listbox"
+        aria-label="Command palette results"
+        className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
+      >
         {filteredItems.length === 0 ? (
           <div className="py-10 text-center text-xs text-slate-400">
             No matching players, staff, formations, or tabs for &ldquo;{query}&rdquo;.
@@ -512,7 +531,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             return (
               <button
                 key={item.id}
+                id={getOptionId(item.id)}
                 type="button"
+                role="option"
+                aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={item.onSelect}
                 className={`w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${

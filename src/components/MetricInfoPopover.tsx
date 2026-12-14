@@ -14,6 +14,7 @@ import {
   getMetricExplainer,
   type MetricExplainerId,
 } from '../utils/metricExplainers';
+import { usePopoverFocus } from '../hooks/usePopoverFocus';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -66,15 +67,16 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
     setOpen(true);
   };
 
+  usePopoverFocus({
+    isOpen: open,
+    isModal: isNarrow,
+    panelRef,
+    triggerRef,
+    onClose: close,
+  });
+
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        close();
-        triggerRef.current?.focus();
-      }
-    };
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
@@ -82,12 +84,10 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
       if (panelRef.current?.contains(target)) return;
       close();
     };
-    window.addEventListener('keydown', onKeyDown);
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('resize', updatePosition);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('resize', updatePosition);
@@ -125,10 +125,12 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 />
                 <div
                   ref={panelRef}
+                  tabIndex={-1}
                   role="dialog"
+                  aria-modal="true"
                   aria-label={`About ${entry.title}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain"
+                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain focus:outline-none"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-bold text-white leading-snug">
@@ -154,6 +156,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
             ) : coords ? (
               <div
                 ref={panelRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-label={`About ${entry.title}`}
                 onClick={(e) => e.stopPropagation()}
@@ -163,7 +166,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   left: coords.left,
                   width: POPOVER_MAX_WIDTH,
                 }}
-                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5"
+                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
               >
                 <div className="flex items-start justify-between gap-2">
                   <h4 className="text-xs font-bold text-white leading-snug">
