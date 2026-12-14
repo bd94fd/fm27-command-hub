@@ -94,6 +94,8 @@ export function buildRecruitmentLeagueContext(
   };
 }
 
+const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
+
 const AutoSyncWorkspace = lazy(() =>
   import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace }))
 );
@@ -266,16 +268,6 @@ export function AppMainContent(props: AppMainContentProps) {
     onRemoveFromShortlist,
   } = props;
 
-  const clubFinances = useMemo(
-    () => buildClubFinancialInput(hydratedFmSave),
-    [hydratedFmSave]
-  );
-
-  const recruitmentLeagueContext = useMemo(
-    () => buildRecruitmentLeagueContext(hydratedFmSave, liveGovernance),
-    [hydratedFmSave, liveGovernance]
-  );
-
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
@@ -289,6 +281,88 @@ export function AppMainContent(props: AppMainContentProps) {
       : swipeTransition?.direction === 'prev'
         ? 'animate-swipe-in-left'
         : '';
+
+  const hasDecodedFinances = Boolean(hydratedFmSave?.decodedPayload?.finances);
+  const canonicalBalanceNum = hydratedFmSave?.canonicalBalanceNum;
+  const decodedBalance = hydratedFmSave?.decodedPayload?.finances?.balance ?? null;
+  const wagePayrollWeekly =
+    hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null;
+  const wageBudgetWeekly =
+    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
+  const transferBudgetRemaining =
+    hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null;
+  const monthlyBurnRate = hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null;
+
+  const finances = useMemo<ClubFinancialInput | null>(() => {
+    if (!hasDecodedFinances && canonicalBalanceNum === null) {
+      return null;
+    }
+    return {
+      balanceNum: canonicalBalanceNum ?? decodedBalance,
+      wagePayrollWeekly,
+      wageBudgetWeekly,
+      transferBudgetRemaining,
+      monthlyBurnRate,
+    };
+  }, [
+    hasDecodedFinances,
+    canonicalBalanceNum,
+    decodedBalance,
+    wagePayrollWeekly,
+    wageBudgetWeekly,
+    transferBudgetRemaining,
+    monthlyBurnRate,
+  ]);
+
+  const leagueCompetitionName =
+    hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
+    hydratedFmSave?.divisionBenchmarks?.competitionName ??
+    hydratedFmSave?.competitionRules?.competitionName ??
+    null;
+  const leaguePosition =
+    hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
+  const leagueTotalClubs =
+    hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
+    hydratedFmSave?.divisionBenchmarks?.clubCount ??
+    null;
+  const leaguePoints =
+    hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null;
+  const leaguePlayed =
+    hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null;
+  const competitionRules = hydratedFmSave?.competitionRules ?? null;
+  const transferWindowOpen =
+    typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen === 'boolean'
+      ? hydratedFmSave.decodedPayload.transferWindows.isOpen
+      : null;
+  const boardObjectiveSummary =
+    (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ??
+    null;
+  const decodedMentoring = hydratedFmSave?.decodedPayload?.mentoring ?? null;
+
+  const leagueContext = useMemo<ClubLeagueContextInput>(
+    () => ({
+      competitionName: leagueCompetitionName,
+      leaguePosition,
+      totalClubs: leagueTotalClubs,
+      points: leaguePoints,
+      played: leaguePlayed,
+      competitionRules,
+      transferWindowOpen,
+      boardObjectiveSummary,
+      mentoringGroups: decodedMentoring,
+    }),
+    [
+      leagueCompetitionName,
+      leaguePosition,
+      leagueTotalClubs,
+      leaguePoints,
+      leaguePlayed,
+      competitionRules,
+      transferWindowOpen,
+      boardObjectiveSummary,
+      decodedMentoring,
+    ]
+  );
 
   return (
       <main
@@ -506,13 +580,13 @@ export function AppMainContent(props: AppMainContentProps) {
                 matches={matches}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
                 saveDate={saveDate}
-                finances={clubFinances}
+                finances={finances}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
-                mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? []}
-                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? []}
+                mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? EMPTY_ARRAY}
+                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? EMPTY_ARRAY}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 nextCompetitionName={
                   hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
@@ -543,19 +617,21 @@ export function AppMainContent(props: AppMainContentProps) {
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
-                finances={clubFinances}
+                finances={finances}
                 financialRunway={hydratedFmSave?.financialRunway ?? null}
-                leagueContext={recruitmentLeagueContext}
+                leagueContext={leagueContext}
                 transferWindows={hydratedFmSave?.decodedPayload?.transferWindows ?? null}
-                activeTransferOffers={hydratedFmSave?.decodedPayload?.activeTransferOffers ?? []}
-                competitionRules={hydratedFmSave?.competitionRules ?? null}
+                activeTransferOffers={
+                  hydratedFmSave?.decodedPayload?.activeTransferOffers ?? EMPTY_ARRAY
+                }
+                competitionRules={competitionRules}
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
                 scoutedTargets={
                   hydratedFmSave?.recruitmentTargets ??
                   hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-                  []
+                  EMPTY_ARRAY
                 }
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}

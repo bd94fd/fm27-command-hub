@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import type {
   ClubGovernanceState,
@@ -6,7 +6,11 @@ import type {
   LastMatchTacticBlueprint,
 } from '../../types/fmSave';
 import type { TransferActionVerdict } from '../../utils/transferAudit';
-import { evaluateSquadPlayerCard } from '../../utils/cardIntelligenceEngine';
+import {
+  type CardIntelligenceSummary,
+  computeMedianSeniorSquadWage,
+  evaluateSquadPlayerCard,
+} from '../../utils/cardIntelligenceEngine';
 import { resolveCompleteCardColumns } from '../../utils/mobilePitchLayout';
 import {
   EnrichedSquadRow,
@@ -36,6 +40,19 @@ interface SquadCardsListProps {
   sortBy?: SquadSortKey;
 }
 
+const FALLBACK_CARD_EVAL: CardIntelligenceSummary = {
+  verdictLabel: 'Solid Squad Option',
+  tone: 'slate',
+  inlineRationale: '',
+  topStrength: '',
+  primaryRisk: 'Balanced profile',
+  dnaFitPct: 0,
+  valueTag: 'Fair Market Wage',
+  promiseTag: null,
+  tacticalFitNote: '',
+  pizzaSlices: [],
+};
+
 export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   visibleRows,
   players,
@@ -54,6 +71,25 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
     activePresetId
   );
 
+  const cardEvalById = useMemo(() => {
+    const medianSquadWage = computeMedianSeniorSquadWage(players);
+    const map = new Map<string, CardIntelligenceSummary>();
+    for (const player of players) {
+      map.set(
+        player.id,
+        evaluateSquadPlayerCard(player, players, {
+          divisionBenchmarks,
+          activeTactic: lastMatchTactic,
+          governance,
+          transferVerdict: transferVerdictById.get(player.id) ?? null,
+          includePizza: false,
+          medianSquadWage,
+        })
+      );
+    }
+    return map;
+  }, [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]);
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
       {visibleRows.map((row) => {
@@ -69,12 +105,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         const showGoalsFooter = !completeColumns.includes('goalsXg');
         const showValueFooter = !completeColumns.includes('value');
         const showExpiryFooter = !completeColumns.includes('expiry');
-        const cardEval = evaluateSquadPlayerCard(p, players, {
-          divisionBenchmarks,
-          activeTactic: lastMatchTactic,
-          governance,
-          transferVerdict: transferVerdictById.get(p.id) ?? null,
-        });
+        const cardEval = cardEvalById.get(p.id) ?? FALLBACK_CARD_EVAL;
         const tonePill =
           cardEval.tone === 'emerald'
             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
