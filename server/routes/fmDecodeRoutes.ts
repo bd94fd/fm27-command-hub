@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
+import { extractClientIp } from '../middleware/securityGuard.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -24,8 +25,11 @@ const SMALL_JSON_STRICT_VALIDATE_BYTES = 2 * 1024 * 1024; // Strict JSON.parse u
 const MAX_TOTAL_UPLOAD_BYTES = 1024 * 1024 * 1024; // 1024 MB (1 GB) total chunked save limit
 const MAX_TOTAL_PENDING_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB total across all concurrent pending uploads
 const PENDING_UPLOAD_TTL_MS = 15 * 60 * 1000; // 15 minutes of inactivity
+const ZERO_BYTE_UPLOAD_TTL_MS = 60 * 1000; // 60 seconds grace period before first byte arrives
+const MAX_PENDING_UPLOAD_LIFETIME_MS = 60 * 60 * 1000; // 60 minutes hard lifetime cap from creation
 const DECODE_JOB_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_PENDING_UPLOADS = 24;
+const MAX_PENDING_UPLOADS_PER_IP = 2;
 const MAX_TRACKED_JOBS = 40;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TMP_UPLOAD_FILE_RE = /^fm27-save-[0-9a-f-]{36}\.fm$/i;
@@ -106,6 +110,7 @@ interface PendingUploadEntry {
   expectedTotalBytes?: number;
   receivedChunks?: Map<number, number>;
   coveredRanges: ByteRange[];
+  clientIp: string;
   createdAt: number;
   lastActivityAt: number;
 }
@@ -139,9 +144,19 @@ function getTotalPendingUploadBytes(excludeUploadId?: string): number {
   let total = 0;
   for (const [id, entry] of pendingUploads.entries()) {
     if (excludeUploadId && id === excludeUploadId) continue;
-    total += Math.max(entry.bytesReceived, entry.expectedTotalBytes ?? 0);
+    total += entry.bytesReceived;
   }
   return total;
+}
+
+function countPendingUploadsForIp(clientIp: string): number {
+  let count = 0;
+  for (const entry of pendingUploads.values()) {
+    if (entry.clientIp === clientIp) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 function isValidUuid(val: unknown): val is string {
@@ -321,13 +336,15 @@ async function validateJsonObjectFileStreaming(filePath: string): Promise<void> 
   }
 }
 
-async function pruneExpiredUploadsAndJobs(): Promise<void> {
-  const now = Date.now();
+async function pruneExpiredUploadsAndJobs(now: number = Date.now()): Promise<void> {
   const cleanupTasks: Array<Promise<void>> = [];
 
   for (const [uploadId, entry] of pendingUploads.entries()) {
-    // Prune strictly by inactivity (lastActivityAt), never createdAt, so slow mobile uploads never expire mid-transfer
-    if (now - entry.lastActivityAt > PENDING_UPLOAD_TTL_MS) {
+    const inactivityTtlMs =
+      entry.bytesReceived === 0 ? ZERO_BYTE_UPLOAD_TTL_MS : PENDING_UPLOAD_TTL_MS;
+    const expiredByInactivity = now - entry.lastActivityAt > inactivityTtlMs;
+    const expiredByLifetime = now - entry.createdAt > MAX_PENDING_UPLOAD_LIFETIME_MS;
+    if (expiredByInactivity || expiredByLifetime) {
       cleanupTasks.push(disposePendingUpload(uploadId, entry, true));
     }
   }
@@ -961,12 +978,14 @@ export function createFmDecodeRouter(options?: {
   detectRuntime?: () => Promise<ServerPythonRuntime>;
   mapperPath?: string;
   autoTryLayout?: boolean;
+  now?: () => number;
 }): express.Router {
   const router = express.Router();
   const autoTryLayout = options?.autoTryLayout === true;
   const resolveRuntime = options?.detectRuntime ?? detectServerPythonFmsave;
   const resolvedMapperPath =
     options?.mapperPath ?? path.resolve(process.cwd(), 'public', 'fm-save-mapper.py');
+  const now = options?.now ?? (() => Date.now());
 
   router.get('/fm27/decode-status', async (_req, res) => {
     const runtime = await resolveRuntime();
@@ -978,7 +997,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.post('/fm27/decode-save/init', express.json({ limit: '1mb' }), async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
       return res.status(503).json({
@@ -1002,6 +1021,14 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
+    const clientIp = extractClientIp(req);
+    if (countPendingUploadsForIp(clientIp) >= MAX_PENDING_UPLOADS_PER_IP) {
+      return res.status(429).json({
+        error:
+          'Too many concurrent save uploads in progress from your connection. Please finish or cancel an existing upload before starting another.',
+      });
+    }
+
     const rawTotalBytes = (req.body as { totalBytes?: unknown } | undefined)?.totalBytes;
     let expectedTotalBytes: number | undefined;
     if (rawTotalBytes !== undefined && rawTotalBytes !== null) {
@@ -1020,7 +1047,10 @@ export function createFmDecodeRouter(options?: {
 
     const currentPendingBytes = getTotalPendingUploadBytes();
     const projectedPendingBytes = currentPendingBytes + (expectedTotalBytes ?? 0);
-    if (projectedPendingBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES) {
+    if (
+      currentPendingBytes >= MAX_TOTAL_PENDING_UPLOAD_BYTES ||
+      projectedPendingBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES
+    ) {
       return res.status(429).json({
         error:
           'Temporary upload storage limit reached on the server. Please wait a moment and try again.',
@@ -1036,7 +1066,7 @@ export function createFmDecodeRouter(options?: {
 
     try {
       const fh = await fs.promises.open(filePath, 'w+', 0o600);
-      const now = Date.now();
+      const currentMs = now();
       const supportsParallelChunks = expectedTotalBytes !== undefined;
       pendingUploads.set(uploadId, {
         filePath,
@@ -1050,8 +1080,9 @@ export function createFmDecodeRouter(options?: {
         expectedTotalBytes,
         receivedChunks: supportsParallelChunks ? new Map<number, number>() : undefined,
         coveredRanges: [],
-        createdAt: now,
-        lastActivityAt: now,
+        clientIp,
+        createdAt: currentMs,
+        lastActivityAt: currentMs,
       });
       return res.json({
         uploadId,
@@ -1109,7 +1140,7 @@ export function createFmDecodeRouter(options?: {
         }
       }
 
-      entry.lastActivityAt = Date.now();
+      entry.lastActivityAt = now();
 
       const rawOffsetHeader = req.headers['x-fm-chunk-offset'];
       const isParallelSession =
@@ -1210,7 +1241,7 @@ export function createFmDecodeRouter(options?: {
         } else {
           entry.bytesReceived = computeCoveredBytes(entry.coveredRanges);
         }
-        entry.lastActivityAt = Date.now();
+        entry.lastActivityAt = now();
         return res.json({ ok: true, bytesReceived: entry.bytesReceived });
       } catch (err: unknown) {
         return res.status(500).json({
@@ -1221,7 +1252,8 @@ export function createFmDecodeRouter(options?: {
   );
 
   router.get('/fm27/decode-save/upload/:uploadId/status', async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    const currentMs = now();
+    await pruneExpiredUploadsAndJobs(currentMs);
     const uploadId = typeof req.params.uploadId === 'string' ? req.params.uploadId.trim() : '';
     if (!isValidUuid(uploadId)) {
       return res.status(400).json({ error: 'Invalid uploadId.' });
@@ -1232,9 +1264,15 @@ export function createFmDecodeRouter(options?: {
         error: 'Upload session not found or expired.',
       });
     }
-    const now = Date.now();
-    // Refresh inactivity TTL when client checks status to resume
-    entry.lastActivityAt = now;
+    if (entry.bytesReceived > 0) {
+      // Refresh inactivity TTL only when at least one byte has been uploaded
+      entry.lastActivityAt = currentMs;
+    }
+    const inactivityTtlMs =
+      entry.bytesReceived === 0 ? ZERO_BYTE_UPLOAD_TTL_MS : PENDING_UPLOAD_TTL_MS;
+    const remainingByInactivity = inactivityTtlMs - (currentMs - entry.lastActivityAt);
+    const remainingByLifetime = MAX_PENDING_UPLOAD_LIFETIME_MS - (currentMs - entry.createdAt);
+    const holdRemainingMs = Math.max(0, Math.min(remainingByInactivity, remainingByLifetime));
     const supportsParallelChunks =
       entry.expectedTotalBytes !== undefined && entry.receivedChunks !== undefined;
     const receivedOffsets = entry.receivedChunks
@@ -1253,8 +1291,8 @@ export function createFmDecodeRouter(options?: {
       supportsParallelChunks,
       receivedOffsets,
       receivedRanges,
-      holdRemainingMs: Math.max(0, PENDING_UPLOAD_TTL_MS - (now - entry.lastActivityAt)),
-      holdTtlMs: PENDING_UPLOAD_TTL_MS,
+      holdRemainingMs,
+      holdTtlMs: inactivityTtlMs,
     });
   });
 
@@ -1271,7 +1309,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.post('/fm27/decode-save/finish', express.json({ limit: '1mb' }), async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
       return res.status(503).json({
@@ -1364,7 +1402,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.get('/fm27/decode-save/job/:jobId', async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const jobId = typeof req.params.jobId === 'string' ? req.params.jobId.trim() : '';
     if (!isValidUuid(jobId)) {
       return res.status(400).json({ status: 'error', error: 'Invalid jobId.' });
