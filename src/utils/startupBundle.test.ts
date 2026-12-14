@@ -387,3 +387,15 @@ test('R172: AutoSyncWorkspace stays off squadViewHelpers and TacticalWarRoom laz
   assert.match(tacticsSource, /const LastMatchTacticBlueprintCard = lazy\(/);
   assert.match(tacticsSource, /import\('\.\/LastMatchTacticBlueprintCard'\)/);
 });
+
+test('R176: public/robots.txt is valid and PwaStatusBanners install prompt uses fixed positioning to prevent CLS', () => {
+  const robotsTxt = readFileSync(new URL('../../public/robots.txt', import.meta.url), 'utf8');
+  const pwaBannersSource = readFileSync(
+    new URL('../components/PwaStatusBanners.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(robotsTxt, /^User-agent:\s*\*/m);
+  assert.match(robotsTxt, /^Disallow:\s*\/api\//m);
+  assert.match(pwaBannersSource, /fixed\s+bottom-\[/);
+});

@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R175 done; 0 open items)
+Last updated: 14 December 2026 · Status: active (Wave 34: R176–R179)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -38,4 +38,5 @@ Archived roadmaps:
 - **R173** — Done. Dynamically imported `chatStorage` inside `src/hooks/useClearAllData.ts` so chat persistence stays off the initial shell, and added `src/utils/r173EdgeCoverage.test.ts` covering `chatStorage`, `shortlistAgentQuotes`, and `playerRoleChartProfile` edge branches to raise branch coverage headroom cleanly above the `79%` CI floor.
 - **R174** — Done. Ran upstream & release hygiene checks, upgraded `fmsave` `0.18.4 → 0.18.5` (`?v=48`, 100% real-save parity on `auto_save.fm`), `vite` `8.4.2 → 8.4.3`, and `prettier` `3.10.2 → 3.10.3` with `0` vulnerabilities and `553` licences clean.
 - **R175** — Done. Ran Chrome DevTools MCP accessibility audit (`Lighthouse 100/100` Accessibility & Best Practices, heading hierarchy, landmarks, keyboard Tab focus, and DevTools native issues); added `id`, `name`, and `aria-label` to all 6 hidden `<input type="file">` elements across `AppHeader`, `HubOnboardingCard`, `AnalystComposer`, `Fm27BinaryCalibrationLab`, `CalibrationGovernanceTab`, and `SquadTrainingView`, reducing Chrome DevTools form-field issues and orphaned inputs to `0`, locked in `src/utils/r173EdgeCoverage.test.ts`.
-- **Next up:** None — roadmap complete (`0` open items).
+- **R176** — Done. Added valid `public/robots.txt` (`SEO: 91 → 100`) and moved the async `beforeinstallprompt` banner in `PwaStatusBanners.tsx` to a fixed bottom overlay so it never pushes `<main>` or `<footer>` down on first paint (cutting lab CLS `0.72 → 0.05` and achieving **100 / 100 / 100** on Lighthouse Accessibility, Best Practices, and SEO), locked in `src/utils/startupBundle.test.ts`.
+- **Next up:** **R177** (trim `AutoSyncWorkspace.tsx` Hub chunk).
