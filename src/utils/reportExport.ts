@@ -68,19 +68,19 @@ function num(value: number | null | undefined, digits = 0): string {
   return value.toFixed(digits);
 }
 
-function isFormulaInjectionRisk(text: string): boolean {
-  if (text.length === 0) return false;
-  if (text[0] === '\t' || text[0] === '\r') return true;
-  const trimmed = text.trimStart();
-  return trimmed.length > 0 && /^[=+\-@]/.test(trimmed);
-}
+const CSV_FORMULA_PREFIX = /^[ \t\r\n\f\v]*[=+\-@\t\r]/;
 
-/** RFC 4180 quoting with CWE-1236 formula neutralization for non-numeric strings. */
+/**
+ * RFC 4180 quoting with spreadsheet formula-prefix neutralization:
+ * non-number strings starting with =, +, -, @, tab, or CR (even after leading
+ * ASCII whitespace) are prefixed with a single quote so spreadsheet apps treat
+ * them as literal text rather than formulas.
+ */
 export function csvCell(value: unknown): string {
-  const raw = cell(value);
-  const text = typeof value !== 'number' && isFormulaInjectionRisk(raw) ? `'${raw}` : raw;
-  if (!/["\t\r\n,]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
+  const text = cell(value);
+  const safe = typeof value !== 'number' && CSV_FORMULA_PREFIX.test(text) ? `'${text}` : text;
+  if (!/["\t\r\n,]/.test(safe)) return safe;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function toCsv(rows: ReadonlyArray<ReadonlyArray<unknown>>): string {

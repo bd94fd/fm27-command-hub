@@ -49,13 +49,14 @@ export function buildShortlistExportEntries(
   });
 }
 
-function escapeCsvCell(value: string | number | null): string {
+const CSV_FORMULA_PREFIX = /^[ \t\r\n\f\v]*[=+\-@\t\r]/;
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return '';
-  const str = String(value);
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  const safe = CSV_FORMULA_PREFIX.test(value) ? `'${value}` : value;
+  if (!/["\t\r\n,]/.test(safe)) return safe;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 /**

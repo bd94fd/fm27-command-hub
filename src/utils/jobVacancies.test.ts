@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaffDirectory } from '../components/StaffDirectory';
-import { hydratePass0Payload } from './fmSaveHydrator';
+import { DecodedFmSavePayload, hydrateAppFromDecodedFmSave } from './fmSaveHydrator';
 import { normalizeJobVacancy } from './jobVacancies';
 import { StaffRecord } from '../types/fm27';
 
@@ -42,13 +42,36 @@ test('normalizeJobVacancy handles object role maps and unknown codes honestly', 
   assert.equal(normalizeJobVacancy({} as never).club, 'Unknown');
 });
 
-test('hydratePass0Payload normalizes decoded job vacancies', () => {
-  const hydrated = hydratePass0Payload(
-    JSON.stringify({ clubUid: 18104898, jobVacancies: [rawVacancy] })
-  );
+test('hydrateAppFromDecodedFmSave normalizes decoded job vacancies', () => {
+  const payload = {
+    meta: {
+      game: 'FM27',
+      build: '27.1.0',
+      knownBuild: true,
+      saveName: 'vacancies.fm',
+      gameDateIso: '2027-09-19',
+      gameDateDmy: '19/09/2027',
+      clubUid: 18104898,
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      balance: 0,
+      fmsaveVersion: '0.18.5',
+    },
+    players: [],
+    playedMatches: [],
+    upcomingFixtures: [],
+    leagueStanding: null,
+    finances: null,
+    activeInjuries: [],
+    tactics: [],
+    mentoring: [],
+    jobVacancies: [rawVacancy],
+  } as unknown as DecodedFmSavePayload;
 
-  assert.equal(hydrated.jobVacancies[0].role, 'Assistant Manager');
-  assert.equal(hydrated.jobVacancies[0].club, 'Leicester City');
+  const hydrated = hydrateAppFromDecodedFmSave(payload, [], []);
+
+  assert.equal(hydrated.decodedPayload.jobVacancies?.[0].role, 'Assistant Manager');
+  assert.equal(hydrated.decodedPayload.jobVacancies?.[0].club, 'Leicester City');
 });
 
 test('StaffDirectory renders a real decoded vacancy instead of filtering it out', () => {

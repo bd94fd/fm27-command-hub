@@ -187,26 +187,40 @@ test('CSV cells are quoted only when they need to be', () => {
   assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
 });
 
-test('CSV cells neutralize formula prefixes for strings while preserving numeric values', () => {
-  // Formula triggers at start of string
-  assert.equal(csvCell('=CMD()'), "'=CMD()");
+test('csvCell neutralizes formula prefixes in strings while preserving signed numbers', () => {
+  assert.equal(csvCell('=1+1'), "'=1+1");
   assert.equal(csvCell('+1+1'), "'+1+1");
-  assert.equal(csvCell('-2+3'), "'-2+3");
-  assert.equal(csvCell('@SUM(1+1)'), "'@SUM(1+1)");
-  assert.equal(csvCell('\t=1+1'), `"'\t=1+1"`);
-  assert.equal(csvCell('\r=1+1'), `"'\r=1+1"`);
-  assert.equal(csvCell('\tplain'), `"'\tplain"`);
-  assert.equal(csvCell('\rplain'), `"'\rplain"`);
-  // Leading spaces before formula triggers
-  assert.equal(csvCell('  =HYPERLINK("http://evil")'), `"'  =HYPERLINK(""http://evil"")"`);
-  assert.equal(csvCell('  +CMD'), "'  +CMD");
-  assert.equal(csvCell('  -1+2'), "'  -1+2");
-  assert.equal(csvCell('  @SUM(A1,B1)'), `"'  @SUM(A1,B1)"`);
-  // Legitimate numeric values remain intact
-  assert.equal(csvCell(-12), '-12');
-  assert.equal(csvCell(-1.5), '-1.5');
-  assert.equal(csvCell(0), '0');
-  assert.equal(csvCell(42.5), '42.5');
+  assert.equal(csvCell('-1+1'), "'-1+1");
+  assert.equal(csvCell('@SUM(1,1)'), '"\'@SUM(1,1)"');
+  assert.equal(csvCell('\t=1+1'), '"\'\t=1+1"');
+  assert.equal(csvCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(csvCell(' =1+1'), "' =1+1");
+  assert.equal(csvCell('  +CMD()'), "'  +CMD()");
+  assert.equal(csvCell(' \tfoo'), '"\' \tfoo"');
+  assert.equal(csvCell('=HYPERLINK("http://example.test","go")'), '"\'=HYPERLINK(""http://example.test"",""go"")"');
+  assert.equal(csvCell('-5'), "'-5");
+  assert.equal(csvCell(-5), '-5');
+  assert.equal(csvCell(-12.5), '-12.5');
+});
+
+test('buildReportCsv neutralizes untrusted formula prefixes in squad player names', () => {
+  const hostileNames = ['=1+1', '+1+1', '-1+1', '@SUM(1+1)', '\t=1+1', '\r=1+1', ' =1+1'];
+  for (const name of hostileNames) {
+    const reportCsv = buildReportCsv('squad', {
+      clubName: 'Test Club',
+      saveDate: '2026-12-14',
+      players: [makePlayer({ id: 'hostile', name, position: 'ST' })],
+    });
+    const dataRow = reportCsv.replace(/^\uFEFF/, '').split('\r\n')[1];
+    assert.ok(dataRow, `expected data row for ${JSON.stringify(name)}`);
+    const firstComma = dataRow.indexOf(',');
+    const nameFieldStart = dataRow.slice(firstComma + 1);
+    const unquotedStart = nameFieldStart.startsWith('"') ? nameFieldStart.slice(1) : nameFieldStart;
+    assert.ok(
+      unquotedStart.startsWith("'"),
+      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`
+    );
+  }
 });
 
 test('CSV exports neutralize formula-prefixed player, staff, match, and sponsor names', () => {
