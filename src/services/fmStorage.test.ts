@@ -347,7 +347,66 @@ test('fmStorage validateStateSchema and importBackupJson reject malformed payloa
   assert.ok(badJson.errors.length > 0);
 });
 
-test('fmStorage falls back to 150 targets in localStorage on quota error while awaiting IndexedDB', async () => {
+test('fmStorage falls back to 150 targets in localStorage on quota error when IndexedDB is unavailable', async () => {
+  mockLocalStorage.clear();
+  const originalSetItem = mockLocalStorage.setItem;
+  let setAttempts = 0;
+  mockLocalStorage.setItem = (key: string, val: string) => {
+    setAttempts += 1;
+    if (setAttempts === 1) {
+      throw new Error('QuotaExceededError');
+    }
+    return originalSetItem(key, val);
+  };
+
+  try {
+    const manyTargets: RecruitmentTarget[] = Array.from({ length: 220 }, (_, i) => ({
+      uid: 1000 + i,
+      name: `Target ${i}`,
+      age: 21,
+      nationality: 'Belgium',
+      primaryPosition: 'MC',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 400,
+      attributes: { passing: 13 },
+    }));
+
+    const ok = await savePersistedFmState({
+      saveDate: '18/09/2027',
+      nextFixture: 'Dessel Sport',
+      leagueStandingSub: '#3',
+      wageSpend: '£9.7K',
+      balance: '£-710K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: {
+        saveDateLabel: '18/09/2027',
+        nextFixtureLabel: 'Dessel Sport',
+        leagueStandingLabel: '#3',
+        wageComplianceLabel: '£9.7K',
+        balanceLabel: '£-710K',
+        updatedSquad: [samplePlayer],
+        updatedMatches: [sampleMatch],
+        recruitmentTargets: manyTargets,
+      } as never,
+    });
+
+    assert.equal(ok, true);
+    assert.equal(setAttempts, 2);
+
+    const loaded = loadPersistedFmState();
+    assert.equal(loaded?.hydratedFmSave?.recruitmentTargets?.length, 150);
+    assert.equal(loaded?.localStorageCompacted, true);
+
+    await clearPersistedFmState();
+    assert.equal(loadPersistedFmState(), null);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
+});
+
+test('fmStorage writes a single compact shell to localStorage and full targets to IndexedDB when IndexedDB is available', async () => {
   mockLocalStorage.clear();
   const win = (globalThis as unknown as {
     window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
@@ -357,9 +416,6 @@ test('fmStorage falls back to 150 targets in localStorage on quota error while a
   let setAttempts = 0;
   mockLocalStorage.setItem = (key: string, val: string) => {
     setAttempts += 1;
-    if (setAttempts === 1) {
-      throw new Error('QuotaExceededError');
-    }
     return originalSetItem(key, val);
   };
 
@@ -437,11 +493,13 @@ test('fmStorage falls back to 150 targets in localStorage on quota error while a
     });
 
     assert.equal(ok, true);
+    assert.equal(setAttempts, 1);
     assert.equal(idbPutCompleted, true);
     assert.equal(storedTargetCountInIdb, 220);
 
     const loaded = loadPersistedFmState();
-    assert.equal(loaded?.hydratedFmSave?.recruitmentTargets?.length, 150);
+    assert.equal(loaded?.hydratedFmSave, null);
+    assert.equal(loaded?.localStorageCompacted, true);
 
     await clearPersistedFmState();
     assert.equal(idbDeleteCompleted, true);
