@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock, Sparkles, X } from 'lucide-react';
+import { IconButton } from '../IconButton';
 import {
   ANALYST_LEVEL_OPTIONS,
   getAnalystLevelOption,
@@ -188,14 +189,13 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                         Pick speed vs depth for your next question.
                       </p>
                     </div>
-                    <button
-                      type="button"
+                    <IconButton
                       onClick={close}
                       aria-label="Close Analyst level picker"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0"
+                      className="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </IconButton>
                   </div>
                   {optionsList}
                 </div>
@@ -217,14 +217,13 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                   <span className="text-micro font-bold uppercase tracking-wider text-slate-300">
                     Analyst Reasoning Level
                   </span>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={close}
                     aria-label="Close Analyst level picker"
-                    className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                    className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
                 </div>
                 {optionsList}
               </div>

@@ -45,6 +45,20 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * WCAG 2.2 SC 2.5.8 Target Size (Minimum) via Technique C42:
+ * unconditional 24x24 CSS px (1.5rem) floor on desktop, stepping up to
+ * 36x36 CSS px (2.25rem) on mobile (<1024px) and coarse-pointer touch devices.
+ */
+@utility target-min {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  @media (max-width: 1023px), (pointer: coarse) {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+
+/*
  * Design tokens. The app is dense: most labels sit between 9px and 12px, and
  * Tailwind's default scale stops at text-xs (12px). These three named sizes
  * replace ad-hoc pixel-literal text sizes so the micro range has one spelling each.

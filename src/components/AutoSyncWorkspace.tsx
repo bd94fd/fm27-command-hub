@@ -18,6 +18,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
+import { IconButton } from './IconButton';
 import {
   Upload,
   Sparkles,
@@ -1587,33 +1588,31 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             {attachedFmFiles.map((fmFile) => (
               <div
                 key={fmFile.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 rounded-md"
+                className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 rounded-md"
               >
                 <span>{fmFile.badgeLabel}</span>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`Remove ${fmFile.name}`}
                   onClick={() => handleRemoveFmFile(fmFile.id)}
-                  className="hover:text-white cursor-pointer"
+                  className="-my-0.5 -mr-0.5 rounded-md hover:text-white hover:bg-emerald-500/20 transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {uploadedImages.map((img, index) => (
               <div
                 key={index}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-md"
+                className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-md"
               >
                 <span>{img.name}</span>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`Remove ${img.name}`}
                   onClick={() => handleRemoveImage(index)}
-                  className="hover:text-white cursor-pointer"
+                  className="-my-0.5 -mr-0.5 rounded-md hover:text-white hover:bg-emerald-500/20 transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
           </div>
