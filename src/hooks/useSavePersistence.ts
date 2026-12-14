@@ -35,6 +35,52 @@ export interface SavePersistenceOptions {
   onRestore: (saved: FmHubPersistedState) => void;
   onJourneyReport: (report: DeepJourneyReport | null) => void;
   onPersisted: () => void;
+  onPersistFailed?: (reason: string) => void;
+}
+
+export interface PersistAttemptOptions {
+  snapshot: PersistableSnapshot;
+  saveFn: (snapshot: PersistableSnapshot) => Promise<boolean>;
+  isCancelled: () => boolean;
+  failureNotifiedRef: { current: boolean };
+  onPersisted: () => void;
+  onPersistFailed?: (reason: string) => void;
+}
+
+const DEFAULT_PERSIST_FAILED_REASON = 'Browser storage is full or unavailable';
+
+export async function executePersistAttempt({
+  snapshot,
+  saveFn,
+  isCancelled,
+  failureNotifiedRef,
+  onPersisted,
+  onPersistFailed,
+}: PersistAttemptOptions): Promise<void> {
+  try {
+    const didSave = await saveFn(snapshot);
+    if (isCancelled()) return;
+    if (didSave) {
+      failureNotifiedRef.current = false;
+      onPersisted();
+      return;
+    }
+    if (!failureNotifiedRef.current) {
+      failureNotifiedRef.current = true;
+      onPersistFailed?.(DEFAULT_PERSIST_FAILED_REASON);
+    }
+  } catch (err) {
+    console.warn('Failed to auto-save FM27 state:', err);
+    if (isCancelled()) return;
+    if (!failureNotifiedRef.current) {
+      failureNotifiedRef.current = true;
+      const reason =
+        err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : DEFAULT_PERSIST_FAILED_REASON;
+      onPersistFailed?.(reason);
+    }
+  }
 }
 
 export interface SavePersistence {
@@ -54,15 +100,17 @@ export function useSavePersistence({
   onRestore,
   onJourneyReport,
   onPersisted,
+  onPersistFailed,
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
   const autosavePausedRef = useRef(false);
   // Closed until the IndexedDB recency check settles, so an older localStorage
   // restore can never be written back over a newer IndexedDB snapshot.
   const autosaveGateRef = useRef(true);
+  const persistFailureNotifiedRef = useRef(false);
 
-  const callbacksRef = useRef({ onRestore, onJourneyReport, onPersisted });
-  callbacksRef.current = { onRestore, onJourneyReport, onPersisted };
+  const callbacksRef = useRef({ onRestore, onJourneyReport, onPersisted, onPersistFailed });
+  callbacksRef.current = { onRestore, onJourneyReport, onPersisted, onPersistFailed };
 
   const cancelPendingRestore = useCallback(() => {
     restoreCancelledRef.current = true;
@@ -127,13 +175,14 @@ export function useSavePersistence({
     const flushSave = () => {
       if (cancelled || flushed || autosavePausedRef.current) return;
       flushed = true;
-      void savePersistedFmState(snapshot)
-        .then((didSave) => {
-          if (!cancelled && didSave) callbacksRef.current.onPersisted();
-        })
-        .catch((err) => {
-          console.warn('Failed to auto-save FM27 state:', err);
-        });
+      void executePersistAttempt({
+        snapshot,
+        saveFn: savePersistedFmState,
+        isCancelled: () => cancelled,
+        failureNotifiedRef: persistFailureNotifiedRef,
+        onPersisted: () => callbacksRef.current.onPersisted(),
+        onPersistFailed: (reason) => callbacksRef.current.onPersistFailed?.(reason),
+      });
     };
 
     const timer = window.setTimeout(flushSave, 180);
