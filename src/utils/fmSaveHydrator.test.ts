@@ -7,8 +7,6 @@ import {
   deriveQualitativeScoutBadges,
   calculateLast5Form,
   calculateFinancialRunway,
-  hydratePass0Payload,
-  hydrateAndMatchSquad,
   shouldDefaultFastSync,
   formatStepTimingLabel,
 } from './fmSaveHydrator';
@@ -16,17 +14,11 @@ import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRati
 import { MISSING_VALUE } from './squadViewHelpers';
 import {
   FmImportScope,
-  HydratedSquadPlayer,
-  Pass0ExtractionPayload,
   PlayerAttributes,
   clampAttributeValue,
   clampConditionSharpness,
-  parseFmStructuredTabExport,
 } from '../types/fmSave';
-import {
-  buildTacticalAnalystContext,
-  buildLiveTacticalAnalystContext,
-} from './tacticalAnalystContext';
+import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -565,8 +557,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=48 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=48');
+test('Worker cache-buster is bumped to ?v=49 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=49');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -577,20 +569,9 @@ test('Worker cache-buster is bumped to ?v=48 and FmImportScope supports club_and
   assert.equal(clampAttributeValue(14.6), 15);
   assert.equal(clampConditionSharpness(130), 100);
   assert.equal(clampConditionSharpness(-5), 0);
-
-  const parsedRows = parseFmStructuredTabExport(
-    '1001\tMbey Epolo\t26\t25\t-3\t110\t-10',
-    'club_and_division'
-  );
-  assert.equal(parsedRows.length, 1);
-  assert.equal(parsedRows[0].uid, 1001);
-  assert.equal(parsedRows[0].pace, 20);
-  assert.equal(parsedRows[0].stamina, 1);
-  assert.equal(parsedRows[0].condition, 100);
-  assert.equal(parsedRows[0].matchSharpness, 0);
 });
 
-test('Pass 0 Group 1: derives qualitative Scout Report Badges and strips raw CA/PA & hidden reliability flags', () => {
+test('deriveQualitativeScoutBadges derives qualitative Scout Report Badges from reliability flags', () => {
   const badges = deriveQualitativeScoutBadges({
     consistency: 15,
     importantMatches: 16,
@@ -602,67 +583,6 @@ test('Pass 0 Group 1: derives qualitative Scout Report Badges and strips raw CA/
     'Big-Game Player',
     'Injury-Prone',
   ]);
-
-  const rawPayload = JSON.stringify({
-    clubUid: 4165,
-    squad: [
-      {
-        uid: 7001,
-        name: 'Lars Verhaegen',
-        age: 24,
-        nationality: 'Belgium',
-        primaryPosition: 'GK',
-        secondaryPositions: [],
-        wageEur: 520,
-        contractExpiryMonths: 18,
-        attributes: makeFullAttributes({
-          aerialReach: 15,
-          commandOfArea: 13,
-          communication: 14,
-          eccentricity: 6,
-          handling: 14,
-          kicking: 12,
-          oneOnOnes: 13,
-          punching: 9,
-          reflexes: 25, // Out-of-range -> must clamp to 20
-          rushingOut: 11,
-          throwing: 12,
-        }),
-        traits: ['Uses Long Throw To Start Counter Attacks'],
-        ca: 98,
-        pa: 121,
-        internalReliability: {
-          consistency: 15,
-          importantMatches: 14,
-          injuryProneness: 5,
-          versatility: 15,
-        },
-      },
-    ],
-    playerMatchStats: {},
-    teamMatchStats: [],
-    playerSeasonHistory: {},
-    staff: [],
-    monthlyFinances: [
-      { month: '2027-07', balance: 450000, wageSpend: 42000, netCashflow: -60000 },
-      { month: '2027-08', balance: 390000, wageSpend: 42000, netCashflow: -60000 },
-      { month: '2027-09', balance: 330000, wageSpend: 42000, netCashflow: -60000 },
-    ],
-    recruitmentTargets: [],
-  });
-
-  const hydrated = hydratePass0Payload(rawPayload);
-  const gk = hydrated.squad[0] as unknown as Record<string, unknown>;
-  assert.equal(hydrated.squad[0].attributes.reflexes, 20);
-  assert.equal(hydrated.squad[0].attributes.aerialReach, 15);
-  assert.deepEqual(hydrated.squad[0].scoutBadges, [
-    'Consistent Performer',
-    'Big-Game Player',
-    'Versatile',
-  ]);
-  assert.equal('internalReliability' in gk, false);
-  assert.equal('ca' in gk, false);
-  assert.equal('pa' in gk, false);
 });
 
 test('Pass 0 Group 2 & Group 3: calculates Last-5 Form trend and Financial Runway accurately', () => {
@@ -707,120 +627,7 @@ test('Pass 0 Group 2 & Group 3: calculates Last-5 Form trend and Financial Runwa
   assert.equal(healthyRunway.runwayMonths, 999);
 });
 
-test('Copilot Deep Audit: hydrateAndMatchSquad matches UID-first with normalized fallback and previews stale removals', () => {
-  const baseAttrs = makeFullAttributes();
-
-  const existing: HydratedSquadPlayer[] = [
-    {
-      uid: 501,
-      name: 'José Martínez',
-      age: 23,
-      nationality: 'Spain',
-      primaryPosition: 'ST',
-      secondaryPositions: [],
-      wageEur: 600,
-      contractExpiryMonths: 14,
-      attributes: baseAttrs,
-      traits: [],
-      scoutBadges: [],
-    },
-    {
-      uid: 0,
-      name: 'Matteo Polizzi',
-      age: 22,
-      nationality: 'Belgium',
-      primaryPosition: 'AMR',
-      secondaryPositions: [],
-      wageEur: 500,
-      contractExpiryMonths: 20,
-      attributes: baseAttrs,
-      traits: [],
-      scoutBadges: [],
-    },
-    {
-      uid: 999,
-      name: 'Departed Veteran',
-      age: 34,
-      nationality: 'Belgium',
-      primaryPosition: 'DC',
-      secondaryPositions: [],
-      wageEur: 700,
-      contractExpiryMonths: 2,
-      attributes: baseAttrs,
-      traits: [],
-      scoutBadges: [],
-    },
-  ];
-
-  const incomingPayload: Pass0ExtractionPayload = {
-    clubUid: 4165,
-    squad: [
-      {
-        uid: 501, // UID-first match even though display name changed
-        name: 'Jose Martinez (Renamed)',
-        age: 24,
-        nationality: 'Spain',
-        primaryPosition: 'ST',
-        secondaryPositions: [],
-        wageEur: 650,
-        contractExpiryMonths: 24,
-        attributes: baseAttrs,
-        traits: ['Places Shots'],
-        scoutBadges: ['Consistent Performer'],
-      },
-      {
-        uid: 502, // Matched by normalized name + primaryPosition fallback
-        name: 'Matteo Polizzi',
-        age: 22,
-        nationality: 'Belgium',
-        primaryPosition: 'AMR',
-        secondaryPositions: [],
-        wageEur: 520,
-        contractExpiryMonths: 20,
-        attributes: baseAttrs,
-        traits: [],
-        scoutBadges: [],
-      },
-      {
-        uid: 503, // Brand new signing
-        name: 'New Academy Graduate',
-        age: 18,
-        nationality: 'Belgium',
-        primaryPosition: 'MC',
-        secondaryPositions: [],
-        wageEur: 250,
-        contractExpiryMonths: 36,
-        attributes: baseAttrs,
-        traits: [],
-        scoutBadges: ['Versatile'],
-      },
-    ],
-    playerMatchStats: {},
-    teamMatchStats: [],
-    playerSeasonHistory: {},
-    staff: [],
-    monthlyFinances: [],
-    facilities: {},
-    sponsorships: [],
-    transferWindows: { isOpen: false },
-    competitionRules: {},
-    selections: {},
-    setPieces: {},
-    training: {},
-    jobVacancies: [],
-    recruitmentTargets: [],
-  };
-
-  const diff = hydrateAndMatchSquad(existing, incomingPayload);
-  assert.equal(diff.matchedCount, 2);
-  assert.equal(diff.addedPlayers.length, 1);
-  assert.equal(diff.addedPlayers[0].name, 'New Academy Graduate');
-  assert.equal(diff.removedPlayers.length, 1);
-  assert.equal(diff.removedPlayers[0].name, 'Departed Veteran');
-  assert.equal(diff.hydratedSquad.length, 3);
-});
-
-test('Pass 0 Full Integration: hydrateAppFromDecodedFmSave + buildTacticalAnalystContext wire Groups 1–4 with zero raw CA/PA', () => {
+test('Full Integration: hydrateAppFromDecodedFmSave wires Groups 1–4 with zero raw CA/PA', () => {
   const fullPass0Decoded: DecodedFmSavePayload = {
     meta: {
       game: 'FM27',
@@ -1039,49 +846,6 @@ test('Pass 0 Full Integration: hydrateAppFromDecodedFmSave + buildTacticalAnalys
   assert.match(hydrated.analystPromptContext, /Bram Peeters/);
   assert.match(hydrated.analystPromptContext, /Head of Youth Development/);
   assert.doesNotMatch(hydrated.analystPromptContext, /\bCA\s*\d+|\bPA\s*\d+/i);
-
-  const pass0Context = buildTacticalAnalystContext({
-    clubUid: 4165,
-    squad: [
-      {
-        uid: 2001,
-        name: 'Mbey Epolo',
-        age: 26,
-        nationality: 'Belgium',
-        primaryPosition: 'ST',
-        secondaryPositions: ['AMR'],
-        wageEur: 650,
-        contractExpiryMonths: 21,
-        attributes: makeFullAttributes({ finishing: 14, pace: 13, determination: 16 }),
-        traits: ['Places Shots'],
-        scoutBadges: ['Consistent Performer', 'Big-Game Player'],
-      },
-    ],
-    playerMatchStats: {
-      2001: [
-        { date: '2027-09-12', opponent: 'Knokke', rating: 6.9, minutes: 90, goals: 1, assists: 0 },
-        { date: '2027-09-19', opponent: 'Cercle', rating: 7.5, minutes: 90, goals: 2, assists: 0 },
-        { date: '2027-09-26', opponent: 'Dessel', rating: 7.9, minutes: 90, goals: 2, assists: 1 },
-      ],
-    },
-    teamMatchStats: fullPass0Decoded.teamMatchStats || [],
-    playerSeasonHistory: {},
-    staff: [],
-    monthlyFinances: fullPass0Decoded.monthlyFinances || [],
-    facilities: fullPass0Decoded.facilities || {},
-    sponsorships: [],
-    transferWindows: fullPass0Decoded.transferWindows || { isOpen: false },
-    competitionRules: {},
-    selections: {},
-    setPieces: {},
-    training: {},
-    jobVacancies: fullPass0Decoded.jobVacancies || [],
-    recruitmentTargets: fullPass0Decoded.recruitmentTargets || [],
-  });
-  assert.match(pass0Context, /Financial Runway Status: Warning \(4 months remaining/);
-  assert.match(pass0Context, /Consistent Performer, Big-Game Player/);
-  assert.match(pass0Context, /Places Shots/);
-  assert.doesNotMatch(pass0Context, /\bCA\s*\d+|\bPA\s*\d+/i);
 });
 
 test('Pass 1 Tier-1: hydrates contracts, structured suspensions, full league table, division benchmarks, and registration rules with zero CA/PA', () => {
@@ -1445,10 +1209,10 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8'
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=48
-  assert.equal(WORKER_CACHE_BUSTER, '?v=48');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=48/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=48"/);
+  // Worker, mapper, and client cache-buster synced to ?v=49
+  assert.equal(WORKER_CACHE_BUSTER, '?v=49');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=49/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=49"/);
   assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
   assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
@@ -1744,7 +1508,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     new ArrayBuffer(8)
   )) as DecodedFmSavePayload;
 
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=48');
+  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=49');
   assert.equal(terminatedAfterStage3, true);
   assert.equal(recovered.players.length, 1);
   assert.equal(recovered.players[0].name, 'Quinten Boudry');

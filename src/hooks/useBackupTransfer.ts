@@ -47,7 +47,7 @@ export interface BackupExportDeps {
   loadSaveHistory?: () => Promise<SaveHistoryPoint[]>;
   buildBackupJson?: typeof buildFmStateBackupJson;
   loadScoutTargets?: typeof loadTrackedScoutTargets;
-  triggerDownload?: (json: string, filename: string) => void;
+  triggerDownload?: (json: string, filename: string) => unknown;
   notifyFeedback?: typeof emitFeedback;
 }
 
@@ -56,16 +56,10 @@ export interface BackupImportDeps {
   importBackupJson?: typeof importFmStateBackupJson;
 }
 
-function downloadJsonFile(json: string, filename: string): void {
-  const blob = new Blob([json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  try {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-  } finally {
-    URL.revokeObjectURL(url);
+async function downloadJsonFile(json: string, filename: string): Promise<void> {
+  const { downloadTextFile } = await import('../utils/reportDelivery');
+  if (!downloadTextFile(filename, json, 'application/json')) {
+    throw new Error('Could not start backup file download');
   }
 }
 
@@ -99,7 +93,7 @@ export async function executeBackupExport(
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return;
     }
-    triggerDownload(json, backupFileName(current.saveDate));
+    await triggerDownload(json, backupFileName(current.saveDate));
     onExported();
   } catch (err) {
     console.warn('Failed to export FM27 backup:', err);

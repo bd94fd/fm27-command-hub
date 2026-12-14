@@ -68,11 +68,19 @@ function num(value: number | null | undefined, digits = 0): string {
   return value.toFixed(digits);
 }
 
-/** RFC 4180 quoting: wrap when the value holds a comma, quote, tab or newline. */
+const CSV_FORMULA_PREFIX = /^[ \t\r\n\f\v]*[=+\-@\t\r]/;
+
+/**
+ * RFC 4180 quoting with spreadsheet formula-prefix neutralization:
+ * non-number strings starting with =, +, -, @, tab, or CR (even after leading
+ * ASCII whitespace) are prefixed with a single quote so spreadsheet apps treat
+ * them as literal text rather than formulas.
+ */
 export function csvCell(value: unknown): string {
   const text = cell(value);
-  if (!/["\t\r\n,]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
+  const safe = typeof value !== 'number' && CSV_FORMULA_PREFIX.test(text) ? `'${text}` : text;
+  if (!/["\t\r\n,]/.test(safe)) return safe;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function toCsv(rows: ReadonlyArray<ReadonlyArray<unknown>>): string {

@@ -544,24 +544,6 @@ export interface CompetitionRegistrationRules {
   rounds?: number | null;
 }
 
-export interface HydratedSquadPlayer {
-  uid: number;
-  name: string;
-  age: number | null;
-  nationality: string;
-  primaryPosition: string;
-  secondaryPositions: string[];
-  attributes: PlayerAttributes;
-  traits: string[];
-  scoutBadges: ScoutBadge[];
-  wageEur: number;
-  contractExpiryMonths: number;
-  abilityStars?: number;
-  potentialStars?: number;
-  contractDetails?: ContractDetails;
-  activeSuspensions?: ActiveSuspensionRecord[];
-}
-
 export interface PlayerMatchRating {
   date: string;
   rating: number;
@@ -770,37 +752,6 @@ export interface FmExtractionManifest {
   fastSync: boolean;
 }
 
-export interface Pass0ExtractionPayload {
-  clubUid: number;
-  squad: HydratedSquadPlayer[];
-  playerMatchStats: Record<number, PlayerMatchRating[]>;
-  teamMatchStats: TeamMatchStat[];
-  playerSeasonHistory: Record<number, SeasonHistoryEntry[]>;
-  staff: StaffMember[];
-  monthlyFinances: MonthlyFinance[];
-  facilities: ClubFacilitiesSummary;
-  sponsorships: SponsorshipDeal[];
-  transferWindows: TransferWindowInfo;
-  activeTransferOffers?: ActiveTransferOffer[];
-  competitionRules: CompetitionRegistrationRules | Record<string, unknown>;
-  activeSuspensions?: ActiveSuspensionRecord[];
-  leagueTableRows?: LeagueTableRow[];
-  divisionBenchmarks?: DivisionBenchmarks | null;
-  tactics?: DeepTacticRecord[];
-  governance?: Partial<ClubGovernanceState> | null;
-  binaryForensics?: BinaryForensicsSnapshot | null;
-  selections: Record<string, unknown>;
-  setPieces: Record<string, unknown>;
-  training: Record<string, unknown>;
-  squadPlanner?: SquadPlannerSlot[];
-  jobVacancies: JobVacancyEntry[];
-  recruitmentTargets: RecruitmentTarget[];
-  extractionManifest?: FmExtractionManifest;
-  extractionWarnings?: string[];
-  fastSync?: boolean;
-  stepTimingsMs?: Record<string, number>;
-}
-
 export type FmImportScope =
   | 'club_only'
   | 'managed_club_only'
@@ -823,45 +774,4 @@ export function clampConditionSharpness(val: number): number {
     return 0;
   }
   return Math.max(0, Math.min(100, Math.round(val)));
-}
-
-export interface StructuredTabExportRow {
-  uid: number;
-  name: string;
-  age: number;
-  pace: number;
-  stamina: number;
-  condition: number;
-  matchSharpness: number;
-}
-
-export function parseFmStructuredTabExport(
-  rawCsvText: string,
-  scope: FmImportScope = 'club_only'
-): StructuredTabExportRow[] {
-  const lines = rawCsvText
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
-  if (lines.length === 0) return [];
-
-  const parsedRows = lines.map((line) => {
-    const tokens = line.split('\t').map((t) => t.trim());
-    return {
-      uid: parseInt(tokens[0], 10) || 0,
-      name: tokens[1] || 'Unknown Player',
-      age: parseInt(tokens[2], 10) || 18,
-      pace: clampAttributeValue(parseInt(tokens[3], 10)),
-      stamina: clampAttributeValue(parseInt(tokens[4], 10)),
-      condition: clampConditionSharpness(parseInt(tokens[5], 10)),
-      matchSharpness: clampConditionSharpness(parseInt(tokens[6], 10)),
-    };
-  });
-
-  if (scope === 'club_only' || scope === 'managed_club_only' || scope === 'my_club') {
-    return parsedRows.slice(0, 30);
-  }
-  if (scope === 'club_and_division' || scope === 'full_division' || scope === 'full_league') {
-    return parsedRows.slice(0, 300);
-  }
-  return parsedRows;
 }
