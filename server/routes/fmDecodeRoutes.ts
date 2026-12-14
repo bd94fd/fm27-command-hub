@@ -134,6 +134,7 @@ const decodeJobs = new Map<string, DecodeJobEntry>();
 const activeTempPaths = new Set<string>();
 const activeDecodeChildren = new Set<ReturnType<typeof spawn>>();
 let cachedPythonRuntime: ServerPythonRuntime | null = null;
+let inFlightPythonProbe: Promise<ServerPythonRuntime> | null = null;
 
 function getTotalPendingUploadBytes(excludeUploadId?: string): number {
   let total = 0;
@@ -434,15 +435,8 @@ const cleanupInterval = setInterval(() => {
 }, 60_000);
 cleanupInterval.unref();
 
-async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPythonRuntime> {
+async function probeServerPythonFmsave(): Promise<ServerPythonRuntime> {
   const now = Date.now();
-  const cacheTtlMs = cachedPythonRuntime?.available
-    ? PYTHON_PROBE_SUCCESS_TTL_MS
-    : PYTHON_PROBE_FAILURE_TTL_MS;
-  if (!forceRefresh && cachedPythonRuntime && now - cachedPythonRuntime.checkedAtMs < cacheTtlMs) {
-    return cachedPythonRuntime;
-  }
-
   const candidates = Array.from(
     new Set(
       [
@@ -490,6 +484,37 @@ async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPyt
     checkedAtMs: now,
   };
   return cachedPythonRuntime;
+}
+
+function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPythonRuntime> {
+  const now = Date.now();
+  const cacheTtlMs = cachedPythonRuntime?.available
+    ? PYTHON_PROBE_SUCCESS_TTL_MS
+    : PYTHON_PROBE_FAILURE_TTL_MS;
+  if (!forceRefresh && cachedPythonRuntime && now - cachedPythonRuntime.checkedAtMs < cacheTtlMs) {
+    return Promise.resolve(cachedPythonRuntime);
+  }
+
+  if (inFlightPythonProbe) {
+    return inFlightPythonProbe;
+  }
+
+  const probePromise = probeServerPythonFmsave().finally(() => {
+    if (inFlightPythonProbe === probePromise) {
+      inFlightPythonProbe = null;
+    }
+  });
+  inFlightPythonProbe = probePromise;
+  return probePromise;
+}
+
+/**
+ * Test-only helper to reset the cached Python runtime and any in-flight probe
+ * between test cases.
+ */
+export function resetPythonRuntimeCacheForTests(): void {
+  cachedPythonRuntime = null;
+  inFlightPythonProbe = null;
 }
 
 /**
