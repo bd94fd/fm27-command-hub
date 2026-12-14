@@ -43,9 +43,7 @@ import {
   collectExtractionWarnings,
   resolveCompetitionRules,
 } from './hydrateAnalystContext';
-import {
-  mergeSquadWithSave,
-} from './hydratePlayerMerge';
+import { mergeSquadWithSave } from './hydratePlayerMerge';
 import { buildMatchLog } from './hydrateMatchLog';
 import { buildExecutiveLabels } from './hydrateExecutiveLabels';
 import { buildFinanceSnapshot } from './hydrateFinances';

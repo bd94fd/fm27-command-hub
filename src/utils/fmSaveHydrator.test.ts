@@ -571,7 +571,7 @@ test('Worker cache-buster is bumped to ?v=48 and FmImportScope supports club_and
   assert.equal(clampConditionSharpness(-5), 0);
 });
 
-test('Pass 0 Group 1: derives qualitative Scout Report Badges from internal reliability flags', () => {
+test('deriveQualitativeScoutBadges derives qualitative Scout Report Badges from reliability flags', () => {
   const badges = deriveQualitativeScoutBadges({
     consistency: 15,
     importantMatches: 16,
@@ -627,7 +627,7 @@ test('Pass 0 Group 2 & Group 3: calculates Last-5 Form trend and Financial Runwa
   assert.equal(healthyRunway.runwayMonths, 999);
 });
 
-test('Pass 0 Full Integration: hydrateAppFromDecodedFmSave wires Groups 1–4 with zero raw CA/PA', () => {
+test('Full Integration: hydrateAppFromDecodedFmSave wires Groups 1–4 with zero raw CA/PA', () => {
   const fullPass0Decoded: DecodedFmSavePayload = {
     meta: {
       game: 'FM27',

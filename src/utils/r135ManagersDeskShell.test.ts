@@ -58,7 +58,7 @@ test('R135: 4-world primary mobile nav puts Analyst in secondary/header and rena
   assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
 });
 
-test('R135: SquadViewMode includes training and navigation params parse cleanly', () => {
+test('R135: SquadViewMode includes training and Tactics panels omit playbook', () => {
   assert.deepEqual(SQUAD_VIEW_MODES, [
     'table',
     'analytics',

@@ -13,9 +13,7 @@ import {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../types/fmSave';
-import {
-  HydratedSaveState,
-} from './fmSaveHydrator';
+import { HydratedSaveState } from './fmSaveHydrator';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
