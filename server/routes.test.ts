@@ -10,6 +10,7 @@ import { loadServerConfig } from './config.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
+  buildPythonSubprocessEnv,
   cleanupAllPendingUploadsAndJobs,
   createFmDecodeRouter,
   resetPythonRuntimeCacheForTests,
@@ -1215,6 +1216,162 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         process.env.FMSAVE_PYTHON = prevFmsavePython;
       }
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('buildPythonSubprocessEnv keeps only allow-listed OS/Python keys and strips server secrets', () => {
+    const env = buildPythonSubprocessEnv({
+      PATH: '/usr/local/bin:/usr/bin',
+      HOME: '/home/app',
+      TMPDIR: '/tmp',
+      TEMP: '/tmp',
+      TMP: '/tmp',
+      LANG: 'en_GB.UTF-8',
+      LC_ALL: 'en_GB.UTF-8',
+      VIRTUAL_ENV: '/opt/fmsave-venv',
+      SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
+      SYSTEMROOT: 'C:\\Windows',
+      PYTHONIOENCODING: 'ascii',
+      PYTHONUNBUFFERED: '0',
+      GEMINI_API_KEY: 'super-secret-gemini-key',
+      HUB_ACCESS_TOKEN: 'super-secret-hub-token',
+      AWS_SECRET_ACCESS_KEY: 'super-secret-aws-key',
+      UNRELATED_CUSTOM_VAR: 'should-not-leak',
+    });
+
+    assert.deepEqual(env, {
+      PYTHONIOENCODING: 'utf-8',
+      PYTHONUNBUFFERED: '1',
+      PATH: '/usr/local/bin:/usr/bin',
+      HOME: '/home/app',
+      TMPDIR: '/tmp',
+      TEMP: '/tmp',
+      TMP: '/tmp',
+      LANG: 'en_GB.UTF-8',
+      LC_ALL: 'en_GB.UTF-8',
+      VIRTUAL_ENV: '/opt/fmsave-venv',
+      SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
+      SYSTEMROOT: 'C:\\Windows',
+    });
+    assert.equal('GEMINI_API_KEY' in env, false);
+    assert.equal('HUB_ACCESS_TOKEN' in env, false);
+    assert.equal('AWS_SECRET_ACCESS_KEY' in env, false);
+    assert.equal('UNRELATED_CUSTOM_VAR' in env, false);
+
+    // Empty or undefined allow-listed values are omitted
+    const minimal = buildPythonSubprocessEnv({
+      PATH: '/usr/bin',
+      SSL_CERT_FILE: '',
+      HOME: undefined,
+      GEMINI_API_KEY: 'secret',
+    });
+    assert.deepEqual(minimal, {
+      PYTHONIOENCODING: 'utf-8',
+      PYTHONUNBUFFERED: '1',
+      PATH: '/usr/bin',
+    });
+  });
+
+  it('spawned Python decoder subprocess does not inherit GEMINI_API_KEY or HUB_ACCESS_TOKEN from process.env', async () => {
+    const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'fm27-env-test-'));
+    const stubMapper = path.join(tmpDir, 'stub-env-mapper.py');
+    await fs.promises.writeFile(
+      stubMapper,
+      [
+        'import json, os',
+        'print(json.dumps({',
+        '  "keys": sorted(os.environ.keys()),',
+        '  "hasGemini": "GEMINI_API_KEY" in os.environ,',
+        '  "hasHubToken": "HUB_ACCESS_TOKEN" in os.environ,',
+        '  "pyEncoding": os.environ.get("PYTHONIOENCODING"),',
+        '  "pyUnbuffered": os.environ.get("PYTHONUNBUFFERED"),',
+        '  "hasPath": bool(os.environ.get("PATH")),',
+        '}))',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevHub = process.env.HUB_ACCESS_TOKEN;
+    process.env.GEMINI_API_KEY = 'leaked-gemini-secret-test';
+    process.env.HUB_ACCESS_TOKEN = 'leaked-hub-secret-test';
+
+    const decodeApp = express();
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        mapperPath: stubMapper,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.5',
+          checkedAtMs: Date.now(),
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      const initRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 4 }),
+      });
+      assert.equal(initRes.status, 200);
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('TEST'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      const finishRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId, filename: 'env-test.fm' }),
+      });
+      assert.equal(finishRes.status, 200);
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+
+      let terminal: {
+        status?: string;
+        payload?: {
+          hasGemini?: boolean;
+          hasHubToken?: boolean;
+          pyEncoding?: string;
+          pyUnbuffered?: string;
+          hasPath?: boolean;
+        };
+      } = {};
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+        assert.equal(pollRes.status, 200);
+        terminal = (await pollRes.json()) as typeof terminal;
+        if (terminal.status === 'done' || terminal.status === 'error') break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+
+      assert.equal(terminal.status, 'done');
+      assert.equal(terminal.payload?.hasGemini, false);
+      assert.equal(terminal.payload?.hasHubToken, false);
+      assert.equal(terminal.payload?.pyEncoding, 'utf-8');
+      assert.equal(terminal.payload?.pyUnbuffered, '1');
+      assert.equal(terminal.payload?.hasPath, true);
+    } finally {
+      if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGemini;
+      if (prevHub === undefined) delete process.env.HUB_ACCESS_TOKEN;
+      else process.env.HUB_ACCESS_TOKEN = prevHub;
+      await decodeSrv.close();
+      await fs.promises.rm(tmpDir, { recursive: true, force: true });
     }
   });
 });
