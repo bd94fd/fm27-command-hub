@@ -83,3 +83,22 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
     /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/
   );
 });
+
+test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile and useAnchoredPopover on desktop', () => {
+  const picker = read('src/components/analyst/AnalystLevelPicker.tsx');
+  const popover = read('src/components/MetricInfoPopover.tsx');
+
+  for (const src of [picker, popover]) {
+    assert.match(src, /MobileSheetFrame/);
+    assert.match(src, /zIndexClass="z-\[80\]"/);
+    assert.match(src, /useAnchoredPopover\(/);
+    assert.match(src, /aria-controls=\{open \? dialogId : undefined\}/);
+    assert.match(src, /aria-labelledby=\{headingId\}/);
+    assert.match(src, /ariaLabelledBy=\{headingId\}/);
+    assert.match(src, /aria-expanded=\{open\}/);
+    assert.match(src, /aria-haspopup="dialog"/);
+  }
+
+  assert.match(picker, /handleListboxKeyDown\(/);
+  assert.match(picker, /getOptionTabIndex\(/);
+});
