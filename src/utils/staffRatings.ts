@@ -264,11 +264,6 @@ export function getStaffHeadlineDisplay(staff: StaffRecord): StaffHeadlineDispla
   return { label: headline.label, stars: headline.stars };
 }
 
-/** @deprecated Use `getHeadlineStaffRoleRating`; kept so existing call sites stay department-aware. */
-export function getBestStaffRoleRating(staff: StaffRecord): StaffRoleRating {
-  return getHeadlineStaffRoleRating(staff);
-}
-
 export function formatStars(stars: number): string {
   return `${stars.toFixed(1)}★`;
 }

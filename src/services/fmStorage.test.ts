@@ -15,8 +15,6 @@ import {
   CURRENT_SCHEMA_VERSION,
   migratePersistedState,
   validateStateSchema,
-  exportBackupJson,
-  importBackupJson,
 } from './fmStorage';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
@@ -311,21 +309,20 @@ test('fmStorage v2 migrates v1 state and persists customSlots, activeShape, appl
     ],
   });
 
-  const exported = await exportBackupJson();
+  const exported = await exportFmStateBackupJson();
   assert.ok(exported);
   mockLocalStorage.clear();
 
-  const imported = await importBackupJson(exported);
-  assert.equal(imported.ok, true);
-  assert.equal(imported.errors.length, 0);
-  assert.equal(imported.state?.schemaVersion, 2);
-  assert.equal(imported.state?.activeShape, '4-2-3-1 DM AM Wide');
-  assert.equal(imported.state?.customSlots?.length, 1);
-  assert.equal(imported.state?.applyToAnalystOnly, true);
-  assert.equal(imported.state?.archivedSaveSnapshots?.length, 1);
+  const imported = await importFmStateBackupJson(exported);
+  assert.ok(imported);
+  assert.equal(imported.schemaVersion, 2);
+  assert.equal(imported.activeShape, '4-2-3-1 DM AM Wide');
+  assert.equal(imported.customSlots?.length, 1);
+  assert.equal(imported.applyToAnalystOnly, true);
+  assert.equal(imported.archivedSaveSnapshots?.length, 1);
 });
 
-test('fmStorage validateStateSchema and importBackupJson reject malformed payloads cleanly', async () => {
+test('fmStorage validateStateSchema and importFmStateBackupJson reject malformed payloads cleanly', async () => {
   const invalidShape = validateStateSchema({
     players: [],
     matches: [],
@@ -341,10 +338,8 @@ test('fmStorage validateStateSchema and importBackupJson reject malformed payloa
   });
   assert.equal(invalidSlots.valid, false);
 
-  const badJson = await importBackupJson('{not valid json');
-  assert.equal(badJson.ok, false);
-  assert.equal(badJson.state, null);
-  assert.ok(badJson.errors.length > 0);
+  const badJson = await importFmStateBackupJson('{not valid json');
+  assert.equal(badJson, null);
 });
 
 test('fmStorage falls back to 150 targets in localStorage on quota error while awaiting IndexedDB', async () => {
