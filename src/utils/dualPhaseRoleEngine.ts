@@ -20,6 +20,7 @@ export interface TouchlineRoleDefinition {
   position_groups: string[];
   priority: string[];
   supporting: string[];
+  allowedPositions?: ReadonlySet<string>;
 }
 
 export interface DualPhaseRoleScore {
@@ -118,6 +119,16 @@ interface UnifiedRoleJsonEntry {
   touchlineSupporting: string[];
 }
 
+function buildAllowedPositions(positionGroups: string[]): ReadonlySet<string> {
+  const codes = new Set<string>();
+  for (const group of positionGroups) {
+    for (const code of GROUP_TO_POSITIONS[group] ?? []) {
+      codes.add(code);
+    }
+  }
+  return codes;
+}
+
 export const FM27_TOUCHLINE_ROLES: TouchlineRoleDefinition[] = (
   fm27RolesJson as unknown as UnifiedRoleJsonEntry[]
 ).map((role) => ({
@@ -126,6 +137,7 @@ export const FM27_TOUCHLINE_ROLES: TouchlineRoleDefinition[] = (
   position_groups: role.positionGroups,
   priority: role.touchlinePriority,
   supporting: role.touchlineSupporting,
+  allowedPositions: buildAllowedPositions(role.positionGroups),
 }));
 
 /**
@@ -205,43 +217,62 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
  */
 export function scoreTouchlineRole(
   role: TouchlineRoleDefinition,
-  player: PlayerRecord
+  player: PlayerRecord,
+  precomputedPosRatings?: Record<string, number>,
+  skipIneligible = false
 ): DualPhaseRoleScore | null {
-  const fit = computeTouchlineAttributeFit(role, player.attributes);
-  if (fit == null) return null;
+  const posRatings = precomputedPosRatings ?? inferPositionRatings(player);
+  const codes = role.allowedPositions ?? buildAllowedPositions(role.position_groups);
 
-  const posRatings = inferPositionRatings(player);
-  const codes = new Set<string>();
-  for (const group of role.position_groups) {
-    for (const code of GROUP_TO_POSITIONS[group] ?? []) {
-      codes.add(code);
-    }
-  }
-
-  let bestOverall: number | null = null;
   let bestPos: string | null = null;
   let bestPosRating: number | null = null;
+  let firstEligiblePos: string | null = null;
+  let firstEligibleRating: number | null = null;
 
   for (const code of codes) {
     const rating = posRatings[code] ?? 1;
     if (rating >= MIN_POSITION_RATING) {
-      const overall = fit * (0.6 + (0.4 * rating) / 20);
-      if (bestOverall === null || overall > bestOverall) {
-        bestOverall = overall;
+      if (firstEligiblePos === null) {
+        firstEligiblePos = code;
+        firstEligibleRating = rating;
+      }
+      if (bestPosRating === null || rating > bestPosRating) {
         bestPos = code;
         bestPosRating = rating;
       }
     }
   }
 
+  if (bestPosRating === null) {
+    if (skipIneligible) return null;
+    const fit = computeTouchlineAttributeFit(role, player.attributes);
+    if (fit == null) return null;
+    return {
+      name: role.name,
+      phase: role.phase,
+      fit,
+      overall: null,
+      position: null,
+      positionRating: null,
+      eligible: false,
+    };
+  }
+
+  const fit = computeTouchlineAttributeFit(role, player.attributes);
+  if (fit == null) return null;
+
+  const chosenPos = fit === 0 ? firstEligiblePos : bestPos;
+  const chosenRating = fit === 0 ? firstEligibleRating! : bestPosRating;
+  const overall = fit * (0.6 + (0.4 * chosenRating) / 20);
+
   return {
     name: role.name,
     phase: role.phase,
     fit,
-    overall: bestOverall != null ? Number(bestOverall.toFixed(1)) : null,
-    position: bestPos,
-    positionRating: bestPosRating,
-    eligible: bestOverall != null,
+    overall: Number(overall.toFixed(1)),
+    position: chosenPos,
+    positionRating: chosenRating,
+    eligible: true,
   };
 }
 
@@ -253,11 +284,12 @@ export function evaluateDualPhaseRoles(
   player: PlayerRecord,
   topN = 3
 ): DualPhasePlayerProfile {
+  const posRatings = inferPositionRatings(player);
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
 
   for (const role of FM27_TOUCHLINE_ROLES) {
-    const scored = scoreTouchlineRole(role, player);
+    const scored = scoreTouchlineRole(role, player, posRatings, true);
     if (!scored || !scored.eligible) continue;
     if (role.phase === 'in') inRoles.push(scored);
     else outRoles.push(scored);
