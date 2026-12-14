@@ -18,7 +18,6 @@ import {
   TacticSlotAssignment,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
-import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import {
   applyDictionaryMerge,
   buildRoleCoreKey,
@@ -61,6 +60,7 @@ import {
   isNewFm27BuildDetected,
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
+import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -164,25 +164,25 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   };
 
   const handleCopyPatchDiagnosticReport = () => {
-    void copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload)).then((copied) =>
+    void copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload)).then((copied) => {
       setStatusNotice(
         copied
           ? 'Patch diagnostic report copied to clipboard.'
           : 'Could not copy the patch diagnostic report automatically.'
-      )
-    );
+      );
+    });
   };
 
   const handleCopyAgentHandoff = () => {
     void copyTextToClipboard(
       formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile))
-    ).then((copied) =>
+    ).then((copied) => {
       setStatusNotice(
         copied
           ? 'Agent handoff packet copied to clipboard.'
           : 'Could not copy the agent handoff packet automatically.'
-      )
-    );
+      );
+    });
   };
 
   // Current active save as a CompactBinaryDiffSnapshot
@@ -845,6 +845,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
                         <select
+                          aria-label="Team instruction phase"
                           value={tiBindPhase}
                           onChange={(e) => {
                             const nextPhase = e.target.value as TeamInstructionPhase;
@@ -865,6 +866,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction category"
                           value={tiBindCategory}
                           onChange={(e) => {
                             const nextCat = e.target.value;
@@ -882,6 +884,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </select>
 
                         <select
+                          aria-label="Team instruction option"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
                           className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
@@ -895,6 +898,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
                         <div className="flex items-center gap-2">
                           <select
+                            aria-label="Team instruction match type"
                             value={tiBindMatchType}
                             onChange={(e) =>
                               setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')

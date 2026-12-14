@@ -1,5 +1,4 @@
 import { feedback } from '../utils/feedbackBus';
-import { copyTextToClipboard } from '../utils/reportDelivery';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest } from '../hooks/useFmFileIngest';
 import type { AttachedFmFile } from '../hooks/useAnalystDispatch';
@@ -784,6 +783,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const handleCopyText = async (id: string, text: string) => {
     if (!text.trim()) return;
+    const { copyTextToClipboard } = await import('../utils/reportDelivery');
     const copied = await copyTextToClipboard(text);
     if (copied) {
       setCopiedId(id);
@@ -1317,14 +1317,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       : 'text-amber-300'
                   }`}
                 >
-                  Pre-Flight Payload Check:{' '}
+                  Save Data Check:{' '}
                   {(() => {
                     const coreFieldCount = Object.values(
                       activePreFlightValidation.fields
                     ).filter((f) => !f.informational).length;
                     return activePreFlightValidation.valid
-                      ? `All ${coreFieldCount} Core Fields Mapped`
-                      : `${activePreFlightValidation.missingFields.length}/${coreFieldCount} Core Fields Failed Extraction`;
+                      ? `All ${coreFieldCount} core club details loaded`
+                      : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
                   })()}
                 </span>
                 {activePreFlightValidation.needsReimport && (

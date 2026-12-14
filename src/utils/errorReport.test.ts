@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildErrorReport,
   clearLastErrorReport,
+  copyErrorReport,
   formatErrorReport,
   getLastErrorReport,
   rememberLastErrorReport,
@@ -118,5 +119,36 @@ describe('error report redaction', () => {
       (redacted.nested as Record<string, unknown>).apiKey,
       '[redacted]'
     );
+  });
+
+  it('copies formatted error reports via the shared clipboard helper', async () => {
+    const report = buildErrorReport({
+      error: new Error('clipboard test'),
+      scope: 'Hub',
+      context: { tab: 'Hub' },
+    });
+    let copiedText = '';
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        clipboard: {
+          writeText: async (text: string) => {
+            copiedText = text;
+          },
+        },
+      },
+    });
+    try {
+      const ok = await copyErrorReport(report);
+      assert.equal(ok, true);
+      assert.equal(copiedText, formatErrorReport(report));
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'navigator', originalDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).navigator;
+      }
+    }
   });
 });

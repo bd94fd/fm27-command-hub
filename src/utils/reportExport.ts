@@ -10,10 +10,7 @@ import type {
 } from '../types/fm27';
 import type { ClubFinancesPanelData } from './clubFinances';
 import { getRealShirtNumber } from './playerCardAnalysis';
-import { REPORT_CARD_HEIGHT, REPORT_CARD_WIDTH } from './reportDelivery';
 import { topPlayersByRating } from './shareSummary';
-
-export { REPORT_CARD_HEIGHT, REPORT_CARD_WIDTH };
 
 export {
   SHARE_TOKEN_MAX_LENGTH,
@@ -462,6 +459,9 @@ function fit(value: string, max: number): string {
   const space = cut.lastIndexOf(' ');
   return `${(space > max * 0.5 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
+
+export const REPORT_CARD_WIDTH = 1080;
+export const REPORT_CARD_HEIGHT = 1350;
 
 export function buildReportCardSvg(model: ReportCardModel): string {
   const width = REPORT_CARD_WIDTH;

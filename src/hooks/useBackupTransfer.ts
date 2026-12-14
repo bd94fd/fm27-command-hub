@@ -12,7 +12,6 @@ import {
   type FmHubPersistedState,
 } from '../services/fmStorage';
 import { emitFeedback } from '../utils/feedbackBus';
-import { downloadTextFile } from '../utils/reportDelivery';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
 export function backupFileName(saveDate: string): string {
@@ -60,6 +59,7 @@ export function useBackupTransfer({
       emitFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return;
     }
+    const { downloadTextFile } = await import('../utils/reportDelivery');
     downloadTextFile(backupFileName(current.saveDate), json, 'application/json');
     notify();
   }, []);

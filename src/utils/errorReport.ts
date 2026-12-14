@@ -13,7 +13,6 @@ import {
   safeText,
   sanitizeErrorContext,
 } from './errorRedaction.ts';
-import { copyTextToClipboard } from './reportDelivery';
 import { getCurrentUsageSection } from './usageSignals.ts';
 
 export const ERROR_REPORT_VERSION = 1;
@@ -167,6 +166,7 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
 }
 
 export async function copyErrorReport(report: ErrorReport): Promise<boolean> {
+  const { copyTextToClipboard } = await import('./reportDelivery');
   return copyTextToClipboard(formatErrorReport(report));
 }
 

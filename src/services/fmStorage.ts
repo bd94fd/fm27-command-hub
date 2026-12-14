@@ -744,10 +744,8 @@ async function restoreBackupExtras(raw: unknown): Promise<void> {
   const history = normalizeSaveHistoryPoints(obj.saveHistory);
   if (history.length === 0) return;
   try {
-    const { putSaveHistoryPoint } = await import('./saveCache');
-    for (const point of history) {
-      await putSaveHistoryPoint(point);
-    }
+    const { putSaveHistoryPointsBatch } = await import('./saveCache');
+    await putSaveHistoryPointsBatch(history);
   } catch (err) {
     console.warn('Failed to restore save history from backup:', err);
   }
