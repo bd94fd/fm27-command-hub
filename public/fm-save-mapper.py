@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=46"
+MAPPER_CACHE_BUSTER = "?v=47"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -2032,9 +2032,9 @@ def step_open(
     _append_club_loan_offers(save, club_uid, active_offers_out)
     _STATE["active_transfer_offers"] = active_offers_out
 
-    captaincy_out = _extract_captaincy(save, club_uid)
-    if captaincy_out is not None:
-        probed_fields.append("save.captaincy()")
+    # Defer save.captaincy() into step_players() so step_open() does not trigger the cold
+    # ctx.player_records() binary scan before returning club metadata & Stage 1 progress (R171).
+    captaincy_out = None
 
     mgr_contract_obj = getattr(target_club, "manager_contract", None) if target_club is not None else None
     mgr_wage = _int(getattr(mgr_contract_obj, "wage", None), None) if mgr_contract_obj is not None else _int(_first_attr(target_club, ("manager_wage",)), None)
@@ -4005,6 +4005,7 @@ def step_players() -> str:
     _STATE["squad_uids"] = squad_uids
     _STATE["loans_out_uids"] = loans_out_uids
     _populate_deferred_player_promises(save, club_uid)
+    _populate_deferred_captaincy(save, club_uid)
     del raw_players, sort_keys, bans_by_uid
     gc.collect()
     elapsed_ms = _record_step_timing("step_2_players", t0)
@@ -4016,6 +4017,22 @@ def step_players() -> str:
         "missingContractUidsCount": len(missing_contract_uids),
         "elapsedMs": elapsed_ms,
     })
+
+
+def _populate_deferred_captaincy(save: Any, club_uid: int | None) -> None:
+    """Populate save.captaincy() once step_players() has warmed ctx.player_records()."""
+    gov = _STATE.get("governance")
+    if not isinstance(gov, dict):
+        return
+    probed_fields = gov.get("binaryProbedFields")
+    captaincy_out = _extract_captaincy(save, club_uid)
+    gov["captaincy"] = captaincy_out
+    if (
+        captaincy_out is not None
+        and isinstance(probed_fields, list)
+        and "save.captaincy()" not in probed_fields
+    ):
+        probed_fields.append("save.captaincy()")
 
 
 def _populate_deferred_player_promises(save: Any, club_uid: int | None) -> None:

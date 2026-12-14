@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R170 done; 0 open items)
+Last updated: 14 December 2026 · Status: active (Wave 33: R171–R174)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -16,8 +16,8 @@ Archived roadmaps:
 
 ## Current baseline (14 December 2026)
 
-- **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=46`).
-- **Tests & coverage:** `1,245+` TypeScript tests + `82` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
+- **Save decoder:** `fmsave==0.18.4` in Docker `/opt/fmsave-venv` and browser Pyodide `314.0.8` (`?v=47`).
+- **Tests & coverage:** `1,245+` TypeScript tests + `83` Python tests (`92%` lines, `79%` branches, `89%` functions floors).
 - **App shell:** Six sections (`Hub & Analyst`, `Squad`, `Tactics & Corners`, `Transfers`, `Matches`, `Staff`); 4-world mobile strip (`Today · Matchday · Squad · Transfers` + header `Ask`) verified at `390×844`, `412×915`, and `448×998`.
 
 ## Status
@@ -33,4 +33,5 @@ Archived roadmaps:
 - **R168** — Done. Lazy-loaded `MatchXgMomentumChart`, `RollingXgTrendChart`, and `MatchdayXgPulseRibbon` in `MatchLogArchive.tsx` (grouped cleanly in `lazy-match-charts` in `vite.config.ts`), severed `SquadAnalyticsTable.tsx` from eager `shared-lazy-save-runtime` via dynamic `import('../services/saveCache')` on archive reset, folded exclusive helpers (`pitchFamiliarity`, `OutputPercentilePizzaChart`, `playerRoleChartProfile`, `playerOutputPizza`, `shortlistFilterEngine`) into their owning `lazy-*` groups to eliminate static chunk import cycles (`54` precache entries), and locked the new boundaries in `src/utils/startupBundle.test.ts`.
 - **R169** — Done. Cleared all 4 moderate npm audit advisories (`glob` / `minimatch` under `vite-plugin-pwa` → `workbox-build`) via semver-compatible `overrides` (`glob@^14.0.9`, `minimatch@^11.0.13`) in `package.json` (`0` vulnerabilities, `553` licences clean), and completed full release sign-off across all 15 verification gates including `ui:audit`, `device:matrix` (7 profiles), `sanity:check`, `a11y:audit` (43 checks), `mobile:gate`, `offline:check` (29 checks), and real-save `smoke:e2e` (52 checks across desktop + mobile Pyodide on `auto_save.fm`).
 - **R170** — Done. Closed and removed the 3 optional deferred manual items (`R60`, `R62`, `R63`) at Bobby's request — automated coverage (`a11y:audit`, `offline:check`, real-save `smoke:e2e`, and unit/Python suites) remains active.
-- **Next up:** None — roadmap complete (`0` open items).
+- **R171** — Done. Profiled `step_open()` with `cProfile` on `auto_save.fm` and discovered `_extract_captaincy()` was still triggering the cold `ctx.player_records()` binary scan during Stage 1; deferred `save.captaincy()` into `step_players()` (`_populate_deferred_captaincy`, `?v=47`), cutting `step_open()` nearly in half (`22.04s → 11.41s`, `-10.6s`) while preserving 100% real-save fingerprint parity and exact `binaryProbedFields` ordering.
+- **Next up:** **R172** (sever `AutoSyncWorkspace` from `squadViewHelpers` and trim `TacticalWarRoom`).
