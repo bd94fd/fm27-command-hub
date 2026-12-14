@@ -98,6 +98,40 @@ export function isContiguousRangeCovered(
   );
 }
 
+const SAFE_PYTHON_SUBPROCESS_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'LANG',
+  'LC_ALL',
+  'VIRTUAL_ENV',
+  'SSL_CERT_FILE',
+  'SYSTEMROOT',
+] as const;
+
+/**
+ * Builds a minimal, allow-listed environment for Python decoder subprocesses
+ * so server secrets (e.g. GEMINI_API_KEY, HUB_ACCESS_TOKEN) are never exposed
+ * to child processes (CWE-526).
+ */
+export function buildPythonSubprocessEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUNBUFFERED: '1',
+  };
+  for (const key of SAFE_PYTHON_SUBPROCESS_ENV_KEYS) {
+    const value = sourceEnv[key];
+    if (typeof value === 'string' && value.length > 0) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
 interface PendingUploadEntry {
   filePath: string;
   fileHandle: fs.promises.FileHandle | null;
@@ -480,7 +514,7 @@ async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPyt
           '-c',
           'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
         ],
-        { timeout: 20_000, maxBuffer: 64 * 1024 },
+        { timeout: 20_000, maxBuffer: 64 * 1024, env: buildPythonSubprocessEnv() },
       );
       const parsed = JSON.parse((stdout || '').trim()) as {
         py?: string;
@@ -703,11 +737,7 @@ function startAsyncNativeFmDecodeJob(
     child = spawn(pythonBin, cliArgs, {
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        PYTHONIOENCODING: 'utf-8',
-        PYTHONUNBUFFERED: '1',
-      },
+      env: buildPythonSubprocessEnv(),
     });
   } catch (err: unknown) {
     cleanupTempInputs();
