@@ -60,7 +60,7 @@ export default defineConfig(({ command, mode }) => {
       },
       VitePWA({
         registerType: 'prompt',
-        injectRegister: 'auto',
+        injectRegister: 'script-defer',
         manifest: false,
         workbox: {
           cleanupOutdatedCaches: true,
