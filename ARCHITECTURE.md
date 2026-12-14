@@ -12,7 +12,7 @@ Quick module index; subsystem detail lives in `docs/`.
 ## 2. `.fm` Save Decoding Pipeline
 - `public/fm-save-mapper.py` — Pass 0 Python extractor (`fmsave 0.14.4+`, pinned `0.18.4`): single-pass `game_db` borrow, club-scoped fast extractors, `_finalize_payload_dict()` + `deep_scrub_ca_pa()`, CLI JSON & `step_*` API. **Large (~11k lines): use `rg -n` + bounded reads.**
 - `public/fm_layout_patcher.py` — Runtime FM27 layout patcher, dynamic build registration, telemetry reset.
-- `public/fm-save-worker.js` — Pyodide `314.0.8` Web Worker (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, `?v=46`).
+- `public/fm-save-worker.js` — Pyodide `314.0.8` Web Worker (native `compression.zstd`, zero-copy `WORKERFS`, 64 MB MEMFS cap, `?v=47`).
 - `server/routes/fmDecodeRoutes.ts` — Opt-in chunked upload (`/init`, `/chunk`, `/finish`, `/job/:jobId`), 1 GB total / 8 MB chunk caps, single-job `503`, `507` OOM fallback, `rawPayloadJson` passthrough.
 - `src/services/fmSaveReader.ts` & `src/workers/fmSaveWorkerClient.ts` — On-phone decode client (terminates worker after decode/cancel) + opt-in server upload (2 MB slices × 4) with Pyodide fallback.
 - `src/utils/fmSaveHydrator.ts`, `hydrateAnalystContext.ts`, `analystPayload.ts` — Payload hydration, Analyst context block, diagnostics & pre-flight validation.

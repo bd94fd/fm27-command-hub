@@ -274,6 +274,25 @@ class TestFmsave0180Extraction(unittest.TestCase):
         self.assertEqual(gov["clubPromises"][0]["playerUid"], 555)
         self.assertEqual(gov["clubPromises"][0]["role"], "Advanced Forward")
 
+    def test_populate_deferred_captaincy_populates_governance(self) -> None:
+        mapper._STATE["governance"] = {"captaincy": None, "binaryProbedFields": []}
+        save = types.SimpleNamespace(
+            captaincy=lambda: [
+                types.SimpleNamespace(
+                    club_uid=100,
+                    captain_uid=9001,
+                    captain_name="Club Captain",
+                    vice_captain_uid=9002,
+                    vice_captain_name="Vice Captain",
+                )
+            ]
+        )
+        mapper._populate_deferred_captaincy(save, 100)
+        gov = mapper._STATE["governance"]
+        self.assertIn("save.captaincy()", gov["binaryProbedFields"])
+        self.assertEqual(gov["captaincy"]["captainUid"], 9001)
+        self.assertEqual(gov["captaincy"]["viceCaptainUid"], 9002)
+
 
 if __name__ == "__main__":
     unittest.main()
