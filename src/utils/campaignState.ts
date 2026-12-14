@@ -134,7 +134,7 @@ export function campaignFromBackup(
 }
 
 /** The shape written to localStorage, IndexedDB and the backup file. */
-export function campaignPersistSnapshot(state: CampaignState) {
+export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTargets'>) {
   return {
     saveDate: state.saveDate,
     nextFixture: state.nextFixture,
