@@ -410,3 +410,8 @@ test('R177: AutoSyncWorkspace lazy-loads AnalystChatFeed, AnalystLevelPicker, an
   assert.match(workspaceSource, /const AnalystLevelPicker = lazy\(/);
   assert.match(workspaceSource, /const NextMatchBriefingCard = lazy\(/);
 });
+
+test('R178: VitePWA defers registerSW.js off the render-blocking critical path', () => {
+  const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+  assert.match(viteConfigSource, /injectRegister:\s*'script-defer'/);
+});
