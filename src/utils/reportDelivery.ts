@@ -7,7 +7,8 @@
  * builders live in `reportExport.ts`; everything here touches the DOM.
  */
 
-import { REPORT_CARD_HEIGHT, REPORT_CARD_WIDTH } from './reportExport';
+export const REPORT_CARD_WIDTH = 1080;
+export const REPORT_CARD_HEIGHT = 1350;
 
 export function downloadTextFile(filename: string, text: string, mime = 'text/csv'): boolean {
   try {

@@ -8,7 +8,12 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { redactForLog, redactSensitiveText } from '../src/utils/errorRedaction.ts';
+import {
+  normalizeErrorDetails,
+  redactForLog,
+  safeText,
+  sanitizeErrorContext,
+} from '../src/utils/errorRedaction.ts';
 
 export interface ErrorDetails {
   name: string;
@@ -48,78 +53,6 @@ interface ClientErrorMeta {
   path?: string;
 }
 
-const SAFE_CLIENT_CONTEXT_KEYS = new Set([
-  'scope',
-  'route',
-  'tab',
-  'operation',
-  'stage',
-  'status',
-  'statuscode',
-  'httpstatus',
-  'code',
-  'errorcode',
-  'component',
-  'filetype',
-  'savesizebucket',
-  'requestid',
-  'durationms',
-  'benchmarkid',
-  'transport',
-  'mode',
-]);
-
-function sanitizeClientContext(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const output: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (!SAFE_CLIENT_CONTEXT_KEYS.has(key.toLowerCase())) continue;
-    if (entry === null || typeof entry === 'boolean') {
-      output[key] = entry;
-    } else if (typeof entry === 'number' && Number.isFinite(entry)) {
-      output[key] = entry;
-    } else if (typeof entry === 'string') {
-      output[key] = safeText(entry, 200);
-    }
-  }
-  return Object.keys(output).length > 0 ? output : undefined;
-}
-
-function safeText(value: unknown, maxLength = 1200): string {
-  if (typeof value !== 'string') return '';
-  return redactSensitiveText(value, maxLength);
-}
-
-function errorDetails(error: unknown): ErrorDetails {
-  if (error instanceof Error) {
-    return {
-      name: safeText(error.name, 80) || 'Error',
-      message: safeText(error.message) || 'No error message.',
-      ...(error.stack ? { stack: redactSensitiveText(error.stack, 6000) } : {}),
-    };
-  }
-  if (typeof error === 'string') {
-    return {
-      name: 'Error',
-      message: safeText(error) || 'No error message.',
-    };
-  }
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>;
-    return {
-      name: safeText(record.name, 80) || 'Error',
-      message: safeText(record.message) || 'A non-Error value was thrown. Payload omitted.',
-      ...(typeof record.stack === 'string'
-        ? { stack: redactSensitiveText(record.stack, 6000) }
-        : {}),
-    };
-  }
-  return {
-    name: 'Error',
-    message: 'A non-Error value was thrown. Payload omitted.',
-  };
-}
-
 function requestPath(value: unknown): string {
   return safeText(value, 240).split(/[?#]/)[0] || '/';
 }
@@ -136,7 +69,7 @@ export function buildServerErrorEvent(input: ServerErrorInput): ServerErrorEvent
     ...(typeof input.durationMs === 'number'
       ? { durationMs: Math.max(0, Math.round(input.durationMs)) }
       : {}),
-    error: errorDetails(input.error),
+    error: normalizeErrorDetails(input.error),
     ...(input.context ? { context: redactForLog(input.context) as Record<string, unknown> } : {}),
   };
 }
@@ -148,6 +81,9 @@ export function buildClientErrorEvent(
   const record = report && typeof report === 'object' ? (report as Record<string, unknown>) : {};
   const app =
     record.app && typeof record.app === 'object' ? (record.app as Record<string, unknown>) : {};
+  const sanitizedContext = record.context ? sanitizeErrorContext(record.context) : undefined;
+  const context =
+    sanitizedContext && Object.keys(sanitizedContext).length > 0 ? sanitizedContext : undefined;
 
   return {
     type: 'client',
@@ -159,8 +95,8 @@ export function buildClientErrorEvent(
     scope: safeText(record.scope, 80) || 'unknown',
     route: requestPath(record.route),
     userAgent: safeText(record.userAgent, 300),
-    error: errorDetails(record.error),
-    ...(record.context ? { context: sanitizeClientContext(record.context) } : {}),
+    error: normalizeErrorDetails(record.error),
+    ...(context ? { context } : {}),
   };
 }
 

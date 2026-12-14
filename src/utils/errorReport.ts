@@ -8,31 +8,15 @@
  */
 
 import { hubAuthFetch } from './hubAuth';
-import { redactSensitiveText } from './errorRedaction.ts';
+import {
+  normalizeErrorDetails,
+  safeText,
+  sanitizeErrorContext,
+} from './errorRedaction.ts';
+import { copyTextToClipboard } from './reportDelivery';
 import { getCurrentUsageSection } from './usageSignals.ts';
 
 export const ERROR_REPORT_VERSION = 1;
-
-const SAFE_CONTEXT_KEYS = new Set([
-  'scope',
-  'route',
-  'tab',
-  'operation',
-  'stage',
-  'status',
-  'statuscode',
-  'httpstatus',
-  'code',
-  'errorcode',
-  'component',
-  'filetype',
-  'savesizebucket',
-  'requestid',
-  'durationms',
-  'benchmarkid',
-  'transport',
-  'mode',
-]);
 
 const APP_VERSION =
   (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
@@ -84,67 +68,12 @@ function currentUserAgent(): string {
   return navigator.userAgent || '';
 }
 
-function safeText(value: unknown, maxLength = 300): string {
-  if (typeof value !== 'string') return '';
-  return redactSensitiveText(value, maxLength);
-}
-
 function safeRoute(value: unknown): string {
   return safeText(value, 200).split(/[?#]/)[0] || '';
 }
 
-function normalizeError(error: unknown): ErrorReportError {
-  if (error instanceof Error) {
-    return {
-      name: safeText(error.name, 80) || 'Error',
-      message: safeText(error.message, 1200) || 'No error message.',
-      ...(error.stack ? { stack: redactSensitiveText(error.stack, 6000) } : {}),
-    };
-  }
-  if (typeof error === 'string') {
-    return {
-      name: 'Error',
-      message: safeText(error, 1200) || 'No error message.',
-    };
-  }
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>;
-    return {
-      name: safeText(record.name, 80) || 'Error',
-      message:
-        safeText(record.message, 1200) ||
-        'A non-Error value was thrown. Payload omitted.',
-      ...(typeof record.stack === 'string'
-        ? { stack: redactSensitiveText(record.stack, 6000) }
-        : {}),
-    };
-  }
-  return {
-    name: 'Error',
-    message: 'A non-Error value was thrown. Payload omitted.',
-  };
-}
-
-function sanitizeContext(
-  context: Record<string, unknown> | undefined
-): Record<string, string | number | boolean | null> {
-  if (!context) return {};
-  const output: Record<string, string | number | boolean | null> = {};
-  for (const [key, value] of Object.entries(context)) {
-    if (!SAFE_CONTEXT_KEYS.has(key.toLowerCase())) continue;
-    if (value === null || typeof value === 'boolean') {
-      output[key] = value;
-    } else if (typeof value === 'number' && Number.isFinite(value)) {
-      output[key] = value;
-    } else if (typeof value === 'string') {
-      output[key] = redactSensitiveText(value, 200);
-    }
-  }
-  return output;
-}
-
 export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
-  const context = sanitizeContext(input.context);
+  const context = sanitizeErrorContext(input.context);
   const tab = getCurrentUsageSection();
   if (tab && !('tab' in context)) context.tab = tab;
   return {
@@ -157,7 +86,7 @@ export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
     scope: safeText(input.scope, 80) || 'unknown',
     route: safeRoute(input.route ?? currentRoute()),
     userAgent: safeText(input.userAgent ?? currentUserAgent(), 300),
-    error: normalizeError(input.error),
+    error: normalizeErrorDetails(input.error),
     context,
   };
 }
@@ -238,30 +167,7 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
 }
 
 export async function copyErrorReport(report: ErrorReport): Promise<boolean> {
-  const text = formatErrorReport(report);
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to the textarea fallback.
-    }
-  }
-  if (typeof document === 'undefined') return false;
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', 'true');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    return copied;
-  } catch {
-    return false;
-  }
+  return copyTextToClipboard(formatErrorReport(report));
 }
 
 export function installGlobalErrorReporting(): () => void {

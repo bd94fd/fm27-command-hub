@@ -12,6 +12,7 @@ import {
   type FmHubPersistedState,
 } from '../services/fmStorage';
 import { emitFeedback } from '../utils/feedbackBus';
+import { downloadTextFile } from '../utils/reportDelivery';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
 export function backupFileName(saveDate: string): string {
@@ -59,13 +60,7 @@ export function useBackupTransfer({
       emitFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return;
     }
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = backupFileName(current.saveDate);
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(backupFileName(current.saveDate), json, 'application/json');
     notify();
   }, []);
 

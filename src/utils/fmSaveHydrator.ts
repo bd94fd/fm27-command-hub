@@ -12,7 +12,6 @@ import {
   DivisionBenchmarks,
   FinancialRunway,
   FmExtractionManifest,
-  HydratedSquadPlayer,
   IndividualTrainingIntensity,
   InternalReliabilityFlags,
   JobVacancyEntry,
@@ -20,8 +19,6 @@ import {
   LastMatchTacticBlueprint,
   LeagueTableRow,
   MonthlyFinance,
-  Pass0ExtractionPayload,
-  PlayerAttributes,
   PlayerLoanDetails,
   PlayerMatchRating,
   PatchCompatibilitySummary,
@@ -47,8 +44,6 @@ import {
   resolveCompetitionRules,
 } from './hydrateAnalystContext';
 import {
-  clampPlayerAttributesRecord,
-  deriveQualitativeScoutBadges,
   mergeSquadWithSave,
 } from './hydratePlayerMerge';
 import { buildMatchLog } from './hydrateMatchLog';
@@ -74,173 +69,6 @@ export {
 } from './fmSaveUiHelpers';
 
 export { normalizePlayerName };
-
-export interface HydrationDiffResult {
-  hydratedSquad: HydratedSquadPlayer[];
-  removedPlayers: HydratedSquadPlayer[];
-  addedPlayers: HydratedSquadPlayer[];
-  matchedCount: number;
-}
-
-export function hydratePass0Payload(rawJson: string): Pass0ExtractionPayload {
-  const parsed = JSON.parse(rawJson);
-  const squad: HydratedSquadPlayer[] = (parsed.squad || []).map(
-    (p: Record<string, unknown>) => {
-      const existingBadges = Array.isArray(p.scoutBadges)
-        ? (p.scoutBadges as ScoutBadge[])
-        : null;
-      const flags = (p.internalReliability as InternalReliabilityFlags | undefined) || {
-        consistency: 10,
-        importantMatches: 10,
-        injuryProneness: 10,
-        versatility: 10,
-      };
-      const scoutBadges =
-        existingBadges && existingBadges.length > 0
-          ? existingBadges
-          : deriveQualitativeScoutBadges(flags);
-
-      const {
-        internalReliability: _dropRel,
-        hiddenPersonality: _dropHidden,
-        ca: _dropCa,
-        pa: _dropPa,
-        ...cleanPlayer
-      } = p;
-
-      const rawAttrs = (cleanPlayer.attributes || {}) as Partial<PlayerAttributes>;
-      const clampedAttrs = clampPlayerAttributesRecord(
-        rawAttrs as Record<string, number | undefined>
-      ) as unknown as PlayerAttributes;
-
-      return {
-        ...(cleanPlayer as Omit<HydratedSquadPlayer, 'scoutBadges' | 'attributes'>),
-        attributes: clampedAttrs,
-        scoutBadges,
-      };
-    }
-  );
-
-  return {
-    clubUid: Number(parsed.clubUid) || 0,
-    squad,
-    activeSuspensions: Array.isArray(parsed.activeSuspensions)
-      ? (parsed.activeSuspensions as ActiveSuspensionRecord[])
-      : [],
-    divisionBenchmarks: parsed.divisionBenchmarks || null,
-    playerMatchStats: parsed.playerMatchStats || {},
-    teamMatchStats: Array.isArray(parsed.teamMatchStats) ? parsed.teamMatchStats : [],
-    playerSeasonHistory: parsed.playerSeasonHistory || {},
-    staff: Array.isArray(parsed.staff) ? parsed.staff : [],
-    monthlyFinances: Array.isArray(parsed.monthlyFinances) ? parsed.monthlyFinances : [],
-    facilities: parsed.facilities || {},
-    sponsorships: Array.isArray(parsed.sponsorships)
-      ? parsed.sponsorships.map((deal: SponsorshipDeal, index: number) =>
-          normalizeSponsorshipDeal(deal, index)
-        )
-      : [],
-    transferWindows: parsed.transferWindows || { isOpen: false },
-    activeTransferOffers: Array.isArray(parsed.activeTransferOffers)
-      ? (parsed.activeTransferOffers as ActiveTransferOffer[])
-      : [],
-    competitionRules: parsed.competitionRules || {},
-    selections: parsed.selections || {},
-    setPieces: parsed.setPieces || {},
-    training: parsed.training || {},
-    jobVacancies: Array.isArray(parsed.jobVacancies)
-      ? parsed.jobVacancies.map((vacancy: JobVacancyEntry, index: number) =>
-          normalizeJobVacancy(vacancy, index)
-        )
-      : [],
-    recruitmentTargets: Array.isArray(parsed.recruitmentTargets)
-      ? parsed.recruitmentTargets
-      : [],
-  };
-}
-
-/**
- * UID-first squad matching with normalized name+position fallback and stale removal preview.
- */
-export function hydrateAndMatchSquad(
-  existingBaseline: HydratedSquadPlayer[],
-  incomingPayload: Pass0ExtractionPayload
-): HydrationDiffResult {
-  const incomingMapByUid = new Map<number, HydratedSquadPlayer>();
-  const incomingMapByNamePos = new Map<string, HydratedSquadPlayer>();
-
-  for (const player of incomingPayload.squad) {
-    if (player.uid && player.uid > 0) {
-      incomingMapByUid.set(player.uid, player);
-    }
-    const key = `${normalizePlayerName(player.name)}|${player.primaryPosition}`;
-    if (!incomingMapByNamePos.has(key)) {
-      incomingMapByNamePos.set(key, player);
-    }
-  }
-
-  const matchedUids = new Set<number>();
-  const matchedNames = new Set<string>();
-  const hydratedSquad: HydratedSquadPlayer[] = [];
-  const removedPlayers: HydratedSquadPlayer[] = [];
-  const addedPlayers: HydratedSquadPlayer[] = [];
-
-  for (const basePlayer of existingBaseline) {
-    let matched: HydratedSquadPlayer | undefined;
-
-    if (basePlayer.uid && basePlayer.uid > 0) {
-      matched = incomingMapByUid.get(basePlayer.uid);
-      if (matched) {
-        matchedUids.add(matched.uid);
-      }
-    }
-
-    if (!matched) {
-      const key = `${normalizePlayerName(basePlayer.name)}|${basePlayer.primaryPosition}`;
-      const candidate = incomingMapByNamePos.get(key);
-      if (candidate && (!candidate.uid || !matchedUids.has(candidate.uid))) {
-        matched = candidate;
-        matchedNames.add(key);
-        if (candidate.uid && candidate.uid > 0) {
-          matchedUids.add(candidate.uid);
-        }
-      }
-    }
-
-    if (matched) {
-      hydratedSquad.push({
-        ...basePlayer,
-        ...matched,
-        attributes: clampPlayerAttributesRecord({
-          ...basePlayer.attributes,
-          ...matched.attributes,
-        }),
-        scoutBadges: matched.scoutBadges || basePlayer.scoutBadges,
-      });
-    } else {
-      removedPlayers.push(basePlayer);
-    }
-  }
-
-  for (const incomingPlayer of incomingPayload.squad) {
-    const uidMatched = Boolean(
-      incomingPlayer.uid && matchedUids.has(incomingPlayer.uid)
-    );
-    const key = `${normalizePlayerName(incomingPlayer.name)}|${incomingPlayer.primaryPosition}`;
-    const nameMatched = matchedNames.has(key);
-
-    if (!uidMatched && !nameMatched) {
-      addedPlayers.push(incomingPlayer);
-      hydratedSquad.push(incomingPlayer);
-    }
-  }
-
-  return {
-    hydratedSquad,
-    removedPlayers,
-    addedPlayers,
-    matchedCount: hydratedSquad.length - addedPlayers.length,
-  };
-}
 
 export interface DecodedFmSavePlayer {
   uid: number;

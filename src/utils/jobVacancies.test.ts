@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaffDirectory } from '../components/StaffDirectory';
-import { hydratePass0Payload } from './fmSaveHydrator';
 import { normalizeJobVacancy } from './jobVacancies';
 import { StaffRecord } from '../types/fm27';
 
@@ -40,15 +39,6 @@ test('normalizeJobVacancy handles object role maps and unknown codes honestly', 
     'Staff'
   );
   assert.equal(normalizeJobVacancy({} as never).club, 'Unknown');
-});
-
-test('hydratePass0Payload normalizes decoded job vacancies', () => {
-  const hydrated = hydratePass0Payload(
-    JSON.stringify({ clubUid: 18104898, jobVacancies: [rawVacancy] })
-  );
-
-  assert.equal(hydrated.jobVacancies[0].role, 'Assistant Manager');
-  assert.equal(hydrated.jobVacancies[0].club, 'Leicester City');
 });
 
 test('StaffDirectory renders a real decoded vacancy instead of filtering it out', () => {
