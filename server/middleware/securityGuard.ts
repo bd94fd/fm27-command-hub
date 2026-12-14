@@ -28,16 +28,6 @@ export function extractClientIp(req: Request): string {
   if (reqIp) {
     return reqIp;
   }
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    const parts = forwarded
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean);
-    if (parts.length > 0) {
-      return parts[parts.length - 1];
-    }
-  }
   return req.socket?.remoteAddress || 'unknown';
 }
 

@@ -579,7 +579,7 @@ describe('server routes & JSON 404', () => {
     assert.match(guardSrc, /pruneStaleIps/);
 
     const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
-    assert.match(serverSrc, /app\.set\('trust proxy',\s*1\)/);
+    assert.match(serverSrc, /app\.set\('trust proxy',\s*config\.trustProxy\)/);
     assert.match(serverSrc, /helmet\(/);
     assert.match(serverSrc, /process\.on\('SIGTERM'/);
 
@@ -950,9 +950,7 @@ describe('server routes & JSON 404', () => {
   });
 
   it('prevents X-Forwarded-For spoofing in securityGuard, verifies tokens in constant time, and rejects unauthenticated /api/fm27 before body parsing', async () => {
-    const { createSecurityGuard, extractClientIp, verifyHubAccessToken } =
-      await import('./middleware/securityGuard.ts');
-    const expressMod = await import('express');
+    const { extractClientIp, verifyHubAccessToken } = await import('./middleware/securityGuard.ts');
 
     assert.equal(
       extractClientIp({
@@ -965,38 +963,79 @@ describe('server routes & JSON 404', () => {
       extractClientIp({
         ip: '',
         headers: { 'x-forwarded-for': 'spoofed-client, 203.0.113.9' },
+        socket: { remoteAddress: '127.0.0.1' },
       } as unknown as import('express').Request),
-      '203.0.113.9',
+      '127.0.0.1',
+    );
+    assert.equal(
+      extractClientIp({
+        ip: '',
+        headers: { 'x-forwarded-for': 'spoofed-client, 203.0.113.9' },
+      } as unknown as import('express').Request),
+      'unknown',
     );
     assert.equal(verifyHubAccessToken('secret-token-123', 'secret-token-123'), true);
     assert.equal(verifyHubAccessToken('short', 'secret-token-123'), false);
 
-    // Rate limit cannot be bypassed by varying leftmost X-Forwarded-For when req.ip is fixed
-    const guard = createSecurityGuard({
-      rateLimitWindowMs: 60_000,
-      rateLimitMaxRequests: 1,
-      now: () => 1_000,
-    });
-    const guardApp = expressMod.default();
-    guardApp.use((req, _res, next) => {
-      Object.defineProperty(req, 'ip', { value: '198.51.100.7', configurable: true });
-      next();
-    });
-    guardApp.post('/limited', guard, (_req, res) => res.json({ ok: true }));
-    const guardSrv = await startTestServer(guardApp);
+    // Real createApp with TRUST_PROXY unset (default false): rotating X-Forwarded-For cannot bypass rate limit
+    const directConfig = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_WINDOW_MS: '60000',
+      RATE_LIMIT_MAX_REQUESTS: '2',
+    } as NodeJS.ProcessEnv);
+    assert.equal(directConfig.trustProxy, false);
+    const directApp = await createApp({ config: directConfig, serveFrontend: false });
+    const directSrv = await startTestServer(directApp);
     try {
-      const r1 = await fetch(`${guardSrv.baseUrl}/limited`, {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '10.0.0.1' },
-      });
+      const r1 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
       assert.equal(r1.status, 200);
-      const r2 = await fetch(`${guardSrv.baseUrl}/limited`, {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '10.0.0.2' },
+      const r2 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
+      assert.equal(r2.status, 200);
+      const r3 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
+      assert.equal(r3.status, 429);
+      const r4 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.1' },
       });
-      assert.equal(r2.status, 429);
+      assert.equal(r4.status, 429);
+      const r5 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.2' },
+      });
+      assert.equal(r5.status, 429);
     } finally {
-      await guardSrv.close();
+      await directSrv.close();
+    }
+
+    // Real createApp with TRUST_PROXY=1: honors rightmost proxy-appended hop, ignores spoofed leftmost hops
+    const proxiedConfig = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      TRUST_PROXY: '1',
+      RATE_LIMIT_WINDOW_MS: '60000',
+      RATE_LIMIT_MAX_REQUESTS: '1',
+    } as NodeJS.ProcessEnv);
+    assert.equal(proxiedConfig.trustProxy, 1);
+    const proxiedApp = await createApp({ config: proxiedConfig, serveFrontend: false });
+    const proxiedSrv = await startTestServer(proxiedApp);
+    try {
+      const p1 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.10' },
+      });
+      assert.equal(p1.status, 200);
+      const p2 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.10' },
+      });
+      assert.equal(p2.status, 429);
+      // Rotating spoofed leftmost hop with same rightmost proxy hop still hits 429
+      const p3 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '203.0.113.55, 198.51.100.10' },
+      });
+      assert.equal(p3.status, 429);
+      // Distinct proxy-appended client IP gets its own bucket
+      const p4 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.11' },
+      });
+      assert.equal(p4.status, 200);
+    } finally {
+      await proxiedSrv.close();
     }
 
     // Pre-body auth on /api/fm27 blocks unauthenticated large requests before body parser
