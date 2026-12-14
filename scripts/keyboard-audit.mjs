@@ -96,6 +96,207 @@ async function pressActivationKey(client, key) {
   await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...spec });
 }
 
+async function pressTabNavKey(client, key) {
+  const specs = {
+    ArrowRight: {
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      windowsVirtualKeyCode: 39,
+      nativeVirtualKeyCode: 39,
+    },
+    ArrowLeft: {
+      key: 'ArrowLeft',
+      code: 'ArrowLeft',
+      windowsVirtualKeyCode: 37,
+      nativeVirtualKeyCode: 37,
+    },
+    Home: {
+      key: 'Home',
+      code: 'Home',
+      windowsVirtualKeyCode: 36,
+      nativeVirtualKeyCode: 36,
+    },
+    End: {
+      key: 'End',
+      code: 'End',
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+    },
+  };
+  const spec = specs[key];
+  if (!spec) throw new Error(`Unsupported navigation key: ${key}`);
+  await client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...spec });
+  await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...spec });
+}
+
+const TABLIST_STRUCTURE_PROBE = `(() => {
+  const lists = [...document.querySelectorAll('[role="tablist"]')].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  return lists.map((list, listIndex) => {
+    const label = (list.getAttribute('aria-label') || '(unnamed)').trim();
+    const tabs = [...list.querySelectorAll('[role="tab"]')].filter(
+      (tab) => tab.getClientRects().length > 0,
+    );
+    const activeIndex = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    const activeTab = activeIndex >= 0 ? tabs[activeIndex] : null;
+    const rovingOk =
+      tabs.length > 0 &&
+      activeIndex >= 0 &&
+      tabs.every((tab, idx) => tab.tabIndex === (idx === activeIndex ? 0 : -1));
+    const allHaveControls = tabs.every((tab) => Boolean(tab.getAttribute('aria-controls')));
+    const panelId = activeTab?.getAttribute('aria-controls') || '';
+    const panel = panelId ? document.getElementById(panelId) : null;
+    const panelOk = Boolean(
+      allHaveControls &&
+        activeTab &&
+        panel &&
+        panel.getAttribute('role') === 'tabpanel' &&
+        panel.getAttribute('aria-labelledby') === activeTab.id,
+    );
+    return {
+      listIndex,
+      label,
+      onNav: list.tagName === 'NAV',
+      tabCount: tabs.length,
+      activeIndex,
+      activeId: activeTab?.id || '',
+      rovingOk,
+      panelOk,
+      panelDetail: !allHaveControls
+        ? 'missing aria-controls'
+        : !panel
+          ? 'panel #' + panelId + ' not found'
+          : panel.getAttribute('role') !== 'tabpanel'
+            ? 'panel missing role="tabpanel"'
+            : panel.getAttribute('aria-labelledby') !== activeTab?.id
+              ? 'aria-labelledby mismatch'
+              : '',
+    };
+  });
+})()`;
+
+async function checkVisibleTablists(client, scopeLabel, check) {
+  const lists = await client.evaluate(TABLIST_STRUCTURE_PROBE);
+  if (!Array.isArray(lists) || lists.length === 0) return;
+
+  for (const list of lists) {
+    check(
+      `${scopeLabel} tablist "${list.label}": not placed on <nav>`,
+      !list.onNav,
+      list.onNav ? 'role="tablist" overrides <nav> landmark' : '',
+    );
+    check(
+      `${scopeLabel} tablist "${list.label}": roving tabIndex on active tab only`,
+      list.rovingOk,
+      list.rovingOk ? `${list.tabCount} tabs` : 'inactive tab is tabbable or active tab is -1',
+    );
+    check(
+      `${scopeLabel} tablist "${list.label}": aria-controls links to role="tabpanel"`,
+      list.panelOk,
+      list.panelDetail,
+    );
+
+    if (list.tabCount < 2 || list.activeIndex < 0) continue;
+
+    const focused = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return false;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      const active = tabs[${list.activeIndex}];
+      if (!active) return false;
+      active.focus();
+      return document.activeElement === active;
+    })()`);
+    if (!focused) continue;
+
+    await pressTabNavKey(client, 'ArrowRight');
+    await sleep(120);
+    const afterRight = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return null;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      const expectedIdx = (${list.activeIndex} + 1) % tabs.length;
+      const expected = tabs[expectedIdx];
+      return {
+        movedFocus: document.activeElement === expected,
+        selected: expected?.getAttribute('aria-selected') === 'true',
+      };
+    })()`);
+
+    await pressTabNavKey(client, 'ArrowLeft');
+    await sleep(120);
+    const afterLeft = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return null;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      const expected = tabs[${list.activeIndex}];
+      return {
+        movedFocus: document.activeElement === expected,
+        selected: expected?.getAttribute('aria-selected') === 'true',
+      };
+    })()`);
+
+    await pressTabNavKey(client, 'End');
+    await sleep(120);
+    const afterEnd = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return null;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      const expected = tabs[tabs.length - 1];
+      return {
+        movedFocus: document.activeElement === expected,
+        selected: expected?.getAttribute('aria-selected') === 'true',
+      };
+    })()`);
+
+    await pressTabNavKey(client, 'Home');
+    await sleep(120);
+    const afterHome = await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return null;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      const expected = tabs[0];
+      return {
+        movedFocus: document.activeElement === expected,
+        selected: expected?.getAttribute('aria-selected') === 'true',
+      };
+    })()`);
+
+    // Restore original active tab so subsequent view sweeps start cleanly.
+    await client.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="tablist"]')].filter((el) => el.getClientRects().length > 0);
+      const target = lists[${list.listIndex}];
+      if (!target) return false;
+      const tabs = [...target.querySelectorAll('[role="tab"]')].filter((tab) => tab.getClientRects().length > 0);
+      tabs[${list.activeIndex}]?.click();
+      return true;
+    })()`);
+    await sleep(120);
+
+    const navOk = Boolean(
+      afterRight?.movedFocus &&
+      afterRight?.selected &&
+      afterLeft?.movedFocus &&
+      afterLeft?.selected &&
+      afterEnd?.movedFocus &&
+      afterEnd?.selected &&
+      afterHome?.movedFocus &&
+      afterHome?.selected,
+    );
+    check(
+      `${scopeLabel} tablist "${list.label}": ArrowRight/ArrowLeft/Home/End switch tabs`,
+      navOk,
+      navOk ? '' : JSON.stringify({ afterRight, afterLeft, afterEnd, afterHome }),
+    );
+  }
+}
+
 const STOP_PROBE = `(() => {
   const el = document.activeElement;
   if (!el || el === document.body) return { onBody: true };
@@ -328,6 +529,8 @@ async function sweepSection(client, args, tab, results, check) {
     pointer.count === 0,
     pointer.count ? `${pointer.count} pointer-only, e.g. ${pointer.sample[0]}` : '',
   );
+
+  await checkVisibleTablists(client, tab, check);
 
   // Each alternate view is its own screen, so it gets its own scan and a short walk.
   const views =

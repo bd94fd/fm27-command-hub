@@ -3,6 +3,7 @@ import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { CheckCircle2 } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import {
   PlayerRecord,
   RecruitmentCase,
@@ -660,9 +661,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         expiringStaffCount={contractCentre.staffCount}
         scoutedTargets={scoutedTargets}
         trackedTargets={trackedTargets}
+        tabIdPrefix="transfers-views"
         onOpenKnowledgeBase={onOpenKnowledgeBase}
       />
 
+      <div {...getTabPanelProps('transfers-views', view)}>
       {players.length === 0 ? (
         <EmptyStatePanel copy={EMPTY_STATES.recruitment} onRequestImport={onRequestImport} />
       ) : (
@@ -737,6 +740,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
           )}
         </>
       )}
+      </div>
 
     {/* Confirmation Toast */}
     {toastMessage && (

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useRovingTablist } from "../../hooks/useRovingTablist";
 import type {
   ComparisonChartMode,
   MultiPlayerComparisonDataset,
@@ -23,6 +24,17 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 }) => {
   const [internalMode, setInternalMode] = useState<ComparisonChartMode>(initialMode);
   const mode = controlledMode ?? internalMode;
+  const modeTabs: readonly { id: ComparisonChartMode; label: string }[] = [
+    { id: 'radar', label: 'Radar' },
+    { id: 'pizza', label: 'Pizza %' },
+    { id: 'bars', label: 'Bars' },
+  ];
+  const modeTablist = useRovingTablist<ComparisonChartMode>({
+    items: modeTabs.map((tab) => tab.id),
+    activeId: mode,
+    onChange: setInternalMode,
+    ariaLabel: 'Comparison chart mode',
+  });
   const [pinnedAxisKey, setPinnedAxisKey] = useState<string | null>(null);
   const [hoveredAxisKey, setHoveredAxisKey] = useState<string | null>(null);
   const { players, colors, radarAxes, pizzaSlices, barMetrics } = dataset;
@@ -57,23 +69,13 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
       <div className="flex items-center justify-between gap-2 flex-wrap">
         {!controlledMode && (
           <div
-            role="tablist"
-            aria-label="Comparison chart mode"
+            {...modeTablist.getTablistProps()}
             className="inline-flex rounded-xl border border-slate-800 bg-slate-950/85 p-1"
           >
-            {(
-              [
-                { id: 'radar', label: 'Radar' },
-                { id: 'pizza', label: 'Pizza %' },
-                { id: 'bars', label: 'Bars' },
-              ] as const
-            ).map((tab) => (
+            {modeTabs.map((tab, index) => (
               <button
                 key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={mode === tab.id}
-                onClick={() => setInternalMode(tab.id)}
+                {...modeTablist.getTabProps(tab.id, index)}
                 className={`min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   mode === tab.id
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -106,7 +108,10 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
       {/* RADAR MODE */}
       {mode === 'radar' && (
-        <div className="flex flex-col items-center space-y-2">
+        <div
+          {...(!controlledMode ? modeTablist.getPanelProps('radar') : {})}
+          className="flex flex-col items-center space-y-2"
+        >
           <svg
             viewBox={radialBox.viewBox}
             role="img"
@@ -227,7 +232,10 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
       {/* PIZZA PERCENTILE MODE */}
       {mode === 'pizza' && (
-        <div className="space-y-2">
+        <div
+          {...(!controlledMode ? modeTablist.getPanelProps('pizza') : {})}
+          className="space-y-2"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {pizzaSlices.map((slice) => (
               <div
@@ -275,7 +283,10 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
       {/* HORIZONTAL BARS MODE */}
       {mode === 'bars' && (
-        <div className="space-y-2">
+        <div
+          {...(!controlledMode ? modeTablist.getPanelProps('bars') : {})}
+          className="space-y-2"
+        >
           {barMetrics.map((metric) => (
             <div
               key={metric.key}

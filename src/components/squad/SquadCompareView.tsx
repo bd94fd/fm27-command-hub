@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
@@ -41,6 +42,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   onAskAnalyst,
 }) => {
   const [activeTab, setActiveTab] = useState<UnifiedCompareTab>('h2h');
+  const compareTablist = useRovingTablist<UnifiedCompareTab>({
+    items: COMPARE_TABS.map((tab) => tab.id),
+    activeId: activeTab,
+    onChange: setActiveTab,
+    ariaLabel: 'Unified player comparison views',
+  });
   const [compareCId, setCompareCId] = useState<string>('');
   const [h2hPairKey, setH2hPairKey] = useState<'ab' | 'ac' | 'bc'>('ab');
   const [pickerSlot, setPickerSlot] = useState<PickerSlot>(null);
@@ -277,19 +284,15 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
             <>
               {/* Streamlined 3-Tab Switcher (Head-to-Head · Charts · Attributes) */}
               <div
-                role="tablist"
-                aria-label="Unified player comparison views"
+                {...compareTablist.getTablistProps()}
                 className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
               >
-                {COMPARE_TABS.map((tab) => {
+                {COMPARE_TABS.map((tab, index) => {
                   const isActive = activeTab === tab.id;
                   return (
                     <button
                       key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActiveTab(tab.id)}
+                      {...compareTablist.getTabProps(tab.id, index)}
                       className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         isActive
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -304,7 +307,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
               {/* HEAD-TO-HEAD TAB */}
               {activeTab === 'h2h' && h2hModel && (
-                <div className="space-y-3">
+                <div {...compareTablist.getPanelProps('h2h')} className="space-y-3">
                   {comparePlayerC && (
                     <div
                       role="group"
@@ -356,7 +359,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
               {/* CHARTS TAB (unified Radar / Pizza % / Bars toggle inside the card) */}
               {activeTab === 'charts' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
+                <div
+                  {...compareTablist.getPanelProps('charts')}
+                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4"
+                >
                   <MultiPlayerComparisonChart
                     dataset={multiDataset}
                     initialMode="radar"
@@ -367,7 +373,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
               {/* ATTRIBUTES TABLE TAB (GK-aware, highlights meaningful >= 2 gaps) */}
               {activeTab === 'attributes' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0">
+                <div
+                  {...compareTablist.getPanelProps('attributes')}
+                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0"
+                >
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400">

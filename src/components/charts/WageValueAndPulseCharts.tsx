@@ -9,6 +9,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
   buildMatchdayXgPulse,
   buildWageValueRows,
@@ -47,6 +48,12 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
   onSelectPlayer,
 }) => {
   const [view, setView] = useState<'best' | 'heavy'>('best');
+  const wageTablist = useRovingTablist<'best' | 'heavy'>({
+    items: ['best', 'heavy'],
+    activeId: view,
+    onChange: setView,
+    ariaLabel: 'Wage value sort order',
+  });
   const allRows = useMemo(() => buildWageValueRows(players), [players]);
 
   const displayRows = useMemo(() => {
@@ -73,15 +80,11 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
         </div>
 
         <div
-          role="tablist"
-          aria-label="Wage value sort order"
+          {...wageTablist.getTablistProps()}
           className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 p-1 gap-1"
         >
           <button
-            type="button"
-            role="tab"
-            aria-selected={view === 'best'}
-            onClick={() => setView('best')}
+            {...wageTablist.getTabProps('best', 0)}
             className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               view === 'best'
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
@@ -91,10 +94,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
             Best Value
           </button>
           <button
-            type="button"
-            role="tab"
-            aria-selected={view === 'heavy'}
-            onClick={() => setView('heavy')}
+            {...wageTablist.getTabProps('heavy', 1)}
             className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               view === 'heavy'
                 ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40'
@@ -107,7 +107,10 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
       </div>
 
       {displayRows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
+        <div
+          {...wageTablist.getPanelProps(view)}
+          className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1"
+        >
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             No paid squad wages decoded yet
           </p>
@@ -116,7 +119,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div {...wageTablist.getPanelProps(view)} className="space-y-2">
           {displayRows.map((row) => {
             const style = TIER_STYLE[row.tier];
             const fillPct = Math.min(100, Math.max(8, (row.valueScore / maxScore) * 100));
