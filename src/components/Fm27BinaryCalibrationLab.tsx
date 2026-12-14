@@ -60,6 +60,8 @@ import {
   isNewFm27BuildDetected,
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
+import { useModalDialog } from '../hooks/useModalDialog';
+import { trapTabKey } from '../utils/focusTrap';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -155,6 +157,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const [mergePreview, setMergePreview] = useState<DictionaryMergePreview | null>(null);
   const [overwriteConflicts, setOverwriteConflicts] = useState(false);
   const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
 
   useEffect(() => {
     if (isOpen) {
@@ -432,12 +438,18 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="FM27 Binary Calibration Lab"
     >
-      <div className="flex flex-col w-full max-w-6xl max-h-[92vh] rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl">
+      <div
+        ref={surfaceRef}
+        tabIndex={-1}
+        onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
+        className="flex flex-col w-full max-w-6xl max-h-[92vh] rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl focus:outline-none"
+      >
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/70">
           <div className="min-w-0">
