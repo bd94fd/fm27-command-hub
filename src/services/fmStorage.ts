@@ -744,10 +744,8 @@ async function restoreBackupExtras(raw: unknown): Promise<void> {
   const history = normalizeSaveHistoryPoints(obj.saveHistory);
   if (history.length === 0) return;
   try {
-    const { putSaveHistoryPoint } = await import('./saveCache');
-    for (const point of history) {
-      await putSaveHistoryPoint(point);
-    }
+    const { putSaveHistoryPointsBatch } = await import('./saveCache');
+    await putSaveHistoryPointsBatch(history);
   } catch (err) {
     console.warn('Failed to restore save history from backup:', err);
   }
@@ -817,42 +815,5 @@ export async function importFmStateBackupJson(
   } catch (err) {
     console.error('Failed to import FM27 state backup:', err);
     return null;
-  }
-}
-
-/**
- * Pass 2 (v2.1): Export schemaVersion 2 portable JSON backup string.
- */
-export async function exportBackupJson(): Promise<string | null> {
-  return exportFmStateBackupJson();
-}
-
-/**
- * Pass 2 (v2.1): Import, validate, migrate to schemaVersion 2, and persist a JSON backup.
- */
-export async function importBackupJson(jsonString: string): Promise<{
-  ok: boolean;
-  state: FmHubPersistedState | null;
-  errors: string[];
-}> {
-  try {
-    const parsed = JSON.parse(jsonString);
-    const validation = validateStateSchema(parsed);
-    if (!validation.valid) {
-      return { ok: false, state: null, errors: validation.errors };
-    }
-    const migrated = migratePersistedState(parsed);
-    if (!migrated) {
-      return { ok: false, state: null, errors: ['Failed to migrate state payload'] };
-    }
-    await savePersistedFmState(migrated);
-    await restoreBackupExtras(parsed);
-    return { ok: true, state: migrated, errors: [] };
-  } catch (err) {
-    return {
-      ok: false,
-      state: null,
-      errors: [err instanceof Error ? err.message : 'Invalid JSON backup'],
-    };
   }
 }

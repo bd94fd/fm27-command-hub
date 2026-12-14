@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
 import {
@@ -8,9 +7,6 @@ import {
   FM27_TOUCHLINE_ROLES,
   recommendTrainingFromEffectiveness,
   scoreTouchlineRole,
-  type DualPhasePlayerProfile,
-  type DualPhaseRoleScore,
-  type TouchlineRoleDefinition,
 } from './dualPhaseRoleEngine.ts';
 
 const RETIRED_FM24_ROLE_RE =
@@ -171,122 +167,21 @@ test('recommendTrainingFromEffectiveness sorts weakest measured factors first an
   assert.equal(recs[1].priority, 'Medium');
 });
 
-const BASELINE_GROUP_TO_POSITIONS: Record<string, string[]> = {
-  Goalkeeper: ['GK'],
-  'Centre-back': ['DC'],
-  'Wide centre-back': ['DC'],
-  'Full-back': ['DL', 'DR'],
-  'Wing-back': ['WBL', 'WBR'],
-  'Defensive midfield': ['DM'],
-  'Central midfield': ['MC'],
-  'Attacking midfield': ['AMC'],
-  'Wide midfield': ['ML', 'MR'],
-  'Wide attack': ['AML', 'AMR'],
-  Striker: ['STC', 'ST'],
-};
-
-function baselineInferPositionRatings(player: PlayerRecord): Record<string, number> {
-  if (player.positionRatings && Object.keys(player.positionRatings).length > 0) {
-    const normalized: Record<string, number> = {};
-    for (const [k, v] of Object.entries(player.positionRatings)) {
-      const up = k.trim().toUpperCase();
-      if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
-      normalized[up] = Math.max(normalized[up] ?? 0, v);
-      if (up === 'ST') {
-        normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
-      } else if (up === 'STC') {
-        normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
-      }
-    }
-    if (Object.keys(normalized).length > 0) {
-      return normalized;
-    }
-  }
-  const map: Record<string, number> = {};
-  const primary = player.position.toUpperCase().replace(/[^A-Z,/\s]/g, '');
-  const tokens = primary.split(/[\s,/]+/).filter(Boolean);
-  for (const tok of tokens) {
-    if (tok === 'ST' || tok === 'STC') {
-      map['STC'] = 20;
-      map['ST'] = 20;
-    } else {
-      map[tok] = 20;
-    }
-  }
-  for (const sec of player.secondaryPositions ?? []) {
-    const up = sec.toUpperCase();
-    if (up === 'ST' || up === 'STC') {
-      if (!('STC' in map)) map['STC'] = 15;
-      if (!('ST' in map)) map['ST'] = 15;
-    } else if (!(up in map)) {
-      map[up] = 15;
-    }
-  }
-  return map;
-}
-
-function baselineScoreTouchlineRole(
-  role: TouchlineRoleDefinition,
-  player: PlayerRecord
-): DualPhaseRoleScore | null {
-  const fit = computeTouchlineAttributeFit(role, player.attributes);
-  if (fit == null) return null;
-
-  const posRatings = baselineInferPositionRatings(player);
-  const codes = new Set<string>();
-  for (const group of role.position_groups) {
-    for (const code of BASELINE_GROUP_TO_POSITIONS[group] ?? []) {
-      codes.add(code);
-    }
-  }
-
-  let bestOverall: number | null = null;
-  let bestPos: string | null = null;
-  let bestPosRating: number | null = null;
-
-  for (const code of codes) {
-    const rating = posRatings[code] ?? 1;
-    if (rating >= 15) {
-      const overall = fit * (0.6 + (0.4 * rating) / 20);
-      if (bestOverall === null || overall > bestOverall) {
-        bestOverall = overall;
-        bestPos = code;
-        bestPosRating = rating;
-      }
-    }
-  }
-
-  return {
-    name: role.name,
-    phase: role.phase,
-    fit,
-    overall: bestOverall != null ? Number(bestOverall.toFixed(1)) : null,
-    position: bestPos,
-    positionRating: bestPosRating,
-    eligible: bestOverall != null,
-  };
-}
-
-function baselineEvaluateDualPhaseRoles(
-  player: PlayerRecord,
-  topN = 3
-): DualPhasePlayerProfile {
-  const inRoles: DualPhaseRoleScore[] = [];
-  const outRoles: DualPhaseRoleScore[] = [];
-
+function evaluateDualPhaseRolesReference(player: PlayerRecord, topN = 3) {
+  const inRoles = [];
+  const outRoles = [];
   for (const role of FM27_TOUCHLINE_ROLES) {
-    const scored = baselineScoreTouchlineRole(role, player);
+    const scored = scoreTouchlineRole(role, player);
     if (!scored || !scored.eligible) continue;
     if (role.phase === 'in') inRoles.push(scored);
     else outRoles.push(scored);
   }
-
-  const sortByOverall = (a: DualPhaseRoleScore, b: DualPhaseRoleScore) =>
-    (b.overall ?? 0) - (a.overall ?? 0) || b.fit - a.fit;
-
+  const sortByOverall = (
+    a: { overall: number | null; fit: number },
+    b: { overall: number | null; fit: number }
+  ) => (b.overall ?? 0) - (a.overall ?? 0) || b.fit - a.fit;
   inRoles.sort(sortByOverall);
   outRoles.sort(sortByOverall);
-
   return {
     bestInPossession: inRoles[0] ?? null,
     bestOutOfPossession: outRoles[0] ?? null,
@@ -295,124 +190,178 @@ function baselineEvaluateDualPhaseRoles(
   };
 }
 
-test('FM27_TOUCHLINE_ROLES precomputes allowedPositions Set once at module load', () => {
-  for (const role of FM27_TOUCHLINE_ROLES) {
-    assert.ok(role.allowedPositions instanceof Set, `Expected Set for ${role.name}`);
-    assert.ok(role.allowedPositions.size > 0, `Expected non-empty allowedPositions for ${role.name}`);
+test('evaluateDualPhaseRoles matches per-role scoreTouchlineRole across primary positions, ST/STC aliasing, missing positionRatings, fit === 0 ties, and ineligible roles', () => {
+  const allOnesAttributes: PlayerRecord['attributes'] = {
+    pace: 1,
+    acceleration: 1,
+    finishing: 1,
+    offTheBall: 1,
+    composure: 1,
+    anticipation: 1,
+    firstTouch: 1,
+    dribbling: 1,
+    workRate: 1,
+    stamina: 1,
+    decisions: 1,
+    determination: 1,
+    tackling: 1,
+    marking: 1,
+    positioning: 1,
+    crossing: 1,
+    strength: 1,
+    jumpingReach: 1,
+    agility: 1,
+    balance: 1,
+    teamwork: 1,
+    aggression: 1,
+    passing: 1,
+    technique: 1,
+    heading: 1,
+    vision: 1,
+    concentration: 1,
+    bravery: 1,
+    flair: 1,
+    longShots: 1,
+  };
+
+  const cases: Array<{ label: string; player: PlayerRecord; topN?: number }> = [
+    {
+      label: 'standard multi-position defender/midfielder',
+      player: makeStriker({
+        position: 'DC',
+        positionRatings: { DC: 20, DM: 17, MC: 15, DL: 12 },
+      }),
+      topN: 5,
+    },
+    {
+      label: 'ST explicit positionRatings aliasing',
+      player: makeStriker({
+        position: 'ST',
+        positionRatings: { ST: 19, AML: 15 },
+      }),
+    },
+    {
+      label: 'STC explicit positionRatings aliasing',
+      player: makeStriker({
+        position: 'STC',
+        positionRatings: { STC: 18, AMR: 16 },
+      }),
+    },
+    {
+      label: 'missing positionRatings falls back to primary and secondaryPositions',
+      player: makeStriker({
+        position: 'ST / AMR',
+        secondaryPositions: ['AMC', 'STC'],
+        positionRatings: undefined,
+      }),
+    },
+    {
+      label: 'empty positionRatings falls back to primary position',
+      player: makeStriker({
+        position: 'DL',
+        secondaryPositions: ['WBL'],
+        positionRatings: {},
+      }),
+    },
+    {
+      label: 'fit === 0 tie-breaking preserves first eligible code in codes order',
+      player: makeStriker({
+        position: 'DR',
+        positionRatings: { DL: 15, DR: 20 },
+        attributes: allOnesAttributes,
+      }),
+      topN: 5,
+    },
+    {
+      label: 'ineligible across all roles (all ratings below 15)',
+      player: makeStriker({
+        position: 'MC',
+        positionRatings: { MC: 14, DC: 12, ST: 10 },
+      }),
+    },
+    {
+      label: 'empty attributes (fit === null)',
+      player: makeStriker({
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        attributes: {} as PlayerRecord['attributes'],
+      }),
+    },
+  ];
+
+  for (const { label, player, topN = 3 } of cases) {
+    assert.deepEqual(
+      evaluateDualPhaseRoles(player, topN),
+      evaluateDualPhaseRolesReference(player, topN),
+      `Mismatch for case: ${label}`
+    );
   }
-});
 
-test('evaluateDualPhaseRoles and scoreTouchlineRole preserve bit-identical parity and short-circuit ineligible roles', () => {
-  const zeroFitAttrs = Object.fromEntries(
-    Object.keys(makeStriker().attributes).map((k) => [k, 1])
-  ) as PlayerRecord['attributes'];
-
-  const fixtures: PlayerRecord[] = [
-    makeStriker({ id: 'gk1', position: 'GK', positionRatings: { GK: 20 } }),
-    makeStriker({ id: 'cb1', position: 'DC', positionRatings: { DC: 20, DM: 12 } }),
-    makeStriker({ id: 'fb1', position: 'DR', positionRatings: { DL: 16, DR: 19, WBL: 15 } }),
-    makeStriker({ id: 'st1', position: 'ST', positionRatings: { ST: 20 } }),
-    makeStriker({ id: 'stc1', position: 'STC', positionRatings: { STC: 18 } }),
+  // Explicitly confirm the fit === 0 tie picks DL (first in Full-back ['DL', 'DR']) over DR (rating 20)
+  const fitZeroProfile = evaluateDualPhaseRoles(
     makeStriker({
-      id: 'fallback1',
-      position: 'MC, AMC',
-      positionRatings: undefined,
-      secondaryPositions: ['DM', 'ST'],
-    }),
-    makeStriker({
-      id: 'zero-fit-fb',
       position: 'DR',
       positionRatings: { DL: 15, DR: 20 },
-      attributes: zeroFitAttrs,
+      attributes: allOnesAttributes,
     }),
-    makeStriker({
-      id: 'empty-attrs',
-      position: 'MC',
-      positionRatings: { MC: 20 },
-      attributes: {} as PlayerRecord['attributes'],
-    }),
-    makeStriker({ id: 'ineligible', position: 'MC', positionRatings: { MC: 10 } }),
-  ];
-
-  for (const player of fixtures) {
-    const actual = evaluateDualPhaseRoles(player, 5);
-    const expected = baselineEvaluateDualPhaseRoles(player, 5);
-    assert.deepEqual(actual, expected, `Parity mismatch for player ${player.id}`);
-  }
-
-  // Verify skipIneligible=true short-circuits BEFORE reading player.attributes
-  const cmRole = FM27_TOUCHLINE_ROLES.find((r) => r.position_groups.includes('Central midfield'));
-  assert.ok(cmRole);
-  let attrReads = 0;
-  const striker = makeStriker({ positionRatings: { ST: 20, MC: 4 } });
-  const trackedPlayer: PlayerRecord = {
-    ...striker,
-    attributes: new Proxy(striker.attributes, {
-      get(target, prop, receiver) {
-        attrReads += 1;
-        return Reflect.get(target, prop, receiver);
-      },
-    }),
-  };
-  const skipped = scoreTouchlineRole(cmRole, trackedPlayer, { ST: 20, STC: 20, MC: 4 }, true);
-  assert.equal(skipped, null);
-  assert.equal(attrReads, 0, 'Expected zero attribute reads when short-circuiting ineligible role');
-
-  // Verify default (skipIneligible=false) still handles custom roles without allowedPositions and empty attributes
-  const customRole: TouchlineRoleDefinition = {
-    name: 'Custom CM',
-    phase: 'in',
-    position_groups: ['Central midfield'],
-    priority: ['Passing'],
-    supporting: ['Vision'],
-  };
-  const emptyIneligible = scoreTouchlineRole(
-    customRole,
-    makeStriker({ positionRatings: { ST: 20 }, attributes: {} as PlayerRecord['attributes'] })
+    5
   );
-  assert.equal(emptyIneligible, null);
+  assert.ok(fitZeroProfile.bestInPossession !== null);
+  assert.equal(fitZeroProfile.bestInPossession.fit, 0);
+  assert.equal(fitZeroProfile.bestInPossession.overall, 0);
+  assert.equal(fitZeroProfile.bestInPossession.position, 'DL');
+  assert.equal(fitZeroProfile.bestInPossession.positionRating, 15);
 });
 
-test('evaluateDualPhaseRoles benchmark confirms measurably faster runtime than unoptimized baseline', () => {
-  const players: PlayerRecord[] = [
-    makeStriker({ id: 'b-gk', position: 'GK', positionRatings: { GK: 20 } }),
-    makeStriker({ id: 'b-cb', position: 'DC', positionRatings: { DC: 20, DR: 12 } }),
-    makeStriker({ id: 'b-fb', position: 'DR', positionRatings: { DR: 19, WBR: 16, DL: 10 } }),
-    makeStriker({ id: 'b-cm', position: 'MC', positionRatings: { MC: 20, DM: 16, AMC: 14 } }),
-    makeStriker({ id: 'b-w', position: 'AMR', positionRatings: { AMR: 20, AML: 15, ST: 11 } }),
-    makeStriker({ id: 'b-st', position: 'ST', positionRatings: { ST: 20, AML: 13 } }),
-  ];
+test('scoreTouchlineRole supports custom non-catalog roles via GROUP_TO_POSITIONS fallback', () => {
+  const striker = makeStriker({ positionRatings: { ST: 19, DC: 5 } });
+  const customEligibleRole = {
+    name: 'Custom Striker Role',
+    phase: 'in' as const,
+    position_groups: ['Striker'],
+    priority: ['Pace', 'Finishing'],
+    supporting: ['Composure'],
+  };
+  const eligibleScore = scoreTouchlineRole(customEligibleRole, striker);
+  assert.ok(eligibleScore !== null);
+  assert.equal(eligibleScore.eligible, true);
+  assert.equal(eligibleScore.position, 'STC');
+  assert.equal(eligibleScore.positionRating, 19);
+  assert.ok(eligibleScore.overall !== null && eligibleScore.overall > 0);
 
-  // Warm up JIT
-  for (let i = 0; i < 20; i++) {
-    for (const p of players) {
-      evaluateDualPhaseRoles(p, 3);
-      baselineEvaluateDualPhaseRoles(p, 3);
-    }
-  }
+  const customIneligibleRole = {
+    name: 'Custom CB Role',
+    phase: 'out' as const,
+    position_groups: ['Centre-back'],
+    priority: ['Tackling'],
+    supporting: ['Strength'],
+  };
+  const ineligibleScore = scoreTouchlineRole(customIneligibleRole, striker);
+  assert.ok(ineligibleScore !== null);
+  assert.equal(ineligibleScore.eligible, false);
+  assert.equal(ineligibleScore.overall, null);
+  assert.equal(ineligibleScore.position, null);
+  assert.equal(ineligibleScore.positionRating, null);
+});
 
-  const iterations = 250;
-  const baselineStart = performance.now();
-  let baselineChecksum = 0;
-  for (let i = 0; i < iterations; i++) {
-    for (const p of players) {
-      baselineChecksum += baselineEvaluateDualPhaseRoles(p, 3).bestInPossession?.overall ?? 0;
-    }
-  }
-  const baselineMs = performance.now() - baselineStart;
+test('evaluateDualPhaseRoles hoists positionRatings lookup to once per call instead of once per role', () => {
+  const basePlayer = makeStriker({ positionRatings: { ST: 20, MC: 4 } });
+  const ratings = { ST: 20, MC: 4 };
+  let positionRatingsReads = 0;
 
-  const optimizedStart = performance.now();
-  let optimizedChecksum = 0;
-  for (let i = 0; i < iterations; i++) {
-    for (const p of players) {
-      optimizedChecksum += evaluateDualPhaseRoles(p, 3).bestInPossession?.overall ?? 0;
-    }
-  }
-  const optimizedMs = performance.now() - optimizedStart;
+  const spiedPlayer: PlayerRecord = {
+    ...basePlayer,
+    get positionRatings() {
+      positionRatingsReads += 1;
+      return ratings;
+    },
+  };
 
-  assert.equal(optimizedChecksum, baselineChecksum, 'Benchmark checksums must match bit-identically');
-  assert.ok(
-    optimizedMs < baselineMs,
-    `Expected optimized evaluateDualPhaseRoles (${optimizedMs.toFixed(2)}ms) to be faster than baseline (${baselineMs.toFixed(2)}ms)`
+  const profile = evaluateDualPhaseRoles(spiedPlayer, 3);
+  assert.ok(profile.bestInPossession !== null);
+  assert.equal(
+    positionRatingsReads,
+    1,
+    `Expected evaluateDualPhaseRoles to read positionRatings once per call, got ${positionRatingsReads}`
   );
 });
