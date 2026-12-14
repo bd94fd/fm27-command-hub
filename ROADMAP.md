@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: active (Wave 34: R176–R179)
+Last updated: 14 December 2026 · Status: complete (all items R01–R179 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -41,4 +41,5 @@ Archived roadmaps:
 - **R176** — Done. Added valid `public/robots.txt` (`SEO: 91 → 100`) and moved the async `beforeinstallprompt` banner in `PwaStatusBanners.tsx` to a fixed bottom overlay so it never pushes `<main>` or `<footer>` down on first paint (cutting lab CLS `0.72 → 0.05` and achieving **100 / 100 / 100** on Lighthouse Accessibility, Best Practices, and SEO), locked in `src/utils/startupBundle.test.ts`.
 - **R177** — Done. Lazy-loaded `AnalystChatFeed` (gated on active turns/sending), `AnalystLevelPicker`, and `NextMatchBriefingCard` out of `AutoSyncWorkspace.tsx` into a cycle-free `lazy-analyst-panels` chunk in `vite.config.ts`, shrinking the Hub chunk sharply and locked in `src/utils/startupBundle.test.ts`.
 - **R178** — Done. Analysed Chrome DevTools `performance_start_trace` (`RenderBlocking`) and switched `VitePWA` `injectRegister` from `'auto'` to `'script-defer'` in `vite.config.ts` so `/registerSW.js` no longer blocks first paint (`0` render-blocking JS requests), verified in a follow-up live trace and locked in `src/utils/startupBundle.test.ts`.
-- **Next up:** **R179** (official `v1.0.0` GitHub Release milestone).
+- **R179** — Done. Closed out Wave 34 (`R176`–`R179`) and tagged `v1.0.0` on `main` to publish the first official GitHub Release via `.github/workflows/release.yml`.
+- **Next up:** None — roadmap complete (`0` open items).
