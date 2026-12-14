@@ -207,7 +207,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             Squad Sync Diff:
           </span>
           <span>
-            {removedPlayers.length} player{removedPlayers.length === 1 ? '' : 's'} no longer at club removed during UID-first hydration:
+            {removedPlayers.length} departed player{removedPlayers.length === 1 ? '' : 's'} removed on sync:
           </span>
           <span className="font-mono text-slate-200">
             {removedPlayers
@@ -223,7 +223,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
         <div className="px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800 text-micro flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase tracking-wider text-emerald-400">
             <Clock className="w-3.5 h-3.5 shrink-0" />
-            Decode Timings{hydrated.fastSync ? ' (Fast Sync)' : ''}:
+            Load timings{hydrated.fastSync ? ' (Fast Sync)' : ''}:
           </span>
           {timingEntries.map(([stepKey, ms]) => {
             const isTotal = stepKey === 'totalDecodeMs';
@@ -444,7 +444,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             </div>
           ) : (
             <div className="text-micro text-slate-400">
-              No players extracted for club UID {d.meta.clubUid ?? 'unknown'}.
+              No squad players found for this club.
             </div>
           )}
         </div>
@@ -454,7 +454,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
       {showRawInspector && (
         <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
           <div className="text-micro font-mono text-slate-400">
-            Raw decoded output from local fmsave {d.meta.fmsaveVersion} WebAssembly reader (100% read directly from your .fm file · Zero raw CA/PA exposed):
+            Decoded save data (loaded locally in your browser · no hidden CA/PA ratings shown):
           </div>
           <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200/90 leading-relaxed whitespace-pre-wrap break-words">
             {JSON.stringify(
