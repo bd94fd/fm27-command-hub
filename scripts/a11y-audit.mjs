@@ -260,18 +260,171 @@ async function configureProfileViewport(client, browserSend, profile) {
   }).catch(() => null);
 }
 
+async function auditKnowledgeBaseDrawer(client, audit, check) {
+  const opened = await client.evaluate(`(async () => {
+    const findVisible = (selector, textRe) =>
+      [...document.querySelectorAll(selector)].find(
+        (el) => el.getClientRects().length > 0 && (!textRe || textRe.test(el.textContent || '')),
+      );
+    let trigger =
+      findVisible('button[aria-label^="FM27 KB"]') ||
+      findVisible('button', /FM27 Knowledge Base/i);
+    if (!trigger) {
+      const moreBtn = findVisible('button[aria-controls="mobile-more-sheet"]');
+      if (moreBtn) {
+        moreBtn.click();
+        for (let i = 0; i < 20; i += 1) {
+          const sheet = document.getElementById('mobile-more-sheet');
+          if (sheet) {
+            trigger = [...sheet.querySelectorAll('button')].find((b) =>
+              /FM27 Knowledge Base/i.test(b.textContent || ''),
+            );
+            if (trigger) break;
+          }
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    }
+    if (!trigger) return false;
+    trigger.click();
+    return true;
+  })()`);
+
+  if (!opened) {
+    check('Knowledge Base drawer opens', false, 'no Knowledge Base trigger button found');
+    return;
+  }
+
+  const mounted = await client
+    .waitFor(
+      `Boolean(document.querySelector('[role="dialog"][aria-label="FM27 verified knowledge base"]'))`,
+      {
+        timeout: 8000,
+        interval: 200,
+        label: 'Knowledge Base drawer',
+      },
+    )
+    .catch(() => false);
+
+  check('Knowledge Base drawer opens', Boolean(mounted));
+  if (!mounted) return;
+
+  await sleep(300);
+  await audit('Knowledge Base drawer (mechanics)');
+
+  const switchedToRoles = await client.evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-label="FM27 verified knowledge base"]');
+    if (!dialog) return false;
+    const btn = [...dialog.querySelectorAll('button')].find((b) =>
+      /^Roles\\s*\\(/i.test((b.textContent || '').trim()),
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  if (switchedToRoles) {
+    await sleep(350);
+    await audit('Knowledge Base drawer (roles)');
+  }
+
+  await client.evaluate(`(() => {
+    const closeBtn = document.querySelector('button[aria-label="Close knowledge base"]');
+    if (closeBtn) closeBtn.click();
+    return Boolean(closeBtn);
+  })()`);
+  await sleep(400);
+}
+
+async function auditCalibrationLab(client, audit, check, { required = true } = {}) {
+  const opened = await client.evaluate(`(async () => {
+    const findTrigger = () =>
+      [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /Open Binary Calibration Lab/i.test(b.textContent || ''),
+      );
+    let trigger = findTrigger();
+    if (!trigger) {
+      const dataBtn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /^Data$/i.test((b.textContent || '').trim()),
+      );
+      if (dataBtn) {
+        dataBtn.click();
+        await new Promise((r) => setTimeout(r, 400));
+        trigger = findTrigger();
+      }
+    }
+    if (!trigger) return false;
+    trigger.click();
+    return true;
+  })()`);
+
+  if (!opened) {
+    if (required) {
+      check('Calibration Lab opens', false, 'Open Binary Calibration Lab button not found');
+    }
+    return;
+  }
+
+  const mounted = await client
+    .waitFor(`Boolean(document.querySelector('button[aria-label="Close Calibration Lab"]'))`, {
+      timeout: 8000,
+      interval: 200,
+      label: 'Calibration Lab modal',
+    })
+    .catch(() => false);
+
+  check('Calibration Lab opens', Boolean(mounted));
+  if (!mounted) return;
+
+  const subTabs = [
+    { id: 'instructions', label: 'Team & Player Instr' },
+    { id: 'diff', label: 'Save Diff Lab (.fm)' },
+    { id: 'governance', label: 'Governance & JSON' },
+  ];
+
+  for (const subTab of subTabs) {
+    const clicked = await client.evaluate(`(() => {
+      const closeBtn = document.querySelector('button[aria-label="Close Calibration Lab"]');
+      const modal = closeBtn?.closest('div.fixed') || document;
+      const btn = [...modal.querySelectorAll('button')].find((b) =>
+        (b.textContent || '').includes(${JSON.stringify(subTab.label)}),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    check(`Calibration Lab ${subTab.id} sub-tab opens`, Boolean(clicked));
+    if (clicked) {
+      await sleep(500);
+      await audit(`Calibration Lab (${subTab.id})`);
+    }
+  }
+
+  await client.evaluate(`(() => {
+    const closeBtn = document.querySelector('button[aria-label="Close Calibration Lab"]');
+    if (closeBtn) closeBtn.click();
+    return Boolean(closeBtn);
+  })()`);
+  await sleep(400);
+}
+
 async function runFirstRunChecks(client, browserSend, profile, args, axeSource, results) {
   const check = (name, ok, detail = '') => {
     results.push({ profile: profile.name, check: name, ok, detail });
     console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
     return ok;
   };
+  const audit = async (screen) => {
+    const label = { profile: profile.name, screen };
+    await runAxe(client, label, results);
+    console.log(`  axe ${screen}: done`);
+  };
   await configureProfileViewport(client, browserSend, profile);
   await client.navigate(args.url, 3000);
   await client.evaluate(axeSource);
-  await runAxe(client, { profile: profile.name, screen: 'first run' }, results);
-  console.log(`  axe first run: done`);
+  await audit('first run');
   await runKeyboardChecks(client, results, check);
+  await auditKnowledgeBaseDrawer(client, audit, check);
+  await auditCalibrationLab(client, audit, check, { required: profile.name === 'desktop' });
 }
 
 async function runLoadedSaveChecks(
@@ -430,6 +583,21 @@ async function runLoadedSaveChecks(
     check('opening the player sheet moves focus inside it', dialog.focusInside);
     await audit('player sheet');
 
+    const attrsTabOpened = await client.evaluate(`(() => {
+      const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (!surface) return false;
+      const btn = [...surface.querySelectorAll('button')].find((b) =>
+        /^(Attributes|Attrs)$/i.test((b.textContent || '').trim()),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    if (attrsTabOpened) {
+      await sleep(600);
+      await audit('player sheet (Attributes tab)');
+    }
+
     const trapped = await client.evaluate(`(async () => {
       const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
       const focusables = () => [...surface.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length > 0 && !el.disabled);
@@ -466,6 +634,10 @@ async function runLoadedSaveChecks(
       'no aria-modal dialog found after clicking a squad row',
     );
   }
+
+  await auditKnowledgeBaseDrawer(client, audit, check);
+  await clickTab(client.evaluate, sleep, 'Hub & Analyst');
+  await auditCalibrationLab(client, audit, check, { required: true });
 
   console.log(`  ${profile.name} done in ${Math.round((Date.now() - started) / 1000)}s`);
 }

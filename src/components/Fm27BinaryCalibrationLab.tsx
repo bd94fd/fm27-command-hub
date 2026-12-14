@@ -45,6 +45,7 @@ import {
   upsertTeamInstructionMapping,
 } from '../utils/fm27BinaryDictionary';
 import { getValidFm27RolesForSlot } from '../utils/fm27TacticRoleInference';
+import { LabeledSelect } from './form/FormField';
 import {
   decodeFm27RoleFromBinary,
   decodeFm27TeamInstructionsFromBytes,
@@ -868,8 +869,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
-                        <select
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs items-end">
+                        <LabeledSelect
+                          label="Phase"
                           value={tiBindPhase}
                           onChange={(e) => {
                             const nextPhase = e.target.value as TeamInstructionPhase;
@@ -882,14 +884,15 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               setTiBindLabel(firstCat.options[0] || '');
                             }
                           }}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           <option value="in_possession">In Possession</option>
                           <option value="in_transition">In Transition</option>
                           <option value="out_of_possession">Out of Possession</option>
-                        </select>
+                        </LabeledSelect>
 
-                        <select
+                        <LabeledSelect
+                          label="Category"
                           value={tiBindCategory}
                           onChange={(e) => {
                             const nextCat = e.target.value;
@@ -897,38 +900,41 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             const found = categoryItemsForPhase.find((c) => c.category === nextCat);
                             if (found) setTiBindLabel(found.options[0] || '');
                           }}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           {categoryItemsForPhase.map((c) => (
                             <option key={c.category} value={c.category}>
                               {c.category}
                             </option>
                           ))}
-                        </select>
+                        </LabeledSelect>
 
-                        <select
+                        <LabeledSelect
+                          label="Instruction"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           {activeCatalogOptions.map((opt) => (
                             <option key={opt} value={opt}>
                               {opt}
                             </option>
                           ))}
-                        </select>
+                        </LabeledSelect>
 
-                        <div className="flex items-center gap-2">
-                          <select
+                        <div className="flex items-end gap-2">
+                          <LabeledSelect
+                            label="Match type"
+                            containerClassName="flex-1 min-w-0 space-y-1"
                             value={tiBindMatchType}
                             onChange={(e) =>
                               setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')
                             }
-                            className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2 text-slate-200 flex-1"
+                            className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2 text-slate-200"
                           >
                             <option value="exact_value">Exact value</option>
                             <option value="bitmask">Bitmask</option>
-                          </select>
+                          </LabeledSelect>
                           <button
                             type="button"
                             onClick={() =>
@@ -941,7 +947,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 tiBindLabel
                               )
                             }
-                            className="min-h-[36px] rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 font-semibold text-white whitespace-nowrap"
+                            className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 px-3 font-semibold text-white whitespace-nowrap"
                           >
                             Save Rule
                           </button>
@@ -971,7 +977,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   </div>
                   {activeTactic?.slots && activeTactic.slots.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <select
+                      <LabeledSelect
+                        label="Player slot for setting units"
+                        srOnlyLabel
                         value={selectedPiSlotIdx}
                         onChange={(e) => setSelectedPiSlotIdx(Number(e.target.value))}
                         className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-slate-100"
@@ -981,7 +989,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             {sl.position} · {sl.playerName || `Slot ${idx + 1}`}
                           </option>
                         ))}
-                      </select>
+                      </LabeledSelect>
                       <div className="inline-flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
                         <button
                           type="button"
@@ -1048,7 +1056,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {u.secondHigh})
                               </td>
                               <td className="py-2 px-3">
-                                <select
+                                <LabeledSelect
+                                  label={`Mapped FM27 ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
+                                  srOnlyLabel
                                   value={currentLabel}
                                   onChange={(e) =>
                                     handleBindPiUnit(selectedPiPhase, u, e.target.value)
@@ -1061,7 +1071,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                       {pi}
                                     </option>
                                   ))}
-                                </select>
+                                </LabeledSelect>
                               </td>
                             </tr>
                           );
@@ -1109,7 +1119,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     type="button"
                     onClick={() => diffFileInputRef.current?.click()}
                     disabled={Boolean(diffLoadingMsg)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
                   >
                     <Upload className="h-3.5 w-3.5" /> Load Comparison .fm Save
                   </button>
@@ -1205,7 +1215,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {' · '}+{d.addedUnits.length}/-{d.removedUnits.length} units
                               </div>
                             </div>
-                            <select
+                            <LabeledSelect
+                              label={`Bind FM27 ${d.phase.toUpperCase()} role for ${d.position} ${d.playerName || `Slot ${d.slotIndex + 1}`}`}
+                              srOnlyLabel
                               defaultValue=""
                               onChange={(e) => {
                                 if (!e.target.value) return;
@@ -1231,7 +1243,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   {r.name}
                                 </option>
                               ))}
-                            </select>
+                            </LabeledSelect>
                           </div>
                         ))}
                       </div>
@@ -1264,7 +1276,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   : 'Pure Player Instruction toggle (role bits unchanged)'}
                               </div>
                             </div>
-                            <select
+                            <LabeledSelect
+                              label={`Bind ${uDiff.phase.toUpperCase()} player instruction for ${uDiff.position} unit ${uDiff.unit.signature}`}
+                              srOnlyLabel
                               defaultValue=""
                               onChange={(e) =>
                                 handleBindPiUnit(uDiff.phase, uDiff.unit, e.target.value)
@@ -1277,7 +1291,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   {pi}
                                 </option>
                               ))}
-                            </select>
+                            </LabeledSelect>
                           </div>
                         ))}
                       </div>
@@ -1331,7 +1345,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         {diffReport.governanceByteDiffs.length})
                       </h4>
                       <div className="flex items-center gap-2 text-xs">
-                        <select
+                        <LabeledSelect
+                          label="Governance probe target field"
+                          srOnlyLabel
                           value={govBindTarget}
                           onChange={(e) =>
                             setGovBindTarget(e.target.value as GovernanceTargetField)
@@ -1342,8 +1358,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <option value="supporter_confidence">Supporter Confidence</option>
                           <option value="job_security">Job Security</option>
                           <option value="manager_wage_pw">Manager Weekly Wage</option>
-                        </select>
-                        <select
+                        </LabeledSelect>
+                        <LabeledSelect
+                          label="Governance probe value encoding"
+                          srOnlyLabel
                           value={govBindEncoding}
                           onChange={(e) =>
                             setGovBindEncoding(e.target.value as GovernanceValueEncoding)
@@ -1355,7 +1373,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <option value="u8_scale_0_20">u8 (0–20)</option>
                           <option value="u16_le">u16 LE</option>
                           <option value="u32_le">u32 LE</option>
-                        </select>
+                        </LabeledSelect>
                       </div>
                     </div>
 
