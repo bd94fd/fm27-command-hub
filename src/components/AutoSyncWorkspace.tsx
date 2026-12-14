@@ -83,7 +83,7 @@ import type {
   LastMatchTacticBlueprint,
 } from '../types/fmSave';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
-import { countSquadPool, describeSquadPool } from '../utils/squadViewHelpers';
+import { countSquadPool, describeSquadPool } from '../utils/squadPoolSummary';
 import {
   DECODE_TARGET_STORAGE_KEY,
   isMobileUserAgent,
