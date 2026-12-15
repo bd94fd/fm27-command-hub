@@ -13,6 +13,7 @@ import {
   OUT_OF_POSSESSION_ROLES,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 
 export type FormationPresetKey =
   | '4-3-3 DM Wide'
@@ -229,12 +230,6 @@ export function findOopRole(name: string, fallbackPositionGroup?: string): Fm27R
     if (byGroup) return byGroup;
   }
   return OUT_OF_POSSESSION_ROLES[0];
-}
-
-function isGoalkeeperPlayer(player: PlayerRecord): boolean {
-  const fam = getRolePositionFamiliarity(player, 'Goalkeeper');
-  if (fam !== null) return fam >= 15;
-  return (player.position || '').toUpperCase().includes('GK');
 }
 
 function getFlankAwareFamiliarity(

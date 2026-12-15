@@ -29,7 +29,7 @@ import type {
   ShortlistRecord,
   StaffRecord,
 } from '../../types/fm27';
-import type { FeedbackMessage } from '../../utils/feedbackBus';
+import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
 import { isScoutTargetTracked } from '../../services/fmStorage';
@@ -117,7 +117,7 @@ export interface AppOverlaysProps {
   onClearMemory: () => void;
   onOpenOwnHub: () => void;
   onDismissToast: (id: number) => void;
-  onToast: (message: string) => void;
+  onToast: (message: string, tone?: FeedbackTone) => void;
   onTrackPlayer: (player: PlayerRecord) => void;
   onToggleTrack: ComponentProps<typeof PlayerDetailModal>['onToggleTrack'];
   onAddToShortlist: ComponentProps<typeof PlayerDetailModal>['onAddToShortlist'];

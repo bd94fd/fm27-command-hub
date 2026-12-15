@@ -532,23 +532,34 @@ function evaluateBudgetGate(
   };
 }
 
-interface IndexedBucketAuditData {
+interface BucketPlayersEntry {
   need: PositionalSigningNeed | null;
   activeSeniors: PlayerRecord[];
   exitCandidates: PlayerTransferAdvice[];
 }
 
-function buildBucketAuditIndex(
+const EMPTY_BUCKET_PLAYERS_ENTRY: BucketPlayersEntry = {
+  need: null,
+  activeSeniors: [],
+  exitCandidates: [],
+};
+
+function buildBucketPlayersIndex(
   audit: SquadTransferAuditSummary
-): Map<PositionBucketCode, IndexedBucketAuditData> {
-  const needByBucket = new Map<PositionBucketCode, PositionalSigningNeed>();
+): Map<PositionBucketCode, BucketPlayersEntry> {
+  const index = new Map<PositionBucketCode, BucketPlayersEntry>();
+
   for (const need of audit.positionalNeeds) {
-    if (!needByBucket.has(need.code)) {
-      needByBucket.set(need.code, need);
+    if (!index.has(need.code)) {
+      const activeSeniors = (need.seniorPrimaryPlayers || []).filter(
+        (p) =>
+          p.status !== 'Surplus' &&
+          !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
+      );
+      index.set(need.code, { need, activeSeniors, exitCandidates: [] });
     }
   }
 
-  const exitByBucket = new Map<PositionBucketCode, PlayerTransferAdvice[]>();
   for (const advice of audit.playerAdvice) {
     if (
       advice.squadTier === 'senior' &&
@@ -556,38 +567,17 @@ function buildBucketAuditIndex(
         advice.verdict === 'Sell / Transfer List' ||
         advice.verdict === 'Let Expire')
     ) {
-      const list = exitByBucket.get(advice.primaryBucketCode);
-      if (list) list.push(advice);
-      else exitByBucket.set(advice.primaryBucketCode, [advice]);
+      let entry = index.get(advice.primaryBucketCode);
+      if (!entry) {
+        entry = { need: null, activeSeniors: [], exitCandidates: [] };
+        index.set(advice.primaryBucketCode, entry);
+      }
+      entry.exitCandidates.push(advice);
     }
   }
 
-  const index = new Map<PositionBucketCode, IndexedBucketAuditData>();
-  const buckets = new Set<PositionBucketCode>([
-    ...needByBucket.keys(),
-    ...exitByBucket.keys(),
-  ]);
-  for (const bucketCode of buckets) {
-    const need = needByBucket.get(bucketCode) ?? null;
-    const activeSeniors = (need?.seniorPrimaryPlayers || []).filter(
-      (p) =>
-        p.status !== 'Surplus' &&
-        !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
-    );
-    index.set(bucketCode, {
-      need,
-      activeSeniors,
-      exitCandidates: exitByBucket.get(bucketCode) ?? [],
-    });
-  }
   return index;
 }
-
-const EMPTY_BUCKET_AUDIT_DATA: IndexedBucketAuditData = {
-  need: null,
-  activeSeniors: [],
-  exitCandidates: [],
-};
 
 /**
  * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
@@ -634,7 +624,7 @@ export function evaluateInGameShortlist(
     };
   }
 
-  const bucketAuditIndex = buildBucketAuditIndex(audit);
+  const bucketPlayersIndex = buildBucketPlayersIndex(audit);
 
   // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
   const squadBaseCache = new Map<
@@ -665,7 +655,6 @@ export function evaluateInGameShortlist(
       base = { dna, ipFit, oopFit, charMod };
       squadBaseCache.set(p.id, base);
     }
-
     const score = computeHolisticFootballScore(
       p,
       posRef,
@@ -709,7 +698,7 @@ export function evaluateInGameShortlist(
     );
 
     const { need, activeSeniors, exitCandidates } =
-      bucketAuditIndex.get(bucketCode) ?? EMPTY_BUCKET_AUDIT_DATA;
+      bucketPlayersIndex.get(bucketCode) ?? EMPTY_BUCKET_PLAYERS_ENTRY;
 
     // Determine primary starters in this bucket (top 2 for CB/CM/W, top 1 for GK/RB/LB/DM/AM/ST)
     const starterSlots = bucketCode === 'CB' || bucketCode === 'CM' || bucketCode === 'W' ? 2 : 1;

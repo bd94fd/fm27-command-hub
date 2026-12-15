@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import {
@@ -292,6 +293,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
       {/* Unified emerald single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
       <MobileSubTabBar
+        idPrefix="staff-views"
         className="order-1 md:order-2"
         ariaLabel="Staff view"
         activeId={activeView}
@@ -315,7 +317,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         ]}
       />
 
-      <div className="order-4">
+      <div {...getTabPanelProps('staff-views', activeView)} className="order-4">
       {activeView === 'chart' ? (
         <StaffOrgChartView
           staff={staff}

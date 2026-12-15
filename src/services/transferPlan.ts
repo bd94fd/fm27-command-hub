@@ -1,3 +1,4 @@
+import { resolveBrowserStorage } from '../utils/browserStorage';
 import { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
 
 /**
@@ -75,9 +76,10 @@ export function normalizePlanMoves(raw: unknown): PlanMove[] {
 }
 
 export function loadPlanMoves(): PlanMove[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+  const storage = resolveBrowserStorage();
+  if (!storage) return [];
   try {
-    const raw = window.localStorage.getItem(PLAN_STORAGE_KEY);
+    const raw = storage.getItem(PLAN_STORAGE_KEY);
     if (!raw) return [];
     return normalizePlanMoves(JSON.parse(raw));
   } catch {
@@ -86,9 +88,10 @@ export function loadPlanMoves(): PlanMove[] {
 }
 
 export function savePlanMoves(moves: PlanMove[]): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const storage = resolveBrowserStorage();
+  if (!storage) return false;
   try {
-    window.localStorage.setItem(
+    storage.setItem(
       PLAN_STORAGE_KEY,
       JSON.stringify({ version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) })
     );
@@ -99,9 +102,10 @@ export function savePlanMoves(moves: PlanMove[]): boolean {
 }
 
 export function clearPlanMoves(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = resolveBrowserStorage();
+  if (!storage) return;
   try {
-    window.localStorage.removeItem(PLAN_STORAGE_KEY);
+    storage.removeItem(PLAN_STORAGE_KEY);
   } catch {
     // Ignore storage failures; a plan that cannot be cleared is not worth crashing over.
   }
