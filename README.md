@@ -29,6 +29,7 @@ A production-ready Football Manager 27 web application unifying:
 | `GEMINI_FAST_MODEL` | No | Optional Fast/fallback model override (defaults to `gemini-3.5-flash-lite`). |
 | `HUB_ACCESS_TOKEN` | No | Optional bearer / `x-hub-access-token` guard for AI & decode endpoints. |
 | `FMSAVE_PYTHON` | No | Optional path to Python binary with `fmsave` installed (auto-detects `/opt/fmsave-venv/bin/python3` or `python3`). |
+| `TRUST_PROXY` | No | Optional Express `trust proxy` setting (defaults to `false`). Set to `1` behind a single reverse proxy (Render, Cloud Run), or pass a non-negative hop count / subnet value. |
 | `PORT` | No | HTTP server port (default `3000`; `8080` in Render/Docker). |
 
 ---
@@ -90,11 +91,13 @@ need a production build and, except for `ui:audit` and `device:matrix`, a real `
 ## Deployment Options
 
 ### Option A: Render / Google Cloud Run (Recommended — Native Python `fmsave` + 1 GB Chunked Decode)
-- **Render**: Choose **New → Blueprint** and select this repository (`render.yaml` and `Dockerfile` pre-install Python + `fmsave` in `/opt/fmsave-venv`). Set `GEMINI_API_KEY` and deploy.
+- **Render**: Choose **New → Blueprint** and select this repository (`render.yaml` and `Dockerfile` pre-install Python + `fmsave` in `/opt/fmsave-venv` and set `TRUST_PROXY=1` for Render's reverse proxy). Set `GEMINI_API_KEY` and deploy.
 - **Google Cloud Run / Docker**:
   ```bash
   docker build -t fm27-command-hub .
+  # Direct Docker (leave TRUST_PROXY unset so spoofed X-Forwarded-For headers are ignored)
   docker run -p 8080:8080 -e GEMINI_API_KEY=your_key fm27-command-hub
+  # Behind Cloud Run or a single reverse proxy: add -e TRUST_PROXY=1
   ```
 - Health check endpoint: `GET /api/health` • Native decoder probe: `GET /api/fm27/decode-status`.
 

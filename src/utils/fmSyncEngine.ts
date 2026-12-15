@@ -3,6 +3,7 @@ import {
   SetPieceRoutine,
   TrainingSessionDay,
 } from '../types/fm27';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 export { computeCompetitiveSummary } from './competitiveSummary';
 
 /**
@@ -71,19 +72,6 @@ export interface DynamicSetPieceSummary {
   }>;
 }
 
-function isGoalkeeperCandidate(p: PlayerRecord): boolean {
-  const pr = p.positionRatings;
-  if (pr && Object.values(pr).some((v) => typeof v === 'number' && v > 1)) {
-    for (const [k, v] of Object.entries(pr)) {
-      if (k.toLowerCase() === 'gk' && typeof v === 'number' && Number.isFinite(v)) {
-        return v >= 15;
-      }
-    }
-    return false;
-  }
-  return (p.position || '').toUpperCase().includes('GK');
-}
-
 /**
  * Dynamically ranks Set-Piece Aerial Threats (Jumping Reach + Heading),
  * Left/Right-footed Corner Takers, and Recovery Defenders strictly from the imported squad.
@@ -107,7 +95,7 @@ export function buildDynamicSetPieceRoutines(
 
   const nonSurplusOutfield = players.filter(
     (p) =>
-      !isGoalkeeperCandidate(p) &&
+      !isGoalkeeperPlayer(p) &&
       p.status !== 'Injured' &&
       !isSurplusPlayer(p)
   );
@@ -115,7 +103,7 @@ export function buildDynamicSetPieceRoutines(
     (p) => p.teamSlot === undefined || p.teamSlot === 0
   );
   const allOutfield = players.filter(
-    (p) => !isGoalkeeperCandidate(p) && p.status !== 'Injured'
+    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured'
   );
   const pool =
     firstTeamActiveOutfield.length >= 6

@@ -11,9 +11,11 @@ import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
   buildPythonSubprocessEnv,
+  cleanupAllPendingUploadsAndJobs,
   createFmDecodeRouter,
   detectServerPythonFmsave,
   resetPythonProbeStateForTests,
+  warmServerPythonRuntime,
 } from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
@@ -587,7 +589,7 @@ describe('server routes & JSON 404', () => {
     assert.match(guardSrc, /pruneStaleIps/);
 
     const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
-    assert.match(serverSrc, /app\.set\('trust proxy',\s*1\)/);
+    assert.match(serverSrc, /app\.set\('trust proxy',\s*config\.trustProxy\)/);
     assert.match(serverSrc, /helmet\(/);
     assert.match(serverSrc, /process\.on\('SIGTERM'/);
 
@@ -958,9 +960,7 @@ describe('server routes & JSON 404', () => {
   });
 
   it('prevents X-Forwarded-For spoofing in securityGuard, verifies tokens in constant time, and rejects unauthenticated /api/fm27 before body parsing', async () => {
-    const { createSecurityGuard, extractClientIp, verifyHubAccessToken } =
-      await import('./middleware/securityGuard.ts');
-    const expressMod = await import('express');
+    const { extractClientIp, verifyHubAccessToken } = await import('./middleware/securityGuard.ts');
 
     assert.equal(
       extractClientIp({
@@ -973,38 +973,79 @@ describe('server routes & JSON 404', () => {
       extractClientIp({
         ip: '',
         headers: { 'x-forwarded-for': 'spoofed-client, 203.0.113.9' },
+        socket: { remoteAddress: '127.0.0.1' },
       } as unknown as import('express').Request),
-      '203.0.113.9',
+      '127.0.0.1',
+    );
+    assert.equal(
+      extractClientIp({
+        ip: '',
+        headers: { 'x-forwarded-for': 'spoofed-client, 203.0.113.9' },
+      } as unknown as import('express').Request),
+      'unknown',
     );
     assert.equal(verifyHubAccessToken('secret-token-123', 'secret-token-123'), true);
     assert.equal(verifyHubAccessToken('short', 'secret-token-123'), false);
 
-    // Rate limit cannot be bypassed by varying leftmost X-Forwarded-For when req.ip is fixed
-    const guard = createSecurityGuard({
-      rateLimitWindowMs: 60_000,
-      rateLimitMaxRequests: 1,
-      now: () => 1_000,
-    });
-    const guardApp = expressMod.default();
-    guardApp.use((req, _res, next) => {
-      Object.defineProperty(req, 'ip', { value: '198.51.100.7', configurable: true });
-      next();
-    });
-    guardApp.post('/limited', guard, (_req, res) => res.json({ ok: true }));
-    const guardSrv = await startTestServer(guardApp);
+    // Real createApp with TRUST_PROXY unset (default false): rotating X-Forwarded-For cannot bypass rate limit
+    const directConfig = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_WINDOW_MS: '60000',
+      RATE_LIMIT_MAX_REQUESTS: '2',
+    } as NodeJS.ProcessEnv);
+    assert.equal(directConfig.trustProxy, false);
+    const directApp = await createApp({ config: directConfig, serveFrontend: false });
+    const directSrv = await startTestServer(directApp);
     try {
-      const r1 = await fetch(`${guardSrv.baseUrl}/limited`, {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '10.0.0.1' },
-      });
+      const r1 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
       assert.equal(r1.status, 200);
-      const r2 = await fetch(`${guardSrv.baseUrl}/limited`, {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '10.0.0.2' },
+      const r2 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
+      assert.equal(r2.status, 200);
+      const r3 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`);
+      assert.equal(r3.status, 429);
+      const r4 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.1' },
       });
-      assert.equal(r2.status, 429);
+      assert.equal(r4.status, 429);
+      const r5 = await fetch(`${directSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.2' },
+      });
+      assert.equal(r5.status, 429);
     } finally {
-      await guardSrv.close();
+      await directSrv.close();
+    }
+
+    // Real createApp with TRUST_PROXY=1: honors rightmost proxy-appended hop, ignores spoofed leftmost hops
+    const proxiedConfig = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      TRUST_PROXY: '1',
+      RATE_LIMIT_WINDOW_MS: '60000',
+      RATE_LIMIT_MAX_REQUESTS: '1',
+    } as NodeJS.ProcessEnv);
+    assert.equal(proxiedConfig.trustProxy, 1);
+    const proxiedApp = await createApp({ config: proxiedConfig, serveFrontend: false });
+    const proxiedSrv = await startTestServer(proxiedApp);
+    try {
+      const p1 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.10' },
+      });
+      assert.equal(p1.status, 200);
+      const p2 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.10' },
+      });
+      assert.equal(p2.status, 429);
+      // Rotating spoofed leftmost hop with same rightmost proxy hop still hits 429
+      const p3 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '203.0.113.55, 198.51.100.10' },
+      });
+      assert.equal(p3.status, 429);
+      // Distinct proxy-appended client IP gets its own bucket
+      const p4 = await fetch(`${proxiedSrv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { 'x-forwarded-for': '198.51.100.11' },
+      });
+      assert.equal(p4.status, 200);
+    } finally {
+      await proxiedSrv.close();
     }
 
     // Pre-body auth on /api/fm27 blocks unauthenticated large requests before body parser
@@ -1025,6 +1066,335 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ prompt: 'test' }),
     });
     assert.equal(blockedRes.status, 401);
+  });
+
+  it('coalesces concurrent warmServerPythonRuntime, decode-status, and decode-save/init probes into one Python subprocess', async () => {
+    const prevFmsavePython = process.env.FMSAVE_PYTHON;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-probe-coalesce-'));
+    const spawnLog = path.join(tmpDir, 'spawns.log');
+    const stubPy = path.join(tmpDir, 'stub-python.sh');
+    fs.writeFileSync(
+      stubPy,
+      `#!/bin/sh
+echo "$$" >> "${spawnLog}"
+sleep 0.2
+printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
+`,
+      { mode: 0o755 },
+    );
+
+    const decodeApp = express();
+    decodeApp.use('/api', createFmDecodeRouter());
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      resetPythonProbeStateForTests();
+      process.env.FMSAVE_PYTHON = stubPy;
+
+      warmServerPythonRuntime();
+      // A second force-refresh warmup while the first probe is active must also coalesce
+      warmServerPythonRuntime();
+
+      const [statusRes1, statusRes2, initRes, statusRes3] = await Promise.all([
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 1024 }),
+        }),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+      ]);
+
+      assert.equal(statusRes1.status, 200);
+      assert.equal(statusRes2.status, 200);
+      assert.equal(statusRes3.status, 200);
+      assert.equal(initRes.status, 200);
+
+      const expectedStatus = {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      };
+      assert.deepEqual(await statusRes1.json(), expectedStatus);
+      assert.deepEqual(await statusRes2.json(), expectedStatus);
+      assert.deepEqual(await statusRes3.json(), expectedStatus);
+
+      const initBody = (await initRes.json()) as { uploadId?: string };
+      assert.ok(typeof initBody.uploadId === 'string' && initBody.uploadId.length > 0);
+
+      // Follow-up request within the 10-minute success TTL hits cache without spawning again
+      const cachedRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(cachedRes.status, 200);
+      assert.deepEqual(await cachedRes.json(), expectedStatus);
+
+      const spawns = fs.readFileSync(spawnLog, 'utf8').trim().split('\n').filter(Boolean);
+      assert.equal(spawns.length, 1);
+    } finally {
+      await cleanupAllPendingUploadsAndJobs();
+      await decodeSrv.close();
+      resetPythonProbeStateForTests();
+      if (prevFmsavePython === undefined) {
+        delete process.env.FMSAVE_PYTHON;
+      } else {
+        process.env.FMSAVE_PYTHON = prevFmsavePython;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('caches failed Python probes, clears inFlightPythonProbe on completion, and re-probes after TTL expiry', async () => {
+    const prevFmsavePython = process.env.FMSAVE_PYTHON;
+    const originalDateNow = Date.now;
+    let fakeNow = 1_700_000_000_000;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-probe-ttl-'));
+    const failLog = path.join(tmpDir, 'fail-spawns.log');
+    const okLog = path.join(tmpDir, 'ok-spawns.log');
+    const failingStub = path.join(tmpDir, 'stub-fail.sh');
+    const okStub = path.join(tmpDir, 'stub-ok.sh');
+
+    fs.writeFileSync(
+      failingStub,
+      `#!/bin/sh
+echo "$$" >> "${failLog}"
+sleep 0.15
+exit 1
+`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      okStub,
+      `#!/bin/sh
+echo "$$" >> "${okLog}"
+printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
+`,
+      { mode: 0o755 },
+    );
+
+    const decodeApp = express();
+    decodeApp.use('/api', createFmDecodeRouter());
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      Date.now = () => fakeNow;
+      resetPythonProbeStateForTests();
+      process.env.FMSAVE_PYTHON = failingStub;
+
+      // Concurrent callers during a failing probe coalesce to a single probe chain
+      const [failStatusRes, failInitRes] = await Promise.all([
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 512 }),
+        }),
+      ]);
+
+      assert.equal(failStatusRes.status, 200);
+      assert.deepEqual(await failStatusRes.json(), {
+        serverDecodeAvailable: false,
+        pythonVersion: null,
+        fmsaveVersion: null,
+      });
+      assert.equal(failInitRes.status, 503);
+
+      // Within the 60s failure TTL, the cached negative result is reused without re-spawning
+      fakeNow += 30_000;
+      const cachedFailRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(cachedFailRes.status, 200);
+      assert.deepEqual(await cachedFailRes.json(), {
+        serverDecodeAvailable: false,
+        pythonVersion: null,
+        fmsaveVersion: null,
+      });
+
+      const failSpawnsBeforeExpiry = fs
+        .readFileSync(failLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      assert.equal(failSpawnsBeforeExpiry.length, 1);
+
+      // After failure TTL expires (> 60s), inFlightPythonProbe was cleared so a fresh probe runs
+      fakeNow += 31_000;
+      process.env.FMSAVE_PYTHON = okStub;
+      const recoveredRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(recoveredRes.status, 200);
+      assert.deepEqual(await recoveredRes.json(), {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      });
+
+      const okSpawnsAfterRecovery = fs
+        .readFileSync(okLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      assert.equal(okSpawnsAfterRecovery.length, 1);
+
+      // After success TTL expires (> 10 minutes), another fresh probe runs
+      fakeNow += 10 * 60_000 + 1;
+      const reprobedRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(reprobedRes.status, 200);
+      assert.deepEqual(await reprobedRes.json(), {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      });
+
+      const okSpawnsAfterTtl = fs.readFileSync(okLog, 'utf8').trim().split('\n').filter(Boolean);
+      assert.equal(okSpawnsAfterTtl.length, 2);
+    } finally {
+      Date.now = originalDateNow;
+      await cleanupAllPendingUploadsAndJobs();
+      await decodeSrv.close();
+      resetPythonProbeStateForTests();
+      if (prevFmsavePython === undefined) {
+        delete process.env.FMSAVE_PYTHON;
+      } else {
+        process.env.FMSAVE_PYTHON = prevFmsavePython;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('redacts raw Python tracebacks, server paths, and spawn errors from save decode job responses while keeping friendly decoder errors', async () => {
+    const { cleanupAllPendingUploadsAndJobs } = await import('./routes/fmDecodeRoutes.ts');
+    const { redactSensitiveText } = await import('../src/utils/errorRedaction.ts');
+
+    // 1. Verify redactSensitiveText strips server absolute paths without breaking URLs or API routes
+    const redactedText = redactSensitiveText(
+      [
+        'File "/app/public/fm-save-mapper.py", line 42',
+        "open '/tmp/fm27-save-11111111-2222-4333-8444-555555555555.fm'",
+        'venv=/opt/fmsave-venv/lib/python3.13/site-packages/fmsave',
+        'log=/var/log/fm27/error.log',
+        'url=https://example.com/app/dashboard',
+        'route=/api/fm27/decode-save/init',
+      ].join(' '),
+    );
+    assert.doesNotMatch(redactedText, /\/app\/public\/fm-save-mapper\.py/);
+    assert.doesNotMatch(redactedText, /\/tmp\/fm27-save-/);
+    assert.doesNotMatch(redactedText, /\/opt\/fmsave-venv/);
+    assert.doesNotMatch(redactedText, /\/var\/log\/fm27/);
+    assert.match(redactedText, /<server-path>/);
+    assert.match(redactedText, /https:\/\/example\.com\/app\/dashboard/);
+    assert.match(redactedText, /route=\/api\/fm27\/decode-save\/init/);
+
+    const runDecodeJob = async (opts: { pythonBin?: string; scriptBody: string }) => {
+      const stubPath = path.join(
+        os.tmpdir(),
+        `fm27-test-stub-${Date.now()}-${Math.random().toString(16).slice(2)}.py`,
+      );
+      await fs.promises.writeFile(stubPath, opts.scriptBody, 'utf8');
+      const decodeApp = express();
+      decodeApp.use(
+        '/api',
+        createFmDecodeRouter({
+          mapperPath: stubPath,
+          detectRuntime: async () => ({
+            available: true,
+            pythonBin: opts.pythonBin ?? 'python3',
+            pythonVersion: '3.12.0',
+            fmsaveVersion: '0.18.5',
+            checkedAtMs: Date.now(),
+          }),
+        }),
+      );
+      const decodeSrv = await startTestServer(decodeApp);
+      try {
+        const initRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 18 }),
+        });
+        assert.equal(initRes.status, 200);
+        const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+        const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': uploadId,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.from('INERT-SAVE-PAYLOAD'),
+        });
+        assert.equal(chunkRes.status, 200);
+
+        const finishRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'test.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline) {
+          const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          const body = (await pollRes.json()) as { status?: string; error?: string };
+          if (body.status === 'error' || body.status === 'done') {
+            return body;
+          }
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        throw new Error('Timed out polling decode job');
+      } finally {
+        await decodeSrv.close();
+        await cleanupAllPendingUploadsAndJobs();
+        await fs.promises.unlink(stubPath).catch(() => {});
+      }
+    };
+
+    // 2. Unexpected Python traceback with server paths must return generic error only
+    const tracebackResult = await runDecodeJob({
+      scriptBody: [
+        'import sys',
+        'sys.stderr.write("Traceback (most recent call last):\\n")',
+        'sys.stderr.write("  File \\"/app/public/fm-save-mapper.py\\", line 123, in main\\n")',
+        'sys.stderr.write("RuntimeError: failed reading /tmp/fm27-save-11111111-2222-4333-8444-555555555555.fm\\n")',
+        'sys.exit(1)',
+      ].join('\n'),
+    });
+    assert.equal(tracebackResult.status, 'error');
+    const errText = String(tracebackResult.error || '');
+    assert.match(errText, /Server \.fm decode failed/i);
+    assert.doesNotMatch(errText, /Traceback/i);
+    assert.doesNotMatch(errText, /\/app\/public\/fm-save-mapper\.py/);
+    assert.doesNotMatch(errText, /fm27-save-[0-9a-f-]{36}\.fm/i);
+    assert.doesNotMatch(errText, /RuntimeError/);
+
+    // 3. Explicit friendly mappings remain intact
+    const notFmResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("NotAFmSaveError: bad header\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(notFmResult.status, 'error');
+    assert.match(String(notFmResult.error || ''), /not a valid Football Manager/i);
+
+    const unsupportedResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("UnsupportedGameError: FM24\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(unsupportedResult.status, 'error');
+    assert.match(String(unsupportedResult.error || ''), /unsupported Football Manager/i);
+
+    const corruptResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("CorruptSaveError: truncated\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(corruptResult.status, 'error');
+    assert.match(String(corruptResult.error || ''), /incomplete or still being written/i);
+
+    // 4. Spawn error must not leak binary path or ENOENT details
+    const spawnErrResult = await runDecodeJob({
+      pythonBin: '/tmp/nonexistent-python-binary-for-fm27-test',
+      scriptBody: 'print("{}")\n',
+    });
+    assert.equal(spawnErrResult.status, 'error');
+    const spawnErrText = String(spawnErrResult.error || '');
+    assert.match(spawnErrText, /Server \.fm decode failed/i);
+    assert.doesNotMatch(spawnErrText, /nonexistent-python-binary/);
+    assert.doesNotMatch(spawnErrText, /ENOENT/);
   });
 
   it('enforces route-scoped JSON limits, per-field 413 caps, aggregate text budgets, and preserves graceful context truncation and image uploads', async () => {

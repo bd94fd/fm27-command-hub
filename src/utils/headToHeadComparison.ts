@@ -12,6 +12,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
+import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { formatWeeklyWage } from './squadViewHelpers';
 
 export type HeadToHeadSide = 'left' | 'right' | 'even';
@@ -252,10 +253,6 @@ function readSavesPer90(p: PlayerRecord): number | null {
     return (p.savesTotal * 90) / p.minutes;
   }
   return null;
-}
-
-function isGoalkeeperPosition(position: string): boolean {
-  return /\bGK\b/i.test(position || '');
 }
 
 /**
