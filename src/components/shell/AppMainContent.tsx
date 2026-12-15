@@ -355,6 +355,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         <ClubBaselineStrip
+          activeTab={activeTab}
           hydrated={hydratedFmSave}
           hasSave={hasSave}
           saveDate={saveDate}
