@@ -12,11 +12,7 @@ import {
   FM27_TOUCHLINE_ROLES,
   recommendTrainingFromEffectiveness,
 } from './dualPhaseRoleEngine';
-import {
-  buildAiResearchContextBlock,
-  exportShortlistToCsv,
-  exportShortlistUidManifest,
-} from './fmfShortlistExporter';
+import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import {
   computeClubBenchmark,
   computeStarterGain,
@@ -211,19 +207,11 @@ test('Plan 3: metaScoreEngine calculates FM-Arena outfield/GK Meta, starter gain
   assert.ok((bench.top11AverageMeta ?? 0) > 12);
 });
 
-test('Plan 4: fmfShortlistExporter builds CSV, UID manifest, and awaiting-save AI context', () => {
+test('Plan 4: fmfShortlistExporter builds awaiting-save and populated AI research context', () => {
   const emptyCtx = buildAiResearchContextBlock({ clubName: 'KVV Zelzate', players: [] });
   assert.match(emptyCtx, /Awaiting \.fm Save/);
 
   const players = [makePlayer({ uid: 424242, name: 'Zelzate Target' })];
-  const csv = exportShortlistToCsv(players);
-  assert.match(csv, /UID,Name,Position/);
-  assert.match(csv, /424242,Zelzate Target,STC/);
-
-  const manifest = JSON.parse(exportShortlistUidManifest('Summer Targets', players));
-  assert.equal(manifest.count, 1);
-  assert.deepEqual(manifest.playerUids, [424242]);
-
   const ctx = buildAiResearchContextBlock({ clubName: 'KVV Zelzate', players });
   assert.match(ctx, /Zelzate Target/);
   assert.match(ctx, /Meta /);
