@@ -317,18 +317,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             const isNotInterested = quote?.interest === 'not_interested';
 
             return (
-              <div
+              <article
                 key={target.uid || target.name}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleOpenTargetCard(target)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleOpenTargetCard(target);
-                  }
-                }}
-                className={`rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition cursor-pointer hover:border-emerald-400/60 ${
+                className={`relative rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition hover:border-emerald-400/60 ${
                   isNotInterested ? 'opacity-65 ' : ''
                 }${
                   item.tier === 'direct_xi_upgrade'
@@ -343,8 +334,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 {/* Line 1: Header + Single Clear Verdict Badge */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-white truncate">
-                      {target.name}
+                    <h4 className="text-sm font-bold text-white">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTargetCard(target)}
+                        className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                      >
+                        {target.name}
+                      </button>
                     </h4>
                     <p className="type-body text-slate-400 truncate">
                       {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
@@ -470,13 +467,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+                <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleCompareTray(target);
-                    }}
+                    onClick={() => handleToggleCompareTray(target)}
                     className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       inCompareTray
                         ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
@@ -487,10 +481,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCompareTarget(target);
-                    }}
+                    onClick={() => setCompareTarget(target)}
                     className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
                   >
                     <GitCompare className="h-3 w-3 shrink-0" />
@@ -499,10 +490,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   {onLogAgentQuote && (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onLogAgentQuote(target);
-                      }}
+                      onClick={() => onLogAgentQuote(target)}
                       className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                         quote
                           ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
@@ -514,10 +502,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleTrack(target);
-                    }}
+                    onClick={() => handleToggleTrack(target)}
                     className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       isPinned
                         ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
@@ -533,7 +518,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -560,24 +545,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             {nearMisses.map((nm) => {
               const { target } = nm.item;
               return (
-                <div
+                <article
                   key={`near-${target.uid || target.name}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleOpenTargetCard(target)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleOpenTargetCard(target);
-                    }
-                  }}
-                  className="rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition cursor-pointer"
+                  className="relative rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                      <span className="font-bold text-white truncate">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTargetCard(target)}
+                        className="inline-block min-h-[24px] leading-6 max-w-full truncate font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                      >
                         {target.name}
-                      </span>
+                      </button>
                       <span className="text-micro text-slate-400 font-mono">
                         {formatAge(target.age)}y ·{' '}
                         <span className="text-emerald-300 font-semibold">
@@ -595,13 +575,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="relative z-10 flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCompareTarget(target);
-                      }}
+                      onClick={() => setCompareTarget(target)}
                       className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
                     >
                       <GitCompare className="h-3 w-3 shrink-0" />
@@ -610,17 +587,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     {nm.relaxAction && (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRelaxFilter(nm.relaxAction!);
-                        }}
+                        onClick={() => handleRelaxFilter(nm.relaxAction!)}
                         className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
                       >
                         {nm.relaxAction.label}
                       </button>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
