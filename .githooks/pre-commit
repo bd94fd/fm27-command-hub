@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -e
+
+exec node scripts/run-pre-commit.mjs

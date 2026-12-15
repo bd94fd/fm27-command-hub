@@ -1,8 +1,29 @@
 # Linting, formatting and releases
 
-Last updated: 15 December 2026. Roadmap: R212.
+Last updated: 15 December 2026. Roadmap: R213.
 
 ## The local gate
+
+### Pre-commit hook
+
+Running `npm install` in a local clone automatically executes the `prepare` script in `package.json`, which configures `git config core.hooksPath .githooks` (and exits cleanly with status `0` when `.git` is absent or `CI` is set, such as in GitHub Actions, Docker, or Vercel).
+
+`.githooks/pre-commit` invokes `node scripts/run-pre-commit.mjs` to run fast, read-only checks on staged files only:
+
+- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`
+- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
+- `python3 -m py_compile` on staged `public/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `public/__pycache__`)
+- `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/`
+
+Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
+
+Troubleshooting and local bypass:
+
+- If hooks do not trigger in an existing clone, activate them manually with `git config core.hooksPath .githooks`.
+- To fix Prettier failures, run `npm run format:write` and re-stage the updated files.
+- To bypass the hook for an emergency local commit (for example, a WIP checkpoint), use `git commit --no-verify`.
+
+### Full pre-push gate
 
 Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate` directly alongside `npm run audit:security` and `npm run licenses:check`.
 
