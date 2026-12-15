@@ -121,14 +121,82 @@ export function classifyMatchCompetitionBucket(
   return 'league';
 }
 
+const GENERIC_CUP_RE = /^(domestic\s+cup|cup)$/i;
+
+type MatchBucketContextEntry = Pick<MatchLogEntry, 'competition' | 'date' | 'result'>;
+
+interface SeasonCompAggregate {
+  count: number;
+  losses: number;
+  allPreSeason: boolean;
+}
+
+interface MatchContextCupIndex {
+  length: number;
+  aggregates: Map<string, SeasonCompAggregate>;
+}
+
+const matchContextCupIndexCache = new WeakMap<
+  ReadonlyArray<MatchBucketContextEntry>,
+  MatchContextCupIndex
+>();
+
+function getOrBuildMatchContextCupIndex(
+  contextMatches: ReadonlyArray<MatchBucketContextEntry>
+): MatchContextCupIndex {
+  const cached = matchContextCupIndexCache.get(contextMatches);
+  if (cached && cached.length === contextMatches.length) {
+    return cached;
+  }
+
+  const aggregates = new Map<string, SeasonCompAggregate>();
+  for (let i = 0; i < contextMatches.length; i += 1) {
+    const m = contextMatches[i];
+    if (classifyMatchCompetitionBucket(m.competition) !== 'cup') continue;
+
+    const compRaw = m.competition.trim();
+    if (GROUP_STAGE_OR_LEAGUE_CUP_RE.test(compRaw)) continue;
+
+    const compKey = compRaw.toLowerCase();
+    const season = deriveFootballSeasonLabel(m.date);
+    const key = `${season}\0${compKey}`;
+    const isGenericCup = GENERIC_CUP_RE.test(compRaw);
+
+    let agg = aggregates.get(key);
+    if (!agg) {
+      agg = {
+        count: 0,
+        losses: 0,
+        allPreSeason: isGenericCup,
+      };
+      aggregates.set(key, agg);
+    }
+
+    agg.count += 1;
+    if (m.result === 'L') {
+      agg.losses += 1;
+    }
+    if (isGenericCup && agg.allPreSeason && !isPreSeasonCalendarWindow(m.date)) {
+      agg.allPreSeason = false;
+    }
+  }
+
+  const index: MatchContextCupIndex = {
+    length: contextMatches.length,
+    aggregates,
+  };
+  matchContextCupIndexCache.set(contextMatches, index);
+  return index;
+}
+
 /**
  * Context-aware match bucket classifier.
  * Detects legacy/cached FM saves where pre-season friendlies were dumped into a generic
  * single-elimination Cup bucket (impossible to suffer 2+ losses in one season in a knockout cup!).
  */
 export function classifyMatchEntryBucket(
-  match: Pick<MatchLogEntry, 'competition' | 'date' | 'result'>,
-  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>
+  match: MatchBucketContextEntry,
+  contextMatches?: ReadonlyArray<MatchBucketContextEntry>
 ): MatchCompetitionBucket {
   const base = classifyMatchCompetitionBucket(match.competition);
   if (base !== 'cup') return base;
@@ -137,27 +205,19 @@ export function classifyMatchEntryBucket(
   if (GROUP_STAGE_OR_LEAGUE_CUP_RE.test(compRaw)) return 'cup';
   if (!contextMatches || contextMatches.length < 2) return base;
 
+  const index = getOrBuildMatchContextCupIndex(contextMatches);
   const matchSeason = deriveFootballSeasonLabel(match.date);
   const compKey = compRaw.toLowerCase();
-  const sameSeasonSameComp = contextMatches.filter(
-    (m) =>
-      (m.competition || '').trim().toLowerCase() === compKey &&
-      deriveFootballSeasonLabel(m.date) === matchSeason
-  );
+  const agg = index.aggregates.get(`${matchSeason}\0${compKey}`);
+  if (!agg) return base;
 
   // Impossible in a single-elimination domestic cup to lose 2+ matches in the same season.
-  const lossesInSameComp = sameSeasonSameComp.filter((m) => m.result === 'L').length;
-  if (lossesInSameComp >= 2) {
+  if (agg.losses >= 2) {
     return 'friendly';
   }
 
   // Generic "Domestic Cup" / "Cup" played exclusively inside the pre-season window (3+ matches)
-  const isGenericCup = /^(domestic\s+cup|cup)$/i.test(compRaw);
-  if (
-    isGenericCup &&
-    sameSeasonSameComp.length >= 3 &&
-    sameSeasonSameComp.every((m) => isPreSeasonCalendarWindow(m.date))
-  ) {
+  if (GENERIC_CUP_RE.test(compRaw) && agg.count >= 3 && agg.allPreSeason) {
     return 'friendly';
   }
 
