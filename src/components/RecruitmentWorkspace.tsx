@@ -1,4 +1,6 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { lazy, useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
+import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
+import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { CheckCircle2 } from 'lucide-react';
@@ -698,7 +700,16 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
           {/* VIEW 2: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
           {view === 'shortlist' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Shortlist Hub"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Shortlist Hub"
+                  heightClass="min-h-[380px]"
+                  rows={4}
+                />
+              }
+            >
               <ShortlistView
                 key={`sl-${shortlistInitialFilter}`}
                 shortlistAudit={shortlistAudit}
@@ -714,12 +725,21 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                 handleToggleCompareTray={handleToggleCompareTray}
                 compareTrayTargets={compareTray.targets}
               />
-            </Suspense>
+            </LazyBoundary>
           )}
 
           {/* VIEW 3: FULL SQUAD AUDIT (searchable/sortable player-by-player verdicts) */}
           {view === 'audit' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Squad Audit"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Squad Audit"
+                  heightClass="min-h-[380px]"
+                  rows={4}
+                />
+              }
+            >
               <SquadAdviceView
                 scopedPlayerAdvice={scopedPlayerAdvice}
                 scopedCountsByVerdict={scopedCountsByVerdict}
@@ -733,7 +753,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                 onOpenShortlistTarget={handleOpenTargetCard}
                 onCompareShortlistTarget={setCompareTarget}
               />
-            </Suspense>
+            </LazyBoundary>
           )}
         </>
       )}
@@ -762,7 +782,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       />
 
       {quoteTarget && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Agent Quote Editor"
+          size="compact"
+          onClose={() => setQuoteTarget(null)}
+        >
           <AgentQuoteEditorModal
             target={quoteTarget}
             existingQuote={getAgentQuoteForTarget(agentQuotes, quoteTarget.uid)}
@@ -770,14 +794,18 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
             onSave={handleSaveAgentQuote}
             onClear={handleClearAgentQuote}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       <SelectionCompareDock auditPlayers={auditPlayers} onAskAnalyst={onAskAnalyst} />
 
       {/* Deep Shortlist Player Profile & Squad Fit Dossier */}
       {deepScoutTarget && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Scout Target Dossier"
+          size="lg"
+          onClose={() => setDeepScoutTarget(null)}
+        >
           <ScoutTargetDetailModal
             target={deepScoutTarget}
             shortlistAdvice={shortlistAdviceByUid.get(deepScoutTarget.uid) ?? null}
@@ -792,7 +820,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
             onAskAnalyst={onAskAnalyst}
             onClose={() => setDeepScoutTarget(null)}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
     </div>
   );
