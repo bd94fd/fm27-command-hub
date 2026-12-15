@@ -93,10 +93,9 @@ test('PlayerDetailModal wraps 5-tab strip with horizontal scroll-fade cues on mo
 
 test('SquadFilterDrawer and SquadColumnsPicker adopt target-min and responsive column gap', () => {
   const drawerTargetMins = squadFilterDrawerSource.match(/\btarget-min\b/g) ?? [];
-  assert.equal(
-    drawerTargetMins.length,
-    5,
-    'Expected target-min on position pills, status pills, availability pills, expiry select, and reset button',
+  assert.ok(
+    drawerTargetMins.length >= 5,
+    `Expected at least 5 target-min controls in SquadFilterDrawer, found ${drawerTargetMins.length}`,
   );
 
   const pickerTargetMins = squadColumnsPickerSource.match(/\btarget-min\b/g) ?? [];

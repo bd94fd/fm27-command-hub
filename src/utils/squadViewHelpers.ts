@@ -732,6 +732,36 @@ export function buildEnrichedSquadRows(
   });
 }
 
+export interface NumericRangeFilter {
+  min?: number | null;
+  max?: number | null;
+}
+
+export interface SquadNumericRangeFilters {
+  age?: NumericRangeFilter;
+  wage?: NumericRangeFilter;
+  rating?: NumericRangeFilter;
+  ability?: NumericRangeFilter;
+  potential?: NumericRangeFilter;
+}
+
+export type SquadRoleMatchMode = 'assigned' | 'fit';
+
+export interface SquadAttributeFilterRule {
+  id: string;
+  key: SquadAttributeSortKey;
+  min?: number | null;
+  max?: number | null;
+}
+
+export const EMPTY_SQUAD_NUMERIC_RANGES: SquadNumericRangeFilters = {
+  age: { min: null, max: null },
+  wage: { min: null, max: null },
+  rating: { min: null, max: null },
+  ability: { min: null, max: null },
+  potential: { min: null, max: null },
+};
+
 export interface SquadFilterOptions {
   unit: SquadUnitFilter;
   search: string;
@@ -741,6 +771,30 @@ export interface SquadFilterOptions {
   availability: AvailabilityFilter;
   sortKey: SquadSortKey;
   sortDir: 'asc' | 'desc';
+  ranges?: SquadNumericRangeFilters;
+  ipRole?: string;
+  oopRole?: string;
+  roleMatchMode?: SquadRoleMatchMode;
+  roleFitMinPct?: number;
+  ipRoleFitById?: ReadonlyMap<string, number>;
+  oopRoleFitById?: ReadonlyMap<string, number>;
+  attributeRules?: readonly SquadAttributeFilterRule[];
+}
+
+export function hasActiveNumericRange(range?: NumericRangeFilter): boolean {
+  if (!range) return false;
+  return isValidFiniteNumber(range.min) || isValidFiniteNumber(range.max);
+}
+
+function matchesNumericRange(value: number | null, range?: NumericRangeFilter): boolean {
+  if (!range) return true;
+  const hasMin = isValidFiniteNumber(range.min);
+  const hasMax = isValidFiniteNumber(range.max);
+  if (!hasMin && !hasMax) return true;
+  if (value === null) return false;
+  if (hasMin && value < (range.min as number)) return false;
+  if (hasMax && value > (range.max as number)) return false;
+  return true;
 }
 
 export function countActiveSecondaryFilters(opts: {
@@ -748,12 +802,30 @@ export function countActiveSecondaryFilters(opts: {
   status: string;
   expiryYear: string;
   availability: AvailabilityFilter;
+  ranges?: SquadNumericRangeFilters;
+  ipRole?: string;
+  oopRole?: string;
+  attributeRules?: readonly SquadAttributeFilterRule[];
 }): number {
   let n = 0;
   if (opts.posGroup !== 'ALL') n += 1;
   if (opts.status !== 'ALL') n += 1;
   if (opts.expiryYear !== 'ALL') n += 1;
   if (opts.availability !== 'ALL') n += 1;
+  if (opts.ranges) {
+    if (hasActiveNumericRange(opts.ranges.age)) n += 1;
+    if (hasActiveNumericRange(opts.ranges.wage)) n += 1;
+    if (hasActiveNumericRange(opts.ranges.rating)) n += 1;
+    if (hasActiveNumericRange(opts.ranges.ability)) n += 1;
+    if (hasActiveNumericRange(opts.ranges.potential)) n += 1;
+  }
+  if (opts.ipRole && opts.ipRole !== 'ALL') n += 1;
+  if (opts.oopRole && opts.oopRole !== 'ALL') n += 1;
+  if (opts.attributeRules) {
+    for (const rule of opts.attributeRules) {
+      if (hasActiveNumericRange(rule)) n += 1;
+    }
+  }
   return n;
 }
 
@@ -879,6 +951,15 @@ export function filterAndSortSquadRows(
   opts: SquadFilterOptions,
 ): EnrichedSquadRow[] {
   const query = opts.search.trim().toLowerCase();
+  const activeIpRole = opts.ipRole && opts.ipRole !== 'ALL' ? opts.ipRole.trim() : '';
+  const activeOopRole = opts.oopRole && opts.oopRole !== 'ALL' ? opts.oopRole.trim() : '';
+  const activeIpRoleLower = activeIpRole.toLowerCase();
+  const activeOopRoleLower = activeOopRole.toLowerCase();
+  const roleMatchMode: SquadRoleMatchMode = opts.roleMatchMode ?? 'assigned';
+  const roleFitMinPct = isValidFiniteNumber(opts.roleFitMinPct) ? opts.roleFitMinPct : 75;
+  const activeAttributeRules = (opts.attributeRules ?? []).filter((rule) =>
+    hasActiveNumericRange(rule),
+  );
 
   const filtered = rows.filter((row) => {
     const p = row.player;
@@ -899,6 +980,63 @@ export function filterAndSortSquadRows(
     }
     if (opts.availability === 'EXPIRING' && !row.isExpiringSoon) {
       return false;
+    }
+
+    if (opts.ranges) {
+      if (
+        hasActiveNumericRange(opts.ranges.age) &&
+        !matchesNumericRange(readSquadSortNumericValue(row, 'age'), opts.ranges.age)
+      ) {
+        return false;
+      }
+      if (
+        hasActiveNumericRange(opts.ranges.wage) &&
+        !matchesNumericRange(readSquadSortNumericValue(row, 'wage'), opts.ranges.wage)
+      ) {
+        return false;
+      }
+      if (
+        hasActiveNumericRange(opts.ranges.rating) &&
+        !matchesNumericRange(readSquadSortNumericValue(row, 'rating'), opts.ranges.rating)
+      ) {
+        return false;
+      }
+      if (
+        hasActiveNumericRange(opts.ranges.ability) &&
+        !matchesNumericRange(readSquadSortNumericValue(row, 'stars'), opts.ranges.ability)
+      ) {
+        return false;
+      }
+      if (
+        hasActiveNumericRange(opts.ranges.potential) &&
+        !matchesNumericRange(readSquadSortNumericValue(row, 'potential'), opts.ranges.potential)
+      ) {
+        return false;
+      }
+    }
+
+    if (activeIpRole) {
+      if (roleMatchMode === 'fit') {
+        const fit = opts.ipRoleFitById?.get(p.id);
+        if (!isValidFiniteNumber(fit) || fit < roleFitMinPct) return false;
+      } else if ((p.ipRole || '').trim().toLowerCase() !== activeIpRoleLower) {
+        return false;
+      }
+    }
+
+    if (activeOopRole) {
+      if (roleMatchMode === 'fit') {
+        const fit = opts.oopRoleFitById?.get(p.id);
+        if (!isValidFiniteNumber(fit) || fit < roleFitMinPct) return false;
+      } else if ((p.oopRole || '').trim().toLowerCase() !== activeOopRoleLower) {
+        return false;
+      }
+    }
+
+    for (const rule of activeAttributeRules) {
+      if (!matchesNumericRange(readSquadSortNumericValue(row, rule.key), rule)) {
+        return false;
+      }
     }
 
     if (query) {
