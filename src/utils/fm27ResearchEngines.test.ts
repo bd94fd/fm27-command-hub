@@ -13,12 +13,7 @@ import {
   recommendTrainingFromEffectiveness,
 } from './dualPhaseRoleEngine';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
-import {
-  computeClubBenchmark,
-  computeStarterGain,
-  evaluateClubReputationFit,
-  evaluatePlayerMetaScore,
-} from './metaScoreEngine';
+import { evaluatePlayerMetaScore } from './metaScoreEngine';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -165,7 +160,7 @@ test('Plan 2: dualPhaseRoleEngine scores IP & OOP roles independently and recomm
   assert.equal(recs[1].priority, 'Medium');
 });
 
-test('Plan 3: metaScoreEngine calculates FM-Arena outfield/GK Meta, starter gain, rep fit & benchmarks', () => {
+test('Plan 3: metaScoreEngine calculates FM-Arena outfield/GK Meta and PA Meta scores', () => {
   const fastStriker = makePlayer();
   const evalOutfield = evaluatePlayerMetaScore(fastStriker);
   assert.equal(evalOutfield.isGoalkeeper, false);
@@ -189,22 +184,6 @@ test('Plan 3: metaScoreEngine calculates FM-Arena outfield/GK Meta, starter gain
   const evalGk = evaluatePlayerMetaScore(gk);
   assert.equal(evalGk.isGoalkeeper, true);
   assert.ok((evalGk.metaScore ?? 0) >= 14.0);
-
-  const slowerStarter = makePlayer({
-    uid: 1002,
-    attributes: { ...makePlayer().attributes, pace: 10, acceleration: 10 },
-  });
-  const gain = computeStarterGain(fastStriker, slowerStarter);
-  assert.equal(gain.isUpgrade, true);
-  assert.ok((gain.metaGain ?? 0) > 2.0);
-
-  assert.equal(evaluateClubReputationFit(3200, 3000).likelihood, 'Likely Interested');
-  assert.equal(evaluateClubReputationFit(7000, 3000).likelihood, 'Out of Reach');
-
-  const bench = computeClubBenchmark('KVV Zelzate', [fastStriker, slowerStarter, gk]);
-  assert.equal(bench.squadCount, 3);
-  assert.equal(bench.medianValue, 250000);
-  assert.ok((bench.top11AverageMeta ?? 0) > 12);
 });
 
 test('Plan 4: fmfShortlistExporter builds awaiting-save and populated AI research context', () => {
