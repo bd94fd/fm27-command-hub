@@ -15,8 +15,11 @@ import {
 
 export {
   SAVE_CACHE_DB_NAME,
+  SAVE_CACHE_DB_VERSION,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
+  SAVE_CACHE_CACHED_AT_INDEX,
+  SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   MAX_CACHED_SAVES,
   MAX_CACHED_BRIEFINGS,
   isBriefingCacheKey,
@@ -27,19 +30,18 @@ import {
   isQuotaError,
   putCachedSavePayloadByKey,
   getCachedSavePayloadByKey,
+  tryOpenIndexKeyCursor,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
+  SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   MAX_CACHED_SAVES,
 } from './saveCacheDb';
 
-import {
-  normalizeDecoderVersionTag,
-  WORKER_CACHE_BUSTER,
-} from '../utils/decoderVersion';
+import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
 
 export const MAX_SNAPSHOT_POINTS = 60;
 export const DECODED_CACHE_SCHEMA_VERSION = `r15-${normalizeDecoderVersionTag(
-  WORKER_CACHE_BUSTER
+  WORKER_CACHE_BUSTER,
 )}`;
 
 export interface CompactPlayerSnapshot {
@@ -113,10 +115,7 @@ export interface AiJourneyBriefingResult {
   generatedAtIso?: string;
 }
 
-export {
-  buildDeepJourneyReport,
-  diffSaveHistoryPoints,
-} from '../utils/saveJourneyReport';
+export { buildDeepJourneyReport, diffSaveHistoryPoints } from '../utils/saveJourneyReport';
 export type {
   ContractChangeDelta,
   DeepJourneyReport,
@@ -127,13 +126,18 @@ export type {
   SnapshotKpiDeltas,
 } from '../utils/saveJourneyReport';
 
-
 /**
  * Deterministic cache key for a parsed .fm save + in-game date.
  */
 export function buildSaveCacheKey(saveName: string, inGameDate: string): string {
-  const cleanName = saveName.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
-  const cleanDate = inGameDate.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+  const cleanName = saveName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_');
+  const cleanDate = inGameDate
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_');
   return `${cleanName || 'save'}::${cleanDate || 'unknown'}`;
 }
 
@@ -145,13 +149,21 @@ export function buildFingerprintSaveCacheKey(
   fingerprint: string,
   scope: string,
   fastSync: boolean,
-  decoderVersion: string = DECODED_CACHE_SCHEMA_VERSION
+  decoderVersion: string = DECODED_CACHE_SCHEMA_VERSION,
 ): string {
-  const cleanFingerprint = fingerprint.trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, '_');
-  const cleanScope = scope.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+  const cleanFingerprint = fingerprint
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._:-]+/g, '_');
+  const cleanScope = scope
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_');
   const cleanVersion =
-    decoderVersion.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '_') ||
-    DECODED_CACHE_SCHEMA_VERSION;
+    decoderVersion
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '_') || DECODED_CACHE_SCHEMA_VERSION;
   return `fp::${cleanVersion}::${cleanScope || 'scope'}::${
     fastSync ? 'fast' : 'full'
   }::${cleanFingerprint || 'unknown'}`;
@@ -164,14 +176,14 @@ export function buildFingerprintSaveCacheKey(
  */
 export function resolveDecodedPayloadFastSync(
   payloadFastSync: boolean | undefined,
-  requestedFastSync: boolean
+  requestedFastSync: boolean,
 ): boolean {
   return typeof payloadFastSync === 'boolean' ? payloadFastSync : requestedFastSync;
 }
 
 export function isDecodedCacheSyncModeCompatible(
   payloadFastSync: boolean | undefined,
-  requestedFastSync: boolean
+  requestedFastSync: boolean,
 ): boolean {
   return typeof payloadFastSync !== 'boolean' || payloadFastSync === requestedFastSync;
 }
@@ -214,14 +226,13 @@ export function createSaveHistoryPoint(params: {
   binaryDiffSnapshot?: CompactBinaryDiffSnapshot | null;
   capturedAt?: string;
 }): SaveHistoryPoint {
-  const resolvedSeason =
-    params.seasonLabel || deriveFootballSeasonLabel(params.inGameDate);
+  const resolvedSeason = params.seasonLabel || deriveFootballSeasonLabel(params.inGameDate);
   const computedBreakdown =
     params.competitionBreakdown ??
     (Array.isArray(params.matches) && params.matches.length > 0
       ? summarizeMatchesByScope(
           params.matches,
-          resolvedSeason !== 'Unknown Season' ? resolvedSeason : undefined
+          resolvedSeason !== 'Unknown Season' ? resolvedSeason : undefined,
         )
       : null);
 
@@ -229,14 +240,17 @@ export function createSaveHistoryPoint(params: {
   const compXgFor =
     computedBreakdown && computedBreakdown.competitive.xgMatchesCount > 0
       ? computedBreakdown.competitive.xgFor
-      : params.xgFor ?? null;
+      : (params.xgFor ?? null);
   const compXgAgainst =
     computedBreakdown && computedBreakdown.competitive.xgMatchesCount > 0
       ? computedBreakdown.competitive.xgAgainst
-      : params.xgAgainst ?? null;
+      : (params.xgAgainst ?? null);
 
   const players: CompactPlayerSnapshot[] = params.players
-    .filter((p): p is PlayerRecord & { uid: number } => typeof p.uid === 'number' && Number.isFinite(p.uid))
+    .filter(
+      (p): p is PlayerRecord & { uid: number } =>
+        typeof p.uid === 'number' && Number.isFinite(p.uid),
+    )
     .map((p) => ({
       uid: p.uid,
       name: p.name,
@@ -297,41 +311,37 @@ export function createSaveHistoryPoint(params: {
   };
 }
 
-
 export const JOURNEY_BRIEFING_CACHE_PREFIX = 'journey_brief_v2::';
 
 export async function putCachedJourneyBriefing(
   fromKey: string,
   toKey: string,
-  briefing: AiJourneyBriefingResult
+  briefing: AiJourneyBriefingResult,
 ): Promise<boolean> {
   return putCachedSavePayload(`${JOURNEY_BRIEFING_CACHE_PREFIX}${fromKey}`, toKey, briefing);
 }
 
 export async function getCachedJourneyBriefing(
   fromKey: string,
-  toKey: string
+  toKey: string,
 ): Promise<AiJourneyBriefingResult | null> {
   return getCachedSavePayload<AiJourneyBriefingResult>(
     `${JOURNEY_BRIEFING_CACHE_PREFIX}${fromKey}`,
-    toKey
+    toKey,
   );
 }
 
 export async function putCachedSavePayload<T>(
   saveName: string,
   inGameDate: string,
-  payload: T
+  payload: T,
 ): Promise<boolean> {
-  return putCachedSavePayloadByKey(
-    buildSaveCacheKey(saveName, inGameDate),
-    payload
-  );
+  return putCachedSavePayloadByKey(buildSaveCacheKey(saveName, inGameDate), payload);
 }
 
 export async function getCachedSavePayload<T>(
   saveName: string,
-  inGameDate: string
+  inGameDate: string,
 ): Promise<T | null> {
   return getCachedSavePayloadByKey<T>(buildSaveCacheKey(saveName, inGameDate));
 }
@@ -340,27 +350,25 @@ export async function putCachedDecodedSavePayload<T>(
   fingerprint: string,
   scope: string,
   fastSync: boolean,
-  payload: T
+  payload: T,
 ): Promise<boolean> {
   return putCachedSavePayloadByKey(
     buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
-    payload
+    payload,
   );
 }
 
 export async function getCachedDecodedSavePayload<T>(
   fingerprint: string,
   scope: string,
-  fastSync: boolean
+  fastSync: boolean,
 ): Promise<T | null> {
-  return getCachedSavePayloadByKey<T>(
-    buildFingerprintSaveCacheKey(fingerprint, scope, fastSync)
-  );
+  return getCachedSavePayloadByKey<T>(buildFingerprintSaveCacheKey(fingerprint, scope, fastSync));
 }
 
 function writeSaveHistoryPointsOnce(
   db: IDBDatabase,
-  points: ReadonlyArray<SaveHistoryPoint>
+  points: ReadonlyArray<SaveHistoryPoint>,
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -387,8 +395,26 @@ function writeSaveHistoryPointsOnce(
         }
       };
 
-      // Use cursor iteration when supported so pruning stays memory-light on mobile
-      if (typeof store.openCursor === 'function') {
+      // Prefer key-only index cursor so pruning never deserializes full SaveHistoryPoint payloads
+      const keyCursorReq = tryOpenIndexKeyCursor(store, SNAPSHOT_HISTORY_CAPTURED_AT_INDEX);
+      if (keyCursorReq) {
+        const meta: Array<{ cacheKey: string; capturedAt: string }> = [];
+        keyCursorReq.onsuccess = () => {
+          const cursor = keyCursorReq.result;
+          if (cursor) {
+            const entryKey = typeof cursor.primaryKey === 'string' ? cursor.primaryKey : '';
+            if (entryKey) {
+              meta.push({
+                cacheKey: entryKey,
+                capturedAt: typeof cursor.key === 'string' ? cursor.key : '',
+              });
+            }
+            cursor.continue();
+          } else {
+            pruneMeta(meta);
+          }
+        };
+      } else if (typeof store.openCursor === 'function') {
         const meta: Array<{ cacheKey: string; capturedAt: string }> = [];
         const cursorReq = store.openCursor();
         cursorReq.onsuccess = () => {
@@ -419,7 +445,7 @@ function writeSaveHistoryPointsOnce(
           pruneMeta(
             all
               .filter((item) => Boolean(item?.cacheKey))
-              .map((item) => ({ cacheKey: item.cacheKey, capturedAt: item.capturedAt || '' }))
+              .map((item) => ({ cacheKey: item.cacheKey, capturedAt: item.capturedAt || '' })),
           );
         };
       }
@@ -439,7 +465,7 @@ function writeSaveHistoryPointsOnce(
  * with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
 export async function putSaveHistoryPointsBatch(
-  points: ReadonlyArray<SaveHistoryPoint>
+  points: ReadonlyArray<SaveHistoryPoint>,
 ): Promise<boolean> {
   if (points.length === 0) return true;
   const db = await openSaveCacheDb();
@@ -468,9 +494,7 @@ export async function putSaveHistoryPointsBatch(
  * Persists a compact SaveHistoryPoint in IndexedDB (pruning oldest beyond MAX_SNAPSHOT_POINTS,
  * with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
-export async function putSaveHistoryPoint(
-  point: SaveHistoryPoint
-): Promise<boolean> {
+export async function putSaveHistoryPoint(point: SaveHistoryPoint): Promise<boolean> {
   return putSaveHistoryPointsBatch([point]);
 }
 
@@ -497,7 +521,7 @@ export async function listSaveHistoryPoints(): Promise<SaveHistoryPoint[]> {
       const req = tx.objectStore(SNAPSHOT_HISTORY_STORE).getAll();
       req.onsuccess = () => {
         const items = ((req.result as SaveHistoryPoint[]) || []).filter(
-          (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players)
+          (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players),
         );
         items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
         finish(items);
@@ -672,6 +696,3 @@ export async function getSaveCacheStats(): Promise<SaveCacheStats> {
     }
   });
 }
-
-
-

@@ -10,13 +10,19 @@ import {
   getCachedJourneyBriefing,
   getSaveCacheStats,
   listSaveHistoryPoints,
+  MAX_CACHED_SAVES,
   MAX_SNAPSHOT_POINTS,
   putCachedJourneyBriefing,
+  putCachedSavePayload,
   putSaveHistoryPointsBatch,
+  SAVE_CACHE_CACHED_AT_INDEX,
   SAVE_CACHE_DB_NAME,
+  SAVE_CACHE_DB_VERSION,
   SAVE_CACHE_STORE,
+  SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
+import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
 import { importFmStateBackupJson } from './fmStorage.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -117,7 +123,13 @@ test('createSaveHistoryPoint and diffSaveHistoryPoints detect risers, fallers, n
     lost: 1,
     points: 8,
     players: [
-      makePlayer({ uid: 1001, name: 'Riser Kid', ability: 2.5, wagePw: 400, expires: '30/06/2028' }),
+      makePlayer({
+        uid: 1001,
+        name: 'Riser Kid',
+        ability: 2.5,
+        wagePw: 400,
+        expires: '30/06/2028',
+      }),
       makePlayer({ uid: 1002, name: 'Veteran', age: 31, ability: 3.5, wagePw: 1000 }),
       makePlayer({ uid: 1003, name: 'Sold Striker', ability: 3.0, wagePw: 900 }),
     ],
@@ -136,9 +148,23 @@ test('createSaveHistoryPoint and diffSaveHistoryPoints detect risers, fallers, n
     lost: 2,
     points: 33,
     players: [
-      makePlayer({ uid: 1001, name: 'Riser Kid', ability: 3.25, wagePw: 700, expires: '30/06/2030', goals: 11 }),
+      makePlayer({
+        uid: 1001,
+        name: 'Riser Kid',
+        ability: 3.25,
+        wagePw: 700,
+        expires: '30/06/2030',
+        goals: 11,
+      }),
       makePlayer({ uid: 1002, name: 'Veteran', age: 31, ability: 3.0, wagePw: 1000 }),
-      makePlayer({ uid: 1004, name: 'Youth Intake Star', age: 16, ability: 2.0, potential: 5.0, wagePw: 100 }),
+      makePlayer({
+        uid: 1004,
+        name: 'Youth Intake Star',
+        age: 16,
+        ability: 2.0,
+        potential: 5.0,
+        wagePw: 100,
+      }),
     ],
   });
 
@@ -174,8 +200,20 @@ test('buildDeepJourneyReport isolates competitive matches from friendlies and co
     points: 7,
     players: [makePlayer({ uid: 1001, goals: 2, minutes: 360, rating: 7.0 })],
     matches: [
-      makeMatch({ id: 'f1', date: '15/07/2027', competition: 'Friendly', xGFor: 4.0, xGAgainst: 0.1 }),
-      makeMatch({ id: 'l1', date: '20/08/2027', competition: 'Challenger Pro League', xGFor: 1.5, xGAgainst: 1.0 }),
+      makeMatch({
+        id: 'f1',
+        date: '15/07/2027',
+        competition: 'Friendly',
+        xGFor: 4.0,
+        xGAgainst: 0.1,
+      }),
+      makeMatch({
+        id: 'l1',
+        date: '20/08/2027',
+        competition: 'Challenger Pro League',
+        xGFor: 1.5,
+        xGAgainst: 1.0,
+      }),
     ],
   });
 
@@ -189,9 +227,27 @@ test('buildDeepJourneyReport isolates competitive matches from friendlies and co
     points: 22,
     players: [makePlayer({ uid: 1001, goals: 8, minutes: 900, rating: 7.5 })],
     matches: [
-      makeMatch({ id: 'f1', date: '15/07/2027', competition: 'Friendly', xGFor: 4.0, xGAgainst: 0.1 }),
-      makeMatch({ id: 'l1', date: '20/08/2027', competition: 'Challenger Pro League', xGFor: 1.5, xGAgainst: 1.0 }),
-      makeMatch({ id: 'l2', date: '12/10/2027', competition: 'Challenger Pro League', xGFor: 2.2, xGAgainst: 0.7 }),
+      makeMatch({
+        id: 'f1',
+        date: '15/07/2027',
+        competition: 'Friendly',
+        xGFor: 4.0,
+        xGAgainst: 0.1,
+      }),
+      makeMatch({
+        id: 'l1',
+        date: '20/08/2027',
+        competition: 'Challenger Pro League',
+        xGFor: 1.5,
+        xGAgainst: 1.0,
+      }),
+      makeMatch({
+        id: 'l2',
+        date: '12/10/2027',
+        competition: 'Challenger Pro League',
+        xGFor: 2.2,
+        xGAgainst: 0.7,
+      }),
     ],
   });
 
@@ -249,16 +305,12 @@ function installBatchMockIndexedDb(options?: { failFirstHistoryTxWithQuota?: boo
           transaction: (storeNames: string | string[], mode: string = 'readonly') => {
             const names = Array.isArray(storeNames) ? storeNames : [storeNames];
             const isHistoryWriteTx =
-              mode === 'readwrite' &&
-              names.length === 1 &&
-              names[0] === SNAPSHOT_HISTORY_STORE;
+              mode === 'readwrite' && names.length === 1 && names[0] === SNAPSHOT_HISTORY_STORE;
             if (isHistoryWriteTx) {
               historyWriteTxCount += 1;
             }
             const shouldFailWithQuota =
-              Boolean(options?.failFirstHistoryTxWithQuota) &&
-              isHistoryWriteTx &&
-              !quotaFailedOnce;
+              Boolean(options?.failFirstHistoryTxWithQuota) && isHistoryWriteTx && !quotaFailedOnce;
             if (shouldFailWithQuota) {
               quotaFailedOnce = true;
             }
@@ -441,7 +493,11 @@ test('putSaveHistoryPointsBatch persists all snapshots in a single DB open, tran
 
     const stats = mock.getStats();
     assert.equal(stats.openCount, 1, 'batch write must open IndexedDB exactly once');
-    assert.equal(stats.historyWriteTxCount, 1, 'batch write must use a single readwrite transaction');
+    assert.equal(
+      stats.historyWriteTxCount,
+      1,
+      'batch write must use a single readwrite transaction',
+    );
     assert.equal(stats.cursorOpenCount, 1, 'batch write must run a single cursor prune pass');
     assert.equal(stats.closeCount, 1, 'batch write must close the DB connection in finally');
 
@@ -465,7 +521,11 @@ test('putSaveHistoryPointsBatch enforces MAX_SNAPSHOT_POINTS in a single DB open
 
     const stats = mock.getStats();
     assert.equal(stats.openCount, 1, 'pruning batch must open IndexedDB exactly once');
-    assert.equal(stats.historyWriteTxCount, 1, 'pruning batch must use a single readwrite transaction');
+    assert.equal(
+      stats.historyWriteTxCount,
+      1,
+      'pruning batch must use a single readwrite transaction',
+    );
     assert.equal(stats.cursorOpenCount, 1, 'pruning batch must run a single cursor prune pass');
     assert.equal(stats.closeCount, 1, 'pruning batch must close the DB connection');
 
@@ -477,14 +537,14 @@ test('putSaveHistoryPointsBatch enforces MAX_SNAPSHOT_POINTS in a single DB open
       assert.equal(
         historyStore.has(points[i].cacheKey),
         false,
-        `expected oldest snapshot #${i + 1} to be pruned`
+        `expected oldest snapshot #${i + 1} to be pruned`,
       );
     }
     for (let i = 15; i < totalCount; i += 1) {
       assert.equal(
         historyStore.has(points[i].cacheKey),
         true,
-        `expected newest snapshot #${i + 1} to be retained`
+        `expected newest snapshot #${i + 1} to be retained`,
       );
     }
   } finally {
@@ -506,7 +566,11 @@ test('putSaveHistoryPointsBatch recovers from QuotaExceededError on the same DB 
     assert.equal(ok, true);
 
     const stats = mock.getStats();
-    assert.equal(stats.openCount, 1, 'quota recovery retry must reuse the single open DB connection');
+    assert.equal(
+      stats.openCount,
+      1,
+      'quota recovery retry must reuse the single open DB connection',
+    );
     assert.equal(stats.closeCount, 1, 'DB must still be closed once in finally');
     assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('old_save.fm::01_01_2027'), false);
     assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 5);
@@ -555,7 +619,7 @@ test('importFmStateBackupJson restores multi-snapshot saveHistory with a single 
     assert.equal(
       stats.saveCacheOpenCount,
       1,
-      'restoreBackupExtras must open the save-cache DB once for the entire history batch'
+      'restoreBackupExtras must open the save-cache DB once for the entire history batch',
     );
     assert.equal(stats.historyWriteTxCount, 1);
     assert.equal(stats.cursorOpenCount, 1);
@@ -607,6 +671,500 @@ test('clearSaveHistoryPoints clears SNAPSHOT_HISTORY_STORE while preserving SAVE
     const briefing = await getCachedJourneyBriefing(p1.cacheKey, p2.cacheKey);
     assert.ok(briefing);
     assert.equal(briefing.headline, 'Strong unbeaten run');
+  } finally {
+    mock.restore();
+  }
+});
+
+interface MockIndexMeta {
+  keyPath: string;
+  unique: boolean;
+}
+
+function installIndexCapableMockIndexedDb(options?: {
+  initialVersion?: number;
+  initialStores?: Array<[string, Map<string, Record<string, unknown>>]>;
+}) {
+  let dbVersion = options?.initialVersion ?? 0;
+  const stores = new Map<string, Map<string, Record<string, unknown>>>(
+    options?.initialStores ?? [],
+  );
+  const storeIndexes = new Map<string, Map<string, MockIndexMeta>>();
+  for (const storeName of stores.keys()) {
+    storeIndexes.set(storeName, new Map());
+  }
+
+  let lastOpenedVersion = 0;
+  let upgradeCount = 0;
+  let keyCursorOpenCount = 0;
+  let fullCursorOpenCount = 0;
+  let getAllCount = 0;
+  let payloadDeserializations = 0;
+  const keyCursorIndexesOpened: string[] = [];
+
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const makeStoreApi = (
+    name: string,
+    txCallbacks: {
+      scheduleComplete: () => void;
+      incPending: () => void;
+      decPending: () => void;
+      isErrored: () => boolean;
+    },
+  ) => {
+    const storeMap = stores.get(name) ?? new Map<string, Record<string, unknown>>();
+    stores.set(name, storeMap);
+    const indexes = storeIndexes.get(name) ?? new Map<string, MockIndexMeta>();
+    storeIndexes.set(name, indexes);
+
+    return {
+      indexNames: {
+        contains: (indexName: string) => indexes.has(indexName),
+      },
+      createIndex: (indexName: string, keyPath: string, opts?: { unique?: boolean }) => {
+        indexes.set(indexName, { keyPath, unique: Boolean(opts?.unique) });
+      },
+      index: (indexName: string) => {
+        const meta = indexes.get(indexName);
+        if (!meta) {
+          throw new Error(`Index not found: ${indexName}`);
+        }
+        return {
+          openKeyCursor: () => {
+            keyCursorOpenCount += 1;
+            keyCursorIndexesOpened.push(`${name}.${indexName}`);
+            txCallbacks.incPending();
+            const cursorReq: Record<string, unknown> = {
+              result: null,
+              onsuccess: null as (() => void) | null,
+              onerror: null as (() => void) | null,
+            };
+            // Real IndexedDB omits records missing a valid index key and iterates in ascending index-key order.
+            const indexedRows = Array.from(storeMap.entries())
+              .map(([primaryKey, record]) => {
+                const rawKey = record[meta.keyPath];
+                return typeof rawKey === 'string' ? { key: rawKey, primaryKey } : null;
+              })
+              .filter((row): row is { key: string; primaryKey: string } => row !== null)
+              .sort(
+                (a, b) => a.key.localeCompare(b.key) || a.primaryKey.localeCompare(b.primaryKey),
+              );
+
+            let idx = 0;
+            const step = () => {
+              if (txCallbacks.isErrored()) {
+                txCallbacks.decPending();
+                return;
+              }
+              if (idx < indexedRows.length) {
+                const row = indexedRows[idx++];
+                cursorReq.result = {
+                  key: row.key,
+                  primaryKey: row.primaryKey,
+                  continue: () => queueMicrotask(step),
+                };
+                (cursorReq.onsuccess as (() => void) | null)?.();
+              } else {
+                cursorReq.result = null;
+                (cursorReq.onsuccess as (() => void) | null)?.();
+                txCallbacks.decPending();
+                txCallbacks.scheduleComplete();
+              }
+            };
+            queueMicrotask(step);
+            return cursorReq;
+          },
+        };
+      },
+      put: (val: Record<string, unknown>, key: string) => {
+        storeMap.set(key, val);
+        txCallbacks.scheduleComplete();
+      },
+      delete: (key: string) => {
+        storeMap.delete(key);
+        txCallbacks.scheduleComplete();
+      },
+      get: (key: string) => {
+        txCallbacks.incPending();
+        const req: Record<string, unknown> = {
+          result: storeMap.get(key),
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+        };
+        queueMicrotask(() => {
+          (req.onsuccess as (() => void) | null)?.();
+          txCallbacks.decPending();
+          txCallbacks.scheduleComplete();
+        });
+        return req;
+      },
+      getAll: () => {
+        getAllCount += 1;
+        payloadDeserializations += storeMap.size;
+        txCallbacks.incPending();
+        const req: Record<string, unknown> = {
+          result: Array.from(storeMap.values()),
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+        };
+        queueMicrotask(() => {
+          (req.onsuccess as (() => void) | null)?.();
+          txCallbacks.decPending();
+          txCallbacks.scheduleComplete();
+        });
+        return req;
+      },
+      openCursor: () => {
+        fullCursorOpenCount += 1;
+        txCallbacks.incPending();
+        const cursorReq: Record<string, unknown> = {
+          result: null,
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+        };
+        const entries = Array.from(storeMap.entries());
+        let idx = 0;
+        const step = () => {
+          if (txCallbacks.isErrored()) {
+            txCallbacks.decPending();
+            return;
+          }
+          if (idx < entries.length) {
+            const [k, v] = entries[idx++];
+            payloadDeserializations += 1;
+            cursorReq.result = {
+              key: k,
+              value: v,
+              continue: () => queueMicrotask(step),
+            };
+            (cursorReq.onsuccess as (() => void) | null)?.();
+          } else {
+            cursorReq.result = null;
+            (cursorReq.onsuccess as (() => void) | null)?.();
+            txCallbacks.decPending();
+            txCallbacks.scheduleComplete();
+          }
+        };
+        queueMicrotask(step);
+        return cursorReq;
+      },
+    };
+  };
+
+  const noopTxCallbacks = {
+    scheduleComplete: () => {},
+    incPending: () => {},
+    decPending: () => {},
+    isErrored: () => false,
+  };
+
+  const mockIndexedDb = {
+    open: (_dbName: string, version: number = 1) => {
+      lastOpenedVersion = version;
+      const upgradeTx = {
+        objectStore: (name: string) => makeStoreApi(name, noopTxCallbacks),
+      };
+
+      const dbObj = {
+        objectStoreNames: { contains: (name: string) => stores.has(name) },
+        createObjectStore: (name: string) => {
+          if (!stores.has(name)) {
+            stores.set(name, new Map());
+            storeIndexes.set(name, new Map());
+          }
+          return makeStoreApi(name, noopTxCallbacks);
+        },
+        close: () => {},
+        transaction: () => {
+          let pendingAsyncOps = 0;
+          let completeScheduled = false;
+          const errored = false;
+
+          const tx: Record<string, unknown> = {
+            error: null,
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: (name: string) =>
+              makeStoreApi(name, {
+                scheduleComplete,
+                incPending: () => {
+                  pendingAsyncOps += 1;
+                },
+                decPending: () => {
+                  pendingAsyncOps -= 1;
+                },
+                isErrored: () => errored,
+              }),
+          };
+
+          const scheduleComplete = () => {
+            if (completeScheduled || errored) return;
+            completeScheduled = true;
+            queueMicrotask(() => {
+              completeScheduled = false;
+              if (!errored && pendingAsyncOps === 0) {
+                (tx.oncomplete as (() => void) | null)?.();
+              }
+            });
+          };
+
+          return tx;
+        },
+      };
+
+      const openReq: Record<string, unknown> = {
+        result: dbObj,
+        transaction: upgradeTx,
+        onupgradeneeded: null as (() => void) | null,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+
+      queueMicrotask(() => {
+        if (version > dbVersion) {
+          upgradeCount += 1;
+          (openReq.onupgradeneeded as (() => void) | null)?.();
+          dbVersion = version;
+        }
+        (openReq.onsuccess as (() => void) | null)?.();
+      });
+
+      return openReq;
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+
+  return {
+    stores,
+    storeIndexes,
+    getStats: () => ({
+      dbVersion,
+      lastOpenedVersion,
+      upgradeCount,
+      keyCursorOpenCount,
+      fullCursorOpenCount,
+      getAllCount,
+      payloadDeserializations,
+      keyCursorIndexesOpened: [...keyCursorIndexesOpened],
+    }),
+    restore: () => {
+      if (originalIndexedDb === undefined) {
+        delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      } else {
+        (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+      }
+    },
+  };
+}
+
+test('openSaveCacheDb upgrades v1 databases to v2 with timestamp indexes and preserves existing cached records', async () => {
+  const existingSaveKey = 'zelzate_v1.fm::01_09_2027';
+  const existingHistoryKey = 'zelzate_v1.fm::01_09_2027';
+  const mock = installIndexCapableMockIndexedDb({
+    initialVersion: 1,
+    initialStores: [
+      [
+        SAVE_CACHE_STORE,
+        new Map([
+          [
+            existingSaveKey,
+            {
+              key: existingSaveKey,
+              cachedAt: '2027-09-01T10:00:00.000Z',
+              payload: { clubName: 'KVV Zelzate', bigBlob: 'x'.repeat(1024) },
+            },
+          ],
+        ]),
+      ],
+      [
+        SNAPSHOT_HISTORY_STORE,
+        new Map([
+          [
+            existingHistoryKey,
+            {
+              cacheKey: existingHistoryKey,
+              capturedAt: '2027-09-01T10:00:00.000Z',
+              players: [],
+            },
+          ],
+        ]),
+      ],
+    ],
+  });
+
+  try {
+    const db = await openSaveCacheDb();
+    assert.ok(db, 'openSaveCacheDb must resolve a database handle on v1->v2 upgrade');
+    db.close();
+
+    const stats = mock.getStats();
+    assert.equal(stats.lastOpenedVersion, SAVE_CACHE_DB_VERSION);
+    assert.equal(stats.dbVersion, 2);
+    assert.equal(stats.upgradeCount, 1);
+
+    assert.deepEqual(mock.storeIndexes.get(SAVE_CACHE_STORE)?.get(SAVE_CACHE_CACHED_AT_INDEX), {
+      keyPath: 'cachedAt',
+      unique: false,
+    });
+    assert.deepEqual(
+      mock.storeIndexes.get(SNAPSHOT_HISTORY_STORE)?.get(SNAPSHOT_HISTORY_CAPTURED_AT_INDEX),
+      {
+        keyPath: 'capturedAt',
+        unique: false,
+      },
+    );
+
+    // Pre-existing v1 records must remain intact after upgrade.
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has(existingSaveKey), true);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.has(existingHistoryKey), true);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('save cache pruning and quota eviction use openKeyCursor on by_cached_at with zero full-payload deserializations', async () => {
+  const mock = installIndexCapableMockIndexedDb();
+  try {
+    // Seed MAX_CACHED_SAVES existing saves + matching snapshot_history rows + 1 briefing
+    const dbInit = await openSaveCacheDb();
+    assert.ok(dbInit);
+    dbInit.close();
+
+    const saveStore = mock.stores.get(SAVE_CACHE_STORE)!;
+    const historyStore = mock.stores.get(SNAPSHOT_HISTORY_STORE)!;
+    const seededKeys: string[] = [];
+    for (let i = 1; i <= MAX_CACHED_SAVES; i += 1) {
+      const key = buildSaveCacheKey(`zelzate_${i}.fm`, `0${i}/09/2025`);
+      seededKeys.push(key);
+      saveStore.set(key, {
+        key,
+        cachedAt: `2025-09-0${i}T10:00:00.000Z`,
+        payload: { clubName: 'KVV Zelzate', saveIndex: i },
+      });
+      historyStore.set(key, {
+        cacheKey: key,
+        capturedAt: `2025-09-0${i}T10:00:00.000Z`,
+        players: [],
+      });
+    }
+    const briefingKey = 'journey_brief_v2::save_a::save_b';
+    saveStore.set(briefingKey, {
+      key: briefingKey,
+      cachedAt: '2025-08-01T00:00:00.000Z',
+      payload: { headline: 'Briefing' },
+    });
+
+    // Write a 6th save: must prune only the oldest full save (seededKeys[0]) + its history via openKeyCursor
+    const wrote = await putCachedSavePayload('zelzate_6.fm', '06/09/2027', {
+      clubName: 'KVV Zelzate',
+      saveIndex: 6,
+    });
+    assert.equal(wrote, true);
+
+    assert.equal(saveStore.has(seededKeys[0]), false, 'oldest cached save must be pruned');
+    assert.equal(
+      historyStore.has(seededKeys[0]),
+      false,
+      'pruned save must also remove its snapshot_history entry',
+    );
+    assert.equal(saveStore.has(seededKeys[1]), true, 'second-oldest save must be retained');
+    assert.equal(saveStore.has(briefingKey), true, 'briefing partition must remain untouched');
+
+    // Quota eviction: evict 2 oldest saves while excluding seededKeys[1] -> should evict seededKeys[2] and seededKeys[3]
+    const dbForEvict = await openSaveCacheDb();
+    assert.ok(dbForEvict);
+    const evicted = await evictOldestCachedSavesForQuota(dbForEvict, seededKeys[1], 2);
+    dbForEvict.close();
+
+    assert.equal(evicted, 2);
+    assert.equal(saveStore.has(seededKeys[1]), true, 'excluded key must not be evicted');
+    assert.equal(saveStore.has(seededKeys[2]), false, 'oldest non-excluded save must be evicted');
+    assert.equal(historyStore.has(seededKeys[2]), false, 'evicted save history must be deleted');
+    assert.equal(
+      saveStore.has(seededKeys[3]),
+      false,
+      'second oldest non-excluded save must be evicted',
+    );
+    assert.equal(historyStore.has(seededKeys[3]), false, 'evicted save history must be deleted');
+    assert.equal(saveStore.has(briefingKey), true, 'briefings are evicted only after full saves');
+
+    const stats = mock.getStats();
+    assert.equal(
+      stats.keyCursorOpenCount,
+      2,
+      'write prune and quota eviction must use openKeyCursor',
+    );
+    assert.deepEqual(stats.keyCursorIndexesOpened, [
+      `${SAVE_CACHE_STORE}.${SAVE_CACHE_CACHED_AT_INDEX}`,
+      `${SAVE_CACHE_STORE}.${SAVE_CACHE_CACHED_AT_INDEX}`,
+    ]);
+    assert.equal(
+      stats.fullCursorOpenCount,
+      0,
+      'full openCursor must not be called when v2 index exists',
+    );
+    assert.equal(stats.getAllCount, 0, 'getAll must not be called when v2 index exists');
+    assert.equal(
+      stats.payloadDeserializations,
+      0,
+      'key-only cursor pruning and eviction must deserialize zero full payloads',
+    );
+  } finally {
+    mock.restore();
+  }
+});
+
+test('putSaveHistoryPointsBatch uses openKeyCursor on by_captured_at with exact pruning order and zero payload deserializations', async () => {
+  const mock = installIndexCapableMockIndexedDb();
+  try {
+    const totalCount = MAX_SNAPSHOT_POINTS + 10;
+    const points = Array.from({ length: totalCount }, (_, idx) => makeBatchPoint(idx + 1));
+
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const historyStore = mock.stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(historyStore.size, MAX_SNAPSHOT_POINTS);
+
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal(
+        historyStore.has(points[i].cacheKey),
+        false,
+        `expected oldest snapshot #${i + 1} to be pruned`,
+      );
+    }
+    for (let i = 10; i < totalCount; i += 1) {
+      assert.equal(
+        historyStore.has(points[i].cacheKey),
+        true,
+        `expected newest snapshot #${i + 1} to be retained`,
+      );
+    }
+
+    const stats = mock.getStats();
+    assert.equal(
+      stats.keyCursorOpenCount,
+      1,
+      'history batch prune must run one openKeyCursor pass',
+    );
+    assert.deepEqual(stats.keyCursorIndexesOpened, [
+      `${SNAPSHOT_HISTORY_STORE}.${SNAPSHOT_HISTORY_CAPTURED_AT_INDEX}`,
+    ]);
+    assert.equal(
+      stats.fullCursorOpenCount,
+      0,
+      'full openCursor must not be used on v2 history store',
+    );
+    assert.equal(stats.getAllCount, 0, 'getAll must not be used on v2 history store');
+    assert.equal(
+      stats.payloadDeserializations,
+      0,
+      'history pruning must deserialize zero SaveHistoryPoint payloads',
+    );
   } finally {
     mock.restore();
   }

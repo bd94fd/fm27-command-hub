@@ -10,29 +10,29 @@
  */
 
 export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
+export const SAVE_CACHE_DB_VERSION = 2;
 export const SAVE_CACHE_STORE = 'parsed_saves';
 export const SNAPSHOT_HISTORY_STORE = 'snapshot_history';
+export const SAVE_CACHE_CACHED_AT_INDEX = 'by_cached_at';
+export const SNAPSHOT_HISTORY_CAPTURED_AT_INDEX = 'by_captured_at';
 export const MAX_CACHED_SAVES = 5;
 export const MAX_CACHED_BRIEFINGS = 20;
 
 export function isBriefingCacheKey(key: string): boolean {
   const normalized = key.trim().toLowerCase();
-  return (
-    normalized.startsWith('journey_brief_v2_') ||
-    normalized.startsWith('journey_brief_v2::')
-  );
+  return normalized.startsWith('journey_brief_v2_') || normalized.startsWith('journey_brief_v2::');
 }
 
 export function selectCacheKeysToPrune(
   entries: ReadonlyArray<{ key: string; cachedAt: string }>,
   activeKey: string,
   maxSaves: number = MAX_CACHED_SAVES,
-  maxBriefings: number = MAX_CACHED_BRIEFINGS
+  maxBriefings: number = MAX_CACHED_BRIEFINGS,
 ): { storeKeysToDelete: string[]; historyKeysToDelete: string[] } {
   const activeIsBriefing = isBriefingCacheKey(activeKey);
   const limit = activeIsBriefing ? maxBriefings : maxSaves;
   const partition = entries.filter(
-    (entry) => Boolean(entry.key) && isBriefingCacheKey(entry.key) === activeIsBriefing
+    (entry) => Boolean(entry.key) && isBriefingCacheKey(entry.key) === activeIsBriefing,
   );
   if (partition.length <= limit) {
     return { storeKeysToDelete: [], historyKeysToDelete: [] };
@@ -50,6 +50,25 @@ export function selectCacheKeysToPrune(
   return { storeKeysToDelete, historyKeysToDelete };
 }
 
+function ensureStoreWithTimestampIndex(
+  db: IDBDatabase,
+  upgradeTx: IDBTransaction | null,
+  storeName: string,
+  indexName: string,
+  keyPath: string,
+): void {
+  const store = db.objectStoreNames.contains(storeName)
+    ? upgradeTx?.objectStore(storeName)
+    : db.createObjectStore(storeName);
+  if (
+    store &&
+    typeof store.createIndex === 'function' &&
+    (!store.indexNames || !store.indexNames.contains(indexName))
+  ) {
+    store.createIndex(indexName, keyPath, { unique: false });
+  }
+}
+
 export function openSaveCacheDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -60,15 +79,24 @@ export function openSaveCacheDb(): Promise<IDBDatabase | null> {
       resolve(db);
     };
     try {
-      const req = indexedDB.open(SAVE_CACHE_DB_NAME, 1);
+      const req = indexedDB.open(SAVE_CACHE_DB_NAME, SAVE_CACHE_DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(SAVE_CACHE_STORE)) {
-          db.createObjectStore(SAVE_CACHE_STORE);
-        }
-        if (!db.objectStoreNames.contains(SNAPSHOT_HISTORY_STORE)) {
-          db.createObjectStore(SNAPSHOT_HISTORY_STORE);
-        }
+        const upgradeTx = req.transaction;
+        ensureStoreWithTimestampIndex(
+          db,
+          upgradeTx,
+          SAVE_CACHE_STORE,
+          SAVE_CACHE_CACHED_AT_INDEX,
+          'cachedAt',
+        );
+        ensureStoreWithTimestampIndex(
+          db,
+          upgradeTx,
+          SNAPSHOT_HISTORY_STORE,
+          SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+          'capturedAt',
+        );
       };
       req.onsuccess = () => finish(req.result);
       req.onerror = () => finish(null);
@@ -106,7 +134,7 @@ export function openSaveCacheWriteTx(db: IDBDatabase): {
   }
   const tx = db.transaction(
     hasHistoryStore ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE] : SAVE_CACHE_STORE,
-    'readwrite'
+    'readwrite',
   );
   let historyStore: IDBObjectStore | null = null;
   if (hasHistoryStore) {
@@ -119,10 +147,94 @@ export function openSaveCacheWriteTx(db: IDBDatabase): {
   return { tx, store: tx.objectStore(SAVE_CACHE_STORE), historyStore };
 }
 
+export function tryOpenIndexKeyCursor(
+  store: IDBObjectStore,
+  indexName: string,
+): IDBRequest<IDBCursor | null> | null {
+  try {
+    if (
+      !store.indexNames ||
+      typeof store.indexNames.contains !== 'function' ||
+      !store.indexNames.contains(indexName) ||
+      typeof store.index !== 'function'
+    ) {
+      return null;
+    }
+    const idx = store.index(indexName);
+    if (!idx || typeof idx.openKeyCursor !== 'function') {
+      return null;
+    }
+    return idx.openKeyCursor();
+  } catch {
+    return null;
+  }
+}
+
+function collectSaveCacheEntries(
+  store: IDBObjectStore,
+  onComplete: (entries: Array<{ key: string; cachedAt: string }>) => void,
+): void {
+  const entries: Array<{ key: string; cachedAt: string }> = [];
+  // Prefer key-only index cursor so pruning/eviction never deserializes full save payloads
+  const keyCursorReq = tryOpenIndexKeyCursor(store, SAVE_CACHE_CACHED_AT_INDEX);
+  if (keyCursorReq) {
+    keyCursorReq.onsuccess = () => {
+      const cursor = keyCursorReq.result;
+      if (cursor) {
+        const entryKey = typeof cursor.primaryKey === 'string' ? cursor.primaryKey : '';
+        if (entryKey) {
+          entries.push({
+            key: entryKey,
+            cachedAt: typeof cursor.key === 'string' ? cursor.key : '',
+          });
+        }
+        cursor.continue();
+      } else {
+        onComplete(entries);
+      }
+    };
+    return;
+  }
+
+  // Fallback when the v2 index or openKeyCursor() is unavailable
+  if (typeof store.openCursor === 'function') {
+    const cursorReq = store.openCursor();
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (cursor) {
+        const val = cursor.value as { key?: string; cachedAt?: string } | undefined;
+        const entryKey =
+          typeof val?.key === 'string' ? val.key : typeof cursor.key === 'string' ? cursor.key : '';
+        if (entryKey) {
+          entries.push({
+            key: entryKey,
+            cachedAt: typeof val?.cachedAt === 'string' ? val.cachedAt : '',
+          });
+        }
+        cursor.continue();
+      } else {
+        onComplete(entries);
+      }
+    };
+    return;
+  }
+
+  const allReq = store.getAll();
+  allReq.onsuccess = () => {
+    const all = (allReq.result as Array<{ key?: string; cachedAt?: string }>) || [];
+    for (const item of all) {
+      if (item?.key) {
+        entries.push({ key: item.key, cachedAt: item.cachedAt || '' });
+      }
+    }
+    onComplete(entries);
+  };
+}
+
 export async function evictOldestCachedSavesForQuota(
   db: IDBDatabase,
   excludeKey?: string,
-  maxToEvict = 2
+  maxToEvict = 2,
 ): Promise<number> {
   return new Promise((resolve) => {
     let settled = false;
@@ -133,10 +245,9 @@ export async function evictOldestCachedSavesForQuota(
     };
     try {
       const { tx, store, historyStore } = openSaveCacheWriteTx(db);
-      const entries: Array<{ key: string; cachedAt: string }> = [];
       let evictedCount = 0;
 
-      const deleteOldest = () => {
+      const deleteOldest = (entries: Array<{ key: string; cachedAt: string }>) => {
         const candidates = entries
           .filter((e) => e.key && e.key !== excludeKey)
           .sort((a, b) => {
@@ -156,41 +267,7 @@ export async function evictOldestCachedSavesForQuota(
         }
       };
 
-      if (typeof store.openCursor === 'function') {
-        const cursorReq = store.openCursor();
-        cursorReq.onsuccess = () => {
-          const cursor = cursorReq.result;
-          if (cursor) {
-            const val = cursor.value as { key?: string; cachedAt?: string } | undefined;
-            const entryKey =
-              typeof val?.key === 'string'
-                ? val.key
-                : typeof cursor.key === 'string'
-                  ? cursor.key
-                  : '';
-            if (entryKey) {
-              entries.push({
-                key: entryKey,
-                cachedAt: typeof val?.cachedAt === 'string' ? val.cachedAt : '',
-              });
-            }
-            cursor.continue();
-          } else {
-            deleteOldest();
-          }
-        };
-      } else {
-        const allReq = store.getAll();
-        allReq.onsuccess = () => {
-          const all = (allReq.result as Array<{ key?: string; cachedAt?: string }>) || [];
-          for (const item of all) {
-            if (item?.key) {
-              entries.push({ key: item.key, cachedAt: item.cachedAt || '' });
-            }
-          }
-          deleteOldest();
-        };
-      }
+      collectSaveCacheEntries(store, deleteOldest);
 
       tx.oncomplete = () => finish(evictedCount);
       tx.onerror = () => finish(0);
@@ -204,7 +281,7 @@ export async function evictOldestCachedSavesForQuota(
 export function writeCachedSavePayloadOnce<T>(
   db: IDBDatabase,
   key: string,
-  payload: T
+  payload: T,
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -229,42 +306,7 @@ export function writeCachedSavePayloadOnce<T>(
         }
       };
 
-      // Use cursor iteration when supported so pruning never holds all full save payloads in RAM at once
-      if (typeof store.openCursor === 'function') {
-        const meta: Array<{ key: string; cachedAt: string }> = [];
-        const cursorReq = store.openCursor();
-        cursorReq.onsuccess = () => {
-          const cursor = cursorReq.result;
-          if (cursor) {
-            const val = cursor.value as { key?: string; cachedAt?: string } | undefined;
-            const entryKey =
-              typeof val?.key === 'string'
-                ? val.key
-                : typeof cursor.key === 'string'
-                  ? cursor.key
-                  : '';
-            if (entryKey) {
-              meta.push({
-                key: entryKey,
-                cachedAt: typeof val?.cachedAt === 'string' ? val.cachedAt : '',
-              });
-            }
-            cursor.continue();
-          } else {
-            pruneEntries(meta);
-          }
-        };
-      } else {
-        const allReq = store.getAll();
-        allReq.onsuccess = () => {
-          const all = (allReq.result as Array<{ key?: string; cachedAt?: string }>) || [];
-          pruneEntries(
-            all
-              .filter((item): item is { key: string; cachedAt?: string } => Boolean(item?.key))
-              .map((item) => ({ key: item.key, cachedAt: item.cachedAt || '' }))
-          );
-        };
-      }
+      collectSaveCacheEntries(store, pruneEntries);
 
       tx.oncomplete = () => finish(true, false);
       tx.onerror = () => finish(false, isQuotaError(tx.error));
@@ -275,10 +317,7 @@ export function writeCachedSavePayloadOnce<T>(
   });
 }
 
-export async function putCachedSavePayloadByKey<T>(
-  key: string,
-  payload: T
-): Promise<boolean> {
+export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Promise<boolean> {
   const db = await openSaveCacheDb();
   if (!db) return false;
   try {
