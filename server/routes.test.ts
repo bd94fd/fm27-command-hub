@@ -1,12 +1,20 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
-import { createFmDecodeRouter } from './routes/fmDecodeRoutes.ts';
+import {
+  buildPythonSubprocessEnv,
+  createFmDecodeRouter,
+  detectServerPythonFmsave,
+  resetPythonProbeStateForTests,
+} from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
 async function startTestServer(app: Awaited<ReturnType<typeof createApp>>) {
@@ -1207,6 +1215,373 @@ describe('server routes & JSON 404', () => {
       assert.equal(generateCalls, 1);
     } finally {
       await bypassSrv.close();
+    }
+  });
+
+  it('coalesces concurrent detectServerPythonFmsave probes into a single execution', async () => {
+    resetPythonProbeStateForTests();
+    let execCalls = 0;
+    const mockExec = async () => {
+      execCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return { stdout: JSON.stringify({ py: '3.13.2', fm: '0.18.5' }) };
+    };
+
+    try {
+      const concurrent = await Promise.all([
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+      ]);
+
+      assert.equal(execCalls, 1, 'Concurrent cold-start probes should coalesce into one execution');
+      for (const runtime of concurrent) {
+        assert.equal(runtime.available, true);
+        assert.equal(runtime.fmsaveVersion, '0.18.5');
+        assert.strictEqual(runtime, concurrent[0]);
+      }
+
+      // Subsequent call within TTL hits cache without re-probing
+      const cached = await detectServerPythonFmsave(false, mockExec);
+      assert.equal(execCalls, 1);
+      assert.strictEqual(cached, concurrent[0]);
+
+      // forceRefresh starts a fresh probe
+      const refreshed = await detectServerPythonFmsave(true, mockExec);
+      assert.equal(execCalls, 2);
+      assert.equal(refreshed.available, true);
+
+      // Concurrent failing probes also coalesce and clear inFlightPythonProbe in finally
+      resetPythonProbeStateForTests();
+      let failProbeRuns = 0;
+      const seenBins = new Set<string>();
+      const failingExec = async (bin: string) => {
+        if (!seenBins.has(bin)) {
+          seenBins.add(bin);
+          if (seenBins.size === 1) failProbeRuns += 1;
+        } else {
+          failProbeRuns += 1;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        throw new Error('python not found');
+      };
+
+      const failedResults = await Promise.all([
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+      ]);
+      assert.equal(failProbeRuns, 1);
+      for (const runtime of failedResults) {
+        assert.equal(runtime.available, false);
+        assert.strictEqual(runtime, failedResults[0]);
+      }
+    } finally {
+      resetPythonProbeStateForTests();
+    }
+  });
+
+  it('buildPythonSubprocessEnv keeps only allow-listed OS/Python keys and strips server secrets', () => {
+    const env = buildPythonSubprocessEnv({
+      PATH: '/usr/local/bin:/usr/bin',
+      HOME: '/home/app',
+      TMPDIR: '/tmp',
+      TEMP: '/tmp',
+      TMP: '/tmp',
+      LANG: 'en_GB.UTF-8',
+      LC_ALL: 'en_GB.UTF-8',
+      VIRTUAL_ENV: '/opt/fmsave-venv',
+      SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
+      SYSTEMROOT: 'C:\\Windows',
+      PYTHONIOENCODING: 'ascii',
+      PYTHONUNBUFFERED: '0',
+      GEMINI_API_KEY: 'super-secret-gemini-key',
+      HUB_ACCESS_TOKEN: 'super-secret-hub-token',
+      AWS_SECRET_ACCESS_KEY: 'super-secret-aws-key',
+      UNRELATED_CUSTOM_VAR: 'should-not-leak',
+    });
+
+    assert.deepEqual(env, {
+      PYTHONIOENCODING: 'utf-8',
+      PYTHONUNBUFFERED: '1',
+      PATH: '/usr/local/bin:/usr/bin',
+      HOME: '/home/app',
+      TMPDIR: '/tmp',
+      TEMP: '/tmp',
+      TMP: '/tmp',
+      LANG: 'en_GB.UTF-8',
+      LC_ALL: 'en_GB.UTF-8',
+      VIRTUAL_ENV: '/opt/fmsave-venv',
+      SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
+      SYSTEMROOT: 'C:\\Windows',
+    });
+    assert.equal('GEMINI_API_KEY' in env, false);
+    assert.equal('HUB_ACCESS_TOKEN' in env, false);
+    assert.equal('AWS_SECRET_ACCESS_KEY' in env, false);
+    assert.equal('UNRELATED_CUSTOM_VAR' in env, false);
+
+    // Empty or undefined allow-listed values are omitted
+    const minimal = buildPythonSubprocessEnv({
+      PATH: '/usr/bin',
+      SSL_CERT_FILE: '',
+      HOME: undefined,
+      GEMINI_API_KEY: 'secret',
+    });
+    assert.deepEqual(minimal, {
+      PYTHONIOENCODING: 'utf-8',
+      PYTHONUNBUFFERED: '1',
+      PATH: '/usr/bin',
+    });
+  });
+
+  it('spawned Python decoder subprocess does not inherit GEMINI_API_KEY or HUB_ACCESS_TOKEN from process.env', async () => {
+    const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'fm27-env-test-'));
+    const stubMapper = path.join(tmpDir, 'stub-env-mapper.py');
+    await fs.promises.writeFile(
+      stubMapper,
+      [
+        'import json, os',
+        'print(json.dumps({',
+        '  "keys": sorted(os.environ.keys()),',
+        '  "hasGemini": "GEMINI_API_KEY" in os.environ,',
+        '  "hasHubToken": "HUB_ACCESS_TOKEN" in os.environ,',
+        '  "pyEncoding": os.environ.get("PYTHONIOENCODING"),',
+        '  "pyUnbuffered": os.environ.get("PYTHONUNBUFFERED"),',
+        '  "hasPath": bool(os.environ.get("PATH")),',
+        '}))',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevHub = process.env.HUB_ACCESS_TOKEN;
+    process.env.GEMINI_API_KEY = 'leaked-gemini-secret-test';
+    process.env.HUB_ACCESS_TOKEN = 'leaked-hub-secret-test';
+
+    const decodeApp = express();
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        mapperPath: stubMapper,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.5',
+          checkedAtMs: Date.now(),
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      const initRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 4 }),
+      });
+      assert.equal(initRes.status, 200);
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('TEST'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      const finishRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId, filename: 'env-test.fm' }),
+      });
+      assert.equal(finishRes.status, 200);
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+
+      let terminal: {
+        status?: string;
+        payload?: {
+          hasGemini?: boolean;
+          hasHubToken?: boolean;
+          pyEncoding?: string;
+          pyUnbuffered?: string;
+          hasPath?: boolean;
+        };
+      } = {};
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+        assert.equal(pollRes.status, 200);
+        terminal = (await pollRes.json()) as typeof terminal;
+        if (terminal.status === 'done' || terminal.status === 'error') break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+
+      assert.equal(terminal.status, 'done');
+      assert.equal(terminal.payload?.hasGemini, false);
+      assert.equal(terminal.payload?.hasHubToken, false);
+      assert.equal(terminal.payload?.pyEncoding, 'utf-8');
+      assert.equal(terminal.payload?.pyUnbuffered, '1');
+      assert.equal(terminal.payload?.hasPath, true);
+    } finally {
+      if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGemini;
+      if (prevHub === undefined) delete process.env.HUB_ACCESS_TOKEN;
+      else process.env.HUB_ACCESS_TOKEN = prevHub;
+      await decodeSrv.close();
+      await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('bounds upload quota by received bytes, enforces per-IP slot caps, and caps zero-byte TTL and total upload lifetime', async () => {
+    let fakeNow = 1_700_000_000_000;
+    const decodeApp = express();
+    decodeApp.set('trust proxy', 1);
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        now: () => fakeNow,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.5',
+          checkedAtMs: fakeNow,
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+    try {
+      // 1. Two 1 GB init calls from 198.51.100.10 (0 bytes uploaded) must NOT block another IP's 1 KB init
+      const init1Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init1Res.status, 200);
+      const init1Body = (await init1Res.json()) as { uploadId: string };
+
+      const init2Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init2Res.status, 200);
+      const init2Body = (await init2Res.json()) as { uploadId: string };
+
+      // 2. Third concurrent init from the same IP is rejected with HTTP 429 (per-IP cap = 2)
+      const init3SameIpRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(init3SameIpRes.status, 429);
+
+      // 3. Another IP's 1 KB init succeeds with HTTP 200 despite 2 GB of unuploaded reservations
+      const otherIpInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.20',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(otherIpInitRes.status, 200);
+      const otherIpInitBody = (await otherIpInitRes.json()) as { uploadId: string };
+
+      // 4. Polling status on a 0-byte upload does NOT refresh lastActivityAt -> holdRemainingMs shrinks
+      fakeNow += 1_000;
+      const zeroByteStatus1 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(zeroByteStatus1.status, 200);
+      const zeroByteBody1 = (await zeroByteStatus1.json()) as {
+        bytesReceived: number;
+        holdRemainingMs: number;
+        holdTtlMs: number;
+      };
+      assert.equal(zeroByteBody1.bytesReceived, 0);
+      assert.equal(zeroByteBody1.holdTtlMs, 60_000);
+      assert.equal(zeroByteBody1.holdRemainingMs, 59_000);
+      assert.ok(zeroByteBody1.holdRemainingMs < zeroByteBody1.holdTtlMs);
+
+      // Upload 4 bytes on the other IP's session so it has bytesReceived > 0
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': otherIpInitBody.uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('FM27'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      // 5. After 61s total, 0-byte uploads expire even though status was polled, freeing 198.51.100.10's slots
+      fakeNow += 60_000;
+      const expiredZeroByteRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes.status, 404);
+      const expiredZeroByteRes2 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init2Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes2.status, 404);
+
+      // 198.51.100.10 can now start a fresh upload after its expired 0-byte uploads were pruned
+      const reclaimedInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(reclaimedInitRes.status, 200);
+      const reclaimedBody = (await reclaimedInitRes.json()) as { uploadId: string };
+      await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${reclaimedBody.uploadId}`, {
+        method: 'DELETE',
+      });
+
+      // 6. Active upload (bytesReceived > 0) refreshes inactivity TTL on status poll,
+      //    but still expires once the 60-minute hard lifetime cap from createdAt is exceeded
+      for (let i = 0; i < 4; i++) {
+        fakeNow += 14 * 60 * 1000;
+        const activeStatusRes = await fetch(
+          `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+        );
+        assert.equal(activeStatusRes.status, 200);
+        const activeStatusBody = (await activeStatusRes.json()) as {
+          holdRemainingMs: number;
+          holdTtlMs: number;
+        };
+        assert.equal(activeStatusBody.holdTtlMs, 15 * 60 * 1000);
+        assert.ok(activeStatusBody.holdRemainingMs > 0);
+      }
+
+      // Advance past the 60-minute hard cap from createdAt (even though lastActivityAt was < 15m ago)
+      fakeNow += 5 * 60 * 1000;
+      const hardCapExpiredRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+      );
+      assert.equal(hardCapExpiredRes.status, 404);
+    } finally {
+      await decodeSrv.close();
     }
   });
 });

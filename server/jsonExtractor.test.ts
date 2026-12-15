@@ -204,6 +204,50 @@ describe('Phase 5: Resilient structured JSON extraction & chat alternation', () 
       [],
     );
   });
+
+  it('caps individual merged turns and total combined chat history length with positional cap args', () => {
+    const oversizedHistory = [
+      { role: 'user', text: 'A'.repeat(3_500) },
+      { role: 'user', text: 'B'.repeat(3_500) },
+      { role: 'assistant', text: 'C'.repeat(6_000) },
+      { role: 'user', text: 'D'.repeat(5_000) },
+      { role: 'model', text: 'E'.repeat(5_000) },
+      { role: 'user', text: 'F'.repeat(5_000) },
+      { role: 'assistant', text: 'G'.repeat(5_000) },
+    ];
+
+    const normalized = normalizeTacticalChatHistory(oversizedHistory, 6);
+    assert.equal(normalized.length, 4);
+    assert.deepEqual(
+      normalized.map((t) => t.role),
+      ['user', 'model', 'user', 'model'],
+    );
+    for (const turn of normalized) {
+      assert.ok(turn.parts[0].text.length <= 4_000);
+    }
+    const totalChars = normalized.reduce((sum, t) => sum + t.parts[0].text.length, 0);
+    assert.ok(totalChars <= 16_000);
+    // Kept the most recent two completed pairs (D/E and F/G)
+    assert.equal(normalized[0].parts[0].text[0], 'D');
+    assert.equal(normalized[3].parts[0].text[0], 'G');
+
+    // Single pair exceeding a tight total budget is trimmed within maxTotalChars
+    const tight = normalizeTacticalChatHistory(
+      [
+        { role: 'user', text: 'U'.repeat(500) },
+        { role: 'assistant', text: 'M'.repeat(500) },
+      ],
+      6,
+      400,
+      300,
+    );
+    assert.equal(tight.length, 2);
+    assert.equal(tight[0].parts[0].text.length + tight[1].parts[0].text.length, 300);
+
+    // Invalid caps return empty history cleanly
+    assert.deepEqual(normalizeTacticalChatHistory(oversizedHistory, 6, 0, 100), []);
+    assert.deepEqual(normalizeTacticalChatHistory(oversizedHistory, 6, 100, 1), []);
+  });
 });
 
 describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', () => {

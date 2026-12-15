@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=48"
+MAPPER_CACHE_BUSTER = "?v=49"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -320,6 +320,7 @@ _STATE: dict[str, Any] = {
     "prefetched_stadium_index": None,
     "span_kept_fixtures": None,
     "defer_competition_rules": False,
+    "defer_division_benchmarks": False,
     "tactics_man_note_recorded": False,
     "import_scope": "managed_club_only",
     "fast_sync": False,
@@ -1216,6 +1217,7 @@ def step_close() -> None:
     _STATE["prefetched_stadium_index"] = None
     _STATE["span_kept_fixtures"] = None
     _STATE["defer_competition_rules"] = False
+    _STATE["defer_division_benchmarks"] = False
     _STATE["tactics_man_note_recorded"] = False
     _STATE["import_scope"] = "managed_club_only"
     _STATE["fast_sync"] = False
@@ -7701,6 +7703,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
         _STATE["squad_planner"] = []
         _STATE["job_vacancies"] = []
         _STATE["division_benchmarks"] = None
+        _STATE["defer_division_benchmarks"] = False
         _record_fast_sync_skip_note()
         gc.collect()
         elapsed_ms = _record_step_timing("step_3_3_secondary_ops", t0)
@@ -7720,6 +7723,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
     squad_planner: list[dict[str, Any]] = []
     job_vacancies: Any = []
     division_benchmarks = None
+    _STATE["defer_division_benchmarks"] = False
 
     if save is not None:
         prefetched_sp = _STATE.get("prefetched_sponsorships")
@@ -7739,21 +7743,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
 
         if _STATE.get("import_scope") in ("club_and_division", "full_division", "full_league"):
             div_club_uids: set[int] = set()
-            comp_name_from_table: str | None = None
-            if club_uid is not None:
-                try:
-                    fast_lt, _, _ = _extract_club_league_table_and_rules_fast(save, club_uid)
-                    if fast_lt is not None:
-                        fast_comp = getattr(fast_lt, "competition_name", None)
-                        if isinstance(fast_comp, str) and fast_comp.strip():
-                            comp_name_from_table = fast_comp.strip()
-                        for r in getattr(fast_lt, "rows", None) or []:
-                            r_cid = _int(getattr(r, "club_uid", None), None)
-                            if r_cid is not None:
-                                div_club_uids.add(r_cid)
-                except Exception:
-                    pass
-            if not div_club_uids and club_div_id is not None:
+            if club_div_id is not None:
                 try:
                     for c in save.clubs():
                         c_div = _int(_first_attr(c, ("division_id", "league_id", "competition_id")), None)
@@ -7774,15 +7764,19 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                             break
                 except Exception:
                     pass
-            comp_name_for_bench = (
-                comp_name_from_table
-                or (comp_map.get(club_div_id) if club_div_id else None)
-                or competition_rules.get("competitionName")
-                or "Domestic Division"
-            )
-            division_benchmarks = _compute_division_benchmarks(
-                save, club_uid, div_club_uids, comp_name_for_bench, _STATE["import_scope"]
-            )
+            if not div_club_uids and _STATE.get("game_db_cm") is not None:
+                # Defer division benchmarks to Stage 4 step_league_table() after span
+                # is evicted so game_db and span never overlap in RAM.
+                _STATE["defer_division_benchmarks"] = True
+            else:
+                comp_name_for_bench = (
+                    (comp_map.get(club_div_id) if club_div_id else None)
+                    or competition_rules.get("competitionName")
+                    or "Domestic Division"
+                )
+                division_benchmarks = _compute_division_benchmarks(
+                    save, club_uid, div_club_uids, comp_name_for_bench, _STATE["import_scope"]
+                )
 
     _STATE["sponsorships"] = sponsorships if isinstance(sponsorships, list) else []
     _STATE["selections"] = selections if isinstance(selections, dict) else {"items": selections}
@@ -10876,6 +10870,37 @@ def step_league_table() -> str:
         _evict_finished_span_phase_cache(save)
     else:
         gc.collect()
+
+    if _STATE.get("defer_division_benchmarks"):
+        _STATE["defer_division_benchmarks"] = False
+        if not _STATE.get("fast_sync", False) and save is not None:
+            div_club_uids: set[int] = set()
+            lt_comp_name: str | None = None
+            if isinstance(league_standing, dict):
+                raw_comp = league_standing.get("competitionName")
+                if isinstance(raw_comp, str) and raw_comp.strip():
+                    lt_comp_name = raw_comp.strip()
+                for r in league_standing.get("rows") or []:
+                    r_cid = _int(r.get("clubUid") if isinstance(r, dict) else None, None)
+                    if r_cid is not None and r_cid > 0:
+                        div_club_uids.add(r_cid)
+            club_div_id = _STATE.get("club_division_id")
+            competition_rules = _STATE.get("competition_rules") or {}
+            comp_name_for_bench = (
+                lt_comp_name
+                or (comp_map.get(club_div_id) if club_div_id else None)
+                or competition_rules.get("competitionName")
+                or "Domestic Division"
+            )
+            _STATE["division_benchmarks"] = _compute_division_benchmarks(
+                save,
+                club_uid,
+                div_club_uids,
+                comp_name_for_bench,
+                _STATE.get("import_scope", "managed_club_only"),
+            )
+            _evict_finished_player_phase_cache(save)
+
     elapsed_ms = _record_step_timing("step_5_2_league_table", t0)
     return json.dumps({
         "hasStanding": league_standing is not None,

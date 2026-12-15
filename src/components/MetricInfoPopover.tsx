@@ -10,10 +10,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
+import { IconButton } from './IconButton';
 import {
   getMetricExplainer,
   type MetricExplainerId,
 } from '../utils/metricExplainers';
+import { usePopoverDialog } from '../hooks/usePopoverDialog';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -66,33 +68,21 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
     setOpen(true);
   };
 
+  usePopoverDialog({
+    isOpen: open,
+    isNarrow,
+    onClose: close,
+    triggerRef,
+    panelRef,
+  });
+
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        close();
-        triggerRef.current?.focus();
-      }
-    };
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (triggerRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      close();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('resize', updatePosition);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('resize', updatePosition);
     };
-  }, [open, close, updatePosition]);
+  }, [open, updatePosition]);
 
   return (
     <>
@@ -126,22 +116,23 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 <div
                   ref={panelRef}
                   role="dialog"
+                  aria-modal="true"
+                  tabIndex={-1}
                   aria-label={`About ${entry.title}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain"
+                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain focus:outline-none"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-bold text-white leading-snug">
                       {entry.title}
                     </h4>
-                    <button
-                      type="button"
+                    <IconButton
                       onClick={close}
                       aria-label={`Close ${entry.title} explanation`}
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                    </IconButton>
                   </div>
                   <p className="text-xs text-slate-200 leading-relaxed">
                     {entry.short}
@@ -155,6 +146,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
               <div
                 ref={panelRef}
                 role="dialog"
+                tabIndex={-1}
                 aria-label={`About ${entry.title}`}
                 onClick={(e) => e.stopPropagation()}
                 style={{
@@ -163,20 +155,19 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   left: coords.left,
                   width: POPOVER_MAX_WIDTH,
                 }}
-                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5"
+                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
               >
                 <div className="flex items-start justify-between gap-2">
                   <h4 className="text-xs font-bold text-white leading-snug">
                     {entry.title}
                   </h4>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={close}
                     aria-label={`Close ${entry.title} explanation`}
-                    className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
                 </div>
                 <p className="text-micro text-slate-200 leading-relaxed">
                   {entry.short}

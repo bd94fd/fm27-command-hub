@@ -239,8 +239,10 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
-export const DEFAULT_MAX_HISTORY_TURN_CHARS = 4_000;
-export const DEFAULT_MAX_HISTORY_TOTAL_CHARS = 16_000;
+export const MAX_CHAT_HISTORY_TURN_CHARS = 4_000;
+export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
+export const DEFAULT_MAX_HISTORY_TURN_CHARS = MAX_CHAT_HISTORY_TURN_CHARS;
+export const DEFAULT_MAX_HISTORY_TOTAL_CHARS = MAX_CHAT_HISTORY_TOTAL_CHARS;
 
 export interface NormalizeTacticalChatHistoryOptions {
   maxTurnChars?: number;
@@ -265,10 +267,19 @@ function trimToChars(value: string, maxChars: number): string {
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
-  options: NormalizeTacticalChatHistoryOptions = {},
+  optionsOrMaxTurnChars: NormalizeTacticalChatHistoryOptions | number = {},
+  maxTotalCharsArg?: number,
 ): NormalizedGeminiTurn[] {
-  const maxTurnChars = Math.floor(options.maxTurnChars ?? DEFAULT_MAX_HISTORY_TURN_CHARS);
-  const maxTotalChars = Math.floor(options.maxTotalChars ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS);
+  const rawMaxTurnChars =
+    typeof optionsOrMaxTurnChars === 'number'
+      ? optionsOrMaxTurnChars
+      : (optionsOrMaxTurnChars.maxTurnChars ?? DEFAULT_MAX_HISTORY_TURN_CHARS);
+  const rawMaxTotalChars =
+    typeof optionsOrMaxTurnChars === 'number'
+      ? (maxTotalCharsArg ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS)
+      : (optionsOrMaxTurnChars.maxTotalChars ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS);
+  const maxTurnChars = Math.floor(rawMaxTurnChars);
+  const maxTotalChars = Math.floor(rawMaxTotalChars);
   if (
     !Array.isArray(history) ||
     history.length === 0 ||
@@ -303,7 +314,10 @@ export function normalizeTacticalChatHistory(
     if (prev && prev.role === role) {
       prev.parts[0].text = trimToChars(`${prev.parts[0].text}\n\n${text}`, maxTurnChars);
     } else {
-      normalized.push({ role, parts: [{ text }] });
+      normalized.push({
+        role,
+        parts: [{ text }],
+      });
     }
   }
 
