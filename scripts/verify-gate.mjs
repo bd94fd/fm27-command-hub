@@ -6,8 +6,9 @@
  * Single-command local verification gate (`npm run verify:gate`).
  * Runs Python compile + tests (without polluting `public/__pycache__`),
  * TypeScript + Oxlint, Prettier format check, single-pass unit tests + coverage,
- * Vite build, bundle budget check, precache verification, and optional serial
- * browser gates against a managed production server.
+ * Vite build, startup bundle integrity check, bundle budget check, precache
+ * verification, and optional serial browser gates against a managed production
+ * server.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -147,6 +148,19 @@ async function startProductionServer() {
   throw new Error(`Timed out waiting for production server on port 12000:\n${bootLog}`);
 }
 
+function resolvePythonBin() {
+  if (process.env.FMSAVE_PYTHON && existsSync(process.env.FMSAVE_PYTHON)) {
+    return process.env.FMSAVE_PYTHON;
+  }
+  for (const candidate of ['python', 'python3']) {
+    const probe = spawnSync(candidate, ['--version'], { encoding: 'utf8' });
+    if (probe.status === 0 && /Python 3\./.test(`${probe.stdout || ''}${probe.stderr || ''}`)) {
+      return candidate;
+    }
+  }
+  return 'python3';
+}
+
 function lastNonEmptyLine(text) {
   return (
     text
@@ -268,15 +282,16 @@ async function main() {
     });
   }
 
-  const totalSteps = 10 + browserSteps.length;
+  const totalSteps = 11 + browserSteps.length;
   let step = 0;
+  const pythonBin = resolvePythonBin();
 
-  runSyncStep(++step, totalSteps, 'python py_compile', 'python3', ['-m', 'py_compile', ...pyFiles]);
+  runSyncStep(++step, totalSteps, 'python py_compile', pythonBin, ['-m', 'py_compile', ...pyFiles]);
   runSyncStep(
     ++step,
     totalSteps,
     'python unit tests',
-    'python3',
+    pythonBin,
     ['-m', 'unittest', 'discover', '-s', 'tests/python'],
     (out, err) => {
       const m = (out + '\n' + err).match(/Ran \d+ tests in [\d.]+s[\s\S]*$/m);
@@ -311,6 +326,9 @@ async function main() {
     const precache = out.match(/precache\s+[^\n]+/);
     return [built?.[0], precache?.[0]].filter(Boolean).join(' · ');
   });
+  runSyncStep(++step, totalSteps, 'verify:bundle', 'npm', ['run', 'verify:bundle'], (out) =>
+    lastNonEmptyLine(out),
+  );
   runSyncStep(++step, totalSteps, 'budget:check', 'npm', ['run', 'budget:check'], (out) =>
     out
       .split(/\r?\n/)

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+const requireDistBundleChecks = process.env.REQUIRE_DIST_BUNDLE_CHECKS === '1';
+
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const scoutTargetSource = readFileSync(
   new URL('./scoutTargetFromPlayer.ts', import.meta.url),
@@ -73,6 +75,12 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
   assert.match(workspaceSource, /const SaveCompatibilityPanel = lazy\(/);
 
   const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+    );
+  }
   if (existsSync(distAssetsDir)) {
     const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
     const roleChunks = jsAssets.filter((name) =>
@@ -124,9 +132,18 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
   assert.doesNotMatch(scatterSource, /SquadAgeValueScatterPlot/);
 
   const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+    );
+  }
   if (existsSync(distAssetsDir)) {
     const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
     const indexAsset = jsAssets.find((name) => name.startsWith('index-'));
+    if (requireDistBundleChecks) {
+      assert.ok(indexAsset, 'Expected index-*.js inside dist/assets');
+    }
     if (indexAsset) {
       const indexSource = readFileSync(path.join(distAssetsDir, indexAsset), 'utf8');
       const staticImports = [...indexSource.matchAll(/from\s*["'](\.\/[^"']+)["']/g)].map(
@@ -163,6 +180,12 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
 
   const distDir = path.resolve(process.cwd(), 'dist');
   const distAssetsDir = path.join(distDir, 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+    );
+  }
   if (existsSync(distAssetsDir)) {
     const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
     const indexAsset = jsAssets.find((name) => name.startsWith('index-'));
@@ -232,6 +255,14 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     ['fm-save-mapper.py', true],
     ['fm_layout_patcher.py', false],
   ] as const;
+  if (requireDistBundleChecks) {
+    for (const [name] of pyPairs) {
+      assert.ok(
+        existsSync(path.join(distDir, name)),
+        `dist/${name} is missing. Run \`npm run build\` before \`npm run verify:bundle\`.`
+      );
+    }
+  }
   const distPyFiles = pyPairs
     .map(([name]) => path.join(distDir, name))
     .filter((filePath) => existsSync(filePath));
@@ -267,6 +298,12 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
   }
 
   const distWorkerPath = path.join(distDir, 'fm-save-worker.js');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distWorkerPath),
+      'dist/fm-save-worker.js is missing. Run `npm run build` before `npm run verify:bundle`.'
+    );
+  }
   if (existsSync(distWorkerPath)) {
     const pubWorkerSize = statSync(path.resolve(process.cwd(), 'public', 'fm-save-worker.js')).size;
     const distWorkerSize = statSync(distWorkerPath).size;
