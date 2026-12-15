@@ -67,6 +67,12 @@ export interface UploadedImage {
   name: string;
 }
 
+export interface ExportMetadataUpdate {
+  clubName: string | null;
+  detectedDate: string | null;
+  weeklyWageTotal: number | null;
+}
+
 export interface FmFileIngestOptions {
   cancelDecodeRef: React.MutableRefObject<(() => void) | null>;
   decodeTarget: DecodeTarget;
@@ -94,6 +100,7 @@ export interface FmFileIngestOptions {
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
   onUpdateSaveDate?: (date: string) => void;
+  onApplyExportMetadata?: (meta: ExportMetadataUpdate) => void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
   setCacheHitFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setCacheHitNotice: React.Dispatch<React.SetStateAction<string | null>>;
@@ -130,6 +137,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onUpdateSaveDate,
+    onApplyExportMetadata,
     setAttachedFmFiles,
     setCacheHitFile,
     setCacheHitNotice,
@@ -454,9 +462,33 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (parsed.detectedDate && onUpdateSaveDate) {
             onUpdateSaveDate(parsed.detectedDate);
           }
+          if (parsed.parsedPlayers.length > 0 && onApplyExportMetadata) {
+            const sumWages = (list: ReadonlyArray<{ wagePw?: number }>) =>
+              list.reduce(
+                (sum, p) =>
+                  sum +
+                  (typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0
+                    ? p.wagePw
+                    : 0),
+                0,
+              );
+            const total =
+              sumWages(initialMergeResult?.updatedSquad ?? []) || sumWages(parsed.parsedPlayers);
+            onApplyExportMetadata({
+              clubName: parsed.detectedClubName,
+              detectedDate: parsed.detectedDate,
+              weeklyWageTotal: total > 0 ? total : null,
+            });
+          }
+          const playerLabel =
+            parsed.parsedPlayers.length === 1
+              ? '1 player'
+              : `${parsed.parsedPlayers.length} players`;
           const countDesc =
             parsed.parsedPlayers.length > 0
-              ? `${parsed.parsedPlayers.length} players synced`
+              ? `${playerLabel} · ${parsed.attributeCoverageCount}/47 attrs · ${
+                  parsed.hasWagesSynced ? 'wages synced' : 'no wages'
+                }`
               : `${parsed.rowCount} rows parsed`;
 
           setAttachedFmFiles((prev) => [
@@ -485,7 +517,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setChatError(`Could not read image ${file.name}.`);
         }
       } else {
-        setChatError(`Unsupported file "${file.name}". Drop a .fm save file or screenshot image.`);
+        setChatError(
+          `Unsupported file "${file.name}". Drop a .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot image.`,
+        );
       }
     }
   };

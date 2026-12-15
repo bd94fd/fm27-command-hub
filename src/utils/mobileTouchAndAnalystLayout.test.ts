@@ -86,7 +86,7 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
   );
 
   // Mobile attach menu trigger with ARIA attributes and 44x44px target
-  assert.match(html, /aria-label="Attach \.fm save, image, or paste"/);
+  assert.match(html, /aria-label="Attach \.fm save, squad view, image, or paste"/);
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-controls="analyst-composer-attach-menu"/);
@@ -98,7 +98,7 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
   // Desktop (sm+) keeps inline Import and Paste buttons
   assert.match(
     html,
-    /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ Image"|aria-label="Import \.fm \/ Image"[^>]*hidden sm:inline-flex/,
+    /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ View \/ Image"|aria-label="Import \.fm \/ View \/ Image"[^>]*hidden sm:inline-flex/,
   );
   assert.match(
     html,
