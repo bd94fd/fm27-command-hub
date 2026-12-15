@@ -56,6 +56,7 @@ import {
   writeContractDecision,
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
+import { resolveBrowserStorage } from '../utils/browserStorage';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -504,10 +505,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     () => resolveChatClubKey(clubName ?? null, null),
     [clubName]
   );
-  const planStorage = useMemo(
-    () => (typeof window === 'undefined' ? null : window.localStorage),
-    []
-  );
+  const planStorage = useMemo(() => resolveBrowserStorage(), []);
   const [contractDecisions, setContractDecisions] = useState<Record<string, ContractDecision>>(
     () => readContractPlan(planStorage, planClubKey)
   );

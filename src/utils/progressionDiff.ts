@@ -4,6 +4,7 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import {
   evaluatePlayerClubDna,
   loadPersistedClubDnaWeights,
@@ -11,6 +12,8 @@ import {
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
 export { isGoalkeeperPosition };
+
+export type { StorageLike };
 
 export const FM27_PROGRESSION_ARCHIVE_KEY =
   'fm27_command_hub_progression_archive_v1';
@@ -216,12 +219,6 @@ export function isKeyRoleAttribute(attrKey: string, position: string): boolean {
   );
 }
 
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
 export interface PlayerProgressionSnapshot {
   uid: number;
   name: string;
@@ -299,17 +296,6 @@ export interface ProgressionDiffReport {
   mentoringDeterminationJumps: AttributeDeltaEntry[];
   newgenRadar: YouthIntakeFlag[];
   youthIntakeHighlights: YouthIntakeFlag[];
-}
-
-function getDefaultStorage(): StorageLike | null {
-  if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
-    try {
-      return globalThis.localStorage;
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }
 
 function isQuotaExceededError(err: unknown): boolean {
@@ -449,7 +435,7 @@ export function buildProgressionSnapshot(
 export function loadProgressionArchive(
   storage?: StorageLike | null
 ): ProgressionSnapshot[] {
-  const store = storage === undefined ? getDefaultStorage() : storage;
+  const store = storage === undefined ? resolveBrowserStorage() : storage;
   if (!store) return [];
 
   try {
@@ -478,7 +464,7 @@ export function saveProgressionArchive(
   archive: ProgressionSnapshot[],
   storage?: StorageLike | null
 ): { saved: boolean; prunedCount: number; count: number } {
-  const store = storage === undefined ? getDefaultStorage() : storage;
+  const store = storage === undefined ? resolveBrowserStorage() : storage;
   const working = archive.slice(-MAX_PROGRESSION_SNAPSHOTS);
   let prunedCount = Math.max(0, archive.length - working.length);
 
@@ -560,7 +546,7 @@ export function captureProgressionSnapshot(
  * Clears the progression snapshot archive from storage.
  */
 export function clearProgressionArchive(storage?: StorageLike | null): void {
-  const store = storage === undefined ? getDefaultStorage() : storage;
+  const store = storage === undefined ? resolveBrowserStorage() : storage;
   if (!store) return;
   try {
     store.removeItem(FM27_PROGRESSION_ARCHIVE_KEY);
