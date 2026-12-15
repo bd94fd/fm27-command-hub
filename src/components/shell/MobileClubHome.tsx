@@ -296,7 +296,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenSection('matches')}
-                className="w-full pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full min-h-[36px] pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
               >
                 <span className="text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 shrink-0">
                   Last {summary.recentForm.length}

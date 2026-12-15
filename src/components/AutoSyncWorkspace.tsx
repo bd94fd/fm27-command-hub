@@ -1,6 +1,7 @@
 import { feedback } from '../utils/feedbackBus';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
-import { useFmFileIngest } from '../hooks/useFmFileIngest';
+import { useFmFileIngest, type FailedFmImportState } from '../hooks/useFmFileIngest';
+import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -236,6 +237,7 @@ interface AutoSyncWorkspaceProps {
     decoded: DecodedFmSavePayload,
     options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ) => Promise<HydratedSaveState> | HydratedSaveState;
+  onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
   onBackgroundSyncStatusChange?: (
     status: {
       label: string;
@@ -287,6 +289,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   onApplyPlayerUpdates,
   onBulkMergePlayers,
   onApplyDecodedFmSave,
+  onRollbackInterimSave,
   onBackgroundSyncStatusChange,
   pendingPrompt = null,
   onClearPendingPrompt,
@@ -412,6 +415,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   );
   const [offlineServerRouteFile, setOfflineServerRouteFile] = useState<File | null>(null);
+  const [failedFmImport, setFailedFmImport] = useState<FailedFmImportState | null>(null);
   const [chatFallbackNotice, setChatFallbackNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
@@ -710,6 +714,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     latestJourneyReport,
     messageInput,
     onApplyDecodedFmSave,
+    onRollbackInterimSave,
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onUpdateSaveDate,
@@ -720,6 +725,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setChatFallbackNotice,
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
+    setFailedFmImport,
     setFmDecodeStage,
     setLastStepTimingsMs,
     setOfflineServerRouteFile,
@@ -869,6 +875,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setTurns([]);
     setChatError(null);
     setChatFallbackNotice(null);
+    setFailedFmImport(null);
     disarmClearChat();
   }, [chatClubKey, setTurns, disarmClearChat]);
 
@@ -976,6 +983,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   };
 
   const runAnalystDispatch = async (payload: AnalystDispatchParams) => {
+    setFailedFmImport(null);
     const outcome = await dispatchToAnalyst(payload);
     if (outcome.status === 'aborted') {
       restoreComposerDraft(payload, outcome.fmFiles);
@@ -1593,6 +1601,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 cancelDecodeRef.current?.();
                 setFmDecodeStage(null);
                 setClubCoreReadyDuringDecode(false);
+                onRollbackInterimSave?.('cancel');
                 onBackgroundSyncStatusChange?.(null);
               }}
             />
@@ -1795,27 +1804,62 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           {chatError && (
             <InlineAiErrorBanner
               message={chatError}
-              onRetry={lastFailedDispatch ? () => void handleRetryLastDispatch() : undefined}
-              retryDisabled={isSending}
-              secondaryAction={
-                offlineServerRouteFile ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pending = offlineServerRouteFile;
-                      setDecodeTarget('local');
-                      void processIncomingFiles([pending], { forceLocal: true });
-                    }}
-                    className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-500 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    Decode on this device
-                  </button>
-                ) : undefined
+              technicalDetail={failedFmImport?.technicalDetail}
+              retryLabel={failedFmImport ? 'Retry import' : 'Retry'}
+              onRetry={
+                failedFmImport
+                  ? () => {
+                      const fileToRetry = failedFmImport.file;
+                      void processIncomingFiles([fileToRetry]);
+                    }
+                  : lastFailedDispatch
+                    ? () => void handleRetryLastDispatch()
+                    : undefined
               }
+              retryDisabled={isSending || Boolean(fmDecodeStage)}
+              secondaryAction={(() => {
+                const localFallbackFile =
+                  (failedFmImport?.fallbackModes.includes('local') ? failedFmImport.file : null) ??
+                  offlineServerRouteFile;
+                if (localFallbackFile) {
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(fmDecodeStage)}
+                      onClick={() => {
+                        setDecodeTarget('local');
+                        void processIncomingFiles([localFallbackFile], { forceLocal: true });
+                      }}
+                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+                    >
+                      Decode on this device
+                    </button>
+                  );
+                }
+                if (failedFmImport?.fallbackModes.includes('fast_sync')) {
+                  const fastSyncFile = failedFmImport.file;
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(fmDecodeStage)}
+                      onClick={() => {
+                        fastSyncManuallyToggledRef.current = true;
+                        setFastSync(true);
+                        void processIncomingFiles([fastSyncFile], { fastSyncOverride: true });
+                      }}
+                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+                    >
+                      Try Fast Sync
+                    </button>
+                  );
+                }
+                return undefined;
+              })()}
               onDismiss={() => {
                 setChatError(null);
                 setLastFailedDispatch(null);
                 setOfflineServerRouteFile(null);
+                setFailedFmImport(null);
               }}
             />
           )}

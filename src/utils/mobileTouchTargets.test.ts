@@ -147,5 +147,48 @@ test('CompactListToolbar Row 2 and ShortlistView position select wrap cleanly on
     compactListToolbarSource,
     /flex flex-wrap sm:flex-nowrap items-center gap-1\.5 min-w-0 sm:shrink-0/,
   );
-  assert.match(shortlistViewSource, /min-w-0 flex-1 sm:flex-none min-h-\[40px\] sm:min-h-\[34px\]/);
+  assert.match(
+    shortlistViewSource,
+    /min-w-0 flex-1 sm:flex-none min-h-\[40px\] desktop-shell:min-h-\[34px\]/,
+  );
+});
+
+test('shared primary components never shrink touch targets below 36px via sm:min-h- or md:min-h-', () => {
+  const guardedComponents = [
+    '../components/squad/SquadListToolbar.tsx',
+    '../components/CompareTrayToggle.tsx',
+    '../components/StatusPillOverflow.tsx',
+    '../components/squad/SquadListFooter.tsx',
+    '../components/MatchLogArchive.tsx',
+    '../components/charts/MatchXgMomentumChart.tsx',
+    '../components/MatchLogCard.tsx',
+    '../components/CompactListToolbar.tsx',
+    '../components/recruitment/RecruitmentHeader.tsx',
+    '../components/recruitment/ShortlistView.tsx',
+    '../components/TacticalWarRoom.tsx',
+    '../components/InteractivePitchBuilder.tsx',
+    '../components/analyst/AnalystLevelPicker.tsx',
+    '../components/analyst/AnalystComposer.tsx',
+    '../components/shell/MobileClubHome.tsx',
+    '../components/StaffDirectory.tsx',
+  ];
+
+  const violations: string[] = [];
+  const sub36ResponsivePattern = /\b(?:sm|md):min-h-\[(\d+)px\]/g;
+
+  for (const relPath of guardedComponents) {
+    const source = readFileSync(new URL(relPath, import.meta.url), 'utf8');
+    for (const match of source.matchAll(sub36ResponsivePattern)) {
+      const px = Number(match[1]);
+      if (px < 36) {
+        violations.push(`${relPath}: ${match[0]}`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Use desktop-shell:min-h-[...] instead of sm:/md:min-h-[<36px] so landscape phones keep >=36px touch targets: ${violations.join(', ')}`,
+  );
 });

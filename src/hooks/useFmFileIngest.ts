@@ -29,12 +29,38 @@ import {
 import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
+import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
 import type {
   FmImportScope,
   FmSaveProgressStage,
   UploadController,
 } from '../services/fmSaveReader';
 import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
+import type { InterimRollbackReason } from './useFmSaveImport';
+
+export type FmImportFallbackMode = 'local' | 'fast_sync';
+
+export interface FailedFmImportState {
+  file: File;
+  decodeTarget: DecodeTarget;
+  message: string;
+  technicalDetail?: string;
+  fallbackModes: FmImportFallbackMode[];
+}
+
+export function resolveFailedFmImportFallbackModes(
+  decodeTarget: DecodeTarget,
+  fastSync: boolean,
+): FmImportFallbackMode[] {
+  const modes: FmImportFallbackMode[] = [];
+  if (decodeTarget === 'server') {
+    modes.push('local');
+  }
+  if (!fastSync) {
+    modes.push('fast_sync');
+  }
+  return modes;
+}
 
 export interface UploadedImage {
   base64: string;
@@ -64,6 +90,7 @@ export interface FmFileIngestOptions {
     decoded: DecodedFmSavePayload,
     options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ) => Promise<HydratedSaveState> | HydratedSaveState;
+  onRollbackInterimSave?: (reason?: InterimRollbackReason) => boolean | void;
   onBulkMergePlayers?: (
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
@@ -75,6 +102,7 @@ export interface FmFileIngestOptions {
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setClubCoreReadyDuringDecode: React.Dispatch<React.SetStateAction<boolean>>;
   setExtractionWarnings: React.Dispatch<React.SetStateAction<string[]>>;
+  setFailedFmImport?: React.Dispatch<React.SetStateAction<FailedFmImportState | null>>;
   setFmDecodeStage: React.Dispatch<React.SetStateAction<FmSaveProgressStage | null>>;
   setLastStepTimingsMs: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   setOfflineServerRouteFile: React.Dispatch<React.SetStateAction<File | null>>;
@@ -84,7 +112,7 @@ export interface FmFileIngestOptions {
 
 export type ProcessIncomingFiles = (
   files: File[],
-  options?: { forceLocal?: boolean; forceRefresh?: boolean },
+  options?: { forceLocal?: boolean; forceRefresh?: boolean; fastSyncOverride?: boolean },
 ) => Promise<void>;
 
 export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFiles {
@@ -99,6 +127,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     latestJourneyReport,
     messageInput,
     onApplyDecodedFmSave,
+    onRollbackInterimSave,
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onUpdateSaveDate,
@@ -109,6 +138,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setChatFallbackNotice,
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
+    setFailedFmImport,
     setFmDecodeStage,
     setLastStepTimingsMs,
     setOfflineServerRouteFile,
@@ -116,12 +146,18 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     uploadControlRef,
   } = options;
 
-  return async (files: File[], options: { forceLocal?: boolean; forceRefresh?: boolean } = {}) => {
+  return async (
+    files: File[],
+    options: { forceLocal?: boolean; forceRefresh?: boolean; fastSyncOverride?: boolean } = {},
+  ) => {
     if (files.length === 0) return;
     setChatError(null);
     setChatFallbackNotice(null);
     setOfflineServerRouteFile(null);
+    setFailedFmImport?.(null);
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
+    const effectiveFastSync =
+      typeof options.fastSyncOverride === 'boolean' ? options.fastSyncOverride : fastSync;
     const forceRefresh = Boolean(options.forceRefresh);
 
     for (const file of files) {
@@ -131,16 +167,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         // Uploading to a server that cannot be reached used to end in "this is
         // not a valid save", which sends the user to fix a file that is fine.
         if (routeTarget === 'server' && !isDeviceOnline) {
+          const offlineMessage = `You're offline, so the server backup can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`;
           setOfflineServerRouteFile(file);
-          setChatError(
-            `You're offline, so the server backup can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`,
-          );
+          setFailedFmImport?.({
+            file,
+            decodeTarget: routeTarget,
+            message: offlineMessage,
+            fallbackModes: ['local'],
+          });
+          setChatError(offlineMessage);
           continue;
         }
         const benchmarkId = startSaveLoadBenchmark({
           fileName: file.name,
           fileSizeBytes: file.size,
-          mode: fastSync ? 'fast' : 'full',
+          mode: effectiveFastSync ? 'fast' : 'full',
         });
         try {
           setExtractionWarnings([]);
@@ -167,8 +208,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             warmBrowserDecoder();
           }
           const initialLabel = forceRefresh
-            ? `Re-decoding ${file.name} fresh${fastSync ? ' (Fast Sync)' : ''}…`
-            : `Reading ${file.name}${fastSync ? ' (Fast Sync)' : ''}…`;
+            ? `Re-decoding ${file.name} fresh${effectiveFastSync ? ' (Fast Sync)' : ''}…`
+            : `Reading ${file.name}${effectiveFastSync ? ' (Fast Sync)' : ''}…`;
           setFmDecodeStage({
             stage: 'read',
             step: forceRefresh ? 'Refreshing .fm Save' : 'Preparing .fm Save',
@@ -202,9 +243,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               const cached = await getCachedDecodedSavePayload<DecodedFmSavePayload>(
                 fingerprint,
                 importScope,
-                fastSync,
+                effectiveFastSync,
               );
-              if (cached && isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, fastSync)) {
+              if (
+                cached &&
+                isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, effectiveFastSync)
+              ) {
                 decoded = assertValidDecodedFmSavePayload(cached);
                 markSaveLoadCacheHit(benchmarkId);
                 markSaveLoadStage(benchmarkId, 'upload_complete');
@@ -260,7 +304,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 },
                 {
                   scope: importScope,
-                  fastSync,
+                  fastSync: effectiveFastSync,
                   uploadControl,
                   benchmarkId,
                   forceBrowserWorker: routeTarget === 'local',
@@ -301,7 +345,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   putCachedDecodedSavePayload(
                     fingerprint,
                     importScope,
-                    resolveDecodedPayloadFastSync(decodedPayload.meta?.fastSync, fastSync),
+                    resolveDecodedPayloadFastSync(decodedPayload.meta?.fastSync, effectiveFastSync),
                     decodedPayload,
                   ),
                 )
@@ -380,16 +424,23 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setClubCoreReadyDuringDecode(false);
           onBackgroundSyncStatusChange?.(null);
           if (err instanceof Error && err.message === 'CANCELLED_BY_USER') {
+            onRollbackInterimSave?.('cancel');
             return;
           }
           captureEvent('fm_save_import_failed', {
             transport: routeTarget === 'server' ? 'server' : 'phone',
           });
-          setChatError(
-            err instanceof Error
-              ? err.message
-              : `Could not read ${file.name}. Check it is a Football Manager 27 (or 26) save, then try again. If the game is still saving, wait for it to finish and import the file once more.`,
-          );
+          onRollbackInterimSave?.('error');
+          const rawMessage = err instanceof Error ? err.message : '';
+          const resolved = resolveSaveImportErrorCopy(rawMessage);
+          setFailedFmImport?.({
+            file,
+            decodeTarget: routeTarget,
+            message: resolved.message,
+            technicalDetail: resolved.technicalDetail,
+            fallbackModes: resolveFailedFmImportFallbackModes(routeTarget, effectiveFastSync),
+          });
+          setChatError(resolved.message);
         }
       } else if (
         lower.endsWith('.csv') ||

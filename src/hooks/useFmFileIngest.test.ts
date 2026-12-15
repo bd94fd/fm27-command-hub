@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { useFmFileIngest } from './useFmFileIngest.ts';
-import type { FmFileIngestOptions } from './useFmFileIngest.ts';
+import {
+  resolveFailedFmImportFallbackModes,
+  useFmFileIngest,
+  type FailedFmImportState,
+  type FmFileIngestOptions,
+} from './useFmFileIngest.ts';
+import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog.ts';
 
 /**
  * The intake reacts to what the user drops before it decodes anything, so the
@@ -246,5 +251,106 @@ test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh by
     } else {
       (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
     }
+  }
+});
+
+test('R214: resolveFailedFmImportFallbackModes picks contextual fallbacks by target and sync mode', () => {
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', false), ['local', 'fast_sync']);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', true), ['local']);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('local', false), ['fast_sync']);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('local', true), []);
+});
+
+test('R214: server HTTP 500 or missing uploadId failure stores structured failedFmImport, maps plain copy, and triggers rollback', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // 1. Simulate missing uploadId response from /api/fm27/decode-save/init
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const failedStates: Array<FailedFmImportState | null> = [];
+    const rollbacks: Array<string | undefined> = [];
+    const save = makeFile('Wrexham_2027.fm');
+
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'server',
+        fastSync: false,
+        setFailedFmImport: (value) => {
+          failedStates.push(typeof value === 'function' ? null : value);
+        },
+        onRollbackInterimSave: (reason) => {
+          rollbacks.push(reason);
+        },
+      }),
+    );
+
+    await ingest([save]);
+
+    const finalError = captured.errors.filter((e) => e !== null).at(-1);
+    const failed = failedStates.filter((s) => s !== null).at(-1);
+    assert.equal(finalError, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+    assert.ok(failed, 'Expected structured failedFmImport state');
+    assert.equal(failed?.file, save);
+    assert.equal(failed?.decodeTarget, 'server');
+    assert.equal(failed?.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+    assert.match(failed?.technicalDetail ?? '', /uploadId/i);
+    assert.deepEqual(failed?.fallbackModes, ['local', 'fast_sync']);
+    assert.deepEqual(rollbacks, ['error']);
+
+    // 2. Simulate HTTP 500 from /api/fm27/decode-save/init
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ error: 'Failed to initialize server upload (HTTP 500).' }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    }) as typeof fetch;
+
+    const captured500 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const failed500: Array<FailedFmImportState | null> = [];
+    const rollbacks500: Array<string | undefined> = [];
+
+    const ingest500 = useFmFileIngest(
+      makeOptions(captured500, {
+        decodeTarget: 'server',
+        fastSync: false,
+        setFailedFmImport: (value) => {
+          failed500.push(typeof value === 'function' ? null : value);
+        },
+        onRollbackInterimSave: (reason) => {
+          rollbacks500.push(reason);
+        },
+      }),
+    );
+
+    await ingest500([save]);
+    const final500 = failed500.filter((s) => s !== null).at(-1);
+    assert.ok(final500, 'Expected failedFmImport state on HTTP 500');
+    assert.doesNotMatch(final500?.message ?? '', /\bHTTP\s*500\b/i);
+    assert.equal(rollbacks500.at(-1), 'error');
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

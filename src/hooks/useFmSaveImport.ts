@@ -19,13 +19,24 @@ export interface PreSyncBaseline {
   saveDate: string;
   clubName: string;
   players: PlayerRecord[];
+  staff: StaffRecord[];
   matches: MatchLogEntry[];
+  nextFixture: string;
+  leagueStandingSub: string;
+  wageSpend: string;
+  balance: string;
+  hydratedFmSave: HydratedSaveState | null;
 }
 
 export interface FmSaveImportDeps {
   players: PlayerRecord[];
+  staff: StaffRecord[];
   matches: MatchLogEntry[];
   saveDate: string;
+  nextFixture: string;
+  leagueStandingSub: string;
+  wageSpend: string;
+  balance: string;
   hydratedFmSave: HydratedSaveState | null;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setStaff: Dispatch<SetStateAction<StaffRecord[]>>;
@@ -40,6 +51,8 @@ export interface FmSaveImportDeps {
   setLatestJourneyReport: (report: DeepJourneyReport | null) => void;
   setBackgroundSyncStatus: (status: BackgroundSyncStatus | null) => void;
   showGlobalToast: (message: string) => void;
+  pauseAutosave?: () => void;
+  resumeAutosave?: () => void;
   /**
    * Supplied by the shell when another hook also needs to wait for the pending
    * Journey report; otherwise the hook owns the ref itself.
@@ -47,33 +60,83 @@ export interface FmSaveImportDeps {
   journeyPromiseRef?: MutableRefObject<Promise<DeepJourneyReport | null> | null>;
 }
 
+export type InterimRollbackReason = 'cancel' | 'error';
+
 export interface FmSaveImport {
   applyDecodedSave: (
     decoded: DecodedFmSavePayload,
     options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ) => Promise<HydratedSaveState>;
+  /** Restores the pre-sync baseline if an interim checkpoint was applied, then resumes autosave. */
+  rollbackInterimSave: (reason?: InterimRollbackReason) => boolean;
   /** The save that was on screen when a background sync started, kept until it finishes. */
   preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>;
   /** The Journey report write for the last import, so a request can wait for it. */
   latestJourneyPromiseRef: MutableRefObject<Promise<DeepJourneyReport | null> | null>;
 }
 
-/**
- * Turns a decoded .fm payload into app state.
- *
- * A large save arrives twice: an interim checkpoint with squad, staff and
- * tactics, then a final pass with fixtures and stats. The interim pass keeps the
- * pre-sync baseline so the final pass can diff against what the user was looking
- * at, and it must not overwrite real header values with placeholders.
- */
-export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
-  // Snapshot at call time, so an import that awaits keeps the state it started with.
-  const depsRef = useRef(deps);
-  depsRef.current = deps;
+export function capturePreSyncBaseline(deps: FmSaveImportDeps): PreSyncBaseline {
+  return {
+    saveDate: deps.saveDate,
+    clubName: deps.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Managed Club',
+    players: deps.players,
+    staff: deps.staff,
+    matches: deps.matches,
+    nextFixture: deps.nextFixture,
+    leagueStandingSub: deps.leagueStandingSub,
+    wageSpend: deps.wageSpend,
+    balance: deps.balance,
+    hydratedFmSave: deps.hydratedFmSave,
+  };
+}
 
-  const preSyncBaselineRef = useRef<PreSyncBaseline | null>(null);
-  const ownJourneyPromiseRef = useRef<Promise<DeepJourneyReport | null> | null>(null);
-  const latestJourneyPromiseRef = deps.journeyPromiseRef ?? ownJourneyPromiseRef;
+/**
+ * Pure controller factory behind `useFmSaveImport`, exported so unit tests can
+ * exercise interim checkpoint capture, autosave pause/resume, and transactional
+ * rollback without mounting the full shell.
+ */
+export function createFmSaveImportController(
+  depsRef: MutableRefObject<FmSaveImportDeps>,
+  preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>,
+  latestJourneyPromiseRef: MutableRefObject<Promise<DeepJourneyReport | null> | null>,
+  importEpochRef: MutableRefObject<number>,
+): FmSaveImport {
+  const rollbackInterimSave = (reason: InterimRollbackReason = 'cancel'): boolean => {
+    importEpochRef.current += 1;
+    const baseline = preSyncBaselineRef.current;
+    if (!baseline) {
+      return false;
+    }
+    preSyncBaselineRef.current = null;
+    const d = depsRef.current;
+    d.setHydratedFmSave(baseline.hydratedFmSave);
+    d.setPlayers(baseline.players);
+    d.setStaff(baseline.staff);
+    d.setMatches(baseline.matches);
+    d.setSaveDate(baseline.saveDate);
+    d.setNextFixture(baseline.nextFixture);
+    d.setLeagueStandingSub(baseline.leagueStandingSub);
+    d.setWageSpend(baseline.wageSpend);
+    d.setBalance(baseline.balance);
+    d.setBackgroundSyncStatus(null);
+    d.resumeAutosave?.();
+
+    const hadPreviousClub = baseline.players.length > 0 || baseline.hydratedFmSave !== null;
+    if (reason === 'error') {
+      d.showGlobalToast(
+        hadPreviousClub
+          ? `Import failed — ${baseline.clubName} restored to its previous state.`
+          : 'Import failed — partial save data cleared.',
+      );
+    } else {
+      d.showGlobalToast(
+        hadPreviousClub
+          ? `Import cancelled — ${baseline.clubName} restored intact.`
+          : 'Import cancelled — partial save data cleared.',
+      );
+    }
+    return true;
+  };
 
   const applyDecodedSave = async (
     decoded: DecodedFmSavePayload,
@@ -81,22 +144,16 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
   ): Promise<HydratedSaveState> => {
     const d = depsRef.current;
     const isInterim = Boolean(options?.isInterimCheckpoint);
+    const callEpoch = importEpochRef.current;
 
-    if (isInterim && !preSyncBaselineRef.current) {
-      preSyncBaselineRef.current = {
-        saveDate: d.saveDate,
-        clubName: d.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Managed Club',
-        players: d.players,
-        matches: d.matches,
-      };
+    if (isInterim) {
+      if (!preSyncBaselineRef.current) {
+        preSyncBaselineRef.current = capturePreSyncBaseline(d);
+      }
+      d.pauseAutosave?.();
     }
 
-    const baseline = preSyncBaselineRef.current ?? {
-      saveDate: d.saveDate,
-      clubName: d.hydratedFmSave?.decodedPayload?.meta?.clubName || 'Managed Club',
-      players: d.players,
-      matches: d.matches,
-    };
+    const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
 
     const [{ hydrateAppFromDecodedFmSave }, { captureProgressionSnapshot }, saveCacheMod] =
       await Promise.all([
@@ -105,7 +162,16 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
         isInterim ? Promise.resolve(null) : import('../services/saveCache'),
       ]);
 
+    const hydrated = hydrateAppFromDecodedFmSave(decoded, baseline.players, baseline.matches);
+
+    // If a rollback or final hydration superseded this in-flight interim checkpoint,
+    // abort before mutating state so stale partial data cannot overwrite the baseline.
+    if (isInterim && importEpochRef.current !== callEpoch) {
+      return hydrated;
+    }
+
     if (!isInterim) {
+      importEpochRef.current += 1;
       preSyncBaselineRef.current = null;
       recordPreviousSnapshot(baseline.saveDate, baseline.players, baseline.matches);
       if (baseline.players.length > 0 && baseline.saveDate && baseline.saveDate !== '--') {
@@ -113,7 +179,6 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
       }
     }
 
-    const hydrated = hydrateAppFromDecodedFmSave(decoded, baseline.players, baseline.matches);
     if (options?.benchmarkId && !isInterim) {
       markSaveLoadStage(options.benchmarkId, 'hydrate_complete');
     }
@@ -172,6 +237,10 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
     if (labels.wageSpend !== undefined) d.setWageSpend(labels.wageSpend);
     if (labels.balance !== undefined) d.setBalance(labels.balance);
 
+    if (!isInterim) {
+      d.resumeAutosave?.();
+    }
+
     if (options?.benchmarkId) {
       const benchmarkId = options.benchmarkId;
       if (typeof window !== 'undefined') {
@@ -203,5 +272,32 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
     return hydrated;
   };
 
-  return { applyDecodedSave, preSyncBaselineRef, latestJourneyPromiseRef };
+  return { applyDecodedSave, rollbackInterimSave, preSyncBaselineRef, latestJourneyPromiseRef };
+}
+
+/**
+ * Turns a decoded .fm payload into app state.
+ *
+ * A large save arrives twice: an interim checkpoint with squad, staff and
+ * tactics, then a final pass with fixtures and stats. The interim pass keeps the
+ * pre-sync baseline and pauses autosave so the final pass can diff against what
+ * the user was looking at—or roll back cleanly on cancel/error without writing
+ * partial state to browser storage.
+ */
+export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
+  // Snapshot at call time, so an import that awaits keeps the state it started with.
+  const depsRef = useRef(deps);
+  depsRef.current = deps;
+
+  const preSyncBaselineRef = useRef<PreSyncBaseline | null>(null);
+  const ownJourneyPromiseRef = useRef<Promise<DeepJourneyReport | null> | null>(null);
+  const latestJourneyPromiseRef = deps.journeyPromiseRef ?? ownJourneyPromiseRef;
+  const importEpochRef = useRef(0);
+
+  return createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    latestJourneyPromiseRef,
+    importEpochRef,
+  );
 }
