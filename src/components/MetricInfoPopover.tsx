@@ -14,7 +14,7 @@ import {
   getMetricExplainer,
   type MetricExplainerId,
 } from '../utils/metricExplainers';
-import { usePopoverFocus } from '../hooks/usePopoverFocus';
+import { usePopoverDialog } from '../hooks/usePopoverDialog';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -67,32 +67,21 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
     setOpen(true);
   };
 
-  usePopoverFocus({
+  usePopoverDialog({
     isOpen: open,
-    isModal: isNarrow,
-    panelRef,
-    triggerRef,
+    isNarrow,
     onClose: close,
+    triggerRef,
+    panelRef,
   });
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (triggerRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      close();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('resize', updatePosition);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('resize', updatePosition);
     };
-  }, [open, close, updatePosition]);
+  }, [open, updatePosition]);
 
   return (
     <>
@@ -125,9 +114,9 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 />
                 <div
                   ref={panelRef}
-                  tabIndex={-1}
                   role="dialog"
                   aria-modal="true"
+                  tabIndex={-1}
                   aria-label={`About ${entry.title}`}
                   onClick={(e) => e.stopPropagation()}
                   className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain focus:outline-none"
@@ -156,8 +145,8 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
             ) : coords ? (
               <div
                 ref={panelRef}
-                tabIndex={-1}
                 role="dialog"
+                tabIndex={-1}
                 aria-label={`About ${entry.title}`}
                 onClick={(e) => e.stopPropagation()}
                 style={{

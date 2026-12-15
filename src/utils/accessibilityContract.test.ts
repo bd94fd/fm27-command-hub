@@ -86,22 +86,22 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
 
 test('WCAG 2.2: portalled popovers share focus management, narrow aria-modal, and aligned dialog semantics', () => {
   const metricPopover = read('src/components/MetricInfoPopover.tsx');
-  assert.match(metricPopover, /usePopoverFocus\(/);
-  assert.match(metricPopover, /isModal:\s*isNarrow/);
+  assert.match(metricPopover, /usePopoverDialog\(/);
+  assert.match(metricPopover, /isNarrow/);
   assert.match(metricPopover, /tabIndex=\{-1\}/);
   assert.match(metricPopover, /aria-modal="true"/);
   assert.match(metricPopover, /aria-haspopup="dialog"/);
 
   const levelPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
-  assert.match(levelPicker, /usePopoverFocus\(/);
-  assert.match(levelPicker, /isModal:\s*isNarrow/);
+  assert.match(levelPicker, /usePopoverDialog\(/);
+  assert.match(levelPicker, /isNarrow/);
   assert.match(levelPicker, /tabIndex=\{-1\}/);
   assert.match(levelPicker, /aria-modal="true"/);
   assert.match(levelPicker, /aria-haspopup="dialog"/);
   assert.doesNotMatch(levelPicker, /aria-haspopup="listbox"/);
 
   const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
-  assert.match(metaBadge, /usePopoverFocus\(/);
+  assert.match(metaBadge, /usePopoverDialog\(/);
   assert.match(metaBadge, /tabIndex=\{-1\}/);
   assert.match(metaBadge, /<MobileSheetFrame/);
 });

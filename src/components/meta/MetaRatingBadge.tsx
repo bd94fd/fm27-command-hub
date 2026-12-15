@@ -17,7 +17,7 @@ import {
   type PlayerMetaEvaluation,
 } from '../../utils/metaScoreEngine';
 import { MobileSheetFrame } from '../MobileSheetFrame';
-import { usePopoverFocus } from '../../hooks/usePopoverFocus';
+import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 
 const META_TIER_LEGEND: Array<{
   tier: PlayerMetaEvaluation['tier'];
@@ -99,7 +99,7 @@ const MetaExplainer: React.FC<{
             aria-label="Close Meta rating explanation"
             className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white cursor-pointer shrink-0"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
@@ -229,24 +229,17 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
     setOpen(true);
   }, []);
 
-  usePopoverFocus({
-    isOpen: open && !asSheet && Boolean(position),
-    isModal: false,
-    panelRef,
-    triggerRef: buttonRef,
+  usePopoverDialog({
+    isOpen: open && !asSheet,
+    isNarrow: false,
+    autoFocus: pinned,
     onClose: close,
-    focusOnOpen: pinned,
+    triggerRef: buttonRef,
+    panelRef,
   });
 
   useEffect(() => {
     if (!open || asSheet) return;
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (buttonRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      close();
-    };
     const reposition = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -256,17 +249,13 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
         left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
       });
     };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown);
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
     };
-  }, [open, asSheet, close]);
+  }, [open, asSheet]);
 
   if (meta.metaScore === null) return null;
 
@@ -317,8 +306,8 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
         ? createPortal(
             <div
               ref={panelRef}
-              tabIndex={-1}
               role="dialog"
+              tabIndex={-1}
               aria-label="About the Meta rating"
               style={{ position: 'fixed', top: position.top, left: position.left, width }}
               className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-emerald-500/35 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"

@@ -15,7 +15,7 @@ import {
   getAnalystLevelOption,
   type AnalystLevelId,
 } from '../../utils/metricExplainers';
-import { usePopoverFocus } from '../../hooks/usePopoverFocus';
+import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 
 export interface AnalystLevelPickerProps {
   value: AnalystLevelId;
@@ -57,37 +57,25 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
     setCoords({ top: rect.bottom + 6, left });
   }, []);
 
-  usePopoverFocus({
+  usePopoverDialog({
     isOpen: open,
-    isModal: isNarrow,
-    panelRef,
-    triggerRef,
+    isNarrow,
     onClose: close,
+    triggerRef,
+    panelRef,
   });
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (triggerRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      close();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('resize', updatePosition);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('resize', updatePosition);
     };
-  }, [open, close, updatePosition]);
+  }, [open, updatePosition]);
 
   const handleSelect = (next: AnalystLevelId) => {
     onChange(next);
     close();
-    triggerRef.current?.focus();
   };
 
   const optionsList = (
@@ -173,9 +161,9 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 />
                 <div
                   ref={panelRef}
-                  tabIndex={-1}
                   role="dialog"
                   aria-modal="true"
+                  tabIndex={-1}
                   aria-label="Analyst reasoning level guide"
                   onClick={(e) => e.stopPropagation()}
                   className="relative z-10 mx-3 mb-4 rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl space-y-3 focus:outline-none"
@@ -196,7 +184,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                       aria-label="Close Analyst level picker"
                       className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0"
                     >
-                      <X className="w-4 h-4" aria-hidden="true" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                   {optionsList}
@@ -205,8 +193,8 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
             ) : coords ? (
               <div
                 ref={panelRef}
-                tabIndex={-1}
                 role="dialog"
+                tabIndex={-1}
                 aria-label="Analyst reasoning level guide"
                 style={{
                   position: 'fixed',
@@ -226,7 +214,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                     aria-label="Close Analyst level picker"
                     className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 {optionsList}
