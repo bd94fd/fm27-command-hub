@@ -1351,6 +1351,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
   // Pure helper checks
   assert.equal(isValidSquadCheckpoint(null), false);
   assert.equal(isValidSquadCheckpoint({ players: [] }), false);
+  assert.equal(isValidSquadCheckpoint({ squad: [{ uid: 1, name: 'Legacy' }] }), false);
   assert.equal(isValidSquadCheckpoint({ players: [{ uid: 1, name: 'Mbey Epolo' }] }), true);
 
   const sampleWarning = buildCheckpointRecoveryWarning(
