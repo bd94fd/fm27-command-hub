@@ -30,6 +30,7 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
         'https://cdn.jsdelivr.net',
         'https://pypi.org',
         'https://files.pythonhosted.org',
+        'https://*.sentry.io',
       ],
       // React inline styles and the theme switcher write style attributes.
       'style-src': ["'self'", "'unsafe-inline'"],

@@ -20,6 +20,10 @@ export interface ServerConfig {
   posthogApiKey?: string | null;
   posthogHost?: string;
   posthogAiPrivacyMode?: boolean;
+  sentryDsn?: string | null;
+  sentryEnvironment?: string;
+  sentryRelease?: string | null;
+  sentryTracesSampleRate?: number;
 }
 
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -93,6 +97,16 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const rawPosthogKey = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim();
   const rawPosthogHost = (env.POSTHOG_HOST || env.VITE_POSTHOG_HOST || '').trim();
   const posthogAiPrivacyMode = (env.POSTHOG_AI_PRIVACY_MODE || '').trim().toLowerCase() === 'true';
+  const rawSentryDsn = (env.SENTRY_DSN || '').trim();
+  const rawSentryEnvironment = (env.SENTRY_ENVIRONMENT || '').trim() || nodeEnv;
+  const rawSentryRelease = (env.SENTRY_RELEASE || '').trim();
+  const rawSentryRate = Number(env.SENTRY_TRACES_SAMPLE_RATE);
+  const sentryTracesSampleRate =
+    Number.isFinite(rawSentryRate) && rawSentryRate >= 0 && rawSentryRate <= 1
+      ? rawSentryRate
+      : isDev
+        ? 1.0
+        : 0.1;
 
   return {
     port,
@@ -114,5 +128,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     posthogApiKey: rawPosthogKey || null,
     posthogHost: rawPosthogHost || DEFAULT_POSTHOG_HOST,
     posthogAiPrivacyMode,
+    sentryDsn: rawSentryDsn || null,
+    sentryEnvironment: rawSentryEnvironment,
+    sentryRelease: rawSentryRelease || null,
+    sentryTracesSampleRate,
   };
 }

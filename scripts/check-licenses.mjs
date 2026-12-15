@@ -9,6 +9,7 @@ const ALLOWED = new Set([
   'BlueOak-1.0.0',
   'CC-BY-4.0',
   'CC0-1.0',
+  'FSL-1.1-Apache-2.0',
   'ISC',
   'MIT',
   'MPL-2.0',

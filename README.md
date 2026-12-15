@@ -37,6 +37,10 @@ A production-ready Football Manager 27 web application unifying:
 | `POSTHOG_API_KEY` | No | Optional PostHog project API key for server-side LLM Analytics / AI Observability (`@posthog/ai` + `posthog-node` wrapping Gemini calls; automatically falls back to `VITE_POSTHOG_KEY` if set, no-op when unset). |
 | `POSTHOG_HOST` | No | Optional PostHog ingestion host for server-side AI Observability (falls back to `VITE_POSTHOG_HOST`, defaults to `https://us.i.posthog.com`). |
 | `POSTHOG_AI_PRIVACY_MODE` | No | Set to `true` to redact prompt/completion text from PostHog `$ai_generation` events while still tracking model, latency, tokens, and cost (defaults to `false`). |
+| `SENTRY_DSN` | No | Optional server-side Sentry DSN for Express & Node.js error and trace monitoring (`@sentry/node` is a no-op when unset). |
+| `SENTRY_ENVIRONMENT` | No | Optional Sentry environment name for the server (defaults to `NODE_ENV`). |
+| `SENTRY_RELEASE` | No | Optional Sentry release identifier for linking server errors to deployments. |
+| `SENTRY_TRACES_SAMPLE_RATE` | No | Optional server trace sample rate between `0` and `1` (defaults to `1.0` in development, `0.1` in production). |
 
 ---
 

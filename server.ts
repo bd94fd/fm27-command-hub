@@ -21,6 +21,10 @@ import {
 } from './server/middleware/securityGuard.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
 import { buildServerErrorEvent, logServerError } from './server/errorReporting.ts';
+import {
+  createServerSentryRuntime,
+  type ServerSentryRuntime,
+} from './server/sentryObservability.ts';
 import { redactSensitiveText } from './src/utils/errorRedaction.ts';
 
 dotenv.config();
@@ -28,6 +32,7 @@ dotenv.config();
 export interface CreateAppOptions {
   config?: ServerConfig;
   geminiService?: GeminiService;
+  sentryRuntime?: ServerSentryRuntime;
   serveFrontend?: boolean;
 }
 
@@ -49,6 +54,14 @@ function isApiRequest(req: express.Request): boolean {
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
   const config = options.config ?? loadServerConfig();
+  const sentryRuntime =
+    options.sentryRuntime ??
+    createServerSentryRuntime({
+      dsn: config.sentryDsn,
+      environment: config.sentryEnvironment,
+      release: config.sentryRelease,
+      tracesSampleRate: config.sentryTracesSampleRate,
+    });
   const geminiService = options.geminiService ?? new GeminiService({ config });
 
   app.set('trust proxy', config.trustProxy);
@@ -115,6 +128,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
     });
   });
+
+  if (sentryRuntime.enabled) {
+    sentryRuntime.setupExpressErrorHandler(app);
+  }
 
   app.use(
     (
@@ -224,8 +241,14 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
 async function startServer() {
   const config = loadServerConfig();
+  const sentryRuntime = createServerSentryRuntime({
+    dsn: config.sentryDsn,
+    environment: config.sentryEnvironment,
+    release: config.sentryRelease,
+    tracesSampleRate: config.sentryTracesSampleRate,
+  });
   const geminiService = new GeminiService({ config });
-  const app = await createApp({ config, geminiService, serveFrontend: true });
+  const app = await createApp({ config, geminiService, sentryRuntime, serveFrontend: true });
 
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`FM27 Command Hub running on http://localhost:${config.port}`);
@@ -247,6 +270,7 @@ async function startServer() {
       void Promise.allSettled([
         cleanupAllPendingUploadsAndJobs(),
         geminiService.shutdown(),
+        sentryRuntime.flush(2000),
       ]).finally(() => {
         process.exit(0);
       });
