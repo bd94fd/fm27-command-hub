@@ -16,6 +16,7 @@ import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { formatWeeklyAmount } from './moneyFormat';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { countExpiringPlayerContracts } from './contractExpiryHelper';
+import { CANONICAL_LABELS } from './sectionLabels';
 
 function parseDmyOrIsoDate(raw?: string | null): Date | null {
   const s = (raw || '').trim();
@@ -300,7 +301,7 @@ export function buildTodayAdminTiles({
     return [
       {
         id: 'finances',
-        label: 'Finances',
+        label: CANONICAL_LABELS.finances,
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
@@ -309,7 +310,7 @@ export function buildTodayAdminTiles({
       },
       {
         id: 'staff',
-        label: 'Staff',
+        label: CANONICAL_LABELS.staff,
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
@@ -317,7 +318,7 @@ export function buildTodayAdminTiles({
       },
       {
         id: 'journey',
-        label: 'Journey',
+        label: CANONICAL_LABELS.journey,
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
@@ -326,7 +327,7 @@ export function buildTodayAdminTiles({
       },
       {
         id: 'tactics',
-        label: 'Tactics',
+        label: CANONICAL_LABELS.tactics,
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
@@ -378,7 +379,7 @@ export function buildTodayAdminTiles({
   return [
     {
       id: 'finances',
-      label: 'Finances',
+      label: CANONICAL_LABELS.finances,
       headline: balance && balance !== '--' ? balance : '--',
       sublabel: finSub,
       tone: finTone,
@@ -387,7 +388,7 @@ export function buildTodayAdminTiles({
     },
     {
       id: 'staff',
-      label: 'Staff',
+      label: CANONICAL_LABELS.staff,
       headline: `${staff.length} staff`,
       sublabel: staffSub,
       tone: staffTone,
@@ -395,7 +396,7 @@ export function buildTodayAdminTiles({
     },
     {
       id: 'journey',
-      label: 'Journey',
+      label: CANONICAL_LABELS.journey,
       headline: journeyHeadline,
       sublabel: journeySub,
       tone: 'emerald',
@@ -404,7 +405,7 @@ export function buildTodayAdminTiles({
     },
     {
       id: 'tactics',
-      label: 'Tactics',
+      label: CANONICAL_LABELS.tactics,
       headline: tacticHeadline,
       sublabel: tacticSub,
       tone: 'emerald',

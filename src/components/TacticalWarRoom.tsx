@@ -17,6 +17,7 @@ import {
 } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   ActiveSuspensionRecord,
@@ -242,66 +243,58 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     <div className="space-y-2.5 sm:space-y-4">
       <h2 className="sr-only">{tacticsSectionTitle}</h2>
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
-      {(hasSquad || subTab !== 'pitch') && (
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 sm:p-3 space-y-2">
         <div
-          className={`${
-            subTab === 'pitch' && youthReservesCount === 0
-              ? 'hidden md:block'
-              : 'block'
-          } rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2`}
+          ref={subTabNavRef}
+          role="tablist"
+          aria-label="Tactics views"
+          className="grid grid-cols-3 md:grid-cols-4 gap-1 sm:gap-1.5"
         >
-          {/* Desktop 4-tab bar (hidden on mobile where the top Matchday 3-tab bar owns navigation) */}
-          <div
-            ref={subTabNavRef}
-            className="hidden md:grid md:grid-cols-4 gap-1.5"
-          >
-            {(
-              [
-                { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
-                { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-                { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = subTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-active-chip={active ? 'true' : undefined}
-                  onClick={() => {
-                    setSubTab(tab.id);
-                    onSubTabChange?.(tab.id);
-                  }}
-                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                      : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              );
-            })}
-            {onOpenKnowledgeBase && (
+          {(
+            [
+              { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
+              { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
+              { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => onOpenKnowledgeBase('__playbook__')}
-                className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-emerald-700 dark:text-emerald-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40"
+                role="tab"
+                aria-selected={active}
+                data-active-chip={active ? 'true' : undefined}
+                onClick={() => {
+                  setSubTab(tab.id);
+                  onSubTabChange?.(tab.id);
+                }}
+                className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-1.5 sm:px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  active
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                    : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
               >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Playbook v2.0</span>
+                <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
               </button>
-            )}
-          </div>
-
-          {hasSquad && (
-            <div
-              className={`flex flex-wrap items-center justify-between gap-2 ${
-                subTab === 'pitch' ? 'md:pt-2 md:border-t md:border-slate-200 dark:md:border-slate-800' : 'pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800'
-              } text-xs`}
+            );
+          })}
+          {onOpenKnowledgeBase && (
+            <button
+              type="button"
+              onClick={() => onOpenKnowledgeBase('__playbook__')}
+              className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-emerald-700 dark:text-emerald-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40"
             >
+              <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>{CANONICAL_LABELS.knowledgeBase}</span>
+            </button>
+          )}
+        </div>
+
+        {hasSquad && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
               <div className="hidden sm:block text-slate-600 dark:text-slate-300">
                 <strong className="text-slate-900 dark:text-white">{displayClub}:</strong>{' '}
                 {includeYouthInWarRoom || youthReservesCount === 0
@@ -354,8 +347,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               </div>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
       <div className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}>

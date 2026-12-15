@@ -1,7 +1,11 @@
 import { feedback } from '../utils/feedbackBus';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest } from '../hooks/useFmFileIngest';
-import type { AttachedFmFile } from '../hooks/useAnalystDispatch';
+import type {
+  AnalystDispatchParams,
+  AttachedFmFile,
+} from '../hooks/useAnalystDispatch';
+import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, {
   Suspense,
@@ -13,10 +17,12 @@ import React, {
   useCallback,
 } from 'react';
 import {
+  HUB_PANELS,
   HUB_PANEL_TO_VIEW,
   VIEW_TO_HUB_PANEL,
   type HubPanel,
 } from '../utils/navigationUrl';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
 import { FIRST_TASKS } from '../utils/onboardingCopy';
 import { IconButton } from './IconButton';
@@ -164,6 +170,23 @@ const FmUploadProgressCard = lazy(() =>
     default: m.FmUploadProgressCard,
   }))
 );
+const LiveFmSaveProofCard = lazy(() =>
+  import('./LiveFmSaveProofCard').then((m) => ({
+    default: m.LiveFmSaveProofCard,
+  }))
+);
+const ClubGovernanceBanner = lazy(() =>
+  import('./ClubGovernanceBanner').then((m) => ({
+    default: m.ClubGovernanceBanner,
+  }))
+);
+
+const HUB_PANEL_LABELS: Record<HubPanel, string> = {
+  analyst: 'Analyst',
+  finances: 'Finances',
+  journey: 'Journey',
+  quality: 'Data & Save',
+};
 
 
 async function probeServerDecodeAvailability(): Promise<boolean> {
@@ -411,6 +434,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [lastFailedDispatch, setLastFailedDispatch] =
+    useState<AnalystDispatchParams | null>(null);
   const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
@@ -428,9 +453,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       ? window.matchMedia('(min-width: 768px)').matches
       : true
   );
-  const [hasOpenedJourneyPanel, setHasOpenedJourneyPanel] = useState<boolean>(
-    false
-  );
   const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(false);
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
@@ -445,12 +467,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-
-  useEffect(() => {
-    if (mobileHubView === 'journey' && !hasOpenedJourneyPanel) {
-      setHasOpenedJourneyPanel(true);
-    }
-  }, [mobileHubView, hasOpenedJourneyPanel]);
 
   // Hydrate club-specific chat history when switching clubs or resetting memory
   useEffect(() => {
@@ -906,9 +922,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   }, [chatClubKey, setTurns, disarmClearChat]);
 
   const financesPanel = useMemo(() => {
-    if (isDesktopViewport ? !hasLoadedSave : mobileHubView !== 'finances') {
-      return null;
-    }
+    if (mobileHubView !== 'finances') return null;
     return buildFinancesPanelFromSave({
       hydratedSave: hydratedFmSave,
       players,
@@ -916,7 +930,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       balanceLabel: balance,
       wageSpendLabel: wageSpend,
     });
-  }, [hydratedFmSave, balance, wageSpend, staff, players, isDesktopViewport, hasLoadedSave, mobileHubView]);
+  }, [hydratedFmSave, balance, wageSpend, staff, players, mobileHubView]);
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
 
@@ -986,6 +1000,92 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     }
   };
 
+  const restoreComposerDraft = (
+    draft: AnalystDispatchParams,
+    restoredFmFiles?: AttachedFmFile[]
+  ) => {
+    const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
+    if (draft.promptText) {
+      setMessageInput((prev) =>
+        prev.trim().length > 0 ? prev : draft.promptText
+      );
+    }
+    if (draft.imagesToSend.length > 0) {
+      setUploadedImages((prev) =>
+        prev.length > 0 ? prev : draft.imagesToSend
+      );
+    }
+    if (filesToRestore.length > 0) {
+      setAttachedFmFiles((prev) =>
+        prev.length > 0 ? prev : filesToRestore
+      );
+    }
+  };
+
+  const formatRestoredDraftNotice = (
+    baseError: string,
+    draft: AnalystDispatchParams
+  ): string => {
+    const hasText = draft.promptText.trim().length > 0;
+    const attachmentCount =
+      draft.imagesToSend.length + draft.fmFilesToSend.length;
+    if (!hasText && attachmentCount === 0) return baseError;
+    const attachmentWord = attachmentCount === 1 ? 'attachment' : 'attachments';
+    const restoredNote =
+      hasText && attachmentCount > 0
+        ? `Your prompt and ${attachmentWord} were restored below.`
+        : hasText
+          ? 'Your prompt was restored below.'
+          : `Your ${attachmentWord} ${attachmentCount === 1 ? 'was' : 'were'} restored below.`;
+    return `${baseError} ${restoredNote}`;
+  };
+
+  const runAnalystDispatch = async (payload: AnalystDispatchParams) => {
+    const outcome = await dispatchToAnalyst(payload);
+    if (outcome.status === 'aborted') {
+      restoreComposerDraft(payload, outcome.fmFiles);
+      return;
+    }
+    if (outcome.status === 'failed') {
+      const retryPayload: AnalystDispatchParams = {
+        ...payload,
+        fmFilesToSend: outcome.fmFiles,
+      };
+      restoreComposerDraft(payload, outcome.fmFiles);
+      setLastFailedDispatch(retryPayload);
+      setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
+      return;
+    }
+    setLastFailedDispatch(null);
+  };
+
+  const handleRetryLastDispatch = async () => {
+    if (!lastFailedDispatch || isSending) return;
+    const payloadToRetry = lastFailedDispatch;
+    setChatError(null);
+    setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
+    if (
+      payloadToRetry.promptText &&
+      messageInput.trim() === payloadToRetry.promptText.trim()
+    ) {
+      setMessageInput('');
+    }
+    if (
+      payloadToRetry.imagesToSend.length > 0 &&
+      uploadedImages.length === payloadToRetry.imagesToSend.length
+    ) {
+      setUploadedImages([]);
+    }
+    if (
+      payloadToRetry.fmFilesToSend.length > 0 &&
+      attachedFmFiles.length === payloadToRetry.fmFilesToSend.length
+    ) {
+      setAttachedFmFiles([]);
+    }
+    await runAnalystDispatch(payloadToRetry);
+  };
+
   const handleSendToAnalyst = async (
     e?: React.FormEvent,
     quickPrompt?: string
@@ -1005,13 +1105,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
     setChatError(null);
     setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
     const currentImages = [...uploadedImages];
     const currentFmFiles = [...attachedFmFiles];
     if (!quickPrompt) setMessageInput('');
     setUploadedImages([]);
     setAttachedFmFiles([]);
 
-    await dispatchToAnalyst({
+    await runAnalystDispatch({
       promptText: promptToSend,
       imagesToSend: currentImages,
       fmFilesToSend: currentFmFiles,
@@ -1091,7 +1192,51 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           : 'border-slate-200 dark:border-slate-800'
       }`}
     >
-      {/* FIRST-ENTRY HERO (shown cleanly when no save & no chat yet; hidden on mobile admin views) */}
+      {/* DESKTOP HUB SUB-TAB BAR (md+ only; mobile uses MobileClubHome / MobileSectionBanner) */}
+      <div
+        role="tablist"
+        aria-label="Hub sections"
+        className="hidden md:flex items-center gap-1 px-4 pt-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"
+      >
+        {HUB_PANELS.map((panelId, index) => {
+          const viewId = HUB_PANEL_TO_VIEW[panelId];
+          const isSelected = mobileHubView === viewId;
+          return (
+            <button
+              key={panelId}
+              id={`hub-tab-${panelId}`}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls={`hub-panel-${panelId}`}
+              tabIndex={isSelected ? 0 : -1}
+              onClick={() => setMobileHubView(viewId)}
+              onKeyDown={(e) => {
+                let nextIndex: number | null = null;
+                if (e.key === 'ArrowRight') nextIndex = (index + 1) % HUB_PANELS.length;
+                else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + HUB_PANELS.length) % HUB_PANELS.length;
+                else if (e.key === 'Home') nextIndex = 0;
+                else if (e.key === 'End') nextIndex = HUB_PANELS.length - 1;
+                if (nextIndex !== null) {
+                  e.preventDefault();
+                  const nextPanel = HUB_PANELS[nextIndex];
+                  setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel]);
+                  document.getElementById(`hub-tab-${nextPanel}`)?.focus();
+                }
+              }}
+              className={`min-h-[38px] px-4 py-2 text-xs rounded-t-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isSelected
+                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-semibold border-t border-x border-slate-200 dark:border-slate-800 border-b-2 border-b-emerald-500 dark:border-b-emerald-400 -mb-px'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium border border-transparent'
+              }`}
+            >
+              {HUB_PANEL_LABELS[panelId]}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* FIRST-ENTRY HERO (shown cleanly on Analyst tab when no save & no chat yet) */}
       {!hasLoadedSave && turns.length === 0 && !fmDecodeStage ? (
         <HubOnboardingCard
           mobileHubView={mobileHubView}
@@ -1108,58 +1253,56 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             setFastSync(checked);
           }}
         />
-      ) : (
+      ) : mobileHubView === 'chat' ? (
         /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
         <>
-          {mobileHubView === 'chat' && (
-            <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
-              <MobileSectionBanner
-                title="AI Analyst"
-                onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
-                className="border-0 bg-transparent dark:bg-transparent p-0"
-                rightSlot={
-                  <>
-                    <LazyBoundary
-                      scopeLabel="Analyst Level"
-                      fallback={
-                        <InlineControlSkeleton
-                          label="Analyst level picker"
-                          widthClass="w-24"
-                          heightClass="h-9"
-                        />
-                      }
-                    >
-                      <AnalystLevelPicker
-                        value={reasoningMode}
-                        onChange={(next) => setReasoningMode(next)}
+          <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
+            <MobileSectionBanner
+              title="AI Analyst"
+              onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
+              className="border-0 bg-transparent dark:bg-transparent p-0"
+              rightSlot={
+                <>
+                  <LazyBoundary
+                    scopeLabel="Analyst Level"
+                    fallback={
+                      <InlineControlSkeleton
+                        label="Analyst level picker"
+                        widthClass="w-24"
+                        heightClass="h-9"
                       />
-                    </LazyBoundary>
-                    {(showSyncStatusControl || turns.length > 0) && (
-                      <button
-                        type="button"
-                        aria-label="Chat tools and sync status"
-                        aria-expanded={showMobileHeaderActions || clearChatArmed}
-                        onClick={() => setShowMobileHeaderActions((prev) => !prev)}
-                        className="relative min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
-                      >
-                        <MoreHorizontal className="w-4 h-4" />
-                        {activePreFlightValidation && !activePreFlightValidation.valid && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
-                          />
-                        )}
-                      </button>
-                    )}
-                  </>
-                }
-              />
-            </div>
-          )}
+                    }
+                  >
+                    <AnalystLevelPicker
+                      value={reasoningMode}
+                      onChange={(next) => setReasoningMode(next)}
+                    />
+                  </LazyBoundary>
+                  {(showSyncStatusControl || turns.length > 0) && (
+                    <button
+                      type="button"
+                      aria-label="Chat tools and sync status"
+                      aria-expanded={showMobileHeaderActions || clearChatArmed}
+                      onClick={() => setShowMobileHeaderActions((prev) => !prev)}
+                      className="relative min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                      {activePreFlightValidation && !activePreFlightValidation.valid && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
+                        />
+                      )}
+                    </button>
+                  )}
+                </>
+              }
+            />
+          </div>
 
           <div
             className={`${
-              mobileHubView === 'chat' && (showMobileHeaderActions || clearChatArmed)
+              showMobileHeaderActions || clearChatArmed
                 ? 'flex'
                 : 'hidden md:flex'
             } px-3 py-2 md:px-4 md:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex-wrap items-center justify-between gap-2`}
@@ -1291,10 +1434,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
         </div>
         </>
-      )}
+      ) : null}
 
       {/* PRE-FLIGHT SYNC STATUS WARNING BANNER */}
-      {showPreFlightWarningBanner && activePreFlightValidation && (
+      {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
         <div
           role="alert"
           className="px-4 py-3 border-b border-amber-500/35 bg-amber-950/35 text-xs space-y-2.5"
@@ -1362,7 +1505,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       )}
 
       {/* COLLAPSIBLE SYNC STATUS, PRE-FLIGHT CHECKLIST & READER NOTES */}
-      {showSyncDetails && showSyncStatusControl && (
+      {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
         <div className="px-4 py-3 border-b border-slate-800 bg-slate-950/85 space-y-2.5 text-micro">
           {activePreFlightValidation && (
             <div className="space-y-1.5">
@@ -1522,7 +1665,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 ? 'Club Finances'
                 : mobileHubView === 'journey'
                   ? 'Season Journey'
-                  : 'Save Diagnostics'
+                  : CANONICAL_LABELS.diagnostics
             }
             onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
             className="border-0 bg-transparent dark:bg-transparent p-0"
@@ -1530,12 +1673,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* MAIN CHAT BODY + COMPOSER */}
+      {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
       <div
-        className={`${
-          mobileHubView === 'chat' ? 'block' : 'hidden md:block'
-        } p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5`}
+        role="tabpanel"
+        id="hub-panel-analyst"
+        aria-labelledby="hub-tab-analyst"
+        className={mobileHubView === 'chat' ? 'block' : 'hidden'}
       >
+        <div className="p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
         {/* Dismissible Post-Import Quick-Start Strip */}
         {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
@@ -1573,7 +1718,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
           </div>
         )}
-
         {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
         <div
           className={`${
@@ -1657,23 +1801,35 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         )}
 
         {chatError && (
-          <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-400">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span className="min-w-0 break-words flex-1">{chatError}</span>
-            {offlineServerRouteFile && (
-              <button
-                type="button"
-                onClick={() => {
-                  const pending = offlineServerRouteFile;
-                  setDecodeTarget('local');
-                  void processIncomingFiles([pending], { forceLocal: true });
-                }}
-                className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-500 transition cursor-pointer shrink-0"
-              >
-                Decode on this device
-              </button>
-            )}
-          </div>
+          <InlineAiErrorBanner
+            message={chatError}
+            onRetry={
+              lastFailedDispatch
+                ? () => void handleRetryLastDispatch()
+                : undefined
+            }
+            retryDisabled={isSending}
+            secondaryAction={
+              offlineServerRouteFile ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pending = offlineServerRouteFile;
+                    setDecodeTarget('local');
+                    void processIncomingFiles([pending], { forceLocal: true });
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-500 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  Decode on this device
+                </button>
+              ) : undefined
+            }
+            onDismiss={() => {
+              setChatError(null);
+              setLastFailedDispatch(null);
+              setOfflineServerRouteFile(null);
+            }}
+          />
         )}
 
         {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
@@ -1734,48 +1890,72 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         />
       </div>
 
-      {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
-      {(() => {
-        const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
-        if (!nextBriefing) return null;
-        return (
-          <div
-            className={
-              mobileHubView === 'chat' && turns.length === 0
-                ? 'block px-3.5 md:px-0'
-                : 'hidden md:block md:px-0'
-            }
-          >
+        {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
+        {(() => {
+          const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
+          if (!nextBriefing) return null;
+          return (
+            <div
+              className={
+                turns.length === 0
+                  ? 'block px-3.5 pb-3.5 md:px-5 md:pb-5'
+                  : 'hidden md:block md:px-5 md:pb-5'
+              }
+            >
+              <LazyBoundary
+                scopeLabel="Next Match Briefing"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Next match briefing"
+                    heightClass="min-h-[160px]"
+                    rows={2}
+                  />
+                }
+              >
+                <NextMatchBriefingCard
+                  briefing={nextBriefing}
+                  onAskAnalyst={(prompt) => {
+                    setMobileHubView('chat');
+                    void handleSendToAnalyst(undefined, prompt);
+                  }}
+                />
+              </LazyBoundary>
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
+      {mobileHubView === 'finances' && (
+        <div
+          role="tabpanel"
+          id="hub-panel-finances"
+          aria-labelledby="hub-tab-finances"
+          className="p-3.5 sm:p-5 space-y-4"
+        >
+          {hydratedFmSave && liveGovernance && (
             <LazyBoundary
-              scopeLabel="Next Match Briefing"
+              scopeLabel="Club Governance"
               fallback={
                 <WorkspaceCardSkeleton
-                  label="Next match briefing"
-                  heightClass="min-h-[160px]"
-                  rows={2}
+                  label="Club governance"
+                  heightClass="min-h-[84px]"
+                  compact
                 />
               }
             >
-              <NextMatchBriefingCard
-                briefing={nextBriefing}
+              <ClubGovernanceBanner
+                governance={liveGovernance}
+                extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt);
                 }}
+                onOpenCalibrationLab={onOpenCalibrationLab}
               />
             </LazyBoundary>
-          </div>
-        );
-      })()}
-
-      {/* CLUB FINANCES PANEL — mobile sub-tab, visible on desktop once a save is loaded */}
-      {(isDesktopViewport ? hasLoadedSave : mobileHubView === 'finances') && (
-        <div
-          className={
-            mobileHubView === 'finances' ? 'block p-3.5 md:p-0' : 'hidden md:block'
-          }
-        >
-          {financesPanel && (
+          )}
+          {financesPanel ? (
             <LazyBoundary
               scopeLabel="Club Finances"
               fallback={
@@ -1788,21 +1968,42 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             >
               <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
             </LazyBoundary>
-          )}
+          ) : !liveGovernance ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Club Finances &amp; Board Governance
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Import a `.fm` save file to inspect wage compliance, runway projections, sponsorship deals, and board objectives.
+              </p>
+            </div>
+          ) : null}
         </div>
       )}
 
-      {/* SAVE DIAGNOSTICS PANEL (Data Quality, Save Compatibility & Binary Calibration Lab) */}
-      {developerDiagnosticsEnabled &&
-        (isDesktopViewport ? hasLoadedSave : mobileHubView === 'data') &&
-        (decodedSavePayload || mobileHubView === 'data' || onOpenCalibrationLab) && (
+      {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
+      {developerDiagnosticsEnabled && mobileHubView === 'data' && (
         <div
-          className={
-            mobileHubView === 'data'
-              ? 'block p-3.5 md:p-0 space-y-3'
-              : 'hidden md:block space-y-3'
-          }
+          role="tabpanel"
+          id="hub-panel-quality"
+          aria-labelledby="hub-tab-quality"
+          className="p-3.5 sm:p-5 space-y-3"
         >
+          {hydratedFmSave && (
+            <LazyBoundary
+              scopeLabel="Save Verification"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Save verification"
+                  heightClass="min-h-[84px]"
+                  compact
+                />
+              }
+            >
+              <LiveFmSaveProofCard hydrated={hydratedFmSave} />
+            </LazyBoundary>
+          )}
+
           {decodedSavePayload ? (
             <LazyBoundary
               scopeLabel="Save Diagnostics"
@@ -1820,7 +2021,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Save Data Quality &amp; Compatibility
+                {CANONICAL_LABELS.diagnostics} &amp; Compatibility
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Import a `.fm` save file to inspect decoded coverage, patch compatibility, and layout health.
@@ -1851,14 +2052,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (lazy-loaded; deferred on mobile until Journey tab opened, gated on desktop until save loaded) */}
-      {(isDesktopViewport ? hasLoadedSave : mobileHubView === 'journey' || hasOpenedJourneyPanel) && (
+      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (Journey sub-tab) */}
+      {mobileHubView === 'journey' && (
         <div
-          className={
-            mobileHubView === 'journey' ? 'space-y-4 p-3.5 md:p-0' : 'hidden md:block space-y-4'
-          }
+          role="tabpanel"
+          id="hub-panel-journey"
+          aria-labelledby="hub-tab-journey"
+          className="p-3.5 sm:p-5 space-y-4"
         >
-          <Suspense fallback={<JourneyPanelSkeleton />}>
+          <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
             <SeasonRecapAwardsCard
               clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
               saveDate={hydratedFmSave?.saveDateLabel || '--'}
@@ -1873,7 +2075,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               }
               onAskAnalyst={(prompt) => {
                 setMobileHubView('chat');
-                void dispatchToAnalyst({
+                void runAnalystDispatch({
                   promptText: prompt,
                   imagesToSend: [],
                   fmFilesToSend: [],
@@ -1886,7 +2088,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onJourneyReportChange={onJourneyReportChange}
               onAskAnalyst={(prompt) => {
                 setMobileHubView('chat');
-                void dispatchToAnalyst({
+                void runAnalystDispatch({
                   promptText: prompt,
                   imagesToSend: [],
                   fmFilesToSend: [],
@@ -1894,7 +2096,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 });
               }}
             />
-          </Suspense>
+          </LazyBoundary>
         </div>
       )}
     </div>

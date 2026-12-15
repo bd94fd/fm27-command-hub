@@ -15,6 +15,7 @@ import {
   MOBILE_SECTION_DESTINATIONS,
   resolveActiveMobileSectionId,
 } from '../../utils/mobileSwipeNav';
+import { CANONICAL_LABELS, TAB_LABELS } from '../../utils/sectionLabels';
 
 interface AppHeaderProps {
   clubName: string;
@@ -99,10 +100,6 @@ export function AppHeader({
       onClick: () => {
         if (dest.isHome) {
           onOpenHome();
-        } else if (id === 'matchday') {
-          const targetTab: ActiveTab =
-            activeTab === 'tactics' || activeTab === 'setpieces' ? activeTab : 'matches';
-          onOpenMobileSection(targetTab);
         } else if (dest.tab) {
           onOpenMobileSection(dest.tab, dest.hubPanel);
         }
@@ -179,14 +176,14 @@ export function AppHeader({
           className="hidden md:flex items-center gap-4 lg:gap-5 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 overflow-x-auto"
         >
           {[
-            { id: 'sync' as const, label: 'Hub & Analyst' },
-            { id: 'squad' as const, label: `Squad (${squadCount})` },
-            { id: 'tactics' as const, label: 'Tactics & Corners' },
-            { id: 'recruitment' as const, label: 'Transfers' },
-            { id: 'matches' as const, label: `Matches (${matchCount})` },
+            { id: 'sync' as const, label: TAB_LABELS.sync },
+            { id: 'squad' as const, label: `${TAB_LABELS.squad} (${squadCount})` },
+            { id: 'tactics' as const, label: TAB_LABELS.tactics },
+            { id: 'recruitment' as const, label: TAB_LABELS.recruitment },
+            { id: 'matches' as const, label: `${TAB_LABELS.matches} (${matchCount})` },
             {
               id: 'staff' as const,
-              label: staffCount > 0 ? `Staff (${staffCount})` : 'Staff',
+              label: staffCount > 0 ? `${TAB_LABELS.staff} (${staffCount})` : TAB_LABELS.staff,
             },
           ].map((tab) => (
             <button
@@ -298,7 +295,7 @@ export function AppHeader({
             className="hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>FM27 KB</span>
+            <span>{CANONICAL_LABELS.knowledgeBase}</span>
           </button>
 
           {hasData && (
@@ -397,10 +394,10 @@ export function AppHeader({
         </div>
         </div>
 
-        {/* Calm 4-world everyday mobile section bar (R135: Today · Matchday · Squad · Transfers) */}
+        {/* 5-tab everyday mobile section bar (Hub · Tactics · Matches · Squad · Transfers) */}
         <nav
           aria-label="Mobile sections"
-          className="md:hidden grid grid-cols-4 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="md:hidden grid grid-cols-5 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -409,13 +406,13 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1 py-1 rounded-lg text-micro sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              <span className="truncate">{item.label}</span>
+              <span>{item.label}</span>
             </button>
           ))}
         </nav>

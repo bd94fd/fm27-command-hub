@@ -9,35 +9,36 @@
 
 import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from './navigationUrl';
+import { CANONICAL_LABELS } from './sectionLabels';
 
 export type SwipeDirection = 'next' | 'prev';
 
 /**
- * Calm 4-world everyday mobile bar (R135):
- * Today · Matchday · Squad · Transfers fit generously without scrolling,
+ * 5-tab everyday mobile bar:
+ * Hub · Tactics · Matches · Squad · Transfers fit cleanly at 390px without scrolling,
  * while AI Analyst lives 1 tap away as the header Ask button on every screen.
  */
 export const MOBILE_PRIMARY_SECTION_ORDER = [
-  'home',
-  'matchday',
+  'hub',
+  'tactics',
+  'matches',
   'squad',
   'transfers',
 ] as const;
 
 /**
- * AI Analyst (1 tap in top header) plus club administration and tactical
- * sections kept 1 tap away via live Today cards and the Menu drawer (R135/R185).
+ * AI Analyst (1 tap in top header) plus club administration sections
+ * kept 1 tap away via live Hub cards and the Menu drawer (R135/R192/R193).
  */
 export const MOBILE_SECONDARY_SECTION_ORDER = [
   'analyst',
   'staff',
   'finances',
   'journey',
-  'tactics',
 ] as const;
 
 /**
- * Full 9-section mobile quick-jump order (4 everyday + Analyst + 4 club admin/tactical)
+ * Full 9-section mobile quick-jump order (5 everyday + Analyst + 3 club admin)
  * rendered as a tidy 3x3 grid inside MobileMoreSheet.
  */
 export const MOBILE_SECTION_ORDER = [
@@ -59,19 +60,15 @@ export interface MobileSectionDestination {
 export const MOBILE_SECTION_DESTINATIONS: Readonly<
   Record<MobileSectionId, MobileSectionDestination>
 > = {
-  home: { id: 'home', label: 'Today', isHome: true },
-  matchday: { id: 'matchday', label: 'Matchday', tab: 'matches' },
-  squad: { id: 'squad', label: 'Squad', tab: 'squad' },
-  transfers: { id: 'transfers', label: 'Transfers', tab: 'recruitment' },
-  analyst: { id: 'analyst', label: 'Analyst', tab: 'sync', hubPanel: 'analyst' },
-  staff: { id: 'staff', label: 'Staff', tab: 'staff' },
-  finances: { id: 'finances', label: 'Finances', tab: 'sync', hubPanel: 'finances' },
-  journey: { id: 'journey', label: 'Journey', tab: 'sync', hubPanel: 'journey' },
-  tactics: {
-    id: 'tactics',
-    label: 'Tactics',
-    tab: 'tactics',
-  },
+  hub: { id: 'hub', label: CANONICAL_LABELS.hub, isHome: true },
+  tactics: { id: 'tactics', label: CANONICAL_LABELS.tactics, tab: 'tactics' },
+  matches: { id: 'matches', label: CANONICAL_LABELS.matches, tab: 'matches' },
+  squad: { id: 'squad', label: CANONICAL_LABELS.squad, tab: 'squad' },
+  transfers: { id: 'transfers', label: CANONICAL_LABELS.transfers, tab: 'recruitment' },
+  analyst: { id: 'analyst', label: CANONICAL_LABELS.analyst, tab: 'sync', hubPanel: 'analyst' },
+  staff: { id: 'staff', label: CANONICAL_LABELS.staff, tab: 'staff' },
+  finances: { id: 'finances', label: CANONICAL_LABELS.finances, tab: 'sync', hubPanel: 'finances' },
+  journey: { id: 'journey', label: CANONICAL_LABELS.journey, tab: 'sync', hubPanel: 'journey' },
 };
 
 export function isPrimaryMobileSectionId(
@@ -86,14 +83,17 @@ export function resolveActiveMobileSectionId(
   activeTab: ActiveTab,
   hubPanel: HubPanel
 ): MobileSectionId {
-  if (mobileHomeOpen) return 'home';
+  if (mobileHomeOpen) return 'hub';
   if (activeTab === 'sync') {
     if (hubPanel === 'finances') return 'finances';
     if (hubPanel === 'journey') return 'journey';
     return 'analyst';
   }
-  if (activeTab === 'matches' || activeTab === 'tactics' || activeTab === 'setpieces') {
-    return 'matchday';
+  if (activeTab === 'tactics' || activeTab === 'setpieces') {
+    return 'tactics';
+  }
+  if (activeTab === 'matches') {
+    return 'matches';
   }
   if (activeTab === 'squad') return 'squad';
   if (activeTab === 'recruitment') return 'transfers';

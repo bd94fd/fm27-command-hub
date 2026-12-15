@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=51"
+MAPPER_CACHE_BUSTER = "?v=52"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",

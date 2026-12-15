@@ -7,27 +7,41 @@
 
 import { defaultPanelForTab } from './navigationUrl';
 
-export const TAB_LABELS: Record<string, string> = {
-  sync: 'Hub & Analyst',
-  squad: 'Squad ratings',
-  tactics: 'Tactics & Corners',
-  recruitment: 'Transfers',
+export const CANONICAL_LABELS = {
+  hub: 'Hub',
+  tactics: 'Tactics',
   matches: 'Matches',
+  squad: 'Squad',
+  transfers: 'Transfers',
+  analyst: 'Analyst',
   staff: 'Staff',
+  finances: 'Finances',
+  journey: 'Journey',
+  diagnostics: 'Diagnostics',
+  knowledgeBase: 'FM27 KB',
+} as const;
+
+export const TAB_LABELS: Record<string, string> = {
+  sync: CANONICAL_LABELS.hub,
+  squad: CANONICAL_LABELS.squad,
+  tactics: CANONICAL_LABELS.tactics,
+  recruitment: CANONICAL_LABELS.transfers,
+  matches: CANONICAL_LABELS.matches,
+  staff: CANONICAL_LABELS.staff,
 };
 
 export const PANEL_LABELS: Record<string, string> = {
-  analyst: 'Analyst',
-  finances: 'Finances',
-  journey: 'Journey',
-  quality: 'Data quality',
+  analyst: CANONICAL_LABELS.analyst,
+  finances: CANONICAL_LABELS.finances,
+  journey: CANONICAL_LABELS.journey,
+  quality: CANONICAL_LABELS.diagnostics,
   pitch: 'Pitch XI',
-  prep: 'Match prep',
-  setpieces: 'Corners & training',
-  playbook: 'Playbook',
+  prep: 'Match Prep',
+  setpieces: 'Set Pieces',
+  playbook: CANONICAL_LABELS.knowledgeBase,
 };
 
-/** `Tactics & Corners · Match prep`, or just the tab name for a default panel. */
+/** `Tactics · Match Prep`, or just the tab name for a default panel. */
 export function sectionLabel(tab: string, panel?: string | null): string {
   const base = TAB_LABELS[tab] ?? 'Command Hub';
   if (!panel || panel === defaultPanelForTab(tab)) return base;

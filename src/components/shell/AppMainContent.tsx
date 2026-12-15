@@ -15,7 +15,6 @@ import { BackgroundSyncPill } from './BackgroundSyncPill';
 import { ClubBaselineStrip } from './ClubBaselineStrip';
 import { MobileClubHome } from './MobileClubHome';
 import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
-import { useRovingTablist } from '../../hooks/useRovingTablist';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -182,9 +181,9 @@ export interface AppMainContentProps {
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
-  onAskAnalystPrompt: ComponentProps<typeof ClubBaselineStrip>['onAskAnalystPrompt'];
+  onAskAnalystPrompt: (prompt: string) => void;
   developerDiagnosticsEnabled?: boolean;
-  onOpenCalibrationLab: ComponentProps<typeof ClubBaselineStrip>['onOpenCalibrationLab'];
+  onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
@@ -212,12 +211,12 @@ export function AppMainContent(props: AppMainContentProps) {
     leagueStandingSub,
     balance,
     wageSpend,
-    playerBasicWeekly,
+    playerBasicWeekly: _playerBasicWeekly,
     summary,
     hasManualMatches,
-    manualMatchCount,
-    isRestoredFromMemory,
-    showMobileDetails,
+    manualMatchCount: _manualMatchCount,
+    isRestoredFromMemory: _isRestoredFromMemory,
+    showMobileDetails: _showMobileDetails,
     players,
     staff,
     matches,
@@ -246,7 +245,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onUpdateSaveDate,
     onClearPendingPrompt,
     onClearExternalFmFile,
-    onToggleMobileDetails,
+    onToggleMobileDetails: _onToggleMobileDetails,
     onSelectPlayer,
     onSelectStaff,
     onBusyStateChange,
@@ -287,39 +286,6 @@ export function AppMainContent(props: AppMainContentProps) {
       : swipeTransition?.direction === 'prev'
         ? 'animate-swipe-in-left'
         : '';
-
-  const matchdayTabs = ['matches', 'tactics', 'prep'] as const;
-  type MatchdayTabId = (typeof matchdayTabs)[number];
-  const activeMatchdayTab: MatchdayTabId =
-    activeTab === 'matches'
-      ? 'matches'
-      : activeTab === 'tactics' && tacticsSubTab === 'pitch'
-        ? 'tactics'
-        : 'prep';
-
-  const matchdayTablist = useRovingTablist<MatchdayTabId>({
-    items: matchdayTabs,
-    activeId: activeMatchdayTab,
-    ariaLabel: 'Matchday views',
-    idPrefix: 'matchday-views',
-    onChange: (next) => {
-      if (next === 'matches') {
-        onSelectTab('matches');
-      } else if (next === 'tactics') {
-        if (activeTab !== 'tactics') {
-          onSelectTab('tactics');
-        }
-        onSubTabChange('pitch');
-      } else {
-        if (activeTab !== 'tactics') {
-          onSelectTab('tactics');
-        }
-        if (tacticsSubTab === 'pitch') {
-          onSubTabChange('prep');
-        }
-      }
-    },
-  });
 
   const hasDecodedFinances = Boolean(hydratedFmSave?.decodedPayload?.finances);
   const canonicalBalanceNum = hydratedFmSave?.canonicalBalanceNum;
@@ -449,70 +415,24 @@ export function AppMainContent(props: AppMainContentProps) {
 
         <ClubBaselineStrip
           activeTab={activeTab}
+          hubPanel={hubPanel}
           hydrated={hydratedFmSave}
           hasSave={hasSave}
           saveDate={saveDate}
           nextFixture={nextFixture}
-          managerName={managerName}
-          balance={balance}
           wageSpend={wageSpend}
-          squadSize={players.length}
-          playerBasicWeekly={playerBasicWeekly}
           summary={summary}
           leagueStandingSub={leagueStandingSub}
           hasManualMatches={hasManualMatches}
-          manualMatchCount={manualMatchCount}
-          isRestoredFromMemory={isRestoredFromMemory}
-          showMobileDetails={showMobileDetails}
-          liveGovernance={liveGovernance}
-          onToggleMobileDetails={onToggleMobileDetails}
-          onAskAnalystPrompt={onAskAnalystPrompt}
-          developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-          onOpenCalibrationLab={gatedOpenCalibrationLab}
+          onOpenDataAndSave={
+            developerDiagnosticsEnabled
+              ? () => onOpenMobileSection('sync', 'quality')
+              : undefined
+          }
         />
 
         {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
         <div className={mobileHomeOpen ? 'hidden md:block space-y-2.5 sm:space-y-5' : 'space-y-2.5 sm:space-y-5'}>
-        {(activeTab === 'matches' || activeTab === 'tactics' || activeTab === 'setpieces') && (
-          <div
-            {...matchdayTablist.getTablistProps()}
-            aria-label="Matchday views"
-            className="md:hidden grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-          >
-            <button
-              {...matchdayTablist.getTabProps('matches', 0)}
-              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                activeTab === 'matches'
-                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              Matches
-            </button>
-            <button
-              {...matchdayTablist.getTabProps('tactics', 1)}
-              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                activeTab === 'tactics' && tacticsSubTab === 'pitch'
-                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              Tactics
-            </button>
-            <button
-              {...matchdayTablist.getTabProps('prep', 2)}
-              className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                activeTab === 'setpieces' ||
-                (activeTab === 'tactics' && tacticsSubTab !== 'pitch')
-                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-600 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              Prep &amp; Set Pieces
-            </button>
-          </div>
-        )}
-
         <div className={activeTab === 'sync' ? '' : 'hidden'}>
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
@@ -564,7 +484,6 @@ export function AppMainContent(props: AppMainContentProps) {
         </div>
 
         {activeTab === 'tactics' && (
-          <div {...matchdayTablist.getPanelProps(activeMatchdayTab)}>
           <AppErrorBoundary scopeLabel="Tactical War Room">
             <Suspense fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}>
               <TacticalWarRoom
@@ -594,7 +513,6 @@ export function AppMainContent(props: AppMainContentProps) {
               />
             </Suspense>
           </AppErrorBoundary>
-          </div>
         )}
 
         {activeTab === 'squad' && (
@@ -697,7 +615,6 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'matches' && (
-          <div {...matchdayTablist.getPanelProps('matches')}>
           <AppErrorBoundary scopeLabel="Match Log Archive">
             <Suspense fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}>
               <MatchLogArchive
@@ -760,7 +677,6 @@ export function AppMainContent(props: AppMainContentProps) {
               />
             </Suspense>
           </AppErrorBoundary>
-          </div>
         )}
         </div>
       </main>

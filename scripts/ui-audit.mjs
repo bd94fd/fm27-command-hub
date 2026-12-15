@@ -200,11 +200,13 @@ const PROBE = `(() => {
 })()`;
 
 const MOBILE_TAB_ALIASES = {
+  Hub: { primary: 'Analyst', subTab: null },
   'Hub & Analyst': { primary: 'Analyst', subTab: null },
   Squad: { primary: 'Squad', subTab: null },
-  'Tactics & Corners': { primary: 'Matchday', subTab: 'Tactics' },
+  Tactics: { primary: 'Tactics', subTab: null },
+  'Tactics & Corners': { primary: 'Tactics', subTab: null },
   Transfers: { primary: 'Transfers', subTab: null },
-  Matches: { primary: 'Matchday', subTab: 'Matches' },
+  Matches: { primary: 'Matches', subTab: null },
   Staff: { primary: 'Staff', subTab: null },
 };
 

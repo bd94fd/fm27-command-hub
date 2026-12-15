@@ -18,6 +18,7 @@ import {
   recordSaveLoadDetails,
 } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
+import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
 
 import {
   UploadController,
@@ -33,10 +34,12 @@ export { createUploadController };
 
 export interface FmSaveProgressStage {
   stage: 'boot' | 'install' | 'read' | 'parse';
+  stageCode?: string;
   step?: string;
   phase?: string;
   progressPct?: number;
   label: string;
+  technicalDetail?: string;
   elapsedSec?: number;
   transport?: 'server_upload' | 'server_decode' | 'browser_worker';
   bytesUploaded?: number;
@@ -587,8 +590,8 @@ export async function decodeFmSaveViaServer(
       }
       throw new ServerDecodeUnavailableError(
         timedOut
-          ? 'Server decoder timed out while starting; falling back to local browser Pyodide.'
-          : 'Server decoder unreachable; falling back to local browser Pyodide.'
+          ? SAVE_IMPORT_ERROR_COPY.server_timeout
+          : SAVE_IMPORT_ERROR_COPY.server_unreachable
       );
     } finally {
       if (reqTimer) clearTimeout(reqTimer);
@@ -1352,10 +1355,12 @@ export async function decodeFmSaveViaServer(
       if (jobData.status === 'done' && jobData.payload) {
         onProgress?.({
           stage: 'parse',
-          step: `Server ${syncModeLabel}`,
+          stageCode: 'server_complete',
+          step: 'Finalising save',
           progressPct: 100,
           elapsedSec: elapsedSec(),
-          label: `Server ${syncModeLabel} complete — hydrating Command Hub…`,
+          label: `Save read complete — updating your club hub…`,
+          technicalDetail: `Server ${syncModeLabel} complete`,
           transport: 'server_decode',
           canPause: false,
           canFallbackToLocal: false,
@@ -1369,9 +1374,11 @@ export async function decodeFmSaveViaServer(
 
       onProgress?.({
         stage: 'parse',
+        stageCode: 'server_running',
         step: `Server ${syncModeLabel}`,
         elapsedSec: elapsedSec(),
         label: `Server ${syncModeLabel}: ${lastProgress}`,
+        technicalDetail: lastProgress,
         transport: 'server_decode',
         canPause: false,
         canFallbackToLocal: true,
@@ -1587,11 +1594,14 @@ export function decodeFmSaveInBrowserWorker(
         if (onProgress) {
           onProgress({
             stage: msg.stage,
+            stageCode: typeof msg.stageCode === 'string' ? msg.stageCode : undefined,
             step: msg.step,
             phase: typeof msg.phase === 'string' ? msg.phase : undefined,
             progressPct:
               typeof msg.progressPct === 'number' ? msg.progressPct : undefined,
             label: msg.label,
+            technicalDetail:
+              typeof msg.technicalDetail === 'string' ? msg.technicalDetail : undefined,
             elapsedSec:
               typeof msg.elapsedSec === 'number'
                 ? msg.elapsedSec
@@ -1626,6 +1636,9 @@ export function decodeFmSaveInBrowserWorker(
         }
         resolve((msg.data || msg.payload) as DecodedFmSavePayload);
       } else if (msg.type === 'error') {
+        if (typeof msg.technicalDetail === 'string' && msg.technicalDetail.trim()) {
+          console.warn(`[fmSaveReader] Technical detail: ${msg.technicalDetail}`);
+        }
         recoverOrReject(
           'error',
           msg.message || 'Failed to decode .fm save file.'
@@ -1797,6 +1810,11 @@ export async function decodeFmSaveWithServerFirst(
         );
         onProgress?.({
           stage: 'boot',
+          stageCode: manualFallback
+            ? 'fallback_on_device'
+            : fallbackUpgradedToFastSync
+              ? 'fallback_fast_sync'
+              : 'fallback_browser',
           step: manualFallback ? 'On-Device Decode' : 'Browser Fallback',
           transport: 'browser_worker',
           canPause: false,
@@ -1806,6 +1824,7 @@ export async function decodeFmSaveWithServerFirst(
             : fallbackUpgradedToFastSync
               ? 'Server decoder unavailable — switching to on-device Fast Sync to protect phone memory…'
               : `Server decoder unavailable or restarted — switching automatically to local browser decoder (${fallbackSyncLabel})…`,
+          technicalDetail: err instanceof Error ? err.message : undefined,
         });
       }
     }

@@ -103,9 +103,9 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.match(onboardingCard, /<summary[\s\S]{0,200}Import &amp; privacy options/);
   assert.match(hub, /FIRST_TASKS\.map/);
   assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
-  assert.match(hub, /isDesktopViewport \? hasLoadedSave : mobileHubView === 'finances'/);
-  assert.match(hub, /isDesktopViewport \? hasLoadedSave : mobileHubView === 'data'/);
-  assert.match(hub, /isDesktopViewport \? hasLoadedSave : mobileHubView === 'journey'/);
+  assert.match(hub, /mobileHubView === 'finances'/);
+  assert.match(hub, /mobileHubView === 'data'/);
+  assert.match(hub, /mobileHubView === 'journey'/);
   assert.match(app, /onNavigate=\{onSelectTab\}/);
   assert.doesNotMatch(hub, /500-target Club DNA scouting/);
   assert.doesNotMatch(hub, /dual-phase IP\/OOP pitch/);

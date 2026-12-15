@@ -96,6 +96,18 @@ async function pressActivationKey(client, key) {
   await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...spec });
 }
 
+async function pressNavKey(client, key) {
+  const codes = {
+    ArrowDown: { code: 'ArrowDown', windowsVirtualKeyCode: 40, nativeVirtualKeyCode: 40 },
+    ArrowUp: { code: 'ArrowUp', windowsVirtualKeyCode: 38, nativeVirtualKeyCode: 38 },
+    Home: { code: 'Home', windowsVirtualKeyCode: 36, nativeVirtualKeyCode: 36 },
+    End: { code: 'End', windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35 },
+  };
+  const spec = { key, ...(codes[key] || {}) };
+  await client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...spec });
+  await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...spec });
+}
+
 async function pressTabNavKey(client, key) {
   const specs = {
     ArrowRight: {
@@ -345,11 +357,16 @@ const POINTER_ONLY_PROBE = `(() => {
 })()`;
 
 const DIALOG_PROBE = `(() => {
-  const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
-  if (!surface) return { open: false };
+  const surfaces = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')];
+  const surface = surfaces[surfaces.length - 1] || null;
+  if (!surface) return { open: false, count: 0 };
+  const labelledBy = surface.getAttribute('aria-labelledby');
+  const heading = labelledBy ? document.getElementById(labelledBy) : null;
+  const name = (surface.getAttribute('aria-label') || heading?.textContent || '').trim();
   return {
     open: true,
-    name: (surface.getAttribute('aria-label') || '').trim(),
+    count: surfaces.length,
+    name,
     focusInside: surface.contains(document.activeElement),
   };
 })()`;
@@ -629,6 +646,252 @@ async function checkDialog(client, label, openScript, check) {
   );
 }
 
+async function checkMetricInfoPopoverInsideModal(client, profile, check) {
+  const triggerFocused = await client.evaluate(`(() => {
+    const surfaces = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')];
+    const modal = surfaces[surfaces.length - 1];
+    if (!modal) return { found: false };
+    const trigger = [...modal.querySelectorAll('button[aria-label^="Explain "]')].find(
+      (b) => b.getClientRects().length > 0,
+    );
+    if (!trigger) return { found: false };
+    trigger.focus();
+    return { found: true, label: trigger.getAttribute('aria-label') || '' };
+  })()`);
+  check(
+    'MetricInfoPopover trigger inside player profile is focusable',
+    triggerFocused.found,
+    triggerFocused.label || 'not found',
+  );
+  if (!triggerFocused.found) return;
+
+  await pressActivationKey(client, 'Enter');
+  await sleep(500);
+
+  if (profile.mobile) {
+    const opened = await client.evaluate(`(() => {
+      const surfaces = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')];
+      const top = surfaces[surfaces.length - 1] || null;
+      const labelledBy = top?.getAttribute('aria-labelledby');
+      const heading = labelledBy ? document.getElementById(labelledBy) : null;
+      return {
+        count: surfaces.length,
+        hasLabelledBy: Boolean(labelledBy && heading && heading.textContent?.trim()),
+        focusInsideTop: Boolean(top && top.contains(document.activeElement)),
+      };
+    })()`);
+    check(
+      'MetricInfoPopover opens as stacked modal sheet above player profile',
+      opened.count >= 2 && opened.hasLabelledBy && opened.focusInsideTop,
+      `modals=${opened.count}, focusInside=${opened.focusInsideTop}`,
+    );
+
+    let escaped = -1;
+    for (let i = 0; i < 10; i += 1) {
+      await client.pressTab();
+      await sleep(25);
+      const inside = await client.evaluate(`(() => {
+        const surfaces = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')];
+        const top = surfaces[surfaces.length - 1];
+        return Boolean(top && top.contains(document.activeElement));
+      })()`);
+      if (!inside) {
+        escaped = i;
+        break;
+      }
+    }
+    check(
+      'MetricInfoPopover mobile sheet traps Tab without leaking to player profile',
+      escaped === -1,
+      escaped === -1 ? '10 presses' : `left at press ${escaped}`,
+    );
+  } else {
+    const opened = await client.evaluate(`(() => {
+      const trigger = [...document.querySelectorAll('button[aria-label^="Explain "]')].find(
+        (b) => b.getAttribute('aria-expanded') === 'true',
+      );
+      const dialogId = trigger?.getAttribute('aria-controls');
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+      const labelledBy = dialog?.getAttribute('aria-labelledby');
+      const heading = labelledBy ? document.getElementById(labelledBy) : null;
+      return {
+        open: Boolean(dialog && dialog.getAttribute('role') === 'dialog'),
+        hasLabelledBy: Boolean(labelledBy && heading && heading.textContent?.trim()),
+        focusInside: Boolean(dialog && dialog.contains(document.activeElement)),
+      };
+    })()`);
+    check(
+      'MetricInfoPopover opens anchored dialog with aria-controls, aria-labelledby, and focus inside',
+      opened.open && opened.hasLabelledBy && opened.focusInside,
+      `open=${opened.open}, labelledBy=${opened.hasLabelledBy}, focusInside=${opened.focusInside}`,
+    );
+  }
+
+  await client.pressEscape();
+  await sleep(500);
+  const afterEscape = await client.evaluate(`(() => {
+    const modalCount = document.querySelectorAll('[role="dialog"][aria-modal="true"]').length;
+    const expandedCount = document.querySelectorAll('button[aria-label^="Explain "][aria-expanded="true"]').length;
+    const active = document.activeElement;
+    return {
+      modalCount,
+      expandedCount,
+      returnedToTrigger: Boolean(active && /^Explain /.test(active.getAttribute('aria-label') || '')),
+      activeLabel: active?.getAttribute?.('aria-label') || active?.tagName || 'none',
+    };
+  })()`);
+  check(
+    'Escape closes only MetricInfoPopover, leaves player profile open, and restores focus to ? trigger',
+    afterEscape.modalCount === 1 &&
+      afterEscape.expandedCount === 0 &&
+      afterEscape.returnedToTrigger,
+    `modals=${afterEscape.modalCount}, expanded=${afterEscape.expandedCount}, active=${afterEscape.activeLabel}`,
+  );
+}
+
+async function checkAnalystLevelPicker(client, profile, check) {
+  await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
+  await client.evaluate(`(() => {
+    const desktopNav = document.querySelector('nav[aria-label="Primary sections"]');
+    if (desktopNav && desktopNav.getClientRects().length > 0) {
+      const btn = [...desktopNav.querySelectorAll('button')].find((b) =>
+        b.textContent.trim().startsWith('Hub'),
+      );
+      btn?.click();
+      return true;
+    }
+    const ask = document.querySelector('button[aria-label="Ask AI Analyst"]');
+    if (ask && ask.getClientRects().length > 0) {
+      ask.click();
+      return true;
+    }
+    return false;
+  })()`);
+  await sleep(1000);
+
+  const trigger = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button[aria-label^="Analyst Reasoning Depth:"]')].find(
+      (b) => b.getClientRects().length > 0,
+    );
+    if (!btn) return { found: false };
+    btn.focus();
+    return { found: true, label: btn.getAttribute('aria-label') || '' };
+  })()`);
+  check('AnalystLevelPicker trigger is focusable', trigger.found, trigger.label || 'not found');
+  if (!trigger.found) return;
+
+  await pressActivationKey(client, 'Enter');
+  await sleep(600);
+
+  if (profile.mobile) {
+    const opened = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button[aria-label^="Analyst Reasoning Depth:"]')].find(
+        (b) => b.getAttribute('aria-expanded') === 'true',
+      );
+      const dialogId = btn?.getAttribute('aria-controls');
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+      return {
+        open: Boolean(dialog && dialog.getAttribute('aria-modal') === 'true'),
+        focusInside: Boolean(dialog && dialog.contains(document.activeElement)),
+      };
+    })()`);
+    check(
+      'AnalystLevelPicker opens MobileSheetFrame with aria-modal and focus inside',
+      opened.open && opened.focusInside,
+      `open=${opened.open}, focusInside=${opened.focusInside}`,
+    );
+
+    let escaped = -1;
+    for (let i = 0; i < 10; i += 1) {
+      await client.pressTab();
+      await sleep(25);
+      const state = await client.evaluate(DIALOG_PROBE);
+      if (!state.open) break;
+      if (!state.focusInside) {
+        escaped = i;
+        break;
+      }
+    }
+    check(
+      'AnalystLevelPicker mobile sheet traps Tab inside',
+      escaped === -1,
+      escaped === -1 ? '10 presses' : `left at press ${escaped}`,
+    );
+
+    await client.pressEscape();
+    await sleep(500);
+    const restored = await client.evaluate(`(() => ({
+      closed: !document.querySelector('[role="dialog"][aria-modal="true"]'),
+      returned: /^Analyst Reasoning Depth:/.test(document.activeElement?.getAttribute?.('aria-label') || ''),
+    }))()`);
+    check(
+      'Escape closes AnalystLevelPicker mobile sheet and restores focus to trigger',
+      restored.closed && restored.returned,
+    );
+  } else {
+    const opened = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button[aria-label^="Analyst Reasoning Depth:"]')].find(
+        (b) => b.getAttribute('aria-expanded') === 'true',
+      );
+      const dialogId = btn?.getAttribute('aria-controls');
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+      const active = document.activeElement;
+      return {
+        open: Boolean(dialog && dialog.getAttribute('role') === 'dialog'),
+        onSelectedOption: Boolean(
+          dialog &&
+            dialog.contains(active) &&
+            active?.getAttribute?.('role') === 'option' &&
+            active?.getAttribute?.('aria-selected') === 'true',
+        ),
+        initialText: (active?.textContent || '').trim().slice(0, 24),
+      };
+    })()`);
+    check(
+      'AnalystLevelPicker opens desktop dialog and moves focus to selected option',
+      opened.open && opened.onSelectedOption,
+      opened.initialText || 'not on selected option',
+    );
+
+    await pressNavKey(client, 'ArrowDown');
+    await sleep(100);
+    await pressNavKey(client, 'Home');
+    await sleep(100);
+    const atHome = await client.evaluate(`(() => {
+      const options = [...document.querySelectorAll('[role="listbox"] [role="option"]')];
+      const tabIndices = options.map((o) => o.tabIndex);
+      return {
+        isFirst: options[0] === document.activeElement,
+        roving: tabIndices[0] === 0 && tabIndices.slice(1).every((t) => t === -1),
+      };
+    })()`);
+    await pressNavKey(client, 'End');
+    await sleep(100);
+    const atEnd = await client.evaluate(`(() => {
+      const options = [...document.querySelectorAll('[role="listbox"] [role="option"]')];
+      return options[options.length - 1] === document.activeElement;
+    })()`);
+    await pressNavKey(client, 'ArrowUp');
+    await sleep(100);
+    check(
+      'AnalystLevelPicker supports ArrowDown, ArrowUp, Home, End with roving tabIndex',
+      atHome.isFirst && atHome.roving && atEnd,
+      `home=${atHome.isFirst}, roving=${atHome.roving}, end=${atEnd}`,
+    );
+
+    await pressActivationKey(client, 'Enter');
+    await sleep(400);
+    const afterSelect = await client.evaluate(`(() => ({
+      closed: !document.querySelector('button[aria-label^="Analyst Reasoning Depth:"][aria-expanded="true"]'),
+      returned: /^Analyst Reasoning Depth:/.test(document.activeElement?.getAttribute?.('aria-label') || ''),
+    }))()`);
+    check(
+      'Enter on AnalystLevelPicker option commits selection and returns focus to trigger',
+      afterSelect.closed && afterSelect.returned,
+    );
+  }
+}
+
 async function runProfile(client, browserSend, profile, args, savePath, results) {
   const started = Date.now();
   const check = (name, ok, detail = '') => {
@@ -736,6 +999,9 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       dialog.open,
       dialog.name || 'no dialog',
     );
+    if (dialog.open) {
+      await checkMetricInfoPopoverInsideModal(client, profile, check);
+    }
     await client.pressEscape();
     await sleep(600);
     const returned = await client.evaluate(`(() => {
@@ -848,6 +1114,8 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       check,
     );
   }
+
+  await checkAnalystLevelPicker(client, profile, check);
 
   // Navigate to Hub (desktop) or Save Diagnostics / data view (mobile) to reach Calibration Lab.
   if (profile.mobile) {

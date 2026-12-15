@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Compass,
   Database,
   Download,
@@ -20,6 +19,7 @@ import {
   RefreshCw,
   Share,
   Share2,
+  Shield,
   ShieldCheck,
   Sliders,
   Smartphone,
@@ -45,9 +45,11 @@ import {
   type MobileSectionId,
   resolveActiveMobileSectionId,
 } from '../utils/mobileSwipeNav';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
 
 interface MobileMoreSheetProps {
   isOpen: boolean;
@@ -96,15 +98,15 @@ const DEFAULT_CACHE_STATS: SaveCacheStats = {
 };
 
 const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
-  home: <Home className="w-4 h-4 text-emerald-400" />,
-  analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
-  matchday: <Trophy className="w-4 h-4 text-amber-400" />,
+  hub: <Home className="w-4 h-4 text-emerald-400" />,
+  tactics: <Shield className="w-4 h-4 text-emerald-300" />,
+  matches: <Trophy className="w-4 h-4 text-amber-400" />,
   squad: <Users className="w-4 h-4 text-sky-400" />,
   transfers: <Briefcase className="w-4 h-4 text-amber-300" />,
+  analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
   staff: <UserCheck className="w-4 h-4 text-teal-400" />,
   finances: <Wallet className="w-4 h-4 text-emerald-300" />,
   journey: <Compass className="w-4 h-4 text-purple-400" />,
-  tactics: <ClipboardCheck className="w-4 h-4 text-emerald-400" />,
 };
 
 export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
@@ -356,17 +358,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   activeTab,
                   hubPanel
                 );
-                const isActive =
-                  sectionId === 'tactics'
-                    ? !mobileHomeOpen &&
-                      (activeTab === 'tactics' || activeTab === 'setpieces')
-                    : sectionId === 'matchday'
-                      ? !mobileHomeOpen && activeTab === 'matches'
-                      : activeSectionId === sectionId;
+                const isActive = activeSectionId === sectionId;
                 const count =
                   sectionId === 'squad' && playersCount > 0
                     ? playersCount
-                    : sectionId === 'matchday' && matchesCount > 0
+                    : sectionId === 'matches' && matchesCount > 0
                       ? matchesCount
                       : sectionId === 'staff' && staffCount > 0
                         ? staffCount
@@ -385,17 +381,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   onClose();
                 };
 
-                const gridLabel = dest.label;
 
                 return (
                   <button
                     key={sectionId}
                     type="button"
-                    aria-label={
-                      gridLabel !== dest.label
-                        ? `${gridLabel} — ${dest.label}`
-                        : undefined
-                    }
                     aria-current={isActive ? 'page' : undefined}
                     onClick={handleJump}
                     className={`min-h-[56px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
@@ -406,8 +396,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   >
                     <span aria-hidden="true">{SECTION_ICON_MAP[sectionId]}</span>
                     <span className="inline-flex items-center justify-center gap-1 max-w-full">
-                      <span className="text-micro font-semibold leading-tight truncate">
-                        {gridLabel}
+                      <span className="text-micro font-semibold leading-tight whitespace-nowrap">
+                        {dest.label}
                       </span>
                       {typeof count === 'number' && (
                         <span className="font-mono text-2xs font-bold tabular-nums text-slate-300 shrink-0">
@@ -436,8 +426,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
               >
                 <BookOpen className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span className="text-xs font-semibold leading-tight truncate">
-                  FM27 Knowledge Base
+                <span className="text-xs font-semibold leading-tight whitespace-nowrap">
+                  {CANONICAL_LABELS.knowledgeBase}
                 </span>
               </button>
 
@@ -466,7 +456,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 >
                   <Download className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="text-xs font-semibold leading-tight truncate">
-                    Export JSON Backup
+                    {PLAYER_COPY.mobileMore.exportClubBackup}
                   </span>
                 </button>
               )}
@@ -575,10 +565,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <div className="text-xs font-semibold text-white truncate">
                     Storage &amp; Privacy
                   </div>
-                  <div className="text-2xs text-slate-400 truncate">
+                  <div className="text-2xs text-slate-400 whitespace-nowrap">
                     {loadingCache
-                      ? 'Checking phone storage…'
-                      : `${cacheSummary.savesLabel} · ${cacheSummary.storageLabel}`}
+                      ? 'Checking storage…'
+                      : cacheSummary.compactSummary}
                   </div>
                 </div>
               </div>
@@ -723,7 +713,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             )}
           </section>
 
-          {/* 4. Reset Local Memory (safe 2-tap confirm) */}
+          {/* 4. Clear Saved Data (safe 2-tap confirm) */}
           {(hasBackupableData || cacheSummary.hasLocalData) && (
             <button
               type="button"
@@ -742,8 +732,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-semibold">
                   {confirmResetPending
-                    ? 'Tap Again to Confirm Reset'
-                    : 'Reset Local Memory'}
+                    ? PLAYER_COPY.mobileMore.confirmClearSavedData
+                    : PLAYER_COPY.mobileMore.clearSavedData}
                 </div>
                 <div
                   className={`text-2xs truncate ${

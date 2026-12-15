@@ -6,6 +6,8 @@
  * One place, so every tab explains itself the same way.
  */
 
+import { CANONICAL_LABELS } from './sectionLabels';
+
 export type EmptyStateId =
   | 'squad'
   | 'tactics'
@@ -61,7 +63,6 @@ export const EMPTY_STATES: Record<EmptyStateId, EmptyStateCopy> = {
 };
 
 /** The one action offered by an empty state. It opens the Hub, where the file is chosen. */
-export const EMPTY_STATE_ACTION = 'Open the Hub to import';
+export const EMPTY_STATE_ACTION = `Open ${CANONICAL_LABELS.hub} to import`;
 
-export const EMPTY_STATE_ACTION_HINT =
-  'Choose Import .fm Save File there. If you cannot find the file, the Hub lists the usual folders.';
+export const EMPTY_STATE_ACTION_HINT = `Choose Import .fm Save File in the ${CANONICAL_LABELS.hub}.`;

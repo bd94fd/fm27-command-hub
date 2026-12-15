@@ -11,6 +11,7 @@ import {
   type Fm27BinaryDictionary,
 } from '../../utils/fm27BinaryDictionary';
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
+import { LabeledTextarea } from '../form/FormField';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
@@ -235,8 +236,8 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
 
         {/* Paste JSON Box + Merge Preview */}
         <div className="space-y-2">
-          <textarea
-            aria-label="Import FM27 Binary Dictionary JSON"
+          <LabeledTextarea
+            label="Paste calibration dictionary JSON"
             value={importJsonText}
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}
@@ -276,7 +277,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     <button
                       type="button"
                       onClick={onApplyImportMerge}
-                      className="min-h-[34px] rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 font-semibold text-white"
+                      className="min-h-[34px] rounded-md bg-emerald-700 hover:bg-emerald-600 px-3 font-semibold text-white"
                     >
                       Apply Merge
                     </button>

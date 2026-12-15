@@ -11,6 +11,7 @@ import {
   buildSaveDataQualityReport,
   type SaveDataQualityReport,
 } from '../utils/saveDataQuality';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
 
 interface DataQualityPanelProps {
   report?: SaveDataQualityReport | null;
@@ -77,7 +78,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
             className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"
           >
             <ShieldCheck className="h-4 w-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
-            Save Data Quality
+            {CANONICAL_LABELS.diagnostics}
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
             Missing wages, ages, contracts, staff roles and sections — the same

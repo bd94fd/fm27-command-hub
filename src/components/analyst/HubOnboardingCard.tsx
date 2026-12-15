@@ -61,7 +61,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   return (
     <div
       className={`${
-        mobileHubView === 'chat' ? 'block' : 'hidden md:block'
+        mobileHubView === 'chat' ? 'block' : 'hidden'
       } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
     >
       <div className="max-w-2xl mx-auto space-y-3 text-center">

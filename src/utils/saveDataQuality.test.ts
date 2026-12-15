@@ -231,6 +231,6 @@ test('the Hub exposes the shared report in a Data Quality surface', () => {
   assert.match(hub, /mobileHubView === 'data'/);
   assert.match(hub, /<DataQualityPanel decodedSave=\{decodedSavePayload\} \/>/);
   assert.match(panel, /buildSaveDataQualityReport/);
-  assert.match(panel, /Save Data Quality/);
+  assert.match(panel, /CANONICAL_LABELS\.diagnostics/);
   assert.match(panel, /focus-visible:ring-2/);
 });

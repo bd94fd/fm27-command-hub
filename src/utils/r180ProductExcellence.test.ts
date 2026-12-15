@@ -61,50 +61,80 @@ test('R180: desktop AppHeader keeps Restore visible when hasData is false and al
   );
 });
 
-test('R180: ClubBaselineStrip renders full 4-column strip on Hub & Analyst and slim single-row bar with Save details toggle on secondary tabs', () => {
+test('R185: ClubBaselineStrip renders compact single-row club context bar with Data & Save link across all desktop tabs without proof or governance cards', () => {
   const baseProps = {
     hydrated: null,
     hasSave: true,
     saveDate: '14/03/2027',
     nextFixture: 'vs Liverpool (H)',
-    managerName: 'Mikel Arteta',
-    balance: '£84.50M',
     wageSpend: '£142K/wk',
-    squadSize: 25,
-    playerBasicWeekly: 142000,
     summary: computeCompetitiveSummary([]),
     leagueStandingSub: '1st · Premier League · 68 pts',
     hasManualMatches: false,
-    manualMatchCount: 0,
-    isRestoredFromMemory: true,
-    showMobileDetails: false,
-    liveGovernance: null,
-    onToggleMobileDetails: () => {},
-    onAskAnalystPrompt: () => {},
-    onOpenCalibrationLab: () => {},
+    onOpenDataAndSave: () => {},
   };
 
-  const hubHtml = renderToStaticMarkup(
-    React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: 'sync' })
-  );
-  assert.match(hubHtml, /Player Wage Bill &amp; Wage Compliance/);
-  assert.match(hubHtml, /Live save data · FM27 Patch 27\.1\.0/);
-  assert.doesNotMatch(hubHtml, /aria-controls="compact-save-details-panel"/);
-
-  for (const tab of ['squad', 'tactics', 'recruitment', 'matches', 'staff'] as const) {
+  for (const tab of ['sync', 'squad', 'tactics', 'recruitment', 'matches', 'staff'] as const) {
     const tabHtml = renderToStaticMarkup(
       React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: tab })
     );
-    assert.match(tabHtml, /aria-label="Club baseline summary"/);
-    assert.match(tabHtml, /aria-expanded="false"/);
-    assert.match(tabHtml, /aria-controls="compact-save-details-panel"/);
-    assert.match(tabHtml, />Save details</);
+    assert.match(tabHtml, /aria-label="Club context"/);
+    assert.match(tabHtml, /Save Date:/);
+    assert.match(tabHtml, /14\/03\/2027/);
+    assert.match(tabHtml, /Next Fixture:/);
+    assert.match(tabHtml, /vs Liverpool \(H\)/);
+    assert.match(tabHtml, /League:/);
+    assert.match(tabHtml, /Wages:/);
+    assert.match(tabHtml, /£142K\/wk/);
+    assert.match(tabHtml, />Data &amp; Save</);
     assert.doesNotMatch(
       tabHtml,
       /Player Wage Bill &amp; Wage Compliance/,
-      `secondary tab ${tab} should not render the full 4-column KPI strip by default`
+      `tab ${tab} should not render the stacked 4-column KPI strip`
+    );
+    assert.doesNotMatch(
+      tabHtml,
+      /aria-controls="compact-save-details-panel"/,
+      `tab ${tab} should not render the expandable Save details drawer`
     );
   }
+
+  const baselineSrc = readSrc('src/components/shell/ClubBaselineStrip.tsx');
+  assert.doesNotMatch(baselineSrc, /LiveFmSaveProofCard/);
+  assert.doesNotMatch(baselineSrc, /ClubGovernanceBanner/);
+});
+
+test('R185: AutoSyncWorkspace renders desktop Hub sub-tabs, lazy-loads baseline cards in dedicated sub-tabs, and removes hidden md:block desktop stacking', () => {
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  const onboarding = readSrc('src/components/analyst/HubOnboardingCard.tsx');
+  const composer = readSrc('src/components/analyst/AnalystComposer.tsx');
+
+  // Desktop Hub sub-tab bar wired to HUB_PANELS with proper ARIA tablist/tab semantics
+  assert.match(workspace, /HUB_PANELS\.map/);
+  assert.match(workspace, /role="tablist"/);
+  assert.match(workspace, /role="tab"/);
+  assert.match(workspace, /role="tabpanel"/);
+  assert.match(workspace, /analyst:\s*'Analyst'/);
+  assert.match(workspace, /finances:\s*'Finances'/);
+  assert.match(workspace, /journey:\s*'Journey'/);
+  assert.match(workspace, /quality:\s*'Data & Save'/);
+
+  // LiveFmSaveProofCard and ClubGovernanceBanner stay lazy-loaded inside their dedicated sub-tabs
+  assert.match(workspace, /const LiveFmSaveProofCard = lazy\(/);
+  assert.match(workspace, /const ClubGovernanceBanner = lazy\(/);
+  assert.match(workspace, /mobileHubView === 'finances'[\s\S]*?<ClubGovernanceBanner/);
+  assert.match(workspace, /mobileHubView === 'data'[\s\S]*?<LiveFmSaveProofCard/);
+
+  // No desktop stacking of secondary Hub panels or onboarding card
+  assert.doesNotMatch(workspace, /isDesktopViewport \|\| mobileHubView === 'finances'/);
+  assert.doesNotMatch(workspace, /isDesktopViewport \|\| mobileHubView === 'data'/);
+  assert.doesNotMatch(workspace, /isDesktopViewport \|\| mobileHubView === 'journey'/);
+  assert.doesNotMatch(onboarding, /hidden md:block/);
+
+  // AnalystComposer collapses decode and Fast Sync toggles behind Sync options on desktop too
+  assert.doesNotMatch(composer, /flex md:hidden items-center justify-between/);
+  assert.doesNotMatch(composer, /hidden md:flex/);
+  assert.match(composer, /aria-controls="analyst-composer-sync-options"/);
 });
 
 test('R180: user-facing copy replaces internal decoder and QA jargon across shell, proof, governance, sync, and reset flows', () => {

@@ -279,15 +279,15 @@ test('R185: Today mobile admin tiles show Tactics routing to tactics tab with li
 });
 
 test('R185: diagnostic surfaces and calibration lab remain strictly gated behind developerDiagnosticsEnabled', () => {
-  const baseline = readSrc('src/components/shell/ClubBaselineStrip.tsx');
+  const mainContent = readSrc('src/components/shell/AppMainContent.tsx');
   const overlays = readSrc('src/components/shell/AppOverlays.tsx');
   const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
   const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
   const moreSheet = readSrc('src/components/MobileMoreSheet.tsx');
 
   assert.match(
-    baseline,
-    /developerDiagnosticsEnabled && hydrated && \(\s*<LazyBoundary[\s\S]*?<LiveFmSaveProofCard/
+    mainContent,
+    /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?/
   );
   assert.match(overlays, /developerDiagnosticsEnabled && calibrationLabOpen && \(/);
   assert.match(
@@ -296,7 +296,7 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
   );
   assert.match(
     autoSync,
-    /\{developerDiagnosticsEnabled &&\s*\(isDesktopViewport \? hasLoadedSave : mobileHubView === 'data'\)/
+    /\{developerDiagnosticsEnabled && mobileHubView === 'data' && \(/
   );
   assert.match(warRoom, /developerDiagnosticsEnabled \? onOpenCalibrationLab : undefined/);
   assert.match(moreSheet, /Developer diagnostics/);
