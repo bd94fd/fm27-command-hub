@@ -131,7 +131,7 @@ test('captureProgressionSnapshot enforces rolling cap and deduplicates by saveDa
   assert.equal(matching.length, 1);
   assert.equal(matching[0].players[1001].attributes.determination, 15);
 
-  clearProgressionArchive(store);
+  assert.equal(clearProgressionArchive(store), true);
   assert.equal(loadProgressionArchive(store).length, 0);
 });
 
@@ -329,6 +329,19 @@ test('buildPlayerProgressionSeries tracks chronological star ratings and net att
   assert.equal(series[0].abilityStars, 2.5);
   assert.equal(series[2].abilityStars, 3.5);
   assert.equal(buildPlayerProgressionSeries(undefined, [s1, s2]).length, 0);
+});
+
+test('clearProgressionArchive returns false when storage is unavailable or removeItem throws', () => {
+  assert.equal(clearProgressionArchive(null), false);
+
+  const throwingStore: StorageLike = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {
+      throw new Error('SecurityError: storage blocked');
+    },
+  };
+  assert.equal(clearProgressionArchive(throwingStore), false);
 });
 
 

@@ -355,7 +355,7 @@ test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports 
   assert.match(modalSource, /import\('\.\.\/utils\/playerCardExport'\)/);
 });
 
-test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable dynamically imports clearAllSaveCache', () => {
+test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable stays off saveCache', () => {
   const matchArchiveSource = readFileSync(
     new URL('../components/MatchLogArchive.tsx', import.meta.url),
     'utf8'
@@ -368,8 +368,7 @@ test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable dynamic
   assert.match(matchArchiveSource, /const MatchXgMomentumChart = lazy\(/);
   assert.match(matchArchiveSource, /const RollingXgTrendChart = lazy\(/);
   assert.match(matchArchiveSource, /const MatchdayXgPulseRibbon = lazy\(/);
-  assert.doesNotMatch(squadTableSource, /^import\s+\{[^}]*clearAllSaveCache/m);
-  assert.match(squadTableSource, /import\('\.\.\/services\/saveCache'\)/);
+  assert.doesNotMatch(squadTableSource, /['"]\.\.\/services\/saveCache['"]/);
 });
 
 test('R172: AutoSyncWorkspace stays off squadViewHelpers and TacticalWarRoom lazy-loads LastMatchTacticBlueprintCard', () => {

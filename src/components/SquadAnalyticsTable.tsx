@@ -386,16 +386,18 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     setSearch('');
   };
 
-  const handleClearProgressionSnapshots = async () => {
+  const handleClearProgressionSnapshots = () => {
     if (!confirmClearProgression) {
       setConfirmClearProgression(true);
       window.setTimeout(() => setConfirmClearProgression(false), 5000);
       return;
     }
     setConfirmClearProgression(false);
-    clearProgressionArchive();
-    const { clearAllSaveCache } = await import('../services/saveCache');
-    await clearAllSaveCache();
+    const ok = clearProgressionArchive();
+    if (!ok) {
+      feedback.error('Could not clear progression archive — storage is unavailable.');
+      return;
+    }
     setBaselineIdx(0);
     setProgressionRefreshNonce((n) => n + 1);
     feedback.success('Progression archive cleared');

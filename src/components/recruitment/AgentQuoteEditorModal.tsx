@@ -11,11 +11,13 @@
 import React, { useEffect, useState } from 'react';
 import { MessageSquareQuote, Trash2 } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
 import type { RecruitmentTarget } from '../../types/fmSave';
-import type {
-  AgentQuoteDealType,
-  AgentQuoteInterest,
-  ShortlistAgentQuote,
+import {
+  validateAgentQuoteDraft,
+  type AgentQuoteDealType,
+  type AgentQuoteInterest,
+  type ShortlistAgentQuote,
 } from '../../utils/shortlistAgentQuotes';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 
@@ -35,11 +37,26 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
   onClear,
 }) => {
   const { currencySymbol } = useCurrency();
-  const [interest, setInterest] = useState<AgentQuoteInterest>('interested');
-  const [dealType, setDealType] = useState<AgentQuoteDealType>('loan_1yr');
-  const [wageInput, setWageInput] = useState<string>('');
-  const [feeInput, setFeeInput] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
+  const [interest, setInterest] = useState<AgentQuoteInterest>(
+    () => existingQuote?.interest ?? 'interested'
+  );
+  const [dealType, setDealType] = useState<AgentQuoteDealType>(() => {
+    if (existingQuote) return existingQuote.dealType;
+    if (target?.isFreeAgent) return 'free';
+    if (target?.isLoanCandidate) return 'loan_1yr';
+    return 'permanent';
+  });
+  const [wageInput, setWageInput] = useState<string>(() =>
+    existingQuote && existingQuote.quotedWagePw !== null
+      ? String(existingQuote.quotedWagePw)
+      : ''
+  );
+  const [feeInput, setFeeInput] = useState<string>(() =>
+    existingQuote && existingQuote.quotedFee !== null
+      ? String(existingQuote.quotedFee)
+      : ''
+  );
+  const [notes, setNotes] = useState<string>(() => existingQuote?.notes || '');
 
   useEffect(() => {
     if (!target) return;
@@ -70,26 +87,32 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 
   if (!target) return null;
 
-  const parseNum = (raw: string): number | null => {
-    const cleaned = raw.replace(/[^0-9]/g, '');
-    if (!cleaned) return null;
-    const n = Number(cleaned);
-    return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
-  };
+  const validation = validateAgentQuoteDraft({
+    dealType,
+    wageInput,
+    feeInput,
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validation.isValid) return;
     onSave({
       targetUid: target.uid,
       interest,
       dealType,
-      quotedWagePw: parseNum(wageInput),
-      quotedFee: dealType === 'free' ? 0 : parseNum(feeInput),
+      quotedWagePw: validation.quotedWagePw,
+      quotedFee: dealType === 'free' ? 0 : validation.quotedFee,
       notes: notes.trim() || undefined,
       updatedAt: new Date().toISOString().slice(0, 10),
     });
     onClose();
   };
+
+  const wageMessageId = 'agent-quote-wage-feedback';
+  const feeMessageId = 'agent-quote-fee-feedback';
+  const hasWagePreview = !validation.wageError && validation.quotedWagePw !== null;
+  const hasFeePreview =
+    dealType !== 'free' && !validation.feeError && validation.quotedFee !== null;
 
   return (
     <MobileSheetFrame
@@ -174,38 +197,84 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 
         {/* Quoted Wage & Fee */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="space-y-1 text-xs text-slate-300">
-            <span className="font-semibold">
+          <div className="space-y-1">
+            <label htmlFor="agent-quote-wage" className="block text-xs font-semibold text-slate-300">
               {dealType === 'loan_1yr'
                 ? `Our Weekly Wage Share (${currencySymbol}/wk)`
                 : `Quoted Wage Demand (${currencySymbol}/wk)`}
-            </span>
+            </label>
             <input
+              id="agent-quote-wage"
               type="text"
-              inputMode="numeric"
               value={wageInput}
               onChange={(e) => setWageInput(e.target.value)}
-              placeholder="e.g. 250"
-              className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="e.g. 250 or 1.2k"
+              aria-invalid={validation.wageError ? 'true' : undefined}
+              aria-describedby={
+                validation.wageError || hasWagePreview ? wageMessageId : undefined
+              }
+              className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                validation.wageError
+                  ? 'border-rose-500/80 focus:ring-rose-500'
+                  : hasWagePreview
+                    ? 'border-emerald-500/70 focus:ring-emerald-500'
+                    : 'border-slate-700 focus:ring-emerald-500'
+              }`}
             />
-          </label>
+            {validation.wageError ? (
+              <p id={wageMessageId} role="alert" className="text-xs text-rose-400 leading-snug">
+                {validation.wageError}
+              </p>
+            ) : hasWagePreview ? (
+              <p
+                id={wageMessageId}
+                className="text-xs font-mono tabular-nums text-emerald-400 leading-snug"
+              >
+                Saves as {formatExactWeeklyWage(validation.quotedWagePw, currencySymbol)}
+                {validation.wageWasRounded ? ' (nearest whole)' : ''}
+              </p>
+            ) : null}
+          </div>
 
           {dealType !== 'free' && (
-            <label className="space-y-1 text-xs text-slate-300">
-              <span className="font-semibold">
+            <div className="space-y-1">
+              <label htmlFor="agent-quote-fee" className="block text-xs font-semibold text-slate-300">
                 {dealType === 'loan_1yr'
                   ? `Monthly Loan Fee (${currencySymbol}, 0 if none)`
                   : `Quoted Asking Fee (${currencySymbol})`}
-              </span>
+              </label>
               <input
+                id="agent-quote-fee"
                 type="text"
-                inputMode="numeric"
                 value={feeInput}
                 onChange={(e) => setFeeInput(e.target.value)}
-                placeholder={dealType === 'loan_1yr' ? 'e.g. 0' : 'e.g. 50000'}
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                placeholder={dealType === 'loan_1yr' ? 'e.g. 0 or 2.5k' : 'e.g. 50k'}
+                aria-invalid={validation.feeError ? 'true' : undefined}
+                aria-describedby={
+                  validation.feeError || hasFeePreview ? feeMessageId : undefined
+                }
+                className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                  validation.feeError
+                    ? 'border-rose-500/80 focus:ring-rose-500'
+                    : hasFeePreview
+                      ? 'border-emerald-500/70 focus:ring-emerald-500'
+                      : 'border-slate-700 focus:ring-emerald-500'
+                }`}
               />
-            </label>
+              {validation.feeError ? (
+                <p id={feeMessageId} role="alert" className="text-xs text-rose-400 leading-snug">
+                  {validation.feeError}
+                </p>
+              ) : hasFeePreview ? (
+                <p
+                  id={feeMessageId}
+                  className="text-xs font-mono tabular-nums text-emerald-400 leading-snug"
+                >
+                  Saves as {formatExactMoney(validation.quotedFee, currencySymbol)}
+                  {validation.feeWasRounded ? ' (nearest whole)' : ''}
+                </p>
+              ) : null}
+            </div>
           )}
         </div>
 
@@ -248,7 +317,8 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[44px] rounded-xl border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 text-xs font-bold cursor-pointer"
+              disabled={!validation.isValid}
+              className="min-h-[44px] rounded-xl border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-400 disabled:hover:bg-slate-800 disabled:cursor-not-allowed px-4 text-xs font-bold cursor-pointer transition"
             >
               Save Quote
             </button>

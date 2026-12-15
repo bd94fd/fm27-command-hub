@@ -4,11 +4,14 @@ import type { MatchLogEntry, PlayerRecord } from '../types/fm27.ts';
 import {
   buildDeepJourneyReport,
   buildSaveCacheKey,
+  clearSaveHistoryPoints,
   createSaveHistoryPoint,
   diffSaveHistoryPoints,
+  getCachedJourneyBriefing,
   getSaveCacheStats,
   listSaveHistoryPoints,
   MAX_SNAPSHOT_POINTS,
+  putCachedJourneyBriefing,
   putSaveHistoryPointsBatch,
   SAVE_CACHE_DB_NAME,
   SAVE_CACHE_STORE,
@@ -293,6 +296,10 @@ function installBatchMockIndexedDb(options?: { failFirstHistoryTxWithQuota?: boo
                     storeMap.delete(key);
                     scheduleComplete();
                   },
+                  clear: () => {
+                    storeMap.clear();
+                    scheduleComplete();
+                  },
                   get: (key: string) => {
                     pendingAsyncOps += 1;
                     const req: Record<string, unknown> = {
@@ -559,6 +566,48 @@ test('importFmStateBackupJson restores multi-snapshot saveHistory with a single 
     } else {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+    mock.restore();
+  }
+});
+
+test('clearSaveHistoryPoints clears SNAPSHOT_HISTORY_STORE while preserving SAVE_CACHE_STORE saves and journey briefings', async () => {
+  const mock = installBatchMockIndexedDb();
+  try {
+    const p1 = makeBatchPoint(1);
+    const p2 = makeBatchPoint(2);
+    await putSaveHistoryPointsBatch([p1, p2]);
+
+    const saveKey = 'zelzate_1.fm::01_01_2027';
+    mock.stores.get(SAVE_CACHE_STORE)?.set(saveKey, {
+      key: saveKey,
+      cachedAt: '2027-01-01T00:00:00.000Z',
+      payload: { clubName: 'KVV Zelzate' },
+    });
+
+    await putCachedJourneyBriefing(p1.cacheKey, p2.cacheKey, {
+      headline: 'Strong unbeaten run',
+      journeyArc: 'Climbing the table',
+      whatImproved: ['Pressing intensity'],
+      whatWorsened: [],
+      thingsToNote: [],
+      tacticalEvolution: 'Shifted to 4-2-3-1',
+      governanceAndPromisesAudit: 'On track',
+      priorityNextActions: ['Extend key midfielder'],
+      generatedAtIso: '2027-02-01T00:00:00.000Z',
+    });
+
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 2);
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.size, 2);
+
+    const cleared = await clearSaveHistoryPoints();
+    assert.equal(cleared, true);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 0);
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has(saveKey), true);
+
+    const briefing = await getCachedJourneyBriefing(p1.cacheKey, p2.cacheKey);
+    assert.ok(briefing);
+    assert.equal(briefing.headline, 'Strong unbeaten run');
+  } finally {
     mock.restore();
   }
 });

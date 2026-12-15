@@ -22,7 +22,7 @@ import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
   buildDeepJourneyReport,
-  clearAllSaveCache,
+  clearSaveHistoryPoints,
   DeepJourneyReport,
   deleteSaveHistoryPoint,
   getCachedJourneyBriefing,
@@ -31,7 +31,6 @@ import {
   putCachedJourneyBriefing,
   SaveHistoryPoint,
 } from '../services/saveCache';
-import { clearProgressionArchive } from '../utils/progressionDiff';
 import { formatAge } from '../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
@@ -289,14 +288,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     }
     setConfirmClearAll(false);
     const removedCount = snapshots.length;
-    await clearAllSaveCache();
-    clearProgressionArchive();
+    const ok = await clearSaveHistoryPoints();
+    if (!ok) {
+      feedback.error('Could not clear snapshot history — storage is unavailable.');
+      return;
+    }
     setAiBriefing(null);
     setAiError(null);
     onJourneyReportChange?.(null);
     await loadSnapshots();
-    // No undo here: the same call also drops the cached full saves the archive
-    // depends on, so restoring the points alone would rebuild a broken history.
+    // Clears only SNAPSHOT_HISTORY_STORE; cached decoded saves and AI briefings in SAVE_CACHE_STORE remain intact.
     feedback.success(
       removedCount === 1
         ? 'Snapshot history cleared (1 snapshot)'
