@@ -1022,6 +1022,124 @@ describe('server routes & JSON 404', () => {
     assert.equal(blockedRes.status, 401);
   });
 
+  it('bounds oversized message, history, clubName, activeShape, and matchSummary payloads before reaching geminiService', async () => {
+    const capturedRequests: Array<{
+      contents?: unknown;
+      config?: { systemInstruction?: string };
+    }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (req: {
+            contents?: unknown;
+            config?: { systemInstruction?: string };
+          }) => {
+            capturedRequests.push(req);
+            return {
+              get text() {
+                return JSON.stringify({
+                  analysisMarkdown: 'Bounded OK',
+                  headlineVerdict: 'Bounded Debrief OK',
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // 1. Oversized tactical-chat payload (clubName, message, history)
+    const hugeClubName = 'C'.repeat(1_000);
+    const hugeMessage = 'M'.repeat(20_000);
+    const hugeHistory = [
+      { role: 'user', text: '1'.repeat(6_000) },
+      { role: 'assistant', text: '2'.repeat(6_000) },
+      { role: 'user', text: '3'.repeat(6_000) },
+      { role: 'assistant', text: '4'.repeat(6_000) },
+      { role: 'user', text: '5'.repeat(6_000) },
+      { role: 'assistant', text: '6'.repeat(6_000) },
+    ];
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: hugeClubName,
+        message: hugeMessage,
+        history: hugeHistory,
+      }),
+    });
+    assert.equal(chatRes.status, 200);
+    assert.equal(capturedRequests.length, 1);
+    const chatReq = capturedRequests[0];
+    const chatSystemPrompt = chatReq.config?.systemInstruction ?? '';
+    assert.ok(chatSystemPrompt.includes('C'.repeat(200)));
+    assert.ok(!chatSystemPrompt.includes('C'.repeat(201)));
+
+    const chatContents = chatReq.contents as Array<{
+      role: string;
+      parts: Array<{ text?: string }>;
+    }>;
+    // History turns precede the final current user turn
+    const historyTurns = chatContents.slice(0, -1);
+    assert.equal(historyTurns.length, 4);
+    let historyTotalChars = 0;
+    for (const turn of historyTurns) {
+      const len = turn.parts[0]?.text?.length ?? 0;
+      assert.ok(len <= 4_000, `history turn length ${len} exceeded 4000`);
+      historyTotalChars += len;
+    }
+    assert.ok(
+      historyTotalChars <= 16_000,
+      `total history length ${historyTotalChars} exceeded 16000`,
+    );
+
+    const finalTurnText = chatContents[chatContents.length - 1]?.parts[0]?.text ?? '';
+    assert.ok(finalTurnText.includes('M'.repeat(8_000)));
+    assert.ok(!finalTurnText.includes('M'.repeat(8_001)));
+
+    // 2. Oversized match-debrief payload (clubName, activeShape, matchSummary)
+    const hugeShape = 'S'.repeat(500);
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: hugeClubName,
+        activeShape: hugeShape,
+        matchSummary: {
+          opponent: 'KVK Ninove',
+          notes: 'X'.repeat(30_000),
+        },
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+    assert.equal(capturedRequests.length, 2);
+    const debriefReq = capturedRequests[1];
+    const debriefSystemPrompt = debriefReq.config?.systemInstruction ?? '';
+    assert.ok(debriefSystemPrompt.includes('C'.repeat(200)));
+    assert.ok(!debriefSystemPrompt.includes('C'.repeat(201)));
+
+    const debriefContents = debriefReq.contents as Array<{
+      parts: Array<{ text?: string }>;
+    }>;
+    const debriefPromptText = debriefContents[0]?.parts[0]?.text ?? '';
+    assert.ok(debriefPromptText.includes('S'.repeat(100)));
+    assert.ok(!debriefPromptText.includes('S'.repeat(101)));
+    const payloadPrefix = 'never invent roles the club does not use):\n';
+    const payloadIndex = debriefPromptText.indexOf(payloadPrefix);
+    assert.ok(payloadIndex >= 0);
+    const compactPayload = debriefPromptText.slice(payloadIndex + payloadPrefix.length);
+    assert.equal(compactPayload.length, 14_000);
+  });
+
   it('buildPythonSubprocessEnv keeps only allow-listed OS/Python keys and strips server secrets', () => {
     const env = buildPythonSubprocessEnv({
       PATH: '/usr/local/bin:/usr/bin',
