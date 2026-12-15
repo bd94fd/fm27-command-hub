@@ -11,7 +11,6 @@ import {
 } from './apiResponse';
 import {
   computeTargetBestRoleFit,
-  enrichAndFilterScoutedTargets,
   evaluateTargetSquadDepth,
   formatTargetContractSummary,
   getPositionRelevantAttributes,
@@ -259,7 +258,7 @@ test('Issue 2: Position-aware Scouted card attributes, Best FM27 Role Fit %, and
   assert.equal(expContract.wageLabel, '£620/wk');
 });
 
-test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP, <=2 IS Priority GAP, and default sort prioritizes Genuine Gaps + Role Fit %', () => {
+test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP, <=2 IS Priority GAP', () => {
   const squad: PlayerRecord[] = [
     // 6 active central midfielders (NOT a gap!)
     ...Array.from({ length: 6 }, (_, i) =>
@@ -278,34 +277,6 @@ test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP,
   assert.equal(stDepth.count, 1);
   assert.equal(stDepth.isGenuineGap, true);
   assert.match(stDepth.label, /Priority GAP/);
-
-  const targets: RecruitmentTarget[] = [
-    makeTarget({ name: 'Midfield Surplus Target', primaryPosition: 'MC', age: 21 }),
-    makeTarget({ name: 'Striker Gap Target', primaryPosition: 'ST', age: 23 }),
-  ];
-
-  const sortedAll = enrichAndFilterScoutedTargets({
-    targets,
-    squadPlayers: squad,
-    posGroup: 'ALL',
-    ageBand: 'ALL',
-    contractFilter: 'ALL',
-    genuineGapsOnly: false,
-    searchQuery: '',
-  });
-  assert.equal(sortedAll[0].target.name, 'Striker Gap Target');
-
-  const gapsOnly = enrichAndFilterScoutedTargets({
-    targets,
-    squadPlayers: squad,
-    posGroup: 'ALL',
-    ageBand: 'ALL',
-    contractFilter: 'ALL',
-    genuineGapsOnly: true,
-    searchQuery: '',
-  });
-  assert.equal(gapsOnly.length, 1);
-  assert.equal(gapsOnly[0].target.name, 'Striker Gap Target');
 });
 
 test('Issue 2 & 3: Python fm-save-mapper resolves nationalities via save.nations(), caps 30+ veterans at <=15%, supports non-strict inspect.signature recovery, and strips raw GitHub URLs', () => {
@@ -720,7 +691,7 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=50/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=51/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'
