@@ -1,0 +1,361 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { PlayerRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type {
+  ShortlistAuditSummary,
+  ShortlistTargetAdvice,
+} from '../../utils/shortlistAdviceEngine';
+import { ShortlistView } from './ShortlistView.tsx';
+
+function makeSyntheticPlayer(id: string, name: string, position: string): PlayerRecord {
+  return {
+    id,
+    name,
+    position,
+    number: 8,
+    apps: '12',
+    minutes: 960,
+    rating: 7.05,
+    goals: 2,
+    xG: 1.7,
+    xGPer90: 0.16,
+    assists: 3,
+    xA: 2.4,
+    xAPer90: 0.23,
+    drbPer90: 1.2,
+    prPassesPer90: 5.5,
+    hdrPct: 54,
+    intPer90: 1.8,
+    tckPct: 74,
+    personality: 'Resolute',
+    age: 23,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2028',
+    contractExpiryMonths: 18,
+    nation: 'England',
+    wagePw: 1200,
+    status: 'Starter',
+    teamSlot: 0,
+    ipRole: 'Deep-Lying Playmaker',
+    oopRole: 'Pressing Midfielder',
+    notes: '',
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 14,
+      jumpingReach: 11,
+      determination: 15,
+      passing: 15,
+      finishing: 11,
+      tackling: 13,
+      firstTouch: 14,
+      decisions: 14,
+      workRate: 14,
+      offTheBall: 13,
+      marking: 12,
+      positioning: 13,
+      anticipation: 14,
+      composure: 14,
+      concentration: 13,
+      crossing: 11,
+      dribbling: 13,
+      technique: 14,
+      vision: 15,
+      strength: 12,
+      agility: 13,
+      balance: 13,
+      naturalFitness: 14,
+      heading: 10,
+      teamwork: 14,
+      leadership: 12,
+      reflexes: 5,
+      handling: 5,
+      aerialReach: 5,
+      commandOfArea: 5,
+      oneOnOnes: 5,
+    },
+  };
+}
+
+function makeTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string }
+): RecruitmentTarget {
+  return {
+    age: 23,
+    nationality: 'England',
+    currentClub: 'Bristol Rovers',
+    currentWagePw: 1200,
+    transferValue: 250_000,
+    demandedWageEur: 1200,
+    contractExpiryMonths: 18,
+    isFreeAgent: false,
+    personality: 'Resolute',
+    secondaryPositions: [],
+    attributes: {
+      passing: 15,
+      vision: 15,
+      firstTouch: 14,
+      decisions: 14,
+      stamina: 14,
+      tackling: 13,
+    },
+    ...overrides,
+  };
+}
+
+function makeAdviceItem(
+  target: RecruitmentTarget,
+  overrides: Partial<ShortlistTargetAdvice> = {}
+): ShortlistTargetAdvice {
+  return {
+    target,
+    syntheticPlayer: makeSyntheticPlayer(String(target.uid), target.name, target.primaryPosition),
+    bucketCode: 'CM',
+    exactSlot: 'MC',
+    tier: 'direct_xi_upgrade',
+    tierLabel: 'Direct XI Upgrade',
+    badgeTone: 'emerald',
+    priorityScore: 88,
+    isActionable: true,
+    bestIpRole: 'Deep-Lying Playmaker',
+    bestOopRole: 'Pressing Midfielder',
+    ipRoleFitPct: 84,
+    oopRoleFitPct: 79,
+    dnaFitPct: 82,
+    archetypeName: 'Tempo Controller',
+    archetypeScore: 83,
+    targetIncumbent: null,
+    incumbentRoleLabel: 'First-Team Starter',
+    comparison: null,
+    footballDelta: 4.5,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'cash_fee',
+      estimatedFee: 250_000,
+      feeLabel: '£250K',
+      expectedWagePw: 1200,
+      netWeeklyWageDelta: -150,
+      budgetSummary: 'Fits within transfer and wage budgets',
+      whenViableNote: null,
+    },
+    character: {
+      modifier: 3,
+      personalityLabel: 'Resolute',
+      positiveSignals: ['Resolute'],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: 'Immediate upgrade in central midfield',
+    howFitsNow: 'Steps straight into the starting XI as a progressive passer.',
+    howFitsFuture: 'Prime years ahead with resale upside.',
+    whyUpgradeOrHold: 'Stronger passing and composure than current starter.',
+    dealStructureAdvice: 'Cash fee within remaining budget.',
+    ...overrides,
+  };
+}
+
+function makeShortlistAudit(items: ShortlistTargetAdvice[]): ShortlistAuditSummary {
+  const byBucketCode: ShortlistAuditSummary['byBucketCode'] = {
+    GK: [],
+    RB: [],
+    CB: [],
+    LB: [],
+    DM: [],
+    CM: [],
+    AM: [],
+    W: [],
+    ST: [],
+  };
+  for (const item of items) {
+    byBucketCode[item.bucketCode].push(item);
+  }
+  return {
+    items,
+    directUpgrades: items.filter((i) => i.tier === 'direct_xi_upgrade'),
+    gapFillersNow: items.filter((i) => i.tier === 'fills_gap_now'),
+    cheaperBackups: items.filter((i) => i.tier === 'cheaper_squad_upgrade'),
+    futureSuccessors: items.filter((i) => i.tier === 'future_succession'),
+    budgetBlocked: items.filter((i) => i.tier === 'monitor_budget_blocked'),
+    belowLevel: items.filter((i) => i.tier === 'below_squad_level'),
+    actionableCount: items.filter((i) => i.isActionable).length,
+    bySquadPlayerId: {},
+    byBucketCode,
+    loanViableTargets: items.filter((i) => i.budget.dealRoute === 'loan_option'),
+  };
+}
+
+/**
+ * Walks HTML tags in document order and returns any interactive elements that
+ * appear nested inside another interactive ancestor (<button>, <a>, or
+ * role="button").
+ */
+function findNestedInteractiveElements(html: string): string[] {
+  const violations: string[] = [];
+  const stack: Array<{ tag: string; interactive: boolean }> = [];
+  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+  const tagRegex = /<\/?([a-zA-Z0-9-]+)([^>]*)>/g;
+
+  let match: RegExpExecArray | null;
+  while ((match = tagRegex.exec(html)) !== null) {
+    const full = match[0];
+    const tag = match[1].toLowerCase();
+    const attrs = match[2] ?? '';
+    const isClosing = full.startsWith('</');
+    const isSelfClosing = full.endsWith('/>') || voidTags.has(tag);
+
+    if (isClosing) {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].tag === tag) {
+          stack.splice(i);
+          break;
+        }
+      }
+      continue;
+    }
+
+    const isInteractive =
+      tag === 'button' ||
+      tag === 'select' ||
+      tag === 'textarea' ||
+      (tag === 'input' && !/\btype="hidden"/i.test(attrs)) ||
+      (tag === 'a' && /\bhref=/i.test(attrs)) ||
+      /\brole="button"/i.test(attrs);
+
+    const interactiveAncestor = stack.find((entry) => entry.interactive);
+    if (isInteractive && interactiveAncestor) {
+      violations.push(`<${tag}> nested inside <${interactiveAncestor.tag}>`);
+    }
+
+    if (!isSelfClosing) {
+      stack.push({ tag, interactive: isInteractive });
+    }
+  }
+
+  return violations;
+}
+
+test('ShortlistView renders primary and near-miss cards as semantic articles with zero nested interactive elements', () => {
+  const primaryTarget = makeTarget({
+    uid: 1001,
+    name: 'Callum Vance',
+    primaryPosition: 'MC',
+    currentClub: 'Exeter City',
+  });
+  const nearMissTarget = makeTarget({
+    uid: 1002,
+    name: 'Tomasz Zielinski',
+    primaryPosition: 'DM',
+    currentClub: 'Lech Poznan',
+  });
+
+  const primaryItem = makeAdviceItem(primaryTarget, {
+    bucketCode: 'CM',
+    exactSlot: 'MC',
+    tier: 'direct_xi_upgrade',
+  });
+  const nearMissItem = makeAdviceItem(nearMissTarget, {
+    bucketCode: 'DM',
+    exactSlot: 'DM',
+    tier: 'direct_xi_upgrade',
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(ShortlistView, {
+      shortlistAudit: makeShortlistAudit([primaryItem, nearMissItem]),
+      trackedTargets: [],
+      drilldown: {
+        tier: 'direct_xi_upgrade',
+        position: 'CM',
+        requestId: 1,
+      },
+      onLogAgentQuote: () => {},
+      onAskAnalyst: () => {},
+      handleAskAnalystCompareShortlist: () => {},
+      handleOpenTargetCard: () => {},
+      setCompareTarget: () => {},
+      handleToggleTrack: () => {},
+      handleToggleCompareTray: () => {},
+      compareTrayTargets: [],
+    })
+  );
+
+  // Zero role="button" containers and zero nested interactive controls anywhere
+  assert.equal(html.includes('role="button"'), false, 'Should not use div role="button" wrappers');
+  assert.deepEqual(
+    findNestedInteractiveElements(html),
+    [],
+    'Rendered shortlist view must not contain nested interactive elements'
+  );
+
+  // Both primary card and near-miss card render as <article class="relative ...">
+  const articles = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+  assert.equal(articles.length, 2, 'Expected 1 primary shortlist <article> and 1 near-miss <article>');
+
+  const [primaryArticle, nearMissArticle] = articles;
+  assert.match(primaryArticle, /^<article\s+class="relative\b/);
+  assert.match(nearMissArticle, /^<article\s+class="relative\b/);
+
+  // Primary card: native stretched button inside <h4> with focus-visible ring
+  assert.match(
+    primaryArticle,
+    /<h4\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h4>/
+  );
+
+  // Primary card: actions bar has relative z-10 and all four action buttons preserved
+  assert.match(primaryArticle, /class="relative z-10 grid grid-cols-3\b/);
+  assert.match(primaryArticle, />\+ Tray<\/button>/);
+  assert.match(primaryArticle, />Compare<\/span><\/button>/);
+  assert.match(primaryArticle, />Agent Quote<\/span><\/button>/);
+  assert.match(primaryArticle, />★ Pin<\/button>/);
+
+  // Near-miss card: native stretched button for player name with focus-visible ring
+  assert.match(
+    nearMissArticle,
+    /<button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Tomasz Zielinski<\/button>/
+  );
+
+  // Near-miss card: actions bar has relative z-10 and both action buttons preserved
+  assert.match(nearMissArticle, /class="relative z-10 flex items-center gap-1\.5 shrink-0"/);
+  assert.match(nearMissArticle, />VS Starter<\/span><\/button>/);
+  assert.match(nearMissArticle, />All Pos<\/button>/);
+});
+
+test('ShortlistView reflects pinned and compare-tray button states on semantic primary cards', () => {
+  const target = makeTarget({
+    uid: 2001,
+    name: 'Milo Navarro',
+    primaryPosition: 'ST',
+    currentClub: 'Wigan Athletic',
+  });
+  const item = makeAdviceItem(target, {
+    bucketCode: 'ST',
+    exactSlot: 'STC',
+    tier: 'fills_gap_now',
+    tierLabel: 'Fills Gap Now',
+    badgeTone: 'sky',
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(ShortlistView, {
+      shortlistAudit: makeShortlistAudit([item]),
+      trackedTargets: [target],
+      onLogAgentQuote: () => {},
+      handleAskAnalystCompareShortlist: () => {},
+      handleOpenTargetCard: () => {},
+      setCompareTarget: () => {},
+      handleToggleTrack: () => {},
+      handleToggleCompareTray: () => {},
+      compareTrayTargets: [target],
+    })
+  );
+
+  assert.deepEqual(findNestedInteractiveElements(html), []);
+  assert.match(html, />In Tray<\/button>/);
+  assert.match(html, /★ Pinned<\/button>/);
+});
