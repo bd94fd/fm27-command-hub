@@ -5,6 +5,7 @@
 
 import { useRef, useState } from 'react';
 import { clearPersistedFmState } from '../services/fmStorage';
+import { feedback, type FeedbackTone } from '../utils/feedbackBus';
 
 interface ClearAllDataOptions {
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
@@ -13,10 +14,73 @@ interface ClearAllDataOptions {
   resumeAutosave: () => void;
   onCleared: () => void;
   onResetNonce: () => void;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: FeedbackTone) => void;
+}
+
+export interface ClearAllDataDeps {
+  clearPersisted?: () => Promise<void>;
+  clearProgression?: () => Promise<void> | void;
+  clearSaveCache?: () => Promise<void>;
+  clearChatHistory?: () => Promise<void> | void;
+  scheduleResume?: (fn: () => void) => void;
+  notifyError?: (text: string) => void;
 }
 
 const CONFIRM_WINDOW_MS = 5000;
+
+export async function runClearAllData(
+  callbacks: Pick<
+    ClearAllDataOptions,
+    'pauseAutosave' | 'cancelPendingRestore' | 'resumeAutosave' | 'onCleared' | 'onResetNonce' | 'showToast'
+  >,
+  deps: ClearAllDataDeps = {}
+): Promise<boolean> {
+  const {
+    clearPersisted = clearPersistedFmState,
+    clearProgression,
+    clearSaveCache,
+    clearChatHistory,
+    scheduleResume = (fn) => {
+      window.setTimeout(fn, 0);
+    },
+    notifyError = (text) => feedback.error(text),
+  } = deps;
+
+  // Block auto-save while the reset is applied, and stop an in-flight IndexedDB
+  // restore from writing cleared state back.
+  callbacks.pauseAutosave();
+  callbacks.cancelPendingRestore();
+  try {
+    await clearPersisted();
+    if (clearProgression && clearSaveCache && clearChatHistory) {
+      await clearProgression();
+      await clearChatHistory();
+      await clearSaveCache();
+    } else {
+      const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
+        await Promise.all([
+          import('../utils/progressionDiff'),
+          import('../services/saveCache'),
+          import('../services/chatStorage'),
+        ]);
+      await (clearProgression ? clearProgression() : clearProgressionArchive());
+      await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
+      await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
+    }
+    // A late auto-save IndexedDB write may land after the wipe; clear once more.
+    await clearPersisted();
+    callbacks.onCleared();
+    callbacks.onResetNonce();
+    callbacks.showToast('All saved data and cached snapshots cleared.');
+    return true;
+  } catch (err) {
+    console.warn('Failed to clear FM27 data:', err);
+    notifyError('Could not clear saved data. Please try again.');
+    return false;
+  } finally {
+    scheduleResume(callbacks.resumeAutosave);
+  }
+}
 
 /**
  * The two-press "clear everything" action: first press arms it for five
@@ -32,6 +96,8 @@ export function useClearAllData({
   showToast,
 }: ClearAllDataOptions) {
   const [confirmResetPending, setConfirmResetPending] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const clearingRef = useRef(false);
   const confirmTimeoutRef = useRef<number | null>(null);
 
   const clearConfirmTimer = () => {
@@ -42,6 +108,8 @@ export function useClearAllData({
   };
 
   const requestClear = async () => {
+    if (clearingRef.current) return;
+
     if (!confirmResetPending) {
       setConfirmResetPending(true);
       clearConfirmTimer();
@@ -52,29 +120,24 @@ export function useClearAllData({
       return;
     }
 
+    clearingRef.current = true;
+    setIsClearing(true);
     setConfirmResetPending(false);
     clearConfirmTimer();
-    // Block auto-save while the reset is applied, and stop an in-flight IndexedDB
-    // restore from writing cleared state back.
-    pauseAutosave();
-    cancelPendingRestore();
-    await clearPersistedFmState();
-    const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
-      await Promise.all([
-        import('../utils/progressionDiff'),
-        import('../services/saveCache'),
-        import('../services/chatStorage'),
-      ]);
-    clearProgressionArchive();
-    clearAllChatHistory();
-    await clearAllSaveCache();
-    // A late auto-save IndexedDB write may land after the wipe; clear once more.
-    await clearPersistedFmState();
-    onCleared();
-    onResetNonce();
-    showToast('All saved data and cached snapshots cleared.');
-    window.setTimeout(resumeAutosave, 0);
+    try {
+      await runClearAllData({
+        pauseAutosave,
+        cancelPendingRestore,
+        resumeAutosave,
+        onCleared,
+        onResetNonce,
+        showToast,
+      });
+    } finally {
+      clearingRef.current = false;
+      setIsClearing(false);
+    }
   };
 
-  return { confirmResetPending, requestClear };
+  return { confirmResetPending, isClearing, requestClear };
 }

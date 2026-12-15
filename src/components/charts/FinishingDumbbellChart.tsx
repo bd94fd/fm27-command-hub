@@ -9,6 +9,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
   buildFinishingDumbbellRows,
   type FinishingDumbbellMode,
@@ -44,6 +45,12 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
   onSelectPlayer,
 }) => {
   const [mode, setMode] = useState<FinishingDumbbellMode>('goals');
+  const dumbbellTablist = useRovingTablist<FinishingDumbbellMode>({
+    items: ['goals', 'assists'],
+    activeId: mode,
+    onChange: setMode,
+    ariaLabel: 'Dumbbell metric mode',
+  });
   const rows = useMemo(
     () => buildFinishingDumbbellRows(players, mode, 10),
     [players, mode]
@@ -76,15 +83,11 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
         </div>
 
         <div
-          role="tablist"
-          aria-label="Dumbbell metric mode"
+          {...dumbbellTablist.getTablistProps()}
           className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 p-1 gap-1"
         >
           <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'goals'}
-            onClick={() => setMode('goals')}
+            {...dumbbellTablist.getTabProps('goals', 0)}
             className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'goals'
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
@@ -94,10 +97,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             Goals vs xG
           </button>
           <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'assists'}
-            onClick={() => setMode('assists')}
+            {...dumbbellTablist.getTabProps('assists', 1)}
             className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
               mode === 'assists'
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
@@ -110,7 +110,10 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
+        <div
+          {...dumbbellTablist.getPanelProps(mode)}
+          className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1"
+        >
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
           </p>
@@ -119,7 +122,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div {...dumbbellTablist.getPanelProps(mode)} className="space-y-2">
           {rows.map((row) => {
             const expectedPct = Math.min(100, Math.max(0, (row.expected / scaleMax) * 100));
             const actualPct = Math.min(100, Math.max(0, (row.actual / scaleMax) * 100));

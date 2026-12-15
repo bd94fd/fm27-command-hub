@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
 import {
   DeepTacticRecord,
   RawTacticSettingUnit,
@@ -60,9 +61,9 @@ import {
   isNewFm27BuildDetected,
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
-import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -587,7 +588,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   slot binary role IDs.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-slate-800">
+                <ScrollableTableRegion
+                  label="Tactic role bindings"
+                  className="overflow-x-auto rounded-lg border border-slate-800"
+                >
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
                       <tr>
@@ -733,7 +737,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       })}
                     </tbody>
                   </table>
-                </div>
+                </ScrollableTableRegion>
               )}
             </div>
           )}

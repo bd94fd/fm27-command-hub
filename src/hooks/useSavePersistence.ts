@@ -107,10 +107,10 @@ export function useSavePersistence({
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
   const autosavePausedRef = useRef(false);
-  const persistFailureNotifiedRef = useRef(false);
   // Closed until the IndexedDB recency check settles, so an older localStorage
   // restore can never be written back over a newer IndexedDB snapshot.
   const autosaveGateRef = useRef(true);
+  const persistFailureNotifiedRef = useRef(false);
 
   const callbacksRef = useRef({
     onRestore,

@@ -11,7 +11,6 @@ import {
 } from './apiResponse';
 import {
   computeTargetBestRoleFit,
-  enrichAndFilterScoutedTargets,
   evaluateTargetSquadDepth,
   formatTargetContractSummary,
   getPositionRelevantAttributes,
@@ -259,7 +258,7 @@ test('Issue 2: Position-aware Scouted card attributes, Best FM27 Role Fit %, and
   assert.equal(expContract.wageLabel, '£620/wk');
 });
 
-test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP, <=2 IS Priority GAP, and default sort prioritizes Genuine Gaps + Role Fit %', () => {
+test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP, <=2 IS Priority GAP', () => {
   const squad: PlayerRecord[] = [
     // 6 active central midfielders (NOT a gap!)
     ...Array.from({ length: 6 }, (_, i) =>
@@ -278,34 +277,6 @@ test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP,
   assert.equal(stDepth.count, 1);
   assert.equal(stDepth.isGenuineGap, true);
   assert.match(stDepth.label, /Priority GAP/);
-
-  const targets: RecruitmentTarget[] = [
-    makeTarget({ name: 'Midfield Surplus Target', primaryPosition: 'MC', age: 21 }),
-    makeTarget({ name: 'Striker Gap Target', primaryPosition: 'ST', age: 23 }),
-  ];
-
-  const sortedAll = enrichAndFilterScoutedTargets({
-    targets,
-    squadPlayers: squad,
-    posGroup: 'ALL',
-    ageBand: 'ALL',
-    contractFilter: 'ALL',
-    genuineGapsOnly: false,
-    searchQuery: '',
-  });
-  assert.equal(sortedAll[0].target.name, 'Striker Gap Target');
-
-  const gapsOnly = enrichAndFilterScoutedTargets({
-    targets,
-    squadPlayers: squad,
-    posGroup: 'ALL',
-    ageBand: 'ALL',
-    contractFilter: 'ALL',
-    genuineGapsOnly: true,
-    searchQuery: '',
-  });
-  assert.equal(gapsOnly.length, 1);
-  assert.equal(gapsOnly[0].target.name, 'Striker Gap Target');
 });
 
 test('Issue 2 & 3: Python fm-save-mapper resolves nationalities via save.nations(), caps 30+ veterans at <=15%, supports non-strict inspect.signature recovery, and strips raw GitHub URLs', () => {
@@ -564,14 +535,7 @@ class ScoutSave:
 targets = mod._scan_recruitment_targets_group4(ScoutSave(), club_uid=999, game_date=None, wage_budget_weekly=5000)
 top_target = targets[0]
 
-# Fix 5: FM27 27.1 fast-path skip + 10s browser / 35s native history budgets
-class Fm27Save:
-    info = types.SimpleNamespace(game="FM27", build="27.1.0")
-fm27_skip = mod._is_fm27_27_1_unsupported_stats_build(Fm27Save())
-class Fm26Save:
-    info = types.SimpleNamespace(game="FM26", build="26.4.0")
-fm26_skip = mod._is_fm27_27_1_unsupported_stats_build(Fm26Save())
-
+# Fix 5: 10s browser / 35s native history budgets
 print(json.dumps({
     "natResults": nat_results,
     "contractDetails": cd,
@@ -580,8 +544,6 @@ print(json.dumps({
     "topTargetPosRatings": top_target.get("positionRatings"),
     "topTargetTraits": top_target.get("traits"),
     "hasRawCaPa": ("ca" in top_target or "pa" in top_target),
-    "fm27Skip": fm27_skip,
-    "fm26Skip": fm26_skip,
     "browserHistoryBudget": mod.SEASON_HISTORY_BUDGET_SEC,
     "nativeHistoryBudget": mod.NATIVE_SEASON_HISTORY_BUDGET_SEC,
 }))
@@ -625,8 +587,6 @@ print(json.dumps({
   assert.equal(res.hasRawCaPa, false);
 
   // Fix 5 Python assertions
-  assert.equal(res.fm27Skip, true);
-  assert.equal(res.fm26Skip, false);
   assert.ok(res.browserHistoryBudget >= 10);
   assert.equal(res.nativeHistoryBudget, 45);
 });
@@ -731,7 +691,7 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=49/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=51/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'

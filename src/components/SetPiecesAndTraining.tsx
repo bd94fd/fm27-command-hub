@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { PlayerRecord } from '../types/fm27';
 import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -226,7 +227,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-8 overflow-x-auto">
+            <ScrollableTableRegion
+              label="Set-piece assignments"
+              className="lg:col-span-8 overflow-x-auto"
+            >
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -258,7 +262,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           </div>
         </div>
       )}

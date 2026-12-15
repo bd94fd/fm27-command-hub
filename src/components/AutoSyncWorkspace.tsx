@@ -19,6 +19,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
+import { FIRST_TASKS } from '../utils/onboardingCopy';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -30,6 +31,7 @@ import {
   ShieldCheck,
   Zap,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
@@ -63,9 +65,12 @@ import type {
 } from '../services/fmSaveReader';
 import { useUploadWakeLock } from '../hooks/useUploadWakeLock';
 import {
+  InlineControlSkeleton,
   JourneyPanelSkeleton,
   UploadProgressSkeleton,
+  WorkspaceCardSkeleton,
 } from './WorkspaceSkeletons';
+import { LazyBoundary } from './LazyBoundary';
 import {
   ChatTurnPayload,
   clearClubChatHistory,
@@ -433,6 +438,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       ? window.matchMedia('(min-width: 768px)').matches
       : true
   );
+  const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(false);
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
@@ -454,6 +460,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setChatState({ clubKey: chatClubKey, turns: [] });
       setChatError(null);
       setChatFallbackNotice(null);
+      setDismissedFirstTasks(false);
       return;
     }
     if (chatState.clubKey !== chatClubKey) {
@@ -1095,6 +1102,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               role="tab"
               aria-selected={isSelected}
               aria-controls={`hub-panel-${panelId}`}
+              tabIndex={isSelected ? 0 : -1}
               onClick={() => setMobileHubView(viewId)}
               onKeyDown={(e) => {
                 let nextIndex: number | null = null;
@@ -1137,7 +1145,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             fastSyncManuallyToggledRef.current = true;
             setFastSync(checked);
           }}
-          onNavigate={onNavigate}
         />
       ) : mobileHubView === 'chat' ? (
         /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
@@ -1149,12 +1156,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               className="border-0 bg-transparent dark:bg-transparent p-0"
               rightSlot={
                 <>
-                  <Suspense fallback={null}>
+                  <LazyBoundary
+                    scopeLabel="Analyst Level"
+                    fallback={
+                      <InlineControlSkeleton
+                        label="Analyst level picker"
+                        widthClass="w-24"
+                        heightClass="h-9"
+                      />
+                    }
+                  >
                     <AnalystLevelPicker
                       value={reasoningMode}
                       onChange={(next) => setReasoningMode(next)}
                     />
-                  </Suspense>
+                  </LazyBoundary>
                   {(showSyncStatusControl || turns.length > 0) && (
                     <button
                       type="button"
@@ -1199,12 +1215,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
 
             <div className="hidden md:flex items-center gap-1.5 shrink-0">
-              <Suspense fallback={null}>
+              <LazyBoundary
+                scopeLabel="Analyst Level"
+                fallback={
+                  <InlineControlSkeleton
+                    label="Analyst level picker"
+                    widthClass="w-36"
+                    heightClass="h-8"
+                  />
+                }
+              >
                 <AnalystLevelPicker
                   value={reasoningMode}
                   onChange={(next) => setReasoningMode(next)}
                 />
-              </Suspense>
+              </LazyBoundary>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
@@ -1549,6 +1574,43 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         className={mobileHubView === 'chat' ? 'block' : 'hidden'}
       >
         <div className="p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
+        {/* Dismissible Post-Import Quick-Start Strip */}
+        {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Start with your squad
+              </h3>
+              <IconButton
+                aria-label="Dismiss quick-start tasks"
+                onClick={() => setDismissedFirstTasks(true)}
+                className="rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {FIRST_TASKS.map((task) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => onNavigate?.(task.tab)}
+                  className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {task.label}
+                    </span>
+                    <span className="block text-micro leading-snug text-slate-600 dark:text-slate-400">
+                      {task.hint}
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
         <div
           className={`${
@@ -1598,7 +1660,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
 
         {(turns.length > 0 || isSending) && (
-          <Suspense fallback={null}>
+          <LazyBoundary
+            scopeLabel="Analyst Chat Feed"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Analyst conversation"
+                heightClass="min-h-[220px]"
+                rows={3}
+              />
+            }
+          >
             <AnalystChatFeed
               turns={turns}
               isSending={isSending}
@@ -1609,7 +1680,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
               onCancel={() => analystAbortRef.current?.abort()}
             />
-          </Suspense>
+          </LazyBoundary>
         )}
 
         {chatFallbackNotice && (
@@ -1712,7 +1783,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   : 'hidden md:block md:px-5 md:pb-5'
               }
             >
-              <Suspense fallback={null}>
+              <LazyBoundary
+                scopeLabel="Next Match Briefing"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Next match briefing"
+                    heightClass="min-h-[160px]"
+                    rows={2}
+                  />
+                }
+              >
                 <NextMatchBriefingCard
                   briefing={nextBriefing}
                   onAskAnalyst={(prompt) => {
@@ -1720,7 +1800,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     void handleSendToAnalyst(undefined, prompt);
                   }}
                 />
-              </Suspense>
+              </LazyBoundary>
             </div>
           );
         })()}
@@ -1735,7 +1815,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           className="p-3.5 sm:p-5 space-y-4"
         >
           {hydratedFmSave && liveGovernance && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Club Governance"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Club governance"
+                  heightClass="min-h-[84px]"
+                  compact
+                />
+              }
+            >
               <ClubGovernanceBanner
                 governance={liveGovernance}
                 extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
@@ -1745,12 +1834,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 }}
                 onOpenCalibrationLab={onOpenCalibrationLab}
               />
-            </Suspense>
+            </LazyBoundary>
           )}
           {financesPanel ? (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Club Finances"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Club finances"
+                  heightClass="min-h-[220px]"
+                  rows={3}
+                />
+              }
+            >
               <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
-            </Suspense>
+            </LazyBoundary>
           ) : !liveGovernance ? (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -1773,16 +1871,34 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           className="p-3.5 sm:p-5 space-y-3"
         >
           {hydratedFmSave && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Save Verification"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Save verification"
+                  heightClass="min-h-[84px]"
+                  compact
+                />
+              }
+            >
               <LiveFmSaveProofCard hydrated={hydratedFmSave} />
-            </Suspense>
+            </LazyBoundary>
           )}
 
           {decodedSavePayload ? (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Save Diagnostics"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Save diagnostics"
+                  heightClass="min-h-[200px]"
+                  rows={3}
+                />
+              }
+            >
               <DataQualityPanel decodedSave={decodedSavePayload} />
               <SaveCompatibilityPanel compatibility={saveCompatibility} />
-            </Suspense>
+            </LazyBoundary>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -1825,7 +1941,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           aria-labelledby="hub-tab-journey"
           className="p-3.5 sm:p-5 space-y-4"
         >
-          <Suspense fallback={<JourneyPanelSkeleton />}>
+          <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
             <SeasonRecapAwardsCard
               clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
               saveDate={hydratedFmSave?.saveDateLabel || '--'}
@@ -1861,7 +1977,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 });
               }}
             />
-          </Suspense>
+          </LazyBoundary>
         </div>
       )}
     </div>

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { findFocusAnchor, trapTabKey } from './focusTrap.ts';
 
@@ -163,4 +165,22 @@ test('the focus anchor falls back to a header control, then nothing', () => {
 
   assert.equal(findFocusAnchor(fakeDoc({}) as never), null);
   assert.equal(findFocusAnchor(null), null);
+});
+
+test('Fm27BinaryCalibrationLab wires the shared modal dialog and Tab trap contract', () => {
+  const lab = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/Fm27BinaryCalibrationLab.tsx'),
+    'utf8'
+  );
+
+  assert.match(lab, /import\s*\{\s*useModalDialog\s*\}\s*from\s*'\.\.\/hooks\/useModalDialog'/);
+  assert.match(lab, /import\s*\{\s*trapTabKey\s*\}\s*from\s*'\.\.\/utils\/focusTrap'/);
+  assert.match(lab, /const rootRef = useRef<HTMLDivElement \| null>\(null\)/);
+  assert.match(lab, /const surfaceRef = useRef<HTMLDivElement \| null>\(null\)/);
+  assert.match(lab, /useModalDialog\(\{\s*isOpen,\s*onClose,\s*surfaceRef,\s*rootRef\s*\}\)/);
+  assert.match(lab, /ref=\{rootRef\}/);
+  assert.match(lab, /ref=\{surfaceRef\}/);
+  assert.match(lab, /tabIndex=\{-1\}/);
+  assert.match(lab, /trapTabKey\(e,\s*surfaceRef\.current,\s*document\.activeElement\)/);
+  assert.doesNotMatch(lab, /useSheetHistory/);
 });
