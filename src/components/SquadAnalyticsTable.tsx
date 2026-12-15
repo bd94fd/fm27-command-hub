@@ -9,7 +9,7 @@ import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { MatchLogEntry, PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -118,12 +118,22 @@ interface SquadAnalyticsTableProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
+  shortlists?: ShortlistRecord[];
+  onCreateShortlist?: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
+  onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
 }
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
   onAskAnalyst,
   onOpenKnowledgeBase,
+  shortlists = [],
+  onCreateShortlist,
+  onAddPlayersToShortlist,
   players,
   matches = [],
   clubName,
@@ -803,6 +813,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               cardMetricColumns={cardMetricColumns}
               handleHeaderSortClick={handleHeaderSortClick}
               setVisibleRowLimit={setVisibleRowLimit}
+              clubName={clubName}
+              shortlists={shortlists}
+              onCreateShortlist={onCreateShortlist}
+              onAddPlayersToShortlist={onAddPlayersToShortlist}
             />
           )}
         </div>

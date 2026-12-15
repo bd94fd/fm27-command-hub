@@ -192,12 +192,18 @@ export interface AppMainContentProps {
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
+  onSetTargetsTrackedBulk?: ComponentProps<typeof RecruitmentWorkspace>['onSetTargetsTrackedBulk'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
   onDeleteCase: ComponentProps<typeof RecruitmentWorkspace>['onDeleteCase'];
   onCreateShortlist: ComponentProps<typeof RecruitmentWorkspace>['onCreateShortlist'];
   onDeleteShortlist: ComponentProps<typeof RecruitmentWorkspace>['onDeleteShortlist'];
+  onAddToShortlist?: ComponentProps<typeof RecruitmentWorkspace>['onAddToShortlist'];
+  onAddPlayersToShortlist?: ComponentProps<typeof RecruitmentWorkspace>['onAddPlayersToShortlist'];
   onRemoveFromShortlist: ComponentProps<typeof RecruitmentWorkspace>['onRemoveFromShortlist'];
+  onRemovePlayersFromShortlist?: ComponentProps<
+    typeof RecruitmentWorkspace
+  >['onRemovePlayersFromShortlist'];
 }
 
 export function AppMainContent(props: AppMainContentProps) {
@@ -276,12 +282,16 @@ export function AppMainContent(props: AppMainContentProps) {
     developerDiagnosticsEnabled = false,
     onOpenCalibrationLab,
     onToggleTrackTarget,
+    onSetTargetsTrackedBulk,
     onAddCase,
     onUpdateCase,
     onDeleteCase,
     onCreateShortlist,
     onDeleteShortlist,
+    onAddToShortlist,
+    onAddPlayersToShortlist,
     onRemoveFromShortlist,
+    onRemovePlayersFromShortlist,
   } = props;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
@@ -557,6 +567,9 @@ export function AppMainContent(props: AppMainContentProps) {
                   hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length
                 }
                 onSelectPlayer={onSelectPlayer}
+                shortlists={shortlists}
+                onCreateShortlist={onCreateShortlist}
+                onAddPlayersToShortlist={onAddPlayersToShortlist}
               />
             </Suspense>
           </AppErrorBoundary>
@@ -597,6 +610,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 }
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
+                onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
                 onAskAnalyst={onAskAnalystPrompt}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 onAddCase={onAddCase}
@@ -604,7 +618,10 @@ export function AppMainContent(props: AppMainContentProps) {
                 onDeleteCase={onDeleteCase}
                 onCreateShortlist={onCreateShortlist}
                 onDeleteShortlist={onDeleteShortlist}
+                onAddToShortlist={onAddToShortlist}
+                onAddPlayersToShortlist={onAddPlayersToShortlist}
                 onRemoveFromShortlist={onRemoveFromShortlist}
+                onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
               />
             </Suspense>

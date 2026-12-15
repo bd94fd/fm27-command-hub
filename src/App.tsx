@@ -660,8 +660,11 @@ export default function App() {
   const handleCreateShortlist = recruitment.createShortlist;
   const handleDeleteShortlist = recruitment.deleteShortlist;
   const handleAddPlayerToShortlist = recruitment.addPlayerToShortlist;
+  const handleAddPlayersToShortlist = recruitment.addPlayersToShortlist;
   const handleRemovePlayerFromShortlist = recruitment.removePlayerFromShortlist;
+  const handleRemovePlayersFromShortlist = recruitment.removePlayersFromShortlist;
   const handleToggleTrackTarget = recruitment.toggleTrackTarget;
+  const handleSetTargetsTrackedBulk = recruitment.setTargetsTrackedBulk;
   const handleToggleTrackPlayerFromModal = recruitment.toggleTrackPlayerFromModal;
 
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
@@ -835,12 +838,16 @@ export default function App() {
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
             onOpenCalibrationLab={handleOpenCalibrationLab}
             onToggleTrackTarget={handleToggleTrackTarget}
+            onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
             onAddCase={handleAddRecruitmentCase}
             onUpdateCase={handleUpdateRecruitmentCase}
             onDeleteCase={handleDeleteRecruitmentCase}
             onCreateShortlist={handleCreateShortlist}
             onDeleteShortlist={handleDeleteShortlist}
+            onAddToShortlist={handleAddPlayerToShortlist}
+            onAddPlayersToShortlist={handleAddPlayersToShortlist}
             onRemoveFromShortlist={handleRemovePlayerFromShortlist}
+            onRemovePlayersFromShortlist={handleRemovePlayersFromShortlist}
           />
 
           <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">

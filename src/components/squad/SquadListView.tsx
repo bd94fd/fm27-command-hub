@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { RotateCcw } from 'lucide-react';
-import type { PlayerRecord } from '../../types/fm27';
+import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
 import type {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -33,6 +33,13 @@ import { SquadCardsList } from './SquadCardsList';
 import { SquadDataTable } from './SquadDataTable';
 import { SquadListFooter } from './SquadListFooter';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
+import { useRowSelection } from '../../hooks/useRowSelection';
+import { BulkSelectionBar } from '../BulkSelectionBar';
+import { useCompareTray } from '../../context/CompareTrayContext';
+import { buildCompareTargetFromSquadPlayer } from '../../utils/recruitmentHelpers';
+import { buildFilteredSquadCsv, buildSluggedCsvFileName } from '../../utils/reportExport';
+import { downloadTextFile } from '../../utils/reportDelivery';
+import { feedback } from '../../utils/feedbackBus';
 
 interface SquadListViewProps {
   youthReservesCount: number;
@@ -97,6 +104,14 @@ interface SquadListViewProps {
   cardMetricColumns: SquadColumnId[];
   handleHeaderSortClick: (nextKey: SquadSortKey) => void;
   setVisibleRowLimit: Dispatch<SetStateAction<number>>;
+  clubName?: string;
+  shortlists?: ShortlistRecord[];
+  onCreateShortlist?: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
+  onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
 }
 
 export const SquadListView: React.FC<SquadListViewProps> = ({
@@ -162,7 +177,79 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   cardMetricColumns,
   handleHeaderSortClick,
   setVisibleRowLimit,
+  clubName,
+  shortlists = [],
+  onCreateShortlist,
+  onAddPlayersToShortlist,
 }) => {
+  const selection = useRowSelection();
+  const compareTray = useCompareTray();
+
+  const visibleRowIds = useMemo(() => visibleRows.map((row) => row.player.id), [visibleRows]);
+  const selectedPlayers = useMemo(
+    () =>
+      filteredRows
+        .filter((row) => selection.selectedIds.has(row.player.id))
+        .map((row) => row.player),
+    [filteredRows, selection.selectedIds],
+  );
+
+  const handleExportFilteredCsv = () => {
+    if (filteredRows.length === 0) return;
+    const csv = buildFilteredSquadCsv(filteredRows.map((row) => row.player));
+    const filename = buildSluggedCsvFileName('fm27-squad-filtered', clubName);
+    if (downloadTextFile(filename, csv)) {
+      feedback.success(
+        `Exported ${filteredRows.length} ${filteredRows.length === 1 ? 'player' : 'players'} to CSV`,
+      );
+    } else {
+      feedback.error('Could not download CSV in this browser.');
+    }
+  };
+
+  const handleExportSelectedCsv = () => {
+    if (selectedPlayers.length === 0) return;
+    const csv = buildFilteredSquadCsv(selectedPlayers);
+    const filename = buildSluggedCsvFileName('fm27-squad-selected', clubName);
+    if (downloadTextFile(filename, csv)) {
+      feedback.success(
+        `Exported ${selectedPlayers.length} selected ${selectedPlayers.length === 1 ? 'player' : 'players'} to CSV`,
+      );
+    } else {
+      feedback.error('Could not download CSV in this browser.');
+    }
+  };
+
+  const handleBulkAddToCompare = () => {
+    let added = 0;
+    let skippedFull = 0;
+    for (const player of selectedPlayers) {
+      const target = buildCompareTargetFromSquadPlayer(player, clubName);
+      if (compareTray.isInTray(target.uid)) continue;
+      const result = compareTray.toggle(target);
+      if (result === 'added') added += 1;
+      else if (result === 'full') skippedFull += 1;
+    }
+    if (added > 0 && skippedFull > 0) {
+      feedback.info(`Added ${added} to Compare Tray (3-player maximum reached).`);
+    } else if (added > 0) {
+      feedback.success(`Added ${added} ${added === 1 ? 'player' : 'players'} to Compare Tray`);
+    } else if (skippedFull > 0) {
+      feedback.info('Compare tray holds up to 3 players — remove one first.');
+    } else {
+      feedback.info('Selected players are already in Compare Tray.');
+    }
+  };
+
+  const handleBulkAddToShortlist = (shortlistId: string) => {
+    if (!onAddPlayersToShortlist || selectedPlayers.length === 0) return;
+    onAddPlayersToShortlist(
+      shortlistId,
+      selectedPlayers.map((player) => player.id),
+    );
+    selection.clear();
+  };
+
   return (
     <div className="mt-3 space-y-2.5">
       <SquadListToolbar
@@ -189,6 +276,8 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         setDisplayMode={setDisplayMode}
         setDisplayManuallySet={setDisplayManuallySet}
         presetTabIdPrefix="squad-view-presets"
+        onExportCsv={handleExportFilteredCsv}
+        filteredCount={filteredRows.length}
       />
 
       <SquadFilterDrawer
@@ -293,6 +382,11 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
             handleHeaderSortClick={handleHeaderSortClick}
             visibleRows={visibleRows}
             onSelectPlayer={onSelectPlayer}
+            selectedIds={selection.selectedIds}
+            onToggleSelect={selection.toggle}
+            onToggleSelectAll={selection.toggleAll}
+            allSelected={selection.isAllSelected(visibleRowIds)}
+            someSelected={selection.isIndeterminate(visibleRowIds)}
           />
         )}
 
@@ -302,6 +396,27 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
           setVisibleRowLimit={setVisibleRowLimit}
         />
       </div>
+
+      <BulkSelectionBar
+        selectedCount={selectedPlayers.length}
+        onClear={selection.clear}
+        shortlists={shortlists}
+        onAddToShortlist={onAddPlayersToShortlist ? handleBulkAddToShortlist : undefined}
+        onCreateShortlistAndAdd={
+          onCreateShortlist
+            ? (name, description) => {
+                onCreateShortlist(
+                  name,
+                  description,
+                  selectedPlayers.map((player) => player.id),
+                );
+                selection.clear();
+              }
+            : undefined
+        }
+        onBulkAddToCompare={handleBulkAddToCompare}
+        onExportSelectedCsv={handleExportSelectedCsv}
+      />
     </div>
   );
 };

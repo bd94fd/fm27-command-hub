@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  addPlayersToShortlist,
   addPlayerToShortlist,
   appendRecruitmentCase,
   appendShortlist,
   patchRecruitmentCase,
+  removePlayersFromShortlist,
   removePlayerFromShortlist,
   removeRecruitmentCase,
   removeShortlist,
@@ -131,4 +133,39 @@ test('removing a player keeps the rest of the list in order', () => {
 test('removing a player from an unknown shortlist changes nothing', () => {
   const lists = [shortlist('a', ['p1'])];
   assert.deepEqual(removePlayerFromShortlist(lists, 'missing', 'p1'), lists);
+});
+
+test('appendShortlist deduplicates initialPlayerIds when provided', () => {
+  const next = appendShortlist(
+    [shortlist('a', ['p1'])],
+    'Winter Targets',
+    'Priority CMs',
+    'sl-2',
+    '2026-05-05T00:00:00.000Z',
+    ['p2', 'p3', 'p2', ''],
+  );
+  assert.deepEqual(next[0].playerIds, ['p2', 'p3']);
+  assert.equal(next[0].description, 'Priority CMs');
+});
+
+test('addPlayersToShortlist adds multiple unique players and skips existing or empty ids', () => {
+  const lists = [shortlist('a', ['p1']), shortlist('b', ['p9'])];
+  const next = addPlayersToShortlist(lists, 'a', ['p1', 'p2', 'p3', 'p2', '']);
+  assert.deepEqual(next[0].playerIds, ['p1', 'p2', 'p3']);
+  assert.deepEqual(next[1].playerIds, ['p9']);
+
+  // Empty additions return unchanged contents
+  assert.deepEqual(addPlayersToShortlist(lists, 'a', []), lists);
+  // Unknown shortlist leaves lists intact
+  assert.deepEqual(addPlayersToShortlist(lists, 'missing', ['p4']), lists);
+});
+
+test('removePlayersFromShortlist drops multiple ids in one pass', () => {
+  const lists = [shortlist('a', ['p1', 'p2', 'p3', 'p4']), shortlist('b', ['p2'])];
+  const next = removePlayersFromShortlist(lists, 'a', ['p2', 'p4']);
+  assert.deepEqual(next[0].playerIds, ['p1', 'p3']);
+  assert.deepEqual(next[1].playerIds, ['p2']);
+
+  assert.deepEqual(removePlayersFromShortlist(lists, 'a', []), lists);
+  assert.deepEqual(removePlayersFromShortlist(lists, 'missing', ['p1']), lists);
 });
