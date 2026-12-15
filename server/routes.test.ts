@@ -570,6 +570,8 @@ describe('server routes & JSON 404', () => {
     assert.match(dockerfileSrc, /AS builder/);
     assert.match(dockerfileSrc, /AS runtime/);
     assert.match(dockerfileSrc, /USER node/);
+    assert.match(dockerfileSrc, /npm ci/);
+    assert.match(dockerfileSrc, /npm prune --omit=dev/);
 
     const dockerignoreSrc = fs.readFileSync(path.resolve(process.cwd(), '.dockerignore'), 'utf8');
     assert.match(dockerignoreSrc, /src\/\*\*\/\*\.test\.ts/);
