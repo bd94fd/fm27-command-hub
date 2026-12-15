@@ -32,6 +32,7 @@ import {
   shareReportLink,
 } from '../utils/reportDelivery';
 import type { FeedbackTone } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 interface ShareReportModalProps {
@@ -113,6 +114,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     const filename = buildReportFileName(kind, context, 'csv');
     const ok = downloadTextFile(filename, csv, 'text/csv');
     if (ok) {
+      captureEvent('report_exported', { report_kind: kind, format: 'csv' });
       notify(`${REPORT_LABELS[kind]} CSV saved.`);
     } else {
       notify('Could not save the CSV in this browser.', 'error');
@@ -124,6 +126,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     try {
       const ok = await downloadReportCardPng(cardSvg, buildReportFileName(kind, context, 'png'));
       if (ok) {
+        captureEvent('report_exported', { report_kind: kind, format: 'png' });
         notify(`${REPORT_LABELS[kind]} card saved as PNG.`);
       } else {
         notify('Could not build the PNG in this browser.', 'error');
@@ -137,6 +140,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     const report = buildPrintableReportHtml(cardModel, buildReportRows(kind, context));
     const ok = printHtmlDocument(report.html);
     if (ok) {
+      captureEvent('report_exported', { report_kind: kind, format: 'print' });
       notify('Print sheet ready. Choose Save as PDF to keep a copy.');
     } else {
       notify('This browser would not open the print sheet.', 'error');
@@ -158,6 +162,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         text: 'Read-only FM27 club summary.',
         url,
       });
+      if (outcome === 'shared' || outcome === 'copied') {
+        captureEvent('club_summary_link_shared', { method: outcome });
+      }
       if (outcome === 'shared') notify('Club summary link shared.');
       else if (outcome === 'copied')
         notify('Read-only club summary link copied to your clipboard.');

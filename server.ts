@@ -21,6 +21,7 @@ import {
 } from './server/middleware/securityGuard.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
 import { buildServerErrorEvent, logServerError } from './server/errorReporting.ts';
+import { emitPostHogLog, shutdownPostHogLogs } from './server/posthogLogs.ts';
 import {
   createServerSentryRuntime,
   type ServerSentryRuntime,
@@ -252,6 +253,11 @@ async function startServer() {
 
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`FM27 Command Hub running on http://localhost:${config.port}`);
+    emitPostHogLog('info', 'FM27 Command Hub server started', {
+      port: config.port,
+      node_env: config.nodeEnv,
+      hub_access_token_required: Boolean(config.hubAccessToken),
+    });
   });
 
   warmServerPythonRuntime();
@@ -261,6 +267,7 @@ async function startServer() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`Received ${signal}, shutting down FM27 Command Hub gracefully...`);
+    emitPostHogLog('info', 'FM27 Command Hub server shutting down', { signal });
     const forceTimer = setTimeout(() => {
       process.exit(0);
     }, 8_000);
@@ -270,6 +277,7 @@ async function startServer() {
       void Promise.allSettled([
         cleanupAllPendingUploadsAndJobs(),
         geminiService.shutdown(),
+        shutdownPostHogLogs(),
         sentryRuntime.flush(2000),
       ]).finally(() => {
         process.exit(0);

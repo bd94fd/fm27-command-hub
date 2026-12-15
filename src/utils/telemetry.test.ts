@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  captureEvent,
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
   initTelemetry,
@@ -10,210 +11,435 @@ import {
   type PostHogInitOptions,
   type SentryInitOptions,
 } from './telemetry.ts';
+import {
+  resetUsageSignalStateForTests,
+  setUsageSignalsEnabled,
+  USAGE_PREFERENCE_STORAGE_KEY,
+  type UsageStorage,
+} from './usageSignals.ts';
 
-test('normalizeEnvValue trims valid strings and rejects empty or non-string values', () => {
-  assert.equal(normalizeEnvValue(undefined), undefined);
-  assert.equal(normalizeEnvValue(null), undefined);
-  assert.equal(normalizeEnvValue(42), undefined);
-  assert.equal(normalizeEnvValue(''), undefined);
-  assert.equal(normalizeEnvValue('   \t\n '), undefined);
-  assert.equal(normalizeEnvValue('  https://example.com  '), 'https://example.com');
-});
+class FakeStorage implements UsageStorage {
+  private readonly values = new Map<string, string>();
 
-test('initClientTelemetry is a clean no-op when env vars are unset', async () => {
-  resetTelemetryStateForTests();
-  const result = await initClientTelemetry();
-  assert.deepEqual(result, { sentry: false, posthog: false });
-});
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
 
-test('initTelemetry skips loading SDKs when env vars are missing or whitespace', async () => {
-  resetTelemetryStateForTests();
-  let sentryLoads = 0;
-  let posthogLoads = 0;
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
 
-  const result = await initTelemetry(
-    {
-      sentryDsn: '   ',
-      posthogKey: '',
-    },
-    {
-      loadSentry: async () => {
-        sentryLoads += 1;
-        return { init: () => {} };
+  removeItem(key: string): void {
+    this.values.delete(key);
+  }
+}
+
+describe('telemetry', () => {
+  let storage: FakeStorage;
+  let originalWindow: PropertyDescriptor | undefined;
+  let originalLocalStorage: PropertyDescriptor | undefined;
+  let originalNavigator: PropertyDescriptor | undefined;
+
+  function installStorage(next: UsageStorage | null): void {
+    if (next) {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: next,
+        configurable: true,
+        writable: true,
+      });
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  }
+
+  function setNavigator(value: Record<string, unknown>): void {
+    Object.defineProperty(globalThis, 'navigator', {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Reflect.deleteProperty(globalThis, 'window');
+    setNavigator({});
+    storage = new FakeStorage();
+    installStorage(storage);
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+  });
+
+  afterEach(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
+
+  test('normalizeEnvValue trims valid strings and rejects empty or non-string values', () => {
+    assert.equal(normalizeEnvValue(undefined), undefined);
+    assert.equal(normalizeEnvValue(null), undefined);
+    assert.equal(normalizeEnvValue(42), undefined);
+    assert.equal(normalizeEnvValue(''), undefined);
+    assert.equal(normalizeEnvValue('   \t\n '), undefined);
+    assert.equal(normalizeEnvValue('  https://example.com  '), 'https://example.com');
+  });
+
+  test('initClientTelemetry is a clean no-op when env vars are unset', async () => {
+    const result = await initClientTelemetry();
+    assert.deepEqual(result, { sentry: false, posthog: false });
+  });
+
+  test('initTelemetry skips loading SDKs when env vars are missing or whitespace', async () => {
+    let sentryLoads = 0;
+    let posthogLoads = 0;
+
+    const result = await initTelemetry(
+      {
+        sentryDsn: '   ',
+        posthogKey: '',
       },
-      loadPostHog: async () => {
-        posthogLoads += 1;
-        return { init: () => {} };
+      {
+        loadSentry: async () => {
+          sentryLoads += 1;
+          return { init: () => {} };
+        },
+        loadPostHog: async () => {
+          posthogLoads += 1;
+          return { init: () => {} };
+        },
       },
-    },
-  );
+    );
 
-  assert.deepEqual(result, { sentry: false, posthog: false });
-  assert.equal(sentryLoads, 0);
-  assert.equal(posthogLoads, 0);
-});
+    assert.deepEqual(result, { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+    assert.equal(posthogLoads, 0);
+  });
 
-test('initTelemetry initializes Sentry only when VITE_SENTRY_DSN is set', async () => {
-  resetTelemetryStateForTests();
-  const sentryCalls: SentryInitOptions[] = [];
-  let posthogLoads = 0;
+  test('initTelemetry initializes Sentry only when VITE_SENTRY_DSN is set', async () => {
+    const sentryCalls: SentryInitOptions[] = [];
+    let posthogLoads = 0;
 
-  const result = await initTelemetry(
-    {
-      sentryDsn: ' https://public@o123.ingest.sentry.io/456 ',
-      sentryEnvironment: 'production',
-      sentryRelease: '1.0.0',
-    },
-    {
+    const result = await initTelemetry(
+      {
+        sentryDsn: ' https://public@o123.ingest.sentry.io/456 ',
+        sentryEnvironment: 'production',
+        sentryRelease: '1.0.0',
+      },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            sentryCalls.push(options);
+          },
+        }),
+        loadPostHog: async () => {
+          posthogLoads += 1;
+          return { init: () => {} };
+        },
+      },
+    );
+
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.equal(posthogLoads, 0);
+    assert.deepEqual(sentryCalls, [
+      {
+        dsn: 'https://public@o123.ingest.sentry.io/456',
+        environment: 'production',
+        release: '1.0.0',
+        tracesSampleRate: 0.1,
+        sendDefaultPii: false,
+      },
+    ]);
+  });
+
+  test('initTelemetry initializes PostHog with default host, replay/heatmap, and exception capture options', async () => {
+    const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
+    let sentryLoads = 0;
+
+    const result = await initTelemetry(
+      {
+        posthogKey: ' phc_test_key_123 ',
+      },
+      {
+        loadSentry: async () => {
+          sentryLoads += 1;
+          return { init: () => {} };
+        },
+        loadPostHog: async () => ({
+          init: (key, options) => {
+            posthogCalls.push({ key, options });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(sentryLoads, 0);
+    assert.deepEqual(posthogCalls, [
+      {
+        key: 'phc_test_key_123',
+        options: {
+          api_host: DEFAULT_POSTHOG_HOST,
+          autocapture: true,
+          capture_pageview: true,
+          capture_pageleave: true,
+          enable_heatmaps: true,
+          disable_session_recording: false,
+          capture_exceptions: {
+            capture_unhandled_errors: true,
+            capture_unhandled_rejections: true,
+            capture_console_errors: false,
+          },
+        },
+      },
+    ]);
+  });
+
+  test('initTelemetry initializes both Sentry and PostHog with custom host and stays idempotent', async () => {
+    let sentryInitCount = 0;
+    const posthogHosts: string[] = [];
+
+    const loaders = {
       loadSentry: async () => ({
-        init: (options) => {
-          sentryCalls.push(options);
+        init: () => {
+          sentryInitCount += 1;
         },
       }),
-      loadPostHog: async () => {
-        posthogLoads += 1;
-        return { init: () => {} };
-      },
-    },
-  );
-
-  assert.deepEqual(result, { sentry: true, posthog: false });
-  assert.equal(posthogLoads, 0);
-  assert.deepEqual(sentryCalls, [
-    {
-      dsn: 'https://public@o123.ingest.sentry.io/456',
-      environment: 'production',
-      release: '1.0.0',
-      tracesSampleRate: 0.1,
-      sendDefaultPii: false,
-    },
-  ]);
-});
-
-test('initTelemetry initializes PostHog with default host and replay/heatmap options', async () => {
-  resetTelemetryStateForTests();
-  const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
-  let sentryLoads = 0;
-
-  const result = await initTelemetry(
-    {
-      posthogKey: ' phc_test_key_123 ',
-    },
-    {
-      loadSentry: async () => {
-        sentryLoads += 1;
-        return { init: () => {} };
-      },
       loadPostHog: async () => ({
-        init: (key, options) => {
-          posthogCalls.push({ key, options });
+        init: (_key: string, options?: PostHogInitOptions) => {
+          if (options?.api_host) posthogHosts.push(options.api_host);
         },
       }),
-    },
-  );
+    };
 
-  assert.deepEqual(result, { sentry: false, posthog: true });
-  assert.equal(sentryLoads, 0);
-  assert.deepEqual(posthogCalls, [
-    {
-      key: 'phc_test_key_123',
-      options: {
-        api_host: DEFAULT_POSTHOG_HOST,
-        autocapture: true,
-        capture_pageview: true,
-        capture_pageleave: true,
-        enable_heatmaps: true,
-        disable_session_recording: false,
-      },
-    },
-  ]);
-});
-
-test('initTelemetry initializes both Sentry and PostHog with custom host and stays idempotent', async () => {
-  resetTelemetryStateForTests();
-  let sentryInitCount = 0;
-  const posthogHosts: string[] = [];
-
-  const loaders = {
-    loadSentry: async () => ({
-      init: () => {
-        sentryInitCount += 1;
-      },
-    }),
-    loadPostHog: async () => ({
-      init: (_key: string, options?: PostHogInitOptions) => {
-        if (options?.api_host) posthogHosts.push(options.api_host);
-      },
-    }),
-  };
-
-  const config = {
-    sentryDsn: 'https://public@o123.ingest.sentry.io/456',
-    posthogKey: 'phc_eu_key',
-    posthogHost: 'https://eu.i.posthog.com',
-  };
-
-  const first = await initTelemetry(config, loaders);
-  const second = await initTelemetry(config, loaders);
-
-  assert.deepEqual(first, { sentry: true, posthog: true });
-  assert.deepEqual(second, { sentry: false, posthog: false });
-  assert.equal(sentryInitCount, 1);
-  assert.deepEqual(posthogHosts, ['https://eu.i.posthog.com']);
-});
-
-test('initTelemetry isolates loader or init failures without breaking the other provider', async () => {
-  resetTelemetryStateForTests();
-  let posthogInitCount = 0;
-
-  const result = await initTelemetry(
-    {
+    const config = {
       sentryDsn: 'https://public@o123.ingest.sentry.io/456',
-      posthogKey: 'phc_ok_key',
-    },
-    {
-      loadSentry: async () => {
-        throw new Error('blocked by extension');
+      posthogKey: 'phc_eu_key',
+      posthogHost: 'https://eu.i.posthog.com',
+    };
+
+    const first = await initTelemetry(config, loaders);
+    const second = await initTelemetry(config, loaders);
+
+    assert.deepEqual(first, { sentry: true, posthog: true });
+    assert.deepEqual(second, { sentry: false, posthog: false });
+    assert.equal(sentryInitCount, 1);
+    assert.deepEqual(posthogHosts, ['https://eu.i.posthog.com']);
+  });
+
+  test('initTelemetry isolates loader or init failures without breaking the other provider', async () => {
+    let posthogInitCount = 0;
+
+    const result = await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_ok_key',
       },
-      loadPostHog: async () => ({
-        init: () => {
-          posthogInitCount += 1;
+      {
+        loadSentry: async () => {
+          throw new Error('blocked by extension');
         },
-      }),
-    },
-  );
+        loadPostHog: async () => ({
+          init: () => {
+            posthogInitCount += 1;
+          },
+        }),
+      },
+    );
 
-  assert.deepEqual(result, { sentry: false, posthog: true });
-  assert.equal(posthogInitCount, 1);
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(posthogInitCount, 1);
 
-  resetTelemetryStateForTests();
-  const posthogFail = await initTelemetry(
-    {
-      posthogKey: 'phc_fail_key',
-    },
-    {
-      loadPostHog: async () => ({
-        init: () => {
-          throw new Error('init error');
-        },
-      }),
-    },
-  );
-  assert.deepEqual(posthogFail, { sentry: false, posthog: false });
-});
+    resetTelemetryStateForTests();
+    const posthogFail = await initTelemetry(
+      {
+        posthogKey: 'phc_fail_key',
+      },
+      {
+        loadPostHog: async () => ({
+          init: () => {
+            throw new Error('init error');
+          },
+        }),
+      },
+    );
+    assert.deepEqual(posthogFail, { sentry: false, posthog: false });
+  });
 
-test('telemetry uses dynamic imports and main.tsx wires SpeedInsights without Vercel Web Analytics', () => {
-  const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
-  const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+  test('PostHog honors stored privacy opt-out and browser DNT/GPC signals at init time', async () => {
+    let posthogLoads = 0;
+    const loadPostHog = async () => {
+      posthogLoads += 1;
+      return { init: () => {}, capture: () => {} };
+    };
 
-  assert.doesNotMatch(telemetrySource, /^import\s+.*['"]@sentry\/react['"]/m);
-  assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js['"]/m);
-  assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
-  assert.match(telemetrySource, /import\(['"]posthog-js['"]\)/);
+    // Stored opt-out
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    const storedOptOut = await initTelemetry({ posthogKey: 'phc_test' }, { loadPostHog });
+    assert.deepEqual(storedOptOut, { sentry: false, posthog: false });
+    assert.equal(posthogLoads, 0);
+    assert.doesNotThrow(() => captureEvent('fm_save_imported', { transport: 'phone' }));
 
-  assert.doesNotMatch(mainSource, /@vercel\/analytics/);
-  assert.doesNotMatch(mainSource, /<Analytics\b/);
-  assert.match(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
-  assert.match(mainSource, /<SpeedInsights\s*\/>/);
-  assert.match(mainSource, /initClientTelemetry\(\)/);
+    // Browser Do Not Track
+    resetTelemetryStateForTests();
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'on');
+    setNavigator({ doNotTrack: '1' });
+    const dntResult = await initTelemetry({ posthogKey: 'phc_test' }, { loadPostHog });
+    assert.deepEqual(dntResult, { sentry: false, posthog: false });
+    assert.equal(posthogLoads, 0);
+
+    // Browser Global Privacy Control
+    resetTelemetryStateForTests();
+    setNavigator({ globalPrivacyControl: true });
+    const gpcResult = await initTelemetry({ posthogKey: 'phc_test' }, { loadPostHog });
+    assert.deepEqual(gpcResult, { sentry: false, posthog: false });
+    assert.equal(posthogLoads, 0);
+
+    // Unavailable storage treated as opt-out
+    resetTelemetryStateForTests();
+    setNavigator({});
+    installStorage(null);
+    const noStorageResult = await initTelemetry({ posthogKey: 'phc_test' }, { loadPostHog });
+    assert.deepEqual(noStorageResult, { sentry: false, posthog: false });
+    assert.equal(posthogLoads, 0);
+  });
+
+  test('runtime privacy toggle opts PostHog out immediately and resumes cleanly on opt-in', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    let optOutCalls = 0;
+    let optInCalls = 0;
+    let stopRecordingCalls = 0;
+    let startRecordingCalls = 0;
+
+    const initResult = await initTelemetry(
+      { posthogKey: 'phc_runtime_key', posthogHost: 'https://eu.i.posthog.com' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+          opt_out_capturing: () => {
+            optOutCalls += 1;
+          },
+          opt_in_capturing: () => {
+            optInCalls += 1;
+          },
+          stopSessionRecording: () => {
+            stopRecordingCalls += 1;
+          },
+          startSessionRecording: () => {
+            startRecordingCalls += 1;
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(initResult, { sentry: false, posthog: true });
+
+    captureEvent('match_logged', { source: 'MANUAL' });
+    assert.equal(captured.length, 1);
+
+    // Toggle OFF at runtime
+    setUsageSignalsEnabled(false);
+    assert.equal(optOutCalls, 1);
+    assert.equal(stopRecordingCalls, 1);
+
+    captureEvent('all_data_cleared');
+    assert.equal(captured.length, 1);
+
+    // Toggle back ON at runtime
+    setUsageSignalsEnabled(true);
+    assert.equal(optInCalls, 1);
+    assert.equal(startRecordingCalls, 1);
+
+    captureEvent('campaign_backup_exported');
+    assert.equal(captured.length, 2);
+    assert.deepEqual(captured[1], { event: 'campaign_backup_exported', properties: undefined });
+  });
+
+  test('runtime opt-in lazily initializes PostHog when user started opted out, unless DNT/GPC is active', async () => {
+    let initCalls = 0;
+    const captured: string[] = [];
+
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    const initial = await initTelemetry(
+      { posthogKey: 'phc_lazy_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {
+            initCalls += 1;
+          },
+          capture: (event) => {
+            captured.push(event);
+          },
+        }),
+      },
+    );
+    assert.deepEqual(initial, { sentry: false, posthog: false });
+    assert.equal(initCalls, 0);
+
+    // While DNT is active, toggling preference on must NOT initialize PostHog
+    setNavigator({ doNotTrack: '1' });
+    setUsageSignalsEnabled(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(initCalls, 0);
+
+    // Clear DNT and toggle on -> PostHog initializes lazily
+    setNavigator({});
+    setUsageSignalsEnabled(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(initCalls, 1);
+
+    captureEvent('report_exported', { report_kind: 'squad', format: 'csv' });
+    assert.deepEqual(captured, ['report_exported']);
+  });
+
+  test('captureEvent swallows SDK capture errors without throwing', async () => {
+    await initTelemetry(
+      { posthogKey: 'phc_throw_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: () => {
+            throw new Error('capture failed');
+          },
+        }),
+      },
+    );
+
+    assert.doesNotThrow(() => captureEvent('fm_save_imported', { transport: 'phone' }));
+  });
+
+  test('telemetry uses dynamic imports and main.tsx wires SpeedInsights without Vercel Web Analytics', () => {
+    const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
+    const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+
+    assert.doesNotMatch(telemetrySource, /^import\s+.*['"]@sentry\/react['"]/m);
+    assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js['"]/m);
+    assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
+    assert.match(telemetrySource, /import\(['"]posthog-js['"]\)/);
+
+    assert.doesNotMatch(mainSource, /@vercel\/analytics/);
+    assert.doesNotMatch(mainSource, /<Analytics\b/);
+    assert.match(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
+    assert.match(mainSource, /<SpeedInsights\s*\/>/);
+    assert.match(mainSource, /initClientTelemetry\(\)/);
+  });
 });

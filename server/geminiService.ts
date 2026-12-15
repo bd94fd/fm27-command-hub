@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   GoogleGenAI,
   ThinkingLevel,
@@ -287,6 +288,8 @@ export class GeminiService {
   private readonly sleep: (ms: number) => Promise<void>;
   private discoveryCache: DiscoveryCacheEntry | null = null;
   private lastUpstreamFailure: UpstreamFailureDiagnostic | null = null;
+  // One server run is one AI session unless a caller supplies a session id.
+  private readonly aiSessionId = randomUUID();
 
   constructor(options: GeminiServiceOptions = {}) {
     this.config = options.config ?? loadServerConfig();
@@ -490,6 +493,8 @@ export class GeminiService {
     const fallbackModel = this.config.fallbackModel || FALLBACK_GEMINI_MODEL;
     const fastModel = this.getFastModelId();
     const deadline = this.now() + timeoutMs;
+    // One trace per analyst turn: retries and model failovers share it.
+    const aiTraceId = options?.trace?.traceId?.trim() || randomUUID();
 
     const invoke = async (model: string, capDeadline = deadline, isFailover = false) => {
       const remainingMs = Math.min(deadline, capDeadline) - this.now();
@@ -523,6 +528,8 @@ export class GeminiService {
         const callPromise = this.observability?.enabled
           ? client.models.generateContent(requestParams, {
               ...options?.trace,
+              traceId: aiTraceId,
+              sessionId: options?.trace?.sessionId ?? this.aiSessionId,
               reasoningMode: options?.reasoningMode,
               isFailover,
             })
