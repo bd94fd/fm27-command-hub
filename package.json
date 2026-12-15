@@ -55,7 +55,6 @@
     "@google/genai": "^3.9.0",
     "@sentry/react": "^11.27.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "@vitejs/plugin-react": "^6.1.1",
     "compression": "^1.8.2",
