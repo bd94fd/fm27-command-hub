@@ -84,6 +84,145 @@ const AXE_OPTIONS = {
   runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
 };
 
+const MIN_TARGET_CSS_PX = 24;
+const TARGET_SIZE_TOLERANCE_PX = 0.1;
+
+/**
+ * Checks WCAG 2.2 SC 2.5.8 Target Size (Minimum): every visible interactive
+ * control must measure at least 24x24 CSS px unless an SC 2.5.8 exception
+ * applies (visually hidden sr-only skip links, inline prose links, or native
+ * checkboxes/radios wrapped in a passing <label>).
+ */
+async function runTargetSizeChecks(client, label, results) {
+  const raw = await client.evaluate(`(() => {
+    const MIN_PX = ${MIN_TARGET_CSS_PX - TARGET_SIZE_TOLERANCE_PX};
+    const selector = [
+      'a[href]',
+      'button',
+      'input:not([type="hidden"])',
+      'select',
+      'textarea',
+      'summary',
+      '[role="button"]',
+      '[role="link"]',
+      '[role="tab"]',
+      '[role="menuitem"]',
+      '[role="checkbox"]',
+      '[role="radio"]',
+      '[role="switch"]',
+      '[role="combobox"]',
+      '[role="slider"]',
+    ].join(', ');
+
+    const isVisuallyHidden = (el, style, rect) => {
+      if (el.classList.contains('sr-only')) return true;
+      if (
+        rect.width <= 1 &&
+        rect.height <= 1 &&
+        (style.overflow === 'hidden' || style.clip !== 'auto' || style.clipPath !== 'none')
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    const isInlineProseLink = (el, style) => {
+      if (el.tagName !== 'A' && el.getAttribute('role') !== 'link') return false;
+      if (style.display !== 'inline') return false;
+      const parent = el.parentElement;
+      if (!parent) return false;
+      const hasSiblingText = [...parent.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && (node.textContent || '').trim().length > 0,
+      );
+      if (hasSiblingText) return true;
+      return /^(P|LI|DD|DT|BLOCKQUOTE|FIGCAPTION)$/.test(parent.tagName);
+    };
+
+    const hasPassingLabelWrapper = (el) => {
+      if (el.tagName !== 'INPUT') return false;
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      if (type !== 'checkbox' && type !== 'radio') return false;
+      const labels = new Set();
+      const closestLabel = el.closest('label');
+      if (closestLabel) labels.add(closestLabel);
+      if (el.labels) {
+        for (const lbl of el.labels) labels.add(lbl);
+      }
+      for (const lbl of labels) {
+        const lblRect = lbl.getBoundingClientRect();
+        if (lblRect.width >= MIN_PX && lblRect.height >= MIN_PX) return true;
+      }
+      return false;
+    };
+
+    const candidates = [...document.querySelectorAll(selector)];
+    const violations = [];
+    let checked = 0;
+
+    for (const el of candidates) {
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      if (el.closest('[aria-hidden="true"]')) continue;
+      if (el.getClientRects().length === 0) continue;
+      const style = getComputedStyle(el);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        parseFloat(style.opacity) === 0
+      ) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (isVisuallyHidden(el, style, rect)) continue;
+      if (isInlineProseLink(el, style)) continue;
+      if (hasPassingLabelWrapper(el)) continue;
+
+      checked += 1;
+      if (rect.width < MIN_PX || rect.height < MIN_PX) {
+        const name = (
+          el.getAttribute('aria-label') ||
+          el.getAttribute('title') ||
+          el.textContent ||
+          el.tagName
+        )
+          .replace(/\\s+/g, ' ')
+          .trim()
+          .slice(0, 50);
+        violations.push({
+          tag: el.tagName.toLowerCase(),
+          name,
+          width: Math.round(rect.width * 10) / 10,
+          height: Math.round(rect.height * 10) / 10,
+        });
+      }
+    }
+
+    return JSON.stringify({ checked, violations });
+  })()`);
+
+  const { checked, violations } = JSON.parse(raw);
+  if (violations.length > 0) {
+    const sample = violations
+      .slice(0, 5)
+      .map((v) => `${v.tag}("${v.name}") ${v.width}x${v.height}px`)
+      .join(', ');
+    results.push({
+      profile: label.profile,
+      check: 'target-size: WCAG 2.2 SC 2.5.8 (>= 24x24px)',
+      ok: false,
+      detail: `${violations.length} undersized control(s) on ${label.screen} — ${sample}`,
+    });
+  } else {
+    results.push({
+      profile: label.profile,
+      check: 'target-size: all visible controls >= 24x24px',
+      ok: true,
+      detail: `${label.screen} (${checked} controls)`,
+    });
+  }
+  return violations;
+}
+
 /** Runs axe in the page and returns its violations, flattened for a report. */
 async function runAxe(client, label, results) {
   const raw = await client.evaluate(`(async () => {
@@ -416,7 +555,8 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
   const audit = async (screen) => {
     const label = { profile: profile.name, screen };
     await runAxe(client, label, results);
-    console.log(`  axe ${screen}: done`);
+    await runTargetSizeChecks(client, label, results);
+    console.log(`  axe + target-size ${screen}: done`);
   };
   await configureProfileViewport(client, browserSend, profile);
   await client.navigate(args.url, 3000);
@@ -446,7 +586,8 @@ async function runLoadedSaveChecks(
   const audit = async (screen) => {
     const label = { profile: profile.name, screen };
     await runAxe(client, label, results);
-    console.log(`  axe ${screen}: done`);
+    await runTargetSizeChecks(client, label, results);
+    console.log(`  axe + target-size ${screen}: done`);
   };
 
   await configureProfileViewport(client, browserSend, profile);

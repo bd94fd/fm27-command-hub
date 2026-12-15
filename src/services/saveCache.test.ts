@@ -8,7 +8,13 @@ import {
   diffSaveHistoryPoints,
   getSaveCacheStats,
   listSaveHistoryPoints,
+  MAX_SNAPSHOT_POINTS,
+  putSaveHistoryPointsBatch,
+  SAVE_CACHE_DB_NAME,
+  SAVE_CACHE_STORE,
+  SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
+import { importFmStateBackupJson } from './fmStorage.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -204,4 +210,355 @@ test('IndexedDB helpers degrade safely in Node/non-IDB environments', async () =
   const stats = await getSaveCacheStats();
   assert.equal(stats.indexedDbAvailable, false);
   assert.equal(stats.snapshotPointsCount, 0);
+  assert.equal(await putSaveHistoryPointsBatch([]), true);
+});
+
+function installBatchMockIndexedDb(options?: { failFirstHistoryTxWithQuota?: boolean }) {
+  const stores = new Map<string, Map<string, unknown>>([
+    ['hub_state', new Map()],
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+  ]);
+  let openCount = 0;
+  let saveCacheOpenCount = 0;
+  let closeCount = 0;
+  let historyWriteTxCount = 0;
+  let cursorOpenCount = 0;
+  let quotaFailedOnce = false;
+
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+
+  const mockIndexedDb = {
+    open: (dbName: string) => {
+      openCount += 1;
+      if (dbName === SAVE_CACHE_DB_NAME) {
+        saveCacheOpenCount += 1;
+      }
+      const openReq: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: (name: string) => stores.has(name) },
+          createObjectStore: (name: string) => {
+            if (!stores.has(name)) stores.set(name, new Map());
+          },
+          close: () => {
+            closeCount += 1;
+          },
+          transaction: (storeNames: string | string[], mode: string = 'readonly') => {
+            const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+            const isHistoryWriteTx =
+              mode === 'readwrite' &&
+              names.length === 1 &&
+              names[0] === SNAPSHOT_HISTORY_STORE;
+            if (isHistoryWriteTx) {
+              historyWriteTxCount += 1;
+            }
+            const shouldFailWithQuota =
+              Boolean(options?.failFirstHistoryTxWithQuota) &&
+              isHistoryWriteTx &&
+              !quotaFailedOnce;
+            if (shouldFailWithQuota) {
+              quotaFailedOnce = true;
+            }
+
+            let pendingAsyncOps = 0;
+            let completeScheduled = false;
+            let errored = false;
+
+            const tx: Record<string, unknown> = {
+              error: null,
+              oncomplete: null as (() => void) | null,
+              onerror: null as (() => void) | null,
+              onabort: null as (() => void) | null,
+              objectStore: (name: string) => {
+                const storeMap = stores.get(name) ?? new Map<string, unknown>();
+                stores.set(name, storeMap);
+                return {
+                  put: (val: unknown, key: string) => {
+                    if (shouldFailWithQuota) {
+                      if (!errored) {
+                        errored = true;
+                        queueMicrotask(() => {
+                          const err = new Error('QuotaExceededError');
+                          err.name = 'QuotaExceededError';
+                          tx.error = err;
+                          (tx.onerror as (() => void) | null)?.();
+                        });
+                      }
+                      return;
+                    }
+                    storeMap.set(key, val);
+                    scheduleComplete();
+                  },
+                  delete: (key: string) => {
+                    storeMap.delete(key);
+                    scheduleComplete();
+                  },
+                  get: (key: string) => {
+                    pendingAsyncOps += 1;
+                    const req: Record<string, unknown> = {
+                      result: storeMap.get(key),
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    queueMicrotask(() => {
+                      (req.onsuccess as (() => void) | null)?.();
+                      pendingAsyncOps -= 1;
+                      scheduleComplete();
+                    });
+                    return req;
+                  },
+                  getAll: () => {
+                    pendingAsyncOps += 1;
+                    const req: Record<string, unknown> = {
+                      result: Array.from(storeMap.values()),
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    queueMicrotask(() => {
+                      (req.onsuccess as (() => void) | null)?.();
+                      pendingAsyncOps -= 1;
+                      scheduleComplete();
+                    });
+                    return req;
+                  },
+                  openCursor: () => {
+                    cursorOpenCount += 1;
+                    pendingAsyncOps += 1;
+                    const cursorReq: Record<string, unknown> = {
+                      result: null,
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    const entries = Array.from(storeMap.entries());
+                    let idx = 0;
+                    const step = () => {
+                      if (errored) {
+                        pendingAsyncOps -= 1;
+                        return;
+                      }
+                      if (idx < entries.length) {
+                        const [k, v] = entries[idx++];
+                        cursorReq.result = {
+                          key: k,
+                          value: v,
+                          continue: () => queueMicrotask(step),
+                        };
+                        (cursorReq.onsuccess as (() => void) | null)?.();
+                      } else {
+                        cursorReq.result = null;
+                        (cursorReq.onsuccess as (() => void) | null)?.();
+                        pendingAsyncOps -= 1;
+                        scheduleComplete();
+                      }
+                    };
+                    queueMicrotask(step);
+                    return cursorReq;
+                  },
+                };
+              },
+            };
+
+            const scheduleComplete = () => {
+              if (completeScheduled || errored) return;
+              completeScheduled = true;
+              queueMicrotask(() => {
+                completeScheduled = false;
+                if (!errored && pendingAsyncOps === 0) {
+                  (tx.oncomplete as (() => void) | null)?.();
+                }
+              });
+            };
+
+            return tx;
+          },
+        },
+        onupgradeneeded: null as (() => void) | null,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+      };
+      queueMicrotask(() => (openReq.onsuccess as (() => void) | null)?.());
+      return openReq;
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = mockIndexedDb;
+
+  return {
+    mockIndexedDb,
+    stores,
+    getStats: () => ({
+      openCount,
+      saveCacheOpenCount,
+      closeCount,
+      historyWriteTxCount,
+      cursorOpenCount,
+    }),
+    restore: () => {
+      if (originalIndexedDb === undefined) {
+        delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      } else {
+        (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+      }
+    },
+  };
+}
+
+function makeBatchPoint(index: number) {
+  const day = String((index % 28) + 1).padStart(2, '0');
+  const month = String((Math.floor(index / 28) % 12) + 1).padStart(2, '0');
+  const year = 2027 + Math.floor(index / (28 * 12));
+  const capturedAt = new Date(Date.UTC(2027, 0, 1, 0, 0, index)).toISOString();
+  return createSaveHistoryPoint({
+    saveName: `zelzate_${index}.fm`,
+    inGameDate: `${day}/${month}/${year}`,
+    clubName: 'KVV Zelzate',
+    balanceNum: 100_000 + index * 1_000,
+    leaguePosition: 3,
+    played: index,
+    points: index * 2,
+    players: [makePlayer({ uid: 1000 + index })],
+    capturedAt,
+  });
+}
+
+test('putSaveHistoryPointsBatch persists all snapshots in a single DB open, transaction, and cursor pass', async () => {
+  const mock = installBatchMockIndexedDb();
+  try {
+    const emptyOk = await putSaveHistoryPointsBatch([]);
+    assert.equal(emptyOk, true);
+    assert.equal(mock.getStats().openCount, 0, 'empty batch must not open IndexedDB');
+
+    const points = Array.from({ length: 12 }, (_, idx) => makeBatchPoint(idx + 1));
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const stats = mock.getStats();
+    assert.equal(stats.openCount, 1, 'batch write must open IndexedDB exactly once');
+    assert.equal(stats.historyWriteTxCount, 1, 'batch write must use a single readwrite transaction');
+    assert.equal(stats.cursorOpenCount, 1, 'batch write must run a single cursor prune pass');
+    assert.equal(stats.closeCount, 1, 'batch write must close the DB connection in finally');
+
+    const persisted = await listSaveHistoryPoints();
+    assert.equal(persisted.length, 12);
+    assert.equal(persisted[0].cacheKey, points[points.length - 1].cacheKey);
+    assert.equal(persisted[persisted.length - 1].cacheKey, points[0].cacheKey);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('putSaveHistoryPointsBatch enforces MAX_SNAPSHOT_POINTS in a single DB open and prunes oldest entries', async () => {
+  const mock = installBatchMockIndexedDb();
+  try {
+    const totalCount = MAX_SNAPSHOT_POINTS + 15;
+    const points = Array.from({ length: totalCount }, (_, idx) => makeBatchPoint(idx + 1));
+
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const stats = mock.getStats();
+    assert.equal(stats.openCount, 1, 'pruning batch must open IndexedDB exactly once');
+    assert.equal(stats.historyWriteTxCount, 1, 'pruning batch must use a single readwrite transaction');
+    assert.equal(stats.cursorOpenCount, 1, 'pruning batch must run a single cursor prune pass');
+    assert.equal(stats.closeCount, 1, 'pruning batch must close the DB connection');
+
+    const historyStore = mock.stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(historyStore.size, MAX_SNAPSHOT_POINTS);
+
+    // Oldest 15 entries must be pruned; newest MAX_SNAPSHOT_POINTS must remain.
+    for (let i = 0; i < 15; i += 1) {
+      assert.equal(
+        historyStore.has(points[i].cacheKey),
+        false,
+        `expected oldest snapshot #${i + 1} to be pruned`
+      );
+    }
+    for (let i = 15; i < totalCount; i += 1) {
+      assert.equal(
+        historyStore.has(points[i].cacheKey),
+        true,
+        `expected newest snapshot #${i + 1} to be retained`
+      );
+    }
+  } finally {
+    mock.restore();
+  }
+});
+
+test('putSaveHistoryPointsBatch recovers from QuotaExceededError on the same DB connection', async () => {
+  const mock = installBatchMockIndexedDb({ failFirstHistoryTxWithQuota: true });
+  mock.stores.get(SAVE_CACHE_STORE)?.set('old_save.fm::01_01_2027', {
+    key: 'old_save.fm::01_01_2027',
+    cachedAt: '2027-01-01T00:00:00.000Z',
+    payload: { stale: true },
+  });
+
+  try {
+    const points = Array.from({ length: 5 }, (_, idx) => makeBatchPoint(idx + 1));
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const stats = mock.getStats();
+    assert.equal(stats.openCount, 1, 'quota recovery retry must reuse the single open DB connection');
+    assert.equal(stats.closeCount, 1, 'DB must still be closed once in finally');
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('old_save.fm::01_01_2027'), false);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 5);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('importFmStateBackupJson restores multi-snapshot saveHistory with a single save-cache DB open', async () => {
+  const mock = installBatchMockIndexedDb();
+  const storageMap = new Map<string, string>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+
+  (globalThis as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, val: string) => storageMap.set(key, val),
+      removeItem: (key: string) => storageMap.delete(key),
+      clear: () => storageMap.clear(),
+    },
+    indexedDB: mock.mockIndexedDb,
+  };
+
+  try {
+    const historyPoints = Array.from({ length: 8 }, (_, idx) => makeBatchPoint(idx + 1));
+    const backupJson = JSON.stringify({
+      version: 1,
+      schemaVersion: 2,
+      lastSyncedAt: '2027-09-18T12:00:00.000Z',
+      saveDate: '18/09/2027',
+      nextFixture: 'Dessel Sport',
+      leagueStandingSub: '#3',
+      wageSpend: '£9.7K',
+      balance: '£-710K',
+      clubName: 'KVV Zelzate',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+      saveHistory: historyPoints,
+    });
+
+    const imported = await importFmStateBackupJson(backupJson);
+    assert.ok(imported);
+
+    const stats = mock.getStats();
+    assert.equal(
+      stats.saveCacheOpenCount,
+      1,
+      'restoreBackupExtras must open the save-cache DB once for the entire history batch'
+    );
+    assert.equal(stats.historyWriteTxCount, 1);
+    assert.equal(stats.cursorOpenCount, 1);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 8);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    mock.restore();
+  }
 });
