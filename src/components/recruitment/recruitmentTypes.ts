@@ -1,5 +1,3 @@
-import type { EnrichedRecruitmentTarget } from '../../utils/recruitmentHelpers';
-import type { ClubDnaEvaluationResult } from '../../utils/clubDnaEngine';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -61,10 +59,6 @@ export interface ContractHorizonSummary {
   projectedWageFreed: number;
   activeList: PlayerAdviceItem[];
 }
-
-export type EnrichedScoutTargetWithDna = EnrichedRecruitmentTarget & {
-  dna: ClubDnaEvaluationResult;
-};
 
 export interface ActiveComparison {
   target: RecruitmentTarget;
