@@ -10,8 +10,11 @@
 import { hubAuthFetch } from './hubAuth';
 import {
   normalizeErrorDetails,
-  safeText,
   sanitizeErrorContext,
+  sanitizeErrorPath,
+  sanitizeErrorText,
+  type SafeErrorContextValue,
+  type SanitizedErrorDetails,
 } from './errorRedaction.ts';
 import { getCurrentUsageSection } from './usageSignals.ts';
 
@@ -21,11 +24,7 @@ const APP_VERSION =
   (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
     ?.VITE_APP_VERSION || '1.0.0';
 
-export interface ErrorReportError {
-  name: string;
-  message: string;
-  stack?: string;
-}
+export type ErrorReportError = SanitizedErrorDetails;
 
 export interface ErrorReport {
   reportVersion: number;
@@ -38,7 +37,7 @@ export interface ErrorReport {
   route: string;
   userAgent: string;
   error: ErrorReportError;
-  context: Record<string, string | number | boolean | null>;
+  context: Record<string, SafeErrorContextValue>;
 }
 
 export interface BuildErrorReportInput {
@@ -67,10 +66,6 @@ function currentUserAgent(): string {
   return navigator.userAgent || '';
 }
 
-function safeRoute(value: unknown): string {
-  return safeText(value, 200).split(/[?#]/)[0] || '';
-}
-
 export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
   const context = sanitizeErrorContext(input.context);
   const tab = getCurrentUsageSection();
@@ -82,9 +77,9 @@ export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
       name: 'fm27-command-hub',
       version: APP_VERSION,
     },
-    scope: safeText(input.scope, 80) || 'unknown',
-    route: safeRoute(input.route ?? currentRoute()),
-    userAgent: safeText(input.userAgent ?? currentUserAgent(), 300),
+    scope: sanitizeErrorText(input.scope, 80) || 'unknown',
+    route: sanitizeErrorPath(input.route ?? currentRoute(), 200, ''),
+    userAgent: sanitizeErrorText(input.userAgent ?? currentUserAgent(), 300),
     error: normalizeErrorDetails(input.error),
     context,
   };
