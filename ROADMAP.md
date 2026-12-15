@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R184 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R185 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -47,4 +47,5 @@ Archived roadmaps:
 - **R182** — Done. Hardened AI request input boundaries: enforced strict per-field character caps on AI request fields (`clubName`, `message`, `activeShape`, `history`, and `match-debrief` `compactPayload`) in `server/config.ts`, `server/middleware/securityGuard.ts`, `server/jsonExtractor.ts`, and `server/routes/fm27Routes.ts`, and expanded CSV formula-injection regression tests across squad, staff, match, and finance exports.
 - **R183** — Done. Made Express `trust proxy` opt-in via `TRUST_PROXY` (defaulting to `false` in `server/config.ts`, set to `"1"` in `render.yaml`, documented in `README.md`), removed raw `x-forwarded-for` fallback from `extractClientIp` in `server/middleware/securityGuard.ts`, and verified real `createApp` rate-limiting behavior with `TRUST_PROXY` unset and `TRUST_PROXY=1`.
 - **R184** — Done. Maintain Product Excellence UX improvements: scoped desktop save-verification and governance cards to the primary Hub & Analyst tab with a slim single-row club baseline bar and collapsible `"Save details"` toggle on secondary tabs; replaced internal decoder/QA jargon with plain football-management copy; kept desktop `"Restore"` visible alongside `"Backup"` when data is loaded; surfaced silent auto-save persistence and backup import/export failures via feedback toasts.
+- **R185** — Done. Streamlined first-run desktop Hub onboarding: gated empty desktop save-dependent panels (`Club Finances`, `Save Data Quality & Compatibility`, `FM27 Binary Calibration Lab`, `SeasonRecapAwardsCard`, `SaveSnapshotDiffPanel`) on `hasLoadedSave` while keeping mobile sub-tab navigation intact; collapsed decode-target, `DECODE_HELP`, and `Fast Sync` into an `Import & privacy options` disclosure (auto-opening when offline with `Server backup` selected); compacted `ONBOARDING_STEPS` into a 3-column desktop strip; converted pre-import `FIRST_TASKS` to locked non-interactive preview items and added a dismissible post-import `FIRST_TASKS` launch bar in `AutoSyncWorkspace.tsx`.
 - **Next up:** None — roadmap complete (`0` open items).
