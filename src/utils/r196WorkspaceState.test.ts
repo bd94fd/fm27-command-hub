@@ -380,7 +380,7 @@ test('R196: TacticalWarRoom locks inner-tab swipes in Touchline View, hides Matc
   // Swipe lock passes !companionMode as enabled flag to useInnerTabSwipe
   assert.match(
     warRoomSource,
-    /useInnerTabSwipe\(\s*\['pitch', 'prep', 'setpieces'\] as const,[\s\S]*?!companionMode\s*\);/,
+    /useInnerTabSwipe\(\s*\['pitch', 'prep', 'setpieces'\] as const,[\s\S]*?!companionMode,?\s*\);/,
   );
   // MatchdayCompanionView is hidden via CSS rather than unmounted when companionMode is active
   assert.match(warRoomSource, /className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}/);

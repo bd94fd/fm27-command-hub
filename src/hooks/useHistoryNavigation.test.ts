@@ -44,7 +44,7 @@ test('a panel change reaches history through the navigation hook, not through th
 test('the section in the address bar is restored when the user presses Back', () => {
   const nav = readSrc('src/hooks/useAppNavigation.ts');
   assert.match(nav, /useSectionHistory\(navSection, \(next\) =>/);
-  assert.match(nav, /if \(tab === 'sync' && panel\) setHubPanelState/);
+  assert.match(nav, /if \(tab === 'sync' && panel\)\s+setHubPanelState/);
   assert.match(nav, /if \(tab === 'tactics' && panel\) setTacticsSubTabState/);
 });
 

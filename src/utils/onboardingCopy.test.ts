@@ -123,7 +123,7 @@ test('user-facing status and sync copy avoids internal decoder and QA jargon', (
   assert.match(baseline, /Live save data · FM27 Patch 27\.1\.0/);
   assert.doesNotMatch(baseline, /Zero Mock Baseline|Decoded locally via fmsave/i);
 
-  assert.match(proofCard, /departed player.*removed on sync:/);
+  assert.match(proofCard, /departed player.*removed\s+on sync:/);
   assert.match(proofCard, /Load timings/);
   assert.match(proofCard, /No squad players found for this club\./);
   assert.match(proofCard, /Decoded save data \(loaded locally in your browser\):/);

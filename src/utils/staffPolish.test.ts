@@ -150,13 +150,13 @@ test('matrix is a compact two-column grid on mobile and no longer ellipsizes uni
   assert.doesNotMatch(src, /text-xs font-bold text-white truncate/);
   assert.match(src, /text-xs text-slate-300 break-words/);
   assert.doesNotMatch(src, /text-\[10px\] text-slate-400 truncate/);
-  assert.match(src, /Board \/\s+Executive staff are excluded/);
+  assert.match(src, /Board \/\s+Executive staff are\s+excluded/);
 });
 
 test('matrix header explains the absolute star scale and overload rule', () => {
   const src = readSrc('src/components/StaffDirectory.tsx');
   assert.match(src, /absolute global scale, not a league-relative one/);
-  assert.match(src, /best assigned coach sets each unit's stars/);
+  assert.match(src, /best assigned\s+coach sets each unit's stars/);
   assert.match(src, /3\+ pitch units is overloaded and hurts/);
   assert.match(src, /Overloaded: \$\{overloadedLeads\[0\]\.name\}/);
 });
