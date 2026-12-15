@@ -115,10 +115,12 @@ export function formatWorkerTimeoutMessage(
 
 export interface WorkerProgressEvent {
   stage: 'boot' | 'install' | 'read' | 'parse';
+  stageCode?: string;
   step?: string;
   phase?: string;
   progressPct?: number;
   label: string;
+  technicalDetail?: string;
   elapsedSec?: number;
 }
 
@@ -381,11 +383,14 @@ export class FmSaveWorkerClient {
           resetInactivityWatchdog();
           options?.onProgress?.({
             stage: data.stage,
+            stageCode: typeof data.stageCode === 'string' ? data.stageCode : undefined,
             step: data.step,
             phase: typeof data.phase === 'string' ? data.phase : undefined,
             progressPct:
               typeof data.progressPct === 'number' ? data.progressPct : undefined,
             label: data.label,
+            technicalDetail:
+              typeof data.technicalDetail === 'string' ? data.technicalDetail : undefined,
             elapsedSec:
               typeof data.elapsedSec === 'number'
                 ? data.elapsedSec
@@ -417,6 +422,9 @@ export class FmSaveWorkerClient {
           return;
         }
 
+        if (typeof data.technicalDetail === 'string' && data.technicalDetail.trim()) {
+          console.warn(`[FmSaveWorkerClient] Technical detail: ${data.technicalDetail}`);
+        }
         detachVisibilityListener();
         this.visibilityCleanup = null;
         recoverOrReject(

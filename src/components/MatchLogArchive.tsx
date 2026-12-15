@@ -54,7 +54,7 @@ export interface PostMatchDebriefData {
   primaryTacticalFlaws: string[];
   subOptimalRoleCombinations: string[];
   inGameAdjustmentRecommendations: string[];
-  source: 'Playbook v2.0 Engine' | 'Gemini 3.5 Tactical Analyst';
+  source: 'Playbook v2.0 Engine' | 'Tactical Analyst';
 }
 
 export function buildDeterministicPostMatchDebrief(
@@ -271,7 +271,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             subOptimalRoleCombinations: data.subOptimalRoleCombinations || [],
             inGameAdjustmentRecommendations:
               data.inGameAdjustmentRecommendations || [],
-            source: 'Gemini 3.5 Tactical Analyst',
+            source: 'Tactical Analyst',
           },
         }));
       } else {

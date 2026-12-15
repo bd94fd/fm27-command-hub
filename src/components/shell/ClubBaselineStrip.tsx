@@ -10,6 +10,7 @@ import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { ClubGovernanceState } from '../../types/fmSave';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { formatClubMoney } from '../../utils/moneyFormat';
+import { PLAYER_COPY } from '../../utils/playerCopyCatalog';
 
 const LiveFmSaveProofCard = lazy(() =>
   import('../LiveFmSaveProofCard').then((m) => ({ default: m.LiveFmSaveProofCard }))
@@ -107,7 +108,7 @@ export function ClubBaselineStrip({
                       <span>
                         {hydrated
                           ? `${hydrated?.decodedPayload?.meta?.clubName} (${hydrated?.decodedPayload?.meta?.game} Build ${hydrated?.decodedPayload?.meta?.build})`
-                          : 'Football Manager 27 · Local Browser Engine'}
+                          : PLAYER_COPY.clubStatus.localSaveReader}
                       </span>
                       <span>&middot;</span>
                       <span>
@@ -117,21 +118,21 @@ export function ClubBaselineStrip({
                         </span>
                       </span>
                       <span
-                        className={`px-2 py-0.5 text-2xs font-mono font-semibold rounded-md border ${
+                        className={`px-2 py-0.5 text-2xs font-medium rounded-md border ${
                           hydrated
                             ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
                             : 'bg-slate-800 text-slate-400 border-slate-700'
                         }`}
                       >
                         {hydrated
-                          ? `LIVE .FM SYNCED (${saveFileName})`
-                          : 'AWAITING .FM SAVE — DROP .FM SAVE TO SYNC'}
+                          ? `${PLAYER_COPY.clubStatus.saveSyncedLocally} (${saveFileName})`
+                          : PLAYER_COPY.clubStatus.awaitingSave}
                       </span>
 
                       {isRestoredFromMemory && squadSize > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs font-mono font-semibold rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs font-medium rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30">
                           <Database className="w-3 h-3 text-blue-400" />
-                          MEMORY ACTIVE
+                          {PLAYER_COPY.clubStatus.savedOnDevice}
                         </span>
                       )}
                     </div>

@@ -29,8 +29,10 @@ async function ensureBooted(reply, origin) {
       reply({
         type: 'stage',
         stage: 'boot',
-        step: 'Init 1/2',
-        label: `Booting local WebAssembly Python 3.14 runtime (Pyodide ${PYODIDE_VERSION})...`,
+        stageCode: 'boot',
+        step: 'Preparing save reader',
+        label: 'Starting the local save reader on your device…',
+        technicalDetail: `Booting local WebAssembly Python 3.14 runtime (Pyodide ${PYODIDE_VERSION})`,
       });
       const { loadPyodide } = await import(PYODIDE_INDEX_URL + 'pyodide.mjs');
       const instance = await loadPyodide({ indexURL: PYODIDE_INDEX_URL });
@@ -50,8 +52,10 @@ async function ensureBooted(reply, origin) {
       reply({
         type: 'stage',
         stage: 'install',
-        step: 'Init 2/2',
-        label: `Loading fmsave ${FMSAVE_VERSION} decoder in browser (zero server upload)...`,
+        stageCode: 'install',
+        step: 'Preparing save reader',
+        label: 'Loading Football Manager save tools on your device…',
+        technicalDetail: `Loading fmsave ${FMSAVE_VERSION} decoder in browser (zero server upload)`,
       });
       await instance.loadPackage('micropip');
       const micropip = instance.pyimport('micropip');
@@ -67,7 +71,7 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=49', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=50', origin || self.location.origin).href;
       try {
         const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
         if (patcherResp.ok) {
@@ -78,7 +82,7 @@ async function ensureBooted(reply, origin) {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=49', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=50', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);
@@ -120,7 +124,9 @@ self.onmessage = async (event) => {
     } catch (err) {
       reply({
         type: 'error',
-        message: err?.message || 'Could not initialize the local fmsave WebAssembly engine.',
+        errorCode: 'worker_init_failed',
+        message: 'Could not start the local save reader on your device. Check your connection and try again.',
+        technicalDetail: err?.message || 'Could not initialize the local fmsave WebAssembly engine.',
       });
     }
     return;
@@ -181,7 +187,7 @@ self.onmessage = async (event) => {
       };
 
       // ── STAGE 1: Open save + Club & Squad (52 attrs, traits, badges, direct contract/bans/injuries)
-      activeStep = 'Stage 1/4: Opening save via WORKERFS';
+      activeStep = 'Opening save file';
       let savePath;
       if (file) {
         safeUnmount(instance);
@@ -203,14 +209,18 @@ self.onmessage = async (event) => {
           reply({
             type: 'stage',
             stage: 'read',
-            step: 'Stage 1/4',
-            label: `Refusing to copy ${bufferMb} MB into MEMFS — zero-copy WORKERFS (File) is required above ${limitMb} MB on mobile.`,
+            stageCode: 'memfs_limit',
+            step: 'Save file too large for quick buffer',
+            label: 'Pick your .fm save directly from the file picker so it can be read without extra device memory.',
+            technicalDetail: `Refusing to copy ${bufferMb} MB into MEMFS — zero-copy WORKERFS (File) is required above ${limitMb} MB on mobile.`,
           });
-          throw new Error(
+          const limitErr = new Error(
             `Refusing to copy a ${bufferMb} MB ArrayBuffer into MEMFS BUFFER_TMP (limit ${limitMb} MB). Re-import the .fm file from the file picker so zero-copy WORKERFS is used.`
           );
+          limitErr.code = 'memfs_limit';
+          throw limitErr;
         }
-        activeStep = 'Stage 1/4: Staging save buffer to temporary WASM file';
+        activeStep = 'Preparing save file';
         tempBufferPath = `/tmp/fm_save_${requestId || Date.now()}.fm`;
         let bytes = new Uint8Array(buffer);
         instance.FS.writeFile(tempBufferPath, bytes);
@@ -222,11 +232,13 @@ self.onmessage = async (event) => {
       reply({
         type: 'stage',
         stage: 'read',
-        step: 'Stage 1/4',
+        stageCode: 'open_save',
+        step: 'Step 1 of 4 · Opening save',
         phase: 'open_save',
         progressPct: 10,
         elapsedSec: elapsedSec(),
-        label: `Stage 1/4: Opening ${resolvedFileName} (${totalMb} MB) via ${file ? 'zero-copy WORKERFS' : 'temp buffer'}...`,
+        label: `Opening ${resolvedFileName} (${totalMb} MB)…`,
+        technicalDetail: `Stage 1/4: Opening ${resolvedFileName} (${totalMb} MB) via ${file ? 'zero-copy WORKERFS' : 'temp buffer'}`,
       });
       await yieldTick();
 
@@ -238,50 +250,58 @@ self.onmessage = async (event) => {
       );
       const meta = JSON.parse(metaJson);
 
-      activeStep = 'Stage 1/4: Club & Squad (52 attributes, traits & Scout Badges)';
+      activeStep = 'Reading squad';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 1/4',
+        stageCode: 'squad',
+        step: 'Step 1 of 4 · Reading squad',
         phase: 'squad',
         progressPct: 22,
         elapsedSec: elapsedSec(),
-        label: `Stage 1/4: Opened ${meta.game} (${meta.gameDateDmy || 'live'} · ${meta.clubName}) — extracting squad, 52 attributes, traits & direct contracts/bans/injuries (${elapsedSec()}s)...`,
+        label: `Opened ${meta.clubName} (${meta.gameDateDmy || 'live'}) — reading squad, attributes, contracts & injuries (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 1/4: Opened ${meta.game} (${meta.gameDateDmy || 'live'} · ${meta.clubName}) — extracting squad, 52 attributes, traits & direct contracts/bans/injuries (${elapsedSec()}s)`,
       });
       await yieldTick();
       const pSummary = JSON.parse(mapperModule.step_players());
       emitCheckpoint('stage_1_squad');
 
       // ── STAGE 2: Finances / 12-month cash runway, Club Staff, Tactics & Mentoring
-      activeStep = 'Stage 2/4: Finances & 12-month cash runway';
+      activeStep = 'Reading finances';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 2/4',
+        stageCode: 'finances',
+        step: 'Step 2 of 4 · Reading finances',
         elapsedSec: elapsedSec(),
-        label: `Stage 2/4: Finances & 12-month cash runway (${elapsedSec()}s)...`,
+        label: `Reading club finances & 12-month cash runway (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 2/4: step_3_1_finances (${elapsedSec()}s)`,
       });
       await yieldTick();
       mapperModule.step_3_1_finances();
 
-      activeStep = 'Stage 2/4: Club staff';
+      activeStep = 'Reading club staff';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 2/4',
+        stageCode: 'staff',
+        step: 'Step 2 of 4 · Reading staff',
         elapsedSec: elapsedSec(),
-        label: `Stage 2/4: Club staff (${elapsedSec()}s)...`,
+        label: `Reading club staff (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 2/4: step_3_2_staff (${elapsedSec()}s)`,
       });
       await yieldTick();
       mapperModule.step_3_2_staff();
 
-      activeStep = 'Stage 2/4: Tactics & mentoring';
+      activeStep = 'Reading tactics & mentoring';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 2/4',
+        stageCode: 'tactics',
+        step: 'Step 2 of 4 · Reading tactics',
         elapsedSec: elapsedSec(),
-        label: `Stage 2/4: Tactics & mentoring (${elapsedSec()}s)...`,
+        label: `Reading active tactics & mentoring (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 2/4: step_3_3_tactics_and_mentoring (${elapsedSec()}s)`,
       });
       await yieldTick();
       mapperModule.step_3_3_tactics_and_mentoring();
@@ -289,90 +309,106 @@ self.onmessage = async (event) => {
       // ── STAGE 3 (Full Sync ONLY): All remaining game_db reads while game_db is STILL warm in RAM
       // (eliminates 6-7x 800MB+ re-decompressions on mobile & multi-season saves), then releases game_db ONCE.
       if (!useFastSync) {
-        activeStep = 'Stage 3/4: Global injuries';
+        activeStep = 'Reading club injuries';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'injuries',
+          step: 'Step 3 of 4 · Reading injuries',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Global injuries (${elapsedSec()}s)...`,
+          label: `Reading club injury records (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_3_injuries (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_3_injuries(false);
 
-        activeStep = 'Stage 3/4: Facilities';
+        activeStep = 'Reading facilities';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'facilities',
+          step: 'Step 3 of 4 · Reading facilities',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Facilities (${elapsedSec()}s)...`,
+          label: `Reading training & youth facilities (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_3_facilities (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_3_facilities(false);
 
-        activeStep = 'Stage 3/4: Competition rules';
+        activeStep = 'Reading competition rules';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'competition_rules',
+          step: 'Step 3 of 4 · Reading competition rules',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Competition rules (${elapsedSec()}s)...`,
+          label: `Reading competition rules (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_3_competition_rules (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_3_competition_rules(false);
 
-        activeStep = 'Stage 3/4: Transfer windows';
+        activeStep = 'Reading transfer windows';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'transfer_windows',
+          step: 'Step 3 of 4 · Reading transfer windows',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Transfer windows (${elapsedSec()}s)...`,
+          label: `Reading transfer window dates (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_3_transfer_windows (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_3_transfer_windows(false);
 
-        activeStep = 'Stage 3/4: Sponsorships, set pieces & training';
+        activeStep = 'Reading club details';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'secondary_ops',
+          step: 'Step 3 of 4 · Reading club details',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Sponsorships, set pieces & training (${elapsedSec()}s)...`,
+          label: `Reading sponsorships, set pieces & training (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_3_secondary_ops (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_3_secondary_ops(false);
 
-        activeStep = 'Stage 3/4: player_match_stats (Last-5 form)';
+        activeStep = 'Reading recent form';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'player_match_stats',
+          step: 'Step 3 of 4 · Reading recent form',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: player_match_stats (Last-5 form) (${elapsedSec()}s)...`,
+          label: `Reading recent player match form (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: player_match_stats (Last-5 form) (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_4_2_player_match_stats(false);
 
-        activeStep = 'Stage 3/4: Contracts & bans backfill';
+        activeStep = 'Reading contracts & bans';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'contracts_and_bans',
+          step: 'Step 3 of 4 · Reading contracts',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Contracts & bans backfill (${elapsedSec()}s)...`,
+          label: `Reading contracts & suspensions (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_4_4_contracts_and_suspensions (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_4_4_contracts_and_suspensions(false);
 
-        activeStep = 'Stage 3/4: Reading in-game FM27 shortlist';
+        activeStep = 'Reading shortlist';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 3/4',
+          stageCode: 'shortlist',
+          step: 'Step 3 of 4 · Reading shortlist',
           elapsedSec: elapsedSec(),
-          label: `Stage 3/4: Reading in-game FM27 shortlist (${elapsedSec()}s)...`,
+          label: `Reading your in-game FM27 shortlist (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 3/4: step_3_4_market_scan_and_release_gamedb (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_3_4_market_scan_and_release_gamedb(false);
@@ -381,59 +417,69 @@ self.onmessage = async (event) => {
       }
 
       // ── STAGE 4 (Phase B — game_db is freed; zero RAM overlap with span/season_stats/archive)
-      activeStep = 'Stage 4/4: Fixtures & match results';
+      activeStep = 'Loading fixtures & results';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 4/4',
+        stageCode: 'fixtures',
+        step: 'Step 4 of 4 · Loading fixtures',
         elapsedSec: elapsedSec(),
-        label: `Stage 4/4: Fixtures & match results (${elapsedSec()}s)...`,
+        label: `Loading fixtures & match results (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 4/4: Fixtures & match results (${elapsedSec()}s)`,
       });
       await yieldTick();
       const fixSummary = JSON.parse(mapperModule.step_fixtures(true));
 
-      activeStep = 'Stage 4/4: Domestic league table';
+      activeStep = 'Loading domestic league table';
       reply({
         type: 'stage',
         stage: 'parse',
-        step: 'Stage 4/4',
+        stageCode: 'league_table',
+        step: 'Step 4 of 4 · Loading league table',
         elapsedSec: elapsedSec(),
-        label: `Stage 4/4: Domestic league table — ${fixSummary.playedCount} results & ${fixSummary.upcomingCount} fixtures (${elapsedSec()}s)...`,
+        label: `Loading league table — ${fixSummary.playedCount} results & ${fixSummary.upcomingCount} fixtures (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 4/4: Domestic league table (${elapsedSec()}s)`,
       });
       await yieldTick();
       mapperModule.step_league_table();
       emitCheckpoint('stage_4_fixtures_league');
 
       if (!useFastSync) {
-        activeStep = 'Stage 4/4: Team match stats (xG, shots & possession)';
+        activeStep = 'Loading team match stats';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 4/4',
+          stageCode: 'team_match_stats',
+          step: 'Step 4 of 4 · Loading match stats',
           elapsedSec: elapsedSec(),
-          label: `Stage 4/4: Team match stats (${elapsedSec()}s)...`,
+          label: `Loading team match stats (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 4/4: step_team_match_stats (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_team_match_stats(false);
 
-        activeStep = 'Stage 4/4: player_season_stats';
+        activeStep = 'Loading player season stats';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 4/4',
+          stageCode: 'player_season_stats',
+          step: 'Step 4 of 4 · Loading season stats',
           elapsedSec: elapsedSec(),
-          label: `Stage 4/4: player_season_stats for ${pSummary.playerCount} players (${elapsedSec()}s)...`,
+          label: `Loading season stats for ${pSummary.playerCount} players (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 4/4: player_season_stats for ${pSummary.playerCount} players (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_4_1_season_stats(false);
 
-        activeStep = 'Stage 4/4: player_season_history (Career history)';
+        activeStep = 'Loading player career history';
         reply({
           type: 'stage',
           stage: 'parse',
-          step: 'Stage 4/4',
+          stageCode: 'player_season_history',
+          step: 'Step 4 of 4 · Loading career history',
           elapsedSec: elapsedSec(),
-          label: `Stage 4/4: player_season_history (Career history) (${elapsedSec()}s)...`,
+          label: `Loading player career history (${elapsedSec()}s)…`,
+          technicalDetail: `Stage 4/4: player_season_history (${elapsedSec()}s)`,
         });
         await yieldTick();
         mapperModule.step_4_3_season_history(false);
@@ -452,17 +498,32 @@ self.onmessage = async (event) => {
       }
 
       const rawMsg = err?.message || String(err);
-      let friendly = `${activeStep} failed: ${rawMsg}`;
-      if (/NotAFmSaveError/i.test(rawMsg)) {
+      let errorCode = 'unknown_error';
+      let friendly = `${activeStep} could not finish. Please try importing the save again.`;
+      if (err?.code === 'memfs_limit' || /MEMFS|BUFFER_TMP/i.test(rawMsg)) {
+        errorCode = 'memfs_limit';
+        friendly =
+          'This save is too large to read from a temporary buffer. Pick the .fm file again from the file picker so it can be read directly.';
+      } else if (/NotAFmSaveError/i.test(rawMsg)) {
+        errorCode = 'not_fm_save';
         friendly = 'This file is not a valid Football Manager (.fm) save file.';
       } else if (/UnsupportedGameError/i.test(rawMsg)) {
-        friendly = `This .fm save comes from an unsupported Football Manager version/build. fmsave ${FMSAVE_VERSION} supports FM26 and FM27 saves.`;
+        errorCode = 'unsupported_game';
+        friendly =
+          'This .fm save comes from an unsupported Football Manager version. Only FM26 and FM27 saves are supported.';
       } else if (/CorruptSaveError/i.test(rawMsg)) {
+        errorCode = 'corrupt_save';
         friendly = 'The .fm save appears incomplete or still being written by Football Manager. Save again or copy the file first.';
       } else if (/MemoryError|out of memory|abort\(/i.test(rawMsg)) {
-        friendly = `Browser ran out of WebAssembly memory during ${activeStep}. Close background tabs or try on desktop.`;
+        errorCode = 'out_of_memory';
+        friendly = `Your browser ran out of memory during ${activeStep}. Close extra tabs, try Fast Sync, or import on desktop.`;
       }
-      reply({ type: 'error', message: friendly });
+      reply({
+        type: 'error',
+        errorCode,
+        message: friendly,
+        technicalDetail: `${activeStep} failed: ${rawMsg} (fmsave ${FMSAVE_VERSION}, Pyodide ${PYODIDE_VERSION})`,
+      });
     } finally {
       cleanupTempBuffer();
       if (instance) safeUnmount(instance);

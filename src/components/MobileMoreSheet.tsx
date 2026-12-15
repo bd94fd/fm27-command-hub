@@ -43,6 +43,7 @@ import {
   type MobileSectionId,
   resolveActiveMobileSectionId,
 } from '../utils/mobileSwipeNav';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
@@ -455,7 +456,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 >
                   <Download className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="text-xs font-semibold leading-tight truncate">
-                    Export JSON Backup
+                    {PLAYER_COPY.mobileMore.exportClubBackup}
                   </span>
                 </button>
               )}
@@ -667,7 +668,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             )}
           </section>
 
-          {/* 4. Reset Local Memory (safe 2-tap confirm) */}
+          {/* 4. Clear Saved Data (safe 2-tap confirm) */}
           {(hasBackupableData || cacheSummary.hasLocalData) && (
             <button
               type="button"
@@ -686,8 +687,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-semibold">
                   {confirmResetPending
-                    ? 'Tap Again to Confirm Reset'
-                    : 'Reset Local Memory'}
+                    ? PLAYER_COPY.mobileMore.confirmClearSavedData
+                    : PLAYER_COPY.mobileMore.clearSavedData}
                 </div>
                 <div
                   className={`text-2xs truncate ${
