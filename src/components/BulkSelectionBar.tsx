@@ -6,7 +6,7 @@
  * Coordinates vertical offset with SelectionCompareDock so the two docks never overlap.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, GitCompare, ListPlus, Plus, Star, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../types/fm27';
 import { useCompareTray } from '../context/CompareTrayContext';
@@ -24,7 +24,7 @@ export interface BulkSelectionBarOffset {
 export function getBulkSelectionBarOffset(hasCompareDock: boolean): BulkSelectionBarOffset {
   if (hasCompareDock) {
     return {
-      containerPositionClass: 'bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:bottom-24',
+      containerPositionClass: 'bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:bottom-36',
       dockStacked: true,
     };
   }
@@ -80,6 +80,12 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   const hasCompareDock = useSafeCompareDockVisible(hasCompareDockProp);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
+
+  useEffect(() => {
+    if (selectedCount <= 0) {
+      setPickerOpen(false);
+    }
+  }, [selectedCount]);
 
   if (selectedCount <= 0) return null;
 

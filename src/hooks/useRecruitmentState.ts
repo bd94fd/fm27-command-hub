@@ -200,6 +200,27 @@ export function setTargetsTrackedBulkWithUndo(
   return next;
 }
 
+export function addPlayersToShortlistWithFeedback(
+  previous: ShortlistRecord[],
+  shortlistId: string,
+  playerIds: readonly string[],
+  setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>>,
+): number {
+  const list = previous.find((entry) => entry.id === shortlistId);
+  if (!list || playerIds.length === 0) return 0;
+  const existing = new Set(list.playerIds);
+  const uniqueNewIds = new Set(playerIds.filter((id) => Boolean(id) && !existing.has(id)));
+  const newCount = uniqueNewIds.size;
+  setShortlists((prev) => addPlayersToList(prev, shortlistId, playerIds));
+  if (newCount > 0) {
+    const noun = newCount === 1 ? 'player' : 'players';
+    feedback.success(`Added ${newCount} ${noun} to "${list.name}"`);
+  } else {
+    feedback.info(`Selected players are already in "${list.name}"`);
+  }
+  return newCount;
+}
+
 export function useRecruitmentState(options: UseRecruitmentStateOptions): RecruitmentActions {
   const {
     recruitmentCases,
@@ -273,17 +294,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
 
   const addPlayersToShortlist = useCallback(
     (shortlistId: string, playerIds: readonly string[]) => {
-      const list = shortlists.find((entry) => entry.id === shortlistId);
-      if (!list || playerIds.length === 0) return;
-      const existing = new Set(list.playerIds);
-      const newCount = playerIds.filter((id) => id && !existing.has(id)).length;
-      setShortlists((prev) => addPlayersToList(prev, shortlistId, playerIds));
-      if (newCount > 0) {
-        const noun = newCount === 1 ? 'player' : 'players';
-        feedback.success(`Added ${newCount} ${noun} to "${list.name}"`);
-      } else {
-        feedback.info(`Selected players are already in "${list.name}"`);
-      }
+      addPlayersToShortlistWithFeedback(shortlists, shortlistId, playerIds, setShortlists);
     },
     [shortlists, setShortlists],
   );

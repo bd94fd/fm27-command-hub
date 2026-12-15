@@ -111,6 +111,35 @@ const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
 const EMPTY_PLAYERS: PlayerRecord[] = [];
 const EMPTY_CASES: RecruitmentCase[] = [];
 
+export interface BulkComparePlan {
+  toAdd: RecruitmentTarget[];
+  skipped: number;
+}
+
+export function planBulkAddToCompare(
+  targets: readonly RecruitmentTarget[],
+  compareTrayTargets: readonly RecruitmentTarget[],
+  maxSlots = 3,
+): BulkComparePlan {
+  const seenUids = new Set(compareTrayTargets.map((existing) => existing.uid));
+  let remainingSlots = Math.max(0, maxSlots - compareTrayTargets.length);
+  const toAdd: RecruitmentTarget[] = [];
+  let skipped = 0;
+
+  for (const target of targets) {
+    if (seenUids.has(target.uid)) continue;
+    if (remainingSlots <= 0) {
+      skipped += 1;
+      continue;
+    }
+    seenUids.add(target.uid);
+    toAdd.push(target);
+    remainingSlots -= 1;
+  }
+
+  return { toAdd, skipped };
+}
+
 function adviceSelectionKey(item: ShortlistTargetAdvice): string {
   return item.target.uid > 0 ? String(item.target.uid) : item.target.name;
 }
@@ -217,12 +246,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const handleSelectList = (nextListId: string) => {
     setActiveListId(nextListId);
+    setSearch('');
     selection.clear();
   };
 
   const handleDeleteShortlistClick = (id: string) => {
     if (activeListId === id) {
       setActiveListId(IN_GAME_SHORTLIST_ID);
+      setSearch('');
       selection.clear();
     }
     onDeleteShortlist?.(id);
@@ -509,19 +540,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           .filter((t): t is RecruitmentTarget => t !== null)
       : selectedInGameItems.map((item) => item.target);
 
-    let remainingSlots = Math.max(0, 3 - compareTrayTargets.length);
-    let added = 0;
-    let skipped = 0;
-    for (const target of targets) {
-      if (compareTrayTargets.some((existing) => existing.uid === target.uid)) continue;
-      if (remainingSlots <= 0) {
-        skipped += 1;
-        continue;
-      }
+    if (targets.length === 0) return;
+
+    const { toAdd, skipped } = planBulkAddToCompare(targets, compareTrayTargets);
+    for (const target of toAdd) {
       handleToggleCompareTray(target);
-      remainingSlots -= 1;
-      added += 1;
     }
+    const added = toAdd.length;
     if (added > 0 && skipped > 0) {
       feedback.info(`Added ${added} to Compare Tray (3-player maximum reached).`);
     } else if (added > 0) {
@@ -582,7 +607,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           <button
             type="button"
             disabled={
-              activeCustomShortlist ? customListEntries.length === 0 : filteredItems.length === 0
+              activeCustomShortlist
+                ? !customListEntries.some((entry) => entry.advice || entry.player)
+                : filteredItems.length === 0
             }
             onClick={handleExportActiveCsv}
             className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
@@ -617,7 +644,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
       {/* Custom Shortlist View */}
       {activeCustomShortlist ? (
-        activeCustomShortlist.playerIds.length === 0 ? (
+        customListEntries.length === 0 ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
             <div className="text-sm font-bold text-slate-200">
               No players in &ldquo;{activeCustomShortlist.name}&rdquo; yet
@@ -714,7 +741,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                 onClick={() =>
                                   onUpdateCase(linkedCase.id, { stage: 'Bid Submitted' })
                                 }
-                                className="min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                                className="min-h-[44px] md:min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
                               >
                                 Advance
                               </button>
@@ -724,7 +751,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               type="button"
                               aria-label={`Delete recruitment case for ${target.name}`}
                               onClick={() => onDeleteCase(linkedCase.id)}
-                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
+                              className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>

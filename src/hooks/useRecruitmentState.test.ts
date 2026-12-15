@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type React from 'react';
 import {
+  addPlayersToShortlistWithFeedback,
   deleteCaseWithUndo,
   deleteShortlistWithUndo,
   removePlayerFromShortlistWithUndo,
@@ -336,6 +338,45 @@ test('setTargetsTrackedBulkWithUndo pins/unpins targets, persists, and restores 
         beforeUnpin,
       );
     });
+  } finally {
+    off();
+  }
+});
+
+test('addPlayersToShortlistWithFeedback deduplicates playerIds when computing toast count (R222)', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    let state: ShortlistRecord[] = [makeShortlistRecord('sl-1', 'Priority CMs', ['101'])];
+    const setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>> = (updater) => {
+      state = typeof updater === 'function' ? updater(state) : updater;
+    };
+
+    // Duplicate new IDs ('202', '202', '303', '303') + existing ('101') + empty ('') -> 2 unique new players
+    const added = addPlayersToShortlistWithFeedback(
+      state,
+      'sl-1',
+      ['101', '202', '202', '303', '303', ''],
+      setShortlists,
+    );
+    assert.equal(added, 2);
+    assert.deepEqual(state[0].playerIds, ['101', '202', '303']);
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.tone, 'success');
+    assert.match(received[0]?.text ?? '', /Added 2 players to "Priority CMs"/);
+
+    // Adding only already-present IDs emits info toast
+    const addedAgain = addPlayersToShortlistWithFeedback(
+      state,
+      'sl-1',
+      ['101', '202', '202'],
+      setShortlists,
+    );
+    assert.equal(addedAgain, 0);
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.tone, 'info');
+    assert.match(received[1]?.text ?? '', /already in "Priority CMs"/);
   } finally {
     off();
   }

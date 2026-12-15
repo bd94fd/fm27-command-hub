@@ -96,10 +96,12 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
   const showRolesSubline = !activeColumns.includes('roles');
 
   const columns = useMemo<DataTableColumn<EnrichedSquadRow>[]>(() => {
+    const hasSelection = Boolean(onToggleSelect);
     const playerColumn: DataTableColumn<EnrichedSquadRow> = {
       id: 'player',
       align: 'left',
       stickyLeft: true,
+      stickyLeftClassName: hasSelection ? 'left-11' : 'left-0',
       ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',
       headerClassName: `pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
       header: (
@@ -241,7 +243,9 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
       ? {
           id: 'select',
           align: 'left',
-          headerClassName: 'w-11 px-1 py-0 text-center',
+          stickyLeft: true,
+          stickyLeftClassName: 'left-0',
+          headerClassName: 'w-11 min-w-[44px] max-w-[44px] !px-0 !py-0 text-center',
           header: (
             <label
               onClick={(e) => e.stopPropagation()}
@@ -257,7 +261,8 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               />
             </label>
           ),
-          cellClassName: 'w-11 px-1 py-0 text-center',
+          cellClassName:
+            'w-11 min-w-[44px] max-w-[44px] !px-0 !py-0 text-center bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800',
           render: (row) => {
             const checked = Boolean(selectedIds?.has(row.player.id));
             return (

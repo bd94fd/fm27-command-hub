@@ -8,9 +8,12 @@ import type {
   ShortlistAuditSummary,
   ShortlistTargetAdvice,
 } from '../../utils/shortlistAdviceEngine';
-import { ShortlistView } from './ShortlistView.tsx';
+import { ShortlistView, planBulkAddToCompare } from './ShortlistView.tsx';
 import { IN_GAME_SHORTLIST_ID, ShortlistSwitcherStrip } from './ShortlistSwitcherStrip.tsx';
 import { BulkSelectionBar, getBulkSelectionBarOffset } from '../BulkSelectionBar.tsx';
+import { SquadDataTable } from '../squad/SquadDataTable.tsx';
+import { CompareTrayProvider } from '../../context/CompareTrayContext.tsx';
+import { buildEnrichedSquadRows, SQUAD_VIEW_PRESETS } from '../../utils/squadViewHelpers.ts';
 
 function makeSyntheticPlayer(id: string, name: string, position: string): PlayerRecord {
   return {
@@ -455,7 +458,7 @@ test('BulkSelectionBar coordinates non-overlapping offset with SelectionCompareD
   assert.equal(standalone.dockStacked, false);
   assert.equal(stacked.dockStacked, true);
   assert.notEqual(standalone.containerPositionClass, stacked.containerPositionClass);
-  assert.match(stacked.containerPositionClass, /md:bottom-24/);
+  assert.match(stacked.containerPositionClass, /md:bottom-36/);
 
   const hiddenHtml = renderToStaticMarkup(
     React.createElement(BulkSelectionBar, {
@@ -481,4 +484,94 @@ test('BulkSelectionBar coordinates non-overlapping offset with SelectionCompareD
   assert.match(stackedHtml, /3 selected/);
   assert.match(stackedHtml, /Export Selected CSV/);
   assert.match(stackedHtml, /\+ Compare/);
+});
+
+test('planBulkAddToCompare deduplicates uid === 0 targets and enforces 3-slot compare tray cap (R222)', () => {
+  const zeroA = makeTarget({ uid: 0, name: 'Trialist A', primaryPosition: 'CM' });
+  const zeroB = makeTarget({ uid: 0, name: 'Trialist B', primaryPosition: 'ST' });
+  const p1 = makeTarget({ uid: 101, name: 'Player One', primaryPosition: 'CM' });
+  const p2 = makeTarget({ uid: 102, name: 'Player Two', primaryPosition: 'DM' });
+  const p3 = makeTarget({ uid: 103, name: 'Player Three', primaryPosition: 'CB' });
+
+  // Empty selection produces no additions and no skips
+  assert.deepEqual(planBulkAddToCompare([], []), { toAdd: [], skipped: 0 });
+
+  // Multiple selected targets sharing uid === 0 only schedule the first so the loop never toggles it off
+  const zeroPlan = planBulkAddToCompare([zeroA, zeroB, p1], []);
+  assert.deepEqual(
+    zeroPlan.toAdd.map((t) => t.name),
+    ['Trialist A', 'Player One'],
+  );
+  assert.equal(zeroPlan.skipped, 0);
+
+  // Respects existing compare tray entries and 3-player maximum
+  const cappedPlan = planBulkAddToCompare([p1, p2, p3], [p1, zeroA]);
+  assert.deepEqual(
+    cappedPlan.toAdd.map((t) => t.uid),
+    [102],
+  );
+  assert.equal(cappedPlan.skipped, 1);
+});
+
+test('SquadDataTable pins checkbox column at left-0 and offsets player column to left-11 when selection is enabled (R222)', () => {
+  const player = makeSyntheticPlayer('p-1', 'Callum Vance', 'MC');
+  const [row] = buildEnrichedSquadRows([player]);
+
+  const withSelectionHtml = renderToStaticMarkup(
+    React.createElement(
+      CompareTrayProvider,
+      null,
+      React.createElement(SquadDataTable, {
+        activePreset: SQUAD_VIEW_PRESETS[0],
+        activeColumns: ['pos', 'age'],
+        sortBy: 'name',
+        sortDir: 'asc',
+        handleHeaderSortClick: () => {},
+        visibleRows: [row],
+        selectedIds: new Set(['p-1']),
+        onToggleSelect: () => {},
+        onToggleSelectAll: () => {},
+        allSelected: true,
+        someSelected: true,
+      }),
+    ),
+  );
+
+  // Select header & cell are pinned at left-0; Player header & cell are offset to left-11
+  assert.match(
+    withSelectionHtml,
+    /<th[^>]*sticky top-0 left-0 z-30[^>]*>[\s\S]*?Select all visible squad players/,
+  );
+  assert.match(
+    withSelectionHtml,
+    /<th[^>]*sticky top-0 left-11 z-30[^>]*>[\s\S]*?<span>Player<\/span>/,
+  );
+  assert.match(
+    withSelectionHtml,
+    /<td[^>]*sticky left-0 z-10[^>]*bg-white dark:bg-slate-900[^>]*>[\s\S]*?Select Callum Vance/,
+  );
+  assert.match(withSelectionHtml, /<td[^>]*sticky left-11 z-10[^>]*>[\s\S]*?Callum Vance/);
+
+  const withoutSelectionHtml = renderToStaticMarkup(
+    React.createElement(
+      CompareTrayProvider,
+      null,
+      React.createElement(SquadDataTable, {
+        activePreset: SQUAD_VIEW_PRESETS[0],
+        activeColumns: ['pos', 'age'],
+        sortBy: 'name',
+        sortDir: 'asc',
+        handleHeaderSortClick: () => {},
+        visibleRows: [row],
+      }),
+    ),
+  );
+
+  // Without selection enabled, Player column stays pinned at left-0
+  assert.match(
+    withoutSelectionHtml,
+    /<th[^>]*sticky top-0 left-0 z-30[^>]*>[\s\S]*?<span>Player<\/span>/,
+  );
+  assert.match(withoutSelectionHtml, /<td[^>]*sticky left-0 z-10[^>]*>[\s\S]*?Callum Vance/);
+  assert.equal(withoutSelectionHtml.includes('left-11'), false);
 });
