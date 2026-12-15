@@ -1,8 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { CheckCircle2 } from 'lucide-react';
+import { feedback } from '../utils/feedbackBus';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import {
   PlayerRecord,
   RecruitmentCase,
@@ -56,6 +57,7 @@ import {
   writeContractDecision,
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
+import { resolveBrowserStorage } from '../utils/browserStorage';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -190,22 +192,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const [localTrackedTargets, setLocalTrackedTargets] = useState<RecruitmentTarget[]>(() =>
     loadTrackedScoutTargets()
   );
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [compareTarget, setCompareTarget] = useState<RecruitmentTarget | null>(null);
   const [deepScoutTarget, setDeepScoutTarget] = useState<RecruitmentTarget | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 2600);
-  };
 
   const compareTray = useCompareTray();
 
   const handleToggleCompareTray = (target: RecruitmentTarget) => {
     if (compareTray.toggle(target) === 'full') {
-      showToast('Compare tray holds up to 3 players — remove one first.');
+      feedback.info('Compare tray holds up to 3 players — remove one first.');
     }
   };
 
@@ -233,12 +227,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const handleToggleTrack = (target: RecruitmentTarget) => {
     if (onToggleTrackTarget) {
-      const nowTracked = onToggleTrackTarget(target);
-      showToast(
-        nowTracked
-          ? `Pinned ${target.name} as Priority Target`
-          : `Unpinned ${target.name}`
-      );
+      onToggleTrackTarget(target);
       return;
     }
     const { targets: next, tracked } = toggleTrackedScoutTarget(target, localTrackedTargets);
@@ -268,11 +257,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct}% Fit)`,
       });
     }
-    showToast(
-      tracked
-        ? `Pinned ${target.name} as Priority Target`
-        : `Unpinned ${target.name}`
-    );
+    if (tracked) {
+      feedback.success(`Pinned ${target.name} as Priority Target`);
+    } else {
+      feedback.info(`Unpinned ${target.name}`);
+    }
   };
 
   const handleOpenTargetCard = (target: RecruitmentTarget) => {
@@ -504,10 +493,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     () => resolveChatClubKey(clubName ?? null, null),
     [clubName]
   );
-  const planStorage = useMemo(
-    () => (typeof window === 'undefined' ? null : window.localStorage),
-    []
-  );
+  const planStorage = useMemo(() => resolveBrowserStorage(), []);
   const [contractDecisions, setContractDecisions] = useState<Record<string, ContractDecision>>(
     () => readContractPlan(planStorage, planClubKey)
   );
@@ -712,9 +698,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         expiringStaffCount={contractCentre.staffCount}
         scoutedTargets={scoutedTargets}
         trackedTargets={trackedTargets}
+        tabIdPrefix="transfers-views"
         onOpenKnowledgeBase={onOpenKnowledgeBase}
       />
 
+      <div {...getTabPanelProps('transfers-views', view)}>
       {players.length === 0 ? (
         <EmptyStatePanel copy={EMPTY_STATES.recruitment} onRequestImport={onRequestImport} />
       ) : (
@@ -789,17 +777,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
           )}
         </>
       )}
-
-    {/* Confirmation Toast */}
-    {toastMessage && (
-      <div
-        role="status"
-        className="fixed bottom-20 md:bottom-6 right-4 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/50 bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-emerald-200 shadow-xl backdrop-blur"
-      >
-        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-        <span>{toastMessage}</span>
       </div>
-    )}
 
       <CompareTargetModal
         activeComparison={activeComparison}

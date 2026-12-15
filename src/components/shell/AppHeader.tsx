@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BookOpen, Download, Menu, MessageSquare, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, Loader2, Menu, MessageSquare, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
@@ -30,6 +30,8 @@ interface AppHeaderProps {
   isMenuOpen: boolean;
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
+  isExportingBackup?: boolean;
+  isClearingMemory?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
@@ -64,6 +66,8 @@ export function AppHeader({
   isMenuOpen,
   backgroundSync,
   confirmResetPending,
+  isExportingBackup = false,
+  isClearingMemory = false,
   quickFmInputRef,
   backupInputRef,
   onSelectTab,
@@ -310,12 +314,28 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={onExportBackup}
-                aria-label="Export campaign snapshot as JSON backup"
-                title="Export campaign snapshot as JSON backup"
-                className="hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
+                disabled={isExportingBackup}
+                aria-busy={isExportingBackup || undefined}
+                aria-label={
+                  isExportingBackup
+                    ? 'Exporting campaign backup…'
+                    : 'Export campaign snapshot as JSON backup'
+                }
+                title={
+                  isExportingBackup
+                    ? 'Exporting campaign backup…'
+                    : 'Export campaign snapshot as JSON backup'
+                }
+                className="hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Download className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden lg:inline">Backup</span>
+                {isExportingBackup ? (
+                  <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span className={isExportingBackup ? 'inline' : 'hidden lg:inline'}>
+                  {isExportingBackup ? 'Backing up…' : 'Backup'}
+                </span>
               </button>
             </>
           )}
@@ -335,25 +355,39 @@ export function AppHeader({
             <button
               type="button"
               onClick={onResetMemory}
+              disabled={isClearingMemory}
+              aria-busy={isClearingMemory || undefined}
               aria-label={
-                confirmResetPending
-                  ? 'Confirm Reset?'
-                  : 'Reset: clear saved memory'
+                isClearingMemory
+                  ? 'Clearing saved memory…'
+                  : confirmResetPending
+                    ? 'Confirm Reset?'
+                    : 'Reset: clear saved memory'
               }
               title={
-                confirmResetPending
-                  ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                  : 'Clear saved memory and return to clean Awaiting Save state'
+                isClearingMemory
+                  ? 'Clearing saved memory…'
+                  : confirmResetPending
+                    ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
+                    : 'Clear saved memory and return to clean Awaiting Save state'
               }
-              className={`hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                confirmResetPending
+              className={`hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                confirmResetPending && !isClearingMemory
                   ? 'text-rose-200 bg-rose-950/80 border-rose-500/60 hover:bg-rose-900/80'
                   : 'text-slate-400 hover:text-red-400 bg-slate-800/70 hover:bg-red-950/40 border-slate-700/80 hover:border-red-800/50'
               }`}
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className={confirmResetPending ? 'inline' : 'hidden lg:inline'}>
-                {confirmResetPending ? 'Confirm Reset?' : 'Reset'}
+              {isClearingMemory ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="w-3.5 h-3.5" />
+              )}
+              <span className={isClearingMemory || confirmResetPending ? 'inline' : 'hidden lg:inline'}>
+                {isClearingMemory
+                  ? 'Clearing…'
+                  : confirmResetPending
+                    ? 'Confirm Reset?'
+                    : 'Reset'}
               </span>
             </button>
           )}

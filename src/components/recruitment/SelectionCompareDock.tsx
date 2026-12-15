@@ -15,6 +15,7 @@ import { useCompareTray } from '../../context/CompareTrayContext';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 
 type TraySheetMode = 'h2h' | ComparisonChartMode;
 
@@ -80,6 +81,18 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
   const activeMode: TraySheetMode =
     sheetMode === 'h2h' && !h2hModel ? 'radar' : sheetMode;
+
+  const visibleTrayTabs = useMemo(
+    () => TRAY_MODE_TABS.filter((tab) => tab.id !== 'h2h' || Boolean(h2hModel)),
+    [h2hModel]
+  );
+
+  const trayTablist = useRovingTablist<TraySheetMode>({
+    items: visibleTrayTabs.map((tab) => tab.id),
+    activeId: activeMode,
+    onChange: setSheetMode,
+    ariaLabel: 'Compare tray view mode',
+  });
 
   const handleAskAnalyst = () => {
     if (!onAskAnalyst || !h2hModel) return;
@@ -166,19 +179,15 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         }
       >
         <div
-          role="tablist"
-          aria-label="Compare tray view mode"
+          {...trayTablist.getTablistProps()}
           className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"
         >
-          {TRAY_MODE_TABS.filter((tab) => tab.id !== 'h2h' || Boolean(h2hModel)).map((tab) => {
+          {visibleTrayTabs.map((tab, index) => {
             const isActive = activeMode === tab.id;
             return (
               <button
                 key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setSheetMode(tab.id)}
+                {...trayTablist.getTabProps(tab.id, index)}
                 className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -192,7 +201,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         </div>
 
         {activeMode === 'h2h' && h2hModel ? (
-          <div className="space-y-3">
+          <div {...trayTablist.getPanelProps('h2h')} className="space-y-3">
             {effectiveEntries.length === 3 && (
               <div
                 role="group"
@@ -228,10 +237,12 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
             <HeadToHeadPanel model={h2hModel} />
           </div>
         ) : (
-          <MultiPlayerComparisonChart
-            dataset={multiDataset}
-            controlledMode={activeMode === 'h2h' ? 'radar' : activeMode}
-          />
+          <div {...trayTablist.getPanelProps(activeMode)}>
+            <MultiPlayerComparisonChart
+              dataset={multiDataset}
+              controlledMode={activeMode === 'h2h' ? 'radar' : activeMode}
+            />
+          </div>
         )}
       </MobileSheetFrame>
     </>

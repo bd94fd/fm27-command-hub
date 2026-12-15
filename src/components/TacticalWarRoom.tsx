@@ -228,8 +228,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     [solvedSlots, memoizedBestXi]
   );
 
+  const tacticsSectionTitle =
+    subTab === 'prep'
+      ? 'Tactics: Match Prep'
+      : subTab === 'setpieces'
+        ? 'Tactics: Set Pieces'
+        : 'Tactics: Pitch XI';
+
   return (
     <div className="space-y-2.5 sm:space-y-4">
+      <h2 className="sr-only">{tacticsSectionTitle}</h2>
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 sm:p-3 space-y-2">
         <div

@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -487,15 +488,18 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       ? 'preseason'
       : 'unavailable';
 
+  const sectionTitle =
+    clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
       <div className="p-2.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
     {/* Compact Header + 4-Tab Bar (Content First: sub-tabs sit at top on mobile) */}
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+      <h2 className="sr-only sm:hidden">{sectionTitle}</h2>
       <div className="hidden sm:flex items-center justify-between sm:justify-start gap-2 min-w-0">
         <h2 className="text-sm sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
-          {clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database'}
+          {sectionTitle}
         </h2>
         <div className="flex shrink-0 items-center gap-1">
           <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-emerald-800 dark:text-emerald-300">
@@ -508,6 +512,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       </div>
 
       <MobileSubTabBar
+        idPrefix="squad-views"
         ariaLabel="Squad views"
         activeId={viewMode}
         onChange={setViewMode}
@@ -521,6 +526,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       />
     </div>
 
+        <div {...getTabPanelProps('squad-views', viewMode)}>
         {players.length === 0 ? (
         <div className="py-6">
           <EmptyStatePanel
@@ -656,6 +662,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             setVisibleRowLimit={setVisibleRowLimit}
           />
         )}
+        </div>
       </div>
       {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
       <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />

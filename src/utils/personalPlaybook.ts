@@ -10,6 +10,7 @@
  */
 
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
+import { resolveBrowserStorage } from './browserStorage';
 
 export const PERSONAL_PLAYBOOK_STORAGE_KEY = 'fm27_personal_playbook_v1';
 export const DEFAULT_PLAYBOOK_ID = 'bobby-playbook-v2';
@@ -248,15 +249,6 @@ function parseCustomPlaybook(raw: unknown): PersonalPlaybook | null {
     rules,
     updatedAt: readCleanString(raw.updatedAt, new Date().toISOString().slice(0, 10), 24),
   };
-}
-
-function resolveBrowserStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function readPersonalPlaybookStore(
