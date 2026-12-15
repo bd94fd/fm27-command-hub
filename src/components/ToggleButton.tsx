@@ -9,8 +9,10 @@
 
 import React from 'react';
 
-export interface ToggleButtonProps
-  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed'> {
+export interface ToggleButtonProps extends Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  'type' | 'aria-pressed'
+> {
   /** Required pressed state exposed to assistive technology via `aria-pressed`. */
   pressed: boolean;
   /** Defaults to 'button' so toggle controls never submit surrounding forms accidentally. */
@@ -24,5 +26,5 @@ export const ToggleButton = React.forwardRef<HTMLButtonElement, ToggleButtonProp
         {children}
       </button>
     );
-  }
+  },
 );

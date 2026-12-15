@@ -31,8 +31,7 @@ export function buildExecutiveLabels({
   finalSquad,
   updatedMatches,
 }: ExecutiveLabelsInput): ExecutiveLabels {
-  const saveDateLabel =
-    decoded.meta.gameDateDmy || decoded.meta.gameDateIso || 'Live .fm Save';
+  const saveDateLabel = decoded.meta.gameDateDmy || decoded.meta.gameDateIso || 'Live .fm Save';
 
   let nextFixtureLabel: string | null = null;
   if (decoded.upcomingFixtures.length > 0) {
@@ -70,8 +69,7 @@ export function buildExecutiveLabels({
       totalXa > 0 ||
       finalSquad.some((p) => (p.minutes || 0) > 0);
     const ls = decoded.leagueStanding;
-    const looksMultiSeason =
-      ls && ls.played > 0 && totalGoals > ls.goalsFor + 6;
+    const looksMultiSeason = ls && ls.played > 0 && totalGoals > ls.goalsFor + 6;
 
     if ((looksMultiSeason || !hasPlayerProduction) && ls && ls.played > 0) {
       const gdStr = ls.goalDiff >= 0 ? `+${ls.goalDiff}` : `${ls.goalDiff}`;

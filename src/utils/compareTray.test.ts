@@ -7,10 +7,7 @@ import {
   isTargetInCompareTray,
   toggleCompareTrayEntry,
 } from './compareTray.ts';
-import {
-  buildCompareTargetFromSquadPlayer,
-  resolveSquadPlayerUid,
-} from './recruitmentHelpers.ts';
+import { buildCompareTargetFromSquadPlayer, resolveSquadPlayerUid } from './recruitmentHelpers.ts';
 
 function makeTarget(uid: number, name = `Target ${uid}`): RecruitmentTarget {
   return {
@@ -100,7 +97,10 @@ test('compare tray adds, removes and enforces its three slot limit', () => {
 
   const added = toggleCompareTrayEntry([], first);
   assert.equal(added.result, 'added');
-  assert.deepEqual(added.targets.map((t) => t.uid), [1]);
+  assert.deepEqual(
+    added.targets.map((t) => t.uid),
+    [1],
+  );
 
   const filled = toggleCompareTrayEntry([first, second], third);
   assert.equal(filled.result, 'added');
@@ -113,7 +113,10 @@ test('compare tray adds, removes and enforces its three slot limit', () => {
 
   const removed = toggleCompareTrayEntry(filled.targets, second);
   assert.equal(removed.result, 'removed');
-  assert.deepEqual(removed.targets.map((t) => t.uid), [1, 3]);
+  assert.deepEqual(
+    removed.targets.map((t) => t.uid),
+    [1, 3],
+  );
 });
 
 test('a squad member and a scouted target share the same tray slots', () => {
@@ -125,15 +128,21 @@ test('a squad member and a scouted target share the same tray slots', () => {
 
   const mixed = toggleCompareTrayEntry(withSquad.targets, scouted);
   assert.equal(mixed.result, 'added');
-  assert.deepEqual(mixed.targets.map((t) => t.name), [
-    'Benjamin Melkebeke',
-    'Scouted DM',
-  ]);
+  assert.deepEqual(
+    mixed.targets.map((t) => t.name),
+    ['Benjamin Melkebeke', 'Scouted DM'],
+  );
 
   // Same player re-added is a removal, not a duplicate slot.
-  const toggledOff = toggleCompareTrayEntry(mixed.targets, buildCompareTargetFromSquadPlayer(makeSquadPlayer()));
+  const toggledOff = toggleCompareTrayEntry(
+    mixed.targets,
+    buildCompareTargetFromSquadPlayer(makeSquadPlayer()),
+  );
   assert.equal(toggledOff.result, 'removed');
-  assert.deepEqual(toggledOff.targets.map((t) => t.uid), [4242]);
+  assert.deepEqual(
+    toggledOff.targets.map((t) => t.uid),
+    [4242],
+  );
 });
 
 test('buildCompareTargetFromSquadPlayer keeps the attributes the comparison engine reads', () => {

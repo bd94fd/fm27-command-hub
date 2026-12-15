@@ -40,33 +40,25 @@ import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { MISSING_VALUE, resolveCurrencySymbol } from '../../utils/formatting';
-import type {
-  ClubFinancialInput,
-  ClubLeagueContextInput,
-} from '../../utils/transferAudit';
+import type { ClubFinancialInput, ClubLeagueContextInput } from '../../utils/transferAudit';
 
 export function buildClubFinancialInput(
-  hydratedFmSave: HydratedSaveState | null
+  hydratedFmSave: HydratedSaveState | null,
 ): ClubFinancialInput | null {
-  return hydratedFmSave?.decodedPayload?.finances ||
-    hydratedFmSave?.canonicalBalanceNum !== null
+  return hydratedFmSave?.decodedPayload?.finances || hydratedFmSave?.canonicalBalanceNum !== null
     ? {
         balanceNum:
           hydratedFmSave?.canonicalBalanceNum ??
           hydratedFmSave?.decodedPayload?.finances?.balance ??
           null,
-        wagePayrollWeekly:
-          hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null,
-        wageBudgetWeekly:
-          hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
+        wagePayrollWeekly: hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null,
+        wageBudgetWeekly: hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
         transferBudgetRemaining:
-          hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ??
-          null,
-        monthlyBurnRate:
-          hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+          hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null,
+        monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
         currencySymbol: resolveCurrencySymbol(
           hydratedFmSave?.balanceLabel,
-          hydratedFmSave?.wageComplianceLabel
+          hydratedFmSave?.wageComplianceLabel,
         ),
       }
     : null;
@@ -74,7 +66,7 @@ export function buildClubFinancialInput(
 
 export function buildRecruitmentLeagueContext(
   hydratedFmSave: HydratedSaveState | null,
-  liveGovernance: ClubGovernanceState | null
+  liveGovernance: ClubGovernanceState | null,
 ): ClubLeagueContextInput {
   return {
     competitionName:
@@ -82,8 +74,7 @@ export function buildRecruitmentLeagueContext(
       hydratedFmSave?.divisionBenchmarks?.competitionName ??
       hydratedFmSave?.competitionRules?.competitionName ??
       null,
-    leaguePosition:
-      hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
+    leaguePosition: hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
     totalClubs:
       hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
       hydratedFmSave?.divisionBenchmarks?.clubCount ??
@@ -92,13 +83,11 @@ export function buildRecruitmentLeagueContext(
     played: hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null,
     competitionRules: hydratedFmSave?.competitionRules ?? null,
     transferWindowOpen:
-      typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen ===
-      'boolean'
+      typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen === 'boolean'
         ? hydratedFmSave.decodedPayload.transferWindows.isOpen
         : null,
     boardObjectiveSummary:
-      (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]
-        ?.target ?? null,
+      (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ?? null,
     mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
   };
 }
@@ -106,22 +95,22 @@ export function buildRecruitmentLeagueContext(
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
 const AutoSyncWorkspace = lazy(() =>
-  import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace }))
+  import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace })),
 );
 const TacticalWarRoom = lazy(() =>
-  import('../TacticalWarRoom').then((m) => ({ default: m.TacticalWarRoom }))
+  import('../TacticalWarRoom').then((m) => ({ default: m.TacticalWarRoom })),
 );
 const SquadAnalyticsTable = lazy(() =>
-  import('../SquadAnalyticsTable').then((m) => ({ default: m.SquadAnalyticsTable }))
+  import('../SquadAnalyticsTable').then((m) => ({ default: m.SquadAnalyticsTable })),
 );
 const RecruitmentWorkspace = lazy(() =>
-  import('../RecruitmentWorkspace').then((m) => ({ default: m.RecruitmentWorkspace }))
+  import('../RecruitmentWorkspace').then((m) => ({ default: m.RecruitmentWorkspace })),
 );
 const StaffDirectory = lazy(() =>
-  import('../StaffDirectory').then((m) => ({ default: m.StaffDirectory }))
+  import('../StaffDirectory').then((m) => ({ default: m.StaffDirectory })),
 );
 const MatchLogArchive = lazy(() =>
-  import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive }))
+  import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive })),
 );
 
 import type { SwipeDirection } from '../../utils/mobileSwipeNav';
@@ -187,12 +176,12 @@ export interface AppMainContentProps {
   onApplyPlayerUpdates: ComponentProps<typeof AutoSyncWorkspace>['onApplyPlayerUpdates'];
   onBulkMergePlayers: ComponentProps<typeof AutoSyncWorkspace>['onBulkMergePlayers'];
   onApplyDecodedFmSave: ComponentProps<typeof AutoSyncWorkspace>['onApplyDecodedFmSave'];
-  onBackgroundSyncStatusChange: ComponentProps<typeof AutoSyncWorkspace>['onBackgroundSyncStatusChange'];
+  onBackgroundSyncStatusChange: ComponentProps<
+    typeof AutoSyncWorkspace
+  >['onBackgroundSyncStatusChange'];
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
-  onChangeImportedTrainingSchedule?: (
-    schedule: PersistedImportedTrainingSchedule | null
-  ) => void;
+  onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
   onAskAnalystPrompt: (prompt: string) => void;
@@ -288,9 +277,7 @@ export function AppMainContent(props: AppMainContentProps) {
   } = props;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
-  const gatedOpenCalibrationLab = developerDiagnosticsEnabled
-    ? onOpenCalibrationLab
-    : undefined;
+  const gatedOpenCalibrationLab = developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined;
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
     (summary.played > 0
@@ -307,10 +294,8 @@ export function AppMainContent(props: AppMainContentProps) {
   const hasDecodedFinances = Boolean(hydratedFmSave?.decodedPayload?.finances);
   const canonicalBalanceNum = hydratedFmSave?.canonicalBalanceNum;
   const decodedBalance = hydratedFmSave?.decodedPayload?.finances?.balance ?? null;
-  const wagePayrollWeekly =
-    hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null;
-  const wageBudgetWeekly =
-    hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
+  const wagePayrollWeekly = hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null;
+  const wageBudgetWeekly = hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null;
   const transferBudgetRemaining =
     hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null;
   const monthlyBurnRate = hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null;
@@ -341,24 +326,20 @@ export function AppMainContent(props: AppMainContentProps) {
     hydratedFmSave?.divisionBenchmarks?.competitionName ??
     hydratedFmSave?.competitionRules?.competitionName ??
     null;
-  const leaguePosition =
-    hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
+  const leaguePosition = hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null;
   const leagueTotalClubs =
     hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
     hydratedFmSave?.divisionBenchmarks?.clubCount ??
     null;
-  const leaguePoints =
-    hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null;
-  const leaguePlayed =
-    hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null;
+  const leaguePoints = hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null;
+  const leaguePlayed = hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null;
   const competitionRules = hydratedFmSave?.competitionRules ?? null;
   const transferWindowOpen =
     typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen === 'boolean'
       ? hydratedFmSave.decodedPayload.transferWindows.isOpen
       : null;
   const boardObjectiveSummary =
-    (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ??
-    null;
+    (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ?? null;
   const decodedMentoring = hydratedFmSave?.decodedPayload?.mentoring ?? null;
 
   const leagueContext = useMemo<ClubLeagueContextInput>(
@@ -383,73 +364,75 @@ export function AppMainContent(props: AppMainContentProps) {
       transferWindowOpen,
       boardObjectiveSummary,
       decodedMentoring,
-    ]
+    ],
   );
 
   return (
-      <main
-        ref={mainRef}
-        id="main-content"
-        tabIndex={-1}
-        data-active-tab={activeTab}
-        data-swipe-nonce={swipeTransition?.nonce ?? 0}
-        className={`flex-1 max-w-[1400px] w-full mx-auto pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pt-2 sm:pt-5 ${
-          isKeyboardOpen
-            ? 'pb-3'
-            : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
-        } desktop-shell:pb-8 space-y-2.5 sm:space-y-5 ${swipeAnimClass}`}
-      >
-        {activeTab !== 'sync' && (
-          <BackgroundSyncPill
-            status={backgroundSyncStatus}
-            onOpenSync={() => onOpenMobileSection('sync', 'analyst')}
-          />
-        )}
-
-        {mobileHomeOpen && (
-          <MobileClubHome
-            clubName={clubName}
-            saveDate={saveDate}
-            hasSave={hasSave}
-            hydrated={hydratedFmSave}
-            players={players}
-            matches={matches}
-            staff={staff}
-            leagueRecordLabel={leagueRecordLabel}
-            leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
-            nextFixture={nextFixture}
-            balance={balance}
-            wageSpend={wageSpend}
-            activeShape={activeShape}
-            onOpenSection={onOpenMobileSection}
-            onSelectPlayer={(player) => onSelectPlayer(player)}
-            onAskAnalystPrompt={onAskAnalystPrompt}
-            onQuickSync={onQuickSync}
-            onOpenKnowledgeBase={onOpenKnowledgeBase}
-            onOpenShare={onOpenShare}
-          />
-        )}
-
-        <ClubBaselineStrip
-          activeTab={activeTab}
-          hubPanel={hubPanel}
-          hydrated={hydratedFmSave}
-          hasSave={hasSave}
-          saveDate={saveDate}
-          nextFixture={nextFixture}
-          wageSpend={wageSpend}
-          summary={summary}
-          leagueStandingSub={leagueStandingSub}
-          hasManualMatches={hasManualMatches}
-          onOpenDataAndSave={
-            developerDiagnosticsEnabled
-              ? () => onOpenMobileSection('sync', 'quality')
-              : undefined
-          }
+    <main
+      ref={mainRef}
+      id="main-content"
+      tabIndex={-1}
+      data-active-tab={activeTab}
+      data-swipe-nonce={swipeTransition?.nonce ?? 0}
+      className={`flex-1 max-w-[1400px] w-full mx-auto pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pt-2 sm:pt-5 ${
+        isKeyboardOpen ? 'pb-3' : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
+      } desktop-shell:pb-8 space-y-2.5 sm:space-y-5 ${swipeAnimClass}`}
+    >
+      {activeTab !== 'sync' && (
+        <BackgroundSyncPill
+          status={backgroundSyncStatus}
+          onOpenSync={() => onOpenMobileSection('sync', 'analyst')}
         />
+      )}
 
-        {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
-        <div className={mobileHomeOpen ? 'hidden desktop-shell:block space-y-2.5 sm:space-y-5' : 'space-y-2.5 sm:space-y-5'}>
+      {mobileHomeOpen && (
+        <MobileClubHome
+          clubName={clubName}
+          saveDate={saveDate}
+          hasSave={hasSave}
+          hydrated={hydratedFmSave}
+          players={players}
+          matches={matches}
+          staff={staff}
+          leagueRecordLabel={leagueRecordLabel}
+          leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
+          nextFixture={nextFixture}
+          balance={balance}
+          wageSpend={wageSpend}
+          activeShape={activeShape}
+          onOpenSection={onOpenMobileSection}
+          onSelectPlayer={(player) => onSelectPlayer(player)}
+          onAskAnalystPrompt={onAskAnalystPrompt}
+          onQuickSync={onQuickSync}
+          onOpenKnowledgeBase={onOpenKnowledgeBase}
+          onOpenShare={onOpenShare}
+        />
+      )}
+
+      <ClubBaselineStrip
+        activeTab={activeTab}
+        hubPanel={hubPanel}
+        hydrated={hydratedFmSave}
+        hasSave={hasSave}
+        saveDate={saveDate}
+        nextFixture={nextFixture}
+        wageSpend={wageSpend}
+        summary={summary}
+        leagueStandingSub={leagueStandingSub}
+        hasManualMatches={hasManualMatches}
+        onOpenDataAndSave={
+          developerDiagnosticsEnabled ? () => onOpenMobileSection('sync', 'quality') : undefined
+        }
+      />
+
+      {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
+      <div
+        className={
+          mobileHomeOpen
+            ? 'hidden desktop-shell:block space-y-2.5 sm:space-y-5'
+            : 'space-y-2.5 sm:space-y-5'
+        }
+      >
         <div className={activeTab === 'sync' ? '' : 'hidden'}>
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
@@ -502,7 +485,9 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {activeTab === 'tactics' && (
           <AppErrorBoundary scopeLabel="Tactical War Room">
-            <Suspense fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}>
+            <Suspense
+              fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}
+            >
               <TacticalWarRoom
                 onRequestImport={() => onSelectTab('sync')}
                 players={players}
@@ -554,8 +539,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onChangeImportedTrainingSchedule={onChangeImportedTrainingSchedule}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 nextCompetitionName={
-                  hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
-                  null
+                  hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
                 }
                 isFastSync={Boolean(hydratedFmSave?.fastSync)}
                 playedMatchesCount={
@@ -569,7 +553,9 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {activeTab === 'recruitment' && (
           <AppErrorBoundary scopeLabel="Transfers & Recruitment Audit">
-            <Suspense fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}>
+            <Suspense
+              fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}
+            >
               <RecruitmentWorkspace
                 onRequestImport={() => onSelectTab('sync')}
                 cases={recruitmentCases}
@@ -616,11 +602,7 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {activeTab === 'staff' && (
           <AppErrorBoundary scopeLabel="Staff Directory">
-            <MobileSectionBanner
-              title="Backroom Staff"
-              headingLevel={2}
-              onBack={onOpenHome}
-            />
+            <MobileSectionBanner title="Backroom Staff" headingLevel={2} onBack={onOpenHome} />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={() => onSelectTab('sync')}
@@ -637,7 +619,9 @@ export function AppMainContent(props: AppMainContentProps) {
 
         {activeTab === 'matches' && (
           <AppErrorBoundary scopeLabel="Match Log Archive">
-            <Suspense fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}>
+            <Suspense
+              fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}
+            >
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
                 matches={matches}
@@ -659,8 +643,7 @@ export function AppMainContent(props: AppMainContentProps) {
                     const slotList = liveLastMatchTactic.starters
                       .map((s) => {
                         const posStr =
-                          s.outOfPossessionPosition &&
-                          s.outOfPossessionPosition !== s.position
+                          s.outOfPossessionPosition && s.outOfPossessionPosition !== s.position
                             ? `${s.position}->${s.outOfPossessionPosition}`
                             : s.position;
                         const ip = s.inPossessionRole || s.ipRole || 'Std';
@@ -675,16 +658,14 @@ export function AppMainContent(props: AppMainContentProps) {
                         .filter(
                           (item) =>
                             item.length > 0 &&
-                            !/^(?:binary|raw|code|flag|unknown|0x[0-9a-f]+)/i.test(
-                              item
-                            )
+                            !/^(?:binary|raw|code|flag|unknown|0x[0-9a-f]+)/i.test(item),
                         );
                     const tiParts = Array.from(
                       new Set([
                         ...cleanTi(ti.inPossession),
                         ...cleanTi(ti.inTransition),
                         ...cleanTi(ti.outOfPossession),
-                      ])
+                      ]),
                     );
                     const tiSuffix =
                       tiParts.length > 0 ? ` | TI: ${tiParts.slice(0, 8).join(', ')}` : '';
@@ -699,7 +680,7 @@ export function AppMainContent(props: AppMainContentProps) {
             </Suspense>
           </AppErrorBoundary>
         )}
-        </div>
-      </main>
+      </div>
+    </main>
   );
 }

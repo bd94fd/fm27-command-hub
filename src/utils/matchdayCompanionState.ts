@@ -59,7 +59,7 @@ export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
     }
     const fixtureOrder = Array.isArray(parsed.fixtureOrder)
       ? parsed.fixtureOrder.filter(
-          (k): k is string => typeof k === 'string' && Boolean(checkedByFixture[k])
+          (k): k is string => typeof k === 'string' && Boolean(checkedByFixture[k]),
         )
       : Object.keys(checkedByFixture);
 
@@ -73,9 +73,7 @@ export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
   }
 }
 
-export function saveMatchdayCompanionState(
-  state: PersistedMatchdayCompanionState
-): boolean {
+export function saveMatchdayCompanionState(state: PersistedMatchdayCompanionState): boolean {
   if (typeof window === 'undefined' || !window.localStorage) {
     return false;
   }
@@ -106,7 +104,7 @@ export function saveMatchdayCompanionState(
         checkedByFixture: prunedChecked,
         fixtureOrder: order,
         wakeLockEnabled: Boolean(state.wakeLockEnabled),
-      })
+      }),
     );
     return true;
   } catch {
@@ -117,7 +115,7 @@ export function saveMatchdayCompanionState(
 export function toggleMatchdayChecklistItem(
   state: PersistedMatchdayCompanionState,
   fixtureKey: string,
-  itemId: string
+  itemId: string,
 ): PersistedMatchdayCompanionState {
   const prevFixture = state.checkedByFixture[fixtureKey] ?? {};
   const nextVal = !prevFixture[itemId];
@@ -147,7 +145,7 @@ export function toggleMatchdayChecklistItem(
 
 export function clearMatchdayChecklistForFixture(
   state: PersistedMatchdayCompanionState,
-  fixtureKey: string
+  fixtureKey: string,
 ): PersistedMatchdayCompanionState {
   if (!state.checkedByFixture[fixtureKey]) return state;
   const nextCheckedByFixture = { ...state.checkedByFixture };

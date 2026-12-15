@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_CLUB_DNA_WEIGHTS,
-  evaluatePlayerClubDna,
-} from './clubDnaEngine.ts';
+import { DEFAULT_CLUB_DNA_WEIGHTS, evaluatePlayerClubDna } from './clubDnaEngine.ts';
 import { DivisionBenchmarks } from '../types/fmSave.ts';
 
 test('evaluatePlayerClubDna classifies fast pressing winger as HIGH_PRESS_WINGER', () => {
@@ -28,10 +25,26 @@ test('evaluatePlayerClubDna applies division benchmark calibration bonus when pl
     scope: 'Division',
     clubCount: 18,
     byPositionGroup: {
-      GK: { sampleSize: 20, medianWeeklyWage: 400, medianAttributes: { pace: 9, stamina: 10, passing: 10, tackling: 5, decisions: 11 } },
-      DEF: { sampleSize: 80, medianWeeklyWage: 450, medianAttributes: { pace: 11, stamina: 11, passing: 10, tackling: 12, decisions: 11 } },
-      MID: { sampleSize: 90, medianWeeklyWage: 500, medianAttributes: { pace: 11, stamina: 11, passing: 11, tackling: 11, decisions: 11 } },
-      FWD: { sampleSize: 50, medianWeeklyWage: 550, medianAttributes: { pace: 12, stamina: 11, passing: 10, tackling: 7, decisions: 11 } },
+      GK: {
+        sampleSize: 20,
+        medianWeeklyWage: 400,
+        medianAttributes: { pace: 9, stamina: 10, passing: 10, tackling: 5, decisions: 11 },
+      },
+      DEF: {
+        sampleSize: 80,
+        medianWeeklyWage: 450,
+        medianAttributes: { pace: 11, stamina: 11, passing: 10, tackling: 12, decisions: 11 },
+      },
+      MID: {
+        sampleSize: 90,
+        medianWeeklyWage: 500,
+        medianAttributes: { pace: 11, stamina: 11, passing: 11, tackling: 11, decisions: 11 },
+      },
+      FWD: {
+        sampleSize: 50,
+        medianWeeklyWage: 550,
+        medianAttributes: { pace: 12, stamina: 11, passing: 10, tackling: 7, decisions: 11 },
+      },
     },
   };
 
@@ -47,7 +60,7 @@ test('evaluatePlayerClubDna applies division benchmark calibration bonus when pl
       positioning: 14,
     },
     DEFAULT_CLUB_DNA_WEIGHTS,
-    null
+    null,
   );
 
   const withBench = evaluatePlayerClubDna(
@@ -62,7 +75,7 @@ test('evaluatePlayerClubDna applies division benchmark calibration bonus when pl
       positioning: 14,
     },
     DEFAULT_CLUB_DNA_WEIGHTS,
-    mockBenchmarks
+    mockBenchmarks,
   );
 
   assert.ok(withBench.divisionCalibrationBonus > 0);

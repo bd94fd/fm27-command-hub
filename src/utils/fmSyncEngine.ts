@@ -1,8 +1,4 @@
-import {
-  PlayerRecord,
-  SetPieceRoutine,
-  TrainingSessionDay,
-} from '../types/fm27';
+import { PlayerRecord, SetPieceRoutine, TrainingSessionDay } from '../types/fm27';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 export { computeCompetitiveSummary } from './competitiveSummary';
 
@@ -28,8 +24,7 @@ export function computeFm27EngineMetrics(player: PlayerRecord): {
   const sprintDrainRate = Number((2.5 - 0.075 * stamina).toFixed(2));
 
   // Weighted physical score (0-100) emphasizing Pace, Acceleration, Jumping Reach, Stamina
-  const raw =
-    pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
+  const raw = pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
   const physicalEngineScore = Math.min(100, Math.round((raw / 100) * 100));
 
   return {
@@ -76,9 +71,7 @@ export interface DynamicSetPieceSummary {
  * Dynamically ranks Set-Piece Aerial Threats (Jumping Reach + Heading),
  * Left/Right-footed Corner Takers, and Recovery Defenders strictly from the imported squad.
  */
-export function buildDynamicSetPieceRoutines(
-  players: PlayerRecord[]
-): DynamicSetPieceSummary {
+export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSetPieceSummary {
   if (!players || players.length === 0) {
     return {
       routines: [],
@@ -90,21 +83,15 @@ export function buildDynamicSetPieceRoutines(
   }
 
   const isSurplusPlayer = (p: PlayerRecord) =>
-    p.status === 'Surplus' ||
-    /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
 
   const nonSurplusOutfield = players.filter(
-    (p) =>
-      !isGoalkeeperPlayer(p) &&
-      p.status !== 'Injured' &&
-      !isSurplusPlayer(p)
+    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured' && !isSurplusPlayer(p),
   );
   const firstTeamActiveOutfield = nonSurplusOutfield.filter(
-    (p) => p.teamSlot === undefined || p.teamSlot === 0
+    (p) => p.teamSlot === undefined || p.teamSlot === 0,
   );
-  const allOutfield = players.filter(
-    (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured'
-  );
+  const allOutfield = players.filter((p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured');
   const pool =
     firstTeamActiveOutfield.length >= 6
       ? firstTeamActiveOutfield
@@ -133,8 +120,7 @@ export function buildDynamicSetPieceRoutines(
     position: p.position,
     jumpingReach: p.attributes.jumpingReach || 10,
     heading: p.attributes.heading || 10,
-    aerialScore:
-      (p.attributes.jumpingReach || 10) + (p.attributes.heading || 10),
+    aerialScore: (p.attributes.jumpingReach || 10) + (p.attributes.heading || 10),
   }));
 
   // 2. Corner Takers split by Left vs Right foot
@@ -149,9 +135,7 @@ export function buildDynamicSetPieceRoutines(
     return (
       pf.includes('left') ||
       pf === 'either' ||
-      (typeof p.leftFoot === 'number' &&
-        p.leftFoot >= 15 &&
-        p.leftFoot >= (p.rightFoot || 0)) ||
+      (typeof p.leftFoot === 'number' && p.leftFoot >= 15 && p.leftFoot >= (p.rightFoot || 0)) ||
       (!pf && /\([RLC]*L[RLC]*\)|DL|WBL|ML|AML/.test(p.position))
     );
   };
@@ -164,17 +148,13 @@ export function buildDynamicSetPieceRoutines(
     .filter(
       (p) =>
         !(p.preferredFoot || '').toLowerCase().startsWith('left') ||
-        (typeof p.rightFoot === 'number' && p.rightFoot >= 15)
+        (typeof p.rightFoot === 'number' && p.rightFoot >= 15),
     )
     .sort((a, b) => takerScore(b) - takerScore(a));
 
-  const allTakersSorted = [...pool].sort(
-    (a, b) => takerScore(b) - takerScore(a)
-  );
+  const allTakersSorted = [...pool].sort((a, b) => takerScore(b) - takerScore(a));
 
-  const leftFootTakers = (
-    leftCandidates.length > 0 ? leftCandidates : allTakersSorted
-  )
+  const leftFootTakers = (leftCandidates.length > 0 ? leftCandidates : allTakersSorted)
     .slice(0, 3)
     .map((p) => ({
       name: p.name,
@@ -184,9 +164,7 @@ export function buildDynamicSetPieceRoutines(
       technique: p.attributes.technique || 10,
     }));
 
-  const rightFootTakers = (
-    rightCandidates.length > 0 ? rightCandidates : allTakersSorted
-  )
+  const rightFootTakers = (rightCandidates.length > 0 ? rightCandidates : allTakersSorted)
     .slice(0, 3)
     .map((p) => ({
       name: p.name,
@@ -445,7 +423,7 @@ export function buildDynamicTrainingSchedule(
     competition: string;
     opponent: string;
     venue: 'H' | 'A';
-  }>
+  }>,
 ): TrainingSessionDay[] {
   if (!saveDateLabel || saveDateLabel === '--') {
     return [];
@@ -474,8 +452,7 @@ export function buildDynamicTrainingSchedule(
     const venueStr = fix.venue === 'H' ? 'Home' : 'Away';
     let daysBetween = 7;
     if (prevIso && fix.dateIso) {
-      const diffMs =
-        new Date(fix.dateIso).getTime() - new Date(prevIso).getTime();
+      const diffMs = new Date(fix.dateIso).getTime() - new Date(prevIso).getTime();
       if (Number.isFinite(diffMs) && diffMs > 0) {
         daysBetween = Math.round(diffMs / (1000 * 60 * 60 * 24));
       }

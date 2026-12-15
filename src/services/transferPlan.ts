@@ -32,8 +32,7 @@ export function normalizePlanMove(raw: unknown): PlanMove | null {
   const candidate = raw as Record<string, unknown>;
   const kind = candidate.kind;
   if (typeof kind !== 'string' || !KINDS.includes(kind as PlanMoveKind)) return null;
-  const playerName =
-    typeof candidate.playerName === 'string' ? candidate.playerName.trim() : '';
+  const playerName = typeof candidate.playerName === 'string' ? candidate.playerName.trim() : '';
   if (!playerName) return null;
   const group = candidate.position;
   const position = GROUPS.includes(group as PlanPositionGroup)
@@ -57,9 +56,7 @@ export function normalizePlanMove(raw: unknown): PlanMove | null {
     wagePw: readNumber(candidate.wagePw),
     fee: Math.abs(readNumber(candidate.fee) ?? 0),
     note:
-      typeof candidate.note === 'string' && candidate.note.trim()
-        ? candidate.note.trim()
-        : null,
+      typeof candidate.note === 'string' && candidate.note.trim() ? candidate.note.trim() : null,
   };
 }
 
@@ -67,7 +64,7 @@ export function normalizePlanMoves(raw: unknown): PlanMove[] {
   const list = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object' && Array.isArray((raw as { moves?: unknown }).moves)
-      ? ((raw as { moves: unknown[] }).moves)
+      ? (raw as { moves: unknown[] }).moves
       : [];
   return list
     .map((entry) => normalizePlanMove(entry))
@@ -93,7 +90,7 @@ export function savePlanMoves(moves: PlanMove[]): boolean {
   try {
     storage.setItem(
       PLAN_STORAGE_KEY,
-      JSON.stringify({ version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) })
+      JSON.stringify({ version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) }),
     );
     return true;
   } catch {

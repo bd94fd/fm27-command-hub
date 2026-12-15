@@ -4,9 +4,7 @@ import type { ChatTurnPayload } from '../services/chatStorage';
  * Returns the ID of the most recent assistant turn in the conversation,
  * or null if the Analyst has not replied yet.
  */
-export function findLatestAssistantTurnId(
-  turns: readonly ChatTurnPayload[]
-): string | null {
+export function findLatestAssistantTurnId(turns: readonly ChatTurnPayload[]): string | null {
   for (let i = turns.length - 1; i >= 0; i -= 1) {
     if (turns[i].role === 'assistant') {
       return turns[i].id;
@@ -28,7 +26,7 @@ export function isAssistantTurnCollapsed(
   turn: ChatTurnPayload,
   latestAssistantTurnId: string | null,
   isCompactMode: boolean,
-  manualExpandState: Readonly<Record<string, boolean>>
+  manualExpandState: Readonly<Record<string, boolean>>,
 ): boolean {
   if (turn.role !== 'assistant') return false;
   const override = manualExpandState[turn.id];
@@ -45,7 +43,7 @@ export function isAssistantTurnCollapsed(
  */
 export function shouldShowTurnFollowUps(
   turn: ChatTurnPayload,
-  latestAssistantTurnId: string | null
+  latestAssistantTurnId: string | null,
 ): boolean {
   if (turn.role !== 'assistant') return false;
   if (!latestAssistantTurnId || turn.id !== latestAssistantTurnId) return false;
@@ -56,10 +54,7 @@ export function shouldShowTurnFollowUps(
  * Produces a concise plain-text preview for a collapsed Analyst reply by
  * stripping markdown syntax and truncating cleanly at a word boundary.
  */
-export function buildCollapsedTurnPreview(
-  turn: ChatTurnPayload,
-  maxChars = 140
-): string {
+export function buildCollapsedTurnPreview(turn: ChatTurnPayload, maxChars = 140): string {
   const raw = (turn.analysisMarkdown ?? '').trim();
   if (!raw) {
     return turn.screenDetected
@@ -121,9 +116,11 @@ export function shouldRunPreFlightAnalystValidation(options: {
 }): boolean {
   if (!options.hasLoadedSave) return false;
   if (!options.isActive) return false;
-  if (!options.isDesktopViewport && (options.isMobileHomeOpen || options.mobileHubView !== 'chat')) {
+  if (
+    !options.isDesktopViewport &&
+    (options.isMobileHomeOpen || options.mobileHubView !== 'chat')
+  ) {
     return false;
   }
   return true;
 }
-

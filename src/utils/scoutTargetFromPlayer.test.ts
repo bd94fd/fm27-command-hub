@@ -72,10 +72,7 @@ test('a player with a free-transfer expiry counts as a free agent', () => {
 });
 
 test('a missing expiry defaults the contract length to six months', () => {
-  const result = buildScoutTargetFromPlayer(
-    player({ contractExpiryMonths: undefined }),
-    []
-  );
+  const result = buildScoutTargetFromPlayer(player({ contractExpiryMonths: undefined }), []);
   assert.equal(result.contractExpiryMonths, 6);
 });
 

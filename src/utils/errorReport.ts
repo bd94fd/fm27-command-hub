@@ -111,7 +111,7 @@ export function formatErrorReport(report: ErrorReport): string {
 
   lines.push(
     '',
-    'This report excludes save files, player/staff records, prompts, images and API keys.'
+    'This report excludes save files, player/staff records, prompts, images and API keys.',
   );
 
   return lines.join('\n');
@@ -152,7 +152,7 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
         body: JSON.stringify({ report }),
         keepalive: true,
       },
-      { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false }
+      { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false },
     );
     return response.ok;
   } catch {

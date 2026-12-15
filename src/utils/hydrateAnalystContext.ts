@@ -44,11 +44,9 @@ export interface AnalystSaveContextInput {
  * so the prompt and the hydrated payload show the same numbers.
  */
 export function resolveCompetitionRules(
-  decoded: Pick<DecodedFmSavePayload, 'competitionRules' | 'leagueStanding'>
+  decoded: Pick<DecodedFmSavePayload, 'competitionRules' | 'leagueStanding'>,
 ): CompetitionRegistrationRules | null {
-  const rawRules = decoded.competitionRules as
-    | Partial<CompetitionRegistrationRules>
-    | undefined;
+  const rawRules = decoded.competitionRules as Partial<CompetitionRegistrationRules> | undefined;
   if (
     !rawRules ||
     (!rawRules.competitionName &&
@@ -57,8 +55,7 @@ export function resolveCompetitionRules(
   ) {
     return null;
   }
-  const num = (value: unknown): number | null =>
-    typeof value === 'number' ? value : null;
+  const num = (value: unknown): number | null => (typeof value === 'number' ? value : null);
   return {
     competitionName:
       typeof rawRules.competitionName === 'string'
@@ -68,8 +65,7 @@ export function resolveCompetitionRules(
     minHomegrownClub: num(rawRules.minHomegrownClub),
     minHomegrownNation: num(rawRules.minHomegrownNation),
     maxForeignPlayers: num(rawRules.maxForeignPlayers),
-    u21Exempt:
-      typeof rawRules.u21Exempt === 'boolean' ? rawRules.u21Exempt : null,
+    u21Exempt: typeof rawRules.u21Exempt === 'boolean' ? rawRules.u21Exempt : null,
     matchdaySubsLimit: num(rawRules.matchdaySubsLimit),
     fixturesPerClub: num(rawRules.fixturesPerClub),
     promotionPlaces: num(rawRules.promotionPlaces),
@@ -85,10 +81,11 @@ export function resolveCompetitionRules(
  * same line never appears twice in the prompt.
  */
 export function collectExtractionWarnings(
-  decoded: Pick<DecodedFmSavePayload, 'extractionWarnings' | 'warnings' | 'sponsorships'>
+  decoded: Pick<DecodedFmSavePayload, 'extractionWarnings' | 'warnings' | 'sponsorships'>,
 ): string[] {
-  const reordered = (Array.isArray(decoded.sponsorships) ? decoded.sponsorships : [])
-    .filter((deal) => (deal as { dates_reordered?: boolean } | null)?.dates_reordered === true);
+  const reordered = (Array.isArray(decoded.sponsorships) ? decoded.sponsorships : []).filter(
+    (deal) => (deal as { dates_reordered?: boolean } | null)?.dates_reordered === true,
+  );
   const sponsorshipWarnings =
     reordered.length > 0
       ? [
@@ -100,7 +97,7 @@ export function collectExtractionWarnings(
       ...(Array.isArray(decoded.extractionWarnings) ? decoded.extractionWarnings : []),
       ...(Array.isArray(decoded.warnings) ? decoded.warnings : []),
       ...sponsorshipWarnings,
-    ])
+    ]),
   );
 }
 
@@ -144,7 +141,7 @@ export function buildAnalystSaveContext({
   const upcomingLines = decoded.upcomingFixtures
     .map(
       (f) =>
-        `- ${f.dateDmy || f.dateIso}: [${f.competition}] vs ${f.opponent} (${f.venue === 'H' ? 'Home' : 'Away'})`
+        `- ${f.dateDmy || f.dateIso}: [${f.competition}] vs ${f.opponent} (${f.venue === 'H' ? 'Home' : 'Away'})`,
     )
     .join('\n');
 
@@ -155,7 +152,7 @@ export function buildAnalystSaveContext({
             (i) =>
               `- ${i.playerName || 'Player'}: ${i.typeName} (${i.severity || i.kind}, ${
                 i.expectedReturn ? `expected return ${i.expectedReturn}` : i.date || 'active'
-              })`
+              })`,
           )
           .join('\n')
       : '- No active injuries reported in save.';
@@ -164,10 +161,7 @@ export function buildAnalystSaveContext({
     activeSuspensionsList.length > 0
       ? activeSuspensionsList
           .map((b) => {
-            const blocksNext = isSuspensionActiveForCompetition(
-              b,
-              nextFixtureCompetition
-            );
+            const blocksNext = isSuspensionActiveForCompetition(b, nextFixtureCompetition);
             return blocksNext
               ? `- ${b.playerName}: BANNED FOR NEXT MATCH (${b.matchesRemaining}m remaining · ${b.competitionName} [${b.scope}] · ${b.reason}) — DO NOT SELECT AS STARTER`
               : `- ${b.playerName}: OTHER-COMPETITION BAN ONLY (${b.matchesRemaining}m in ${b.competitionName} [${b.scope}] · ${b.reason}) — AVAILABLE FOR NEXT MATCH (${nextFixtureCompetition})`;
@@ -177,9 +171,7 @@ export function buildAnalystSaveContext({
 
   const mentoringLines =
     decoded.mentoring.length > 0
-      ? decoded.mentoring
-          .map((m) => `- ${m.label}: ${m.members.join(', ')}`)
-          .join('\n')
+      ? decoded.mentoring.map((m) => `- ${m.label}: ${m.members.join(', ')}`).join('\n')
       : '- No mentoring groups returned by reader.';
 
   const diffLines =
@@ -208,7 +200,7 @@ export function buildAnalystSaveContext({
       : '';
 
   const sponsorshipRows = buildSponsorshipPanelRows(
-    filterUsableSponsorshipDeals(decoded.sponsorships) ?? []
+    filterUsableSponsorshipDeals(decoded.sponsorships) ?? [],
   );
   const sponsorshipLine =
     sponsorshipRows.length > 0
@@ -216,7 +208,7 @@ export function buildAnalystSaveContext({
           .slice(0, 8)
           .map(
             (row) =>
-              `${row.name} ${row.annualValueLabel === '--' ? '--' : `${row.annualValueLabel}/yr`}`
+              `${row.name} ${row.annualValueLabel === '--' ? '--' : `${row.annualValueLabel}/yr`}`,
           )
           .join(', ')}`
       : '';
@@ -224,13 +216,17 @@ export function buildAnalystSaveContext({
   const typedRules = resolveCompetitionRules(decoded);
   const rulesSummaryParts: string[] = [];
   if (typedRules?.maxSquadSize) rulesSummaryParts.push(`Max Squad ${typedRules.maxSquadSize}`);
-  if (typedRules?.minHomegrownClub) rulesSummaryParts.push(`Min HGC ${typedRules.minHomegrownClub}`);
-  if (typedRules?.minHomegrownNation) rulesSummaryParts.push(`Min HGN ${typedRules.minHomegrownNation}`);
-  if (typedRules?.maxForeignPlayers) rulesSummaryParts.push(`Max Foreign ${typedRules.maxForeignPlayers}`);
+  if (typedRules?.minHomegrownClub)
+    rulesSummaryParts.push(`Min HGC ${typedRules.minHomegrownClub}`);
+  if (typedRules?.minHomegrownNation)
+    rulesSummaryParts.push(`Min HGN ${typedRules.minHomegrownNation}`);
+  if (typedRules?.maxForeignPlayers)
+    rulesSummaryParts.push(`Max Foreign ${typedRules.maxForeignPlayers}`);
   if (typedRules?.u21Exempt !== null && typedRules?.u21Exempt !== undefined) {
     rulesSummaryParts.push(`U21 Exempt: ${typedRules.u21Exempt ? 'Yes' : 'No'}`);
   }
-  if (typedRules?.matchdaySubsLimit) rulesSummaryParts.push(`Subs Limit ${typedRules.matchdaySubsLimit}`);
+  if (typedRules?.matchdaySubsLimit)
+    rulesSummaryParts.push(`Subs Limit ${typedRules.matchdaySubsLimit}`);
   const rulesLine =
     rulesSummaryParts.length > 0
       ? `Registration & Competition Rules (${typedRules?.competitionName || 'League'}): ${rulesSummaryParts.join(' · ')}`
@@ -241,7 +237,7 @@ export function buildAnalystSaveContext({
       ? `\n=== FULL DOMESTIC LEAGUE TABLE (${decoded.leagueStanding.competitionName}) ===\n${decoded.leagueStanding.rows
           .map(
             (r) =>
-              `#${r.position} ${r.clubName} (${r.played}P ${r.won}W-${r.drawn}D-${r.lost}L, ${r.goalDifference >= 0 ? '+' : ''}${r.goalDifference}GD, ${r.points}Pts${r.form && r.form.length > 0 ? `, Form ${r.form.join('')}` : ''})`
+              `#${r.position} ${r.clubName} (${r.played}P ${r.won}W-${r.drawn}D-${r.lost}L, ${r.goalDifference >= 0 ? '+' : ''}${r.goalDifference}GD, ${r.points}Pts${r.form && r.form.length > 0 ? `, Form ${r.form.join('')}` : ''})`,
           )
           .join('\n')}\n`
       : '';
@@ -297,9 +293,7 @@ export function buildAnalystSaveContext({
 
   const usedFastSync = Boolean(decoded.fastSync ?? decoded.meta?.fastSync ?? false);
 
-  const dataQualityBlock = formatSaveDataQualityForAnalyst(
-    buildSaveDataQualityReport(decoded)
-  );
+  const dataQualityBlock = formatSaveDataQualityForAnalyst(buildSaveDataQualityReport(decoded));
 
   return `[LIVE FULL .FM SAVE DECODED VIA FMSAVE ${decoded.meta.fmsaveVersion} — PASS 0 & PASS 1 TIER-1 REAL IN-GAME DATA${usedFastSync ? ' · FAST SYNC MODE' : ''}]
 Game: ${decoded.meta.game} (Build ${decoded.meta.build}) | Save: ${decoded.meta.saveName}

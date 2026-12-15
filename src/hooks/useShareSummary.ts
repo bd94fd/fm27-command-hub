@@ -28,11 +28,11 @@ export interface ShareSummaryState {
 
 export function useShareSummary(): ShareSummaryState {
   const [shareToken] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : parseShareToken(window.location.search)
+    typeof window === 'undefined' ? null : parseShareToken(window.location.search),
   );
   const sharedSummary = useMemo(
     () => (shareToken ? decodeShareSummary(shareToken) : null),
-    [shareToken]
+    [shareToken],
   );
 
   const openOwnHub = useCallback(() => {

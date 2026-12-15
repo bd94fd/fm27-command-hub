@@ -37,9 +37,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
 /**
  * Returns true when an active element opens a software keyboard on mobile devices.
  */
-export function isEditableInputElement(
-  el: EditableElementLike | null | undefined
-): boolean {
+export function isEditableInputElement(el: EditableElementLike | null | undefined): boolean {
   if (!el) return false;
   if (el.disabled || el.readOnly) return false;
   if (el.isContentEditable) return true;
@@ -55,16 +53,16 @@ export function isEditableInputElement(
 export function isMobileViewportWidth(
   width: number,
   height?: number,
-  isCoarsePointer?: boolean
+  isCoarsePointer?: boolean,
 ): boolean {
   if (!Number.isFinite(width) || width <= 0) return false;
   if (width < MOBILE_VIEWPORT_MAX_WIDTH) return true;
   return Boolean(
     isCoarsePointer &&
-      typeof height === 'number' &&
-      Number.isFinite(height) &&
-      height > 0 &&
-      height <= COMPACT_TOUCH_MAX_HEIGHT
+    typeof height === 'number' &&
+    Number.isFinite(height) &&
+    height > 0 &&
+    height <= COMPACT_TOUCH_MAX_HEIGHT,
   );
 }
 
@@ -88,7 +86,7 @@ export interface MobileKeyboardState {
  * (resizes-visual and resizes-content) as well as iOS Safari.
  */
 export function computeMobileKeyboardState(
-  input: MobileKeyboardComputationInput
+  input: MobileKeyboardComputationInput,
 ): MobileKeyboardState {
   const {
     viewportWidth,
@@ -132,9 +130,7 @@ export function computeMobileKeyboardState(
  * Tracks whether the mobile virtual keyboard is open using window.visualViewport
  * so fixed bottom navigation can step aside cleanly while typing.
  */
-export function useMobileKeyboard(options?: {
-  thresholdPx?: number;
-}): MobileKeyboardState {
+export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKeyboardState {
   const thresholdPx = options?.thresholdPx ?? DEFAULT_KEYBOARD_THRESHOLD_PX;
   const [state, setState] = useState<MobileKeyboardState>({
     isKeyboardOpen: false,
@@ -144,11 +140,9 @@ export function useMobileKeyboard(options?: {
   const baselineHeightRef = useRef<number>(
     typeof window !== 'undefined'
       ? Math.max(window.innerHeight, window.visualViewport?.height ?? 0)
-      : 0
+      : 0,
   );
-  const lastWidthRef = useRef<number>(
-    typeof window !== 'undefined' ? window.innerWidth : 0
-  );
+  const lastWidthRef = useRef<number>(typeof window !== 'undefined' ? window.innerWidth : 0);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -169,11 +163,7 @@ export function useMobileKeyboard(options?: {
         lastWidthRef.current = width;
         baselineHeightRef.current = Math.max(innerHeight, vvHeight);
       } else if (!editableFocused) {
-        baselineHeightRef.current = Math.max(
-          baselineHeightRef.current,
-          innerHeight,
-          vvHeight
-        );
+        baselineHeightRef.current = Math.max(baselineHeightRef.current, innerHeight, vvHeight);
       }
 
       const isCompactTouch = isCompactTouchViewport(window);
@@ -188,10 +178,9 @@ export function useMobileKeyboard(options?: {
       });
 
       setState((prev) =>
-        prev.isKeyboardOpen === next.isKeyboardOpen &&
-        prev.keyboardHeight === next.keyboardHeight
+        prev.isKeyboardOpen === next.isKeyboardOpen && prev.keyboardHeight === next.keyboardHeight
           ? prev
-          : next
+          : next,
       );
     };
 
@@ -216,10 +205,7 @@ export function useMobileKeyboard(options?: {
     };
 
     const handleOrientation = () => {
-      baselineHeightRef.current = Math.max(
-        window.innerHeight,
-        window.visualViewport?.height ?? 0
-      );
+      baselineHeightRef.current = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
       lastWidthRef.current = window.visualViewport?.width ?? window.innerWidth;
       evaluate();
     };

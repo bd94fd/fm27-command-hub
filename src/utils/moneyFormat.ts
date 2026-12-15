@@ -2,10 +2,7 @@
  * Single consistent compact currency formatter used across every card, bullet,
  * KPI strip, and analyst summary.
  */
-export function formatClubMoney(
-  amount: number | null | undefined,
-  currencySymbol = '£'
-): string {
+export function formatClubMoney(amount: number | null | undefined, currencySymbol = '£'): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) {
     return '--';
   }
@@ -22,7 +19,7 @@ export function formatClubMoney(
 /** Exact weekly amount, e.g. `£1,234/wk`. Returns `--` when the save has no figure. */
 export function formatWeeklyAmount(
   amount: number | null | undefined,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return '--';
   return `${currencySymbol}${Math.round(amount).toLocaleString()}/wk`;
@@ -31,7 +28,7 @@ export function formatWeeklyAmount(
 /** Compact money with an explicit sign, for change labels such as `+£12K` or `-£1.20M`. */
 export function formatSignedClubMoney(
   amount: number | null | undefined,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return '--';
   const sign = amount >= 0 ? '+' : '-';

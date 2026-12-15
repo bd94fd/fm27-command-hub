@@ -13,15 +13,9 @@ import {
   filterAndSortSquadRows,
   getSquadPositionOrder,
 } from './squadViewHelpers';
-import {
-  buildProgressionSnapshot,
-  computeProgressionDiff,
-} from './progressionDiff';
+import { buildProgressionSnapshot, computeProgressionDiff } from './progressionDiff';
 import { createSaveHistoryPoint } from '../services/saveCache';
-import {
-  buildDeepJourneyReport,
-  diffSaveHistoryPoints,
-} from './saveJourneyReport';
+import { buildDeepJourneyReport, diffSaveHistoryPoints } from './saveJourneyReport';
 import { buildWageValueRows } from './mobileAnalyticsSelectors';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import { TransferPlanSandbox } from '../components/TransferPlanSandbox';
@@ -158,7 +152,7 @@ test('R125: Mobile Club Home shows real club missing staff roles and never count
   assert.equal(
     summary.alerts.find((a) => a.id === 'contracts'),
     undefined,
-    'trialists must not trigger first-team expiring contracts alert on Home'
+    'trialists must not trigger first-team expiring contracts alert on Home',
   );
 });
 
@@ -228,10 +222,7 @@ test('R125: Trialists are excluded from Youth Intake Radar, Save Journey Arrival
     saveName: 'save2.fm',
     inGameDate: '03/10/2027',
     clubName: 'KVV Zelzate',
-    players: [
-      makePlayer({ uid: 1001, name: 'Jef De Block', minutes: 276, rating: 7.6 }),
-      trialist,
-    ],
+    players: [makePlayer({ uid: 1001, name: 'Jef De Block', minutes: 276, rating: 7.6 }), trialist],
     matches: [],
   });
   const diff = diffSaveHistoryPoints(hist1, hist2);
@@ -256,7 +247,7 @@ test('R125: Trialists are excluded from Youth Intake Radar, Save Journey Arrival
         wageBudgetWeekly: 10230,
         currencySymbol: '£',
       },
-    })
+    }),
   );
   assert.ok(sandboxHtml.includes('Plan several moves'));
 
@@ -266,7 +257,7 @@ test('R125: Trialists are excluded from Youth Intake Radar, Save Journey Arrival
       isOpen: true,
       onClose: () => {},
       players: [trialist],
-    })
+    }),
   );
   assert.ok(!kbHtml.includes('Romain Jean-Baptiste'));
 
@@ -301,14 +292,36 @@ test('R125: Position sort ranks by primary position first so AML, WBL does not s
 });
 
 test('R125: Wage Value-for-Money excludes trialists and unplayed £12/wk academy allowances, and Scatter Explorer never invents 6.50 ratings or £0/wk', () => {
-  const senior = makePlayer({ id: 'sen', name: 'Senior Starter', wagePw: 300, rating: 7.1, minutes: 600, teamSlot: 0 });
-  const youthKid = makePlayer({ id: 'yth', name: 'Youth Kid', wagePw: 12, rating: null, minutes: 0, ability: 1.0, teamSlot: 2 });
-  const trialist = makePlayer({ id: 'tri', name: 'Trialist', wagePw: 200, rating: 7.2, minutes: 180, onTrial: true });
+  const senior = makePlayer({
+    id: 'sen',
+    name: 'Senior Starter',
+    wagePw: 300,
+    rating: 7.1,
+    minutes: 600,
+    teamSlot: 0,
+  });
+  const youthKid = makePlayer({
+    id: 'yth',
+    name: 'Youth Kid',
+    wagePw: 12,
+    rating: null,
+    minutes: 0,
+    ability: 1.0,
+    teamSlot: 2,
+  });
+  const trialist = makePlayer({
+    id: 'tri',
+    name: 'Trialist',
+    wagePw: 200,
+    rating: 7.2,
+    minutes: 180,
+    onTrial: true,
+  });
 
   const wageRows = buildWageValueRows([senior, youthKid, trialist]);
   assert.deepEqual(
     wageRows.map((r) => r.player.id),
-    ['sen']
+    ['sen'],
   );
 
   // Scatter Explorer renders cleanly with zero 6.50 / £0/wk leaks for unrated zero-wage players
@@ -323,7 +336,7 @@ test('R125: Wage Value-for-Money excludes trialists and unplayed £12/wk academy
   const html = renderToStaticMarkup(
     React.createElement(InteractiveScatterExplorer, {
       players: [senior, unratedZeroWage],
-    })
+    }),
   );
   assert.ok(!html.includes('£0/wk'));
   assert.ok(!html.includes('6.50'));
@@ -354,7 +367,7 @@ test('R125: hydrateStaff disambiguates secondary reserve managers and StaffDirec
       saveDate: '03/10/2027',
       jobVacancies: [{ role: 'Coach', club: 'Leicester City' }],
       onSelectStaff: () => {},
-    })
+    }),
   );
   assert.ok(html.includes('Excl. 1 unpaid board member'));
   assert.ok(html.includes('<details'));

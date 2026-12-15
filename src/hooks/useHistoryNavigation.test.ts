@@ -58,5 +58,8 @@ test('a first load reads the tab and panel from the URL before rendering', () =>
 
 test('useSheetHistory defers history.back() so sheet-to-sheet transitions (e.g. menu -> Knowledge Base) stay open (R80 / BUG-006)', () => {
   const hook = readSrc('src/hooks/useHistoryNavigation.ts');
-  assert.match(hook, /queueMicrotask\(\(\) => \{[\s\S]*readHistoryState\(\)\[SHEET_STATE_KEY\] === layerId[\s\S]*window\.history\.back\(\)/);
+  assert.match(
+    hook,
+    /queueMicrotask\(\(\) => \{[\s\S]*readHistoryState\(\)\[SHEET_STATE_KEY\] === layerId[\s\S]*window\.history\.back\(\)/,
+  );
 });

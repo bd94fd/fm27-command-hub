@@ -69,7 +69,7 @@ const renderHeader = (players: PlayerRecord[]) =>
       expiringStaffCount: 0,
       scoutedTargets: [],
       trackedTargets: [],
-    })
+    }),
   );
 
 test('no-save Transfers KPI cards do not print zero money or counts', () => {

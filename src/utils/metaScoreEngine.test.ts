@@ -4,7 +4,7 @@ import type { PlayerRecord } from '../types/fm27.ts';
 import { evaluatePlayerMetaScore, isGoalkeeperPlayer } from './metaScoreEngine.ts';
 
 function makeBaseAttrs(
-  overrides: Partial<PlayerRecord['attributes']> = {}
+  overrides: Partial<PlayerRecord['attributes']> = {},
 ): PlayerRecord['attributes'] {
   return {
     pace: 16,
@@ -78,7 +78,7 @@ test('isGoalkeeperPlayer detects GK primary position and >=15 GK positionRatings
   assert.equal(isGoalkeeperPlayer(makePlayer({ position: 'GK' })), true);
   assert.equal(
     isGoalkeeperPlayer(makePlayer({ position: 'DC', positionRatings: { GK: 18 } })),
-    true
+    true,
   );
   assert.equal(isGoalkeeperPlayer(makePlayer({ position: 'STC' })), false);
 });
@@ -94,7 +94,7 @@ test('evaluatePlayerMetaScore computes outfield and GK meta scores, PA age taper
   assert.ok(
     olderSame.paMetaScore !== null &&
       youngElite.paMetaScore !== null &&
-      olderSame.paMetaScore < youngElite.paMetaScore
+      olderSame.paMetaScore < youngElite.paMetaScore,
   );
 
   const gk = evaluatePlayerMetaScore(
@@ -107,7 +107,7 @@ test('evaluatePlayerMetaScore computes outfield and GK meta scores, PA age taper
         pace: 12,
         aerialReach: 15,
       }),
-    })
+    }),
   );
   assert.equal(gk.isGoalkeeper, true);
   assert.equal(gk.tier, 'Strong');
@@ -115,7 +115,7 @@ test('evaluatePlayerMetaScore computes outfield and GK meta scores, PA age taper
   const unrated = evaluatePlayerMetaScore(
     makePlayer({
       attributes: {} as unknown as PlayerRecord['attributes'],
-    })
+    }),
   );
   assert.equal(unrated.metaScore, null);
   assert.equal(unrated.tier, 'Unrated');

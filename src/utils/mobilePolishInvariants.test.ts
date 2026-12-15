@@ -14,8 +14,14 @@ const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), '
 test('src/index.css enforces dual-theme @custom-variant dark, 16px mobile inputs, and prefers-reduced-motion: reduce', () => {
   const css = readSrc('src/index.css');
   assert.match(css, /@custom-variant\s+dark\s+\(&:where\(\.dark,\s*\.dark \*\)\);/);
-  assert.match(css, /@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)[\s\S]*font-size:\s*16px;/);
-  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation-duration:\s*0\.01ms\s*!important;/);
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)[\s\S]*font-size:\s*16px;/,
+  );
+  assert.match(
+    css,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation-duration:\s*0\.01ms\s*!important;/,
+  );
 });
 
 test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast pairs', () => {
@@ -53,7 +59,7 @@ test('Mobile sticky chrome (header + 4-world mobile strip) stays strictly within
     const ratio = headerPx / viewportHeight;
     assert.ok(
       ratio <= 0.15,
-      `Sticky chrome ${headerPx.toFixed(1)}px exceeds 15% of ${viewportHeight}px (${(ratio * 100).toFixed(2)}%)`
+      `Sticky chrome ${headerPx.toFixed(1)}px exceeds 15% of ${viewportHeight}px (${(ratio * 100).toFixed(2)}%)`,
     );
   }
 });
@@ -111,7 +117,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   assert.deepEqual(
     offenders,
     [],
-    `Found forbidden <Suspense fallback={null}> in: ${offenders.join(', ')}`
+    `Found forbidden <Suspense fallback={null}> in: ${offenders.join(', ')}`,
   );
 
   const overlaysSrc = readSrc('src/components/shell/AppOverlays.tsx');
@@ -128,17 +134,20 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   ];
   for (const overlayName of requiredOverlays) {
     const wrappedPattern = new RegExp(
-      `<OverlayBoundary\\b[^>]*onClose=[^>]*>[\\s\\S]*?<${overlayName}\\b[\\s\\S]*?<\\/OverlayBoundary>`
+      `<OverlayBoundary\\b[^>]*onClose=[^>]*>[\\s\\S]*?<${overlayName}\\b[\\s\\S]*?<\\/OverlayBoundary>`,
     );
     assert.match(
       overlaysSrc,
       wrappedPattern,
-      `${overlayName} in AppOverlays.tsx must be wrapped in <OverlayBoundary onClose={...}>`
+      `${overlayName} in AppOverlays.tsx must be wrapped in <OverlayBoundary onClose={...}>`,
     );
   }
 
   const diffPanelSrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
-  assert.match(diffPanelSrc, /if\s*\(\s*loading\s*\)\s*\{\s*return\s*<JourneyPanelSkeleton\s*\/>;\s*\}/);
+  assert.match(
+    diffPanelSrc,
+    /if\s*\(\s*loading\s*\)\s*\{\s*return\s*<JourneyPanelSkeleton\s*\/>;\s*\}/,
+  );
 
   const skeletonsSrc = readSrc('src/components/WorkspaceSkeletons.tsx');
   for (const primitive of [
@@ -150,7 +159,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     assert.match(
       skeletonsSrc,
       new RegExp(`export const ${primitive}\\b`),
-      `WorkspaceSkeletons.tsx must export ${primitive}`
+      `WorkspaceSkeletons.tsx must export ${primitive}`,
     );
   }
 
@@ -180,7 +189,10 @@ test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px deskto
 
   assert.match(bannerSrc, /role="alert"/);
   assert.match(bannerSrc, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
-  assert.match(bannerSrc, /min-h-\[44px\]\s+min-w-\[44px\]\s+sm:min-h-\[36px\]\s+sm:min-w-\[36px\]/);
+  assert.match(
+    bannerSrc,
+    /min-h-\[44px\]\s+min-w-\[44px\]\s+sm:min-h-\[36px\]\s+sm:min-w-\[36px\]/,
+  );
 
   assert.match(workspaceSrc, /<InlineAiErrorBanner/);
   assert.match(matchCardSrc, /<InlineAiErrorBanner/);

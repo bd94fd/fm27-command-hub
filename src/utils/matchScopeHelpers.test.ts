@@ -76,7 +76,7 @@ test('classifyMatchEntryBucket reclassifies impossible multi-loss single-elim do
   assert.equal(classifyMatchEntryBucket(suspiciousCup[0], suspiciousCup), 'friendly');
   assert.equal(
     matchesEntryCompetitionFilter(suspiciousCup[0], 'competitive', suspiciousCup),
-    false
+    false,
   );
 
   // Champions League league phase allows 2+ losses and must remain cup
@@ -89,10 +89,42 @@ test('classifyMatchEntryBucket reclassifies impossible multi-loss single-elim do
 
 test('summarizeMatchesByScope and extractMatchSeasons keep seasons and friendlies strictly isolated', () => {
   const matches: MatchLogEntry[] = [
-    makeMatch({ id: '1', date: '10/07/2027', competition: 'Friendly', score: '5-0', result: 'W', xGFor: 3.5, xGAgainst: 0.2 }),
-    makeMatch({ id: '2', date: '18/08/2027', competition: 'Challenger Pro League', score: '2-1', result: 'W', xGFor: 1.8, xGAgainst: 0.9 }),
-    makeMatch({ id: '3', date: '04/09/2027', competition: 'Croky Cup', score: '1-1', result: 'D', xGFor: 1.1, xGAgainst: 1.0 }),
-    makeMatch({ id: '4', date: '10/05/2027', competition: 'Challenger Pro League', score: '0-2', result: 'L', xGFor: 0.6, xGAgainst: 2.1 }),
+    makeMatch({
+      id: '1',
+      date: '10/07/2027',
+      competition: 'Friendly',
+      score: '5-0',
+      result: 'W',
+      xGFor: 3.5,
+      xGAgainst: 0.2,
+    }),
+    makeMatch({
+      id: '2',
+      date: '18/08/2027',
+      competition: 'Challenger Pro League',
+      score: '2-1',
+      result: 'W',
+      xGFor: 1.8,
+      xGAgainst: 0.9,
+    }),
+    makeMatch({
+      id: '3',
+      date: '04/09/2027',
+      competition: 'Croky Cup',
+      score: '1-1',
+      result: 'D',
+      xGFor: 1.1,
+      xGAgainst: 1.0,
+    }),
+    makeMatch({
+      id: '4',
+      date: '10/05/2027',
+      competition: 'Challenger Pro League',
+      score: '0-2',
+      result: 'L',
+      xGFor: 0.6,
+      xGAgainst: 2.1,
+    }),
   ];
 
   const { seasons, currentSeason } = extractMatchSeasons(matches, '15/09/2027');
@@ -157,14 +189,26 @@ test('R96: cup AET badge, knockout-draw shootout note, and Analyst suffix stay i
   assert.equal(formatMatchScoreBadgeLabel(cupDraw90), 'D 0 - 0');
   assert.equal(formatMatchScoreBadgeLabel(cupWinAet), 'W 2 - 1 AET');
 
-  assert.match(getCupOutcomeNote(cupDrawAet) || '', /extra time \(AET\).*Penalty shootout winner not exported/i);
-  assert.match(getCupOutcomeNote(cupDraw90) || '', /Cup tie level.*penalty shootout outcome not exported/i);
+  assert.match(
+    getCupOutcomeNote(cupDrawAet) || '',
+    /extra time \(AET\).*Penalty shootout winner not exported/i,
+  );
+  assert.match(
+    getCupOutcomeNote(cupDraw90) || '',
+    /Cup tie level.*penalty shootout outcome not exported/i,
+  );
   assert.equal(getCupOutcomeNote(cupWinAet), 'Decided after extra time (AET)');
   assert.equal(getCupOutcomeNote(uclDraw), null);
   assert.equal(getCupOutcomeNote(leagueDraw), null);
 
-  assert.match(formatAnalystMatchOutcomeSuffix(cupDrawAet), /AET; penalty shootout winner not exported/);
-  assert.match(formatAnalystMatchOutcomeSuffix(cupDraw90), /cup tie level; extra time\/penalties not exported/);
+  assert.match(
+    formatAnalystMatchOutcomeSuffix(cupDrawAet),
+    /AET; penalty shootout winner not exported/,
+  );
+  assert.match(
+    formatAnalystMatchOutcomeSuffix(cupDraw90),
+    /cup tie level; extra time\/penalties not exported/,
+  );
   assert.equal(formatAnalystMatchOutcomeSuffix(cupWinAet), ' (AET)');
   assert.equal(formatAnalystMatchOutcomeSuffix(uclDraw), '');
   assert.equal(formatAnalystMatchOutcomeSuffix(leagueDraw), '');
@@ -179,10 +223,7 @@ test('R103 shared selectors format match details, home/away splits, and decoded 
     cccAgainst: 1,
     passCompletion: 84.2,
   });
-  assert.equal(
-    formatCompactMatchStatsSummary(fullMatch),
-    '54% poss, 14-8 sh, 3-1 CCC, 84% pass'
-  );
+  assert.equal(formatCompactMatchStatsSummary(fullMatch), '54% poss, 14-8 sh, 3-1 CCC, 84% pass');
 
   const sparseMatch = makeMatch({
     possession: null,
@@ -197,9 +238,9 @@ test('R103 shared selectors format match details, home/away splits, and decoded 
   assert.equal(
     formatLeagueHomeAwaySplit(
       { played: 7, won: 5, drawn: 1, lost: 1, goalsFor: 14, goalsAgainst: 6, points: 16 },
-      { played: 7, won: 3, drawn: 2, lost: 2, goalsFor: 9, goalsAgainst: 8, points: 11 }
+      { played: 7, won: 3, drawn: 2, lost: 2, goalsFor: 9, goalsAgainst: 8, points: 11 },
     ),
-    'Home 5W-1D-1L (16pts, 14-6) | Away 3W-2D-2L (11pts, 9-8)'
+    'Home 5W-1D-1L (16pts, 14-6) | Away 3W-2D-2L (11pts, 9-8)',
   );
   assert.equal(formatLeagueHomeAwaySplit(null, null), null);
 
@@ -220,7 +261,11 @@ test('R103 shared selectors format match details, home/away splits, and decoded 
   assert.ok(tr);
   assert.equal(tr.activeScheduleName, 'Tactical Focus - Balanced');
   assert.equal(tr.activeWeekLabel, '06/09/2027');
-  assert.deepEqual(tr.sessionHighlights, ['Build-Up Play (×2)', 'Chance Creation', 'General Outfield']);
+  assert.deepEqual(tr.sessionHighlights, [
+    'Build-Up Play (×2)',
+    'Chance Creation',
+    'General Outfield',
+  ]);
   assert.match(tr.analystLine, /Current week \(06\/09\/2027\): Tactical Focus - Balanced/);
   assert.equal(buildDecodedTrainingSummary(null), null);
 });
@@ -276,7 +321,10 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
   // 3 generic Domestic Cup matches in same season all in pre-season window -> friendly
   assert.equal(classifyMatchEntryBucket(preSeason2027[0], preSeason2027), 'friendly');
   assert.equal(matchesEntryCompetitionFilter(preSeason2027[0], 'friendly', preSeason2027), true);
-  assert.equal(matchesEntryCompetitionFilter(preSeason2027[0], 'competitive', preSeason2027), false);
+  assert.equal(
+    matchesEntryCompetitionFilter(preSeason2027[0], 'competitive', preSeason2027),
+    false,
+  );
   // Generic Cup with 1 match outside pre-season -> cup
   assert.equal(classifyMatchEntryBucket(mixedMatches[7], mixedMatches), 'cup');
   // Named Super Cup in pre-season -> cup
@@ -287,7 +335,12 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
   assert.equal(classifyMatchEntryBucket(mixedMatches[15], mixedMatches), 'friendly');
   assert.equal(classifyMatchEntryBucket(mixedMatches[17], mixedMatches), 'cup');
   // Match not present in contextMatches -> falls back to base bucket ('cup')
-  const absentCup = makeMatch({ id: 'abs1', date: '12/12/2027', competition: 'Belgian Cup', result: 'W' });
+  const absentCup = makeMatch({
+    id: 'abs1',
+    date: '12/12/2027',
+    competition: 'Belgian Cup',
+    result: 'W',
+  });
   assert.equal(classifyMatchEntryBucket(absentCup, mixedMatches), 'cup');
 
   const summary = summarizeMatchesByScope(preSeason2027, '2027/28');
@@ -307,7 +360,7 @@ test('R199: WeakMap cup index invalidates and rebuilds when contextMatches.lengt
 
   // Mutating length by pushing a 2nd loss must invalidate the cached index
   mutableContext.push(
-    makeMatch({ id: 'm3', date: '07/11/2027', competition: 'Croky Cup', result: 'L' })
+    makeMatch({ id: 'm3', date: '07/11/2027', competition: 'Croky Cup', result: 'L' }),
   );
   assert.equal(classifyMatchEntryBucket(mutableContext[0], mutableContext), 'friendly');
 
@@ -407,8 +460,6 @@ test('R199: WeakMap cup index scales linearly over 1,200 matches without quadrat
   // Total = 1,480 reads vs >1,400,000 reads under O(C * N) scanning
   assert.ok(
     domesticCupDateReads <= 2000,
-    `expected linear date reads (<= 2000), got ${domesticCupDateReads}`
+    `expected linear date reads (<= 2000), got ${domesticCupDateReads}`,
   );
 });
-
-

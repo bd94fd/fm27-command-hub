@@ -8,10 +8,7 @@
  * signals (zero raw CA/PA, strictly bounded to stay inside the prompt budget).
  */
 
-import {
-  searchFm27KnowledgeBase,
-  type Fm27KnowledgeEntry,
-} from '../data/fm27KnowledgeBase';
+import { searchFm27KnowledgeBase, type Fm27KnowledgeEntry } from '../data/fm27KnowledgeBase';
 
 export interface LiveKnowledgeSignals {
   hasTacticalMismatch?: boolean;

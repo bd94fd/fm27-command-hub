@@ -100,12 +100,18 @@ test('formatCappedMarketValueLabel and formatMarketValue emit uppercase M and re
   assert.equal(formatCappedMarketValueLabel('£', 'short'), '£300M cap');
   assert.equal(
     formatCappedMarketValueLabel('$', 'tooltip'),
-    "Stored at FM27's $300M ceiling (Not for sale / placeholder valuation)"
+    "Stored at FM27's $300M ceiling (Not for sale / placeholder valuation)",
   );
   assert.equal(formatCappedMarketValueLabel(), 'Not for sale (£300M cap)');
 
-  assert.equal(formatMarketValue(300_000_000, { capped: true, currencySymbol: '€' }), 'Not for sale (€300M cap)');
-  assert.equal(formatMarketValue(300_000_000, { capped: true, currencySymbol: '€', capVariant: 'short' }), '€300M cap');
+  assert.equal(
+    formatMarketValue(300_000_000, { capped: true, currencySymbol: '€' }),
+    'Not for sale (€300M cap)',
+  );
+  assert.equal(
+    formatMarketValue(300_000_000, { capped: true, currencySymbol: '€', capVariant: 'short' }),
+    '€300M cap',
+  );
   assert.equal(formatMarketValue(14_250_000, { currencySymbol: '€' }), '€14.25M');
   assert.equal(formatMarketValue(null, { currencySymbol: '€' }), MISSING_VALUE);
   assert.equal(formatMarketValue(-5, { currencySymbol: '€' }), MISSING_VALUE);

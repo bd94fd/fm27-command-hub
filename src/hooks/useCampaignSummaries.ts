@@ -30,14 +30,14 @@ export function useCampaignSummaries({
 
   const playerBasicWeekly = useMemo(
     () => players.reduce((sum, player) => sum + (player.wagePw || 0), 0),
-    [players]
+    [players],
   );
 
   // Chat-logged matches are not part of the .fm snapshot, so the live header
   // must prefer the recomputed summary over the stale save labels.
   const manualMatchCount = useMemo(
     () => matches.filter((match) => match.source === 'CHAT').length,
-    [matches]
+    [matches],
   );
 
   const clubName = hydratedFmSave?.decodedPayload?.meta?.clubName || 'FM27 Command Hub';

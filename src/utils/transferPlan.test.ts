@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { PlayerRecord } from '../types/fm27';
 import { buildPlanImpact, PlanFinanceContext, PlanMove } from './transferPlan';
 
-const makePlayer = (over: Partial<PlayerRecord> & { id: string; name: string; position: string }): PlayerRecord =>
+const makePlayer = (
+  over: Partial<PlayerRecord> & { id: string; name: string; position: string },
+): PlayerRecord =>
   ({
     number: 1,
     apps: '10',
@@ -72,7 +74,7 @@ test('a signing adds its offered wage and pays the fee', () => {
   const impact = buildPlanImpact(
     squad,
     [move({ kind: 'sign', playerName: 'New Striker', position: 'FWD', wagePw: 750, fee: 250_000 })],
-    finance
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, 750);
   assert.equal(impact.feeOut, 250_000);
@@ -85,8 +87,16 @@ test('a signing adds its offered wage and pays the fee', () => {
 test('a sale frees the wage the save records and brings the fee in', () => {
   const impact = buildPlanImpact(
     squad,
-    [move({ kind: 'sell', playerName: 'Mbey Epolo', playerId: 'p5', position: 'FWD', fee: 400_000 })],
-    finance
+    [
+      move({
+        kind: 'sell',
+        playerName: 'Mbey Epolo',
+        playerId: 'p5',
+        position: 'FWD',
+        fee: 400_000,
+      }),
+    ],
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, -900);
   assert.equal(impact.feeIn, 400_000);
@@ -99,7 +109,7 @@ test('a release frees the wage with no fee', () => {
   const impact = buildPlanImpact(
     squad,
     [move({ kind: 'release', playerName: 'Jef De Block', playerId: 'p4', position: 'MID' })],
-    finance
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, -550);
   assert.equal(impact.feeIn, 0);
@@ -110,7 +120,7 @@ test('a wage change is the difference between the new wage and the saved one', (
   const rise = buildPlanImpact(
     squad,
     [move({ kind: 'wage', playerName: 'Jef De Block', playerId: 'p4', wagePw: 800 })],
-    finance
+    finance,
   );
   assert.equal(rise.wageDeltaWeekly, 250);
   assert.equal(rise.squadSizeAfter, squad.length);
@@ -118,7 +128,7 @@ test('a wage change is the difference between the new wage and the saved one', (
   const cut = buildPlanImpact(
     squad,
     [move({ kind: 'wage', playerName: 'Jef De Block', playerId: 'p4', wagePw: 300 })],
-    finance
+    finance,
   );
   assert.equal(cut.wageDeltaWeekly, -250);
 });
@@ -127,11 +137,17 @@ test('moves stack into one combined impact', () => {
   const impact = buildPlanImpact(
     squad,
     [
-      move({ kind: 'sell', playerName: 'Mbey Epolo', playerId: 'p5', position: 'FWD', fee: 400_000 }),
+      move({
+        kind: 'sell',
+        playerName: 'Mbey Epolo',
+        playerId: 'p5',
+        position: 'FWD',
+        fee: 400_000,
+      }),
       move({ kind: 'sign', playerName: 'New Winger', position: 'MID', wagePw: 700, fee: 100_000 }),
       move({ kind: 'wage', playerName: 'Jef De Block', playerId: 'p4', wagePw: 650 }),
     ],
-    finance
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, -900 + 700 + 100);
   assert.equal(impact.feeIn, 400_000);
@@ -144,7 +160,7 @@ test('money fields come from the shared finance projection', () => {
   const impact = buildPlanImpact(
     squad,
     [move({ kind: 'sign', playerName: 'Star', position: 'FWD', wagePw: 2_000 })],
-    finance
+    finance,
   );
   // £2,000/wk = £8,667/mo, so the monthly net worsens from -100,000 to about -108,667.
   assert.equal(impact.finance.monthlyNetAfter, Math.round(-100_000 - 2_000 * (52 / 12)));
@@ -155,8 +171,16 @@ test('money fields come from the shared finance projection', () => {
 test('depth tracks each position group and warns when a plan empties one', () => {
   const impact = buildPlanImpact(
     squad,
-    [move({ kind: 'sell', playerName: 'René Vanden Borre', playerId: 'p1', position: 'GK', fee: 50_000 })],
-    finance
+    [
+      move({
+        kind: 'sell',
+        playerName: 'René Vanden Borre',
+        playerId: 'p1',
+        position: 'GK',
+        fee: 50_000,
+      }),
+    ],
+    finance,
   );
   const gk = impact.depth.find((row) => row.group === 'GK')!;
   assert.equal(gk.before, 1);
@@ -173,7 +197,7 @@ test('depth warns when only one player is left in a group', () => {
   const impact = buildPlanImpact(
     thin,
     [move({ kind: 'release', playerName: 'Keeper B', playerId: 'b', position: 'GK' })],
-    finance
+    finance,
   );
   const gk = impact.depth.find((row) => row.group === 'GK')!;
   assert.equal(gk.after, 1);
@@ -184,10 +208,16 @@ test('depth never goes below zero', () => {
   const impact = buildPlanImpact(
     squad,
     [
-      move({ kind: 'sell', playerName: 'René Vanden Borre', playerId: 'p1', position: 'GK', fee: 0 }),
+      move({
+        kind: 'sell',
+        playerName: 'René Vanden Borre',
+        playerId: 'p1',
+        position: 'GK',
+        fee: 0,
+      }),
       move({ kind: 'release', playerName: 'René again', playerId: 'p1', position: 'GK' }),
     ],
-    finance
+    finance,
   );
   const gk = impact.depth.find((row) => row.group === 'GK')!;
   assert.equal(gk.after, 0);
@@ -197,8 +227,17 @@ test('depth never goes below zero', () => {
 test('a move for a player who has left the save falls back to the recorded wage and says so', () => {
   const impact = buildPlanImpact(
     squad,
-    [move({ kind: 'sell', playerName: 'Gone Player', playerId: 'p999', position: 'FWD', wagePw: 480, fee: 0 })],
-    finance
+    [
+      move({
+        kind: 'sell',
+        playerName: 'Gone Player',
+        playerId: 'p999',
+        position: 'FWD',
+        wagePw: 480,
+        fee: 0,
+      }),
+    ],
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, -480);
   assert.equal(impact.moves[0].status, 'stale');
@@ -208,12 +247,15 @@ test('a move for a player who has left the save falls back to the recorded wage 
 test('an undecoded squad wage is treated as zero rather than a guess', () => {
   // The decoded save can hand back a null wage even though the type says number.
   const odd = [
-    { ...makePlayer({ id: 'x', name: 'No Wage', position: 'MC' }), wagePw: null } as unknown as PlayerRecord,
+    {
+      ...makePlayer({ id: 'x', name: 'No Wage', position: 'MC' }),
+      wagePw: null,
+    } as unknown as PlayerRecord,
   ];
   const impact = buildPlanImpact(
     odd,
     [move({ kind: 'release', playerName: 'No Wage', playerId: 'x', position: 'MID' })],
-    finance
+    finance,
   );
   assert.equal(impact.wageDeltaWeekly, 0);
   assert.match(impact.moves[0].detail, /no decoded wage/i);

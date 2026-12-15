@@ -141,8 +141,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         title: 'Protect Central Zones & Force Opposition Wide',
         summary:
           'Keep two compact banks of four with narrow defensive spacing so opponents are forced into low-percentage wide crosses.',
-        inGameSetting:
-          'Out of Possession -> Mid/Low Block + Drop Off More + Trap Outside.',
+        inGameSetting: 'Out of Possession -> Mid/Low Block + Drop Off More + Trap Outside.',
       },
       {
         id: 'pc-direct-counter',
@@ -252,7 +251,7 @@ function parseCustomPlaybook(raw: unknown): PersonalPlaybook | null {
 }
 
 export function readPersonalPlaybookStore(
-  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage()
+  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
 ): PersonalPlaybookStore {
   const fallback: PersonalPlaybookStore = {
     activePlaybookId: DEFAULT_PLAYBOOK_ID,
@@ -277,9 +276,7 @@ export function readPersonalPlaybookStore(
       ...customPlaybooks.map((c) => c.id),
     ]);
     const requestedId = readCleanString(parsed.activePlaybookId, DEFAULT_PLAYBOOK_ID, 64);
-    const activePlaybookId = validIds.has(requestedId)
-      ? requestedId
-      : DEFAULT_PLAYBOOK_ID;
+    const activePlaybookId = validIds.has(requestedId) ? requestedId : DEFAULT_PLAYBOOK_ID;
 
     return { activePlaybookId, customPlaybooks };
   } catch {
@@ -289,7 +286,7 @@ export function readPersonalPlaybookStore(
 
 export function writePersonalPlaybookStore(
   store: PersonalPlaybookStore,
-  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage()
+  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): void {
   if (!storage) return;
   try {
@@ -304,18 +301,15 @@ export function getAllPlaybooks(store: PersonalPlaybookStore): PersonalPlaybook[
 }
 
 export function getActivePlaybook(
-  store: PersonalPlaybookStore = readPersonalPlaybookStore()
+  store: PersonalPlaybookStore = readPersonalPlaybookStore(),
 ): PersonalPlaybook {
   const all = getAllPlaybooks(store);
-  return (
-    all.find((p) => p.id === store.activePlaybookId) ||
-    BUILT_IN_PLAYBOOK_TEMPLATES[0]
-  );
+  return all.find((p) => p.id === store.activePlaybookId) || BUILT_IN_PLAYBOOK_TEMPLATES[0];
 }
 
 export function cloneTemplateToCustomPlaybook(
   template: PersonalPlaybook,
-  customName?: string
+  customName?: string,
 ): PersonalPlaybook {
   const stamp = Date.now().toString(36);
   return {
@@ -350,10 +344,7 @@ export function createBlankCustomPlaybook(name = 'My Custom Playbook'): Personal
  * Shared single-source-of-truth formatter wired into live AI Analyst prompt context.
  * Keeps output concise and grounded in the user's currently selected Playbook.
  */
-export function formatActivePlaybookForAnalyst(
-  playbook: PersonalPlaybook,
-  maxChars = 900
-): string {
+export function formatActivePlaybookForAnalyst(playbook: PersonalPlaybook, maxChars = 900): string {
   const lines: string[] = [
     `[ACTIVE MANAGER PLAYBOOK: ${playbook.name} (${playbook.source === 'custom' ? 'Custom' : 'Template'})]`,
     `Preferred Shape: ${playbook.preferredShape}`,
@@ -368,9 +359,7 @@ export function formatActivePlaybookForAnalyst(
     lines.push(`Recruitment Philosophy: ${playbook.recruitmentPhilosophy}`);
   }
   if (playbook.nonNegotiables.length > 0) {
-    lines.push(
-      `Non-Negotiables: ${playbook.nonNegotiables.slice(0, 4).join(' | ')}`
-    );
+    lines.push(`Non-Negotiables: ${playbook.nonNegotiables.slice(0, 4).join(' | ')}`);
   }
   const text = lines.join('\n');
   if (text.length <= maxChars) return text;

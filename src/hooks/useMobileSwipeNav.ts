@@ -90,8 +90,7 @@ export function useAutoHideMobileHeader({
           return;
         }
         const scrollY = window.scrollY;
-        const effectiveKeyboardOpen =
-          isKeyboardOpen && window.innerWidth <= MOBILE_MD_MAX_WIDTH;
+        const effectiveKeyboardOpen = isKeyboardOpen && window.innerWidth <= MOBILE_MD_MAX_WIDTH;
         const nextHidden = computeScrollHeaderHidden({
           scrollY,
           prevScrollY: prevScrollYRef.current,
@@ -123,14 +122,14 @@ export function useAutoHideMobileHeader({
  */
 export function useAutoCenterActiveChip(
   containerRef: React.RefObject<HTMLElement | null>,
-  activeKey: string
+  activeKey: string,
 ): void {
   useEffect(() => {
     const container = containerRef.current;
     if (!container || typeof window === 'undefined') return;
 
     const activeEl = container.querySelector<HTMLElement>(
-      '[data-active-chip="true"], [aria-current="page"], [aria-selected="true"]'
+      '[data-active-chip="true"], [aria-current="page"], [aria-selected="true"]',
     );
     if (!activeEl) return;
 
@@ -145,7 +144,7 @@ export function useAutoCenterActiveChip(
       container.clientWidth,
       itemOffsetLeft,
       itemRect.width,
-      maxScrollLeft
+      maxScrollLeft,
     );
 
     const prefersReducedMotion =
@@ -169,7 +168,7 @@ function isSwipeExcludedTarget(target: EventTarget | null): boolean {
   // Ignore interactive form inputs, sliders, canvases, dialogs, or explicit opt-outs.
   if (
     target.closest(
-      'input, textarea, select, canvas, [role="dialog"], [role="slider"], [data-swipe-ignore="true"]'
+      'input, textarea, select, canvas, [role="dialog"], [role="slider"], [data-swipe-ignore="true"]',
     )
   ) {
     return true;
@@ -260,7 +259,7 @@ export function useMobilePageSwipe({
       window.dispatchEvent(
         new CustomEvent<MobileInnerSwipeDetail>(MOBILE_INNER_SWIPE_EVENT, {
           detail,
-        })
+        }),
       );
       if (detail.handled) return;
 
@@ -286,7 +285,7 @@ export function useInnerTabSwipe<T extends string>(
   tabs: readonly T[],
   activeTab: T,
   onChangeTab: (nextTab: T) => void,
-  enabled = true
+  enabled = true,
 ): void {
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;

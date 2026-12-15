@@ -13,13 +13,12 @@ import {
   SAVE_FILE_LOCATIONS,
 } from './onboardingCopy';
 
-const readSrc = (relPath: string) =>
-  fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+const readSrc = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
 
 test('the first-run steps read in the order a new user needs them', () => {
   assert.deepEqual(
     ONBOARDING_STEPS.map((step) => step.id),
-    ['find', 'import', 'wait']
+    ['find', 'import', 'wait'],
   );
   for (const step of ONBOARDING_STEPS) {
     assert.ok(step.title.length > 0 && step.title.length <= 40, step.id);
@@ -30,7 +29,7 @@ test('the first-run steps read in the order a new user needs them', () => {
 test('the save file locations name the folder a user has to open', () => {
   assert.deepEqual(
     SAVE_FILE_LOCATIONS.map((location) => location.platform),
-    ['Windows', 'Mac']
+    ['Windows', 'Mac'],
   );
   for (const location of SAVE_FILE_LOCATIONS) {
     assert.match(location.path, /Football Manager 27/);
@@ -130,7 +129,7 @@ test('user-facing status and sync copy avoids internal decoder and QA jargon', (
   assert.match(proofCard, /Decoded save data \(loaded locally in your browser\):/);
   assert.doesNotMatch(
     proofCard,
-    /UID-first hydration|Decode Timings|No players extracted for club UID|Raw decoded output from local fmsave/i
+    /UID-first hydration|Decode Timings|No players extracted for club UID|Raw decoded output from local fmsave/i,
   );
 
   assert.match(governance, /Not recorded in this save/);

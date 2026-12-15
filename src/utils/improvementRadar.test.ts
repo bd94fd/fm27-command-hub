@@ -77,8 +77,11 @@ test('evaluateRadarCandidate skips in-use, rejected, archived, paid-only, and me
   };
 
   assert.equal(
-    evaluateRadarCandidate({ ...base, name: 'oxlint', slug: 'oxc-project/oxlint' }, watchlist, NOW_MS)
-      .verdict,
+    evaluateRadarCandidate(
+      { ...base, name: 'oxlint', slug: 'oxc-project/oxlint' },
+      watchlist,
+      NOW_MS,
+    ).verdict,
     'skip',
   );
   assert.equal(

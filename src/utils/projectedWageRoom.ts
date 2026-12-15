@@ -64,10 +64,7 @@ export interface ProjectedWageRoomSummary {
   unbankedNote: string;
 }
 
-function formatHeadroomRoomLabel(
-  roomWeekly: number | null,
-  currencySymbol: string
-): string {
+function formatHeadroomRoomLabel(roomWeekly: number | null, currencySymbol: string): string {
   if (roomWeekly === null || !Number.isFinite(roomWeekly)) return '--';
   const rounded = Math.round(roomWeekly);
   if (rounded === 0) return `On cap (${currencySymbol}0/wk)`;
@@ -78,7 +75,7 @@ function formatHeadroomRoomLabel(
 }
 
 export function buildProjectedWageRoomSummary(
-  input: ProjectedWageRoomInput
+  input: ProjectedWageRoomInput,
 ): ProjectedWageRoomSummary {
   const currencySymbol = input.currencySymbol || '£';
   const maxMonths = input.maxMonths ?? EXPIRING_CONTRACT_WINDOW_MONTHS;
@@ -169,9 +166,7 @@ export function buildProjectedWageRoomSummary(
     projectedWageRoomWeekly,
     projectedWageRoomLabel: formatHeadroomRoomLabel(projectedWageRoomWeekly, currencySymbol),
     projectedMonthlyNetAfterLabel:
-      scenario.available && expiringReliefWeekly > 0
-        ? scenario.monthlyNetAfterLabel
-        : null,
+      scenario.available && expiringReliefWeekly > 0 ? scenario.monthlyNetAfterLabel : null,
     topExpiringEarners: earners.slice(0, 3),
     unbankedNote:
       'Unbanked until contracts expire or players leave — FM27 saves do not decode agreed future incoming deals, so do not spend projected relief early.',
@@ -179,7 +174,7 @@ export function buildProjectedWageRoomSummary(
 }
 
 export function formatProjectedWageRoomForAnalyst(
-  summary: ProjectedWageRoomSummary
+  summary: ProjectedWageRoomSummary,
 ): string | null {
   if (!summary.available || summary.expiringCount === 0) return null;
   const missingNote =
@@ -188,9 +183,7 @@ export function formatProjectedWageRoomForAnalyst(
       : '';
   const topNames =
     summary.topExpiringEarners.length > 0
-      ? ` (top: ${summary.topExpiringEarners
-          .map((e) => `${e.name} ${e.wageLabel}`)
-          .join(', ')})`
+      ? ` (top: ${summary.topExpiringEarners.map((e) => `${e.name} ${e.wageLabel}`).join(', ')})`
       : '';
   return `Wage Room Outlook (≤${summary.maxMonths}m Expiring): Current ${summary.currentWageRoomLabel} | Projected after ${summary.expiringCount} expiring contracts (${summary.expiringReliefLabel} unbanked relief${missingNote}): ${summary.projectedWageRoomLabel}${topNames}. Do not spend unbanked wage relief; future incoming deals are not decoded in FM27 saves.`;
 }

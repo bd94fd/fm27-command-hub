@@ -20,7 +20,9 @@ test('keyboard focus has a ring that utility classes cannot remove', () => {
   const ruleIndex = css.indexOf(':focus-visible');
   const layerBlock = css.match(/@layer\s+base\s*\{[\s\S]*?\n\}/);
   if (layerBlock) {
-    const inside = css.slice(0, layerBlock.index! + layerBlock[0].length).includes(':focus-visible');
+    const inside = css
+      .slice(0, layerBlock.index! + layerBlock[0].length)
+      .includes(':focus-visible');
     assert.equal(inside, false, 'the focus rule must be unlayered');
   }
   assert.ok(ruleIndex > -1);
@@ -33,8 +35,16 @@ test('the desktop tab strip meets the 24px minimum target size', () => {
   const header = read('src/components/shell/AppHeader.tsx');
   const tabClass = header.match(/inline-flex items-center min-h-\[36px\][^`]*/);
   assert.ok(tabClass, 'tab buttons should carry an explicit minimum height');
-  assert.match(header, /(?:md|desktop-shell):min-h-\[36px\] flex items-center/, 'brand link needs the same floor');
-  assert.doesNotMatch(header, /md:min-h-0 flex items-center text-base/, 'the old 28px brand link is gone');
+  assert.match(
+    header,
+    /(?:md|desktop-shell):min-h-\[36px\] flex items-center/,
+    'brand link needs the same floor',
+  );
+  assert.doesNotMatch(
+    header,
+    /md:min-h-0 flex items-center text-base/,
+    'the old 28px brand link is gone',
+  );
 });
 
 test('filled emerald and amber CTAs keep readable WCAG AA contrast in both themes', () => {
@@ -53,11 +63,11 @@ test('filled emerald and amber CTAs keep readable WCAG AA contrast in both theme
       for (const m of literals) {
         const cls = m[1] ?? m[2] ?? m[3] ?? '';
         // Solid bg-emerald-600 or bg-amber-600 (excluding translucent tints like bg-emerald-600/15 and hover: variants)
-        const hasSolidLowContrastBg =
-          /(?:^|\s)(?:focus:)?bg-(?:emerald|amber)-600(?:\s|$)/.test(cls);
+        const hasSolidLowContrastBg = /(?:^|\s)(?:focus:)?bg-(?:emerald|amber)-600(?:\s|$)/.test(
+          cls,
+        );
         const hasWhiteText = /(?:^|\s)(?:focus:)?text-white(?:\s|$)/.test(cls);
-        const hasDarkTextOverride =
-          /(?:^|\s)dark:(?:focus:)?text-slate-950(?:\s|$)/.test(cls);
+        const hasDarkTextOverride = /(?:^|\s)dark:(?:focus:)?text-slate-950(?:\s|$)/.test(cls);
         if (hasSolidLowContrastBg && hasWhiteText && !hasDarkTextOverride) {
           offenders.push(`${full}: ${cls.trim().slice(0, 120)}`);
         }
@@ -68,7 +78,7 @@ test('filled emerald and amber CTAs keep readable WCAG AA contrast in both theme
   assert.deepEqual(
     offenders,
     [],
-    'solid emerald-600 / amber-600 with white text fails WCAG AA (3.65:1); use emerald-700/amber-700 + dark:bg-emerald-500/dark:bg-amber-400 dark:text-slate-950'
+    'solid emerald-600 / amber-600 with white text fails WCAG AA (3.65:1); use emerald-700/amber-700 + dark:bg-emerald-500/dark:bg-amber-400 dark:text-slate-950',
   );
 });
 
@@ -96,7 +106,7 @@ test('dark-mode muted slate text and placeholders stay at slate-400 or brighter'
   assert.deepEqual(
     offenders,
     [],
-    'dark:text-slate-500/600 and placeholder:text-slate-500/600 fail WCAG AA on dark slate surfaces; use slate-400'
+    'dark:text-slate-500/600 and placeholder:text-slate-500/600 fail WCAG AA on dark slate surfaces; use slate-400',
   );
 });
 
@@ -127,11 +137,11 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
   const strip = read('src/components/PlayerModalMobileStrip.tsx');
   assert.doesNotMatch(
     strip,
-    /className="[^"]*truncate[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover/
+    /className="[^"]*truncate[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover/,
   );
   assert.match(
     strip,
-    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/
+    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/,
   );
 });
 
@@ -188,10 +198,23 @@ test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics an
   const table = read('src/components/squad/SquadDataTable.tsx');
   const dataTable = read('src/components/DataTable.tsx');
   const ariaSortMatches = table.match(/ariaSort:/g) ?? [];
-  assert.equal(ariaSortMatches.length, 2, 'Both pinned Player column and dynamic sortable columns must declare ariaSort');
-  assert.match(dataTable, /aria-sort=\{col\.ariaSort\}/, 'DataTable must forward col.ariaSort onto th elements');
-  const hiddenArrowMatches = table.match(/<span aria-hidden="true" className="text-emerald-400">/g) ?? [];
-  assert.equal(hiddenArrowMatches.length, 2, 'Both sort arrow spans must be hidden from assistive tech');
+  assert.equal(
+    ariaSortMatches.length,
+    2,
+    'Both pinned Player column and dynamic sortable columns must declare ariaSort',
+  );
+  assert.match(
+    dataTable,
+    /aria-sort=\{col\.ariaSort\}/,
+    'DataTable must forward col.ariaSort onto th elements',
+  );
+  const hiddenArrowMatches =
+    table.match(/<span aria-hidden="true" className="text-emerald-400">/g) ?? [];
+  assert.equal(
+    hiddenArrowMatches.length,
+    2,
+    'Both sort arrow spans must be hidden from assistive tech',
+  );
 });
 
 test('R191 visual hierarchy: Outfit Variable covers h1-h6, 4 heading-scale utilities exist, and tabular-nums is decoupled from font-mono', () => {
@@ -208,13 +231,17 @@ test('R191 visual hierarchy: Outfit Variable covers h1-h6, 4 heading-scale utili
   assert.doesNotMatch(
     tabularBlockMatch[1],
     /font-family:/,
-    '.tabular-nums must not force monospace font-family onto mixed prose'
+    '.tabular-nums must not force monospace font-family onto mixed prose',
   );
 });
 
 test('R191 visual hierarchy: AppHeader has no h1, EmptyStatePanel supports headingLevel, and shared SectionHeading/KpiTile/DataTable primitives enforce structure', () => {
   const appHeader = read('src/components/shell/AppHeader.tsx');
-  assert.doesNotMatch(appHeader, /<h1\b/, 'AppHeader brand wordmark must not occupy the sole h1 slot');
+  assert.doesNotMatch(
+    appHeader,
+    /<h1\b/,
+    'AppHeader brand wordmark must not occupy the sole h1 slot',
+  );
 
   const emptyState = read('src/components/EmptyStatePanel.tsx');
   assert.match(emptyState, /headingLevel\?: SectionHeadingLevel/);
@@ -275,7 +302,7 @@ test('R205 WCAG 2.2 SC 4.1.3: StatusBanner enforces assertive alert and polite s
       severity: 'error',
       message: 'Import failed',
       icon: React.createElement('svg'),
-    })
+    }),
   );
   assert.match(errorHtml, /role="alert"/);
   assert.match(errorHtml, /aria-live="assertive"/);
@@ -285,7 +312,7 @@ test('R205 WCAG 2.2 SC 4.1.3: StatusBanner enforces assertive alert and polite s
 
   // Non-persistent empty banner renders nothing
   const emptyNonPersistent = renderToStaticMarkup(
-    React.createElement(StatusBanner, { severity: 'error', message: null })
+    React.createElement(StatusBanner, { severity: 'error', message: null }),
   );
   assert.equal(emptyNonPersistent, '');
 
@@ -295,7 +322,7 @@ test('R205 WCAG 2.2 SC 4.1.3: StatusBanner enforces assertive alert and polite s
       severity: 'success',
       persistent: true,
       message: null,
-    })
+    }),
   );
   assert.match(emptyPersistent, /role="status"/);
   assert.match(emptyPersistent, /aria-live="polite"/);
@@ -307,13 +334,16 @@ test('R205 WCAG 2.2 SC 4.1.3: StatusBanner enforces assertive alert and polite s
       severity: 'success',
       message: React.createElement('p', null, 'Loaded from cache'),
       actions: React.createElement('button', { type: 'button' }, 'Re-decode fresh'),
-    })
+    }),
   );
-  assert.match(withActionsHtml, /<div role="status" aria-live="polite" aria-atomic="true"[^>]*>.*Loaded from cache<\/p><\/div>/);
+  assert.match(
+    withActionsHtml,
+    /<div role="status" aria-live="polite" aria-atomic="true"[^>]*>.*Loaded from cache<\/p><\/div>/,
+  );
   assert.doesNotMatch(
     withActionsHtml,
     /role="status"[^>]*>.*Re-decode fresh.*<\/div><div/,
-    'Action buttons should remain outside the live region body'
+    'Action buttons should remain outside the live region body',
   );
 });
 
@@ -325,7 +355,10 @@ test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner fo
   // 1. AutoSyncWorkspace: cacheHitNotice (polite status) + chatError (via InlineAiErrorBanner -> StatusBanner)
   const autoSync = read('src/components/AutoSyncWorkspace.tsx');
   assert.match(autoSync, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
-  assert.match(autoSync, /\{cacheHitNotice\s*&&\s*\([\s\S]{0,160}<StatusBanner[\s\S]{0,120}severity="success"/);
+  assert.match(
+    autoSync,
+    /\{cacheHitNotice\s*&&\s*\([\s\S]{0,160}<StatusBanner[\s\S]{0,120}severity="success"/,
+  );
   assert.match(autoSync, /\{chatError\s*&&\s*\(\s*<InlineAiErrorBanner/);
 
   // 2. MatchLogCard: aiError (via InlineAiErrorBanner -> StatusBanner)
@@ -335,8 +368,14 @@ test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner fo
   // 3. Fm27BinaryCalibrationLab: statusNotice (persistent polite status) + diffError (assertive alert)
   const calLab = read('src/components/Fm27BinaryCalibrationLab.tsx');
   assert.match(calLab, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
-  assert.match(calLab, /<StatusBanner[\s\S]{0,160}severity="success"[\s\S]{0,80}persistent[\s\S]{0,260}statusNotice/);
-  assert.match(calLab, /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{diffError\}/);
+  assert.match(
+    calLab,
+    /<StatusBanner[\s\S]{0,160}severity="success"[\s\S]{0,80}persistent[\s\S]{0,260}statusNotice/,
+  );
+  assert.match(
+    calLab,
+    /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{diffError\}/,
+  );
 
   // 4. SaveSnapshotDiffPanel: aiError (via InlineAiErrorBanner -> StatusBanner)
   const diffPanel = read('src/components/SaveSnapshotDiffPanel.tsx');
@@ -345,10 +384,16 @@ test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner fo
   // 5. SquadTrainingView: importError (assertive alert)
   const training = read('src/components/squad/SquadTrainingView.tsx');
   assert.match(training, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\.\/StatusBanner'/);
-  assert.match(training, /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{importError\}/);
+  assert.match(
+    training,
+    /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{importError\}/,
+  );
 
   // 6. TransferPlanSandbox: savedNote (assertive warning alert)
   const transferPlan = read('src/components/TransferPlanSandbox.tsx');
   assert.match(transferPlan, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
-  assert.match(transferPlan, /<StatusBanner[\s\S]{0,120}severity="warning"[\s\S]{0,120}message=\{savedNote\}/);
+  assert.match(
+    transferPlan,
+    /<StatusBanner[\s\S]{0,120}severity="warning"[\s\S]{0,120}message=\{savedNote\}/,
+  );
 });

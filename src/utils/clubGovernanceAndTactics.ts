@@ -22,10 +22,7 @@ import {
 } from '../types/fmSave';
 import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import {
-  classifyMatchCompetitionBucket,
-  deriveFootballSeasonLabel,
-} from './matchScopeHelpers';
+import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './matchScopeHelpers';
 import { filterMeaningfulInstructions } from './squadPlannerHelper';
 import {
   buildTacticOverrideKey,
@@ -51,7 +48,11 @@ const PROMISED_MINUTES_SHARE_MIN: Array<{ pattern: RegExp; minPct: number; label
   { pattern: /squad\s*player|rotation/i, minPct: 20, label: 'Squad Player' },
   { pattern: /impact\s*sub/i, minPct: 12, label: 'Impact Sub' },
   { pattern: /fringe|emergency|backup|back[\s-]*up/i, minPct: 5, label: 'Fringe / Backup' },
-  { pattern: /breakthrough|future\s*prospect|hot\s*prospect|youngster/i, minPct: 8, label: 'Breakthrough Prospect' },
+  {
+    pattern: /breakthrough|future\s*prospect|hot\s*prospect|youngster/i,
+    minPct: 8,
+    label: 'Breakthrough Prospect',
+  },
 ];
 
 function parseDateDmyToUtcMs(dateStr?: string | null): number | null {
@@ -82,15 +83,13 @@ function computeMonthsBetween(fromDate?: string | null, toDate?: string | null):
 export function buildClubGovernanceState(
   decoded: DecodedFmSavePayload | null | undefined,
   players: PlayerRecord[],
-  dictionary?: Fm27BinaryDictionary
+  dictionary?: Fm27BinaryDictionary,
 ): ClubGovernanceState {
   const activeDict = dictionary ?? loadFm27BinaryDictionary();
   const dictGov = decodeGovernanceFromDictionary(activeDict, decoded?.binaryForensics);
   const rawGov = decoded?.governance ?? null;
   const managerName =
-    rawGov?.managerContract?.managerName ||
-    decoded?.meta?.managerName ||
-    'Manager';
+    rawGov?.managerContract?.managerName || decoded?.meta?.managerName || 'Manager';
   const gameDate = decoded?.meta?.gameDateDmy || decoded?.meta?.gameDateIso || null;
 
   // 1. Manager contract: prefer save binary governance block, else match human manager in staff[] or binary probes
@@ -109,25 +108,25 @@ export function buildClubGovernanceState(
     managerContract.available = true;
   }
 
-  if ((!managerContract.available || !managerContract.expires || managerContract.wagePw === null) && decoded?.staff && decoded.staff.length > 0) {
+  if (
+    (!managerContract.available || !managerContract.expires || managerContract.wagePw === null) &&
+    decoded?.staff &&
+    decoded.staff.length > 0
+  ) {
     const mgrLower = managerName.trim().toLowerCase();
     const matchedStaff =
       decoded.staff.find(
         (s) =>
-          mgrLower &&
-          mgrLower !== 'manager' &&
-          (s.name || '').trim().toLowerCase() === mgrLower
+          mgrLower && mgrLower !== 'manager' && (s.name || '').trim().toLowerCase() === mgrLower,
       ) ||
       decoded.staff.find((s) =>
-        /^(manager|head coach|first team manager)$/i.test((s.role || '').trim())
+        /^(manager|head coach|first team manager)$/i.test((s.role || '').trim()),
       );
 
     if (matchedStaff) {
       const hasWage = typeof matchedStaff.wagePw === 'number' && matchedStaff.wagePw > 0;
       const hasExp = Boolean(
-        matchedStaff.expires &&
-          matchedStaff.expires !== 'N/A' &&
-          matchedStaff.expires !== '--'
+        matchedStaff.expires && matchedStaff.expires !== 'N/A' && matchedStaff.expires !== '--',
       );
       if (hasWage || hasExp) {
         const resolvedExpires = managerContract.expires ?? (hasExp ? matchedStaff.expires! : null);
@@ -148,7 +147,10 @@ export function buildClubGovernanceState(
     }
   }
 
-  if ((!managerContract.available || !managerContract.expires || managerContract.wagePw === null) && decoded?.binaryForensics?.managerContractProbes?.length) {
+  if (
+    (!managerContract.available || !managerContract.expires || managerContract.wagePw === null) &&
+    decoded?.binaryForensics?.managerContractProbes?.length
+  ) {
     const bestProbe =
       decoded.binaryForensics.managerContractProbes.find((p) => p.confidence === 'high') ||
       decoded.binaryForensics.managerContractProbes.find((p) => p.confidence === 'medium');
@@ -228,7 +230,11 @@ export function buildClubGovernanceState(
         source: 'league_rule_context',
       });
     }
-    if (typeof rules.relegationPlaces === 'number' && rules.relegationPlaces > 0 && standing.totalTeams > 0) {
+    if (
+      typeof rules.relegationPlaces === 'number' &&
+      rules.relegationPlaces > 0 &&
+      standing.totalTeams > 0
+    ) {
       const safeCutoff = standing.totalTeams - rules.relegationPlaces;
       const isSafe = standing.position <= safeCutoff;
       boardObjectives.push({
@@ -257,14 +263,17 @@ export function buildClubGovernanceState(
   });
   const playedCount = Math.max(
     currentSeasonCompetitiveMatches.length,
-    decoded?.leagueStanding?.played ?? 0
+    decoded?.leagueStanding?.played ?? 0,
   );
   const totalPossibleTeamMinutes = Math.max(90, playedCount * 90);
   const playerPromiseAudits: PlayerPromiseAudit[] = [];
 
   for (const p of players) {
     const promised = (p.contractDetails?.promisedPlayingTime || '').trim();
-    if (!promised || /surplus|not needed|emergency|youngster|youth|future prospect/i.test(promised)) {
+    if (
+      !promised ||
+      /surplus|not needed|emergency|youngster|youth|future prospect/i.test(promised)
+    ) {
       continue;
     }
     const isSenior = p.teamSlot === undefined || p.teamSlot === 0;
@@ -338,7 +347,7 @@ export function buildClubGovernanceState(
   playerPromiseAudits.sort(
     (a, b) =>
       severityRank[a.status] - severityRank[b.status] ||
-      b.expectedMinMinutesSharePct - a.expectedMinMinutesSharePct
+      b.expectedMinMinutesSharePct - a.expectedMinMinutesSharePct,
   );
 
   // 5. Combine binary club promises, anchored binaryForensics promise candidates, and playing-time audits
@@ -371,7 +380,7 @@ export function buildClubGovernanceState(
   }
 
   for (const pa of playerPromiseAudits.filter(
-    (item) => item.status === 'breached' || item.status === 'at_risk'
+    (item) => item.status === 'breached' || item.status === 'at_risk',
   )) {
     clubPromises.push({
       id: `pt_${pa.playerId}`,
@@ -385,7 +394,7 @@ export function buildClubGovernanceState(
   }
 
   const promisesAtRiskCount = clubPromises.filter(
-    (pr) => pr.status === 'at_risk' || pr.status === 'breached'
+    (pr) => pr.status === 'at_risk' || pr.status === 'breached',
   ).length;
 
   const unavailableNotes: string[] = [];
@@ -402,32 +411,29 @@ export function buildClubGovernanceState(
     unavailableNotes.push(
       boardObjectives.length > 0
         ? 'Binary board vision items not exposed — showing league competition thresholds from save rules'
-        : 'Board vision objectives not exposed by fmsave for this FM27 build'
+        : 'Board vision objectives not exposed by fmsave for this FM27 build',
     );
   }
 
   const boardRequests: BoardRequestRecord[] = Array.isArray(rawGov?.boardRequests)
-    ? rawGov.boardRequests.filter(
-        (r): r is BoardRequestRecord =>
-          Boolean(r && typeof r === 'object' && typeof r.kind === 'string')
+    ? rawGov.boardRequests.filter((r): r is BoardRequestRecord =>
+        Boolean(r && typeof r === 'object' && typeof r.kind === 'string'),
       )
     : [];
 
   const pendingContractRenewals: PendingContractRenewalRecord[] = Array.isArray(
-    rawGov?.pendingContractRenewals
+    rawGov?.pendingContractRenewals,
   )
-    ? rawGov.pendingContractRenewals.filter(
-        (r): r is PendingContractRenewalRecord =>
-          Boolean(r && typeof r === 'object' && typeof r.id === 'string')
+    ? rawGov.pendingContractRenewals.filter((r): r is PendingContractRenewalRecord =>
+        Boolean(r && typeof r === 'object' && typeof r.id === 'string'),
       )
     : [];
 
   const agentContractDiscussions: AgentContractDiscussionRecord[] = Array.isArray(
-    rawGov?.agentContractDiscussions
+    rawGov?.agentContractDiscussions,
   )
-    ? rawGov.agentContractDiscussions.filter(
-        (r): r is AgentContractDiscussionRecord =>
-          Boolean(r && typeof r === 'object' && typeof r.id === 'string')
+    ? rawGov.agentContractDiscussions.filter((r): r is AgentContractDiscussionRecord =>
+        Boolean(r && typeof r === 'object' && typeof r.id === 'string'),
       )
     : [];
 
@@ -437,9 +443,7 @@ export function buildClubGovernanceState(
       ? rawCap.captainUid
       : null;
   const rawVcUid =
-    rawCap &&
-    typeof rawCap.viceCaptainUid === 'number' &&
-    Number.isFinite(rawCap.viceCaptainUid)
+    rawCap && typeof rawCap.viceCaptainUid === 'number' && Number.isFinite(rawCap.viceCaptainUid)
       ? rawCap.viceCaptainUid
       : null;
   const lookupSquadName = (uid: number | null): string | null => {
@@ -469,9 +473,7 @@ export function buildClubGovernanceState(
     captaincy,
     playerPromiseAudits,
     promisesAtRiskCount,
-    binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields)
-      ? rawGov.binaryProbedFields
-      : [],
+    binaryProbedFields: Array.isArray(rawGov?.binaryProbedFields) ? rawGov.binaryProbedFields : [],
     unavailableNotes,
   };
 }
@@ -507,7 +509,7 @@ const VERIFIED_FM27_MORALE_LABELS: Record<number, string> = {
  */
 export function formatPlayerMoraleLabel(
   rawMorale: number | null | undefined,
-  moraleLabel?: string | null
+  moraleLabel?: string | null,
 ): string | null {
   if (typeof moraleLabel === 'string') {
     const cleaned = moraleLabel.trim();
@@ -530,9 +532,7 @@ export function formatPlayerMoraleLabel(
   return null;
 }
 
-function normalizeFacilityDisplayValue(
-  val: string | number | null | undefined
-): string | null {
+function normalizeFacilityDisplayValue(val: string | number | null | undefined): string | null {
   if (val === null || val === undefined || typeof val === 'boolean') return null;
   if (typeof val === 'number') {
     if (!Number.isFinite(val) || val < 1 || val > 20) return null;
@@ -564,7 +564,7 @@ function normalizeFacilityDisplayValue(
  * Accepts plain 1..20 integers from fmsave 0.18.0 and rejects 0 / '0/20' / 'Unknown' placeholders.
  */
 export function formatClubFacilitiesSummary(
-  facilities: ClubFacilitiesSummary | null | undefined
+  facilities: ClubFacilitiesSummary | null | undefined,
 ): string {
   if (!facilities || typeof facilities !== 'object') {
     return 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
@@ -580,16 +580,14 @@ export function formatClubFacilitiesSummary(
   if (yrec) parts.push(`Youth Recruitment=${yrec}`);
   const corp = normalizeFacilityDisplayValue(facilities.corporate);
   if (corp) parts.push(`Corporate=${corp}`);
-  return parts.length > 0
-    ? parts.join(', ')
-    : 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
+  return parts.length > 0 ? parts.join(', ') : 'Training=Unknown, Youth=Unknown, Corporate=Unknown';
 }
 
 /**
  * Shared club captaincy summary for ClubGovernanceBanner UI and Analyst context (R150).
  */
 export function formatCaptaincySummary(
-  captaincy: CaptaincyAssignment | null | undefined
+  captaincy: CaptaincyAssignment | null | undefined,
 ): string | null {
   if (!captaincy || typeof captaincy !== 'object') return null;
   const capName = typeof captaincy.captainName === 'string' ? captaincy.captainName.trim() : '';
@@ -617,7 +615,7 @@ export function formatCaptaincySummary(
  */
 export function formatStaffScoutingKnowledgeSummary(
   entries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined,
-  maxNations = 3
+  maxNations = 3,
 ): string | null {
   if (!Array.isArray(entries) || entries.length === 0) return null;
   const limit = Math.max(1, Math.min(5, Math.round(maxNations)));
@@ -629,7 +627,7 @@ export function formatStaffScoutingKnowledgeSummary(
         e.nation.trim().length > 0 &&
         typeof e.knowledgePct === 'number' &&
         Number.isFinite(e.knowledgePct) &&
-        e.knowledgePct > 0
+        e.knowledgePct > 0,
     )
     .slice(0, limit)
     .map((e) => `${e.nation.trim()} ${Math.min(100, Math.round(e.knowledgePct))}%`);
@@ -673,7 +671,7 @@ export function formatPlayerTrainingPlanBadge(player: {
  * Shared board requests summary for ClubGovernanceBanner UI and live Analyst context (R110).
  */
 export function formatBoardRequestsSummary(
-  requests: BoardRequestRecord[] | null | undefined
+  requests: BoardRequestRecord[] | null | undefined,
 ): string | null {
   if (!Array.isArray(requests) || requests.length === 0) return null;
   const inProgress = requests.filter((r) => r.status === 'in_progress');
@@ -682,10 +680,7 @@ export function formatBoardRequestsSummary(
   if (inProgress.length > 0) {
     const details = inProgress
       .slice(0, 3)
-      .map(
-        (r) =>
-          `${r.kind}${r.expectedCompletionOn ? ` (est. ${r.expectedCompletionOn})` : ''}`
-      )
+      .map((r) => `${r.kind}${r.expectedCompletionOn ? ` (est. ${r.expectedCompletionOn})` : ''}`)
       .join(', ');
     parts.push(`${inProgress.length} in progress: ${details}`);
   }
@@ -707,7 +702,7 @@ export function formatBoardRequestsSummary(
  * Shared pending contract renewals summary for ClubGovernanceBanner UI and live Analyst context (R121).
  */
 export function formatPendingContractRenewalsSummary(
-  renewals: PendingContractRenewalRecord[] | null | undefined
+  renewals: PendingContractRenewalRecord[] | null | undefined,
 ): string | null {
   if (!Array.isArray(renewals) || renewals.length === 0) return null;
   return renewals
@@ -733,7 +728,7 @@ export function formatPendingContractRenewalsSummary(
  * Shared agent contract discussions summary for ClubGovernanceBanner UI and live Analyst context (R121).
  */
 export function formatAgentContractDiscussionsSummary(
-  discussions: AgentContractDiscussionRecord[] | null | undefined
+  discussions: AgentContractDiscussionRecord[] | null | undefined,
 ): string | null {
   if (!Array.isArray(discussions) || discussions.length === 0) return null;
   return discussions
@@ -745,7 +740,7 @@ export function formatAgentContractDiscussionsSummary(
       const hasMax = typeof d.weeklyWageMax === 'number' && d.weeklyWageMax > 0;
       if (hasMin && hasMax && d.weeklyWageMin !== d.weeklyWageMax) {
         terms.push(
-          `${formatWeeklyAmount(d.weeklyWageMin!)}–${formatWeeklyAmount(d.weeklyWageMax!)}`
+          `${formatWeeklyAmount(d.weeklyWageMin!)}–${formatWeeklyAmount(d.weeklyWageMax!)}`,
         );
       } else if (hasMax) {
         terms.push(formatWeeklyAmount(d.weeklyWageMax!));
@@ -767,7 +762,7 @@ export function formatAgentContractDiscussionsSummary(
  * Shared active transfer & loan offers summary for Recruitment UI and live Analyst context (R110, R112, R121).
  */
 export function formatActiveTransferOffersSummary(
-  offers: ActiveTransferOffer[] | null | undefined
+  offers: ActiveTransferOffer[] | null | undefined,
 ): string | null {
   if (!Array.isArray(offers) || offers.length === 0) return null;
   return offers
@@ -853,7 +848,7 @@ export function buildLastMatchTacticBlueprint(
   players: PlayerRecord[],
   tacticIndex = 0,
   roleOverrides?: StoredTacticRoleOverrides,
-  dictionary?: Fm27BinaryDictionary
+  dictionary?: Fm27BinaryDictionary,
 ): LastMatchTacticBlueprint | null {
   const tactics: DeepTacticRecord[] = decoded?.tactics || [];
   const chosenTactic = tactics[tacticIndex] || tactics[0] || null;
@@ -861,10 +856,13 @@ export function buildLastMatchTacticBlueprint(
 
   const activeDict = dictionary ?? loadFm27BinaryDictionary();
   const effectiveOverrides = roleOverrides ?? loadTacticRoleOverrides();
-  const tacticKey = buildTacticOverrideKey(chosenTactic.name || 'Club Tactic', chosenTactic.index ?? tacticIndex);
+  const tacticKey = buildTacticOverrideKey(
+    chosenTactic.name || 'Club Tactic',
+    chosenTactic.index ?? tacticIndex,
+  );
   const nativeTi = decodeFm27TeamInstructionsFromBytes(
     chosenTactic.teamInstructions?.rawTeamInstructionBytes,
-    chosenTactic.teamInstructions?.styleCode
+    chosenTactic.teamInstructions?.styleCode,
   );
   const dictTi = decodeTeamInstructionsFromDictionary(activeDict, {
     rawBytes: chosenTactic.teamInstructions?.rawTeamInstructionBytes,
@@ -891,9 +889,7 @@ export function buildLastMatchTacticBlueprint(
     }
     return null;
   };
-  const latestMatchIso = normalizeDateKey(
-    latestMatch?.dateIso || latestMatch?.dateDmy || null
-  );
+  const latestMatchIso = normalizeDateKey(latestMatch?.dateIso || latestMatch?.dateDmy || null);
   const latestOppNorm = (latestMatch?.opponent || '').trim().toLowerCase();
 
   const playersByUid = new Map<number, PlayerRecord>();
@@ -906,8 +902,7 @@ export function buildLastMatchTacticBlueprint(
   const findLastMatchStat = (uid?: number | null) => {
     if (uid == null || !decoded?.playerMatchStats) return null;
     const list =
-      decoded.playerMatchStats[String(uid)] ||
-      decoded.playerMatchStats[uid as unknown as string];
+      decoded.playerMatchStats[String(uid)] || decoded.playerMatchStats[uid as unknown as string];
     if (!Array.isArray(list) || list.length === 0) return null;
     if (latestMatch) {
       // player_match_stats is stored chronologically (oldest -> newest); search newest first
@@ -921,8 +916,7 @@ export function buildLastMatchTacticBlueprint(
         if (
           latestOppNorm.length >= 4 &&
           mOpp.length >= 4 &&
-          (mOpp.includes(latestOppNorm.slice(0, 6)) ||
-            latestOppNorm.includes(mOpp.slice(0, 6)))
+          (mOpp.includes(latestOppNorm.slice(0, 6)) || latestOppNorm.includes(mOpp.slice(0, 6)))
         ) {
           return m;
         }
@@ -938,7 +932,11 @@ export function buildLastMatchTacticBlueprint(
   const rawSel = decoded?.selections as
     | {
         starters?: Array<{ slot?: number; playerUid?: number | null; playerName?: string | null }>;
-        substitutes?: Array<{ slot?: number; playerUid?: number | null; playerName?: string | null }>;
+        substitutes?: Array<{
+          slot?: number;
+          playerUid?: number | null;
+          playerName?: string | null;
+        }>;
       }
     | undefined;
 
@@ -984,10 +982,16 @@ export function buildLastMatchTacticBlueprint(
     const dictIpPi = decodePlayerInstructionsFromDictionary(activeDict, sl.ipSettingUnits, 'ip');
     const dictOopPi = decodePlayerInstructionsFromDictionary(activeDict, sl.oopSettingUnits, 'oop');
     const mergedIpInstr = Array.from(
-      new Set([...filterMeaningfulInstructions(sl.inPossessionInstructions), ...dictIpPi.decodedLabels])
+      new Set([
+        ...filterMeaningfulInstructions(sl.inPossessionInstructions),
+        ...dictIpPi.decodedLabels,
+      ]),
     );
     const mergedOopInstr = Array.from(
-      new Set([...filterMeaningfulInstructions(sl.outOfPossessionInstructions), ...dictOopPi.decodedLabels])
+      new Set([
+        ...filterMeaningfulInstructions(sl.outOfPossessionInstructions),
+        ...dictOopPi.decodedLabels,
+      ]),
     );
 
     return {
@@ -1007,10 +1011,18 @@ export function buildLastMatchTacticBlueprint(
       oopRoleCandidates: resolvedRoles.oopCandidates,
       settingCountIp:
         sl.settingCountIp ??
-        (Array.isArray(sl.ipSettingUnits) ? sl.ipSettingUnits.length : Array.isArray(sl.inPossessionInstructions) ? sl.inPossessionInstructions.length : 0),
+        (Array.isArray(sl.ipSettingUnits)
+          ? sl.ipSettingUnits.length
+          : Array.isArray(sl.inPossessionInstructions)
+            ? sl.inPossessionInstructions.length
+            : 0),
       settingCountOop:
         sl.settingCountOop ??
-        (Array.isArray(sl.oopSettingUnits) ? sl.oopSettingUnits.length : Array.isArray(sl.outOfPossessionInstructions) ? sl.outOfPossessionInstructions.length : 0),
+        (Array.isArray(sl.oopSettingUnits)
+          ? sl.oopSettingUnits.length
+          : Array.isArray(sl.outOfPossessionInstructions)
+            ? sl.outOfPossessionInstructions.length
+            : 0),
       inPossessionInstructions: mergedIpInstr,
       outOfPossessionInstructions: mergedOopInstr,
       lastMatchRating: lmStat?.rating ?? null,
@@ -1057,28 +1069,28 @@ export function buildLastMatchTacticBlueprint(
             ...filterMeaningfulInstructions(rawTi.inPossession),
             ...nativeTi.inPossession,
             ...dictTi.inPossession,
-          ])
+          ]),
         ),
         inTransition: Array.from(
           new Set([
             ...filterMeaningfulInstructions(rawTi.inTransition),
             ...nativeTi.inTransition,
             ...dictTi.inTransition,
-          ])
+          ]),
         ),
         outOfPossession: Array.from(
           new Set([
             ...filterMeaningfulInstructions(rawTi.outOfPossession),
             ...nativeTi.outOfPossession,
             ...dictTi.outOfPossession,
-          ])
+          ]),
         ),
       }
     : {
         inPossession: Array.from(new Set([...nativeTi.inPossession, ...dictTi.inPossession])),
         inTransition: Array.from(new Set([...nativeTi.inTransition, ...dictTi.inTransition])),
         outOfPossession: Array.from(
-          new Set([...nativeTi.outOfPossession, ...dictTi.outOfPossession])
+          new Set([...nativeTi.outOfPossession, ...dictTi.outOfPossession]),
         ),
         mentality,
         styleName: styleName || nativeTi.styleName || null,
@@ -1100,7 +1112,7 @@ export function buildLastMatchTacticBlueprint(
       sum +
       (s.inPossessionInstructions?.length ?? 0) +
       (s.outOfPossessionInstructions?.length ?? 0),
-    0
+    0,
   );
   const hasDecodedInstructions = totalTeamInstr > 0 || totalSlotInstr > 0;
 
@@ -1122,14 +1134,17 @@ export function buildLastMatchTacticBlueprint(
     if (/wide\s*outlet\s*winger/i.test(oopRoleStr)) {
       wowFlankCount += 1;
     }
-    if (/holding\s*full[\s-]*back/i.test(oopRoleStr) || /holding\s*full[\s-]*back/i.test(ipRoleStr)) {
+    if (
+      /holding\s*full[\s-]*back/i.test(oopRoleStr) ||
+      /holding\s*full[\s-]*back/i.test(ipRoleStr)
+    ) {
       holdingFbCount += 1;
     }
 
     if (p) {
       const posKey = (sl.position || '').toUpperCase().replace(/[^A-Z]/g, '');
       const resolveSlotGroupAndFlank = (
-        code: string
+        code: string,
       ): { group: string; flank?: 'L' | 'C' | 'R' } => {
         if (code === 'GK') return { group: 'GK', flank: 'C' };
         if (code === 'DL') return { group: 'DL/DR', flank: 'L' };
@@ -1158,13 +1173,12 @@ export function buildLastMatchTacticBlueprint(
       const pace = p.attributes?.pace ?? 11;
       const slotScore = Math.min(
         98,
-        Math.max(35, Math.round(fam * 2.8 + stam * 1.1 + dec * 1.1 + pace * 0.9))
+        Math.max(35, Math.round(fam * 2.8 + stam * 1.1 + dec * 1.1 + pace * 0.9)),
       );
       fitSum += slotScore;
       fitCount += 1;
 
-      const phaseShift =
-        sl.outOfPossessionPosition && sl.outOfPossessionPosition !== sl.position;
+      const phaseShift = sl.outOfPossessionPosition && sl.outOfPossessionPosition !== sl.position;
       if (phaseShift && stam <= 11) {
         lowStaminaDualPhase.push(`${p.name} (Sta ${stam})`);
       }
@@ -1175,34 +1189,34 @@ export function buildLastMatchTacticBlueprint(
   if (wowFlankCount > 0) {
     effScore = Math.max(40, effScore - wowFlankCount * 5);
     effNotes.push(
-      `Patch 27.1.0 Flank Risk: ${wowFlankCount} wide slot(s) set to Wide Outlet Winger OOP — Tracking Winger OOP protects against 2v1 overlaps.`
+      `Patch 27.1.0 Flank Risk: ${wowFlankCount} wide slot(s) set to Wide Outlet Winger OOP — Tracking Winger OOP protects against 2v1 overlaps.`,
     );
   }
   if (holdingFbCount > 0) {
     effNotes.push(
-      `Patch 27.1.0 Note: Holding Full-Back has increased pressing aggression in 27.1.0 — verify CB recovery Pace covers behind.`
+      `Patch 27.1.0 Note: Holding Full-Back has increased pressing aggression in 27.1.0 — verify CB recovery Pace covers behind.`,
     );
   }
   if (lowStaminaDualPhase.length > 0) {
     effNotes.push(
-      `Dual-Phase Transition Load: ${lowStaminaDualPhase.slice(0, 3).join(', ')} shift IP→OOP slots with Stamina ≤ 11 (plan 60–63' Window 1 subs).`
+      `Dual-Phase Transition Load: ${lowStaminaDualPhase.slice(0, 3).join(', ')} shift IP→OOP slots with Stamina ≤ 11 (plan 60–63' Window 1 subs).`,
     );
   }
   const inferredRoleCount = starters.filter(
-    (s) => s.ipRoleSource === 'inferred' || s.oopRoleSource === 'inferred'
+    (s) => s.ipRoleSource === 'inferred' || s.oopRoleSource === 'inferred',
   ).length;
   const nativeDecodedRoleCount = starters.filter(
-    (s) => s.ipRoleSource === 'save_decoded' && s.oopRoleSource === 'save_decoded'
+    (s) => s.ipRoleSource === 'save_decoded' && s.oopRoleSource === 'save_decoded',
   ).length;
   if (nativeDecodedRoleCount > 0 && hasDecodedInstructions) {
     effNotes.push(
-      `Auto-decoded ${nativeDecodedRoleCount}/${starters.length} dual-phase IP & OOP roles and ${totalTeamInstr} team instructions directly from your .fm save binary.`
+      `Auto-decoded ${nativeDecodedRoleCount}/${starters.length} dual-phase IP & OOP roles and ${totalTeamInstr} team instructions directly from your .fm save binary.`,
     );
   } else if (!hasDecodedInstructions) {
     effNotes.push(
       inferredRoleCount > 0
         ? `Re-sync your .fm save to auto-decode exact 64-bit IP & OOP roles and 19-byte team instructions directly from the binary.`
-        : `Formations, mentality, and IP & OOP roles are live.`
+        : `Formations, mentality, and IP & OOP roles are live.`,
     );
   }
 

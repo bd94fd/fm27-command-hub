@@ -80,9 +80,7 @@ function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   };
 }
 
-function makeShortlistTarget(
-  overrides: Partial<RecruitmentTarget> = {}
-): RecruitmentTarget {
+function makeShortlistTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
   return {
     uid: 9001,
     name: 'Adem Imeri',
@@ -133,21 +131,88 @@ test('R126: Home, Transfer Audit, and Contract Expiry Centre agree on exact 12-m
   const saveDate = '03/10/2027';
   const players: PlayerRecord[] = [
     // 3 senior players expiring within 12m (30/06/2028 = 8m from 03/10/2027)
-    makePlayer({ id: 's1', name: 'Visar Shala', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 0 }),
-    makePlayer({ id: 's2', name: 'Stephane Chirishungu', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 0 }),
-    makePlayer({ id: 's3', name: 'Brend Leeflang', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 0 }),
+    makePlayer({
+      id: 's1',
+      name: 'Visar Shala',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 0,
+    }),
+    makePlayer({
+      id: 's2',
+      name: 'Stephane Chirishungu',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 0,
+    }),
+    makePlayer({
+      id: 's3',
+      name: 'Brend Leeflang',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 0,
+    }),
     // 3 U21 / Reserve players also expiring within 12m
-    makePlayer({ id: 'y1', name: 'U21 Mid', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 1, status: 'Youth', age: 18 }),
-    makePlayer({ id: 'y2', name: 'U21 Def', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 1, status: 'Youth', age: 19 }),
-    makePlayer({ id: 'y3', name: 'U21 Fwd', expires: '30/06/2028', contractExpiryMonths: 8, teamSlot: 2, status: 'Youth', age: 17 }),
+    makePlayer({
+      id: 'y1',
+      name: 'U21 Mid',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 1,
+      status: 'Youth',
+      age: 18,
+    }),
+    makePlayer({
+      id: 'y2',
+      name: 'U21 Def',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 1,
+      status: 'Youth',
+      age: 19,
+    }),
+    makePlayer({
+      id: 'y3',
+      name: 'U21 Fwd',
+      expires: '30/06/2028',
+      contractExpiryMonths: 8,
+      teamSlot: 2,
+      status: 'Youth',
+      age: 17,
+    }),
     // Trialist with stale contractExpiryMonths MUST be excluded everywhere
-    makePlayer({ id: 't1', name: 'Trialist Player', onTrial: true, expires: '--', contractExpiryMonths: 6, teamSlot: 0 }),
+    makePlayer({
+      id: 't1',
+      name: 'Trialist Player',
+      onTrial: true,
+      expires: '--',
+      contractExpiryMonths: 6,
+      teamSlot: 0,
+    }),
     // Missing contract date MUST NOT be guessed even if contractExpiryMonths was set
-    makePlayer({ id: 'm1', name: 'Missing Expiry', expires: '--', contractExpiryMonths: 6, teamSlot: 0 }),
+    makePlayer({
+      id: 'm1',
+      name: 'Missing Expiry',
+      expires: '--',
+      contractExpiryMonths: 6,
+      teamSlot: 0,
+    }),
     // Long-term contract (> 12m)
-    makePlayer({ id: 'l1', name: 'Long Term Starter', expires: '30/06/2029', contractExpiryMonths: 20, teamSlot: 0 }),
+    makePlayer({
+      id: 'l1',
+      name: 'Long Term Starter',
+      expires: '30/06/2029',
+      contractExpiryMonths: 20,
+      teamSlot: 0,
+    }),
     // Fallback when expires is completely empty (e.g. legacy fixture without date string)
-    makePlayer({ id: 'f1', name: 'Omitted Expiry', expires: '', contractExpiryMonths: 9, teamSlot: 0 }),
+    makePlayer({
+      id: 'f1',
+      name: 'Omitted Expiry',
+      expires: '',
+      contractExpiryMonths: 9,
+      teamSlot: 0,
+    }),
   ];
 
   // parseContractDate sanity
@@ -196,13 +261,13 @@ test('R126: ContractHorizonView renders only longer-term (12m+) contracts inside
   const audit = buildSquadTransferAudit(players, saveDate);
   const critical6m = audit.playerAdvice.filter((i) => i.monthsLeft !== null && i.monthsLeft <= 6);
   const warning12m = audit.playerAdvice.filter(
-    (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12
+    (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12,
   );
   const watch18m = audit.playerAdvice.filter(
-    (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18
+    (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18,
   );
   const secure18mPlus = audit.playerAdvice.filter(
-    (i) => i.monthsLeft === null || i.monthsLeft > 18
+    (i) => i.monthsLeft === null || i.monthsLeft > 18,
   );
 
   const html = renderToStaticMarkup(
@@ -220,14 +285,17 @@ test('R126: ContractHorizonView renders only longer-term (12m+) contracts inside
       contractHorizonTier: 'ALL',
       setContractHorizonTier: () => undefined,
       onSelectPlayer: () => undefined,
-    })
+    }),
   );
 
   assert.match(html, /^<details /);
   assert.ok(html.includes('Longer-term contracts (12m+)'));
   assert.ok(html.includes('Watch Player'));
   assert.ok(html.includes('Secure Player'));
-  assert.ok(!html.includes('Visar Shala'), '<=12m expiring player must never be duplicated in ContractHorizonView');
+  assert.ok(
+    !html.includes('Visar Shala'),
+    '<=12m expiring player must never be duplicated in ContractHorizonView',
+  );
 });
 
 test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savings from unknown wages', () => {
@@ -295,12 +363,12 @@ test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savin
   if (item.tier === 'direct_xi_upgrade') {
     assert.ok(
       (item.footballDelta ?? 0) > 0,
-      `direct_xi_upgrade must only trigger with positive footballDelta, got ${item.footballDelta}`
+      `direct_xi_upgrade must only trigger with positive footballDelta, got ${item.footballDelta}`,
     );
     assert.notEqual(
       item.targetIncumbent?.name,
       'Quinten Boudry',
-      'Must never claim Direct XI Upgrade over an incumbent who beats the target'
+      'Must never claim Direct XI Upgrade over an incumbent who beats the target',
     );
   }
 
@@ -315,7 +383,7 @@ test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savin
       handleOpenTargetCard: () => undefined,
       handleToggleTrack: () => undefined,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
   assert.ok(!modalUnknownHtml.includes('£-410'), 'Must never render £-410/wk');
   assert.ok(modalUnknownHtml.includes('Wage gap unknown'));
@@ -337,7 +405,7 @@ test('R126: Shortlist engine never outputs +-negative upgrade copy or fake savin
       handleOpenTargetCard: () => undefined,
       handleToggleTrack: () => undefined,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
   assert.ok(modalKnownHtml.includes('-£110/wk'));
   assert.ok(!modalKnownHtml.includes('£-110/wk'));

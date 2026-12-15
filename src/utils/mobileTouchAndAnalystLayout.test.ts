@@ -82,7 +82,7 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
       onTextareaPaste: () => undefined,
       syncStatusLabel: 'On-device Sync Selected',
       syncStatusWarning: false,
-    })
+    }),
   );
 
   // Mobile attach menu trigger with ARIA attributes and 44x44px target
@@ -96,8 +96,14 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
   assert.match(html, /text-base md:text-xs/);
 
   // Desktop (sm+) keeps inline Import and Paste buttons
-  assert.match(html, /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ Image"|aria-label="Import \.fm \/ Image"[^>]*hidden sm:inline-flex/);
-  assert.match(html, /hidden sm:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden sm:inline-flex/);
+  assert.match(
+    html,
+    /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ Image"|aria-label="Import \.fm \/ Image"[^>]*hidden sm:inline-flex/,
+  );
+  assert.match(
+    html,
+    /hidden sm:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden sm:inline-flex/,
+  );
 
   // Escape & click-outside dismissal wired in source
   const src = readSrc('src/components/analyst/AnalystComposer.tsx');

@@ -1,15 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildShareUrl,
-  copyTextToClipboard,
-  shareReportLink,
-} from './reportDelivery.ts';
+import { buildShareUrl, copyTextToClipboard, shareReportLink } from './reportDelivery.ts';
 
 function withMockedGlobal<T>(
   key: 'navigator' | 'document',
   value: unknown,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> {
   const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, key);
   Object.defineProperty(globalThis, key, {
@@ -37,7 +33,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           },
         },
       },
-      () => copyTextToClipboard('tactical summary')
+      () => copyTextToClipboard('tactical summary'),
     );
 
     assert.equal(ok, true);
@@ -67,8 +63,8 @@ describe('reportDelivery clipboard and sharing helpers', () => {
               },
             },
           },
-          () => copyTextToClipboard('blocked copy')
-        )
+          () => copyTextToClipboard('blocked copy'),
+        ),
     );
 
     assert.equal(ok, false);
@@ -77,19 +73,17 @@ describe('reportDelivery clipboard and sharing helpers', () => {
 
   it('returns false when navigator or navigator.clipboard.writeText is absent', async () => {
     const withoutNavigator = await withMockedGlobal('navigator', undefined, () =>
-      copyTextToClipboard('no navigator')
+      copyTextToClipboard('no navigator'),
     );
     assert.equal(withoutNavigator, false);
 
     const withoutClipboard = await withMockedGlobal('navigator', {}, () =>
-      copyTextToClipboard('no clipboard')
+      copyTextToClipboard('no clipboard'),
     );
     assert.equal(withoutClipboard, false);
 
-    const withoutWriteText = await withMockedGlobal(
-      'navigator',
-      { clipboard: {} },
-      () => copyTextToClipboard('no writeText')
+    const withoutWriteText = await withMockedGlobal('navigator', { clipboard: {} }, () =>
+      copyTextToClipboard('no writeText'),
     );
     assert.equal(withoutWriteText, false);
   });
@@ -108,7 +102,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           title: 'Club summary',
           text: 'Read-only FM27 club summary.',
           url: 'https://example.test/?share=abc123',
-        })
+        }),
     );
 
     assert.equal(outcome, 'shared');
@@ -134,7 +128,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           title: 'Club summary',
           text: 'Read-only FM27 club summary.',
           url: 'https://example.test/?share=abc123',
-        })
+        }),
     );
 
     assert.equal(outcome, 'cancelled');
@@ -156,7 +150,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           title: 'Club summary',
           text: 'Read-only FM27 club summary.',
           url: 'https://example.test/?share=tok1',
-        })
+        }),
     );
     assert.equal(copiedWhenNoShare, 'copied');
     assert.equal(copiedUrl, 'https://example.test/?share=tok1');
@@ -178,7 +172,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           title: 'Club summary',
           text: 'Read-only FM27 club summary.',
           url: 'https://example.test/?share=tok2',
-        })
+        }),
     );
     assert.equal(copiedAfterShareError, 'copied');
     assert.equal(copiedUrl, 'https://example.test/?share=tok2');
@@ -199,7 +193,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
           title: 'Club summary',
           text: 'Read-only FM27 club summary.',
           url: 'https://example.test/?share=tok3',
-        })
+        }),
     );
     assert.equal(failedOnReject, 'failed');
 
@@ -208,7 +202,7 @@ describe('reportDelivery clipboard and sharing helpers', () => {
         title: 'Club summary',
         text: 'Read-only FM27 club summary.',
         url: 'https://example.test/?share=tok4',
-      })
+      }),
     );
     assert.equal(failedWhenAbsent, 'failed');
   });
@@ -216,11 +210,11 @@ describe('reportDelivery clipboard and sharing helpers', () => {
   it('builds a clean share URL with or without a trailing slash', () => {
     assert.equal(
       buildShareUrl('https://example.test', '/', 'token-1'),
-      'https://example.test/?share=token-1'
+      'https://example.test/?share=token-1',
     );
     assert.equal(
       buildShareUrl('https://example.test', '/hub/', 'token-2'),
-      'https://example.test/hub/?share=token-2'
+      'https://example.test/hub/?share=token-2',
     );
   });
 });

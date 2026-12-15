@@ -13,19 +13,19 @@ test('a name that starts with the query beats a command that mentions it', () =>
       item('Kane, Harry', 'Squad Player', 'ST · Age 33'),
       item('Kane Smith', 'Staff', 'Scout'),
     ],
-    'kane'
+    'kane',
   );
   assert.deepEqual(
     results.map((r) => r.title),
     ['Kane Smith', 'Kane, Harry'],
-    'both start with the query; the shorter name is easier to hit'
+    'both start with the query; the shorter name is easier to hit',
   );
 });
 
 test('an exact name wins over a longer name', () => {
   const results = rankPaletteItems(
     [item('Harry Kane Jr', 'Squad Player'), item('Harry Kane', 'Squad Player')],
-    'Harry Kane'
+    'Harry Kane',
   );
   assert.equal(results[0].title, 'Harry Kane');
 });
@@ -50,7 +50,7 @@ test('the total limit is respected', () => {
   const items = Array.from({ length: 50 }, (_, i) => item(`Keeper ${i}`, 'Squad Player'));
   assert.equal(
     rankPaletteItems(items, 'keeper', { totalLimit: 7, perCategoryLimit: 50 }).length,
-    7
+    7,
   );
 });
 
@@ -68,15 +68,18 @@ test('a query that matches nothing returns nothing', () => {
 test('a match on the second word still counts', () => {
   const results = rankPaletteItems(
     [item('Tactical War Room', 'Navigation'), item('Squad Ratings', 'Navigation')],
-    'war'
+    'war',
   );
-  assert.deepEqual(results.map((r) => r.title), ['Tactical War Room']);
+  assert.deepEqual(
+    results.map((r) => r.title),
+    ['Tactical War Room'],
+  );
 });
 
 test('the palette keeps recent shortcuts out of typed results', () => {
   const src = fs.readFileSync(
     path.join(process.cwd(), 'src/components/CommandPaletteModal.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(src, /query\.trim\(\)\s*\?\s*\/\/[^\n]*\n\s*rankPaletteItems\(allItems, query/);
   assert.match(src, /rankPaletteItems\(searchableItems, '', \{ emptyLimit: 28 \}\)/);

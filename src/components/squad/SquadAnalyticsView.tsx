@@ -51,7 +51,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   squadTransferAudit,
 }) => {
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
-    resolveInitialAnalyticsDeckTab(matches.length >= 2)
+    resolveInitialAnalyticsDeckTab(matches.length >= 2),
   );
   const [isMobileDeck, setIsMobileDeck] = useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {

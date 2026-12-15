@@ -82,19 +82,15 @@ export function buildMobileClubHomeSummary({
   const nextMatch = buildNextMatchBriefing(hydrated?.decodedPayload);
 
   // Recent competitive form (up to 5 most recent non-friendly matches)
-  const competitiveMatches = matches.filter(
-    (m) => classifyMatchEntryBucket(m) !== 'friendly'
-  );
-  const recentForm: HomeRecentFormItem[] = competitiveMatches
-    .slice(0, 5)
-    .map((m) => ({
-      id: m.id,
-      result: m.result,
-      score: m.score,
-      opponent: m.opponent,
-      venue: m.venue,
-      date: m.date,
-    }));
+  const competitiveMatches = matches.filter((m) => classifyMatchEntryBucket(m) !== 'friendly');
+  const recentForm: HomeRecentFormItem[] = competitiveMatches.slice(0, 5).map((m) => ({
+    id: m.id,
+    result: m.result,
+    score: m.score,
+    opponent: m.opponent,
+    venue: m.venue,
+    date: m.date,
+  }));
 
   const alerts: HomeAttentionAlert[] = [];
 
@@ -123,12 +119,7 @@ export function buildMobileClubHomeSummary({
   const runway = hydrated?.financialRunway ?? null;
   const payroll = finances?.wagePayrollWeekly ?? null;
   const budget = finances?.wageBudgetWeekly ?? null;
-  if (
-    typeof payroll === 'number' &&
-    typeof budget === 'number' &&
-    budget > 0 &&
-    payroll > budget
-  ) {
+  if (typeof payroll === 'number' && typeof budget === 'number' && budget > 0 && payroll > budget) {
     const overBy = payroll - budget;
     alerts.push({
       id: 'wage-cap',
@@ -165,8 +156,7 @@ export function buildMobileClubHomeSummary({
     if (expiringCounts.onLoanCount > 0) {
       scopeParts.push(`${expiringCounts.onLoanCount} out on loan`);
     }
-    const scopeSuffix =
-      scopeParts.length > 1 ? ` (${scopeParts.join(', ')})` : '';
+    const scopeSuffix = scopeParts.length > 1 ? ` (${scopeParts.join(', ')})` : '';
     alerts.push({
       id: 'contracts',
       title: 'Expiring Contracts',
@@ -237,7 +227,7 @@ export function buildMobileClubHomeSummary({
       (p) =>
         typeof p.rating === 'number' &&
         p.rating > 0 &&
-        (p.minutes > 0 || p.goals > 0 || p.assists > 0)
+        (p.minutes > 0 || p.goals > 0 || p.assists > 0),
     )
     .sort((a, b) => {
       const ratingDiff = (b.rating ?? 0) - (a.rating ?? 0);
@@ -339,17 +329,16 @@ export function buildTodayAdminTiles({
   // 1. Finances tile
   const runway = hydrated?.financialRunway ?? null;
   const finSub =
-    runway && Number.isFinite(runway.runwayMonths) && runway.runwayMonths > 0 && runway.runwayMonths < 99
+    runway &&
+    Number.isFinite(runway.runwayMonths) &&
+    runway.runwayMonths > 0 &&
+    runway.runwayMonths < 99
       ? `${runway.runwayMonths.toFixed(1)} mo runway`
       : runway?.status === 'Healthy'
         ? 'Healthy runway'
         : 'Cash & payroll';
   const finTone: TodayAdminTile['tone'] =
-    runway?.status === 'Critical'
-      ? 'rose'
-      : runway?.status === 'Warning'
-        ? 'amber'
-        : 'emerald';
+    runway?.status === 'Critical' ? 'rose' : runway?.status === 'Warning' ? 'amber' : 'emerald';
 
   // 2. Staff tile
   const missingRoles = countMissingNonBoardStaffRoles(staff);
@@ -360,16 +349,13 @@ export function buildTodayAdminTiles({
   const staffTone: TodayAdminTile['tone'] = missingRoles > 0 ? 'amber' : 'sky';
 
   // 3. Season Journey tile (competitive W-D-L / PPG)
-  const compMatches = matches.filter(
-    (m) => classifyMatchEntryBucket(m) !== 'friendly'
-  );
+  const compMatches = matches.filter((m) => classifyMatchEntryBucket(m) !== 'friendly');
   const compW = compMatches.filter((m) => m.result === 'W').length;
   const compD = compMatches.filter((m) => m.result === 'D').length;
   const compL = compMatches.filter((m) => m.result === 'L').length;
   const compPpg =
     compMatches.length > 0 ? ((compW * 3 + compD) / compMatches.length).toFixed(2) : null;
-  const journeyHeadline =
-    compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
+  const journeyHeadline = compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
   const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
 
   // 4. Tactics tile

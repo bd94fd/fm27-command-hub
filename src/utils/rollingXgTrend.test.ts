@@ -8,7 +8,7 @@ import {
 } from './rollingXgTrend';
 
 function makeMatch(
-  overrides: Partial<MatchLogEntry> & { id: string; opponent: string }
+  overrides: Partial<MatchLogEntry> & { id: string; opponent: string },
 ): MatchLogEntry {
   return {
     eventNumber: 1,
@@ -36,7 +36,13 @@ function makeMatch(
 describe('rollingXgTrend (R116)', () => {
   it('excludes friendlies and matches with missing xG while enforcing minimum sample size', () => {
     const matches: MatchLogEntry[] = [
-      makeMatch({ id: 'f1', opponent: 'Preseason XI', competition: 'Friendly', xGFor: 3.5, xGAgainst: 0.2 }),
+      makeMatch({
+        id: 'f1',
+        opponent: 'Preseason XI',
+        competition: 'Friendly',
+        xGFor: 3.5,
+        xGAgainst: 0.2,
+      }),
       makeMatch({ id: 'm1', opponent: 'Club A', xGFor: 1.4, xGAgainst: 1.0 }),
       makeMatch({ id: 'm2', opponent: 'Club B', xGFor: null, xGAgainst: 1.2 }),
       makeMatch({ id: 'm3', opponent: 'Club C', xGFor: 1.8, xGAgainst: 0.8 }),

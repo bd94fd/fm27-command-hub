@@ -26,7 +26,7 @@ export interface SortOption<K extends string> {
 function compareNullableNumber(
   a: number | null | undefined,
   b: number | null | undefined,
-  dir: SortDirection
+  dir: SortDirection,
 ): number {
   const aValid = typeof a === 'number' && Number.isFinite(a);
   const bValid = typeof b === 'number' && Number.isFinite(b);
@@ -39,7 +39,7 @@ function compareNullableNumber(
 function comparePositiveNumber(
   a: number | null | undefined,
   b: number | null | undefined,
-  dir: SortDirection
+  dir: SortDirection,
 ): number {
   const aVal = typeof a === 'number' && Number.isFinite(a) && a > 0 ? a : null;
   const bVal = typeof b === 'number' && Number.isFinite(b) && b > 0 ? b : null;
@@ -67,7 +67,7 @@ export const STAFF_SORT_OPTIONS: readonly SortOption<StaffSortKey>[] = [
 
 export function getDefaultSortDir<K extends string>(
   options: readonly SortOption<K>[],
-  key: K
+  key: K,
 ): SortDirection {
   return options.find((opt) => opt.id === key)?.defaultDir ?? 'desc';
 }
@@ -76,7 +76,7 @@ export function sortStaffDirectory(
   staff: readonly StaffRecord[],
   sortBy: StaffSortKey,
   sortDir: SortDirection,
-  saveDate?: string
+  saveDate?: string,
 ): StaffRecord[] {
   return [...staff].sort((a, b) => {
     let diff = 0;
@@ -85,7 +85,7 @@ export function sortStaffDirectory(
         diff = compareNullableNumber(
           getStaffHeadlineDisplay(a).stars,
           getStaffHeadlineDisplay(b).stars,
-          sortDir
+          sortDir,
         );
         break;
       case 'wage':
@@ -95,7 +95,7 @@ export function sortStaffDirectory(
         diff = compareNullableNumber(
           staffContractDaysRemaining(a.expires, saveDate),
           staffContractDaysRemaining(b.expires, saveDate),
-          sortDir
+          sortDir,
         );
         break;
       case 'age':
@@ -127,7 +127,7 @@ export const SQUAD_ADVICE_SORT_OPTIONS: readonly SortOption<SquadAdviceSortKey>[
 export function sortSquadAdviceItems(
   items: readonly PlayerTransferAdvice[],
   sortBy: SquadAdviceSortKey,
-  sortDir: SortDirection
+  sortDir: SortDirection,
 ): PlayerTransferAdvice[] {
   if (sortBy === 'priority') {
     return sortDir === 'asc' ? [...items] : [...items].reverse();
@@ -185,7 +185,7 @@ export function filterAndSortContractExpiryRows(
   kindFilter: ContractExpiryKindFilter,
   search: string,
   sortBy: ContractExpirySortKey,
-  sortDir: SortDirection
+  sortDir: SortDirection,
 ): ContractCentreRow[] {
   const q = search.trim().toLowerCase();
   const filtered = rows.filter((row) => {
@@ -233,7 +233,7 @@ export const SHORTLIST_SORT_OPTIONS: readonly SortOption<ShortlistSortKey>[] = [
 export function sortShortlistItems(
   items: readonly ShortlistTargetAdvice[],
   sortBy: ShortlistSortKey,
-  sortDir: SortDirection
+  sortDir: SortDirection,
 ): ShortlistTargetAdvice[] {
   return [...items].sort((a, b) => {
     let diff = 0;
@@ -248,18 +248,14 @@ export function sortShortlistItems(
         diff = compareNullableNumber(
           Math.max(a.ipRoleFitPct, a.oopRoleFitPct),
           Math.max(b.ipRoleFitPct, b.oopRoleFitPct),
-          sortDir
+          sortDir,
         );
         if (diff === 0) {
           diff = compareNullableNumber(a.dnaFitPct, b.dnaFitPct, sortDir);
         }
         break;
       case 'wage':
-        diff = comparePositiveNumber(
-          a.budget.expectedWagePw,
-          b.budget.expectedWagePw,
-          sortDir
-        );
+        diff = comparePositiveNumber(a.budget.expectedWagePw, b.budget.expectedWagePw, sortDir);
         break;
       case 'age':
         diff = comparePositiveNumber(a.target.age, b.target.age, sortDir);

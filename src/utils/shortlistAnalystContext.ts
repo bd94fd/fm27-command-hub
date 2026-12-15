@@ -10,10 +10,7 @@
 
 import type { PlayerRecord, RecruitmentCase } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
-import type {
-  ShortlistAuditSummary,
-  ShortlistTargetAdvice,
-} from './shortlistAdviceEngine';
+import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import { formatAge } from './squadViewHelpers';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
@@ -51,42 +48,123 @@ const ATTRIBUTE_PATTERNS: Array<{
   spec: ShortlistAttributeSpec;
 }> = [
   { pattern: /\bstamina\b/i, spec: { key: 'stamina', shortLabel: 'S', displayName: 'Stamina' } },
-  { pattern: /\bpace\b|\bfast\b|\bquick\b|\bspeed\b/i, spec: { key: 'pace', shortLabel: 'P', displayName: 'Pace' } },
-  { pattern: /\bacceleration\b|\baccel\b/i, spec: { key: 'acceleration', shortLabel: 'Acc', displayName: 'Acceleration' } },
-  { pattern: /\bjumping(?:\s+reach)?\b|\baerial\b/i, spec: { key: 'jumpingReach', shortLabel: 'J', displayName: 'Jumping Reach' } },
+  {
+    pattern: /\bpace\b|\bfast\b|\bquick\b|\bspeed\b/i,
+    spec: { key: 'pace', shortLabel: 'P', displayName: 'Pace' },
+  },
+  {
+    pattern: /\bacceleration\b|\baccel\b/i,
+    spec: { key: 'acceleration', shortLabel: 'Acc', displayName: 'Acceleration' },
+  },
+  {
+    pattern: /\bjumping(?:\s+reach)?\b|\baerial\b/i,
+    spec: { key: 'jumpingReach', shortLabel: 'J', displayName: 'Jumping Reach' },
+  },
   { pattern: /\bpassing\b/i, spec: { key: 'passing', shortLabel: 'Pa', displayName: 'Passing' } },
-  { pattern: /\bfinishing\b/i, spec: { key: 'finishing', shortLabel: 'F', displayName: 'Finishing' } },
+  {
+    pattern: /\bfinishing\b/i,
+    spec: { key: 'finishing', shortLabel: 'F', displayName: 'Finishing' },
+  },
   { pattern: /\btackling\b/i, spec: { key: 'tackling', shortLabel: 'T', displayName: 'Tackling' } },
-  { pattern: /\bdecisions?\b/i, spec: { key: 'decisions', shortLabel: 'D', displayName: 'Decisions' } },
-  { pattern: /\bwork\s*rate\b/i, spec: { key: 'workRate', shortLabel: 'W', displayName: 'Work Rate' } },
-  { pattern: /\bdetermination\b/i, spec: { key: 'determination', shortLabel: 'Det', displayName: 'Determination' } },
-  { pattern: /\bfirst\s*touch\b/i, spec: { key: 'firstTouch', shortLabel: 'FT', displayName: 'First Touch' } },
-  { pattern: /\boff\s*the\s*ball\b/i, spec: { key: 'offTheBall', shortLabel: 'OTB', displayName: 'Off The Ball' } },
-  { pattern: /\bcomposure\b/i, spec: { key: 'composure', shortLabel: 'Cmp', displayName: 'Composure' } },
+  {
+    pattern: /\bdecisions?\b/i,
+    spec: { key: 'decisions', shortLabel: 'D', displayName: 'Decisions' },
+  },
+  {
+    pattern: /\bwork\s*rate\b/i,
+    spec: { key: 'workRate', shortLabel: 'W', displayName: 'Work Rate' },
+  },
+  {
+    pattern: /\bdetermination\b/i,
+    spec: { key: 'determination', shortLabel: 'Det', displayName: 'Determination' },
+  },
+  {
+    pattern: /\bfirst\s*touch\b/i,
+    spec: { key: 'firstTouch', shortLabel: 'FT', displayName: 'First Touch' },
+  },
+  {
+    pattern: /\boff\s*the\s*ball\b/i,
+    spec: { key: 'offTheBall', shortLabel: 'OTB', displayName: 'Off The Ball' },
+  },
+  {
+    pattern: /\bcomposure\b/i,
+    spec: { key: 'composure', shortLabel: 'Cmp', displayName: 'Composure' },
+  },
   { pattern: /\bvision\b/i, spec: { key: 'vision', shortLabel: 'Vis', displayName: 'Vision' } },
-  { pattern: /\banticipation\b/i, spec: { key: 'anticipation', shortLabel: 'Ant', displayName: 'Anticipation' } },
-  { pattern: /\bconcentration\b/i, spec: { key: 'concentration', shortLabel: 'Cnt', displayName: 'Concentration' } },
-  { pattern: /\bpositioning\b/i, spec: { key: 'positioning', shortLabel: 'Pos', displayName: 'Positioning' } },
-  { pattern: /\bteamwork\b/i, spec: { key: 'teamwork', shortLabel: 'Tea', displayName: 'Teamwork' } },
+  {
+    pattern: /\banticipation\b/i,
+    spec: { key: 'anticipation', shortLabel: 'Ant', displayName: 'Anticipation' },
+  },
+  {
+    pattern: /\bconcentration\b/i,
+    spec: { key: 'concentration', shortLabel: 'Cnt', displayName: 'Concentration' },
+  },
+  {
+    pattern: /\bpositioning\b/i,
+    spec: { key: 'positioning', shortLabel: 'Pos', displayName: 'Positioning' },
+  },
+  {
+    pattern: /\bteamwork\b/i,
+    spec: { key: 'teamwork', shortLabel: 'Tea', displayName: 'Teamwork' },
+  },
   { pattern: /\bbravery\b/i, spec: { key: 'bravery', shortLabel: 'Bra', displayName: 'Bravery' } },
-  { pattern: /\baggression\b/i, spec: { key: 'aggression', shortLabel: 'Agg', displayName: 'Aggression' } },
+  {
+    pattern: /\baggression\b/i,
+    spec: { key: 'aggression', shortLabel: 'Agg', displayName: 'Aggression' },
+  },
   { pattern: /\bflair\b/i, spec: { key: 'flair', shortLabel: 'Fla', displayName: 'Flair' } },
-  { pattern: /\bleadership\b/i, spec: { key: 'leadership', shortLabel: 'Ldr', displayName: 'Leadership' } },
-  { pattern: /\bstrength\b|\bstrong\b/i, spec: { key: 'strength', shortLabel: 'Str', displayName: 'Strength' } },
-  { pattern: /\bnatural\s*fitness\b/i, spec: { key: 'naturalFitness', shortLabel: 'Nat', displayName: 'Natural Fitness' } },
+  {
+    pattern: /\bleadership\b/i,
+    spec: { key: 'leadership', shortLabel: 'Ldr', displayName: 'Leadership' },
+  },
+  {
+    pattern: /\bstrength\b|\bstrong\b/i,
+    spec: { key: 'strength', shortLabel: 'Str', displayName: 'Strength' },
+  },
+  {
+    pattern: /\bnatural\s*fitness\b/i,
+    spec: { key: 'naturalFitness', shortLabel: 'Nat', displayName: 'Natural Fitness' },
+  },
   { pattern: /\bagility\b/i, spec: { key: 'agility', shortLabel: 'Agi', displayName: 'Agility' } },
   { pattern: /\bbalance\b/i, spec: { key: 'balance', shortLabel: 'Bal', displayName: 'Balance' } },
-  { pattern: /\bcrossing\b/i, spec: { key: 'crossing', shortLabel: 'Cro', displayName: 'Crossing' } },
-  { pattern: /\bdribbling\b/i, spec: { key: 'dribbling', shortLabel: 'Dri', displayName: 'Dribbling' } },
+  {
+    pattern: /\bcrossing\b/i,
+    spec: { key: 'crossing', shortLabel: 'Cro', displayName: 'Crossing' },
+  },
+  {
+    pattern: /\bdribbling\b/i,
+    spec: { key: 'dribbling', shortLabel: 'Dri', displayName: 'Dribbling' },
+  },
   { pattern: /\bheading\b/i, spec: { key: 'heading', shortLabel: 'Hea', displayName: 'Heading' } },
   { pattern: /\bmarking\b/i, spec: { key: 'marking', shortLabel: 'Mar', displayName: 'Marking' } },
-  { pattern: /\btechnique\b/i, spec: { key: 'technique', shortLabel: 'Tec', displayName: 'Technique' } },
-  { pattern: /\blong\s*shots?\b/i, spec: { key: 'longShots', shortLabel: 'Lon', displayName: 'Long Shots' } },
-  { pattern: /\breflexes\b/i, spec: { key: 'reflexes', shortLabel: 'Ref', displayName: 'Reflexes' } },
-  { pattern: /\bhandling\b/i, spec: { key: 'handling', shortLabel: 'Han', displayName: 'Handling' } },
-  { pattern: /\baerial\s*reach\b/i, spec: { key: 'aerialReach', shortLabel: 'Aer', displayName: 'Aerial Reach' } },
-  { pattern: /\bone\s*on\s*ones?\b/i, spec: { key: 'oneOnOnes', shortLabel: '1v1', displayName: 'One On Ones' } },
-  { pattern: /\bcommand\s*of\s*area\b/i, spec: { key: 'commandOfArea', shortLabel: 'Cmd', displayName: 'Command Of Area' } },
+  {
+    pattern: /\btechnique\b/i,
+    spec: { key: 'technique', shortLabel: 'Tec', displayName: 'Technique' },
+  },
+  {
+    pattern: /\blong\s*shots?\b/i,
+    spec: { key: 'longShots', shortLabel: 'Lon', displayName: 'Long Shots' },
+  },
+  {
+    pattern: /\breflexes\b/i,
+    spec: { key: 'reflexes', shortLabel: 'Ref', displayName: 'Reflexes' },
+  },
+  {
+    pattern: /\bhandling\b/i,
+    spec: { key: 'handling', shortLabel: 'Han', displayName: 'Handling' },
+  },
+  {
+    pattern: /\baerial\s*reach\b/i,
+    spec: { key: 'aerialReach', shortLabel: 'Aer', displayName: 'Aerial Reach' },
+  },
+  {
+    pattern: /\bone\s*on\s*ones?\b/i,
+    spec: { key: 'oneOnOnes', shortLabel: '1v1', displayName: 'One On Ones' },
+  },
+  {
+    pattern: /\bcommand\s*of\s*area\b/i,
+    spec: { key: 'commandOfArea', shortLabel: 'Cmd', displayName: 'Command Of Area' },
+  },
 ];
 
 const SHORTLIST_INTENT_PATTERN =
@@ -100,7 +178,7 @@ const SHORTLIST_INTENT_PATTERN =
  */
 export function detectShortlistQueryContext(
   userQuery?: string,
-  recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>
+  recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>,
 ): ShortlistQueryContext {
   const current = (userQuery || '').trim();
   const tailHistory = (recentHistory || []).slice(-4);
@@ -108,12 +186,7 @@ export function detectShortlistQueryContext(
     current,
     ...tailHistory.filter((t) => t.role === 'user').map((t) => t.text),
   ].filter(Boolean);
-  const combinedForIntent = [
-    current,
-    ...tailHistory.map((t) => t.text),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const combinedForIntent = [current, ...tailHistory.map((t) => t.text)].filter(Boolean).join('\n');
 
   const isShortlistFocused = SHORTLIST_INTENT_PATTERN.test(combinedForIntent);
 
@@ -136,7 +209,7 @@ export function detectShortlistQueryContext(
  */
 export function readShortlistTargetAttribute(
   target: RecruitmentTarget,
-  key: ShortlistAttributeKey
+  key: ShortlistAttributeKey,
 ): number | null {
   const attrs = target.attributes;
   if (!attrs) return null;
@@ -160,7 +233,7 @@ export function readShortlistTargetAttribute(
  */
 export function formatShortlistTargetAttributes(
   target: RecruitmentTarget,
-  extraAttrs: ShortlistAttributeSpec[] = []
+  extraAttrs: ShortlistAttributeSpec[] = [],
 ): string {
   const coreOrder: Array<{ key: ShortlistAttributeKey; label: string }> = [
     { key: 'pace', label: 'P' },
@@ -194,21 +267,16 @@ export function formatShortlistTargetAttributes(
 
 function formatShortlistItemCompactLine(
   item: ShortlistTargetAdvice,
-  extraAttrs: ShortlistAttributeSpec[]
+  extraAttrs: ShortlistAttributeSpec[],
 ): string {
   const attrStr = formatShortlistTargetAttributes(item.target, extraAttrs);
   const club = item.target.currentClub || (item.target.isFreeAgent ? 'Free' : 'Unknown');
-  const wage =
-    item.budget.expectedWagePw > 0
-      ? `£${item.budget.expectedWagePw}/wk`
-      : 'Wage:?';
+  const wage = item.budget.expectedWagePw > 0 ? `£${item.budget.expectedWagePw}/wk` : 'Wage:?';
   const upgradeNote =
     item.tier === 'direct_xi_upgrade' && item.targetIncumbent
       ? `|upgrades ${item.targetIncumbent.name} +${(item.footballDelta ?? 0).toFixed(1)}`
       : '';
-  const budgetNote = !item.budget.passesBudgetGate
-    ? `|Blocked:${item.budget.budgetSummary}`
-    : '';
+  const budgetNote = !item.budget.passesBudgetGate ? `|Blocked:${item.budget.budgetSummary}` : '';
   return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}`;
 }
 
@@ -228,9 +296,7 @@ export function buildShortlistAnalystBlock(input: {
   } = input;
 
   const queryCtx = detectShortlistQueryContext(userQuery, recentHistory);
-  const extraAttrs = queryCtx.requestedAttributes.filter(
-    (a) => !CORE_ATTR_KEYS.has(a.key)
-  );
+  const extraAttrs = queryCtx.requestedAttributes.filter((a) => !CORE_ATTR_KEYS.has(a.key));
   const attrLegendExtra =
     extraAttrs.length > 0
       ? ` ${extraAttrs.map((a) => `${a.shortLabel}=${a.displayName}`).join(' ')}`
@@ -259,22 +325,24 @@ export function buildShortlistAnalystBlock(input: {
           item,
           val: readShortlistTargetAttribute(item.target, primaryRequestedAttr.key),
         }))
-        .filter((entry): entry is { item: ShortlistTargetAdvice; val: number } => entry.val !== null);
+        .filter(
+          (entry): entry is { item: ShortlistTargetAdvice; val: number } => entry.val !== null,
+        );
 
       if (rankedWithAttr.length > 0) {
         const topSummary = rankedWithAttr
           .slice(0, 10)
           .map(
             ({ item, val }) =>
-              `${item.target.name}(${item.target.primaryPosition},${primaryRequestedAttr.shortLabel}${val},${item.budget.feeLabel},£${item.budget.expectedWagePw}/wk,${item.tierLabel})`
+              `${item.target.name}(${item.target.primaryPosition},${primaryRequestedAttr.shortLabel}${val},${item.budget.feeLabel},£${item.budget.expectedWagePw}/wk,${item.tierLabel})`,
           )
           .join(' | ');
         headerLines.push(
-          `Top Shortlist by ${primaryRequestedAttr.displayName} (${rankedWithAttr.length} with decoded ${primaryRequestedAttr.displayName}): ${topSummary}`
+          `Top Shortlist by ${primaryRequestedAttr.displayName} (${rankedWithAttr.length} with decoded ${primaryRequestedAttr.displayName}): ${topSummary}`,
         );
       } else {
         headerLines.push(
-          `Top Shortlist by ${primaryRequestedAttr.displayName}: No shortlist players have a decoded ${primaryRequestedAttr.displayName} value in this save.`
+          `Top Shortlist by ${primaryRequestedAttr.displayName}: No shortlist players have a decoded ${primaryRequestedAttr.displayName} value in this save.`,
         );
       }
     }
@@ -304,7 +372,7 @@ export function buildShortlistAnalystBlock(input: {
         `Active Recruitment Briefs: ${recruitmentCases
           .slice(0, 4)
           .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
 
@@ -328,9 +396,9 @@ export function buildShortlistAnalystBlock(input: {
       `Direct First-Team Upgrades (Budget-Approved): ${slice
         .map(
           (u) =>
-            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},£${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)})`
+            `${u.target.name}(${u.target.primaryPosition},${formatAge(u.target.age)}y,${u.target.currentClub || 'Free'},${u.budget.feeLabel},£${u.budget.expectedWagePw}/wk,${u.character.personalityLabel},upgrades ${u.targetIncumbent?.name || u.bucketCode} +${(u.footballDelta ?? 0).toFixed(1)},${u.bestIpRole}/${u.bestOopRole},${formatShortlistTargetAttributes(u.target)})`,
         )
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
   if (shortlistAudit.gapFillersNow.length > 0) {
@@ -340,24 +408,24 @@ export function buildShortlistAnalystBlock(input: {
       `Immediate Gap Fillers (Budget-Approved): ${slice
         .map(
           (g) =>
-            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},£${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)})`
+            `${g.target.name}(${g.target.primaryPosition},${formatAge(g.target.age)}y,${g.budget.feeLabel},£${g.budget.expectedWagePw}/wk,${g.character.personalityLabel},${g.bestIpRole} ${g.ipRoleFitPct}%,${formatShortlistTargetAttributes(g.target)})`,
         )
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
   if (shortlistAudit.cheaperBackups.length > 0 || shortlistAudit.futureSuccessors.length > 0) {
-    const secondary = [
-      ...shortlistAudit.cheaperBackups,
-      ...shortlistAudit.futureSuccessors,
-    ].slice(0, 4);
+    const secondary = [...shortlistAudit.cheaperBackups, ...shortlistAudit.futureSuccessors].slice(
+      0,
+      4,
+    );
     listedCount += secondary.length;
     recLines.push(
       `Cheaper Backups & Future U23 Successors: ${secondary
         .map(
           (s) =>
-            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},£${s.budget.expectedWagePw}/wk,${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)})`
+            `${s.target.name}(${s.target.primaryPosition},${formatAge(s.target.age)}y,${s.tierLabel},${s.budget.feeLabel},£${s.budget.expectedWagePw}/wk,${s.character.personalityLabel},${formatShortlistTargetAttributes(s.target)})`,
         )
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
   if (shortlistAudit.budgetBlocked.length > 0) {
@@ -367,16 +435,16 @@ export function buildShortlistAnalystBlock(input: {
       `Shortlist Watch (Fee/Wage Blocked Today): ${slice
         .map(
           (b) =>
-            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)})`
+            `${b.target.name}(${b.target.primaryPosition},${formatAge(b.target.age)}y,${b.budget.budgetSummary},${formatShortlistTargetAttributes(b.target)})`,
         )
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 
   const remaining = shortlistAudit.items.length - listedCount;
   if (remaining > 0) {
     recLines.push(
-      `(+${remaining} additional shortlist players available — ask about the shortlist to inspect all ${shortlistAudit.items.length})`
+      `(+${remaining} additional shortlist players available — ask about the shortlist to inspect all ${shortlistAudit.items.length})`,
     );
   }
 
@@ -385,7 +453,7 @@ export function buildShortlistAnalystBlock(input: {
       `Active Recruitment Briefs: ${recruitmentCases
         .slice(0, 4)
         .map((c) => `${c.position}[${c.stage}]: ${c.playerName} (${c.targetIpRole})`)
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 

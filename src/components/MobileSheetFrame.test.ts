@@ -63,7 +63,6 @@ test('body scroll lock uses reference counting across stacked modals', () => {
   assert.equal(fakeDoc.body.style.overflow, 'auto');
 });
 
-
 test('getFocusableElements keeps only tabbable controls for the focus trap', () => {
   const fakeContainer = {
     querySelectorAll: () =>
@@ -74,11 +73,11 @@ test('getFocusableElements keeps only tabbable controls for the focus trap', () 
       ] as unknown as HTMLElement[],
   };
   const focusable = getFocusableElements(
-    fakeContainer as unknown as Pick<HTMLElement, 'querySelectorAll'>
+    fakeContainer as unknown as Pick<HTMLElement, 'querySelectorAll'>,
   );
   assert.equal(focusable.length, 2);
   assert.deepEqual(
     focusable.map((el) => (el as unknown as { tag: string }).tag),
-    ['button', 'input']
+    ['button', 'input'],
   );
 });

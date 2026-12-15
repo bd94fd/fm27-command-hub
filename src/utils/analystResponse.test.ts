@@ -102,7 +102,7 @@ test('parseAnalystChatResponse drops player updates the model got wrong', () => 
 
   assert.deepEqual(
     parsed.playerUpdates.map((u) => u.name),
-    ['Good Player']
+    ['Good Player'],
   );
   assert.ok(parsed.issues.some((issue) => issue.includes('dropped 5 player updates')));
 });
@@ -147,7 +147,7 @@ test('parseAnalystChatResponse refuses a match result with no opponent or score'
   const claimsMatchWithoutFields = parseAnalystChatResponse({ isMatchResult: true });
   assert.equal(claimsMatchWithoutFields.isMatchResult, false);
   assert.ok(
-    claimsMatchWithoutFields.issues.some((issue) => issue.includes('no usable matchFields'))
+    claimsMatchWithoutFields.issues.some((issue) => issue.includes('no usable matchFields')),
   );
 });
 

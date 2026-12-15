@@ -83,7 +83,10 @@ const ScenarioField: React.FC<{
     <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
       {hint}
       {formattedValue ? (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200"> — {formattedValue}</span>
+        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+          {' '}
+          — {formattedValue}
+        </span>
       ) : null}
     </p>
   </div>
@@ -125,7 +128,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
       transferFeeIn: Math.abs(parseAmount(fields.transferFeeIn)),
       sponsorshipDeltaAnnual: parseAmount(fields.sponsorshipDeltaAnnual),
     }),
-    [fields]
+    [fields],
   );
 
   const projection = useMemo(
@@ -151,7 +154,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
       baselineRunwayMonths,
       baselineRunwayLabel,
       deltas,
-    ]
+    ],
   );
 
   const hasInput = projection.changed;
@@ -176,9 +179,9 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
             What if…
           </SectionHeading>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            One change at a time, on top of your latest month (which includes staff wages
-            and club running costs, so player wage cuts alone will not clear a non-player
-            deficit). Nothing is sent anywhere.
+            One change at a time, on top of your latest month (which includes staff wages and club
+            running costs, so player wage cuts alone will not clear a non-player deficit). Nothing
+            is sent anywhere.
           </p>
         </div>
         {hasInput && (
@@ -225,7 +228,11 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
           label="Transfer fee paid"
           hint="Cash leaving the bank now."
           currencySymbol={currencySymbol}
-          formattedValue={deltas.transferFeeOut === 0 ? '' : formatClubMoney(deltas.transferFeeOut, currencySymbol)}
+          formattedValue={
+            deltas.transferFeeOut === 0
+              ? ''
+              : formatClubMoney(deltas.transferFeeOut, currencySymbol)
+          }
           value={fields.transferFeeOut}
           onChange={(v) => setFields((f) => ({ ...f, transferFeeOut: v }))}
         />
@@ -234,7 +241,9 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
           label="Transfer fee received"
           hint="Cash arriving in the bank now."
           currencySymbol={currencySymbol}
-          formattedValue={deltas.transferFeeIn === 0 ? '' : formatClubMoney(deltas.transferFeeIn, currencySymbol)}
+          formattedValue={
+            deltas.transferFeeIn === 0 ? '' : formatClubMoney(deltas.transferFeeIn, currencySymbol)
+          }
           value={fields.transferFeeIn}
           onChange={(v) => setFields((f) => ({ ...f, transferFeeIn: v }))}
         />
@@ -266,15 +275,15 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               }
             />
             <div className="col-span-2 sm:col-span-1">
-            <ScenarioStat
-              label="Runway after"
-              value={
-                hasInput
-                  ? `${projection.runwayBeforeLabel} → ${projection.runwayAfterLabel}`
-                  : projection.runwayAfterLabel
-              }
-              valueClassName={hasInput ? runwayTone(projection) : undefined}
-            />
+              <ScenarioStat
+                label="Runway after"
+                value={
+                  hasInput
+                    ? `${projection.runwayBeforeLabel} → ${projection.runwayAfterLabel}`
+                    : projection.runwayAfterLabel
+                }
+                valueClassName={hasInput ? runwayTone(projection) : undefined}
+              />
             </div>
           </div>
 
@@ -291,9 +300,15 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
               (projection.runwayMonthsAfter === null ||
               (projection.runwayMonthsBefore !== null &&
                 projection.runwayMonthsAfter >= projection.runwayMonthsBefore) ? (
-                <TrendingUp className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-500" aria-hidden="true" />
+                <TrendingUp
+                  className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-500"
+                  aria-hidden="true"
+                />
               ) : (
-                <TrendingDown className="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-500" aria-hidden="true" />
+                <TrendingDown
+                  className="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-500"
+                  aria-hidden="true"
+                />
               ))}
             <span>{projection.verdict}</span>
           </p>

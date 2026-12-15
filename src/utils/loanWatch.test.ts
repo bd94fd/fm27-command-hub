@@ -88,7 +88,7 @@ test('loans out verdicts cover every branch', () => {
   // urgent first
   assert.deepEqual(
     s.loansOut.map((i) => i.name),
-    ['Poor', 'Starved', 'Mid', 'Thrive']
+    ['Poor', 'Starved', 'Mid', 'Thrive'],
   );
   assert.match(byName.Thrive.wageSplitLabel, /Borrower pays 50%/);
 });
@@ -114,7 +114,12 @@ test('contract expiring with loan is flagged and missing wages stay unknown', ()
     players: [],
     saveDate: '2027-10-15',
     loansOut: [
-      out({ parentContractMonthsLeft: 9, wageSharePct: null, parentWagePw: null, borrowerWagePw: null }),
+      out({
+        parentContractMonthsLeft: 9,
+        wageSharePct: null,
+        parentWagePw: null,
+        borrowerWagePw: null,
+      }),
       out({ uid: 2, name: 'Zero', wageSharePct: 0, borrowerWagePw: 0 }),
     ],
   });

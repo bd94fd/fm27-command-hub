@@ -67,8 +67,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         : 'border-rose-500/30 dark:border-rose-500/25';
 
   const hasShots = Boolean(m.shotsFor && m.shotsFor !== '—' && m.shotsFor !== '-');
-  const hasMetrics =
-    hasXg || m.possession !== null || hasShots || m.passCompletion !== null;
+  const hasMetrics = hasXg || m.possession !== null || hasShots || m.passCompletion !== null;
   const cupOutcomeNote = getCupOutcomeNote(m, undefined, compBucket);
   const compactMatchStats = formatCompactMatchStatsSummary(m);
 
@@ -83,9 +82,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-micro text-slate-600 dark:text-slate-400">
             <span className="font-mono tabular-nums">{m.date}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-slate-700 dark:text-slate-300">
-              {seasonLabel}
-            </span>
+            <span className="font-mono text-slate-700 dark:text-slate-300">{seasonLabel}</span>
             <span aria-hidden="true">·</span>
             <span
               className={`font-semibold truncate max-w-[165px] sm:max-w-none ${
@@ -167,10 +164,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               {m.possession !== null && (
                 <span>
                   <strong className="text-slate-900 dark:text-slate-100">
-                    {Number(m.possession).toFixed(
-                      Number.isInteger(m.possession) ? 0 : 1
-                    )}
-                    %
+                    {Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%
                   </strong>{' '}
                   poss
                 </span>
@@ -211,9 +205,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 xG Battle
               </div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-                {hasXg
-                  ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}`
-                  : MISSING_VALUE}
+                {hasXg ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}` : MISSING_VALUE}
               </div>
             </div>
 
@@ -224,9 +216,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasShots
                   ? `${m.shotsFor}${
-                      m.shotsAgainst && m.shotsAgainst !== '—'
-                        ? ` vs ${m.shotsAgainst}`
-                        : ''
+                      m.shotsAgainst && m.shotsAgainst !== '—' ? ` vs ${m.shotsAgainst}` : ''
                     }`
                   : MISSING_VALUE}
               </div>
@@ -238,9 +228,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {m.possession !== null
-                  ? `${Number(m.possession).toFixed(
-                      Number.isInteger(m.possession) ? 0 : 1
-                    )}%`
+                  ? `${Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%`
                   : MISSING_VALUE}
               </div>
             </div>
@@ -301,7 +289,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-bold text-emerald-800 dark:text-emerald-300">{debrief.headlineVerdict}</div>
+              <div className="font-bold text-emerald-800 dark:text-emerald-300">
+                {debrief.headlineVerdict}
+              </div>
               <div className="text-micro font-mono text-slate-600 dark:text-slate-400 mt-0.5">
                 {debrief.xgAndExecutionAudit}
               </div>

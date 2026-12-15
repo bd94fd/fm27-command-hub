@@ -100,22 +100,10 @@ test('a clock that jumps backwards does not suppress the check', () => {
 test('the interval override only accepts a usable number', () => {
   assert.equal(resolveForegroundUpdateIntervalMs(0), 0);
   assert.equal(resolveForegroundUpdateIntervalMs(5_000), 5_000);
-  assert.equal(
-    resolveForegroundUpdateIntervalMs(undefined),
-    FOREGROUND_UPDATE_CHECK_INTERVAL_MS
-  );
-  assert.equal(
-    resolveForegroundUpdateIntervalMs(-1),
-    FOREGROUND_UPDATE_CHECK_INTERVAL_MS
-  );
-  assert.equal(
-    resolveForegroundUpdateIntervalMs(Number.NaN),
-    FOREGROUND_UPDATE_CHECK_INTERVAL_MS
-  );
-  assert.equal(
-    resolveForegroundUpdateIntervalMs('soon'),
-    FOREGROUND_UPDATE_CHECK_INTERVAL_MS
-  );
+  assert.equal(resolveForegroundUpdateIntervalMs(undefined), FOREGROUND_UPDATE_CHECK_INTERVAL_MS);
+  assert.equal(resolveForegroundUpdateIntervalMs(-1), FOREGROUND_UPDATE_CHECK_INTERVAL_MS);
+  assert.equal(resolveForegroundUpdateIntervalMs(Number.NaN), FOREGROUND_UPDATE_CHECK_INTERVAL_MS);
+  assert.equal(resolveForegroundUpdateIntervalMs('soon'), FOREGROUND_UPDATE_CHECK_INTERVAL_MS);
 });
 
 test('bindRegistrationUpdateListeners catches an already-installing worker without missing startup updatefound', () => {
@@ -127,7 +115,7 @@ test('bindRegistrationUpdateListeners catches an already-installing worker witho
   const cleanup = bindRegistrationUpdateListeners(
     reg,
     () => true,
-    (worker) => waitingSeen.push(worker)
+    (worker) => waitingSeen.push(worker),
   );
 
   assert.equal(waitingSeen.length, 0);
@@ -148,7 +136,7 @@ test('bindRegistrationUpdateListeners catches an already-waiting worker and futu
   const cleanup = bindRegistrationUpdateListeners(
     reg,
     () => true,
-    (worker) => waitingSeen.push(worker)
+    (worker) => waitingSeen.push(worker),
   );
 
   assert.deepEqual(waitingSeen, [waitingWorker]);
@@ -170,7 +158,7 @@ test('bindRegistrationUpdateListeners ignores first-time install when there is n
   const cleanup = bindRegistrationUpdateListeners(
     reg,
     () => false,
-    (worker) => waitingSeen.push(worker)
+    (worker) => waitingSeen.push(worker),
   );
 
   assert.equal(waitingSeen.length, 0);
@@ -182,21 +170,31 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
   const waitingSeen: FakeServiceWorker[] = [];
 
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), false),
-    'offline'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      false,
+    ),
+    'offline',
   );
   assert.equal(
     await checkRegistrationForUpdateNow<FakeServiceWorker>(
       null,
       () => true,
       (w) => waitingSeen.push(w),
-      true
+      true,
     ),
-    'unavailable'
+    'unavailable',
   );
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
-    'up-to-date'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
+    'up-to-date',
   );
 
   const installingWorker = new FakeServiceWorker('installing');
@@ -204,8 +202,13 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
     reg.installing = installingWorker;
   };
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
-    'update-found'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
+    'update-found',
   );
 
   const waitingWorker = new FakeServiceWorker('installed');
@@ -214,8 +217,13 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
     reg.waiting = waitingWorker;
   };
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
-    'update-found'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
+    'update-found',
   );
   assert.deepEqual(waitingSeen, [waitingWorker]);
 
@@ -224,8 +232,13 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
     throw new Error('network failed');
   };
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true),
-    'offline'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
+    'offline',
   );
 });
 
@@ -236,15 +249,27 @@ test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeo
   // Stalled reg.update() must time out cleanly instead of hanging forever
   reg.updateBehavior = () => new Promise<void>(() => {});
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
-    'timed-out'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+      15,
+    ),
+    'timed-out',
   );
 
   // If a new worker started installing before the timeout fired, report update-found
   reg.installing = new FakeServiceWorker('installing');
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
-    'update-found'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+      15,
+    ),
+    'update-found',
   );
 
   // If a waiting worker is already present, short-circuit immediately without calling reg.update()
@@ -256,8 +281,14 @@ test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeo
     updateCalled = true;
   };
   assert.equal(
-    await checkRegistrationForUpdateNow(reg, () => true, (w) => waitingSeen.push(w), true, 15),
-    'update-found'
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+      15,
+    ),
+    'update-found',
   );
   assert.equal(updateCalled, false);
   assert.deepEqual(waitingSeen, [alreadyWaiting]);

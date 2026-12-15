@@ -17,15 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import type { FmSaveProgressStage } from '../services/fmSaveReader';
-import {
-  PLAYER_COPY,
-  resolveSaveImportStageCopy,
-} from '../utils/playerCopyCatalog';
-import {
-  formatBytesMb,
-  formatEtaSeconds,
-  formatTransferSpeed,
-} from '../utils/uploadMetrics';
+import { PLAYER_COPY, resolveSaveImportStageCopy } from '../utils/playerCopyCatalog';
+import { formatBytesMb, formatEtaSeconds, formatTransferSpeed } from '../utils/uploadMetrics';
 
 interface FmUploadProgressCardProps {
   stage: FmSaveProgressStage;
@@ -52,8 +45,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
   const resolvedCopy = resolveSaveImportStageCopy(stage);
   const isPaused = Boolean(stage.paused);
   const isOfflinePaused = isPaused && stage.pauseReason === 'offline';
-  const hasKnownPct =
-    typeof stage.progressPct === 'number' && Number.isFinite(stage.progressPct);
+  const hasKnownPct = typeof stage.progressPct === 'number' && Number.isFinite(stage.progressPct);
   const clampedPct = hasKnownPct
     ? Math.max(0, Math.min(100, Math.round(stage.progressPct!)))
     : null;
@@ -174,13 +166,11 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
         <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 text-micro text-amber-100 leading-snug">
           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="min-w-0">
-            <strong className="font-semibold text-amber-200">
-              Google Drive tip:{' '}
-            </strong>
-            Reading a `.fm` save directly from Google Drive on Android can stall.
-            For the fastest upload, download it to your phone&apos;s{' '}
-            <strong className="text-white">Downloads</strong> folder first, then
-            pick it from Downloads.
+            <strong className="font-semibold text-amber-200">Google Drive tip: </strong>
+            Reading a `.fm` save directly from Google Drive on Android can stall. For the fastest
+            upload, download it to your phone&apos;s{' '}
+            <strong className="text-white">Downloads</strong> folder first, then pick it from
+            Downloads.
           </p>
         </div>
       )}

@@ -17,7 +17,7 @@ const ledger = (netCashflows: number[], closingBalance = 500000): MonthlyFinance
 
 test('the save balance wins over the meta balance', () => {
   const snapshot = buildFinanceSnapshot(
-    decodedWith({ finances: { balance: 980000 }, meta: { balance: 1250000 } })
+    decodedWith({ finances: { balance: 980000 }, meta: { balance: 1250000 } }),
   );
   assert.equal(snapshot.canonicalBalanceNum, 980000);
   assert.match(snapshot.balanceLabel ?? '', /£980K/);
@@ -25,14 +25,14 @@ test('the save balance wins over the meta balance', () => {
 
 test('with no save balance the meta balance is used', () => {
   const snapshot = buildFinanceSnapshot(
-    decodedWith({ finances: null, meta: { balance: 1250000 } })
+    decodedWith({ finances: null, meta: { balance: 1250000 } }),
   );
   assert.equal(snapshot.canonicalBalanceNum, 1250000);
 });
 
 test('with no balance anywhere the monthly ledger closes the gap', () => {
   const snapshot = buildFinanceSnapshot(
-    decodedWith({ finances: null, meta: {}, monthlyFinances: ledger([-1000, -2000], 640000) })
+    decodedWith({ finances: null, meta: {}, monthlyFinances: ledger([-1000, -2000], 640000) }),
   );
   assert.equal(snapshot.canonicalBalanceNum, 640000);
 });
@@ -47,13 +47,13 @@ test('with no money data at all the balance is unknown rather than zero', () => 
 
 test('the wage summary appears only when both payroll and budget are known', () => {
   const both = buildFinanceSnapshot(
-    decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: 30000 } })
+    decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: 30000 } }),
   );
   assert.ok(both.wageComplianceLabel);
   assert.match(both.wageComplianceLabel ?? '', /24,500|24500/);
 
   const onlyPayroll = buildFinanceSnapshot(
-    decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: null } })
+    decodedWith({ finances: { balance: 1, wagePayrollWeekly: 24500, wageBudgetWeekly: null } }),
   );
   assert.equal(onlyPayroll.wageComplianceLabel, null);
 });
@@ -61,10 +61,10 @@ test('the wage summary appears only when both payroll and budget are known', () 
 test('the runway is only reported when there is a monthly ledger', () => {
   assert.equal(
     buildFinanceSnapshot(decodedWith({ finances: { balance: 900000 } })).financialRunway,
-    null
+    null,
   );
   const withLedger = buildFinanceSnapshot(
-    decodedWith({ finances: { balance: 900000 }, monthlyFinances: ledger([-50000, -60000]) })
+    decodedWith({ finances: { balance: 900000 }, monthlyFinances: ledger([-50000, -60000]) }),
   );
   assert.ok(withLedger.financialRunway);
   assert.equal(withLedger.financialRunway?.currentBalance, 900000);

@@ -93,7 +93,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
         name: member.name,
         subtitle: `${member.role} · ${formatWeeklyWage(member.wagePw, currencySymbol)}`,
       })),
-    [staffList, currencySymbol]
+    [staffList, currencySymbol],
   );
 
   if (!staff) return null;
@@ -124,39 +124,40 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
             />
           )}
           <div className="flex items-start gap-3 min-w-0">
-          <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300">
-            <UserCheck className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
-                {staff.name}
-              </h2>
-              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-sky-300">
-                {staff.role}
-              </span>
-              {staff.secondaryJob && (
-                <span className="rounded-md bg-slate-800/70 px-2 py-0.5 text-xs font-medium text-slate-300">
-                  2nd job: {staff.secondaryJob}
-                </span>
-              )}
-              {headline.stars === null ? (
-                <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-semibold text-slate-300">
-                  Dept: {headline.label}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                  <Star className="h-3 w-3" />
-                  Dept: {headline.label} ({formatStars(headline.stars)})
-                </span>
-              )}
+            <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300">
+              <UserCheck className="h-5 w-5" />
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Age {formatAge(staff.age)} · {formatNation(staff.nation)} · {formatWeeklyWage(staff.wagePw, currencySymbol)} (exp{' '}
-              {formatContractExpiry(staff.expires)})
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+                  {staff.name}
+                </h2>
+                <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-sky-300">
+                  {staff.role}
+                </span>
+                {staff.secondaryJob && (
+                  <span className="rounded-md bg-slate-800/70 px-2 py-0.5 text-xs font-medium text-slate-300">
+                    2nd job: {staff.secondaryJob}
+                  </span>
+                )}
+                {headline.stars === null ? (
+                  <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-semibold text-slate-300">
+                    Dept: {headline.label}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-xs font-semibold text-amber-300">
+                    <Star className="h-3 w-3" />
+                    Dept: {headline.label} ({formatStars(headline.stars)})
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Age {formatAge(staff.age)} · {formatNation(staff.nation)} ·{' '}
+                {formatWeeklyWage(staff.wagePw, currencySymbol)} (exp{' '}
+                {formatContractExpiry(staff.expires)})
+              </p>
+            </div>
           </div>
-        </div>
         </div>
       }
     >
@@ -209,9 +210,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-medium text-slate-200">{r.label}</span>
-                <span className="font-mono font-bold text-amber-300">
-                  {formatStars(r.stars)}
-                </span>
+                <span className="font-mono font-bold text-amber-300">{formatStars(r.stars)}</span>
               </div>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                 <div
@@ -229,9 +228,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
             FM27 Preferred Jobs
           </h4>
-          <p className="text-xs text-slate-400 mb-2">
-            {PREFERRED_JOB_AFFINITY_CAPTION}
-          </p>
+          <p className="text-xs text-slate-400 mb-2">{PREFERRED_JOB_AFFINITY_CAPTION}</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
             {PREFERRED_JOB_LABELS.map(([key, label]) => {
               const val = staff.jobRatings?.[key];
@@ -256,10 +253,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       )}
 
       {(() => {
-        const knowledgeSummary = formatStaffScoutingKnowledgeSummary(
-          staff.scoutingKnowledge,
-          5
-        );
+        const knowledgeSummary = formatStaffScoutingKnowledgeSummary(staff.scoutingKnowledge, 5);
         if (!knowledgeSummary || !staff.scoutingKnowledge?.length) return null;
         return (
           <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">

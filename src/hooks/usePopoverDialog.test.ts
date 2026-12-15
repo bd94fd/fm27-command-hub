@@ -83,14 +83,13 @@ function createFakeEnv(controlNames: string[] = ['close', 'option-1']): FakePopo
   const controls: FakeControl[] = controlNames.map((name) =>
     makeControl(name, (c) => {
       doc.activeElement = c as unknown as EventTarget;
-    })
+    }),
   );
 
   const panel: PopoverElementLike & { focused: number } = {
     focused: 0,
     contains: (node) =>
-      node === (panel as unknown as Node) ||
-      controls.includes(node as unknown as FakeControl),
+      node === (panel as unknown as Node) || controls.includes(node as unknown as FakeControl),
     focus: () => {
       panel.focused += 1;
       doc.activeElement = panel as unknown as EventTarget;
@@ -114,8 +113,7 @@ function createFakeEnv(controlNames: string[] = ['close', 'option-1']): FakePopo
   const doc: PopoverDocumentLike = {
     activeElement: trigger as unknown as EventTarget,
     body: body as unknown as HTMLElement,
-    contains: (node) =>
-      node === (trigger as unknown as Node) ? trigger.mounted : true,
+    contains: (node) => (node === (trigger as unknown as Node) ? trigger.mounted : true),
     querySelector: <E extends Element = Element>(selector: string) => {
       if (selector.includes('header button')) {
         return navFallback as unknown as E;

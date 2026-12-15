@@ -21,7 +21,7 @@ test('LabeledSelect binds label htmlFor to generated select id with unique IDs p
           value: 'Deep-Lying Playmaker',
           onChange: () => {},
         },
-        React.createElement('option', { value: 'Deep-Lying Playmaker' }, 'Deep-Lying Playmaker')
+        React.createElement('option', { value: 'Deep-Lying Playmaker' }, 'Deep-Lying Playmaker'),
       ),
       React.createElement(
         LabeledSelect,
@@ -30,9 +30,9 @@ test('LabeledSelect binds label htmlFor to generated select id with unique IDs p
           value: 'Pressing Midfielder',
           onChange: () => {},
         },
-        React.createElement('option', { value: 'Pressing Midfielder' }, 'Pressing Midfielder')
-      )
-    )
+        React.createElement('option', { value: 'Pressing Midfielder' }, 'Pressing Midfielder'),
+      ),
+    ),
   );
 
   const labelFors = [...html.matchAll(/<label[^>]*\sfor="([^"]+)"/g)].map((m) => m[1]);
@@ -55,7 +55,7 @@ test('LabeledInput renders sr-only label class when srOnlyLabel is true', () => 
       value: '',
       onChange: () => {},
       placeholder: 'Search FM27 mechanics…',
-    })
+    }),
   );
 
   const labelFor = extractAttr(html, 'label', 'for');
@@ -76,7 +76,7 @@ test('LabeledTextarea wires aria-labelledby and omits duplicate label when label
       rows: 2,
       value: '',
       onChange: () => {},
-    })
+    }),
   );
 
   assert.equal(html.includes('<label'), false);
@@ -91,7 +91,7 @@ test('LabeledTextarea renders visible compact label when labelledById is omitted
       rows: 3,
       value: '',
       onChange: () => {},
-    })
+    }),
   );
 
   const labelFor = extractAttr(html, 'label', 'for');
@@ -111,7 +111,7 @@ test('FormField passes generated id and custom labelClassName to render-prop chi
       labelClassName: 'text-micro font-semibold text-emerald-400',
       containerClassName: 'min-w-0',
       children: (controlProps) => React.createElement('input', { ...controlProps, type: 'search' }),
-    })
+    }),
   );
 
   const labelFor = extractAttr(html, 'label', 'for');

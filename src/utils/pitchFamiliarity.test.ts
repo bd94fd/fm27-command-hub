@@ -28,7 +28,10 @@ test('the save can spell striker ST or STC and either is understood', () => {
 });
 
 test('a lower-case rating key still matches', () => {
-  assert.equal(getPositionScore(rows({ position: 'D (C)', positionRatings: { dc: 13 } }), 'DC'), 13);
+  assert.equal(
+    getPositionScore(rows({ position: 'D (C)', positionRatings: { dc: 13 } }), 'DC'),
+    13,
+  );
 });
 
 test('without ratings the listed position decides, and unknown slots read as 1', () => {

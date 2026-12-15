@@ -10,10 +10,7 @@
 
 import type { RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
-import type {
-  ShortlistRecommendationTier,
-  ShortlistTargetAdvice,
-} from './shortlistAdviceEngine';
+import type { ShortlistRecommendationTier, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import type { PositionBucketCode } from './transferAudit';
 
@@ -87,10 +84,7 @@ const BUCKET_POSITION_PATTERNS: Record<PositionBucketCode, RegExp> = {
 };
 
 export function isShortlistFreeAgent(item: ShortlistTargetAdvice): boolean {
-  return (
-    item.target.isFreeAgent === true ||
-    item.budget.dealRoute === 'free_agent'
-  );
+  return item.target.isFreeAgent === true || item.budget.dealRoute === 'free_agent';
 }
 
 export function isShortlistExpiring12m(item: ShortlistTargetAdvice): boolean {
@@ -103,7 +97,7 @@ export function isShortlistExpiring12m(item: ShortlistTargetAdvice): boolean {
 export function matchesShortlistTierFilter(
   item: ShortlistTargetAdvice,
   tierFilter: ShortlistFilterKey,
-  trackedTargets: RecruitmentTarget[]
+  trackedTargets: RecruitmentTarget[],
 ): boolean {
   if (tierFilter === 'ALL') return true;
   if (tierFilter === 'ACTIONABLE') return item.isActionable;
@@ -116,13 +110,11 @@ export function matchesShortlistTierFilter(
   return item.tier === tierFilter;
 }
 
-export function matchesShortlistSearch(
-  item: ShortlistTargetAdvice,
-  search: string
-): boolean {
+export function matchesShortlistSearch(item: ShortlistTargetAdvice, search: string): boolean {
   const q = search.trim().toLowerCase();
   if (!q) return true;
-  const hay = `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  const hay =
+    `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
   return hay.includes(q);
 }
 
@@ -142,10 +134,7 @@ export function countShortlistQuickFilters(items: ShortlistTargetAdvice[]): {
   return { freeAgents, expiring12m };
 }
 
-function hasSecondaryCoverForBucket(
-  target: RecruitmentTarget,
-  posFilter: string
-): boolean {
+function hasSecondaryCoverForBucket(target: RecruitmentTarget, posFilter: string): boolean {
   if (!(posFilter in BUCKET_RATING_KEYS)) return false;
   const bucket = posFilter as PositionBucketCode;
   const ratings = target.positionRatings;
@@ -165,7 +154,7 @@ function hasSecondaryCoverForBucket(
 
 function describeMissedTierFilter(
   item: ShortlistTargetAdvice,
-  tierFilter: ShortlistFilterKey
+  tierFilter: ShortlistFilterKey,
 ): string {
   switch (tierFilter) {
     case 'ACTIONABLE':
@@ -201,22 +190,20 @@ function describeMissedTierFilter(
   }
 }
 
-function hasPartialSearchOverlap(
-  item: ShortlistTargetAdvice,
-  search: string
-): boolean {
+function hasPartialSearchOverlap(item: ShortlistTargetAdvice, search: string): boolean {
   const tokens = search
     .trim()
     .toLowerCase()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
   if (tokens.length === 0) return false;
-  const hay = `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  const hay =
+    `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
   return tokens.some((tok) => hay.includes(tok));
 }
 
 export function findShortlistNearMisses(
-  options: FindShortlistNearMissesOptions
+  options: FindShortlistNearMissesOptions,
 ): ShortlistNearMiss[] {
   const {
     allItems,
@@ -233,16 +220,13 @@ export function findShortlistNearMisses(
   const hasTier = tierFilter !== 'ALL';
   const hasPos = posFilter !== 'ALL';
   const hasSearch = trimmedSearch.length > 0;
-  const activeFilterCount =
-    (hasTier ? 1 : 0) + (hasPos ? 1 : 0) + (hasSearch ? 1 : 0);
+  const activeFilterCount = (hasTier ? 1 : 0) + (hasPos ? 1 : 0) + (hasSearch ? 1 : 0);
 
   if (activeFilterCount === 0 || matchedItems.length > 2) {
     return [];
   }
 
-  const matchedIds = new Set(
-    matchedItems.map((m) => String(m.target.uid || m.target.name))
-  );
+  const matchedIds = new Set(matchedItems.map((m) => String(m.target.uid || m.target.name)));
 
   const candidates: Array<ShortlistNearMiss & { missedCount: number }> = [];
 
@@ -270,10 +254,7 @@ export function findShortlistNearMisses(
         item.target.contractExpiryMonths <= 24
       ) {
         proximityBonus += 18;
-      } else if (
-        tierFilter === 'FREE_AGENT' &&
-        isShortlistExpiring12m(item)
-      ) {
+      } else if (tierFilter === 'FREE_AGENT' && isShortlistExpiring12m(item)) {
         proximityBonus += 18;
       } else if (
         tierFilter === 'direct_xi_upgrade' &&
@@ -284,14 +265,9 @@ export function findShortlistNearMisses(
     }
 
     if (hasPos && item.bucketCode !== posFilter) {
-      hasSecondaryPositionCover = hasSecondaryCoverForBucket(
-        item.target,
-        posFilter
-      );
+      hasSecondaryPositionCover = hasSecondaryCoverForBucket(item.target, posFilter);
       if (hasSecondaryPositionCover) {
-        missedReasons.push(
-          `Position: ${item.bucketCode} (can cover ${posFilter})`
-        );
+        missedReasons.push(`Position: ${item.bucketCode} (can cover ${posFilter})`);
         proximityBonus += 25;
       } else {
         missedReasons.push(`Position: ${item.bucketCode} (filter: ${posFilter})`);

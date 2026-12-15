@@ -34,22 +34,17 @@ export interface CurrencyProviderProps {
   children: React.ReactNode;
 }
 
-export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({
-  currencySymbol,
-  children,
-}) => {
+export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ currencySymbol, children }) => {
   const value = useMemo<CurrencyContextValue>(
     () => ({
       currencySymbol,
       currencyCode: getCurrencyCode(currencySymbol),
       currencyBadge: formatCurrencyBadge(currencySymbol),
     }),
-    [currencySymbol]
+    [currencySymbol],
   );
 
-  return (
-    <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>
-  );
+  return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 };
 
 export function useCurrency(): CurrencyContextValue {

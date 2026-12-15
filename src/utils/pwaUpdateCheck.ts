@@ -27,11 +27,7 @@ export interface ServiceWorkerRegistrationLike<
 }
 
 export type ManualUpdateCheckOutcome =
-  | 'update-found'
-  | 'up-to-date'
-  | 'offline'
-  | 'timed-out'
-  | 'unavailable';
+  'update-found' | 'up-to-date' | 'offline' | 'timed-out' | 'unavailable';
 
 export type TimedPromiseResult<T> =
   | { status: 'resolved'; value: T }
@@ -45,7 +41,7 @@ export type TimedPromiseResult<T> =
  */
 export async function racePromiseWithTimeout<T>(
   promise: Promise<T>,
-  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS
+  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS,
 ): Promise<TimedPromiseResult<T>> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const safeTimeoutMs =
@@ -68,7 +64,7 @@ export async function racePromiseWithTimeout<T>(
 
       promise.then(
         (value) => finish({ status: 'resolved', value }),
-        (error) => finish({ status: 'rejected', error })
+        (error) => finish({ status: 'rejected', error }),
       );
     });
   } finally {
@@ -85,7 +81,7 @@ export async function racePromiseWithTimeout<T>(
  */
 export function resolveForegroundUpdateIntervalMs(
   override: unknown = (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown })
-    .__FM27_PWA_UPDATE_INTERVAL_MS__
+    .__FM27_PWA_UPDATE_INTERVAL_MS__,
 ): number {
   return typeof override === 'number' && Number.isFinite(override) && override >= 0
     ? override
@@ -95,7 +91,7 @@ export function resolveForegroundUpdateIntervalMs(
 export function isUpdateCheckDue(
   lastCheckMs: number,
   nowMs: number,
-  intervalMs: number = FOREGROUND_UPDATE_CHECK_INTERVAL_MS
+  intervalMs: number = FOREGROUND_UPDATE_CHECK_INTERVAL_MS,
 ): boolean {
   if (!Number.isFinite(lastCheckMs)) return true;
   const elapsed = nowMs - lastCheckMs;
@@ -111,16 +107,12 @@ export function isUpdateCheckDue(
 export function bindRegistrationUpdateListeners<TWorker extends ServiceWorkerLike>(
   reg: ServiceWorkerRegistrationLike<TWorker>,
   getHasController: () => boolean,
-  onWaiting: (worker: TWorker) => void
+  onWaiting: (worker: TWorker) => void,
 ): () => void {
   let trackedInstalling: TWorker | null = null;
 
   const handleStateChange = () => {
-    if (
-      trackedInstalling &&
-      trackedInstalling.state === 'installed' &&
-      getHasController()
-    ) {
+    if (trackedInstalling && trackedInstalling.state === 'installed' && getHasController()) {
       onWaiting(trackedInstalling);
     }
   };
@@ -165,7 +157,7 @@ export async function checkRegistrationForUpdateNow<TWorker extends ServiceWorke
   getHasController: () => boolean,
   onWaiting: (worker: TWorker) => void,
   isOnline: boolean,
-  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS
+  timeoutMs: number = MANUAL_UPDATE_CHECK_TIMEOUT_MS,
 ): Promise<ManualUpdateCheckOutcome> {
   if (!isOnline) {
     return 'offline';
@@ -205,9 +197,7 @@ export async function checkRegistrationForUpdateNow<TWorker extends ServiceWorke
   return 'up-to-date';
 }
 
-export function formatManualUpdateCheckToast(
-  outcome: ManualUpdateCheckOutcome
-): string {
+export function formatManualUpdateCheckToast(outcome: ManualUpdateCheckOutcome): string {
   switch (outcome) {
     case 'update-found':
       return 'New version found — tap Apply App Update to refresh.';

@@ -34,11 +34,7 @@ export interface ParsedPlayerDelta {
 export interface ParsedFmExportResult {
   fileName: string;
   format: 'CSV' | 'HTML' | 'RTF_TEXT';
-  exportType:
-    | 'FM_ATTRIBUTES_TABLE'
-    | 'FM_STATS_TABLE'
-    | 'FM_SCHEDULE_TABLE'
-    | 'FM_GENERIC_TABLE';
+  exportType: 'FM_ATTRIBUTES_TABLE' | 'FM_STATS_TABLE' | 'FM_SCHEDULE_TABLE' | 'FM_GENERIC_TABLE';
   rowCount: number;
   headers: string[];
   parsedPlayers: ParsedPlayerDelta[];
@@ -132,7 +128,7 @@ export function parseHtmlTableRows(html: string): string[][] {
         .replace(/&#39;/gi, "'")
         .replace(/&quot;/gi, '"')
         .replace(/\s+/g, ' ')
-        .trim()
+        .trim(),
     );
 
     if (cells.some((c) => c.length > 0)) {
@@ -183,25 +179,15 @@ function toNumber(val: string | undefined): number | undefined {
 /**
  * Parses any FM27 structured export (.csv, .html, .rtf, .txt) into typed player deltas & prompt context.
  */
-export function parseFmStructuredExport(
-  content: string,
-  fileName: string
-): ParsedFmExportResult {
+export function parseFmStructuredExport(content: string, fileName: string): ParsedFmExportResult {
   const lowerName = fileName.toLowerCase();
   let format: 'CSV' | 'HTML' | 'RTF_TEXT' = 'CSV';
   let rows: string[][] = [];
 
-  if (
-    lowerName.endsWith('.html') ||
-    lowerName.endsWith('.htm') ||
-    /<table[\s>]/i.test(content)
-  ) {
+  if (lowerName.endsWith('.html') || lowerName.endsWith('.htm') || /<table[\s>]/i.test(content)) {
     format = 'HTML';
     rows = parseHtmlTableRows(content);
-  } else if (
-    lowerName.endsWith('.rtf') ||
-    (lowerName.endsWith('.txt') && content.includes('|'))
-  ) {
+  } else if (lowerName.endsWith('.rtf') || (lowerName.endsWith('.txt') && content.includes('|'))) {
     format = 'RTF_TEXT';
     rows = parsePipeTableRows(content);
   } else {
@@ -224,7 +210,8 @@ export function parseFmStructuredExport(
       keptIndices.push(i);
     }
   }
-  const useIndices = keptIndices.length > 0 ? keptIndices : rawHeaders.slice(0, 255).map((_, i) => i);
+  const useIndices =
+    keptIndices.length > 0 ? keptIndices : rawHeaders.slice(0, 255).map((_, i) => i);
   const headers = useIndices.map((i) => rawHeaders[i] ?? '');
   const dataRows = rawDataRows.map((r) => useIndices.map((i) => r[i] ?? ''));
   const lowerHeaders = headers.map((h) => h.toLowerCase().replace(/\s+/g, ' ').trim());
@@ -260,9 +247,7 @@ export function parseFmStructuredExport(
     colIndex(['rating', 'av rat', 'avr', 'avg rat']) !== -1 ||
     colIndex(['xg/90', 'xg']) !== -1 ||
     colIndex(['minutes', 'mins', 'mlg']) !== -1;
-  const hasSchedule =
-    colIndex(['opponent', 'opposition']) !== -1 &&
-    colIndex(['date']) !== -1;
+  const hasSchedule = colIndex(['opponent', 'opposition']) !== -1 && colIndex(['date']) !== -1;
 
   let exportType: ParsedFmExportResult['exportType'] = 'FM_GENERIC_TABLE';
   if (hasAttributes) exportType = 'FM_ATTRIBUTES_TABLE';
@@ -374,12 +359,9 @@ export function parseFmStructuredExport(
 
   // Attempt to detect latest date from export content
   const dateMatches = content.match(/\b\d{1,2}\/\d{1,2}\/202\d\b/g) || [];
-  const detectedDate =
-    dateMatches.length > 0 ? dateMatches[dateMatches.length - 1] : null;
+  const detectedDate = dateMatches.length > 0 ? dateMatches[dateMatches.length - 1] : null;
 
-  const rawPreviewLines = rows
-    .slice(0, 35)
-    .map((r) => r.join(' | '));
+  const rawPreviewLines = rows.slice(0, 35).map((r) => r.join(' | '));
 
   const promptContext = `[IMPORTED FM27 ${format} EXPORT: ${fileName} | Type: ${exportType} | Rows: ${dataRows.length}]
 Columns: ${headers.join(', ')}
@@ -404,7 +386,7 @@ ${rawPreviewLines.join('\n')}`;
  */
 export function mergeParsedPlayersIntoSquad(
   currentSquad: PlayerRecord[],
-  parsedPlayers: ParsedPlayerDelta[]
+  parsedPlayers: ParsedPlayerDelta[],
 ): SquadMergeResult {
   if (parsedPlayers.length === 0) {
     return { updatedSquad: currentSquad, matchedCount: 0, changedPlayers: [] };
@@ -418,7 +400,7 @@ export function mergeParsedPlayersIntoSquad(
           ? 'Starter'
           : (p.minutes || 0) > 45 || (p.ability && p.ability >= 2.5)
             ? 'Rotation'
-            : (p.age && p.age <= 21)
+            : p.age && p.age <= 21
               ? 'Youth'
               : 'Surplus';
       const defaultAttrs: PlayerRecord['attributes'] = {
@@ -464,8 +446,7 @@ export function mergeParsedPlayersIntoSquad(
         potential: p.potential || 3.5,
         expires: p.expires || MISSING_VALUE,
         nation: p.nation || MISSING_VALUE,
-        wagePw:
-          typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
+        wagePw: typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
         status: assignedStatus,
         attributes: finalAttrs,
         ipRole,
@@ -500,7 +481,7 @@ export function mergeParsedPlayersIntoSquad(
       const lastName = norm.split(' ').slice(-1)[0];
       if (lastName && lastName.length >= 5) {
         const matches = parsedPlayers.filter((p) =>
-          normalizePlayerName(p.name).endsWith(` ${lastName}`)
+          normalizePlayerName(p.name).endsWith(` ${lastName}`),
         );
         if (matches.length === 1) {
           delta = matches[0];
@@ -526,9 +507,7 @@ export function mergeParsedPlayersIntoSquad(
       next.minutes = delta.minutes;
     }
     if (delta.rating !== undefined && delta.rating !== player.rating) {
-      changes.push(
-        `Rating ${player.rating ?? '-'}→${delta.rating ?? '-'}`
-      );
+      changes.push(`Rating ${player.rating ?? '-'}→${delta.rating ?? '-'}`);
       next.rating = delta.rating;
     }
     if (delta.goals !== undefined && delta.goals !== player.goals) {
@@ -550,8 +529,7 @@ export function mergeParsedPlayersIntoSquad(
     }
     if (delta.xAPer90 !== undefined) next.xAPer90 = delta.xAPer90;
     if (delta.drbPer90 !== undefined) next.drbPer90 = delta.drbPer90;
-    if (delta.prPassesPer90 !== undefined)
-      next.prPassesPer90 = delta.prPassesPer90;
+    if (delta.prPassesPer90 !== undefined) next.prPassesPer90 = delta.prPassesPer90;
     if (delta.hdrPct !== undefined) next.hdrPct = delta.hdrPct;
     if (delta.intPer90 !== undefined) next.intPer90 = delta.intPer90;
     if (delta.tckPct !== undefined) next.tckPct = delta.tckPct;
@@ -569,9 +547,7 @@ export function mergeParsedPlayersIntoSquad(
     if (delta.nation !== undefined) next.nation = delta.nation;
 
     if (delta.attributes) {
-      const attrKeys = Object.keys(delta.attributes) as Array<
-        keyof PlayerRecord['attributes']
-      >;
+      const attrKeys = Object.keys(delta.attributes) as Array<keyof PlayerRecord['attributes']>;
       for (const k of attrKeys) {
         const nextVal = delta.attributes[k];
         if (nextVal !== undefined && nextVal !== player.attributes[k]) {

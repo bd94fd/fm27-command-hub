@@ -167,7 +167,12 @@ test('R196: setCustomSlotsForShape and campaignState keep customSlots synced wit
     { slotId: 'ST', playerId: 'p12', ipRole: 'Poacher', oopRole: 'Tracking Centre Forward' },
   ];
   const slots4231: PersistedCustomSlot[] = [
-    { slotId: 'AMC', playerId: 'p8', ipRole: 'Advanced Playmaker', oopRole: 'Tracking Attacking Midfielder' },
+    {
+      slotId: 'AMC',
+      playerId: 'p8',
+      ipRole: 'Advanced Playmaker',
+      oopRole: 'Tracking Attacking Midfielder',
+    },
   ];
 
   let map = setCustomSlotsForShape({}, '4-3-3 DM Wide', slots433);
@@ -210,7 +215,7 @@ test('R196: setCustomSlotsForShape and campaignState keep customSlots synced wit
       version: 1,
       lastSyncedAt: '2027-09-20T10:00:00.000Z',
     },
-    base
+    base,
   );
   assert.deepEqual(fromBackup.customSlotsByShape['4-3-3 DM Wide'], slots433);
   assert.deepEqual(fromBackup.importedTrainingSchedule, schedule);
@@ -222,7 +227,12 @@ test('R196: fmStorage validates, migrates, and round-trips customSlotsByShape & 
       { slotId: 'ST', playerId: 'p12', ipRole: 'Poacher', oopRole: 'Tracking Centre Forward' },
     ];
     const slots4231: PersistedCustomSlot[] = [
-      { slotId: 'AMC', playerId: 'p8', ipRole: 'Advanced Playmaker', oopRole: 'Tracking Attacking Midfielder' },
+      {
+        slotId: 'AMC',
+        playerId: 'p8',
+        ipRole: 'Advanced Playmaker',
+        oopRole: 'Tracking Attacking Midfielder',
+      },
     ];
     const schedule = makeSampleTrainingSchedule();
 
@@ -255,14 +265,14 @@ test('R196: fmStorage validates, migrates, and round-trips customSlotsByShape & 
         ...legacyV1,
         customSlotsByShape: { 'Invalid-Shape': slots433 },
       }).valid,
-      false
+      false,
     );
     assert.equal(
       validateStateSchema({
         ...legacyV1,
         importedTrainingSchedule: { sourceLabel: 'Bad', days: [] },
       }).valid,
-      false
+      false,
     );
 
     // 3. Save, reload, and backup export/import round-trip preserves both per-formation drafts & training schedule
@@ -310,7 +320,12 @@ test('R196: InteractivePitchBuilder renders saved-draft badge, per-formation sav
     { slotId: 'DM', playerId: 'p6', ipRole: 'Anchor', oopRole: 'Screening Defensive Midfielder' },
   ];
   const slots4231: PersistedCustomSlot[] = [
-    { slotId: 'AMC', playerId: 'p8', ipRole: 'Advanced Playmaker', oopRole: 'Tracking Attacking Midfielder' },
+    {
+      slotId: 'AMC',
+      playerId: 'p8',
+      ipRole: 'Advanced Playmaker',
+      oopRole: 'Tracking Attacking Midfielder',
+    },
   ];
 
   const html = renderToStaticMarkup(
@@ -326,7 +341,7 @@ test('R196: InteractivePitchBuilder renders saved-draft badge, per-formation sav
       onChangeShape: () => undefined,
       onChangeCustomSlots: () => undefined,
       onChangeApplyToAnalystOnly: () => undefined,
-    })
+    }),
   );
 
   // Saved-draft badge in header strip
@@ -343,35 +358,32 @@ test('R196: InteractivePitchBuilder renders saved-draft badge, per-formation sav
   // non-destructive Best XI preview bar + Reset Undo banner, and zero blocking window.confirm modals
   const pitchSource = readFileSync(
     new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
-  assert.match(pitchSource, /const handlePreviewBestXi = \(\) => \{\s*setLineupMode\('best'\);\s*\};/);
+  assert.match(
+    pitchSource,
+    /const handlePreviewBestXi = \(\) => \{\s*setLineupMode\('best'\);\s*\};/,
+  );
   assert.match(pitchSource, /Apply Best XI to Custom/);
   assert.match(pitchSource, /Return to Custom XI/);
   assert.match(pitchSource, /handleUndoResetSlots/);
   assert.doesNotMatch(pitchSource, /window\.confirm/);
-  assert.doesNotMatch(
-    pitchSource,
-    /onChangeShape\(nextShape\);\s*onChangeCustomSlots\(\[\]\)/
-  );
+  assert.doesNotMatch(pitchSource, /onChangeShape\(nextShape\);\s*onChangeCustomSlots\(\[\]\)/);
 });
 
 test('R196: TacticalWarRoom locks inner-tab swipes in Touchline View, hides MatchdayCompanionView via CSS, and persists checklist/wake-lock per fixture', () => {
   const warRoomSource = readFileSync(
     new URL('../components/TacticalWarRoom.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   // Swipe lock passes !companionMode as enabled flag to useInnerTabSwipe
   assert.match(
     warRoomSource,
-    /useInnerTabSwipe\(\s*\['pitch', 'prep', 'setpieces'\] as const,[\s\S]*?!companionMode\s*\);/
+    /useInnerTabSwipe\(\s*\['pitch', 'prep', 'setpieces'\] as const,[\s\S]*?!companionMode\s*\);/,
   );
   // MatchdayCompanionView is hidden via CSS rather than unmounted when companionMode is active
-  assert.match(
-    warRoomSource,
-    /className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}/
-  );
+  assert.match(warRoomSource, /className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}/);
 
   // localStorage persistence keyed by (saveDate, nextFixture)
   withMockLocalStorage((store) => {
@@ -408,7 +420,7 @@ test('R196: TacticalWarRoom locks inner-tab swipes in Touchline View, hides Matc
         onToggleCheckItem: () => undefined,
         wakeLockEnabled: reloaded.wakeLockEnabled,
         onWakeLockEnabledChange: () => undefined,
-      })
+      }),
     );
     assert.match(companionHtml, /Matchday Touchline Companion/);
     assert.match(companionHtml, /Screen Awake: Standby/);
@@ -426,7 +438,7 @@ test('R196: SquadTrainingView renders lifted custom schedule with Saved to Campa
       upcomingFixtures: [],
       importedSchedule: schedule,
       onChangeImportedSchedule: () => undefined,
-    })
+    }),
   );
 
   assert.match(html, /Saved to Campaign/);
@@ -442,7 +454,7 @@ test('R196: SquadTrainingView renders lifted custom schedule with Saved to Campa
       upcomingFixtures: [],
       importedSchedule: null,
       onChangeImportedSchedule: () => undefined,
-    })
+    }),
   );
   assert.doesNotMatch(autoHtml, /Saved to Campaign/);
 });

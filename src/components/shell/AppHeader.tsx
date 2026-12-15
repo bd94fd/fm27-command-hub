@@ -4,7 +4,18 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Download, Loader2, Menu, MessageSquare, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
+import {
+  BookOpen,
+  Download,
+  Loader2,
+  Menu,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Share2,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
@@ -84,11 +95,7 @@ export function AppHeader({
   onExportBackup,
   onResetMemory,
 }: AppHeaderProps) {
-  const activeMobileSectionId = resolveActiveMobileSectionId(
-    mobileHomeOpen,
-    activeTab,
-    hubPanel
-  );
+  const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
   const isSecondaryMobileSection = !isPrimaryMobileSectionId(activeMobileSectionId);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -175,329 +182,329 @@ export function AppHeader({
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
         >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 desktop-shell:flex-initial desktop-shell:shrink-0">
-          <button
-            type="button"
-            onClick={onToggleMenu}
-            aria-label="Open navigation menu"
-            aria-expanded={isMenuOpen}
-            aria-controls="mobile-more-sheet"
-            className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              isSecondaryMobileSection
-                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              onOpenHome();
-            }}
-            className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
-          >
-            <span className="truncate font-display text-sm sm:text-lg font-bold tracking-tight">
-              {clubName}
-            </span>
-          </a>
-        </div>
-
-        {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}
-        <nav
-          aria-label="Primary sections"
-          className="hidden desktop-shell:flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
-        >
-          {[
-            { id: 'sync' as const, label: TAB_LABELS.sync },
-            { id: 'squad' as const, label: `${TAB_LABELS.squad} (${squadCount})` },
-            { id: 'tactics' as const, label: TAB_LABELS.tactics },
-            { id: 'recruitment' as const, label: TAB_LABELS.recruitment },
-            { id: 'matches' as const, label: `${TAB_LABELS.matches} (${matchCount})` },
-            {
-              id: 'staff' as const,
-              label: staffCount > 0 ? `${TAB_LABELS.staff} (${staffCount})` : TAB_LABELS.staff,
-            },
-          ].map((tab) => (
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 desktop-shell:flex-initial desktop-shell:shrink-0">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => onSelectTab(tab.id)}
-              aria-current={activeTab === tab.id ? 'page' : undefined}
-              className={`inline-flex items-center min-h-[36px] px-1.5 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === tab.id
-                  ? 'text-emerald-700 dark:text-emerald-400 underline underline-offset-4 font-semibold'
-                  : ''
+              onClick={onToggleMenu}
+              aria-label="Open navigation menu"
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-more-sheet"
+              className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isSecondaryMobileSection
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              {tab.label}
+              <Menu className="w-5 h-5" />
             </button>
-          ))}
-        </nav>
-
-        {/* Actions: Mobile stays uncluttered (1-Tap Sync .fm + Quick Search); KB/Backup/Restore/Reset move to More sheet on mobile */}
-        <div className="flex items-center gap-2 shrink-0">
-          <input
-            ref={quickFmInputRef}
-            id="header-quick-fm-upload"
-            name="quickFmSave"
-            aria-label="Import .fm save file"
-            type="file"
-            accept=".fm"
-            onChange={onQuickFmPicked}
-            className="hidden"
-          />
-          <input
-            ref={backupInputRef}
-            id="header-backup-restore-upload"
-            name="campaignBackupJson"
-            aria-label="Restore campaign JSON backup"
-            type="file"
-            accept=".json"
-            onChange={onImportBackup}
-            className="hidden"
-          />
-
-          {/* Always-visible Sync .fm CTA, 44px on touch and compact on desktop */}
-          <button
-            type="button"
-            onClick={onQuickSync}
-            title={
-              backgroundSync
-                ? 'View active .fm save upload progress'
-                : 'Pick a .fm save file to sync immediately'
-            }
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              backgroundSync
-                ? backgroundSync.paused
-                  ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
-                  : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
-                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
-            }`}
-          >
-            {backgroundSync ? (
-              <RefreshCw
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
-                }`}
-              />
-            ) : (
-              <Upload className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0" />
-            )}
-            <span className={backgroundSync ? 'inline' : 'hidden desktop-shell:inline'}>
-              {backgroundSync
-                ? backgroundSync.paused
-                  ? 'Paused'
-                  : typeof backgroundSync.progressPct === 'number'
-                    ? `${backgroundSync.progressPct}%`
-                    : 'Syncing'
-                : 'Sync .fm'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenMobileSection('sync', 'analyst')}
-            aria-label="Ask AI Analyst"
-            aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
-            className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              activeMobileSectionId === 'analyst'
-                ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
-                : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
-            }`}
-          >
-            <MessageSquare aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            <span>Ask</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSearch()}
-            aria-label="Quick Search players, staff, and scout targets"
-            title="Quick Search players, staff, and scout targets"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Search className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden desktop-shell:inline">Search</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenKnowledgeBase()}
-            aria-label="FM27 KB: open the Patch 27.1.0 knowledge base"
-            title="Open FM27 Patch 27.1.0 Knowledge Base"
-            className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{CANONICAL_LABELS.knowledgeBase}</span>
-          </button>
-
-          {!hasData ? (
-            <button
-              type="button"
-              onClick={() => backupInputRef.current?.click()}
-              aria-label="Restore previous campaign from a JSON backup file"
-              title="Restore previous campaign from a JSON backup file"
-              className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            <a
+              href="#top"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenHome();
+              }}
+              className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
             >
-              <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
-              <span>Restore</span>
-            </button>
-          ) : (
-            <div className="relative hidden desktop-shell:block">
+              <span className="truncate font-display text-sm sm:text-lg font-bold tracking-tight">
+                {clubName}
+              </span>
+            </a>
+          </div>
+
+          {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}
+          <nav
+            aria-label="Primary sections"
+            className="hidden desktop-shell:flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
+          >
+            {[
+              { id: 'sync' as const, label: TAB_LABELS.sync },
+              { id: 'squad' as const, label: `${TAB_LABELS.squad} (${squadCount})` },
+              { id: 'tactics' as const, label: TAB_LABELS.tactics },
+              { id: 'recruitment' as const, label: TAB_LABELS.recruitment },
+              { id: 'matches' as const, label: `${TAB_LABELS.matches} (${matchCount})` },
+              {
+                id: 'staff' as const,
+                label: staffCount > 0 ? `${TAB_LABELS.staff} (${staffCount})` : TAB_LABELS.staff,
+              },
+            ].map((tab) => (
               <button
-                ref={overflowTriggerRef}
+                key={tab.id}
                 type="button"
-                onClick={() => setOverflowOpen((prev) => !prev)}
-                aria-label="More actions"
-                title="More actions: Share, Backup, Restore, Reset"
-                aria-haspopup="menu"
-                aria-expanded={overflowOpen}
-                aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
-                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
-                  overflowOpen
-                    ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                onClick={() => onSelectTab(tab.id)}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                className={`inline-flex items-center min-h-[36px] px-1.5 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'text-emerald-700 dark:text-emerald-400 underline underline-offset-4 font-semibold'
+                    : ''
                 }`}
               >
-                <svg
-                  aria-hidden="true"
-                  className="w-4 h-4"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <circle cx="5" cy="12" r="1.75" />
-                  <circle cx="12" cy="12" r="1.75" />
-                  <circle cx="19" cy="12" r="1.75" />
-                </svg>
+                {tab.label}
               </button>
+            ))}
+          </nav>
 
-              {overflowOpen && (
-                <div
-                  ref={overflowMenuRef}
-                  id="desktop-header-overflow-menu"
-                  role="menu"
-                  aria-label="More header actions"
-                  tabIndex={-1}
-                  className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOverflowOpen(false);
-                      onOpenShare();
-                    }}
-                    aria-label="Share and export a clean report"
-                    title="Share and export: CSV, PNG card, print or PDF, read-only link"
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                  >
-                    <Share2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                    <span>Share</span>
-                  </button>
+          {/* Actions: Mobile stays uncluttered (1-Tap Sync .fm + Quick Search); KB/Backup/Restore/Reset move to More sheet on mobile */}
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              ref={quickFmInputRef}
+              id="header-quick-fm-upload"
+              name="quickFmSave"
+              aria-label="Import .fm save file"
+              type="file"
+              accept=".fm"
+              onChange={onQuickFmPicked}
+              className="hidden"
+            />
+            <input
+              ref={backupInputRef}
+              id="header-backup-restore-upload"
+              name="campaignBackupJson"
+              aria-label="Restore campaign JSON backup"
+              type="file"
+              accept=".json"
+              onChange={onImportBackup}
+              className="hidden"
+            />
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOverflowOpen(false);
-                      onExportBackup();
-                    }}
-                    disabled={isExportingBackup}
-                    aria-busy={isExportingBackup || undefined}
-                    aria-label={
-                      isExportingBackup
-                        ? 'Exporting campaign backup…'
-                        : 'Export campaign snapshot as JSON backup'
-                    }
-                    title={
-                      isExportingBackup
-                        ? 'Exporting campaign backup…'
-                        : 'Export campaign snapshot as JSON backup'
-                    }
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {isExportingBackup ? (
-                      <Loader2
-                        className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    )}
-                    <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOverflowOpen(false);
-                      backupInputRef.current?.click();
-                    }}
-                    aria-label="Restore previous campaign from a JSON backup file"
-                    title="Restore previous campaign from a JSON backup file"
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
-                    <span>Restore</span>
-                  </button>
-
-                  <div
-                    role="separator"
-                    className="my-1 border-t border-slate-200 dark:border-slate-700/70"
-                  />
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      if (confirmResetPending) {
-                        setOverflowOpen(false);
-                      }
-                      onResetMemory();
-                    }}
-                    disabled={isClearingMemory}
-                    aria-busy={isClearingMemory || undefined}
-                    aria-label={
-                      isClearingMemory
-                        ? 'Clearing saved memory…'
-                        : confirmResetPending
-                          ? 'Confirm Reset?'
-                          : 'Reset: clear saved memory'
-                    }
-                    title={
-                      isClearingMemory
-                        ? 'Clearing saved memory…'
-                        : confirmResetPending
-                          ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                          : 'Clear saved memory and return to clean Awaiting Save state'
-                    }
-                    className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                      confirmResetPending && !isClearingMemory
-                        ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
-                        : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
-                    }`}
-                  >
-                    {isClearingMemory ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>
-                      {isClearingMemory
-                        ? 'Clearing…'
-                        : confirmResetPending
-                          ? 'Confirm Reset?'
-                          : 'Reset'}
-                    </span>
-                  </button>
-                </div>
+            {/* Always-visible Sync .fm CTA, 44px on touch and compact on desktop */}
+            <button
+              type="button"
+              onClick={onQuickSync}
+              title={
+                backgroundSync
+                  ? 'View active .fm save upload progress'
+                  : 'Pick a .fm save file to sync immediately'
+              }
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                backgroundSync
+                  ? backgroundSync.paused
+                    ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
+                    : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
+                  : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
+              }`}
+            >
+              {backgroundSync ? (
+                <RefreshCw
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
+                  }`}
+                />
+              ) : (
+                <Upload className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0" />
               )}
-            </div>
-          )}
-        </div>
+              <span className={backgroundSync ? 'inline' : 'hidden desktop-shell:inline'}>
+                {backgroundSync
+                  ? backgroundSync.paused
+                    ? 'Paused'
+                    : typeof backgroundSync.progressPct === 'number'
+                      ? `${backgroundSync.progressPct}%`
+                      : 'Syncing'
+                  : 'Sync .fm'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenMobileSection('sync', 'analyst')}
+              aria-label="Ask AI Analyst"
+              aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
+              className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                activeMobileSectionId === 'analyst'
+                  ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
+                  : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
+              }`}
+            >
+              <MessageSquare aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Ask</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenSearch()}
+              aria-label="Quick Search players, staff, and scout targets"
+              title="Quick Search players, staff, and scout targets"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Search className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="hidden desktop-shell:inline">Search</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenKnowledgeBase()}
+              aria-label="FM27 KB: open the Patch 27.1.0 knowledge base"
+              title="Open FM27 Patch 27.1.0 Knowledge Base"
+              className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{CANONICAL_LABELS.knowledgeBase}</span>
+            </button>
+
+            {!hasData ? (
+              <button
+                type="button"
+                onClick={() => backupInputRef.current?.click()}
+                aria-label="Restore previous campaign from a JSON backup file"
+                title="Restore previous campaign from a JSON backup file"
+                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                <span>Restore</span>
+              </button>
+            ) : (
+              <div className="relative hidden desktop-shell:block">
+                <button
+                  ref={overflowTriggerRef}
+                  type="button"
+                  onClick={() => setOverflowOpen((prev) => !prev)}
+                  aria-label="More actions"
+                  title="More actions: Share, Backup, Restore, Reset"
+                  aria-haspopup="menu"
+                  aria-expanded={overflowOpen}
+                  aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
+                  className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
+                    overflowOpen
+                      ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="w-4 h-4"
+                    fill="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle cx="5" cy="12" r="1.75" />
+                    <circle cx="12" cy="12" r="1.75" />
+                    <circle cx="19" cy="12" r="1.75" />
+                  </svg>
+                </button>
+
+                {overflowOpen && (
+                  <div
+                    ref={overflowMenuRef}
+                    id="desktop-header-overflow-menu"
+                    role="menu"
+                    aria-label="More header actions"
+                    tabIndex={-1}
+                    className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOverflowOpen(false);
+                        onOpenShare();
+                      }}
+                      aria-label="Share and export a clean report"
+                      title="Share and export: CSV, PNG card, print or PDF, read-only link"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                      <span>Share</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOverflowOpen(false);
+                        onExportBackup();
+                      }}
+                      disabled={isExportingBackup}
+                      aria-busy={isExportingBackup || undefined}
+                      aria-label={
+                        isExportingBackup
+                          ? 'Exporting campaign backup…'
+                          : 'Export campaign snapshot as JSON backup'
+                      }
+                      title={
+                        isExportingBackup
+                          ? 'Exporting campaign backup…'
+                          : 'Export campaign snapshot as JSON backup'
+                      }
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {isExportingBackup ? (
+                        <Loader2
+                          className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      )}
+                      <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOverflowOpen(false);
+                        backupInputRef.current?.click();
+                      }}
+                      aria-label="Restore previous campaign from a JSON backup file"
+                      title="Restore previous campaign from a JSON backup file"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
+                      <span>Restore</span>
+                    </button>
+
+                    <div
+                      role="separator"
+                      className="my-1 border-t border-slate-200 dark:border-slate-700/70"
+                    />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        if (confirmResetPending) {
+                          setOverflowOpen(false);
+                        }
+                        onResetMemory();
+                      }}
+                      disabled={isClearingMemory}
+                      aria-busy={isClearingMemory || undefined}
+                      aria-label={
+                        isClearingMemory
+                          ? 'Clearing saved memory…'
+                          : confirmResetPending
+                            ? 'Confirm Reset?'
+                            : 'Reset: clear saved memory'
+                      }
+                      title={
+                        isClearingMemory
+                          ? 'Clearing saved memory…'
+                          : confirmResetPending
+                            ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
+                            : 'Clear saved memory and return to clean Awaiting Save state'
+                      }
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                        confirmResetPending && !isClearingMemory
+                          ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
+                          : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
+                      }`}
+                    >
+                      {isClearingMemory ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isClearingMemory
+                          ? 'Clearing…'
+                          : confirmResetPending
+                            ? 'Confirm Reset?'
+                            : 'Reset'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 5-tab everyday mobile section bar (Hub · Tactics · Matches · Squad · Transfers) */}

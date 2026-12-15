@@ -24,15 +24,16 @@ function makeDecodedPayload(clubName = 'KVV Zelzate'): DecodedFmSavePayload {
 }
 
 test('checkServerDecodeStatus returns runtime metadata when available and false on HTTP or network errors', async () => {
-  const ok = await checkServerDecodeStatus(async () =>
-    new Response(
-      JSON.stringify({
-        serverDecodeAvailable: true,
-        pythonVersion: '3.11.9',
-        fmsaveVersion: '0.14.4',
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    )
+  const ok = await checkServerDecodeStatus(
+    async () =>
+      new Response(
+        JSON.stringify({
+          serverDecodeAvailable: true,
+          pythonVersion: '3.11.9',
+          fmsaveVersion: '0.14.4',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
   );
   assert.deepEqual(ok, {
     serverDecodeAvailable: true,
@@ -55,8 +56,11 @@ test('decodeFmSaveViaServer throws ServerDecodeUnavailableError(507) immediately
     const url = String(input);
     if (url.endsWith('/decode-save/init')) {
       return new Response(
-        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          uploadId: '11111111-2222-4333-8444-555555555555',
+          supportsParallelChunks: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/decode-save/chunk')) {
@@ -66,15 +70,15 @@ test('decodeFmSaveViaServer throws ServerDecodeUnavailableError(507) immediately
       });
     }
     if (url.endsWith('/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/decode-save/job/')) {
       return new Response(
         JSON.stringify({ status: 'error', errorCode: 'SERVER_OOM', error: '512 MB limit hit' }),
-        { status: 507, headers: { 'Content-Type': 'application/json' } }
+        { status: 507, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('{}', { status: 404 });
@@ -92,13 +96,13 @@ test('decodeFmSaveViaServer throws ServerDecodeUnavailableError(507) immediately
           enableOfflineAutoPause: false,
         },
         undefined,
-        mockFetch
+        mockFetch,
       ),
     (err: unknown) => {
       assert.ok(err instanceof ServerDecodeUnavailableError);
       assert.equal(err.statusCode, 507);
       return true;
-    }
+    },
   );
 });
 
@@ -111,8 +115,11 @@ test('decodeFmSaveViaServer emits Stage 2 progressive checkpoint once and comple
     const url = String(input);
     if (url.endsWith('/decode-save/init')) {
       return new Response(
-        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          uploadId: '11111111-2222-4333-8444-555555555555',
+          supportsParallelChunks: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/decode-save/chunk')) {
@@ -122,10 +129,10 @@ test('decodeFmSaveViaServer emits Stage 2 progressive checkpoint once and comple
       });
     }
     if (url.endsWith('/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/decode-save/job/')) {
       pollCount += 1;
@@ -137,7 +144,7 @@ test('decodeFmSaveViaServer emits Stage 2 progressive checkpoint once and comple
             checkpointStage: 'stage_2_club_core',
             checkpointPayload: makeDecodedPayload('Checkpoint Club'),
           }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
       return new Response(
@@ -146,7 +153,7 @@ test('decodeFmSaveViaServer emits Stage 2 progressive checkpoint once and comple
           progress: 'Complete',
           payload: makeDecodedPayload('Final Club'),
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('{}', { status: 404 });
@@ -163,7 +170,7 @@ test('decodeFmSaveViaServer emits Stage 2 progressive checkpoint once and comple
       onCheckpoint: ({ stage }) => checkpointStages.push(stage),
     },
     undefined,
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'Final Club');
@@ -182,8 +189,11 @@ test('decodeFmSaveWithServerFirst falls back automatically to browser decoder wh
     }
     if (url.endsWith('/decode-save/init')) {
       return new Response(
-        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          uploadId: '11111111-2222-4333-8444-555555555555',
+          supportsParallelChunks: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/decode-save/chunk')) {
@@ -193,15 +203,15 @@ test('decodeFmSaveWithServerFirst falls back automatically to browser decoder wh
       });
     }
     if (url.endsWith('/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/decode-save/job/')) {
       return new Response(
         JSON.stringify({ status: 'error', errorCode: 'SERVER_OOM', error: '512 MB limit hit' }),
-        { status: 507, headers: { 'Content-Type': 'application/json' } }
+        { status: 507, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('{}', { status: 404 });
@@ -223,7 +233,7 @@ test('decodeFmSaveWithServerFirst falls back automatically to browser decoder wh
         browserFallbackCalled = true;
         return makeDecodedPayload('Browser Decoded Club');
       },
-    }
+    },
   );
 
   assert.equal(browserFallbackCalled, true);
@@ -246,7 +256,7 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
             uploadId: '11111111-2222-4333-8444-555555555555',
             supportsParallelChunks: false,
           }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
       if (url.endsWith('/decode-save/chunk')) {
@@ -256,10 +266,10 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
         });
       }
       if (url.endsWith('/decode-save/finish')) {
-        return new Response(
-          JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
+        return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       }
       if (url.includes('/decode-save/job/')) {
         return new Response(
@@ -268,7 +278,7 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
             errorCode: 'SERVER_OOM',
             error: 'Server memory limit hit',
           }),
-          { status: 507, headers: { 'Content-Type': 'application/json' } }
+          { status: 507, headers: { 'Content-Type': 'application/json' } },
         );
       }
       return new Response('{}', { status: 404 });
@@ -300,7 +310,7 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
         mobileFallbackFastSync = opts.fastSync;
         return makeDecodedPayload('Mobile Fallback Club');
       },
-    }
+    },
   );
   assert.equal(mobileFallbackFastSync, true);
   assert.ok(mobileStageCodes.includes('fallback_fast_sync'));
@@ -328,7 +338,7 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
         desktopFallbackFastSync = opts.fastSync;
         return makeDecodedPayload('Desktop Fallback Club');
       },
-    }
+    },
   );
   assert.equal(desktopFallbackFastSync, false);
   assert.ok(desktopStageCodes.includes('fallback_browser'));
@@ -350,7 +360,7 @@ test('forceBrowserWorker stays on the phone without probing or uploading to the 
         browserFallbackCalled = true;
         return makeDecodedPayload('Phone Decoded Club');
       },
-    }
+    },
   );
 
   assert.equal(fetchCalls, 0);
@@ -364,8 +374,11 @@ test('decodeFmSaveViaServer forwards layoutBase to /finish and bounds wedged job
     const url = String(input);
     if (url.endsWith('/decode-save/init')) {
       return new Response(
-        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          uploadId: '11111111-2222-4333-8444-555555555555',
+          supportsParallelChunks: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/decode-save/chunk')) {
@@ -376,10 +389,10 @@ test('decodeFmSaveViaServer forwards layoutBase to /finish and bounds wedged job
     }
     if (url.endsWith('/decode-save/finish')) {
       captured.finishBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/decode-save/job/')) {
       return new Response(JSON.stringify({ status: 'running', progress: 'Still parsing…' }), {
@@ -405,13 +418,13 @@ test('decodeFmSaveViaServer forwards layoutBase to /finish and bounds wedged job
           enableOfflineAutoPause: false,
         },
         undefined,
-        mockFetch
+        mockFetch,
       ),
     (err: unknown) => {
       assert.ok(err instanceof ServerDecodeUnavailableError);
       assert.equal(err.statusCode, 504);
       return true;
-    }
+    },
   );
   assert.equal(captured.finishBody?.layoutBase, '27.1');
 });
@@ -421,8 +434,11 @@ test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rath
     const url = String(input);
     if (url.endsWith('/decode-save/init')) {
       return new Response(
-        JSON.stringify({ uploadId: '11111111-2222-4333-8444-555555555555', supportsParallelChunks: false }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          uploadId: '11111111-2222-4333-8444-555555555555',
+          supportsParallelChunks: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/decode-save/chunk')) {
@@ -432,10 +448,10 @@ test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rath
       });
     }
     if (url.endsWith('/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/decode-save/job/')) {
       return await new Promise<Response>((_resolve, reject) => {
@@ -453,7 +469,7 @@ test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rath
             err.name = 'AbortError';
             reject(err);
           },
-          { once: true }
+          { once: true },
         );
       });
     }
@@ -474,12 +490,12 @@ test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rath
           enableOfflineAutoPause: false,
         },
         undefined,
-        mockFetch
+        mockFetch,
       ),
     (err: unknown) => {
       assert.ok(err instanceof ServerDecodeUnavailableError);
       assert.match(err.message, /switching to local browser decoder/i);
       return true;
-    }
+    },
   );
 });

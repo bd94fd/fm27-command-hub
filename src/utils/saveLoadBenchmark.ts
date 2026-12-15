@@ -68,9 +68,7 @@ function publishToWindow(): void {
   window.__FM27_SAVE_LOAD_BENCHMARKS__ = getSaveLoadBenchmarks();
 }
 
-export function startSaveLoadBenchmark(
-  input: StartSaveLoadBenchmarkInput
-): string {
+export function startSaveLoadBenchmark(input: StartSaveLoadBenchmarkInput): string {
   sequence += 1;
   const id = `save-load-${Date.now()}-${sequence}`;
   const startedAtMs = nowMs();
@@ -98,7 +96,7 @@ export function startSaveLoadBenchmark(
 export function markSaveLoadStage(
   id: string,
   stage: SaveLoadStage,
-  options: { overwrite?: boolean } = {}
+  options: { overwrite?: boolean } = {},
 ): void {
   const record = records.get(id);
   if (!record) return;
@@ -118,10 +116,7 @@ export function markSaveLoadCacheHit(id: string): void {
   publishToWindow();
 }
 
-export function recordSaveLoadDetails(
-  id: string,
-  details: Record<string, number>
-): void {
+export function recordSaveLoadDetails(id: string, details: Record<string, number>): void {
   const record = records.get(id);
   if (!record) return;
   for (const [key, value] of Object.entries(details)) {

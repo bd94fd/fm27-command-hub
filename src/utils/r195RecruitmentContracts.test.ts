@@ -11,10 +11,7 @@ import type {
   PositionalNeed,
   SquadAudit,
 } from '../components/recruitment/recruitmentTypes';
-import type {
-  ShortlistAuditSummary,
-  ShortlistTargetAdvice,
-} from './shortlistAdviceEngine';
+import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import {
   parseAgentQuoteMoneyInput,
   SHORTLIST_AGENT_QUOTES_KEY,
@@ -69,7 +66,7 @@ function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarg
 }
 
 function makeShortlistAdviceItem(
-  overrides: Partial<ShortlistTargetAdvice> = {}
+  overrides: Partial<ShortlistTargetAdvice> = {},
 ): ShortlistTargetAdvice {
   const target = overrides.target ?? makeTarget();
   return {
@@ -269,7 +266,7 @@ test('R195: AgentQuoteEditorModal shows live formatted preview with active curre
         onSave: () => undefined,
         onClear: () => undefined,
       }),
-    })
+    }),
   );
   assert.match(html, /Saves as £1,250\/wk/);
   assert.match(html, /Saves as £50,000/);
@@ -303,7 +300,7 @@ test('R195: Positional loan drill-down passes bucketCode and applies tier + posi
       handleToggleTrack: () => {},
       handleToggleCompareTray: () => {},
       compareTrayTargets: [],
-    })
+    }),
   );
   assert.match(cbHtml, /No shortlisted players match your active filters/);
   assert.match(cbHtml, />Loans</);
@@ -324,7 +321,7 @@ test('R195: Positional loan drill-down passes bucketCode and applies tier + posi
       handleToggleTrack: () => {},
       handleToggleCompareTray: () => {},
       compareTrayTargets: [],
-    })
+    }),
   );
   assert.doesNotMatch(stHtml, /No shortlisted players match your active filters/);
   assert.match(stHtml, /Loan Striker/);
@@ -367,7 +364,7 @@ test('R195: Positional loan drill-down passes bucketCode and applies tier + posi
       scoutedTargets: [makeTarget({ isLoanCandidate: true })],
       onSelectPlayer: () => {},
       onJumpToLoanTargets: () => {},
-    })
+    }),
   );
   assert.match(loanHtml, /Filter Scouted Loan Candidates for CB/);
 
@@ -388,7 +385,7 @@ test('R195: FilteredEmptyState renders in SquadAdviceView and ContractExpiryCent
         { label: 'CB', tone: 'slate' },
       ],
       onReset: () => {},
-    })
+    }),
   );
   assert.match(emptyHtml, /min-h-\[44px\]/);
   assert.match(emptyHtml, /Reset filters/);
@@ -413,7 +410,7 @@ test('R195: FilteredEmptyState renders in SquadAdviceView and ContractExpiryCent
       setSearch: () => {},
       filteredAdvice: [],
       onSelectPlayer: () => {},
-    })
+    }),
   );
   assert.match(squadHtml, /No squad players match your active filters/);
   assert.match(squadHtml, /Sell \/ Transfer List/);
@@ -500,7 +497,7 @@ test('R195: RecruitmentHeader Decisions (N) badge matches decisionsSummary.total
     firstTeamSummary.expiringCount +
       firstTeamSummary.moveOnItems.length +
       firstTeamSummary.loansCount +
-      firstTeamSummary.gapsCount
+      firstTeamSummary.gapsCount,
   );
   assert.equal(firstTeamSummary.totalActionableCount, 7);
 
@@ -540,7 +537,7 @@ test('R195: RecruitmentHeader Decisions (N) badge matches decisionsSummary.total
         decisionsCount: summary.totalActionableCount,
         scoutedTargets: [],
         trackedTargets: [],
-      })
+      }),
     );
 
   assert.match(renderForScope(false, firstTeamSummary), /Decisions \(7\)/);

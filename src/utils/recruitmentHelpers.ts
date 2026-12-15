@@ -21,16 +21,7 @@ export interface TargetRoleFit {
 }
 
 export type ExactPositionSlot =
-  | 'GK'
-  | 'DL'
-  | 'DR'
-  | 'DC'
-  | 'DM'
-  | 'MC'
-  | 'AML'
-  | 'AMR'
-  | 'AMC'
-  | 'STC';
+  'GK' | 'DL' | 'DR' | 'DC' | 'DM' | 'MC' | 'AML' | 'AMR' | 'AMC' | 'STC';
 
 export interface TargetDepthEvaluation {
   slot: ExactPositionSlot;
@@ -144,7 +135,7 @@ export function getPositionGroup(position: string): Exclude<ScoutPositionGroup, 
 function readTargetAttr(
   target: RecruitmentTarget,
   primaryKey: keyof RecruitmentTarget['attributes'],
-  fallbackKeys: Array<keyof RecruitmentTarget['attributes']> = []
+  fallbackKeys: Array<keyof RecruitmentTarget['attributes']> = [],
 ): number {
   const attrs = target.attributes || {};
   const direct = attrs[primaryKey];
@@ -169,9 +160,7 @@ function readTargetAttr(
  * - AM/W: Pac, Drb, Off, Pas
  * - ST: Fin, Off, Pac, Com
  */
-export function getPositionRelevantAttributes(
-  target: RecruitmentTarget
-): TargetAttributeChip[] {
+export function getPositionRelevantAttributes(target: RecruitmentTarget): TargetAttributeChip[] {
   const slot = classifyPositionSlot(target.primaryPosition);
 
   if (slot === 'GK') {
@@ -250,7 +239,7 @@ export function resolveSquadPlayerUid(player: PlayerRecord): number {
  */
 export function buildCompareTargetFromSquadPlayer(
   player: PlayerRecord,
-  clubName?: string | null
+  clubName?: string | null,
 ): RecruitmentTarget {
   const trimmedClub = typeof clubName === 'string' ? clubName.trim() : '';
   return {
@@ -333,9 +322,7 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     heightCm: target.heightCm ?? undefined,
     expires:
       target.expires ||
-      (target.isFreeAgent
-        ? 'Unattached (Free Agent)'
-        : `<= ${target.contractExpiryMonths || 6}m`),
+      (target.isFreeAgent ? 'Unattached (Free Agent)' : `<= ${target.contractExpiryMonths || 6}m`),
     contractExpiryMonths: target.isFreeAgent ? 0 : target.contractExpiryMonths,
     contractDetails: target.contractDetails ?? undefined,
     nation: formatNation(target.nationality),
@@ -409,7 +396,11 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
 export function computeTargetBestRoleFit(target: RecruitmentTarget): TargetRoleFit {
   const adapter = buildScoutTargetPlayerRecord(target);
   const matchingRoles = IN_POSSESSION_ROLES.filter((role) =>
-    doesPlayerMatchRolePositionGroup(adapter.position, adapter.secondaryPositions, role.positionGroup)
+    doesPlayerMatchRolePositionGroup(
+      adapter.position,
+      adapter.secondaryPositions,
+      role.positionGroup,
+    ),
   );
   const pool = matchingRoles.length > 0 ? matchingRoles : IN_POSSESSION_ROLES;
 
@@ -432,7 +423,7 @@ export function computeTargetBestRoleFit(target: RecruitmentTarget): TargetRoleF
 
 function getExactSlotFamiliarity(
   positionRatings: Record<string, number>,
-  slot: ExactPositionSlot
+  slot: ExactPositionSlot,
 ): number {
   const upperMap = new Map<string, number>();
   for (const [k, v] of Object.entries(positionRatings)) {
@@ -457,7 +448,7 @@ function getExactSlotFamiliarity(
  */
 export function evaluateTargetSquadDepth(
   targetPosition: string,
-  squadPlayers: PlayerRecord[]
+  squadPlayers: PlayerRecord[],
 ): TargetDepthEvaluation {
   const exactSlot = classifyExactPositionSlot(targetPosition);
   const count = squadPlayers.filter((p) => {
@@ -471,9 +462,7 @@ export function evaluateTargetSquadDepth(
 
     const hasRatings =
       p.positionRatings &&
-      Object.values(p.positionRatings).some(
-        (v) => typeof v === 'number' && Number.isFinite(v)
-      );
+      Object.values(p.positionRatings).some((v) => typeof v === 'number' && Number.isFinite(v));
     if (hasRatings && p.positionRatings) {
       return getExactSlotFamiliarity(p.positionRatings, exactSlot) >= 15;
     }
@@ -492,9 +481,7 @@ export function evaluateTargetSquadDepth(
     slot: exactSlot,
     count,
     isGenuineGap,
-    label: isGenuineGap
-      ? `Priority GAP · ${count} at club`
-      : `Depth: ${count} at club`,
+    label: isGenuineGap ? `Priority GAP · ${count} at club` : `Depth: ${count} at club`,
   };
 }
 
@@ -517,7 +504,7 @@ export interface PartitionedContractTerms {
  * and the AI Analyst context.
  */
 export function formatContractClauseSummary(
-  clause: NonNullable<NonNullable<PlayerRecord['contractDetails']>['otherClauses']>[number]
+  clause: NonNullable<NonNullable<PlayerRecord['contractDetails']>['otherClauses']>[number],
 ): string {
   const details: string[] = [];
   if (typeof clause.percentage === 'number' && clause.percentage > 0) {
@@ -528,14 +515,14 @@ export function formatContractClauseSummary(
     details.push(`£${clause.amount.toLocaleString()}${suffix}`);
   }
   if (typeof clause.triggerCount === 'number' && clause.triggerCount > 0) {
-    const unit =
-      clause.label.toLowerCase().includes('cap')
-        ? 'caps'
-        : clause.label.toLowerCase().includes('assist') && !clause.label.toLowerCase().includes('goal')
-          ? 'assists'
-          : clause.label.toLowerCase().includes('goal')
-            ? 'goals'
-            : 'apps';
+    const unit = clause.label.toLowerCase().includes('cap')
+      ? 'caps'
+      : clause.label.toLowerCase().includes('assist') &&
+          !clause.label.toLowerCase().includes('goal')
+        ? 'assists'
+        : clause.label.toLowerCase().includes('goal')
+          ? 'goals'
+          : 'apps';
     details.push(`at ${clause.triggerCount} ${unit}`);
   }
   return details.length > 0 ? `${clause.label} (${details.join(' · ')})` : clause.label;
@@ -547,7 +534,7 @@ export function formatContractClauseSummary(
  * so match bonuses never appear inside Release Clauses.
  */
 export function partitionContractClausesAndBonuses(
-  contractDetails?: PlayerRecord['contractDetails']
+  contractDetails?: PlayerRecord['contractDetails'],
 ): PartitionedContractTerms {
   const bonuses = {
     appearanceFee: contractDetails?.bonuses?.appearanceFee ?? null,
@@ -597,7 +584,7 @@ export function partitionContractClausesAndBonuses(
 export function getPlaybookContractNotes(player: PlayerRecord): string[] {
   const notes: string[] = [];
   const { releaseClauses, otherClauses, bonuses } = partitionContractClausesAndBonuses(
-    player.contractDetails
+    player.contractDetails,
   );
 
   if (
@@ -607,7 +594,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       (player.wagePw > 0 && bonuses.unusedSubFee >= player.wagePw * 0.1))
   ) {
     notes.push(
-      `Bloated Unused Sub Fee (£${bonuses.unusedSubFee.toLocaleString()}/match) — Playbook v2.0: strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`
+      `Bloated Unused Sub Fee (£${bonuses.unusedSubFee.toLocaleString()}/match) — Playbook v2.0: strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
     );
   }
 
@@ -621,7 +608,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       rc.amount <= 250000 && (player.ability >= 3.0 || player.potential >= 3.5);
     if (belowMarket || lowForKeyAsset) {
       notes.push(
-        `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — Playbook v2.0: renegotiate or remove before rival bids trigger it below true value.`
+        `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — Playbook v2.0: renegotiate or remove before rival bids trigger it below true value.`,
       );
     }
   }
@@ -633,11 +620,11 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       clause.percentage >= 10
     ) {
       notes.push(
-        `Steep ${formatContractClauseSummary(clause)} — compounds payroll every summer; flatten or cap on next renewal.`
+        `Steep ${formatContractClauseSummary(clause)} — compounds payroll every summer; flatten or cap on next renewal.`,
       );
     } else if (clause.category === 'extension') {
       notes.push(
-        `Automatic Extension Clause (${formatContractClauseSummary(clause)}) — factor appearance trigger into squad rotation and renewal timing.`
+        `Automatic Extension Clause (${formatContractClauseSummary(clause)}) — factor appearance trigger into squad rotation and renewal timing.`,
       );
     }
   }
@@ -656,7 +643,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
  */
 export function evaluatePlaybookArchetype(
   position: string,
-  attributes: RecruitmentTarget['attributes'] | PlayerRecord['attributes']
+  attributes: RecruitmentTarget['attributes'] | PlayerRecord['attributes'],
 ): PlaybookArchetypeMatch {
   const raw = (attributes || {}) as Record<string, number | undefined>;
   const val = (key: string, ...fallbacks: string[]): number => {
@@ -673,7 +660,10 @@ export function evaluatePlaybookArchetype(
     return 10;
   };
   const pct = (nums: number[]): number =>
-    Math.min(100, Math.max(0, Math.round((nums.reduce((s, n) => s + n, 0) / (nums.length * 20)) * 100)));
+    Math.min(
+      100,
+      Math.max(0, Math.round((nums.reduce((s, n) => s + n, 0) / (nums.length * 20)) * 100)),
+    );
 
   const slot = classifyExactPositionSlot(position);
 
@@ -768,13 +758,13 @@ export function evaluatePlaybookArchetype(
  */
 export function findTopSeniorStarterForPosition(
   targetPosition: string,
-  squadPlayers: PlayerRecord[]
+  squadPlayers: PlayerRecord[],
 ): PlayerRecord | null {
   const seniors = squadPlayers.filter(
     (p) =>
       p.status !== 'Youth' &&
       p.status !== 'Surplus' &&
-      !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
+      !/surplus/i.test(p.contractDetails?.promisedPlayingTime || ''),
   );
   if (seniors.length === 0) return null;
 
@@ -783,9 +773,7 @@ export function findTopSeniorStarterForPosition(
   const exactMatches = seniors.filter((p) => {
     const hasRatings =
       p.positionRatings &&
-      Object.values(p.positionRatings).some(
-        (v) => typeof v === 'number' && Number.isFinite(v)
-      );
+      Object.values(p.positionRatings).some((v) => typeof v === 'number' && Number.isFinite(v));
     if (hasRatings && p.positionRatings) {
       return getExactSlotFamiliarity(p.positionRatings, exactSlot) >= 15;
     }
@@ -835,10 +823,13 @@ export interface TargetVsStarterComparison {
 
 export function buildTargetVsStarterComparison(
   target: RecruitmentTarget,
-  starter: PlayerRecord
+  starter: PlayerRecord,
 ): TargetVsStarterComparison {
   const slot = classifyExactPositionSlot(target.primaryPosition);
-  const tAttrs = buildScoutTargetPlayerRecord(target).attributes as Record<string, number | undefined>;
+  const tAttrs = buildScoutTargetPlayerRecord(target).attributes as Record<
+    string,
+    number | undefined
+  >;
   const sAttrs = starter.attributes as Record<string, number | undefined>;
   const getVal = (obj: Record<string, number | undefined>, key: string): number => {
     const v = obj[key];
@@ -920,15 +911,12 @@ export function buildTargetVsStarterComparison(
     archetype: evaluatePlaybookArchetype(target.primaryPosition, target.attributes),
     starterArchetype: evaluatePlaybookArchetype(target.primaryPosition, starter.attributes),
     radarAxes,
-    ageDelta:
-      target.age !== null && starter.age !== null ? target.age - starter.age : null,
+    ageDelta: target.age !== null && starter.age !== null ? target.age - starter.age : null,
     wageDelta: (target.demandedWageEur || 0) - (starter.wagePw || 0),
   };
 }
 
-export function formatTargetContractSummary(
-  target: RecruitmentTarget
-): TargetContractDisplay {
+export function formatTargetContractSummary(target: RecruitmentTarget): TargetContractDisplay {
   if (target.isFreeAgent) {
     return {
       primaryLabel: 'Unattached · Free Transfer',
@@ -953,9 +941,7 @@ export function formatTargetContractSummary(
   }
   const months = target.contractExpiryMonths > 0 ? target.contractExpiryMonths : 6;
   const wageLabel =
-    target.demandedWageEur > 0
-      ? `£${target.demandedWageEur.toLocaleString()}/wk`
-      : null;
+    target.demandedWageEur > 0 ? `£${target.demandedWageEur.toLocaleString()}/wk` : null;
   return {
     primaryLabel: `Expiring <= ${months}m`,
     wageLabel,

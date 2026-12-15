@@ -188,62 +188,56 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         handleToggleColumn={handleToggleColumn}
       />
 
-      <SquadSummaryStrip
-        summary={summary}
-        setAvailabilityFilter={setAvailabilityFilter}
-      />
+      <SquadSummaryStrip summary={summary} setAvailabilityFilter={setAvailabilityFilter} />
 
-      <SquadStatsNotice
-        showStatsNotice={showStatsNotice}
-        statsNoticeMode={statsNoticeMode}
-      />
+      <SquadStatsNotice showStatsNotice={showStatsNotice} statsNoticeMode={statsNoticeMode} />
 
       <div {...getTabPanelProps('squad-view-presets', activePresetId)} className="space-y-2.5">
-      {filteredRows.length === 0 ? (
-    <div className="py-10 text-center space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
-      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-        No players match your current filters.
-      </p>
-      <button
-        type="button"
-        onClick={handleResetFilters}
-        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 hover:bg-emerald-600 cursor-pointer"
-      >
-        <RotateCcw className="w-3.5 h-3.5" />
-        Clear Filters
-      </button>
-    </div>
-      ) : displayMode === 'cards' ? (
-        <SquadCardsList
-          visibleRows={visibleRows}
-          players={players}
-          onSelectPlayer={onSelectPlayer}
-          onComparePlayer={onComparePlayer}
-          divisionBenchmarks={divisionBenchmarks}
-          lastMatchTactic={lastMatchTactic}
-          governance={governance}
-          transferVerdictById={transferVerdictById}
-          cardMetricColumns={cardMetricColumns}
-          activePresetId={activePresetId}
-          sortBy={sortBy}
-        />
-      ) : (
-        <SquadDataTable
-          activePreset={activePreset}
-          activeColumns={activeColumns}
-          sortBy={sortBy}
-          sortDir={sortDir}
-          handleHeaderSortClick={handleHeaderSortClick}
-          visibleRows={visibleRows}
-          onSelectPlayer={onSelectPlayer}
-        />
-      )}
+        {filteredRows.length === 0 ? (
+          <div className="py-10 text-center space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              No players match your current filters.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 hover:bg-emerald-600 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Clear Filters
+            </button>
+          </div>
+        ) : displayMode === 'cards' ? (
+          <SquadCardsList
+            visibleRows={visibleRows}
+            players={players}
+            onSelectPlayer={onSelectPlayer}
+            onComparePlayer={onComparePlayer}
+            divisionBenchmarks={divisionBenchmarks}
+            lastMatchTactic={lastMatchTactic}
+            governance={governance}
+            transferVerdictById={transferVerdictById}
+            cardMetricColumns={cardMetricColumns}
+            activePresetId={activePresetId}
+            sortBy={sortBy}
+          />
+        ) : (
+          <SquadDataTable
+            activePreset={activePreset}
+            activeColumns={activeColumns}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            handleHeaderSortClick={handleHeaderSortClick}
+            visibleRows={visibleRows}
+            onSelectPlayer={onSelectPlayer}
+          />
+        )}
 
-      <SquadListFooter
-        filteredRows={filteredRows}
-        visibleRows={visibleRows}
-        setVisibleRowLimit={setVisibleRowLimit}
-      />
+        <SquadListFooter
+          filteredRows={filteredRows}
+          visibleRows={visibleRows}
+          setVisibleRowLimit={setVisibleRowLimit}
+        />
       </div>
     </div>
   );

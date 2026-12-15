@@ -38,7 +38,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [interest, setInterest] = useState<AgentQuoteInterest>(
-    () => existingQuote?.interest ?? 'interested'
+    () => existingQuote?.interest ?? 'interested',
   );
   const [dealType, setDealType] = useState<AgentQuoteDealType>(() => {
     if (existingQuote) return existingQuote.dealType;
@@ -47,14 +47,10 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     return 'permanent';
   });
   const [wageInput, setWageInput] = useState<string>(() =>
-    existingQuote && existingQuote.quotedWagePw !== null
-      ? String(existingQuote.quotedWagePw)
-      : ''
+    existingQuote && existingQuote.quotedWagePw !== null ? String(existingQuote.quotedWagePw) : '',
   );
   const [feeInput, setFeeInput] = useState<string>(() =>
-    existingQuote && existingQuote.quotedFee !== null
-      ? String(existingQuote.quotedFee)
-      : ''
+    existingQuote && existingQuote.quotedFee !== null ? String(existingQuote.quotedFee) : '',
   );
   const [notes, setNotes] = useState<string>(() => existingQuote?.notes || '');
 
@@ -63,22 +59,12 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     if (existingQuote) {
       setInterest(existingQuote.interest);
       setDealType(existingQuote.dealType);
-      setWageInput(
-        existingQuote.quotedWagePw !== null ? String(existingQuote.quotedWagePw) : ''
-      );
-      setFeeInput(
-        existingQuote.quotedFee !== null ? String(existingQuote.quotedFee) : ''
-      );
+      setWageInput(existingQuote.quotedWagePw !== null ? String(existingQuote.quotedWagePw) : '');
+      setFeeInput(existingQuote.quotedFee !== null ? String(existingQuote.quotedFee) : '');
       setNotes(existingQuote.notes || '');
     } else {
       setInterest('interested');
-      setDealType(
-        target.isFreeAgent
-          ? 'free'
-          : target.isLoanCandidate
-            ? 'loan_1yr'
-            : 'permanent'
-      );
+      setDealType(target.isFreeAgent ? 'free' : target.isLoanCandidate ? 'loan_1yr' : 'permanent');
       setWageInput('');
       setFeeInput('');
       setNotes('');
@@ -143,9 +129,21 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                { id: 'interested', label: 'Interested', cls: 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200' },
-                { id: 'unsure', label: 'Unsure', cls: 'border-amber-500/50 bg-amber-500/20 text-amber-200' },
-                { id: 'not_interested', label: 'Not Interested', cls: 'border-rose-500/50 bg-rose-500/20 text-rose-200' },
+                {
+                  id: 'interested',
+                  label: 'Interested',
+                  cls: 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200',
+                },
+                {
+                  id: 'unsure',
+                  label: 'Unsure',
+                  cls: 'border-amber-500/50 bg-amber-500/20 text-amber-200',
+                },
+                {
+                  id: 'not_interested',
+                  label: 'Not Interested',
+                  cls: 'border-rose-500/50 bg-rose-500/20 text-rose-200',
+                },
               ] as const
             ).map((opt) => (
               <button
@@ -198,7 +196,10 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
         {/* Quoted Wage & Fee */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label htmlFor="agent-quote-wage" className="block text-xs font-semibold text-slate-300">
+            <label
+              htmlFor="agent-quote-wage"
+              className="block text-xs font-semibold text-slate-300"
+            >
               {dealType === 'loan_1yr'
                 ? `Our Weekly Wage Share (${currencySymbol}/wk)`
                 : `Quoted Wage Demand (${currencySymbol}/wk)`}
@@ -210,9 +211,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
               onChange={(e) => setWageInput(e.target.value)}
               placeholder="e.g. 250 or 1.2k"
               aria-invalid={validation.wageError ? 'true' : undefined}
-              aria-describedby={
-                validation.wageError || hasWagePreview ? wageMessageId : undefined
-              }
+              aria-describedby={validation.wageError || hasWagePreview ? wageMessageId : undefined}
               className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                 validation.wageError
                   ? 'border-rose-500/80 focus:ring-rose-500'
@@ -238,7 +237,10 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 
           {dealType !== 'free' && (
             <div className="space-y-1">
-              <label htmlFor="agent-quote-fee" className="block text-xs font-semibold text-slate-300">
+              <label
+                htmlFor="agent-quote-fee"
+                className="block text-xs font-semibold text-slate-300"
+              >
                 {dealType === 'loan_1yr'
                   ? `Monthly Loan Fee (${currencySymbol}, 0 if none)`
                   : `Quoted Asking Fee (${currencySymbol})`}
@@ -250,9 +252,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 onChange={(e) => setFeeInput(e.target.value)}
                 placeholder={dealType === 'loan_1yr' ? 'e.g. 0 or 2.5k' : 'e.g. 50k'}
                 aria-invalid={validation.feeError ? 'true' : undefined}
-                aria-describedby={
-                  validation.feeError || hasFeePreview ? feeMessageId : undefined
-                }
+                aria-describedby={validation.feeError || hasFeePreview ? feeMessageId : undefined}
                 className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                   validation.feeError
                     ? 'border-rose-500/80 focus:ring-rose-500'

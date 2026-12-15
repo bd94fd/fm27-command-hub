@@ -9,11 +9,7 @@ import {
   searchFm27KnowledgeBase,
   verifyFm27Accuracy,
 } from './fm27KnowledgeBase';
-import {
-  FM27_ROLES,
-  rankSquadForFm27Role,
-  scorePlayerForFm27Role,
-} from '../utils/fm27RoleMatcher';
+import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
 import { PlayerRecord } from '../types/fm27';
 
@@ -31,16 +27,14 @@ test('buildFm27KnowledgeGroundingBlock produces grounded context for set piece q
 });
 
 test('verifyFm27Accuracy flags retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
-  const bad = verifyFm27Accuracy(
-    'Play him as a Mezzala (Attack) with CA 132 / PA 155.'
-  );
+  const bad = verifyFm27Accuracy('Play him as a Mezzala (Attack) with CA 132 / PA 155.');
   assert.equal(bad.passed, false);
   assert.ok(bad.warnings.some((w) => w.includes('Mezzala')));
   assert.ok(bad.warnings.some((w) => w.includes('legacy FM24 duty')));
   assert.ok(bad.warnings.some((w) => w.includes('raw numeric CA/PA')));
 
   const good = verifyFm27Accuracy(
-    'Deploy Inside Forward IP paired with Tracking Winger OOP. Player is 4.0★ with Speed Index 84.'
+    'Deploy Inside Forward IP paired with Tracking Winger OOP. Player is 4.0★ with Speed Index 84.',
   );
   assert.equal(good.passed, true);
   assert.equal(good.warnings.length, 0);
@@ -61,14 +55,14 @@ test('Pass 1: FM27_ROLE_CATALOG exposes all 79 pure FM27 IP/OOP roles with zero 
       assert.equal(
         new RegExp(`\\b${retired.replace(/[()]/g, '\\$&')}\\b`, 'i').test(role.name),
         false,
-        `Found retired FM24 role name in FM27_ROLE_CATALOG: ${role.name}`
+        `Found retired FM24 role name in FM27_ROLE_CATALOG: ${role.name}`,
       );
     }
     for (const dutyRe of RETIRED_FM24_DUTY_PATTERNS) {
       assert.equal(
         dutyRe.test(role.name),
         false,
-        `Found legacy FM24 duty syntax in FM27_ROLE_CATALOG: ${role.name}`
+        `Found legacy FM24 duty syntax in FM27_ROLE_CATALOG: ${role.name}`,
       );
     }
   }
@@ -95,18 +89,24 @@ test('Unified role catalog shares canonical spellings across FM27_ROLES and FM27
     'Half Back',
     'Line-Holding Goalkeeper',
   ]) {
-    assert.equal(canonicalNames.has(badName), false, `Unexpected variant in FM27_ROLES: ${badName}`);
-    assert.equal(touchlineNames.has(badName), false, `Unexpected variant in FM27_TOUCHLINE_ROLES: ${badName}`);
+    assert.equal(
+      canonicalNames.has(badName),
+      false,
+      `Unexpected variant in FM27_ROLES: ${badName}`,
+    );
+    assert.equal(
+      touchlineNames.has(badName),
+      false,
+      `Unexpected variant in FM27_TOUCHLINE_ROLES: ${badName}`,
+    );
   }
 });
 
 test('Pass 1: scorePlayerForFm27Role & rankSquadForFm27Role rank natural position fits accurately', () => {
   const sweeperKeeper = FM27_ROLES.find(
-    (r) => r.name === 'Sweeper Keeper' && r.positionGroup === 'Goalkeeper'
+    (r) => r.name === 'Sweeper Keeper' && r.positionGroup === 'Goalkeeper',
   );
-  const poacher = FM27_ROLES.find(
-    (r) => r.name === 'Poacher' && r.positionGroup === 'Striker'
-  );
+  const poacher = FM27_ROLES.find((r) => r.name === 'Poacher' && r.positionGroup === 'Striker');
   assert.ok(sweeperKeeper);
   assert.ok(poacher);
 
@@ -114,7 +114,7 @@ test('Pass 1: scorePlayerForFm27Role & rankSquadForFm27Role rank natural positio
     id: string,
     name: string,
     position: string,
-    attrs: Partial<PlayerRecord['attributes']>
+    attrs: Partial<PlayerRecord['attributes']>,
   ): PlayerRecord => ({
     id,
     number: 1,
@@ -189,11 +189,11 @@ test('Pass 1: scorePlayerForFm27Role & rankSquadForFm27Role rank natural positio
 
   assert.ok(
     scorePlayerForFm27Role(gk, sweeperKeeper) > scorePlayerForFm27Role(st, sweeperKeeper),
-    'Natural GK must outscore Striker for Sweeper Keeper'
+    'Natural GK must outscore Striker for Sweeper Keeper',
   );
   assert.ok(
     scorePlayerForFm27Role(st, poacher) > scorePlayerForFm27Role(gk, poacher),
-    'Natural Striker must outscore GK for Poacher'
+    'Natural Striker must outscore GK for Poacher',
   );
 
   const topStrikers = rankSquadForFm27Role([gk, cb, st], poacher, 3);
@@ -207,13 +207,13 @@ test('KnowledgeBasePanel live squad rendering reflects live hydrated wages/stars
   const path = await import('node:path');
   const kbSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(kbSource, /players\.length\s*>\s*0/);
   assert.match(kbSource, /No natural\/accomplished fits/);
 
   const channelForward = FM27_ROLES.find(
-    (r) => r.name === 'Channel Forward' && r.positionGroup === 'Striker'
+    (r) => r.name === 'Channel Forward' && r.positionGroup === 'Striker',
   );
   assert.ok(channelForward);
   const livePlayers: PlayerRecord[] = [
@@ -269,4 +269,3 @@ test('KnowledgeBasePanel live squad rendering reflects live hydrated wages/stars
   assert.equal(ranked[0].player.wagePw, 525);
   assert.equal(ranked[0].player.ability, 3.5);
 });
-

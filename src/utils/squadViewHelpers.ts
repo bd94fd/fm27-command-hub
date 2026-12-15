@@ -31,12 +31,7 @@ export {
 } from './displayValue';
 
 export type SquadViewPresetId =
-  | 'overview'
-  | 'durability'
-  | 'stats'
-  | 'physical'
-  | 'attributes'
-  | 'contracts';
+  'overview' | 'durability' | 'stats' | 'physical' | 'attributes' | 'contracts';
 
 export type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SquadUnitFilter = 'FIRST_TEAM' | 'YOUTH_RESERVES' | 'ALL';
@@ -182,37 +177,238 @@ export interface SquadViewPreset {
 }
 
 export const SQUAD_COLUMNS: Record<SquadColumnId, SquadColumnMeta> = {
-  pos: { id: 'pos', label: 'Position', shortLabel: 'Pos', align: 'left', sortKey: 'position', group: 'overview' },
-  age: { id: 'age', label: 'Age', shortLabel: 'Age', align: 'right', sortKey: 'age', group: 'overview' },
-  stars: { id: 'stars', label: 'Ability / Pot', shortLabel: 'Stars', align: 'right', sortKey: 'stars', group: 'overview' },
-  roles: { id: 'roles', label: 'IP / OOP Role', shortLabel: 'Role', align: 'left', group: 'overview' },
-  durability: { id: 'durability', label: 'Durability', shortLabel: 'Durability', align: 'left', sortKey: 'durability', group: 'durability' },
-  dna: { id: 'dna', label: 'Club DNA Fit', shortLabel: 'DNA Fit', align: 'right', sortKey: 'dna', group: 'overview' },
-  availability: { id: 'availability', label: 'Availability', shortLabel: 'Avail.', align: 'left', group: 'durability' },
-  staminaFit: { id: 'staminaFit', label: 'Stamina / Nat Fit', shortLabel: 'Sta / Fit', align: 'right', group: 'durability' },
-  badges: { id: 'badges', label: 'Scout Badges', shortLabel: 'Badges', align: 'left', group: 'durability' },
-  foot: { id: 'foot', label: 'Preferred Foot', shortLabel: 'Foot', align: 'left', group: 'durability' },
-  condSharp: { id: 'condSharp', label: 'Condition / Sharpness', shortLabel: 'Cond / Sharp', align: 'right', group: 'durability' },
-  morale: { id: 'morale', label: 'Morale', shortLabel: 'Morale', align: 'left', group: 'durability' },
-  apps: { id: 'apps', label: 'Apps (Mins)', shortLabel: 'Apps', align: 'right', sortKey: 'apps', group: 'stats' },
-  rating: { id: 'rating', label: 'Avg Rating', shortLabel: 'Rating', align: 'right', sortKey: 'rating', group: 'stats' },
-  goalsXg: { id: 'goalsXg', label: 'Goals (xG)', shortLabel: 'Gls (xG)', align: 'right', sortKey: 'goals', group: 'stats' },
-  assistsXa: { id: 'assistsXa', label: 'Assists (xA)', shortLabel: 'Ast (xA)', align: 'right', sortKey: 'assists', group: 'stats' },
-  prPasses: { id: 'prPasses', label: 'Prog. Passes /90', shortLabel: 'PrP/90', align: 'right', group: 'stats' },
-  duels: { id: 'duels', label: 'Header / Tackle %', shortLabel: 'Hdr / Tck', align: 'right', group: 'stats' },
-  last5: { id: 'last5', label: 'Last 5 Form', shortLabel: 'Last 5', align: 'right', group: 'stats' },
-  engine: { id: 'engine', label: 'Physical Verdict', shortLabel: 'Engine', align: 'right', sortKey: 'engine', group: 'physical' },
-  physCore: { id: 'physCore', label: 'Pac / Acc / Sta / JR', shortLabel: 'P/A/S/J', align: 'right', sortKey: 'engine', group: 'physical' },
-  speedJump: { id: 'speedJump', label: 'Top Speed / Jump', shortLabel: 'Speed / Jump', align: 'right', group: 'physical' },
-  heightFoot: { id: 'heightFoot', label: 'Height / Foot', shortLabel: 'Ht / Foot', align: 'right', group: 'physical' },
-  mentalKey: { id: 'mentalKey', label: 'Det / WR / Dec / OtB', shortLabel: 'Mental', align: 'right', group: 'attributes' },
-  techKey: { id: 'techKey', label: 'Pas / FT / Fin / Tck', shortLabel: 'Technical / GK', align: 'right', group: 'attributes' },
-  wage: { id: 'wage', label: 'Weekly Wage', shortLabel: 'Wage', align: 'right', sortKey: 'wage', group: 'contracts' },
-  expiry: { id: 'expiry', label: 'Contract Expiry', shortLabel: 'Expires', align: 'right', sortKey: 'expiry', group: 'contracts' },
-  renewalRisk: { id: 'renewalRisk', label: 'Renewal Risk', shortLabel: 'Risk', align: 'left', sortKey: 'expiry', group: 'contracts' },
-  value: { id: 'value', label: 'Market Value', shortLabel: 'Value', align: 'right', sortKey: 'value', group: 'contracts' },
-  status: { id: 'status', label: 'Squad Status', shortLabel: 'Status', align: 'left', group: 'contracts' },
-  devStage: { id: 'devStage', label: 'Dev Stage', shortLabel: 'Stage', align: 'left', group: 'contracts' },
+  pos: {
+    id: 'pos',
+    label: 'Position',
+    shortLabel: 'Pos',
+    align: 'left',
+    sortKey: 'position',
+    group: 'overview',
+  },
+  age: {
+    id: 'age',
+    label: 'Age',
+    shortLabel: 'Age',
+    align: 'right',
+    sortKey: 'age',
+    group: 'overview',
+  },
+  stars: {
+    id: 'stars',
+    label: 'Ability / Pot',
+    shortLabel: 'Stars',
+    align: 'right',
+    sortKey: 'stars',
+    group: 'overview',
+  },
+  roles: {
+    id: 'roles',
+    label: 'IP / OOP Role',
+    shortLabel: 'Role',
+    align: 'left',
+    group: 'overview',
+  },
+  durability: {
+    id: 'durability',
+    label: 'Durability',
+    shortLabel: 'Durability',
+    align: 'left',
+    sortKey: 'durability',
+    group: 'durability',
+  },
+  dna: {
+    id: 'dna',
+    label: 'Club DNA Fit',
+    shortLabel: 'DNA Fit',
+    align: 'right',
+    sortKey: 'dna',
+    group: 'overview',
+  },
+  availability: {
+    id: 'availability',
+    label: 'Availability',
+    shortLabel: 'Avail.',
+    align: 'left',
+    group: 'durability',
+  },
+  staminaFit: {
+    id: 'staminaFit',
+    label: 'Stamina / Nat Fit',
+    shortLabel: 'Sta / Fit',
+    align: 'right',
+    group: 'durability',
+  },
+  badges: {
+    id: 'badges',
+    label: 'Scout Badges',
+    shortLabel: 'Badges',
+    align: 'left',
+    group: 'durability',
+  },
+  foot: {
+    id: 'foot',
+    label: 'Preferred Foot',
+    shortLabel: 'Foot',
+    align: 'left',
+    group: 'durability',
+  },
+  condSharp: {
+    id: 'condSharp',
+    label: 'Condition / Sharpness',
+    shortLabel: 'Cond / Sharp',
+    align: 'right',
+    group: 'durability',
+  },
+  morale: {
+    id: 'morale',
+    label: 'Morale',
+    shortLabel: 'Morale',
+    align: 'left',
+    group: 'durability',
+  },
+  apps: {
+    id: 'apps',
+    label: 'Apps (Mins)',
+    shortLabel: 'Apps',
+    align: 'right',
+    sortKey: 'apps',
+    group: 'stats',
+  },
+  rating: {
+    id: 'rating',
+    label: 'Avg Rating',
+    shortLabel: 'Rating',
+    align: 'right',
+    sortKey: 'rating',
+    group: 'stats',
+  },
+  goalsXg: {
+    id: 'goalsXg',
+    label: 'Goals (xG)',
+    shortLabel: 'Gls (xG)',
+    align: 'right',
+    sortKey: 'goals',
+    group: 'stats',
+  },
+  assistsXa: {
+    id: 'assistsXa',
+    label: 'Assists (xA)',
+    shortLabel: 'Ast (xA)',
+    align: 'right',
+    sortKey: 'assists',
+    group: 'stats',
+  },
+  prPasses: {
+    id: 'prPasses',
+    label: 'Prog. Passes /90',
+    shortLabel: 'PrP/90',
+    align: 'right',
+    group: 'stats',
+  },
+  duels: {
+    id: 'duels',
+    label: 'Header / Tackle %',
+    shortLabel: 'Hdr / Tck',
+    align: 'right',
+    group: 'stats',
+  },
+  last5: {
+    id: 'last5',
+    label: 'Last 5 Form',
+    shortLabel: 'Last 5',
+    align: 'right',
+    group: 'stats',
+  },
+  engine: {
+    id: 'engine',
+    label: 'Physical Verdict',
+    shortLabel: 'Engine',
+    align: 'right',
+    sortKey: 'engine',
+    group: 'physical',
+  },
+  physCore: {
+    id: 'physCore',
+    label: 'Pac / Acc / Sta / JR',
+    shortLabel: 'P/A/S/J',
+    align: 'right',
+    sortKey: 'engine',
+    group: 'physical',
+  },
+  speedJump: {
+    id: 'speedJump',
+    label: 'Top Speed / Jump',
+    shortLabel: 'Speed / Jump',
+    align: 'right',
+    group: 'physical',
+  },
+  heightFoot: {
+    id: 'heightFoot',
+    label: 'Height / Foot',
+    shortLabel: 'Ht / Foot',
+    align: 'right',
+    group: 'physical',
+  },
+  mentalKey: {
+    id: 'mentalKey',
+    label: 'Det / WR / Dec / OtB',
+    shortLabel: 'Mental',
+    align: 'right',
+    group: 'attributes',
+  },
+  techKey: {
+    id: 'techKey',
+    label: 'Pas / FT / Fin / Tck',
+    shortLabel: 'Technical / GK',
+    align: 'right',
+    group: 'attributes',
+  },
+  wage: {
+    id: 'wage',
+    label: 'Weekly Wage',
+    shortLabel: 'Wage',
+    align: 'right',
+    sortKey: 'wage',
+    group: 'contracts',
+  },
+  expiry: {
+    id: 'expiry',
+    label: 'Contract Expiry',
+    shortLabel: 'Expires',
+    align: 'right',
+    sortKey: 'expiry',
+    group: 'contracts',
+  },
+  renewalRisk: {
+    id: 'renewalRisk',
+    label: 'Renewal Risk',
+    shortLabel: 'Risk',
+    align: 'left',
+    sortKey: 'expiry',
+    group: 'contracts',
+  },
+  value: {
+    id: 'value',
+    label: 'Market Value',
+    shortLabel: 'Value',
+    align: 'right',
+    sortKey: 'value',
+    group: 'contracts',
+  },
+  status: {
+    id: 'status',
+    label: 'Squad Status',
+    shortLabel: 'Status',
+    align: 'left',
+    group: 'contracts',
+  },
+  devStage: {
+    id: 'devStage',
+    label: 'Dev Stage',
+    shortLabel: 'Stage',
+    align: 'left',
+    group: 'contracts',
+  },
 };
 
 export const SQUAD_VIEW_PRESETS: SquadViewPreset[] = [
@@ -228,15 +424,25 @@ export const SQUAD_VIEW_PRESETS: SquadViewPreset[] = [
     id: 'durability',
     label: 'Durability & Selection',
     shortLabel: 'Durability',
-    description: 'Stamina, natural fitness, condition/sharpness, injury risk, bans, scout badges and preferred foot.',
-    defaultColumns: ['pos', 'durability', 'staminaFit', 'condSharp', 'availability', 'badges', 'foot'],
+    description:
+      'Stamina, natural fitness, condition/sharpness, injury risk, bans, scout badges and preferred foot.',
+    defaultColumns: [
+      'pos',
+      'durability',
+      'staminaFit',
+      'condSharp',
+      'availability',
+      'badges',
+      'foot',
+    ],
     cardMetrics: ['durability', 'staminaFit', 'condSharp'],
   },
   {
     id: 'stats',
     label: 'Season Stats & Form',
     shortLabel: 'Stats',
-    description: 'Appearances, minutes, average match rating, goals/xG, assists/xA and recent form.',
+    description:
+      'Appearances, minutes, average match rating, goals/xG, assists/xA and recent form.',
     defaultColumns: ['pos', 'apps', 'rating', 'goalsXg', 'assistsXa', 'prPasses', 'duels', 'last5'],
     cardMetrics: ['apps', 'rating', 'goalsXg', 'assistsXa'],
   },
@@ -244,7 +450,8 @@ export const SQUAD_VIEW_PRESETS: SquadViewPreset[] = [
     id: 'physical',
     label: 'Physical & Engine',
     shortLabel: 'Physical',
-    description: 'FM27 physical engine score, pace/acceleration/stamina/jumping reach, top speed and height.',
+    description:
+      'FM27 physical engine score, pace/acceleration/stamina/jumping reach, top speed and height.',
     defaultColumns: ['pos', 'engine', 'physCore', 'speedJump', 'heightFoot', 'durability'],
     cardMetrics: ['engine', 'physCore', 'speedJump'],
   },
@@ -252,7 +459,8 @@ export const SQUAD_VIEW_PRESETS: SquadViewPreset[] = [
     id: 'attributes',
     label: 'Key Attributes',
     shortLabel: 'Attributes',
-    description: 'Core mental and technical attributes (automatically shows GK attributes for goalkeepers).',
+    description:
+      'Core mental and technical attributes (automatically shows GK attributes for goalkeepers).',
     defaultColumns: ['pos', 'age', 'stars', 'mentalKey', 'techKey', 'physCore'],
     cardMetrics: ['mentalKey', 'techKey', 'physCore'],
   },
@@ -260,7 +468,8 @@ export const SQUAD_VIEW_PRESETS: SquadViewPreset[] = [
     id: 'contracts',
     label: 'Contracts & Value',
     shortLabel: 'Contracts',
-    description: 'Weekly wages, contract expiry, renewal risk, market value, squad status and development stage.',
+    description:
+      'Weekly wages, contract expiry, renewal risk, market value, squad status and development stage.',
     defaultColumns: ['pos', 'age', 'wage', 'expiry', 'renewalRisk', 'value', 'status', 'devStage'],
     cardMetrics: ['wage', 'expiry', 'renewalRisk', 'value'],
   },
@@ -316,7 +525,7 @@ export function loadPersistedSquadColumns(): PersistedColumnMap {
       const list = (parsed as Record<string, unknown>)[preset.id];
       if (Array.isArray(list)) {
         const valid = list.filter(
-          (id): id is SquadColumnId => typeof id === 'string' && id in SQUAD_COLUMNS
+          (id): id is SquadColumnId => typeof id === 'string' && id in SQUAD_COLUMNS,
         );
         if (valid.length > 0) out[preset.id] = valid;
       }
@@ -404,10 +613,7 @@ export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));
 }
 
-export {
-  formatCompactCurrency,
-  formatWeeklyWage,
-} from './formatting';
+export { formatCompactCurrency, formatWeeklyWage } from './formatting';
 
 export function parseAppsCount(apps?: string): number {
   if (!apps) return 0;
@@ -460,7 +666,7 @@ export function buildEnrichedSquadRows(
   dnaWeights?: ClubDnaPillarWeights,
   nextCompetitionName?: string | null,
   divisionBenchmarks?: Parameters<typeof evaluatePlayerClubDna>[3],
-  extraScores?: SquadExtraScoreMaps
+  extraScores?: SquadExtraScoreMaps,
 ): EnrichedSquadRow[] {
   const weights = dnaWeights || loadPersistedClubDnaWeights() || DEFAULT_CLUB_DNA_WEIGHTS;
   return players.map((player) => {
@@ -471,16 +677,13 @@ export function buildEnrichedSquadRows(
       player.position,
       player.attributes,
       weights,
-      divisionBenchmarks ?? null
+      divisionBenchmarks ?? null,
     );
     const contract = evaluateContractStanding(player);
     const development = evaluateDevelopmentAdvice(player, null);
-    const bans = Array.isArray(player.activeSuspensions)
-      ? player.activeSuspensions
-      : [];
+    const bans = Array.isArray(player.activeSuspensions) ? player.activeSuspensions : [];
     const activeNextBan =
-      bans.find((b) => isSuspensionActiveForCompetition(b, nextCompetitionName)) ||
-      null;
+      bans.find((b) => isSuspensionActiveForCompetition(b, nextCompetitionName)) || null;
     const otherCompBan = !activeNextBan && bans.length > 0 ? bans[0] : null;
     const displayBan = activeNextBan || otherCompBan;
     const expiryYear = player.onTrial ? null : extractExpiryYear(player.expires);
@@ -501,8 +704,7 @@ export function buildEnrichedSquadRows(
       dnaArchetype: dna.bestArchetypeShortLabel,
       bestRoleFitPct:
         typeof roleFitRaw === 'number' && Number.isFinite(roleFitRaw) ? roleFitRaw : null,
-      metaCurrent:
-        typeof metaRaw === 'number' && Number.isFinite(metaRaw) ? metaRaw : null,
+      metaCurrent: typeof metaRaw === 'number' && Number.isFinite(metaRaw) ? metaRaw : null,
       contract,
       development,
       hasPlayed: hasPlayerMatchStats(player),
@@ -561,7 +763,7 @@ function isValidFiniteNumber(value: unknown): value is number {
 
 export function readSquadSortNumericValue(
   row: EnrichedSquadRow,
-  sortKey: SquadSortKey
+  sortKey: SquadSortKey,
 ): number | null {
   const p = row.player;
   if (sortKey.startsWith('attr_')) {
@@ -613,7 +815,11 @@ export function readSquadSortNumericValue(
       if (isValidFiniteNumber(p.pressuresPer90) && p.pressuresPer90 >= 0) {
         return p.pressuresPer90;
       }
-      if (isValidFiniteNumber(p.pressuresAttempted) && isValidFiniteNumber(p.minutes) && p.minutes > 0) {
+      if (
+        isValidFiniteNumber(p.pressuresAttempted) &&
+        isValidFiniteNumber(p.minutes) &&
+        p.minutes > 0
+      ) {
         return (p.pressuresAttempted * 90) / p.minutes;
       }
       return null;
@@ -655,11 +861,7 @@ export function readSquadSortNumericValue(
   }
 }
 
-function compareNullableNumbers(
-  av: number | null,
-  bv: number | null,
-  dir: 1 | -1
-): number {
+function compareNullableNumbers(av: number | null, bv: number | null, dir: 1 | -1): number {
   if (av === null && bv === null) return 0;
   if (av === null) return 1;
   if (bv === null) return -1;
@@ -674,7 +876,7 @@ function fallbackAbilityAndNameTieBreak(a: EnrichedSquadRow, b: EnrichedSquadRow
 
 export function filterAndSortSquadRows(
   rows: EnrichedSquadRow[],
-  opts: SquadFilterOptions
+  opts: SquadFilterOptions,
 ): EnrichedSquadRow[] {
   const query = opts.search.trim().toLowerCase();
 
@@ -733,7 +935,7 @@ export function filterAndSortSquadRows(
     const primaryCmp = compareNullableNumbers(
       readSquadSortNumericValue(a, opts.sortKey),
       readSquadSortNumericValue(b, opts.sortKey),
-      dir
+      dir,
     );
     if (primaryCmp !== 0) return primaryCmp;
 

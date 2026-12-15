@@ -48,7 +48,7 @@ test('normalizeAnalystCitations removes brackets, duplicates and blanks', () => 
       null,
       'Staff · Directory',
     ]),
-    ['Hub · Finances', 'Squad · Roster', 'Staff · Directory']
+    ['Hub · Finances', 'Squad · Roster', 'Staff · Directory'],
   );
   assert.deepEqual(normalizeAnalystCitations('Hub · Finances'), []);
 });
@@ -67,10 +67,12 @@ test('inline citations are extracted, merged, and cleanly stripped from rendered
     'Hub · Finances',
     'Squad · Player Detail',
   ]);
-  assert.deepEqual(
-    mergeAnalystCitations(['Knowledge Base'], markdown),
-    ['Knowledge Base', 'Hub · Journey', 'Hub · Finances', 'Squad · Player Detail']
-  );
+  assert.deepEqual(mergeAnalystCitations(['Knowledge Base'], markdown), [
+    'Knowledge Base',
+    'Hub · Journey',
+    'Hub · Finances',
+    'Squad · Player Detail',
+  ]);
   assert.equal(
     stripInlineCitations(markdown),
     [
@@ -79,7 +81,7 @@ test('inline citations are extracted, merged, and cleanly stripped from rendered
       'Wolf Ackx is the best press-resistant forward.',
       'This repeats the finance source.',
       'A normal [bracket] is not a citation.',
-    ].join('\n')
+    ].join('\n'),
   );
   assert.equal(stripInlineCitations(null), '');
 });
@@ -111,12 +113,8 @@ test('offline briefing includes a citation footer list', () => {
 test('Analyst reply footer renders the grounded-in chips and copy text', () => {
   const read = (rel: string) =>
     readFileSync(new URL(`../components/${rel}`, import.meta.url), 'utf8');
-  const dispatch = readFileSync(
-    new URL('../hooks/useAnalystDispatch.ts', import.meta.url),
-    'utf8'
-  );
-  const source =
-    read('AutoSyncWorkspace.tsx') + dispatch + read('analyst/AnalystChatFeed.tsx');
+  const dispatch = readFileSync(new URL('../hooks/useAnalystDispatch.ts', import.meta.url), 'utf8');
+  const source = read('AutoSyncWorkspace.tsx') + dispatch + read('analyst/AnalystChatFeed.tsx');
   assert.match(source, /mergeAnalystCitations/);
   assert.match(source, /Grounded in/);
   assert.match(source, /turnCitations\.map/);

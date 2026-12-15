@@ -1,18 +1,6 @@
-import {
-  MatchLogEntry,
-  PlayerRecord,
-  RecruitmentCase,
-  StaffRecord,
-} from '../types/fm27';
-import {
-  buildDynamicSetPieceRoutines,
-  computeCompetitiveSummary,
-} from './fmSyncEngine';
-import {
-  ClubGovernanceState,
-  LastMatchTacticBlueprint,
-  RecruitmentTarget,
-} from '../types/fmSave';
+import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
+import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
+import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
@@ -33,10 +21,7 @@ import {
   buildMentoringOptimizationPlan,
   formatMentoringPlanForAnalyst,
 } from './mentoringOptimizer';
-import {
-  buildSeasonRecapReport,
-  formatSeasonRecapForAnalyst,
-} from './seasonRecapAwards';
+import { buildSeasonRecapReport, formatSeasonRecapForAnalyst } from './seasonRecapAwards';
 import {
   buildProjectedWageRoomSummary,
   formatProjectedWageRoomForAnalyst,
@@ -49,10 +34,7 @@ import {
 } from './bestXiSolver';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import type { DeepJourneyReport } from '../services/saveCache';
-import {
-  filterMeaningfulInstructions,
-  resolveSquadPlannerSlotMeta,
-} from './squadPlannerHelper';
+import { filterMeaningfulInstructions, resolveSquadPlannerSlotMeta } from './squadPlannerHelper';
 import {
   buildTacticOverrideKey,
   getSlotPositionBucket,
@@ -76,14 +58,8 @@ import {
   formatSaveCompatibilityForAnalyst,
   resolveSaveCompatibility,
 } from './fm27SaveCompatibility';
-import {
-  formatActivePlaybookForAnalyst,
-  getActivePlaybook,
-} from './personalPlaybook';
-import {
-  formatAgentQuotesForAnalyst,
-  readShortlistAgentQuotes,
-} from './shortlistAgentQuotes';
+import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
+import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
@@ -112,10 +88,7 @@ import {
   formatSignedCurrency,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
-import {
-  buildDecodedTrainingSummary,
-  formatDecodedSetPiecesSummary,
-} from './trainingPlanner';
+import { buildDecodedTrainingSummary, formatDecodedSetPiecesSummary } from './trainingPlanner';
 import { buildLiveKnowledgeGroundingBlock } from './knowledgeGrounding';
 import {
   countSquadPool,
@@ -138,9 +111,7 @@ export function formatCompactPositionRatings(player: PlayerRecord): string {
   if (entries.length === 0) return '';
 
   const upperMap = new Map<string, number>(entries);
-  const notable = entries
-    .filter(([, v]) => v >= 12)
-    .sort((a, b) => b[1] - a[1]);
+  const notable = entries.filter(([, v]) => v >= 12).sort((a, b) => b[1] - a[1]);
 
   // Explicitly expose low MC familiarity when an AMC/Winger has AMC >= 15 so
   // the analyst never mistakes an AMC-only creator (e.g. AMC:20, MC:2) for a CM.
@@ -150,7 +121,12 @@ export function formatCompactPositionRatings(player: PlayerRecord): string {
     notable.push(['MC', mcVal]);
   }
   const stVal = upperMap.get('ST') ?? upperMap.get('STC');
-  if (amcVal >= 15 && typeof stVal === 'number' && stVal >= 12 && !notable.some(([k]) => k === 'ST' || k === 'STC')) {
+  if (
+    amcVal >= 15 &&
+    typeof stVal === 'number' &&
+    stVal >= 12 &&
+    !notable.some(([k]) => k === 'ST' || k === 'STC')
+  ) {
     notable.push(['ST', stVal]);
   }
 
@@ -158,7 +134,10 @@ export function formatCompactPositionRatings(player: PlayerRecord): string {
     const topTwo = [...entries].sort((a, b) => b[1] - a[1]).slice(0, 2);
     return `PosFam[${topTwo.map(([k, v]) => `${k}:${v}`).join(',')}]`;
   }
-  return `PosFam[${notable.slice(0, 6).map(([k, v]) => `${k}:${v}`).join(',')}]`;
+  return `PosFam[${notable
+    .slice(0, 6)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',')}]`;
 }
 
 export type AnalystReasoningMode = 'deep_high' | 'max_xhigh' | 'fast_lite';
@@ -268,14 +247,12 @@ export function scrubRawCaPaTokens(text: string): string {
 export function assemblePriorityBudgetedContext(
   blocks: PriorityContextBlock[],
   maxChars: number = MAX_LIVE_ANALYST_CONTEXT_CHARS,
-  softMaxChars?: number
+  softMaxChars?: number,
 ): string {
   const nonEmpty = blocks.filter((b) => b.fullText.trim().length > 0);
   if (nonEmpty.length === 0) return '';
 
-  const activeText = new Map<string, string | null>(
-    nonEmpty.map((b) => [b.id, b.fullText])
-  );
+  const activeText = new Map<string, string | null>(nonEmpty.map((b) => [b.id, b.fullText]));
 
   const measureCurrent = (): number => {
     let total = 0;
@@ -404,9 +381,7 @@ export const SQUAD_PROFILE_LIMIT = 26;
  */
 export const LIVE_ANALYST_SOFT_MAX_CHARS = 10_000;
 
-export function buildLiveTacticalAnalystContext(
-  state: LiveAnalystStateInput
-): string {
+export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
   const {
     clubName,
     managerName,
@@ -450,7 +425,7 @@ export function buildLiveTacticalAnalystContext(
     return assemblePriorityBudgetedContext(
       blocks,
       MAX_LIVE_ANALYST_CONTEXT_CHARS,
-      LIVE_ANALYST_SOFT_MAX_CHARS
+      LIVE_ANALYST_SOFT_MAX_CHARS,
     );
   }
 
@@ -458,19 +433,18 @@ export function buildLiveTacticalAnalystContext(
   const summary = computeCompetitiveSummary(matches, saveDate);
   const setPiecePlan = buildDynamicSetPieceRoutines(players);
   const sponsorshipRows = buildSponsorshipPanelRows(
-    filterUsableSponsorshipDeals(decoded?.sponsorships) ?? []
+    filterUsableSponsorshipDeals(decoded?.sponsorships) ?? [],
   );
   const sponsorshipSummary =
     sponsorshipRows.length > 0
       ? ` | Sponsors: ${sponsorshipRows
           .slice(0, 4)
-          .map(
-            (row) =>
-              row.annualValueLabel === '--'
-                ? '--'
-                : `${row.annualValueLabel}/yr${
-                    row.expires !== '--' ? ` (to ${row.expires})` : ''
-                  }${row.datesReordered ? ' (dates reordered)' : ''}`
+          .map((row) =>
+            row.annualValueLabel === '--'
+              ? '--'
+              : `${row.annualValueLabel}/yr${
+                  row.expires !== '--' ? ` (to ${row.expires})` : ''
+                }${row.datesReordered ? ' (dates reordered)' : ''}`,
           )
           .join(', ')}`
       : '';
@@ -490,9 +464,7 @@ export function buildLiveTacticalAnalystContext(
   const nextCompetitionName = nextFixtureObj?.competition || null;
 
   // Use the exact same First-Team pool as InteractivePitchBuilder / TacticalWarRoom
-  const firstTeamPool = players.filter(
-    (p) => p.teamSlot === undefined || p.teamSlot === 0
-  );
+  const firstTeamPool = players.filter((p) => p.teamSlot === undefined || p.teamSlot === 0);
   const solverPool = firstTeamPool.length >= 11 ? firstTeamPool : players;
 
   const activeSuspensions =
@@ -506,9 +478,7 @@ export function buildLiveTacticalAnalystContext(
     blocks.push({
       id: 'save_compatibility',
       tier: 'P1',
-      fullText: `=== SAVE COMPATIBILITY ===\n${formatSaveCompatibilityForAnalyst(
-        compatibility
-      )}`,
+      fullText: `=== SAVE COMPATIBILITY ===\n${formatSaveCompatibilityForAnalyst(compatibility)}`,
     });
   }
   const payrollIsCanonical = Boolean(hydratedFmSave?.wageComplianceLabel);
@@ -526,7 +496,7 @@ export function buildLiveTacticalAnalystContext(
       balance: decoded?.finances?.balance ?? null,
       monthlyNet: cashflowLedger.latest?.netCashflow ?? null,
       monthlyBurnRate: runway?.monthlyBurnRate ?? null,
-    })
+    }),
   );
   const clubLines: string[] = [
     '=== LIVE CLUB SNAPSHOT ===',
@@ -545,10 +515,7 @@ export function buildLiveTacticalAnalystContext(
   if (decoded?.upcomingFixtures && decoded.upcomingFixtures.length > 0) {
     const upPreview = decoded.upcomingFixtures
       .slice(0, 3)
-      .map(
-        (f) =>
-          `${f.dateDmy || f.dateIso} [${f.competition}] vs ${f.opponent}(${f.venue})`
-      )
+      .map((f) => `${f.dateDmy || f.dateIso} [${f.competition}] vs ${f.opponent}(${f.venue})`)
       .join(' | ');
     clubLines.push(`Upcoming: ${upPreview}`);
   }
@@ -558,7 +525,7 @@ export function buildLiveTacticalAnalystContext(
     if (ls.nextOpponentStanding) {
       const no = ls.nextOpponentStanding;
       clubLines.push(
-        `Next Opp: ${no.clubName} #${no.position} (${no.points}pts,${no.played}GP,${no.goalDiff >= 0 ? '+' : ''}${no.goalDiff}GD)`
+        `Next Opp: ${no.clubName} #${no.position} (${no.points}pts,${no.played}GP,${no.goalDiff >= 0 ? '+' : ''}${no.goalDiff}GD)`,
       );
     }
     const tablePreview =
@@ -591,7 +558,7 @@ export function buildLiveTacticalAnalystContext(
     if (cr.matchdaySubsLimit) ruleBits.push(`Subs ${cr.matchdaySubsLimit}`);
     if (ruleBits.length > 0) {
       clubLines.push(
-        `Competition Registration Rules (${cr.competitionName || 'League'}): ${ruleBits.join(' · ')}`
+        `Competition Registration Rules (${cr.competitionName || 'League'}): ${ruleBits.join(' · ')}`,
       );
     }
   }
@@ -606,19 +573,17 @@ export function buildLiveTacticalAnalystContext(
       })
       .filter(Boolean);
     if (grpBits.length > 0) {
-      clubLines.push(
-        `Division Benchmarks (${db.clubCount} clubs): ${grpBits.join(' | ')}`
-      );
+      clubLines.push(`Division Benchmarks (${db.clubCount} clubs): ${grpBits.join(' | ')}`);
     }
   }
 
   // 2. Competition-Aware Suspensions & Active Injuries
   if (activeSuspensions.length > 0) {
     const blockingBans = activeSuspensions.filter((b) =>
-      isSuspensionActiveForCompetition(b, nextCompetitionName)
+      isSuspensionActiveForCompetition(b, nextCompetitionName),
     );
     const otherCompBans = activeSuspensions.filter(
-      (b) => !isSuspensionActiveForCompetition(b, nextCompetitionName)
+      (b) => !isSuspensionActiveForCompetition(b, nextCompetitionName),
     );
 
     if (blockingBans.length > 0) {
@@ -627,9 +592,9 @@ export function buildLiveTacticalAnalystContext(
           .slice(0, 8)
           .map(
             (b) =>
-              `${b.playerName || `UID ${b.playerUid}`} (${b.matchesRemaining}m ${b.competitionName} [${b.scope}] · ${b.reason})`
+              `${b.playerName || `UID ${b.playerUid}`} (${b.matchesRemaining}m ${b.competitionName} [${b.scope}] · ${b.reason})`,
           )
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
     if (otherCompBans.length > 0) {
@@ -638,9 +603,9 @@ export function buildLiveTacticalAnalystContext(
           .slice(0, 8)
           .map(
             (b) =>
-              `${b.playerName || `UID ${b.playerUid}`} (${b.matchesRemaining}m in ${b.competitionName} [${b.scope}] ONLY — ELIGIBLE for ${nextCompetitionName})`
+              `${b.playerName || `UID ${b.playerUid}`} (${b.matchesRemaining}m in ${b.competitionName} [${b.scope}] ONLY — ELIGIBLE for ${nextCompetitionName})`,
           )
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
   }
@@ -650,16 +615,19 @@ export function buildLiveTacticalAnalystContext(
       `Active Injuries (${decoded.activeInjuries.length}): ${decoded.activeInjuries
         .slice(0, 6)
         .map((i) => `${i.playerName || 'Player'} (${i.typeName})`)
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   } else {
     const injuredInSquad = players.filter((p) => p.status === 'Injured');
     clubLines.push(
       `Active Injuries: ${
         injuredInSquad.length > 0
-          ? injuredInSquad.slice(0, 6).map((p) => p.name).join(', ')
+          ? injuredInSquad
+              .slice(0, 6)
+              .map((p) => p.name)
+              .join(', ')
           : '0'
-      }`
+      }`,
     );
   }
 
@@ -668,7 +636,7 @@ export function buildLiveTacticalAnalystContext(
     (line) =>
       !line.startsWith('Upcoming: ') &&
       !line.startsWith('Table (') &&
-      !line.startsWith('Division Benchmarks (')
+      !line.startsWith('Division Benchmarks ('),
   );
   blocks.push({
     id: 'club_snapshot',
@@ -686,15 +654,17 @@ export function buildLiveTacticalAnalystContext(
       ? buildClubGovernanceState(hydratedFmSave.decodedPayload, players, liveDict)
       : hydratedFmSave?.governance);
   if (gov) {
-    const govLines: string[] = ['=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ==='];
+    const govLines: string[] = [
+      '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ===',
+    ];
     const mc = gov.managerContract;
     govLines.push(
       mc.available
         ? `Manager Contract: ${mc.managerName} | Wage: ${formatWeeklyWage(mc.wagePw)} | Expires: ${formatContractExpiry(mc.expires)}${mc.contractExpiryMonths != null ? ` (${mc.contractExpiryMonths}m left)` : ''}${mc.jobSecurity ? ` | Job Security: ${mc.jobSecurity}` : ''}`
-        : `Manager Contract: ${mc.managerName} (contract details not exposed in this save)`
+        : `Manager Contract: ${mc.managerName} (contract details not exposed in this save)`,
     );
     govLines.push(
-      `Board Rating: ${gov.boardConfidence.available ? `${gov.boardConfidence.grade || gov.boardConfidence.score || 'Available'}${gov.boardConfidence.summary ? ` (${gov.boardConfidence.summary})` : ''}` : 'Not exposed in this FM27 save'} | Supporter Rating: ${gov.supporterConfidence.available ? `${gov.supporterConfidence.grade || gov.supporterConfidence.score || 'Available'}${gov.supporterConfidence.summary ? ` (${gov.supporterConfidence.summary})` : ''}` : 'Not exposed in this FM27 save'}`
+      `Board Rating: ${gov.boardConfidence.available ? `${gov.boardConfidence.grade || gov.boardConfidence.score || 'Available'}${gov.boardConfidence.summary ? ` (${gov.boardConfidence.summary})` : ''}` : 'Not exposed in this FM27 save'} | Supporter Rating: ${gov.supporterConfidence.available ? `${gov.supporterConfidence.grade || gov.supporterConfidence.score || 'Available'}${gov.supporterConfidence.summary ? ` (${gov.supporterConfidence.summary})` : ''}` : 'Not exposed in this FM27 save'}`,
     );
     if (gov.boardObjectives.length > 0) {
       govLines.push(
@@ -702,9 +672,9 @@ export function buildLiveTacticalAnalystContext(
           .slice(0, 6)
           .map(
             (o) =>
-              `${o.title}${o.target ? `: ${o.target}` : ''}${o.importance ? ` [${o.importance}]` : ''}${o.status ? ` (${o.status})` : ''}`
+              `${o.title}${o.target ? `: ${o.target}` : ''}${o.importance ? ` [${o.importance}]` : ''}${o.status ? ` (${o.status})` : ''}`,
           )
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
     if (gov.clubPromises.length > 0) {
@@ -722,7 +692,7 @@ export function buildLiveTacticalAnalystContext(
                     : '';
             return `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${roleDetail}${pr.dueDate ? ` by ${pr.dueDate}` : ''}${pr.status ? ` [${pr.status}]` : ''}`;
           })
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
     const boardRequestsLine = formatBoardRequestsSummary(gov.boardRequests);
@@ -737,16 +707,16 @@ export function buildLiveTacticalAnalystContext(
     if (pendingRenewalsLine) {
       govLines.push(`Pending Contract Renewals: ${pendingRenewalsLine}`);
     }
-    const agentDiscussionsLine = formatAgentContractDiscussionsSummary(gov.agentContractDiscussions);
+    const agentDiscussionsLine = formatAgentContractDiscussionsSummary(
+      gov.agentContractDiscussions,
+    );
     if (agentDiscussionsLine) {
       govLines.push(`Agent Contract Discussions: ${agentDiscussionsLine}`);
     }
     const atRiskPromises = gov.playerPromiseAudits.filter(
-      (a) => a.status === 'breached' || a.status === 'at_risk'
+      (a) => a.status === 'breached' || a.status === 'at_risk',
     );
-    const onTrackPromises = gov.playerPromiseAudits.filter(
-      (a) => a.status === 'on_track'
-    );
+    const onTrackPromises = gov.playerPromiseAudits.filter((a) => a.status === 'on_track');
     if (atRiskPromises.length > 0 || onTrackPromises.length > 0) {
       govLines.push(
         `Squad Playing-Time Promise Audit (${atRiskPromises.length} At Risk/Breached, ${onTrackPromises.length} On Track): ${[
@@ -755,14 +725,12 @@ export function buildLiveTacticalAnalystContext(
         ]
           .map(
             (a) =>
-              `${a.playerName}[${a.status}]: Promised "${a.promisedPlayingTime}" vs ${a.actualMinutesSharePct}% mins (${a.minutesPlayed}m)`
+              `${a.playerName}[${a.status}]: Promised "${a.promisedPlayingTime}" vs ${a.actualMinutesSharePct}% mins (${a.minutesPlayed}m)`,
           )
-          .join(' | ')}`
+          .join(' | ')}`,
       );
     }
-    const govCompactLines = govLines.filter(
-      (line) => !line.startsWith('Board Rating: ')
-    );
+    const govCompactLines = govLines.filter((line) => !line.startsWith('Board Rating: '));
     blocks.push({
       id: 'governance_promises',
       tier: 'P0',
@@ -776,13 +744,13 @@ export function buildLiveTacticalAnalystContext(
   const lastTactic =
     state.liveLastMatchTactic ??
     (hydratedFmSave?.decodedPayload
-      ? buildLastMatchTacticBlueprint(
+      ? (buildLastMatchTacticBlueprint(
           hydratedFmSave.decodedPayload,
           players,
           0,
           roleOverrides,
-          liveDict
-        ) ?? hydratedFmSave?.lastMatchTactic
+          liveDict,
+        ) ?? hydratedFmSave?.lastMatchTactic)
       : hydratedFmSave?.lastMatchTactic);
   if (lastTactic) {
     const tacLines: string[] = [
@@ -791,7 +759,7 @@ export function buildLiveTacticalAnalystContext(
     ];
     if (lastTactic.opponent) {
       tacLines.push(
-        `Last Match: ${lastTactic.matchDate || ''} vs ${lastTactic.opponent}${lastTactic.score ? ` (${lastTactic.result || ''} ${lastTactic.score})` : ''}`.trim()
+        `Last Match: ${lastTactic.matchDate || ''} vs ${lastTactic.opponent}${lastTactic.score ? ` (${lastTactic.result || ''} ${lastTactic.score})` : ''}`.trim(),
       );
     }
     const ti = lastTactic.teamInstructions;
@@ -816,7 +784,7 @@ export function buildLiveTacticalAnalystContext(
     const oopTi = oopTiList.join(', ');
     if (ipTi || trTi || oopTi) {
       tacLines.push(
-        `Team Instructions -> IP[${ipTi || 'Default'}] | Trans[${trTi || 'Default'}] | OOP[${oopTi || 'Default'}]`
+        `Team Instructions -> IP[${ipTi || 'Default'}] | Trans[${trTi || 'Default'}] | OOP[${oopTi || 'Default'}]`,
       );
     }
     if (lastTactic.starters.length > 0) {
@@ -858,21 +826,28 @@ export function buildLiveTacticalAnalystContext(
         const rtStr = s.lastMatchRating != null ? ` ${s.lastMatchRating.toFixed(1)}rt` : '';
         return `${shiftStr}:${s.playerName || 'Vacant'}(IP:${ipTag}${effIp}/OOP:${oopTag}${effOop}${rtStr}${piStr})`;
       });
-      tacLines.push(`Starters Used (auto-decoded from .fm save; ~ = inferred): ${starterBits.join(' | ')}`);
+      tacLines.push(
+        `Starters Used (auto-decoded from .fm save; ~ = inferred): ${starterBits.join(' | ')}`,
+      );
     }
     if (lastTactic.substitutes.length > 0) {
       tacLines.push(
         `Matchday Subs: ${lastTactic.substitutes
           .slice(0, 7)
-          .map((sub) => `${sub.playerName}(${sub.position || 'Sub'}${sub.lastMatchRating != null ? `,${sub.lastMatchRating.toFixed(1)}rt` : ''})`)
-          .join(' | ')}`
+          .map(
+            (sub) =>
+              `${sub.playerName}(${sub.position || 'Sub'}${sub.lastMatchRating != null ? `,${sub.lastMatchRating.toFixed(1)}rt` : ''})`,
+          )
+          .join(' | ')}`,
       );
     }
     if (lastTactic.tacticalEffectivenessNotes.length > 0) {
-      tacLines.push(`Patch 27.1.0 Audit: ${lastTactic.tacticalEffectivenessNotes.slice(0, 3).join(' | ')}`);
+      tacLines.push(
+        `Patch 27.1.0 Audit: ${lastTactic.tacticalEffectivenessNotes.slice(0, 3).join(' | ')}`,
+      );
     }
     const tacCompactLines = tacLines.filter(
-      (line) => !line.startsWith('Matchday Subs: ') && !line.startsWith('Patch 27.1.0 Audit: ')
+      (line) => !line.startsWith('Matchday Subs: ') && !line.startsWith('Patch 27.1.0 Audit: '),
     );
     blocks.push({
       id: 'last_tactic',
@@ -913,16 +888,10 @@ export function buildLiveTacticalAnalystContext(
     };
   });
 
-  if (
-    state.activeLineupOverride &&
-    state.activeLineupOverride.slots.length > 0
-  ) {
+  if (state.activeLineupOverride && state.activeLineupOverride.slots.length > 0) {
     const ov = state.activeLineupOverride;
     const ovCompact = ov.slots
-      .map(
-        (s) =>
-          `${s.slotId}:${s.playerName}(${s.ipRole}/${s.oopRole},C${s.condition ?? '?'}%)`
-      )
+      .map((s) => `${s.slotId}:${s.playerName}(${s.ipRole}/${s.oopRole},C${s.condition ?? '?'}%)`)
       .join(' | ');
     blocks.push({
       id: 'war_room_xi',
@@ -937,8 +906,7 @@ export function buildLiveTacticalAnalystContext(
     const xiCompact = effectiveWarRoomXi
       .filter((s) => s.player)
       .map(
-        (s) =>
-          `${s.label}:${s.player!.name}(${s.combinedFitPct}%,C${s.player!.condition ?? '?'}%)`
+        (s) => `${s.label}:${s.player!.name}(${s.combinedFitPct}%,C${s.player!.condition ?? '?'}%)`,
       )
       .join(' | ');
     const header =
@@ -956,7 +924,10 @@ export function buildLiveTacticalAnalystContext(
   if (fullFitSolved.startingXI.some((s) => s.player)) {
     const fullXiLine = fullFitSolved.startingXI
       .filter((s) => s.player)
-      .map((s) => `${s.label}:${s.player!.name}(${s.player!.ability.toFixed(1)}★,${s.combinedFitPct}%)`)
+      .map(
+        (s) =>
+          `${s.label}:${s.player!.name}(${s.player!.ability.toFixed(1)}★,${s.combinedFitPct}%)`,
+      )
       .join(' | ');
     const bTeamLine = fullFitSolved.rotatedBTeam
       .filter((s) => s.player)
@@ -978,8 +949,7 @@ export function buildLiveTacticalAnalystContext(
     players,
     saveDate,
     {
-      balanceNum:
-        hydratedFmSave?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
+      balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
       wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
       wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
@@ -995,8 +965,7 @@ export function buildLiveTacticalAnalystContext(
         hydratedFmSave?.competitionRules?.competitionName ??
         null,
       leaguePosition: ls?.position ?? null,
-      totalClubs:
-        ls?.totalTeams ?? hydratedFmSave?.divisionBenchmarks?.clubCount ?? null,
+      totalClubs: ls?.totalTeams ?? hydratedFmSave?.divisionBenchmarks?.clubCount ?? null,
       points: ls?.points ?? null,
       played: ls?.played ?? null,
       competitionRules: hydratedFmSave?.competitionRules ?? null,
@@ -1004,14 +973,13 @@ export function buildLiveTacticalAnalystContext(
         typeof decoded?.transferWindows?.isOpen === 'boolean'
           ? decoded.transferWindows.isOpen
           : null,
-      boardObjectiveSummary:
-        hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
+      boardObjectiveSummary: hydratedFmSave?.governance?.boardObjectives?.[0]?.target ?? null,
       mentoringGroups: decoded?.mentoring ?? null,
       captainNames: [
         hydratedFmSave?.governance?.captaincy?.captainName,
         hydratedFmSave?.governance?.captaincy?.viceCaptainName,
       ].filter((n): n is string => Boolean(n && n.trim())),
-    }
+    },
   );
 
   const cal = transferAudit.leagueLevelCalibration;
@@ -1030,8 +998,8 @@ export function buildLiveTacticalAnalystContext(
       .join(', ') || 'None';
   const hasDecodedCaptaincy = Boolean(
     hydratedFmSave?.governance?.captaincy &&
-      (hydratedFmSave.governance.captaincy.captainUid != null ||
-        hydratedFmSave.governance.captaincy.viceCaptainUid != null)
+    (hydratedFmSave.governance.captaincy.captainUid != null ||
+      hydratedFmSave.governance.captaincy.viceCaptainUid != null),
   );
   const scopeLine = hasDecodedCaptaincy
     ? 'Scope (fmsave 0.18.0): agreed future transfers/loans are not decoded — trust manager notes; captaincy armbands decoded from save.'
@@ -1044,7 +1012,7 @@ export function buildLiveTacticalAnalystContext(
   ];
   if (transferAudit.tierBenchmarks.divisionDeficits.length > 0) {
     calibrationLines.push(
-      `Div Gaps: ${transferAudit.tierBenchmarks.divisionDeficits.slice(0, 3).join(' | ')}`
+      `Div Gaps: ${transferAudit.tierBenchmarks.divisionDeficits.slice(0, 3).join(' | ')}`,
     );
   }
   const loanWatchSummary = buildLoanWatchSummary({
@@ -1065,9 +1033,7 @@ export function buildLiveTacticalAnalystContext(
     const depthLines = transferAudit.positionalNeeds
       .filter(
         (n) =>
-          n.players.length > 0 ||
-          n.status === 'Need Signing' ||
-          n.status === 'Promote Internal'
+          n.players.length > 0 || n.status === 'Need Signing' || n.status === 'Promote Internal',
       )
       .map((n) => {
         const ranked = n.seniorPrimaryPlayers
@@ -1086,9 +1052,7 @@ export function buildLiveTacticalAnalystContext(
             ? `, +${n.academyProspectPlayers.length} academy`
             : '';
         const coverNote =
-          n.secondaryCoverPlayers.length > 0
-            ? `, +${n.secondaryCoverPlayers.length} cover`
-            : '';
+          n.secondaryCoverPlayers.length > 0 ? `, +${n.secondaryCoverPlayers.length} cover` : '';
         const statusLabel =
           n.status === 'Need Signing'
             ? 'Need Signing'
@@ -1107,9 +1071,11 @@ export function buildLiveTacticalAnalystContext(
           n.status === 'Need Signing' ||
           n.status === 'Promote Internal' ||
           n.hasSuccessionGap ||
-          n.status === 'Overstocked'
+          n.status === 'Overstocked',
       )
-      .map((n) => `${n.code} (${n.status}: ${n.currentCount} senior, ${n.effectiveReadyCount} ready)`);
+      .map(
+        (n) => `${n.code} (${n.status}: ${n.currentCount} senior, ${n.effectiveReadyCount} ready)`,
+      );
     const depthHeader = `=== TRANSFERS & SQUAD ADVICE POSITIONAL DEPTH CHART (First-Team Floor: ${transferAudit.tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ Ready / ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ Starter) ===`;
     blocks.push({
       id: 'transfers_depth',
@@ -1124,15 +1090,12 @@ export function buildLiveTacticalAnalystContext(
 
   // 5b. Authoritative Transfers & Squad Advice Action Plan (exact match with Transfers -> Squad Advice tab)
   const isSurplusPlayer = (p: PlayerRecord): boolean =>
-    p.status === 'Surplus' ||
-    /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
 
-  const adviceById = new Map(
-    transferAudit.playerAdvice.map((a) => [a.player.id, a])
-  );
+  const adviceById = new Map(transferAudit.playerAdvice.map((a) => [a.player.id, a]));
 
   const positionByName = new Map<string, string>(
-    players.map((p) => [p.name.toLowerCase(), p.position])
+    players.map((p) => [p.name.toLowerCase(), p.position]),
   );
   const formatYouthSuccessorPart = (tags: string[]): string => {
     const youthTag = tags.find((t) => t.startsWith('Youth Ready: '));
@@ -1149,18 +1112,14 @@ export function buildLiveTacticalAnalystContext(
       `IN-GAME SURPLUS TO REQUIREMENTS (Active Sale Targets — Listed in FM27, DO NOT PICK ON BENCH/XI IF COVER EXISTS): ${surplusPlayers
         .map(
           (p) =>
-            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw)},${p.minutes}m,${p.goals}G/${p.xG.toFixed(2)}xG,${p.assists}A)`
+            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw)},${p.minutes}m,${p.goals}G/${p.xG.toFixed(2)}xG,${p.assists}A)`,
         )
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 
-  const sellList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Sell / Transfer List'
-  );
-  const appRecommendedOnlySales = sellList.filter(
-    (a) => !isSurplusPlayer(a.player)
-  );
+  const sellList = transferAudit.playerAdvice.filter((a) => a.verdict === 'Sell / Transfer List');
+  const appRecommendedOnlySales = sellList.filter((a) => !isSurplusPlayer(a.player));
   if (appRecommendedOnlySales.length > 0) {
     actionPlanLines.push(
       `APP ADVICE — Recommended to Sell (NOT Listed In-Game Yet): ${appRecommendedOnlySales
@@ -1168,7 +1127,7 @@ export function buildLiveTacticalAnalystContext(
           const succPart = formatYouthSuccessorPart(a.tags);
           return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},InGame:${a.player.status}${succPart})`;
         })
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
   const inGameListedWithYouth = sellList.filter((a) => isSurplusPlayer(a.player));
@@ -1179,23 +1138,23 @@ export function buildLiveTacticalAnalystContext(
           const succPart = formatYouthSuccessorPart(a.tags);
           return `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},IN-GAME SURPLUS${succPart})`;
         })
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 
   const replaceList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Replace Before Selling'
+    (a) => a.verdict === 'Replace Before Selling',
   );
   if (replaceList.length > 0) {
     actionPlanLines.push(
       `Replace Before Selling: ${replaceList
         .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)})`)
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 
   const promoteYouthList = transferAudit.playerAdvice.filter((a) =>
-    a.tags.some((t) => t.startsWith('Promote to Backup'))
+    a.tags.some((t) => t.startsWith('Promote to Backup')),
   );
   if (promoteYouthList.length > 0) {
     actionPlanLines.push(
@@ -1204,51 +1163,55 @@ export function buildLiveTacticalAnalystContext(
           const tag = a.tags.find((t) => t.startsWith('Promote to Backup'))!;
           return `${a.player.name}(${a.player.position},${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${formatWeeklyWage(a.player.wagePw)},${tag})`;
         })
-        .join(' | ')}`
+        .join(' | ')}`,
     );
   }
 
-  const protectList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Protect Youth Asset'
-  );
+  const protectList = transferAudit.playerAdvice.filter((a) => a.verdict === 'Protect Youth Asset');
   if (protectList.length > 0) {
     actionPlanLines.push(
       `Protect Youth Asset: ${protectList
-        .map((a) => `${a.player.name}(${a.player.position},exp ${formatContractExpiry(a.player.expires)})`)
-        .join(' | ')}`
+        .map(
+          (a) =>
+            `${a.player.name}(${a.player.position},exp ${formatContractExpiry(a.player.expires)})`,
+        )
+        .join(' | ')}`,
     );
   }
 
-  const renewList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Renew Now'
-  );
+  const renewList = transferAudit.playerAdvice.filter((a) => a.verdict === 'Renew Now');
   if (renewList.length > 0) {
     actionPlanLines.push(
       `Renew Now: ${renewList
-        .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
-        .join(' | ')}`
+        .map(
+          (a) =>
+            `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`,
+        )
+        .join(' | ')}`,
     );
   }
 
-  const letExpireList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Let Expire'
-  );
+  const letExpireList = transferAudit.playerAdvice.filter((a) => a.verdict === 'Let Expire');
   if (letExpireList.length > 0) {
     actionPlanLines.push(
       `Let Expire: ${letExpireList
-        .map((a) => `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`)
-        .join(' | ')}`
+        .map(
+          (a) =>
+            `${a.player.name}(${a.player.position},${formatWeeklyWage(a.player.wagePw)},exp ${formatContractExpiry(a.player.expires)})`,
+        )
+        .join(' | ')}`,
     );
   }
 
-  const loanList = transferAudit.playerAdvice.filter(
-    (a) => a.verdict === 'Loan Out'
-  );
+  const loanList = transferAudit.playerAdvice.filter((a) => a.verdict === 'Loan Out');
   if (loanList.length > 0) {
     actionPlanLines.push(
       `Loan Out (Dev Loans — Lock Regular Starter + Recall Clause): ${loanList
-        .map((a) => `${a.player.name}(${formatAge(a.player.age)}y,${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${a.primaryBucketCode})`)
-        .join(' | ')}`
+        .map(
+          (a) =>
+            `${a.player.name}(${formatAge(a.player.age)}y,${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${a.primaryBucketCode})`,
+        )
+        .join(' | ')}`,
     );
   }
 
@@ -1260,7 +1223,7 @@ export function buildLiveTacticalAnalystContext(
         line.startsWith('Sell / Transfer List') ||
         line.startsWith('APP ADVICE — Recommended to Sell') ||
         line.startsWith('Renew Now:') ||
-        line.startsWith('Loan Out')
+        line.startsWith('Loan Out'),
     );
     const header = '=== TRANSFERS & SQUAD ADVICE ACTION PLAN (MUST MATCH TRANSFERS TAB) ===';
     blocks.push({
@@ -1289,7 +1252,7 @@ export function buildLiveTacticalAnalystContext(
       .map((t) => `${t.name}(Cor${t.corners})`)
       .join(', ');
     const decodedSetPiecesLine = formatDecodedSetPiecesSummary(
-      hydratedFmSave?.decodedPayload?.setPieces
+      hydratedFmSave?.decodedPayload?.setPieces,
     );
     blocks.push({
       id: 'set_pieces',
@@ -1318,15 +1281,12 @@ export function buildLiveTacticalAnalystContext(
 
     const plannerStr = displaySlots
       .slice(0, 14)
-      .map(
-        ({ raw, meta }) =>
-          `${meta.code}:${raw.playerNames.slice(0, 2).join('>')}`
-      )
+      .map(({ raw, meta }) => `${meta.code}:${raw.playerNames.slice(0, 2).join('>')}`)
       .join(' | ');
 
     const nextSeasonSlots = plannerSlots.filter((s) => (s.seasonOffset ?? 0) === 1);
     const nextSeasonMap = new Map<number, number>(
-      nextSeasonSlots.map((s) => [s.slot, s.playerNames.length])
+      nextSeasonSlots.map((s) => [s.slot, s.playerNames.length]),
     );
     const thinNextYear =
       nextSeasonMap.size > 0
@@ -1365,9 +1325,7 @@ export function buildLiveTacticalAnalystContext(
           expires: s.expires ?? MISSING_VALUE,
           secondaryJob: s.secondaryJob ?? null,
           jobRatings: s.jobRatings ?? null,
-          scoutingKnowledge: Array.isArray(s.scoutingKnowledge)
-            ? s.scoutingKnowledge
-            : undefined,
+          scoutingKnowledge: Array.isArray(s.scoutingKnowledge) ? s.scoutingKnowledge : undefined,
           notes: '',
         }));
   if (effectiveStaff.length > 0) {
@@ -1391,28 +1349,25 @@ export function buildLiveTacticalAnalystContext(
       })
       .filter((entry): entry is string => Boolean(entry))
       .slice(0, 4);
-    const staffPayrollLabel = formatWeeklyStaffPayroll(
-      computeWeeklyStaffPayroll(effectiveStaff)
-    );
+    const staffPayrollLabel = formatWeeklyStaffPayroll(computeWeeklyStaffPayroll(effectiveStaff));
     // Ratings come from the same staffRatings selectors the Staff tab renders, so the
     // Analyst cannot quote a different best coach/scout/physio than the UI.
     const ratedStaff = (effectiveStaff as StaffRecord[]).filter(
-      (st) =>
-        st.attributes && typeof st.attributes.attacking === 'number'
+      (st) => st.attributes && typeof st.attributes.attacking === 'number',
     );
     const departmentRatings = ratedStaff.slice(0, 8).map((st) => {
       const headline = getStaffHeadlineDisplay(st);
       const rating =
-        headline.stars === null ? headline.label : `${headline.label} ${formatStars(headline.stars)}`;
+        headline.stars === null
+          ? headline.label
+          : `${headline.label} ${formatStars(headline.stars)}`;
       return `${st.name}(${classifyStaffDepartment(st)} — ${rating})`;
     });
     const departmentLeads =
       ratedStaff.length > 0
         ? buildUnifiedStaffMatrix(ratedStaff).map((row) => {
             const overload =
-              row.leadUnitCount >= 3
-                ? `, ${row.leadUnitCount} units overloaded`
-                : '';
+              row.leadUnitCount >= 3 ? `, ${row.leadUnitCount} units overloaded` : '';
             return `${row.label}: ${row.leadStaffName} (${formatStars(row.stars)}${overload})`;
           })
         : [];
@@ -1420,9 +1375,7 @@ export function buildLiveTacticalAnalystContext(
     // a dense squad cannot silently drop the Analyst's staff block. The compact form
     // retains payroll, unit leads, and the Preferred Job Affinity guardrail.
     const staffCompactText = `=== BACKROOM STAFF (${effectiveStaff.length}) ===\nWeekly Staff Payroll: ${staffPayrollLabel}${
-      departmentLeads.length > 0
-        ? `\nDepartment Leads: ${departmentLeads.join(' | ')}`
-        : ''
+      departmentLeads.length > 0 ? `\nDepartment Leads: ${departmentLeads.join(' | ')}` : ''
     }${
       preferredJobs.length > 0
         ? `\n${PREFERRED_JOB_AFFINITY_CAPTION}: ${preferredJobs.slice(0, 4).join(' | ')}`
@@ -1444,11 +1397,7 @@ export function buildLiveTacticalAnalystContext(
         departmentRatings.length > 0
           ? `\nDepartment Ratings (shared with Staff tab): ${departmentRatings.join(' | ')}`
           : ''
-      }${
-        departmentLeads.length > 0
-          ? `\nDepartment Leads: ${departmentLeads.join(' | ')}`
-          : ''
-      }${
+      }${departmentLeads.length > 0 ? `\nDepartment Leads: ${departmentLeads.join(' | ')}` : ''}${
         preferredJobs.length > 0
           ? `\n${PREFERRED_JOB_AFFINITY_CAPTION}: ${preferredJobs.join(' | ')}`
           : ''
@@ -1499,28 +1448,28 @@ export function buildLiveTacticalAnalystContext(
       currentSeason !== 'ALL' ? currentSeason : deriveFootballSeasonLabel(saveDate);
     const scopeBreakdown = summarizeMatchesByScope(
       matches,
-      activeSeasonScope !== 'Unknown Season' ? activeSeasonScope : undefined
+      activeSeasonScope !== 'Unknown Season' ? activeSeasonScope : undefined,
     );
 
     const scopeLines: string[] = [];
     if (scopeBreakdown.competitive.played > 0) {
       scopeLines.push(
-        `Competitive (${activeSeasonScope} League+Cup): ${formatBucketCompactSummary(scopeBreakdown.competitive)}`
+        `Competitive (${activeSeasonScope} League+Cup): ${formatBucketCompactSummary(scopeBreakdown.competitive)}`,
       );
     }
     if (scopeBreakdown.league.played > 0) {
       scopeLines.push(
-        `League Only (${activeSeasonScope}): ${formatBucketCompactSummary(scopeBreakdown.league)}`
+        `League Only (${activeSeasonScope}): ${formatBucketCompactSummary(scopeBreakdown.league)}`,
       );
     }
     if (scopeBreakdown.cup.played > 0) {
       scopeLines.push(
-        `Cup Only (${activeSeasonScope}): ${formatBucketCompactSummary(scopeBreakdown.cup)}`
+        `Cup Only (${activeSeasonScope}): ${formatBucketCompactSummary(scopeBreakdown.cup)}`,
       );
     }
     if (scopeBreakdown.friendly.played > 0) {
       scopeLines.push(
-        `Friendlies Only (${activeSeasonScope} — DO NOT mix into competitive form): ${formatBucketCompactSummary(scopeBreakdown.friendly)}`
+        `Friendlies Only (${activeSeasonScope} — DO NOT mix into competitive form): ${formatBucketCompactSummary(scopeBreakdown.friendly)}`,
       );
     }
     if (seasons.length > 1) {
@@ -1537,7 +1486,7 @@ export function buildLiveTacticalAnalystContext(
     }
 
     const recentCompMatches = matches.filter(
-      (m) => classifyMatchCompetitionBucket(m.competition) !== 'friendly'
+      (m) => classifyMatchCompetitionBucket(m.competition) !== 'friendly',
     );
     const recentToList =
       recentCompMatches.length > 0 ? recentCompMatches.slice(0, 6) : matches.slice(0, 5);
@@ -1567,7 +1516,7 @@ export function buildLiveTacticalAnalystContext(
 
   // 7a. Decoded Club Training Schedule (when present in .fm save) — P2
   const trainingSummary = buildDecodedTrainingSummary(
-    decoded?.training as Record<string, unknown> | null | undefined
+    decoded?.training as Record<string, unknown> | null | undefined,
   );
   if (trainingSummary) {
     blocks.push({
@@ -1582,7 +1531,7 @@ export function buildLiveTacticalAnalystContext(
   const playVsInstr = buildPlayVsInstructionsReport(
     matches,
     hydratedFmSave?.lastMatchTactic ?? null,
-    players
+    players,
   );
   if (playVsInstr.hasEnoughData) {
     blocks.push({
@@ -1612,10 +1561,7 @@ export function buildLiveTacticalAnalystContext(
       compactText: `3-Tier Depth: ${threeTierDepth.headline}`,
     });
 
-    const mentoringPlan = buildMentoringOptimizationPlan(
-      players,
-      decoded?.mentoring || []
-    );
+    const mentoringPlan = buildMentoringOptimizationPlan(players, decoded?.mentoring || []);
     if (
       mentoringPlan.badInfluences.length > 0 ||
       mentoringPlan.recommendedGroups.length > 0 ||
@@ -1653,9 +1599,18 @@ export function buildLiveTacticalAnalystContext(
   // 7b. Save-to-Save Journey Trajectory (when 2+ snapshots cached) — P0 Protected
   if (latestJourneyReport) {
     const jr = latestJourneyReport;
-    const imp = jr.improved.slice(0, 4).map((i) => `${i.title}${i.deltaLabel ? ` (${i.deltaLabel})` : ''}`).join(' | ');
-    const wor = jr.worsened.slice(0, 4).map((i) => `${i.title}${i.deltaLabel ? ` (${i.deltaLabel})` : ''}`).join(' | ');
-    const note = jr.thingsToNote.slice(0, 3).map((i) => `${i.title}: ${i.detail}`).join(' | ');
+    const imp = jr.improved
+      .slice(0, 4)
+      .map((i) => `${i.title}${i.deltaLabel ? ` (${i.deltaLabel})` : ''}`)
+      .join(' | ');
+    const wor = jr.worsened
+      .slice(0, 4)
+      .map((i) => `${i.title}${i.deltaLabel ? ` (${i.deltaLabel})` : ''}`)
+      .join(' | ');
+    const note = jr.thingsToNote
+      .slice(0, 3)
+      .map((i) => `${i.title}: ${i.detail}`)
+      .join(' | ');
     const fmtSigned = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
     const topDeltas = jr.playerStatDeltas
       .slice(0, 4)
@@ -1663,7 +1618,7 @@ export function buildLiveTacticalAnalystContext(
         (p) =>
           `${p.name} (${fmtSigned(p.goalsDelta)}G/${fmtSigned(p.assistsDelta)}A/${fmtSigned(p.minutesDelta)}m${
             p.ratingTo != null ? `, ${p.ratingTo.toFixed(2)}rt` : ''
-          })`
+          })`,
       )
       .join(', ');
     const compTo = jr.competitionComparison?.to;
@@ -1726,7 +1681,8 @@ export function buildLiveTacticalAnalystContext(
     const unitB = b.teamSlot === undefined || b.teamSlot === 0 ? 0 : 1;
     const hasAction = (p: PlayerRecord) => {
       const adv = adviceById.get(p.id);
-      return adv && (adv.verdict !== 'Hold' || adv.tags.some((t) => t.startsWith('Promote to Backup')))
+      return adv &&
+        (adv.verdict !== 'Hold' || adv.tags.some((t) => t.startsWith('Promote to Backup')))
         ? 0
         : 1;
     };
@@ -1741,18 +1697,14 @@ export function buildLiveTacticalAnalystContext(
     );
   });
 
-  const queriedPlayers = queryLower
-    ? sortedSquad.filter((p) => isMentionedInQuery(p))
-    : [];
+  const queriedPlayers = queryLower ? sortedSquad.filter((p) => isMentionedInQuery(p)) : [];
   const xiPlayerIds = new Set(
-    effectiveWarRoomXi
-      .map((s) => s.player?.id)
-      .filter((id): id is string => Boolean(id))
+    effectiveWarRoomXi.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
   );
   const promiseRiskNames = new Set(
     (gov?.playerPromiseAudits ?? [])
       .filter((a) => a.status === 'breached' || a.status === 'at_risk')
-      .map((a) => a.playerName.toLowerCase())
+      .map((a) => a.playerName.toLowerCase()),
   );
   const suspendedIds = new Set(
     players
@@ -1760,10 +1712,10 @@ export function buildLiveTacticalAnalystContext(
         activeSuspensions.some(
           (b) =>
             (typeof p.uid === 'number' && b.playerUid === p.uid) ||
-            (b.playerName && b.playerName.toLowerCase() === p.name.toLowerCase())
-        )
+            (b.playerName && b.playerName.toLowerCase() === p.name.toLowerCase()),
+        ),
       )
-      .map((p) => p.id)
+      .map((p) => p.id),
   );
 
   // Deterministic squad priority ordering:
@@ -1790,7 +1742,7 @@ export function buildLiveTacticalAnalystContext(
         promiseRiskNames.has(p.name.toLowerCase()) ||
         Boolean(adv?.tags.some((t) => t.startsWith('Promote to Backup')))
       );
-    })
+    }),
   );
   pushUnique(sortedSquad);
   // Priority-ordered head of the pool. This is the ONLY squad table in the prompt, so the header
@@ -1810,16 +1762,10 @@ export function buildLiveTacticalAnalystContext(
     const pBans = activeSuspensions.filter(
       (b) =>
         (typeof p.uid === 'number' && b.playerUid === p.uid) ||
-        (b.playerName && b.playerName.toLowerCase() === p.name.toLowerCase())
+        (b.playerName && b.playerName.toLowerCase() === p.name.toLowerCase()),
     );
-    const blocksNext = pBans.some((b) =>
-      isSuspensionActiveForCompetition(b, nextCompetitionName)
-    );
-    const banTag = blocksNext
-      ? ' [BANNED]'
-      : pBans.length > 0
-        ? ' [CUP-BAN]'
-        : '';
+    const blocksNext = pBans.some((b) => isSuspensionActiveForCompetition(b, nextCompetitionName));
+    const banTag = blocksNext ? ' [BANNED]' : pBans.length > 0 ? ' [CUP-BAN]' : '';
     const injTag = p.status === 'Injured' ? ' [INJ]' : '';
     const trialTag = p.onTrial ? ' [ON TRIAL]' : '';
     const unitTag =
@@ -1850,7 +1796,7 @@ export function buildLiveTacticalAnalystContext(
         ? `|${adv.verdict
             .replace(
               'Sell / Transfer List',
-              isSurplusPlayer(p) ? 'InGameSurplus:Sell' : 'AppAdvice:Sell'
+              isSurplusPlayer(p) ? 'InGameSurplus:Sell' : 'AppAdvice:Sell',
             )
             .replace('Replace Before Selling', 'AppAdvice:Replace')
             .replace('Protect Youth Asset', 'ProtectYth')
@@ -1868,22 +1814,15 @@ export function buildLiveTacticalAnalystContext(
     // Badges, traits and Last-5 form live only here now that the import prompt no longer
     // repeats a second squad table.
     const badgeStr =
-      p.scoutBadges && p.scoutBadges.length > 0
-        ? `|B[${p.scoutBadges.slice(0, 3).join('/')}]`
-        : '';
-    const traitStr =
-      p.traits && p.traits.length > 0 ? `|T[${p.traits.slice(0, 3).join('/')}]` : '';
-    const formStr = p.last5Form
-      ? `|L5 ${p.last5Form.averageRating}(${p.last5Form.trend})`
-      : '';
+      p.scoutBadges && p.scoutBadges.length > 0 ? `|B[${p.scoutBadges.slice(0, 3).join('/')}]` : '';
+    const traitStr = p.traits && p.traits.length > 0 ? `|T[${p.traits.slice(0, 3).join('/')}]` : '';
+    const formStr = p.last5Form ? `|L5 ${p.last5Form.averageRating}(${p.last5Form.trend})` : '';
     const hgStr = p.homeGrownClub ? '|HGC' : p.homeGrownNation ? '|HGN' : '';
     const isGkOrHasSaves =
       p.position.toUpperCase().startsWith('GK') ||
       (typeof p.savesTotal === 'number' && p.savesTotal > 0);
     const gkXgpStr =
-      isGkOrHasSaves &&
-      typeof p.xGPrevented === 'number' &&
-      Number.isFinite(p.xGPrevented)
+      isGkOrHasSaves && typeof p.xGPrevented === 'number' && Number.isFinite(p.xGPrevented)
         ? `|xGP${p.xGPrevented >= 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
         : '';
     const pressingSummary = formatPlayerPressingSummary(p);
@@ -1940,13 +1879,12 @@ export function buildLiveTacticalAnalystContext(
   const hasExplicitQuery = Boolean(state.userQuery && state.userQuery.trim().length > 0);
   const knowledgeSignals = {
     hasTacticalMismatch:
-      playVsInstr.overallStatus === 'mismatch' ||
-      playVsInstr.overallStatus === 'drifting',
+      playVsInstr.overallStatus === 'mismatch' || playVsInstr.overallStatus === 'drifting',
     hasPressingIssue: playVsInstr.checks.some(
-      (c) => c.id === 'pressing' && (c.status === 'mismatch' || c.status === 'drifting')
+      (c) => c.id === 'pressing' && (c.status === 'mismatch' || c.status === 'drifting'),
     ),
     hasMentoringBadInfluences: blocks.some(
-      (b) => b.id === 'mentoring_optimizer' && /Bad-Influence|Bad Influence/i.test(b.fullText)
+      (b) => b.id === 'mentoring_optimizer' && /Bad-Influence|Bad Influence/i.test(b.fullText),
     ),
     hasContractOrWagePressure:
       (hydratedFmSave?.governance?.pendingContractRenewals?.length ?? 0) > 0 ||
@@ -1954,7 +1892,7 @@ export function buildLiveTacticalAnalystContext(
       transferAudit.expiringWithin12mCount >= 3,
     hasPromiseOrMoraleRisk: (gov?.promisesAtRiskCount ?? 0) > 0,
     hasSetPieceRoutines: Boolean(
-      formatDecodedSetPiecesSummary(hydratedFmSave?.decodedPayload?.setPieces)
+      formatDecodedSetPiecesSummary(hydratedFmSave?.decodedPayload?.setPieces),
     ),
   };
   const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
@@ -1992,19 +1930,14 @@ export function buildLiveTacticalAnalystContext(
   // Verified FM27 Agent Quotes (R142): 0 chars when empty; injects manager-logged
   // interest, deal type, and quoted wage/fee for shortlisted targets into Analyst context.
   const storedAgentQuotes = readShortlistAgentQuotes();
-  const agentQuotesBlock = formatAgentQuotesForAnalyst(
-    inGameShortlist,
-    storedAgentQuotes,
-    650
-  );
+  const agentQuotesBlock = formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 650);
   if (agentQuotesBlock) {
     blocks.push({
       id: 'shortlist_agent_quotes',
       tier: 'P3',
       fullText: agentQuotesBlock,
       compactText:
-        formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 260) ||
-        undefined,
+        formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 260) || undefined,
     });
   }
 
@@ -2021,14 +1954,13 @@ export function buildLiveTacticalAnalystContext(
     id: 'ai_research',
     tier: 'P3',
     fullText: researchBlock,
-    renderToFit: (avail) =>
-      avail > 180 ? researchBlock.slice(0, avail).trimEnd() : '',
+    renderToFit: (avail) => (avail > 180 ? researchBlock.slice(0, avail).trimEnd() : ''),
   });
 
   return assemblePriorityBudgetedContext(
     blocks,
     MAX_LIVE_ANALYST_CONTEXT_CHARS,
-    LIVE_ANALYST_SOFT_MAX_CHARS
+    LIVE_ANALYST_SOFT_MAX_CHARS,
   );
 }
 
@@ -2039,7 +1971,7 @@ export function buildLiveTacticalAnalystContext(
  */
 export function buildConversationTranscript(
   turns: AnalystChatHistoryTurn[],
-  maxTurns = 14
+  maxTurns = 14,
 ): Array<{ role: 'user' | 'assistant'; text: string }> {
   const recent = turns.slice(-maxTurns);
   return recent.map((t) => {
@@ -2069,20 +2001,17 @@ export function buildConversationTranscript(
       parts.push(
         `3 Immediate Clicks Recommended:\n${t.immediateClicks
           .map((c, idx) => `${idx + 1}. ${c}`)
-          .join('\n')}`
+          .join('\n')}`,
       );
     }
     if (t.playerUpdatesApplied && t.playerUpdatesApplied.length > 0) {
-      parts.push(
-        `[Squad DB Updated: ${t.playerUpdatesApplied.slice(0, 10).join(', ')}]`
-      );
+      parts.push(`[Squad DB Updated: ${t.playerUpdatesApplied.slice(0, 10).join(', ')}]`);
     }
 
     const combined = parts.join('\n\n').trim();
     return {
       role: 'assistant',
-      text:
-        combined.length > 5500 ? `${combined.slice(0, 5500)}…` : combined,
+      text: combined.length > 5500 ? `${combined.slice(0, 5500)}…` : combined,
     };
   });
 }
@@ -2093,7 +2022,7 @@ export function buildConversationTranscript(
  */
 export function applyAnalystPlayerUpdates(
   players: PlayerRecord[],
-  updates: ExtendedPlayerAutoUpdate[]
+  updates: ExtendedPlayerAutoUpdate[],
 ): { updatedPlayers: PlayerRecord[]; matchedNames: string[] } {
   if (!updates || updates.length === 0 || players.length === 0) {
     return { updatedPlayers: players, matchedNames: [] };
@@ -2163,13 +2092,11 @@ export function applyAnalystPlayerUpdates(
         ? match.goalsAdded
         : 0;
     const addAssists =
-      typeof match.assistsAdded === 'number' &&
-      !Number.isNaN(match.assistsAdded)
+      typeof match.assistsAdded === 'number' && !Number.isNaN(match.assistsAdded)
         ? match.assistsAdded
         : 0;
     const addMinutes =
-      typeof match.minutesAdded === 'number' &&
-      !Number.isNaN(match.minutesAdded)
+      typeof match.minutesAdded === 'number' && !Number.isNaN(match.minutesAdded)
         ? match.minutesAdded
         : 0;
 
@@ -2181,41 +2108,27 @@ export function applyAnalystPlayerUpdates(
       'Injured',
     ];
     const nextStatus =
-      match.status && validStatuses.includes(match.status)
-        ? match.status
-        : player.status;
+      match.status && validStatuses.includes(match.status) ? match.status : player.status;
 
     return {
       ...player,
       rating:
-        typeof match.rating === 'number' &&
-        !Number.isNaN(match.rating) &&
-        match.rating > 0
+        typeof match.rating === 'number' && !Number.isNaN(match.rating) && match.rating > 0
           ? match.rating
           : player.rating,
       goals: player.goals + addGoals,
       assists: player.assists + addAssists,
       minutes: player.minutes + addMinutes,
       apps: addMinutes > 0 ? `${player.apps} (+1)` : player.apps,
-      ipRole:
-        match.ipRole && match.ipRole.trim().length > 0
-          ? match.ipRole.trim()
-          : player.ipRole,
+      ipRole: match.ipRole && match.ipRole.trim().length > 0 ? match.ipRole.trim() : player.ipRole,
       oopRole:
-        match.oopRole && match.oopRole.trim().length > 0
-          ? match.oopRole.trim()
-          : player.oopRole,
+        match.oopRole && match.oopRole.trim().length > 0 ? match.oopRole.trim() : player.oopRole,
       status: nextStatus,
       condition:
-        typeof match.condition === 'number' &&
-        match.condition >= 1 &&
-        match.condition <= 100
+        typeof match.condition === 'number' && match.condition >= 1 && match.condition <= 100
           ? match.condition
           : player.condition,
-      notes:
-        match.notes && match.notes.trim().length > 0
-          ? match.notes.trim()
-          : player.notes,
+      notes: match.notes && match.notes.trim().length > 0 ? match.notes.trim() : player.notes,
     };
   });
 

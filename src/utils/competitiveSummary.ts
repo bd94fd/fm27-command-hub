@@ -1,8 +1,5 @@
 import { MatchLogEntry } from '../types/fm27';
-import {
-  classifyMatchCompetitionBucket,
-  deriveFootballSeasonLabel,
-} from './matchScopeHelpers';
+import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './matchScopeHelpers';
 
 /**
  * Computes aggregate season metrics from competitive match logs.
@@ -12,7 +9,7 @@ import {
  */
 export function computeCompetitiveSummary(
   matches: MatchLogEntry[],
-  seasonOrSaveDate?: string | null
+  seasonOrSaveDate?: string | null,
 ) {
   let scopedMatches = matches;
   if (seasonOrSaveDate && seasonOrSaveDate !== '--' && seasonOrSaveDate !== 'ALL') {
@@ -21,7 +18,7 @@ export function computeCompetitiveSummary(
       : deriveFootballSeasonLabel(seasonOrSaveDate);
     if (targetSeason && targetSeason !== 'Unknown Season') {
       const seasonFiltered = matches.filter(
-        (m) => deriveFootballSeasonLabel(m.date) === targetSeason
+        (m) => deriveFootballSeasonLabel(m.date) === targetSeason,
       );
       if (seasonFiltered.length > 0) {
         scopedMatches = seasonFiltered;
@@ -46,32 +43,26 @@ export function computeCompetitiveSummary(
     return classifyMatchCompetitionBucket(m.competition) !== 'friendly';
   });
   const leagueMatches = competitiveMatches.filter(
-    (m) => classifyMatchCompetitionBucket(m.competition) === 'league'
+    (m) => classifyMatchCompetitionBucket(m.competition) === 'league',
   );
-  const targetMatches =
-    leagueMatches.length > 0 ? leagueMatches : competitiveMatches;
+  const targetMatches = leagueMatches.length > 0 ? leagueMatches : competitiveMatches;
   const wins = targetMatches.filter((m) => m.result === 'W').length;
   const draws = targetMatches.filter((m) => m.result === 'D').length;
   const losses = targetMatches.filter((m) => m.result === 'L').length;
   const points = wins * 3 + draws;
 
   const xgMatches = targetMatches.filter(
-    (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number'
+    (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number',
   );
-  const totalXgFor = Number(
-    xgMatches.reduce((sum, m) => sum + (m.xGFor ?? 0), 0).toFixed(2)
-  );
+  const totalXgFor = Number(xgMatches.reduce((sum, m) => sum + (m.xGFor ?? 0), 0).toFixed(2));
   const totalXgAgainst = Number(
-    xgMatches.reduce((sum, m) => sum + (m.xGAgainst ?? 0), 0).toFixed(2)
+    xgMatches.reduce((sum, m) => sum + (m.xGAgainst ?? 0), 0).toFixed(2),
   );
-  const possMatches = targetMatches.filter(
-    (m) => typeof m.possession === 'number'
-  );
+  const possMatches = targetMatches.filter((m) => typeof m.possession === 'number');
   const avgPossession =
     possMatches.length > 0
       ? Math.round(
-          possMatches.reduce((sum, m) => sum + (m.possession ?? 0), 0) /
-            possMatches.length
+          possMatches.reduce((sum, m) => sum + (m.possession ?? 0), 0) / possMatches.length,
         )
       : 0;
 

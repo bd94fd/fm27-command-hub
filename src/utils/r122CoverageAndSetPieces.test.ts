@@ -18,23 +18,23 @@ test('R122: formatDecodedSetPiecesSummary summarizes decoded routines and return
       ],
       totalSlots: 22,
     }),
-    '4 active routines across 22 slots (Routine 1 ×2, Routine 2, Routine 3)'
+    '4 active routines across 22 slots (Routine 1 ×2, Routine 2, Routine 3)',
   );
 
   assert.equal(
     formatDecodedSetPiecesSummary({ routines: [], totalSlots: 12 }),
-    '12 set-piece slots decoded (no active routines named)'
+    '12 set-piece slots decoded (no active routines named)',
   );
 });
 
 test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and tracks fmsave 0.17.0/0.18.0 fields', () => {
-  const unusedFields = DECODER_FIELD_EXPECTATIONS.filter(
-    (item) => item.origin === 'unused'
-  ).map((item) => item.path);
+  const unusedFields = DECODER_FIELD_EXPECTATIONS.filter((item) => item.origin === 'unused').map(
+    (item) => item.path,
+  );
   assert.deepEqual(
     unusedFields,
     ['binaryForensics'],
-    'Only diagnostics binaryForensics should remain classified as unused'
+    'Only diagnostics binaryForensics should remain classified as unused',
   );
 
   const trackedPaths = new Set(DECODER_FIELD_EXPECTATIONS.map((item) => item.path));
@@ -51,6 +51,9 @@ test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and track
     'setPieces',
     'training',
   ]) {
-    assert.ok(trackedPaths.has(requiredPath), `Expected ${requiredPath} in DECODER_FIELD_EXPECTATIONS`);
+    assert.ok(
+      trackedPaths.has(requiredPath),
+      `Expected ${requiredPath} in DECODER_FIELD_EXPECTATIONS`,
+    );
   }
 });

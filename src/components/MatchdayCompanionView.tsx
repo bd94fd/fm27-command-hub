@@ -4,15 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CheckSquare,
-  Flag,
-  Shield,
-  Smartphone,
-  Square,
-  Sun,
-  Timer,
-} from 'lucide-react';
+import { CheckSquare, Flag, Shield, Smartphone, Square, Sun, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { FormationPresetKey, SolvedSlot } from '../utils/bestXiSolver';
 import {
@@ -60,8 +52,8 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
     return (
       typeof navigator !== 'undefined' &&
       'wakeLock' in navigator &&
-      typeof (navigator as Navigator & { wakeLock?: { request?: unknown } })
-        .wakeLock?.request === 'function'
+      typeof (navigator as Navigator & { wakeLock?: { request?: unknown } }).wakeLock?.request ===
+        'function'
     );
   });
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
@@ -148,42 +140,37 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
 
   const restMatrix = useMemo(
     () => analyzeRestDefenseMatrix(slots, activeShape),
-    [slots, activeShape]
+    [slots, activeShape],
   );
 
   const starters = useMemo(
-    () =>
-      slots
-        .map((s) => s.player)
-        .filter((p): p is PlayerRecord => Boolean(p)),
-    [slots]
+    () => slots.map((s) => s.player).filter((p): p is PlayerRecord => Boolean(p)),
+    [slots],
   );
 
   const setPieceAssignments = useMemo(() => {
-    const outfield = starters.filter(
-      (p) => !(p.position || '').toUpperCase().includes('GK')
-    );
+    const outfield = starters.filter((p) => !(p.position || '').toUpperCase().includes('GK'));
     const byAerial = [...outfield].sort(
       (a, b) =>
         (b.attributes.jumpingReach || 10) * 1.4 +
         (b.attributes.heading ?? 10) -
-        ((a.attributes.jumpingReach || 10) * 1.4 + (a.attributes.heading ?? 10))
+        ((a.attributes.jumpingReach || 10) * 1.4 + (a.attributes.heading ?? 10)),
     );
     const bySpeed = [...outfield].sort(
       (a, b) =>
         (b.attributes.pace || 10) +
         (b.attributes.acceleration || 10) -
-        ((a.attributes.pace || 10) + (a.attributes.acceleration || 10))
+        ((a.attributes.pace || 10) + (a.attributes.acceleration || 10)),
     );
     const byCorners = [...outfield].sort(
       (a, b) =>
         (b.attributes.corners ?? b.attributes.passing ?? 10) -
-        (a.attributes.corners ?? a.attributes.passing ?? 10)
+        (a.attributes.corners ?? a.attributes.passing ?? 10),
     );
     const byPenalties = [...outfield].sort(
       (a, b) =>
         (b.attributes.penalties ?? b.attributes.finishing ?? 10) -
-        (a.attributes.penalties ?? a.attributes.finishing ?? 10)
+        (a.attributes.penalties ?? a.attributes.finishing ?? 10),
     );
 
     return {
@@ -198,10 +185,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   const lowestStaminaOutfield = useMemo(() => {
     return slots
       .filter(
-        (s) =>
-          s.player &&
-          s.positionGroup !== 'Goalkeeper' &&
-          s.positionGroup !== 'Centre-Back'
+        (s) => s.player && s.positionGroup !== 'Goalkeeper' && s.positionGroup !== 'Centre-Back',
       )
       .sort((a, b) => {
         const aDur =
@@ -223,10 +207,9 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         .slice(0, 2)
         .map((s) => `${s.player?.name} (${s.label}, Sta ${s.player?.attributes.stamina})`)
         .join(' & ') || '2 lowest-stamina wide/CM runners';
-    const sub75Name =
-      lowestStaminaOutfield[2]
-        ? `${lowestStaminaOutfield[2].player?.name} (${lowestStaminaOutfield[2].label})`
-        : '1–2 fresh closers';
+    const sub75Name = lowestStaminaOutfield[2]
+      ? `${lowestStaminaOutfield[2].player?.name} (${lowestStaminaOutfield[2].label})`
+      : '1–2 fresh closers';
 
     return [
       {
@@ -357,11 +340,12 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
             const stamina = p?.attributes.stamina ?? 0;
             const natFit = p?.attributes.naturalFitness ?? null;
             const isInjuryProne = Boolean(p?.scoutBadges?.includes('Injury-Prone'));
-            const durCls = isInjuryProne || stamina < 10
-              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-              : stamina >= 13 && (natFit === null || natFit >= 12)
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+            const durCls =
+              isInjuryProne || stamina < 10
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                : stamina >= 13 && (natFit === null || natFit >= 12)
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
 
             return (
               <div
@@ -463,9 +447,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <Timer className="w-4 h-4" />
               Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist
             </div>
-            <span className="text-micro font-mono text-slate-400">
-              Tap to check off in-game
-            </span>
+            <span className="text-micro font-mono text-slate-400">Tap to check off in-game</span>
           </div>
 
           <div className="space-y-2">
@@ -500,9 +482,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                         {step.title}
                       </span>
                     </div>
-                    <p className="type-body text-slate-400 leading-snug">
-                      {step.detail}
-                    </p>
+                    <p className="type-body text-slate-400 leading-snug">{step.detail}</p>
                   </div>
                 </button>
               );

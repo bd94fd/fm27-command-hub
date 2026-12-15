@@ -151,11 +151,11 @@ const PRECOMPUTED_TOUCHLINE_ROLES: readonly PrecomputedTouchlineRole[] = FM27_TO
   (role) => ({
     role,
     codes: resolveRolePositionCodes(role.position_groups),
-  })
+  }),
 );
 
 const ROLE_POSITION_CODES = new Map<TouchlineRoleDefinition, readonly string[]>(
-  PRECOMPUTED_TOUCHLINE_ROLES.map(({ role, codes }) => [role, codes])
+  PRECOMPUTED_TOUCHLINE_ROLES.map(({ role, codes }) => [role, codes]),
 );
 
 /**
@@ -163,7 +163,7 @@ const ROLE_POSITION_CODES = new Map<TouchlineRoleDefinition, readonly string[]>(
  */
 export function computeTouchlineAttributeFit(
   role: TouchlineRoleDefinition,
-  attrs: PlayerRecord['attributes']
+  attrs: PlayerRecord['attributes'],
 ): number | null {
   let total = 0;
   let weight = 0;
@@ -236,7 +236,7 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
 
 function hasEligiblePosition(
   posRatings: Record<string, number>,
-  codes: readonly string[]
+  codes: readonly string[],
 ): boolean {
   for (let i = 0; i < codes.length; i++) {
     const rating = posRatings[codes[i]];
@@ -251,7 +251,7 @@ function buildDualPhaseRoleScore(
   role: TouchlineRoleDefinition,
   fit: number,
   posRatings: Record<string, number>,
-  codes: readonly string[]
+  codes: readonly string[],
 ): DualPhaseRoleScore {
   let bestOverall: number | null = null;
   let bestPos: string | null = null;
@@ -286,7 +286,7 @@ function buildDualPhaseRoleScore(
  */
 export function scoreTouchlineRole(
   role: TouchlineRoleDefinition,
-  player: PlayerRecord
+  player: PlayerRecord,
 ): DualPhaseRoleScore | null {
   const fit = computeTouchlineAttributeFit(role, player.attributes);
   if (fit == null) return null;
@@ -301,10 +301,7 @@ export function scoreTouchlineRole(
  * Ranks a player's best In-Possession and Out-of-Possession roles independently
  * so neither phase crowds out the other.
  */
-export function evaluateDualPhaseRoles(
-  player: PlayerRecord,
-  topN = 3
-): DualPhasePlayerProfile {
+export function evaluateDualPhaseRoles(player: PlayerRecord, topN = 3): DualPhasePlayerProfile {
   const posRatings = inferPositionRatings(player);
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
@@ -338,10 +335,7 @@ export function evaluateDualPhaseRoles(
 // --- FM27 Tactical Effectiveness (4 Areas, 17 Factors) ---
 
 export type TacticalEffectivenessArea =
-  | 'Tactical Understanding'
-  | 'Player Ability'
-  | 'Player Buy-In'
-  | 'Next Match Info';
+  'Tactical Understanding' | 'Player Ability' | 'Player Buy-In' | 'Next Match Info';
 
 export interface TacticalEffectivenessFactor {
   id: string;
@@ -365,11 +359,11 @@ export interface TrainingFocusRecommendation {
  */
 export function recommendTrainingFromEffectiveness(
   factors: TacticalEffectivenessFactor[],
-  maxSessions = 3
+  maxSessions = 3,
 ): TrainingFocusRecommendation[] {
   const measured = factors.filter(
     (f): f is TacticalEffectivenessFactor & { score: number } =>
-      typeof f.score === 'number' && Number.isFinite(f.score)
+      typeof f.score === 'number' && Number.isFinite(f.score),
   );
 
   return measured

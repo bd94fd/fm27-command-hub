@@ -13,10 +13,7 @@ import { HelpCircle, X } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
-import {
-  getMetricExplainer,
-  type MetricExplainerId,
-} from '../utils/metricExplainers';
+import { getMetricExplainer, type MetricExplainerId } from '../utils/metricExplainers';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -34,19 +31,12 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
   const dialogId = `${baseId}-dialog`;
   const headingId = `${baseId}-heading`;
 
-  const {
-    open,
-    isNarrow,
-    coords,
-    triggerRef,
-    panelRef,
-    closePopover,
-    togglePopover,
-  } = useAnchoredPopover({
-    maxWidth: POPOVER_MAX_WIDTH,
-    align: 'left',
-    estimatedHeight: 180,
-  });
+  const { open, isNarrow, coords, triggerRef, panelRef, closePopover, togglePopover } =
+    useAnchoredPopover({
+      maxWidth: POPOVER_MAX_WIDTH,
+      align: 'left',
+      estimatedHeight: 180,
+    });
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -83,17 +73,12 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 maxWidthClass="sm:max-w-md"
                 bodyClassName="p-4 space-y-2 text-left"
                 header={
-                  <h4
-                    id={headingId}
-                    className="text-sm font-bold text-white leading-snug"
-                  >
+                  <h4 id={headingId} className="text-sm font-bold text-white leading-snug">
                     {entry.title}
                   </h4>
                 }
               >
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  {entry.short}
-                </p>
+                <p className="text-xs text-slate-200 leading-relaxed">{entry.short}</p>
                 <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
                   {entry.howToRead}
                 </p>
@@ -115,10 +100,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4
-                    id={headingId}
-                    className="text-xs font-bold text-white leading-snug"
-                  >
+                  <h4 id={headingId} className="text-xs font-bold text-white leading-snug">
                     {entry.title}
                   </h4>
                   <IconButton
@@ -129,15 +111,13 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
-                <p className="type-body text-slate-200 leading-relaxed">
-                  {entry.short}
-                </p>
+                <p className="type-body text-slate-200 leading-relaxed">{entry.short}</p>
                 <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
                   {entry.howToRead}
                 </p>
               </div>
             ) : null,
-            document.body
+            document.body,
           )
         : null}
     </>

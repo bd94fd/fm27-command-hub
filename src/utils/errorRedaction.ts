@@ -24,8 +24,7 @@ export function shouldOmitKey(key: string): boolean {
 const SECRET_ASSIGNMENT_KEY_PATTERN =
   /(?:api[_-]?key|apikey|token|secret|password|passwd|authorization|credential|private[_-]?key)/i;
 
-const EMAIL_PATTERN =
-  /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const EMAIL_PATTERN = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 
 const REDACTION_HEADROOM = 1024;
 const MAX_PRE_REDACTION_LENGTH = 16_384;
@@ -142,21 +141,16 @@ function redactKeyValueSecrets(text: string): string {
 export function redactSensitiveText(input: string, maxLength = 4000): string {
   if (typeof input !== 'string' || input.length === 0) return '';
 
-  const boundedMaxLength = Number.isFinite(maxLength)
-    ? Math.max(0, Math.floor(maxLength))
-    : 4000;
+  const boundedMaxLength = Number.isFinite(maxLength) ? Math.max(0, Math.floor(maxLength)) : 4000;
   if (boundedMaxLength === 0) return '';
 
   const preRedactionLimit = Math.min(
     boundedMaxLength + REDACTION_HEADROOM,
-    MAX_PRE_REDACTION_LENGTH
+    MAX_PRE_REDACTION_LENGTH,
   );
   let text = input.slice(0, preRedactionLimit);
 
-  text = text.replace(
-    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
-    '$1 [redacted]'
-  );
+  text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]');
 
   text = redactKeyValueSecrets(text);
 
@@ -167,30 +161,21 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
     .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '[redacted-key]')
     .replace(
       /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
-      '[redacted-jwt]'
+      '[redacted-jwt]',
     );
 
   text = text.replace(EMAIL_PATTERN, '[redacted-email]');
 
-  text = text.replace(
-    /\b[\w.'()-]{1,120}\.fm\b/gi,
-    '<save-file>'
-  );
+  text = text.replace(/\b[\w.'()-]{1,120}\.fm\b/gi, '<save-file>');
 
   text = text.replace(
     /\b(player|staff|person|manager|target)\s+["'][^"'\n]{2,80}["']/gi,
-    '$1 "<redacted>"'
+    '$1 "<redacted>"',
   );
 
-  text = text.replace(
-    /\/(?:home|Users)\/[^/\s"']+/g,
-    '/<user>'
-  );
+  text = text.replace(/\/(?:home|Users)\/[^/\s"']+/g, '/<user>');
 
-  text = text.replace(
-    /(^|[\s"'(=:,[{])\/(?:app|opt|tmp|var)\/[^\s"'),;\]}]+/g,
-    '$1<server-path>'
-  );
+  text = text.replace(/(^|[\s"'(=:,[{])\/(?:app|opt|tmp|var)\/[^\s"'),;\]}]+/g, '$1<server-path>');
 
   text = text.replace(/\b[A-Za-z0-9+/]{200,}={0,2}\b/g, '[redacted-blob]');
 
@@ -211,10 +196,7 @@ export function redactForLog(value: unknown, depth = 0): unknown {
   }
   if (typeof value === 'object') {
     const output: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(
-      0,
-      40
-    )) {
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(0, 40)) {
       if (shouldOmitKey(key)) {
         output[key] = '[omitted]';
       } else if (isSensitiveKey(key)) {
@@ -262,11 +244,7 @@ export function sanitizeErrorText(value: unknown, maxLength = 1200): string {
   return redactSensitiveText(value, maxLength);
 }
 
-export function sanitizeErrorPath(
-  value: unknown,
-  maxLength = 200,
-  fallback = ''
-): string {
+export function sanitizeErrorPath(value: unknown, maxLength = 200, fallback = ''): string {
   return sanitizeErrorText(value, maxLength).split(/[?#]/)[0] || fallback;
 }
 
@@ -289,8 +267,7 @@ export function normalizeErrorDetails(error: unknown): SanitizedErrorDetails {
     return {
       name: sanitizeErrorText(record.name, 80) || 'Error',
       message:
-        sanitizeErrorText(record.message, 1200) ||
-        'A non-Error value was thrown. Payload omitted.',
+        sanitizeErrorText(record.message, 1200) || 'A non-Error value was thrown. Payload omitted.',
       ...(typeof record.stack === 'string'
         ? { stack: redactSensitiveText(record.stack, 6000) }
         : {}),
@@ -302,9 +279,7 @@ export function normalizeErrorDetails(error: unknown): SanitizedErrorDetails {
   };
 }
 
-export function sanitizeErrorContext(
-  value: unknown
-): Record<string, SafeErrorContextValue> {
+export function sanitizeErrorContext(value: unknown): Record<string, SafeErrorContextValue> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const output: Record<string, SafeErrorContextValue> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {

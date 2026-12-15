@@ -1,13 +1,6 @@
 import React, { useId, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Database,
-  AlertTriangle,
-  Clock,
-} from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Database, AlertTriangle, Clock } from 'lucide-react';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { formatStepTimingLabel } from '../utils/fmSaveUiHelpers';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
@@ -21,9 +14,7 @@ interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
 }
 
-export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
-  hydrated,
-}) => {
+export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrated }) => {
   const [showRawInspector, setShowRawInspector] = useState(false);
   const [showReaderNotes, setShowReaderNotes] = useState(false);
   const panelIdPrefix = useId();
@@ -36,7 +27,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
       (a, b) =>
         (b.minutes || 0) - (a.minutes || 0) ||
         (b.ability || 0) - (a.ability || 0) ||
-        (b.rating || 0) - (a.rating || 0)
+        (b.rating || 0) - (a.rating || 0),
     )
     .slice(0, 5);
 
@@ -45,7 +36,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
   const firstTeamCount = d.players.filter((p) => !p.teamSlot || p.teamSlot === 0).length;
   const youthCount = d.players.length - firstTeamCount;
   const playersWithSeasonStats = hydrated.updatedSquad.filter((p) => (p.minutes || 0) > 0).length;
-  const matchesWithXg = d.playedMatches.filter((m) => m.xGFor !== null && m.xGFor !== undefined).length;
+  const matchesWithXg = d.playedMatches.filter(
+    (m) => m.xGFor !== null && m.xGFor !== undefined,
+  ).length;
   const removedPlayers = hydrated.removedPlayers || [];
   const runway = hydrated.financialRunway || null;
   const stepTimings =
@@ -53,7 +46,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
       ? hydrated.stepTimingsMs
       : d.stepTimingsMs || {};
   const timingEntries = Object.entries(stepTimings).filter(
-    ([, ms]) => typeof ms === 'number' && Number.isFinite(ms)
+    ([, ms]) => typeof ms === 'number' && Number.isFinite(ms),
   );
   const rawWarningsList =
     hydrated.extractionWarnings && hydrated.extractionWarnings.length > 0
@@ -62,9 +55,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
   const warningsList = sanitizeReaderNotes(rawWarningsList);
 
   const isPreSeasonSnapshot =
-    !hydrated.fastSync &&
-    d.playedMatches.length === 0 &&
-    (d.leagueStanding?.played ?? 0) === 0;
+    !hydrated.fastSync && d.playedMatches.length === 0 && (d.leagueStanding?.played ?? 0) === 0;
 
   const healthChecks = [
     { label: 'Squad', ok: d.players.length > 0, detail: `${d.players.length}` },
@@ -91,8 +82,16 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             : '0',
     },
     { label: 'Staff', ok: staffCount > 0, detail: `${staffCount}` },
-    { label: 'Finances', ok: Boolean(runway || d.finances), detail: runway ? runway.status : d.finances ? 'OK' : MISSING_VALUE },
-    { label: 'Recruitment', ok: targetsCount > 0, detail: targetsCount > 0 ? `${targetsCount}` : '0' },
+    {
+      label: 'Finances',
+      ok: Boolean(runway || d.finances),
+      detail: runway ? runway.status : d.finances ? 'OK' : MISSING_VALUE,
+    },
+    {
+      label: 'Recruitment',
+      ok: targetsCount > 0,
+      detail: targetsCount > 0 ? `${targetsCount}` : '0',
+    },
   ];
 
   return (
@@ -118,7 +117,8 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              {PLAYER_COPY.saveProof.verifiedPrefix} · {d.meta.fileName || d.meta.saveName || 'Loaded Save'}
+              {PLAYER_COPY.saveProof.verifiedPrefix} ·{' '}
+              {d.meta.fileName || d.meta.saveName || 'Loaded Save'}
               {d.meta.fileSizeMb ? ` (${d.meta.fileSizeMb} MB)` : ''}
             </span>
           </div>
@@ -130,14 +130,11 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             <span>&middot;</span>
             <span>
               Exact Save Date:{' '}
-              <strong className="font-mono text-emerald-300">
-                {hydrated.saveDateLabel}
-              </strong>
+              <strong className="font-mono text-emerald-300">{hydrated.saveDateLabel}</strong>
             </span>
             <span>&middot;</span>
             <span>
-              Club: <strong className="text-white">{d.meta.clubName}</strong> (
-              {d.meta.managerName})
+              Club: <strong className="text-white">{d.meta.clubName}</strong> ({d.meta.managerName})
             </span>
             <span>&middot;</span>
             <span>
@@ -145,18 +142,12 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               <strong className="text-white">
                 {firstTeamCount} First Team{youthCount > 0 ? ` + ${youthCount} Youth` : ''}
               </strong>
-              ,{' '}
+              , <strong className="text-white">{playersWithSeasonStats} w/ season stats</strong>,{' '}
               <strong className="text-white">
-                {playersWithSeasonStats} w/ season stats
+                {d.playedMatches.length} results
+                {matchesWithXg > 0 ? ` (${matchesWithXg} w/ xG)` : ''}
               </strong>
-              ,{' '}
-              <strong className="text-white">
-                {d.playedMatches.length} results{matchesWithXg > 0 ? ` (${matchesWithXg} w/ xG)` : ''}
-              </strong>
-              ,{' '}
-              <strong className="text-white">
-                {d.upcomingFixtures.length} upcoming
-              </strong>
+              , <strong className="text-white">{d.upcomingFixtures.length} upcoming</strong>
               {staffCount > 0 && (
                 <>
                   , <strong className="text-white">{staffCount} staff</strong>
@@ -210,7 +201,8 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             Squad Sync Diff:
           </span>
           <span>
-            {removedPlayers.length} departed player{removedPlayers.length === 1 ? '' : 's'} removed on sync:
+            {removedPlayers.length} departed player{removedPlayers.length === 1 ? '' : 's'} removed
+            on sync:
           </span>
           <span className="font-mono text-slate-200">
             {removedPlayers
@@ -294,9 +286,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
                 <div
                   key={row.pos}
                   className={`flex items-center justify-between gap-2 ${
-                    row.club
-                      .toLowerCase()
-                      .includes(d.meta.clubName.toLowerCase().slice(0, 6))
+                    row.club.toLowerCase().includes(d.meta.clubName.toLowerCase().slice(0, 6))
                       ? 'text-emerald-300 font-bold'
                       : 'text-slate-300'
                   }`}
@@ -326,14 +316,12 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               {(() => {
                 const splitLabel = formatLeagueHomeAwaySplit(
                   d.leagueStanding.homeSplit,
-                  d.leagueStanding.awaySplit
+                  d.leagueStanding.awaySplit,
                 );
                 const trSummary = buildDecodedTrainingSummary(
-                  d.training as Record<string, unknown> | null | undefined
+                  d.training as Record<string, unknown> | null | undefined,
                 );
-                const hasFacilities = Boolean(
-                  d.facilities && Object.keys(d.facilities).length > 0
-                );
+                const hasFacilities = Boolean(d.facilities && Object.keys(d.facilities).length > 0);
                 const facilitiesLabel = hasFacilities
                   ? formatClubFacilitiesSummary(d.facilities)
                   : null;
@@ -359,9 +347,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               })()}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">
-              No league table found in this save.
-            </div>
+            <div className="text-micro text-slate-400">No league table found in this save.</div>
           )}
         </div>
 
@@ -395,9 +381,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">
-              No completed fixtures decoded.
-            </div>
+            <div className="text-micro text-slate-400">No completed fixtures decoded.</div>
           )}
         </div>
 
@@ -421,9 +405,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">
-              No upcoming fixtures decoded.
-            </div>
+            <div className="text-micro text-slate-400">No upcoming fixtures decoded.</div>
           )}
         </div>
 
@@ -435,10 +417,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
           {topPlayers.length > 0 ? (
             <div className="space-y-1 font-mono text-micro text-slate-300">
               {topPlayers.map((p) => (
-                <div
-                  key={p.uid}
-                  className="flex items-center justify-between gap-2"
-                >
+                <div key={p.uid} className="flex items-center justify-between gap-2">
                   <span className="truncate">
                     {p.name} ({p.position})
                   </span>
@@ -450,9 +429,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">
-              No squad players found for this club.
-            </div>
+            <div className="text-micro text-slate-400">No squad players found for this club.</div>
           )}
         </div>
       </div>
@@ -515,7 +492,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
                 warnings: warningsList,
               },
               null,
-              2
+              2,
             )}
           </pre>
         </div>

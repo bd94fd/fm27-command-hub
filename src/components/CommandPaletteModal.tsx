@@ -17,10 +17,7 @@ import {
 } from 'lucide-react';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
-import {
-  FORMATION_PRESETS,
-  FormationPresetKey,
-} from '../utils/bestXiSolver';
+import { FORMATION_PRESETS, FormationPresetKey } from '../utils/bestXiSolver';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge } from '../utils/squadViewHelpers';
 import {
@@ -33,13 +30,7 @@ import { trackFeatureOpen } from '../utils/usageSignals';
 import type { RecentView } from '../utils/viewPreferences';
 
 export type CommandTabId =
-  | 'sync'
-  | 'tactics'
-  | 'squad'
-  | 'recruitment'
-  | 'staff'
-  | 'setpieces'
-  | 'matches';
+  'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
 
 export interface CommandPaletteItem {
   id: string;
@@ -316,8 +307,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
     players.forEach((p) => {
       const { keywords, statusLabels } = buildPlayerSearchStatus(p, saveDate);
-      const statusSuffix =
-        statusLabels.length > 0 ? ` · ${statusLabels.join(' · ')}` : '';
+      const statusSuffix = statusLabels.length > 0 ? ` · ${statusLabels.join(' · ')}` : '';
       items.push({
         id: `player-${p.id}`,
         category: 'Squad Player',
@@ -397,13 +387,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onClose();
         },
       })),
-    [recentViews, onOpenRecentView, onClose]
+    [recentViews, onOpenRecentView, onClose],
   );
 
-  const searchableItems = useMemo(
-    () => [...recentItems, ...allItems],
-    [recentItems, allItems]
-  );
+  const searchableItems = useMemo(() => [...recentItems, ...allItems], [recentItems, allItems]);
 
   const filteredItems = useMemo(
     () =>
@@ -411,7 +398,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         ? // Typing is a search: recent shortcuts would only crowd the real hits.
           rankPaletteItems(allItems, query, { totalLimit: 35, perCategoryLimit: 8 })
         : rankPaletteItems(searchableItems, '', { emptyLimit: 28 }),
-    [searchableItems, allItems, query]
+    [searchableItems, allItems, query],
   );
 
   useEffect(() => {
@@ -442,9 +429,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (filteredItems.length > 0) {
-        setActiveIndex((prev) =>
-          prev - 1 < 0 ? filteredItems.length - 1 : prev - 1
-        );
+        setActiveIndex((prev) => (prev - 1 < 0 ? filteredItems.length - 1 : prev - 1));
       }
       return;
     }
@@ -534,9 +519,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               Close
             </span>
           </div>
-          <span className="font-mono text-2xs text-emerald-400">
-            Shortcut: ⌘K / Ctrl+K
-          </span>
+          <span className="font-mono text-2xs text-emerald-400">Shortcut: ⌘K / Ctrl+K</span>
         </div>
       }
     >
@@ -573,16 +556,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   {renderCategoryIcon(item.category)}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-bold truncate">
-                        {item.title}
-                      </span>
+                      <span className="text-xs sm:text-sm font-bold truncate">{item.title}</span>
                       <span className="text-2xs font-mono uppercase tracking-wider text-slate-400 shrink-0">
                         {item.category}
                       </span>
                     </div>
-                    <div className="text-micro text-slate-400 truncate">
-                      {item.subtitle}
-                    </div>
+                    <div className="text-micro text-slate-400 truncate">{item.subtitle}</div>
                   </div>
                 </div>
                 {item.badge && (

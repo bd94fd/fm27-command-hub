@@ -13,10 +13,7 @@ import {
   type PrioritizedStatusPill,
 } from '../design/statusTokens';
 import { verdictBadgeClass } from '../components/recruitment/recruitmentBadges';
-import {
-  durabilityBadgeClass,
-  renewalBadgeClass,
-} from '../components/squad/squadBadges';
+import { durabilityBadgeClass, renewalBadgeClass } from '../components/squad/squadBadges';
 import { SQUAD_SORT_CATEGORIES } from './squadSortCatalog';
 import type { PlayerRecord } from '../types/fm27';
 
@@ -93,7 +90,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
         railLabel: 'Club Strategy and Finances',
         railClassName: 'hidden lg:block',
         children: React.createElement('div', null, 'Primary queue content'),
-      })
+      }),
     );
     assert.ok(html.includes('data-view-shell="workspace"'));
     assert.ok(html.includes('data-surface="strip"'));
@@ -108,11 +105,26 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       React.createElement(InlineMetricStrip, {
         ariaLabel: 'Expiring contract summary',
         items: [
-          { id: 'exp', label: 'Expiring', value: '4 players', valueClassName: 'text-amber-700 dark:text-amber-300' },
-          { id: 'wage', label: 'Wage at risk', value: '£120K/wk', valueClassName: 'text-rose-700 dark:text-rose-300' },
-          { id: 'renew', label: 'Renew', value: '2', valueClassName: 'text-emerald-700 dark:text-emerald-300' },
+          {
+            id: 'exp',
+            label: 'Expiring',
+            value: '4 players',
+            valueClassName: 'text-amber-700 dark:text-amber-300',
+          },
+          {
+            id: 'wage',
+            label: 'Wage at risk',
+            value: '£120K/wk',
+            valueClassName: 'text-rose-700 dark:text-rose-300',
+          },
+          {
+            id: 'renew',
+            label: 'Renew',
+            value: '2',
+            valueClassName: 'text-emerald-700 dark:text-emerald-300',
+          },
         ],
-      })
+      }),
     );
     assert.ok(horizontalHtml.includes('Expiring'));
     assert.ok(horizontalHtml.includes('£120K/wk'));
@@ -123,9 +135,14 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       React.createElement(InlineMetricStrip, {
         layout: 'stacked',
         items: [
-          { id: 'runway', label: 'Runway', value: '18 mo', valueClassName: 'text-sky-700 dark:text-sky-300' },
+          {
+            id: 'runway',
+            label: 'Runway',
+            value: '18 mo',
+            valueClassName: 'text-sky-700 dark:text-sky-300',
+          },
         ],
-      })
+      }),
     );
     assert.ok(stackedHtml.includes('Runway'));
     assert.ok(stackedHtml.includes('18 mo'));
@@ -134,11 +151,41 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
 
   it('caps visible pills at 2 (card) and 3 (modal header) and renders an accessible +N more trigger', () => {
     const pills: PrioritizedStatusPill[] = [
-      { id: '1', label: 'Injured', ariaLabel: 'Injured', tone: 'critical', priority: STATUS_PRIORITY.availabilityCritical },
-      { id: '2', label: 'Exp 2026', ariaLabel: 'Expiring 2026', tone: 'warning', priority: STATUS_PRIORITY.contractCritical },
-      { id: '3', label: 'Renew Now', ariaLabel: 'Renew Now', tone: 'positive', priority: STATUS_PRIORITY.verdictOrFit },
-      { id: '4', label: 'On Loan', ariaLabel: 'On Loan', tone: 'info', priority: STATUS_PRIORITY.availabilityInfo },
-      { id: '5', label: 'Fragile', ariaLabel: 'Fragile', tone: 'critical', priority: STATUS_PRIORITY.secondaryMeta },
+      {
+        id: '1',
+        label: 'Injured',
+        ariaLabel: 'Injured',
+        tone: 'critical',
+        priority: STATUS_PRIORITY.availabilityCritical,
+      },
+      {
+        id: '2',
+        label: 'Exp 2026',
+        ariaLabel: 'Expiring 2026',
+        tone: 'warning',
+        priority: STATUS_PRIORITY.contractCritical,
+      },
+      {
+        id: '3',
+        label: 'Renew Now',
+        ariaLabel: 'Renew Now',
+        tone: 'positive',
+        priority: STATUS_PRIORITY.verdictOrFit,
+      },
+      {
+        id: '4',
+        label: 'On Loan',
+        ariaLabel: 'On Loan',
+        tone: 'info',
+        priority: STATUS_PRIORITY.availabilityInfo,
+      },
+      {
+        id: '5',
+        label: 'Fragile',
+        ariaLabel: 'Fragile',
+        tone: 'critical',
+        priority: STATUS_PRIORITY.secondaryMeta,
+      },
     ];
 
     const cardHtml = renderToStaticMarkup(
@@ -146,7 +193,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
         pills,
         maxVisible: STATUS_PILL_CAPS.card,
         popoverAriaLabel: 'All statuses for Test Player',
-      })
+      }),
     );
     assert.ok(cardHtml.includes('Injured'));
     assert.ok(cardHtml.includes('Exp 2026'));
@@ -161,7 +208,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
         maxVisible: STATUS_PILL_CAPS.modalHeader,
         popoverAriaLabel: 'All statuses for Test Player',
         trailingSlot: React.createElement('span', null, 'Meta Slot'),
-      })
+      }),
     );
     assert.ok(modalHtml.includes('Renew Now'));
     assert.ok(modalHtml.includes('+2 more'));
@@ -171,7 +218,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
   it('styles MetaRatingBadge by tier (neutral slate for Solid, emerald only for Elite)', () => {
     const solidPlayer = makePlayer();
     const solidHtml = renderToStaticMarkup(
-      React.createElement(MetaRatingBadge, { player: solidPlayer })
+      React.createElement(MetaRatingBadge, { player: solidPlayer }),
     );
     assert.ok(solidHtml.includes('Meta'));
     assert.ok(!solidHtml.includes('bg-emerald-500/15'));
@@ -205,7 +252,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       },
     });
     const eliteHtml = renderToStaticMarkup(
-      React.createElement(MetaRatingBadge, { player: elitePlayer })
+      React.createElement(MetaRatingBadge, { player: elitePlayer }),
     );
     assert.ok(eliteHtml.includes('bg-emerald-500/15'));
   });
@@ -235,7 +282,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
         displayMode: 'table',
         setDisplayMode: () => {},
         setDisplayManuallySet: () => {},
-      })
+      }),
     );
     assert.ok(!html.includes('aria-label="Sort metric category"'));
     for (const cat of SQUAD_SORT_CATEGORIES) {

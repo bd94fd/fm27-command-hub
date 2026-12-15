@@ -149,7 +149,7 @@ function parseContextSections(liveAppContext: string): AnalystPayloadSectionMetr
         chars: liveAppContext.length,
         lines: liveAppContext.split('\n').length,
         pctOfLimit: Number(
-          ((liveAppContext.length / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1)
+          ((liveAppContext.length / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1),
         ),
       },
     ];
@@ -163,9 +163,7 @@ function parseContextSections(liveAppContext: string): AnalystPayloadSectionMetr
       header: entry.header,
       chars: chunk.length,
       lines: chunk.split('\n').length,
-      pctOfLimit: Number(
-        ((chunk.length / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1)
-      ),
+      pctOfLimit: Number(((chunk.length / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1)),
     };
   });
 }
@@ -179,7 +177,7 @@ function parseContextSections(liveAppContext: string): AnalystPayloadSectionMetr
  */
 export function diagnoseTacticalAnalystPayload(
   state: LiveAnalystStateInput,
-  requestMeta: AnalystRequestDiagnosticsMeta = {}
+  requestMeta: AnalystRequestDiagnosticsMeta = {},
 ): AnalystPayloadDiagnosticsReport {
   const liveAppContext =
     requestMeta.liveAppContextOverride ?? buildLiveTacticalAnalystContext(state);
@@ -190,10 +188,7 @@ export function diagnoseTacticalAnalystPayload(
     decoded?.meta?.clubName ||
     (state.clubName && state.clubName !== '--' ? state.clubName : 'Unknown Club');
   const effectiveDate =
-    requestMeta.currentSaveDate ||
-    state.saveDate ||
-    decoded?.meta?.gameDateDmy ||
-    '--';
+    requestMeta.currentSaveDate || state.saveDate || decoded?.meta?.gameDateDmy || '--';
 
   const message = requestMeta.message ?? state.userQuery ?? '';
   const history = requestMeta.history ?? [];
@@ -227,22 +222,22 @@ export function diagnoseTacticalAnalystPayload(
   // 1. Character Limit Checks
   if (!withinLiveLimit) {
     warnings.push(
-      `liveAppContext (${liveContextChars} chars) exceeds MAX_LIVE_ANALYST_CONTEXT_CHARS (${MAX_LIVE_ANALYST_CONTEXT_CHARS}).`
+      `liveAppContext (${liveContextChars} chars) exceeds MAX_LIVE_ANALYST_CONTEXT_CHARS (${MAX_LIVE_ANALYST_CONTEXT_CHARS}).`,
     );
   }
   if (!withinServerLimit) {
     warnings.push(
-      `liveAppContext (${liveContextChars} chars) exceeds SERVER_MAX_CONTEXT_CHARS (${SERVER_MAX_CONTEXT_CHARS}) and will be truncated by the server guard.`
+      `liveAppContext (${liveContextChars} chars) exceeds SERVER_MAX_CONTEXT_CHARS (${SERVER_MAX_CONTEXT_CHARS}) and will be truncated by the server guard.`,
     );
   }
   if (wasTrimmed) {
     warnings.push(
-      `liveAppContext hit the ${MAX_LIVE_ANALYST_CONTEXT_CHARS}-char ceiling and was trimmed — verify tail sections (Squad Profiles / Journey Report) were not cut.`
+      `liveAppContext hit the ${MAX_LIVE_ANALYST_CONTEXT_CHARS}-char ceiling and was trimmed — verify tail sections (Squad Profiles / Journey Report) were not cut.`,
     );
   }
   if (!importedWithinServerLimit) {
     warnings.push(
-      `importedFileContext (${importedFileContextChars} chars) exceeds SERVER_MAX_CONTEXT_CHARS (${SERVER_MAX_CONTEXT_CHARS}) and will be truncated server-side.`
+      `importedFileContext (${importedFileContextChars} chars) exceeds SERVER_MAX_CONTEXT_CHARS (${SERVER_MAX_CONTEXT_CHARS}) and will be truncated server-side.`,
     );
   }
 
@@ -267,12 +262,10 @@ export function diagnoseTacticalAnalystPayload(
     standingValue.includes(`${decodedStanding.points}Pts`) ||
     standingValue.includes(`${decodedStanding.points} pts`);
   const standingOk =
-    Boolean(standingValue) &&
-    (standingMeaningful || !hasDecodedFmSave) &&
-    standingMatchesDecoded;
+    Boolean(standingValue) && (standingMeaningful || !hasDecodedFmSave) && standingMatchesDecoded;
   if (hasDecodedFmSave && !standingOk) {
     warnings.push(
-      `Club standing mapping issue: emitted "${standingValue ?? 'MISSING'}" (expected from decoded save: ${decodedStandingExpected ?? 'standing data'}).`
+      `Club standing mapping issue: emitted "${standingValue ?? 'MISSING'}" (expected from decoded save: ${decodedStandingExpected ?? 'standing data'}).`,
     );
   }
 
@@ -289,25 +282,29 @@ export function diagnoseTacticalAnalystPayload(
     !/^tbd$/i.test(nextValue!);
   const nextMatchesDecoded =
     !decodedNextOpponent ||
-    (Boolean(nextValue) &&
-      nextValue!.toLowerCase().includes(decodedNextOpponent.toLowerCase()));
+    (Boolean(nextValue) && nextValue!.toLowerCase().includes(decodedNextOpponent.toLowerCase()));
   const nextOk =
     (!decodedNextOpponent && nextHasOpponent) ||
     (Boolean(decodedNextOpponent) && nextMatchesDecoded) ||
     (!hasDecodedFmSave && state.players.length === 0);
   if (decodedNextOpponent && !nextMatchesDecoded) {
     warnings.push(
-      `Next opponent "${decodedNextOpponent}" from decoded .fm save is missing from LIVE CLUB SNAPSHOT ("Next: ${nextValue ?? 'MISSING'}").`
+      `Next opponent "${decodedNextOpponent}" from decoded .fm save is missing from LIVE CLUB SNAPSHOT ("Next: ${nextValue ?? 'MISSING'}").`,
     );
-  } else if (hasDecodedFmSave && !nextHasOpponent && decoded?.upcomingFixtures && decoded.upcomingFixtures.length > 0) {
+  } else if (
+    hasDecodedFmSave &&
+    !nextHasOpponent &&
+    decoded?.upcomingFixtures &&
+    decoded.upcomingFixtures.length > 0
+  ) {
     warnings.push(
-      `Next fixture was present in decoded save but not mapped into LIVE CLUB SNAPSHOT.`
+      `Next fixture was present in decoded save but not mapped into LIVE CLUB SNAPSHOT.`,
     );
   }
 
   // 4. Squad Role Fits Audit (War Room XI + Last-Match Decoded IP/OOP Blueprint)
   const warRoomHeaderIdx = liveAppContext.search(
-    /^=== (?:WAR ROOM COMPUTED .+? STARTING XI|ACTIVE PITCH BUILDER LINEUP OVERRIDE .+?) ===$/m
+    /^=== (?:WAR ROOM COMPUTED .+? STARTING XI|ACTIVE PITCH BUILDER LINEUP OVERRIDE .+?) ===$/m,
   );
   const warRoomSectionPresent = warRoomHeaderIdx >= 0;
   let warRoomBody = '';
@@ -334,12 +331,13 @@ export function diagnoseTacticalAnalystPayload(
   const warRoomFilledSlots = warRoomSlots.filter((s) => !/:OPEN\(/.test(s)).length;
 
   const lastTacticSectionPresent = liveAppContext.includes(
-    '=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT'
+    '=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT',
   );
-  const startersUsedLine =
-    liveAppContext.match(/^Starters Used .+?:\s*(.+)$/m)?.[1] ?? '';
+  const startersUsedLine = liveAppContext.match(/^Starters Used .+?:\s*(.+)$/m)?.[1] ?? '';
   const starterRoleTokens = Array.from(
-    startersUsedLine.matchAll(/\(IP:([^/]+)\/OOP:([^)\s]+(?:\s+[^)\s]+)*?)(?:\s+\d+\.\d+rt|\s+PI\[|\))/g)
+    startersUsedLine.matchAll(
+      /\(IP:([^/]+)\/OOP:([^)\s]+(?:\s+[^)\s]+)*?)(?:\s+\d+\.\d+rt|\s+PI\[|\))/g,
+    ),
   );
   let decodedIpRoles = 0;
   let decodedOopRoles = 0;
@@ -355,8 +353,8 @@ export function diagnoseTacticalAnalystPayload(
 
   const expectedTacticInSave = Boolean(
     (decoded?.tactics && decoded.tactics.length > 0) ||
-      state.hydratedFmSave?.lastMatchTactic ||
-      state.liveLastMatchTactic
+    state.hydratedFmSave?.lastMatchTactic ||
+    state.liveLastMatchTactic,
   );
   const squadRoleFitsOk =
     state.players.length === 0 ||
@@ -368,12 +366,12 @@ export function diagnoseTacticalAnalystPayload(
   }
   if (state.players.length >= 11 && warRoomFilledSlots < 11) {
     warnings.push(
-      `Only ${warRoomFilledSlots}/11 War Room XI role-fit slots were filled despite ${state.players.length} squad players.`
+      `Only ${warRoomFilledSlots}/11 War Room XI role-fit slots were filled despite ${state.players.length} squad players.`,
     );
   }
   if (expectedTacticInSave && !lastTacticSectionPresent) {
     warnings.push(
-      'Decoded .fm save contains a club tactic, but LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT is missing from liveAppContext.'
+      'Decoded .fm save contains a club tactic, but LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT is missing from liveAppContext.',
     );
   }
 
@@ -383,26 +381,21 @@ export function diagnoseTacticalAnalystPayload(
     state.liveGovernance ??
     (decoded
       ? buildClubGovernanceState(decoded, state.players, liveDict)
-      : state.hydratedFmSave?.governance ?? null);
+      : (state.hydratedFmSave?.governance ?? null));
   const governanceSectionPresent = liveAppContext.includes(
-    '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ==='
+    '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ===',
   );
-  const managerContractMapped =
-    /^Manager Contract:\s*(?!.*not exposed)/m.test(liveAppContext);
+  const managerContractMapped = /^Manager Contract:\s*(?!.*not exposed)/m.test(liveAppContext);
   const boardObjectivesCount = gov?.boardObjectives.length ?? 0;
   const clubPromisesCount = gov?.clubPromises.length ?? 0;
   const playerPromiseAuditsCount = gov?.playerPromiseAudits.length ?? 0;
   const expectedPromiseAuditsInPayloadCount =
     gov?.playerPromiseAudits.filter(
-      (a) =>
-        a.status === 'breached' ||
-        a.status === 'at_risk' ||
-        a.status === 'on_track'
+      (a) => a.status === 'breached' || a.status === 'at_risk' || a.status === 'on_track',
     ).length ?? 0;
   const atRiskPromisesCount =
-    gov?.playerPromiseAudits.filter(
-      (a) => a.status === 'breached' || a.status === 'at_risk'
-    ).length ?? 0;
+    gov?.playerPromiseAudits.filter((a) => a.status === 'breached' || a.status === 'at_risk')
+      .length ?? 0;
   const boardObjectivesInPayload = /^Board Objectives:/m.test(liveAppContext);
   const clubPromisesInPayload = /^Active Club\/Manager Promises:/m.test(liveAppContext);
   const playingTimeAuditInPayload = /^Squad Playing-Time Promise Audit/m.test(liveAppContext);
@@ -416,33 +409,33 @@ export function diagnoseTacticalAnalystPayload(
 
   if (gov && !governanceSectionPresent) {
     warnings.push(
-      'CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES section is missing from liveAppContext.'
+      'CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES section is missing from liveAppContext.',
     );
   }
   if (boardObjectivesCount > 0 && !boardObjectivesInPayload) {
     warnings.push(
-      `${boardObjectivesCount} decoded board objective(s) did not map into liveAppContext.`
+      `${boardObjectivesCount} decoded board objective(s) did not map into liveAppContext.`,
     );
   }
   if (clubPromisesCount > 0 && !clubPromisesInPayload) {
     warnings.push(
-      `${clubPromisesCount} decoded club/manager promise(s) did not map into liveAppContext.`
+      `${clubPromisesCount} decoded club/manager promise(s) did not map into liveAppContext.`,
     );
   }
   if (expectedPromiseAuditsInPayloadCount > 0 && !playingTimeAuditInPayload) {
     warnings.push(
-      `${expectedPromiseAuditsInPayloadCount} squad playing-time promise audit(s) did not map into liveAppContext.`
+      `${expectedPromiseAuditsInPayloadCount} squad playing-time promise audit(s) did not map into liveAppContext.`,
     );
   }
 
   // 6. Zero Raw CA/PA Leak Check
-  const rawCaPaMatches = Array.from(
-    liveAppContext.matchAll(/\b(?:CA|PA)\s*[:=]\s*\d+\b/gi)
-  ).map((hit) => hit[0]);
+  const rawCaPaMatches = Array.from(liveAppContext.matchAll(/\b(?:CA|PA)\s*[:=]\s*\d+\b/gi)).map(
+    (hit) => hit[0],
+  );
   const zeroRawCaPa = rawCaPaMatches.length === 0;
   if (!zeroRawCaPa) {
     warnings.push(
-      `Privacy policy breach: raw numeric CA/PA token(s) detected in liveAppContext: ${rawCaPaMatches.join(', ')}`
+      `Privacy policy breach: raw numeric CA/PA token(s) detected in liveAppContext: ${rawCaPaMatches.join(', ')}`,
     );
   }
 
@@ -456,10 +449,10 @@ export function diagnoseTacticalAnalystPayload(
       liveContextMaxChars: MAX_LIVE_ANALYST_CONTEXT_CHARS,
       serverMaxChars: SERVER_MAX_CONTEXT_CHARS,
       liveUtilizationPct: Number(
-        ((liveContextChars / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1)
+        ((liveContextChars / MAX_LIVE_ANALYST_CONTEXT_CHARS) * 100).toFixed(1),
       ),
       serverUtilizationPct: Number(
-        ((liveContextChars / SERVER_MAX_CONTEXT_CHARS) * 100).toFixed(1)
+        ((liveContextChars / SERVER_MAX_CONTEXT_CHARS) * 100).toFixed(1),
       ),
       withinLiveLimit,
       withinServerLimit,
@@ -552,13 +545,12 @@ export function diagnoseTacticalAnalystPayload(
 export function logTacticalAnalystPayloadDiagnostics(
   state: LiveAnalystStateInput,
   requestMeta: AnalystRequestDiagnosticsMeta = {},
-  logger: AnalystDiagnosticsLogger = console
+  logger: AnalystDiagnosticsLogger = console,
 ): AnalystPayloadDiagnosticsReport {
   const report = diagnoseTacticalAnalystPayload(state, requestMeta);
 
   try {
-    (globalThis as Record<string, unknown>).__FM27_LAST_ANALYST_DIAGNOSTICS__ =
-      report;
+    (globalThis as Record<string, unknown>).__FM27_LAST_ANALYST_DIAGNOSTICS__ = report;
   } catch {
     // Non-writable globalThis in strict sandboxes — safe to ignore
   }
@@ -600,7 +592,7 @@ export function logTacticalAnalystPayloadDiagnostics(
       chars: s.chars,
       lines: s.lines,
       pctOfLimit: `${s.pctOfLimit}%`,
-    }))
+    })),
   );
 
   logger.table?.({
@@ -653,10 +645,7 @@ export function logTacticalAnalystPayloadDiagnostics(
 }
 
 export type PreFlightRequiredFieldKey =
-  | 'clubStanding'
-  | 'nextOpponent'
-  | 'squadRoleFits'
-  | 'boardPromises';
+  'clubStanding' | 'nextOpponent' | 'squadRoleFits' | 'boardPromises';
 
 export interface PreFlightAnalystPayload {
   clubStanding?: unknown;
@@ -703,20 +692,17 @@ export const CORE_PREFLIGHT_REQUIRED_KEYS: PreFlightRequiredFieldKey[] = [
   'squadRoleFits',
 ];
 
-export const INFORMATIONAL_PREFLIGHT_KEYS: PreFlightRequiredFieldKey[] = [
-  'boardPromises',
-];
+export const INFORMATIONAL_PREFLIGHT_KEYS: PreFlightRequiredFieldKey[] = ['boardPromises'];
 
 const PREFLIGHT_REQUIRED_KEYS: PreFlightRequiredFieldKey[] = [
   ...CORE_PREFLIGHT_REQUIRED_KEYS,
   ...INFORMATIONAL_PREFLIGHT_KEYS,
 ];
 
-export const BOARD_PROMISES_NONE_LABEL =
-  'None active / not exposed in this FM27 build';
+export const BOARD_PROMISES_NONE_LABEL = 'None active / not exposed in this FM27 build';
 
 function isDiagnosticsReport(
-  input: PreFlightAnalystPayload | AnalystPayloadDiagnosticsReport
+  input: PreFlightAnalystPayload | AnalystPayloadDiagnosticsReport,
 ): input is AnalystPayloadDiagnosticsReport {
   return (
     typeof input === 'object' &&
@@ -760,10 +746,9 @@ function isPresentPayloadValue(value: unknown): boolean {
  * for any field that failed extraction or is missing from the decoded save payload.
  */
 export function extractPreFlightPayloadFields(
-  report: AnalystPayloadDiagnosticsReport
+  report: AnalystPayloadDiagnosticsReport,
 ): Record<PreFlightRequiredFieldKey, unknown> {
-  const { clubStanding, nextOpponent, squadRoleFits, boardPromises } =
-    report.requiredData;
+  const { clubStanding, nextOpponent, squadRoleFits, boardPromises } = report.requiredData;
 
   const standingPayload =
     clubStanding.ok &&
@@ -787,9 +772,7 @@ export function extractPreFlightPayloadFields(
       : null;
 
   const squadRoleFitsPayload =
-    squadRoleFits.ok &&
-    squadRoleFits.warRoomSectionPresent &&
-    squadRoleFits.warRoomFilledSlots > 0
+    squadRoleFits.ok && squadRoleFits.warRoomSectionPresent && squadRoleFits.warRoomFilledSlots > 0
       ? {
           warRoomFilledSlots: squadRoleFits.warRoomFilledSlots,
           warRoomAvgFitPct: squadRoleFits.warRoomAvgFitPct,
@@ -806,9 +789,7 @@ export function extractPreFlightPayloadFields(
     boardPromises.playerPromiseAuditsCount > 0;
 
   const boardPromisesPayload =
-    boardPromises.ok &&
-    boardPromises.governanceSectionPresent &&
-    hasExtractedBoardOrPromiseData
+    boardPromises.ok && boardPromises.governanceSectionPresent && hasExtractedBoardOrPromiseData
       ? {
           boardObjectivesCount: boardPromises.boardObjectivesCount,
           clubPromisesCount: boardPromises.clubPromisesCount,
@@ -825,10 +806,7 @@ export function extractPreFlightPayloadFields(
   };
 }
 
-function summarizePresentField(
-  key: PreFlightRequiredFieldKey,
-  value: unknown
-): string {
+function summarizePresentField(key: PreFlightRequiredFieldKey, value: unknown): string {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return `${value.length} item(s)`;
   if (typeof value === 'object' && value !== null) {
@@ -838,9 +816,7 @@ function summarizePresentField(
     }
     if (key === 'squadRoleFits' && typeof rec.warRoomFilledSlots === 'number') {
       const fitStr =
-        typeof rec.warRoomAvgFitPct === 'number'
-          ? ` · ${rec.warRoomAvgFitPct}% avg fit`
-          : '';
+        typeof rec.warRoomAvgFitPct === 'number' ? ` · ${rec.warRoomAvgFitPct}% avg fit` : '';
       return `${rec.warRoomFilledSlots}/11 XI slots mapped${fitStr}`;
     }
     if (key === 'boardPromises') {
@@ -865,24 +841,23 @@ function summarizePresentField(
  * and a clear warning message for the UI's Sync status area.
  */
 export function validatePreFlightAnalystPayload(
-  payload: PreFlightAnalystPayload | AnalystPayloadDiagnosticsReport | null | undefined
+  payload: PreFlightAnalystPayload | AnalystPayloadDiagnosticsReport | null | undefined,
 ): PreFlightPayloadValidationResult {
-  const normalized: Record<PreFlightRequiredFieldKey, unknown> =
-    !payload
-      ? {
-          clubStanding: null,
-          nextOpponent: null,
-          squadRoleFits: null,
-          boardPromises: null,
-        }
-      : isDiagnosticsReport(payload)
-        ? extractPreFlightPayloadFields(payload)
-        : {
-            clubStanding: payload.clubStanding ?? null,
-            nextOpponent: payload.nextOpponent ?? null,
-            squadRoleFits: payload.squadRoleFits ?? null,
-            boardPromises: payload.boardPromises ?? null,
-          };
+  const normalized: Record<PreFlightRequiredFieldKey, unknown> = !payload
+    ? {
+        clubStanding: null,
+        nextOpponent: null,
+        squadRoleFits: null,
+        boardPromises: null,
+      }
+    : isDiagnosticsReport(payload)
+      ? extractPreFlightPayloadFields(payload)
+      : {
+          clubStanding: payload.clubStanding ?? null,
+          nextOpponent: payload.nextOpponent ?? null,
+          squadRoleFits: payload.squadRoleFits ?? null,
+          boardPromises: payload.boardPromises ?? null,
+        };
 
   const fields = {} as Record<PreFlightRequiredFieldKey, PreFlightFieldCheck>;
   const missingFields: PreFlightRequiredFieldKey[] = [];
@@ -911,9 +886,7 @@ export function validatePreFlightAnalystPayload(
   }
 
   const valid = missingFields.length === 0;
-  const warningTitle = valid
-    ? null
-    : 'Save Data Failed Extraction — Re-import Required';
+  const warningTitle = valid ? null : 'Save Data Failed Extraction — Re-import Required';
   const warningMessage = valid
     ? null
     : `Pre-flight check found missing save data (${missingLabels.join(', ')}). Certain save data failed extraction from your .fm file and needs re-importing for accurate Tactical Analyst advice.`;
@@ -939,7 +912,7 @@ export function runPreFlightAnalystValidation(
   options: {
     logToConsole?: boolean;
     logger?: AnalystDiagnosticsLogger;
-  } = {}
+  } = {},
 ): {
   diagnostics: AnalystPayloadDiagnosticsReport;
   payload: Record<PreFlightRequiredFieldKey, unknown>;

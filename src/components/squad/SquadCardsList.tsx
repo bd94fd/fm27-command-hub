@@ -67,10 +67,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
 }) => {
   const isMobileViewport = useIsMobileViewport('sm');
   const { currencySymbol } = useCurrency();
-  const completeColumns = resolveCompleteCardColumns(
-    cardMetricColumns,
-    activePresetId
-  );
+  const completeColumns = resolveCompleteCardColumns(cardMetricColumns, activePresetId);
 
   const cardEvalById = useMemo(() => {
     const cache = new Map<string, CardIntelligenceSummary>();
@@ -91,13 +88,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         return evaluated;
       },
     };
-  }, [
-    players,
-    divisionBenchmarks,
-    lastMatchTactic,
-    governance,
-    transferVerdictById,
-  ]);
+  }, [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]);
 
   if (isMobileViewport) {
     return (
@@ -141,8 +132,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
       {visibleRows.map((row) => {
         const p = row.player;
         const isSurplus =
-          p.status === 'Surplus' ||
-          /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+          p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
         const marketValueText =
           p.marketValueCapped || p.marketValueState === 'capped'
             ? 'Not for sale'
@@ -262,9 +252,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                     {p.position}
                   </span>
                   {p.age > 0 && (
-                    <span className="text-micro font-mono text-slate-400">
-                      {formatAge(p.age)}y
-                    </span>
+                    <span className="text-micro font-mono text-slate-400">{formatAge(p.age)}y</span>
                   )}
                 </div>
                 <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
@@ -315,8 +303,6 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
               onClick={() => onSelectPlayer?.(p)}
               className="w-full text-left px-3 pb-3 sm:px-3.5 sm:pb-3.5 cursor-pointer"
             >
-
-
               {/* Desktop 4-KPI Preset Metric Grid (sm+) */}
               <div className="hidden sm:grid sm:grid-cols-4 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 gap-1.5">
                 {completeColumns.map((colId) => {
@@ -343,9 +329,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                   {showAppsFooter && (
                     <span>
                       Apps{' '}
-                      <strong className="text-slate-700 dark:text-slate-200">
-                        {p.apps || 0}
-                      </strong>{' '}
+                      <strong className="text-slate-700 dark:text-slate-200">{p.apps || 0}</strong>{' '}
                       ({p.minutes || 0}m)
                     </span>
                   )}

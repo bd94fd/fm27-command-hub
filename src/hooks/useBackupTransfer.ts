@@ -33,7 +33,9 @@ export interface BackupTransfer {
 
 export interface BackupExportDeps {
   exportStoredJson?: () => Promise<string | null>;
-  loadSaveHistory?: () => Promise<Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>>;
+  loadSaveHistory?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
+  >;
   buildJson?: typeof buildFmStateBackupJson;
   loadTrackedTargets?: typeof loadTrackedScoutTargets;
   downloadFile?: (json: string, fileName: string) => unknown;
@@ -43,7 +45,7 @@ export interface BackupExportDeps {
 export async function runBackupExport(
   current: PersistableSnapshot,
   onExported: () => void,
-  deps: BackupExportDeps = {}
+  deps: BackupExportDeps = {},
 ): Promise<boolean> {
   const {
     exportStoredJson = exportFmStateBackupJson,
@@ -66,7 +68,7 @@ export async function runBackupExport(
       const saveHistory = await loadSaveHistory();
       json = buildJson(
         { version: 1, lastSyncedAt: new Date().toISOString(), ...current },
-        { trackedScoutTargets: loadTrackedTargets(), saveHistory }
+        { trackedScoutTargets: loadTrackedTargets(), saveHistory },
       );
     }
     if (!json) {
@@ -94,7 +96,9 @@ export async function runBackupExport(
 }
 
 export interface BackupFileReaderLike {
-  onload: ((event: { target: { result?: string | ArrayBuffer | null } | null }) => void | Promise<void>) | null;
+  onload:
+    | ((event: { target: { result?: string | ArrayBuffer | null } | null }) => void | Promise<void>)
+    | null;
   onerror: ((event: unknown) => void) | null;
   readAsText: (file: Blob) => void;
 }
@@ -110,7 +114,7 @@ export function runBackupImportFile(
     onImport: (imported: FmHubPersistedState) => void;
     onImportFailed: () => void;
   },
-  deps: BackupImportDeps = {}
+  deps: BackupImportDeps = {},
 ): void {
   const {
     createReader = () => new FileReader() as unknown as BackupFileReaderLike,
@@ -144,10 +148,10 @@ export function runBackupImportFile(
 }
 
 export function createGuardedAsyncRunner(
-  onBusyChange: (busy: boolean) => void
+  onBusyChange: (busy: boolean) => void,
 ): <T>(task: () => Promise<T>) => Promise<T | undefined> {
   let active = false;
-  return async <T,>(task: () => Promise<T>): Promise<T | undefined> => {
+  return async <T>(task: () => Promise<T>): Promise<T | undefined> => {
     if (active) return undefined;
     active = true;
     onBusyChange(true);

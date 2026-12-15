@@ -78,7 +78,7 @@ test('R142: shortlistAgentQuotes validates storage cleanly and survives corrupt 
         notes: 'Wants Regular Starter',
         updatedAt: '2026-12-02',
       },
-    })
+    }),
   );
   const parsed = readShortlistAgentQuotes(storage);
   assert.equal(Object.keys(parsed).length, 1);
@@ -90,15 +90,18 @@ test('R142: upsert, remove, applyAgentQuotesToTargets, and formatAgentQuotesForA
   const storage = createMemoryStorage();
   const bulut = makeTarget();
 
-  let quotes = upsertShortlistAgentQuote({}, {
-    targetUid: 8801,
-    interest: 'interested',
-    dealType: 'loan_1yr',
-    quotedWagePw: 250,
-    quotedFee: 0,
-    notes: 'Regular Starter promise',
-    updatedAt: '2026-12-02',
-  });
+  let quotes = upsertShortlistAgentQuote(
+    {},
+    {
+      targetUid: 8801,
+      interest: 'interested',
+      dealType: 'loan_1yr',
+      quotedWagePw: 250,
+      quotedFee: 0,
+      notes: 'Regular Starter promise',
+      updatedAt: '2026-12-02',
+    },
+  );
   writeShortlistAgentQuotes(quotes, storage);
   assert.equal(readShortlistAgentQuotes(storage)['8801']?.quotedWagePw, 250);
 
@@ -136,7 +139,7 @@ test('R142: AgentQuoteEditorModal renders Interest, Deal Type, and Quoted Wage c
       onClose: () => undefined,
       onSave: () => undefined,
       onClear: () => undefined,
-    })
+    }),
   );
   assert.match(html, /Log FM27 Agent Quote/);
   assert.match(html, /Hasan Bulut/);

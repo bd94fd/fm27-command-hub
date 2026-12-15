@@ -111,31 +111,41 @@ test('R137: groupPlayersForComparePicker puts same-position teammates first and 
   const grouped = groupPlayersForComparePicker([cb1, st2, gk1, st1], 'ST (C)', 'st1');
   assert.deepEqual(
     grouped.samePosition.map((p) => p.id),
-    ['st2']
+    ['st2'],
   );
   assert.deepEqual(
     grouped.others.map((p) => p.id),
-    ['gk1', 'cb1']
+    ['gk1', 'cb1'],
   );
 
-  const searched = groupPlayersForComparePicker([cb1, st2, gk1, st1], 'ST (C)', undefined, 'vermeer');
+  const searched = groupPlayersForComparePicker(
+    [cb1, st2, gk1, st1],
+    'ST (C)',
+    undefined,
+    'vermeer',
+  );
   assert.equal(searched.samePosition.length, 0);
   assert.deepEqual(
     searched.others.map((p) => p.id),
-    ['gk1']
+    ['gk1'],
   );
 });
 
 test('R137: buildCompactEdgeChips formats surname winners and Even ties cleanly', () => {
   const chips = buildCompactEdgeChips([
     { category: 'Role Fit', winner: 'left', winnerName: 'Bram Peeters', detail: 'Better IP fit' },
-    { category: 'Wage Value', winner: 'right', winnerName: 'Kobe Maes', detail: 'Lower weekly wage' },
+    {
+      category: 'Wage Value',
+      winner: 'right',
+      winnerName: 'Kobe Maes',
+      detail: 'Lower weekly wage',
+    },
     { category: 'Output', winner: 'even', winnerName: 'Even', detail: 'Matched per-90 output' },
   ]);
 
   assert.deepEqual(
     chips.map((c) => c.shortLabel),
-    ['Role Fit: Peeters', 'Wage Value: Maes', 'Output: Even']
+    ['Role Fit: Peeters', 'Wage Value: Maes', 'Output: Even'],
   );
   assert.equal(chips[0].winner, 'left');
   assert.equal(chips[1].winner, 'right');
@@ -150,9 +160,27 @@ test('R137: computeAttributeHighlight flags meaningful >= 2 gaps only', () => {
 });
 
 test('R137: SquadCompareView renders sticky VS header (zero duplicate boxes) and 3-tab switcher', () => {
-  const p1 = makePlayer({ id: 'p1', name: 'Bram Peeters', position: 'ST (C)', ability: 4.0, wagePw: 850 });
-  const p2 = makePlayer({ id: 'p2', name: 'Kobe Maes', position: 'ST (C)', ability: 3.5, wagePw: 620 });
-  const p3 = makePlayer({ id: 'p3', name: 'Niels Janssens', position: 'D (C)', ability: 3.0, wagePw: 450 });
+  const p1 = makePlayer({
+    id: 'p1',
+    name: 'Bram Peeters',
+    position: 'ST (C)',
+    ability: 4.0,
+    wagePw: 850,
+  });
+  const p2 = makePlayer({
+    id: 'p2',
+    name: 'Kobe Maes',
+    position: 'ST (C)',
+    ability: 3.5,
+    wagePw: 620,
+  });
+  const p3 = makePlayer({
+    id: 'p3',
+    name: 'Niels Janssens',
+    position: 'D (C)',
+    ability: 3.0,
+    wagePw: 450,
+  });
 
   const html = renderToStaticMarkup(
     React.createElement(SquadCompareView, {
@@ -162,7 +190,7 @@ test('R137: SquadCompareView renders sticky VS header (zero duplicate boxes) and
       setCompareAId: () => undefined,
       setCompareBId: () => undefined,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
 
   // Sticky VS header shows both players & wages, with tappable switcher buttons (not native <select>)
@@ -183,7 +211,10 @@ test('R137: SquadCompareView renders sticky VS header (zero duplicate boxes) and
 
   // Zero duplicate 2-player snapshot cards when hideSnapshotCards is active
   const occurrences = (html.match(/Bram Peeters/g) || []).length;
-  assert.ok(occurrences <= 3, `Expected compact non-duplicated header, got ${occurrences} occurrences`);
+  assert.ok(
+    occurrences <= 3,
+    `Expected compact non-duplicated header, got ${occurrences} occurrences`,
+  );
 });
 
 test('R137: HeadToHeadPanel supports hideSnapshotCards and uses readable text (no text-3xs)', () => {
@@ -192,7 +223,7 @@ test('R137: HeadToHeadPanel supports hideSnapshotCards and uses readable text (n
   const model = buildHeadToHeadComparison(p1, p2);
 
   const hiddenHtml = renderToStaticMarkup(
-    React.createElement(HeadToHeadPanel, { model, hideSnapshotCards: true })
+    React.createElement(HeadToHeadPanel, { model, hideSnapshotCards: true }),
   );
   assert.doesNotMatch(hiddenHtml, /text-3xs/);
   assert.match(hiddenHtml, /Who Has the Edge/);
@@ -213,7 +244,7 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
       leftPlayer: starter,
       rightPlayer: backup,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
   assert.match(squadHtml, /Bram Peeters/);
   assert.match(squadHtml, /Kobe Maes/);
@@ -230,7 +261,7 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
       onOpenTargetCard: () => undefined,
       onToggleTrack: () => undefined,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
   assert.match(targetHtml, /Lukas De Vries/);
   assert.match(targetHtml, /Bram Peeters/);

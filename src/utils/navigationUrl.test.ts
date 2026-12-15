@@ -52,26 +52,23 @@ test('an unknown or absent tab leaves the app on its default', () => {
 test('buildSectionUrl keeps the path, the hash and other parameters', () => {
   assert.equal(
     buildSectionUrl('https://example.test/app?action=sync#top', 'squad'),
-    '/app?action=sync&tab=squad#top'
+    '/app?action=sync&tab=squad#top',
   );
   assert.equal(
     buildSectionUrl('https://example.test/app?tab=squad&panel=nonsense', 'tactics', 'prep'),
-    '/app?tab=tactics&panel=prep'
+    '/app?tab=tactics&panel=prep',
   );
 });
 
 test('buildSectionUrl removes a panel when the next tab has none', () => {
   assert.equal(
     buildSectionUrl('https://example.test/?tab=tactics&panel=playbook', 'matches'),
-    '/?tab=matches'
+    '/?tab=matches',
   );
 });
 
 test('buildSectionUrl refuses a panel that belongs to another tab', () => {
-  assert.equal(
-    buildSectionUrl('https://example.test/', 'staff', 'finances'),
-    '/?tab=staff'
-  );
+  assert.equal(buildSectionUrl('https://example.test/', 'staff', 'finances'), '/?tab=staff');
 });
 
 test('panels and defaults describe what each tab can show', () => {
@@ -93,13 +90,17 @@ test('the Hub panel ids used in URLs map to the ones the Hub renders', () => {
 
 test('a panel entry never inherits a closed overlay state', () => {
   assert.deepEqual(
-    buildSectionHistoryState('tactics', 'setpieces', { __t: 'sync', __p: 'finances', __s: 'x' }, KEYS),
-    { __t: 'tactics', __p: 'setpieces' }
+    buildSectionHistoryState(
+      'tactics',
+      'setpieces',
+      { __t: 'sync', __p: 'finances', __s: 'x' },
+      KEYS,
+    ),
+    { __t: 'tactics', __p: 'setpieces' },
   );
-  assert.deepEqual(
-    buildSectionHistoryState('squad', null, { __t: 'tactics', __p: 'prep' }, KEYS),
-    { __t: 'squad' }
-  );
+  assert.deepEqual(buildSectionHistoryState('squad', null, { __t: 'tactics', __p: 'prep' }, KEYS), {
+    __t: 'squad',
+  });
 });
 
 test('hasExplicitNavigationTarget detects deep links and PWA shortcut params cleanly', async () => {

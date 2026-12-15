@@ -20,7 +20,7 @@ export interface EntitySwitchNeighbors<T> {
  */
 export function resolveEntitySwitchNeighbors<T extends { id: string }>(
   items: readonly T[],
-  currentId: string
+  currentId: string,
 ): EntitySwitchNeighbors<T> {
   const total = items.length;
   const index = items.findIndex((item) => item.id === currentId);
@@ -42,7 +42,7 @@ export function resolveEntitySwitchNeighbors<T extends { id: string }>(
 export function filterSwitchableEntities<T extends { name: string }>(
   items: readonly T[],
   query: string,
-  getSubtitle?: (item: T) => string
+  getSubtitle?: (item: T) => string,
 ): T[] {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return [...items];
@@ -60,7 +60,7 @@ export function filterSwitchableEntities<T extends { name: string }>(
  */
 export function shouldResetDetailTabOnPlayerChange(
   prevPlayerId: string | null,
-  nextPlayerId: string | null
+  nextPlayerId: string | null,
 ): boolean {
   if (nextPlayerId === null) return true;
   if (prevPlayerId === null) return true;

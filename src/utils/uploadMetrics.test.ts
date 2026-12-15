@@ -21,7 +21,7 @@ test('createUploadController supports pause, manual-over-offline precedence, res
       paused: s.paused,
       pauseReason: s.pauseReason,
       fallback: s.localFallbackRequested,
-    })
+    }),
   );
 
   assert.equal(ctrl.isPaused(), false);
@@ -164,13 +164,13 @@ test('attachBeforeUnloadGuard attaches and detaches beforeunload protection clea
   const fakeWin = {
     addEventListener: (
       _t: 'beforeunload',
-      fn: (e: { preventDefault: () => void; returnValue: string }) => void
+      fn: (e: { preventDefault: () => void; returnValue: string }) => void,
     ) => {
       handlers.push(fn);
     },
     removeEventListener: (
       _t: 'beforeunload',
-      fn: (e: { preventDefault: () => void; returnValue: string }) => void
+      fn: (e: { preventDefault: () => void; returnValue: string }) => void,
     ) => {
       const idx = handlers.indexOf(fn);
       if (idx >= 0) handlers.splice(idx, 1);

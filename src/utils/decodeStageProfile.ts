@@ -47,15 +47,13 @@ const STEP_LABELS: Record<string, string> = {
 };
 
 function positive(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? Math.round(value)
-    : 0;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
 function duration(
   marks: SaveLoadBenchmarkRecord['marksMs'],
   from: keyof SaveLoadBenchmarkRecord['marksMs'],
-  to: keyof SaveLoadBenchmarkRecord['marksMs']
+  to: keyof SaveLoadBenchmarkRecord['marksMs'],
 ): number {
   const start = marks[from];
   const end = marks[to];
@@ -65,7 +63,7 @@ function duration(
 }
 
 export function summarizeDecodeSteps(
-  stepTimingsMs: Record<string, number> | undefined
+  stepTimingsMs: Record<string, number> | undefined,
 ): DecodeStepProfile[] {
   if (!stepTimingsMs) return [];
   const entries = Object.entries(stepTimingsMs)
@@ -85,15 +83,13 @@ export function summarizeDecodeSteps(
 
 export function buildSaveLoadStageProfile(
   record: SaveLoadBenchmarkRecord,
-  stepTimingsMs?: Record<string, number>
+  stepTimingsMs?: Record<string, number>,
 ): SaveLoadStageProfile {
   const decodeMs = duration(record.marksMs, 'decode_start', 'decode_complete');
   const explicitTotal = positive(stepTimingsMs?.totalDecodeMs);
   const steps = summarizeDecodeSteps(stepTimingsMs);
   const decoderMeasuredMs =
-    explicitTotal > 0
-      ? explicitTotal
-      : steps.reduce((sum, step) => sum + step.ms, 0);
+    explicitTotal > 0 ? explicitTotal : steps.reduce((sum, step) => sum + step.ms, 0);
 
   return {
     id: record.id,

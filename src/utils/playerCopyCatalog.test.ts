@@ -31,7 +31,7 @@ function collectStrings(value: unknown, prefix = ''): Array<{ path: string; text
   }
   if (value && typeof value === 'object') {
     return Object.entries(value).flatMap(([key, val]) =>
-      collectStrings(val, prefix ? `${prefix}.${key}` : key)
+      collectStrings(val, prefix ? `${prefix}.${key}` : key),
     );
   }
   return [];
@@ -51,7 +51,7 @@ test('R185: all player-facing copy catalog exports contain zero denylisted engin
     assert.deepEqual(
       hits,
       [],
-      `Prohibited engineering term(s) [${hits.join(', ')}] found in ${entry.path}: "${entry.text}"`
+      `Prohibited engineering term(s) [${hits.join(', ')}] found in ${entry.path}: "${entry.text}"`,
     );
   }
 });
@@ -81,7 +81,7 @@ test('R185: findProhibitedPlayerCopyTerms catches every prohibited engineering t
   for (const sample of sampleJargon) {
     assert.ok(
       findProhibitedPlayerCopyTerms(sample).length > 0,
-      `Expected denylist to catch "${sample}"`
+      `Expected denylist to catch "${sample}"`,
     );
   }
 });
@@ -151,43 +151,40 @@ test('R185: resolveSaveImportStageCopy maps structured codes and scrubs raw jarg
 test('R185: resolveSaveImportErrorCopy maps structured codes and raw runtime errors to plain guidance', () => {
   assert.equal(
     resolveSaveImportErrorCopy('memfs_limit', 'raw MEMFS detail').message,
-    SAVE_IMPORT_ERROR_COPY.memfs_limit
+    SAVE_IMPORT_ERROR_COPY.memfs_limit,
   );
   assert.equal(
     resolveSaveImportErrorCopy('memfs_limit', 'raw MEMFS detail').technicalDetail,
-    'raw MEMFS detail'
+    'raw MEMFS detail',
   );
   assert.equal(
     resolveSaveImportErrorCopy('NotAFmSaveError: invalid magic').message,
-    SAVE_IMPORT_ERROR_COPY.not_fm_save
+    SAVE_IMPORT_ERROR_COPY.not_fm_save,
   );
   assert.equal(
     resolveSaveImportErrorCopy('UnsupportedGameError: FM24').message,
-    SAVE_IMPORT_ERROR_COPY.unsupported_game
+    SAVE_IMPORT_ERROR_COPY.unsupported_game,
   );
   assert.equal(
     resolveSaveImportErrorCopy('CorruptSaveError: truncated').message,
-    SAVE_IMPORT_ERROR_COPY.corrupt_save
+    SAVE_IMPORT_ERROR_COPY.corrupt_save,
   );
   assert.equal(
     resolveSaveImportErrorCopy('Refusing to copy ArrayBuffer into MEMFS BUFFER_TMP').message,
-    SAVE_IMPORT_ERROR_COPY.memfs_limit
+    SAVE_IMPORT_ERROR_COPY.memfs_limit,
   );
   assert.equal(
     resolveSaveImportErrorCopy('WebAssembly MemoryError: out of memory').message,
-    SAVE_IMPORT_ERROR_COPY.out_of_memory
+    SAVE_IMPORT_ERROR_COPY.out_of_memory,
   );
   assert.equal(
     resolveSaveImportErrorCopy('Pyodide failed to initialize').message,
-    SAVE_IMPORT_ERROR_COPY.unknown_error
+    SAVE_IMPORT_ERROR_COPY.unknown_error,
   );
-  assert.equal(
-    resolveSaveImportErrorCopy('').message,
-    SAVE_IMPORT_ERROR_COPY.unknown_error
-  );
+  assert.equal(resolveSaveImportErrorCopy('').message, SAVE_IMPORT_ERROR_COPY.unknown_error);
   assert.equal(
     resolveSaveImportErrorCopy('Could not open that file right now.').message,
-    'Could not open that file right now.'
+    'Could not open that file right now.',
   );
 });
 
@@ -206,7 +203,7 @@ test('R185: default rendered views hide technical details and contain zero prohi
       clubCoreReady: false,
       wakeLockActive: false,
       onCancel: () => {},
-    })
+    }),
   );
   assert.match(uploadHtml, /Preparing save reader/);
   assert.match(uploadHtml, /Technical details/);
@@ -227,7 +224,7 @@ test('R185: default rendered views hide technical details and contain zero prohi
       leagueStandingSub: '1st · Premier League · 68 pts',
       hasManualMatches: false,
       onOpenDataAndSave: () => {},
-    })
+    }),
   );
   assert.match(baselineHtml, /Data &amp; Save/);
   assert.deepEqual(findProhibitedPlayerCopyTerms(baselineHtml), []);
@@ -261,7 +258,7 @@ test('R185: default rendered views hide technical details and contain zero prohi
   } as unknown as HydratedSaveState;
 
   const proofHtml = renderToStaticMarkup(
-    React.createElement(LiveFmSaveProofCard, { hydrated: minimalHydrated })
+    React.createElement(LiveFmSaveProofCard, { hydrated: minimalHydrated }),
   );
   assert.match(proofHtml, /Save synced locally/);
   assert.match(proofHtml, /Technical details/);
@@ -276,7 +273,7 @@ test('R185: default rendered views hide technical details and contain zero prohi
       players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
-    })
+    }),
   );
   assert.match(calibrationHtml, /Tactic Role Calibration/);
   assert.match(calibrationHtml, /In-Possession &amp; Out-of-Possession Roles/);

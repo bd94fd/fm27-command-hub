@@ -19,11 +19,7 @@ const STRIP_COLS: Record<2 | 3 | 4, string> = {
   4: 'grid-cols-2 lg:grid-cols-4',
 };
 
-export const KpiStrip: React.FC<KpiStripProps> = ({
-  columns = 4,
-  className = '',
-  children,
-}) => (
+export const KpiStrip: React.FC<KpiStripProps> = ({ columns = 4, className = '', children }) => (
   <div className={`grid ${STRIP_COLS[columns]} gap-2 sm:gap-2.5 ${className}`.trim()}>
     {children}
   </div>
@@ -73,9 +69,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       {value}
     </div>
     {sublabel !== undefined && sublabel !== null && (
-      <div
-        className={`mt-1 text-micro leading-snug break-words ${sublabelClassName}`.trim()}
-      >
+      <div className={`mt-1 text-micro leading-snug break-words ${sublabelClassName}`.trim()}>
         {sublabel}
       </div>
     )}

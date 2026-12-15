@@ -1,12 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  Lock,
-  Sparkles,
-  Upload,
-  Zap,
-} from 'lucide-react';
+import { Check, ChevronDown, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
   FAST_SYNC_HELP,
@@ -47,9 +40,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   headingLevel = 1,
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
-  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(
-    () => needsOfflineWarning
-  );
+  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
 
   useEffect(() => {
     if (needsOfflineWarning) {
@@ -75,11 +66,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <SectionHeading
-            level={headingLevel}
-            scale="page"
-            className="text-white"
-          >
+          <SectionHeading level={headingLevel} scale="page" className="text-white">
             {ONBOARDING_TITLE}
           </SectionHeading>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl mx-auto">
@@ -116,9 +103,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <ul className="space-y-1.5">
               {SAVE_FILE_LOCATIONS.map((location) => (
                 <li key={location.platform}>
-                  <span className="font-semibold text-slate-300">
-                    {location.platform}:
-                  </span>{' '}
+                  <span className="font-semibold text-slate-300">{location.platform}:</span>{' '}
                   <span className="font-mono break-words">{location.path}</span>
                 </li>
               ))}
@@ -181,9 +166,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {decodeTarget === 'local' && (
-                  <Check className="w-3.5 h-3.5 shrink-0" />
-                )}
+                {decodeTarget === 'local' && <Check className="w-3.5 h-3.5 shrink-0" />}
                 {localDecodeLabel}
               </button>
               <button
@@ -196,9 +179,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {decodeTarget === 'server' && (
-                  <Check className="w-3.5 h-3.5 shrink-0" />
-                )}
+                {decodeTarget === 'server' && <Check className="w-3.5 h-3.5 shrink-0" />}
                 Server backup
               </button>
             </div>
@@ -210,8 +191,8 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 role="status"
                 className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
               >
-                You&apos;re offline, so the server backup can&apos;t be reached. Imports will not upload until the
-                signal returns — switch to on-device decoding to import now.
+                You&apos;re offline, so the server backup can&apos;t be reached. Imports will not
+                upload until the signal returns — switch to on-device decoding to import now.
               </p>
             )}
 
@@ -248,9 +229,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
               After it loads, start with
             </SectionHeading>
-            <span className="text-micro font-medium text-slate-400">
-              Unlocks after import
-            </span>
+            <span className="text-micro font-medium text-slate-400">Unlocks after import</span>
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {FIRST_TASKS.map((task) => (
@@ -258,10 +237,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 key={task.id}
                 className="flex items-start gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-3 py-2 text-left select-none"
               >
-                <Lock
-                  className="mt-0.5 w-3.5 h-3.5 shrink-0 text-slate-500"
-                  aria-hidden="true"
-                />
+                <Lock className="mt-0.5 w-3.5 h-3.5 shrink-0 text-slate-500" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block text-xs font-semibold text-slate-300 leading-snug">
                     {task.label}

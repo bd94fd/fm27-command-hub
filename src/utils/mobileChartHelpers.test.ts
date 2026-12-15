@@ -80,7 +80,7 @@ function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
     cccFor: 2,
     cccAgainst: 1,
     passCompletion: 84,
-    goalTimeline: '23\', 67\'',
+    goalTimeline: "23', 67'",
     potm: 'Test Striker',
     defensiveWatchpoints: '',
     tacticalAudit: '',
@@ -147,7 +147,7 @@ test('rankScatterExplorerPlayers sorts transitionEngine by Pace + Stamina and ta
     (p) => p.attributes.pace,
     (p) => p.attributes.stamina,
     13,
-    12
+    12,
   );
 
   assert.equal(ranked[0].player.id, 'runner');
@@ -164,10 +164,19 @@ test('rankScatterExplorerPlayers sorts transitionEngine by Pace + Stamina and ta
 });
 
 test('classifyScatterQuadrant covers attackOutput, valueEfficiency, and ageValue presets', () => {
-  assert.equal(classifyScatterQuadrant('attackOutput', 0.6, 0.35, 0.3, 0.2).label, 'Dual Goal + Creator');
-  assert.equal(classifyScatterQuadrant('valueEfficiency', 500, 7.4, 1500, 7.0).label, 'Bargain Performer');
+  assert.equal(
+    classifyScatterQuadrant('attackOutput', 0.6, 0.35, 0.3, 0.2).label,
+    'Dual Goal + Creator',
+  );
+  assert.equal(
+    classifyScatterQuadrant('valueEfficiency', 500, 7.4, 1500, 7.0).label,
+    'Bargain Performer',
+  );
   assert.equal(classifyScatterQuadrant('valueEfficiency', 3000, 6.4, 1500, 7.0).tone, 'rose');
-  assert.equal(classifyScatterQuadrant('ageValue', 20, 900_000, 24, 300_000).label, 'High-Value Young Core');
+  assert.equal(
+    classifyScatterQuadrant('ageValue', 20, 900_000, 24, 300_000).label,
+    'High-Value Young Core',
+  );
 });
 
 test('rankAgeValuePlayers sorts descending by Y metric with ability tie-breaker', () => {
@@ -175,14 +184,18 @@ test('rankAgeValuePlayers sorts descending by Y metric with ability tie-breaker'
   const p2 = makePlayer({ id: 'b', wagePw: 1500, ability: 3.5 });
   const p3 = makePlayer({ id: 'c', wagePw: 1500, ability: 4.5 });
 
-  const ranked = rankAgeValuePlayers([p1, p2, p3], (p) => p.age, (p) => p.wagePw);
+  const ranked = rankAgeValuePlayers(
+    [p1, p2, p3],
+    (p) => p.age,
+    (p) => p.wagePw,
+  );
   assert.deepEqual(
     ranked.map((r) => r.player.id),
-    ['c', 'b', 'a']
+    ['c', 'b', 'a'],
   );
   assert.deepEqual(
     ranked.map((r) => r.rank),
-    [1, 2, 3]
+    [1, 2, 3],
   );
 });
 

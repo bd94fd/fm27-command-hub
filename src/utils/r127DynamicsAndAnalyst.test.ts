@@ -156,7 +156,7 @@ test('R127: In-form dressing-room leaders & active mentors are not flagged to se
     {
       mentoringGroups: [{ members: ['Quinten Boudry', 'U21 Kid'] }],
       captainNames: ['Quinten Boudry'],
-    }
+    },
   );
 
   const boudryAdvice = audit.playerAdvice.find((a) => a.player.id === 'boudry');
@@ -167,7 +167,7 @@ test('R127: In-form dressing-room leaders & active mentors are not flagged to se
   assert.equal(
     boudryAdvice.verdict,
     'Hold',
-    `In-form leader/mentor should be Hold, got ${boudryAdvice.verdict}`
+    `In-form leader/mentor should be Hold, got ${boudryAdvice.verdict}`,
   );
   assert.ok(boudryAdvice.tags.includes('Captain / Leader'));
   assert.ok(boudryAdvice.tags.includes('Active Mentor'));
@@ -190,7 +190,7 @@ test('R127: In-form dressing-room leaders & active mentors are not flagged to se
     {
       mentoringGroups: [{ members: ['Quinten Boudry'] }],
       captainNames: ['Quinten Boudry'],
-    }
+    },
   );
   const expAdvice = expiringAudit.playerAdvice.find((a) => a.player.id === 'boudry');
   assert.equal(expAdvice?.verdict, 'Renew Now');
@@ -221,7 +221,7 @@ test('R127: Analyst context strips 2Sen/3Ready shorthand and notes fmsave 0.18.0
   assert.doesNotMatch(
     context,
     /\d+Sen\/\d+Ready/,
-    'Analyst context must not emit raw 2Sen/3Ready shorthand'
+    'Analyst context must not emit raw 2Sen/3Ready shorthand',
   );
   assert.match(context, /\d+ senior, \d+ ready/i);
   assert.match(context, /agreed future transfers\/loans/i);
@@ -268,17 +268,20 @@ test('R127: Mobile chat composer expands without single-line clipping and Jump t
       onTextareaPaste: () => undefined,
       syncStatusLabel: 'Ready',
       syncStatusWarning: false,
-    })
+    }),
   );
 
   assert.ok(composerHtml.includes('rows="2"'), 'Mobile composer textarea should default to 2 rows');
-  assert.ok(composerHtml.includes('max-h-32'), 'Mobile composer textarea should cap auto-grow cleanly');
+  assert.ok(
+    composerHtml.includes('max-h-32'),
+    'Mobile composer textarea should cap auto-grow cleanly',
+  );
   assert.ok(composerHtml.includes('overflow-y-auto'));
 
   const feedSrc = readFileSync('src/components/analyst/AnalystChatFeed.tsx', 'utf8');
   assert.ok(feedSrc.includes('Jump to latest'));
   assert.ok(
     !feedSrc.includes('pointer-events-none sticky bottom-2'),
-    'Jump to latest pill must not float over replies with sticky bottom-2'
+    'Jump to latest pill must not float over replies with sticky bottom-2',
   );
 });

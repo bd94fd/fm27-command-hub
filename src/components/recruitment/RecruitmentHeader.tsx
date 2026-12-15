@@ -1,22 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Bookmark,
-  BookOpen,
-  Briefcase,
-  CalendarClock,
-  Sparkles,
-  TrendingDown,
-} from 'lucide-react';
+import { Bookmark, BookOpen, Briefcase, CalendarClock, Sparkles, TrendingDown } from 'lucide-react';
 import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
 import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { SectionHeading } from '../ui/SectionHeading';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-import {
-  MISSING_VALUE,
-  formatExactWeeklyWage,
-} from '../../utils/formatting';
+import { MISSING_VALUE, formatExactWeeklyWage } from '../../utils/formatting';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
@@ -255,7 +245,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
               }`}
             >
-              Runway: {financialRunway.status} ({financialRunway.runwayMonths < 999 ? `${financialRunway.runwayMonths}m` : 'Pos'})
+              Runway: {financialRunway.status} (
+              {financialRunway.runwayMonths < 999 ? `${financialRunway.runwayMonths}m` : 'Pos'})
             </span>
           )}
         </div>
@@ -431,11 +422,15 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   {clubProfile.isInDebt && (
                     <TrendingDown className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
                   )}
-                  <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    {clubProfile.balanceLabel}
+                  </span>
                   <span className="text-slate-400 shrink-0">·</span>
                   <span className="truncate">
                     {audit.expiringWithin12mCount} players ≤12m
-                    {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
+                    {activeTransferOffers.length > 0
+                      ? ` · ${activeTransferOffers.length} bids`
+                      : ''}
                   </span>
                 </>
               }

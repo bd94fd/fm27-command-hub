@@ -60,8 +60,7 @@ export interface AnalystChatResponse {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const text = (value: unknown): string =>
-  typeof value === 'string' ? value.trim() : '';
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;

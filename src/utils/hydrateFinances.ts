@@ -15,12 +15,11 @@ export interface FinanceSnapshot {
 
 export function calculateFinancialRunway(
   finances: MonthlyFinance[],
-  canonicalBalanceOverride?: number | null
+  canonicalBalanceOverride?: number | null,
 ): FinancialRunway {
   if (!finances || finances.length === 0) {
     const fallbackBal =
-      typeof canonicalBalanceOverride === 'number' &&
-      Number.isFinite(canonicalBalanceOverride)
+      typeof canonicalBalanceOverride === 'number' && Number.isFinite(canonicalBalanceOverride)
         ? canonicalBalanceOverride
         : 0;
     return {
@@ -31,29 +30,20 @@ export function calculateFinancialRunway(
     };
   }
   const currentBalance =
-    typeof canonicalBalanceOverride === 'number' &&
-    Number.isFinite(canonicalBalanceOverride)
+    typeof canonicalBalanceOverride === 'number' && Number.isFinite(canonicalBalanceOverride)
       ? canonicalBalanceOverride
       : finances[finances.length - 1].balance;
-  const negativeCashflows = finances
-    .map((f) => f.netCashflow)
-    .filter((cashflow) => cashflow < 0);
+  const negativeCashflows = finances.map((f) => f.netCashflow).filter((cashflow) => cashflow < 0);
 
   let monthlyBurnRate = 0;
   if (negativeCashflows.length > 0) {
-    const totalBurn = negativeCashflows.reduce(
-      (acc, val) => acc + Math.abs(val),
-      0
-    );
+    const totalBurn = negativeCashflows.reduce((acc, val) => acc + Math.abs(val), 0);
     monthlyBurnRate = totalBurn / negativeCashflows.length;
   }
 
   let runwayMonths = 999;
   if (monthlyBurnRate > 0) {
-    runwayMonths = Math.max(
-      0,
-      Number((currentBalance / monthlyBurnRate).toFixed(1))
-    );
+    runwayMonths = Math.max(0, Number((currentBalance / monthlyBurnRate).toFixed(1)));
   }
 
   let status: 'Critical' | 'Warning' | 'Healthy' = 'Healthy';
@@ -89,7 +79,7 @@ export function buildFinanceSnapshot(decoded: DecodedFmSavePayload): FinanceSnap
     wageComplianceLabel = formatWageComplianceSummary(
       decoded.finances.wagePayrollWeekly,
       decoded.finances.wageBudgetWeekly,
-      '£'
+      '£',
     );
   }
 

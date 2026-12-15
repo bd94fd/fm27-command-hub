@@ -187,19 +187,38 @@ describe('offlineBriefingEngine', () => {
       ],
       hydratedFmSave: {
         decodedPayload: {
-          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027', gameDateIso: '2027-09-15', saveName: 'test.fm' },
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/09/2027',
+            gameDateIso: '2027-09-15',
+            saveName: 'test.fm',
+          },
           players: [],
           staff: [],
           playedMatches: [],
-          upcomingFixtures: [{ dateDmy: '18/09/2027', competition: 'Eerste Nationale VV', opponent: 'KVK Ninove', venue: 'H' }],
+          upcomingFixtures: [
+            {
+              dateDmy: '18/09/2027',
+              competition: 'Eerste Nationale VV',
+              opponent: 'KVK Ninove',
+              venue: 'H',
+            },
+          ],
         },
       } as never,
     });
 
-    assert.match(res.analysisMarkdown, /Competitive Record \(2027\/28\):\*\* League: 1 GP \(1W-0D-0L/);
+    assert.match(
+      res.analysisMarkdown,
+      /Competitive Record \(2027\/28\):\*\* League: 1 GP \(1W-0D-0L/,
+    );
     assert.match(res.analysisMarkdown, /Friendlies \(excluded\): 1GP/);
     assert.match(res.analysisMarkdown, /Suspended for Next Match \(0\):\*\* None/);
-    assert.match(res.analysisMarkdown, /Other-Comp Bans Only \(Eligible Next Match\): Cup Banned Striker/);
+    assert.match(
+      res.analysisMarkdown,
+      /Other-Comp Bans Only \(Eligible Next Match\): Cup Banned Striker/,
+    );
     assert.doesNotMatch(res.analysisMarkdown, /\bCA\s*[:=]|\bPA\s*[:=]/i);
   });
 });

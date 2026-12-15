@@ -13,10 +13,7 @@ import {
   buildCheckpointRecoveryWarning,
   applyCheckpointRecoveryWarning,
 } from '../workers/fmSaveWorkerClient';
-import {
-  markSaveLoadStage,
-  recordSaveLoadDetails,
-} from '../utils/saveLoadBenchmark';
+import { markSaveLoadStage, recordSaveLoadDetails } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
 import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
 
@@ -68,10 +65,7 @@ export interface DecodeFmSaveOptions {
   /** Milliseconds a chunk read can take before surfacing the Android Google Drive stall tip */
   stallTipThresholdMs?: number;
   /** Optional progressive hydration callback fired as soon as Stage 2 club core is ready */
-  onCheckpoint?: (checkpoint: {
-    stage: string;
-    payload: DecodedFmSavePayload;
-  }) => void;
+  onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
   /** Optional local-only timing record used by the save-load benchmark harness */
   benchmarkId?: string;
 }
@@ -142,7 +136,7 @@ export function warmBrowserDecoder(): void {
       clearTimeout(fallbackTimer);
       postWarmup();
     },
-    { once: true }
+    { once: true },
   );
 }
 
@@ -151,13 +145,12 @@ export function warmBrowserDecoder(): void {
  */
 export async function checkServerDecodeStatus(
   fetchImpl: typeof fetch = hubAuthFetch,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<ServerDecodeStatus> {
   if (signal?.aborted) {
     throw new Error('CANCELLED_BY_USER');
   }
-  const controller =
-    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const onCallerAbort = () => controller?.abort();
   signal?.addEventListener('abort', onCallerAbort, { once: true });
   const timeout = controller ? setTimeout(() => controller.abort(), 8_000) : null;
@@ -225,7 +218,7 @@ async function readBlobChunkWithTimeout(
   timeoutMs: number,
   signal?: AbortSignal,
   pauseSignal?: AbortSignal,
-  stallOptions?: { thresholdMs: number; onStall: () => void }
+  stallOptions?: { thresholdMs: number; onStall: () => void },
 ): Promise<ArrayBuffer> {
   if (signal?.aborted) {
     throw new Error('CANCELLED_BY_USER');
@@ -259,8 +252,8 @@ async function readBlobChunkWithTimeout(
       cleanup();
       reject(
         new Error(
-          'Could not read this .fm file from cloud storage (such as Google Drive) — the file read timed out. Please download the .fm file to your device storage (Downloads folder) first, then import it from there.'
-        )
+          'Could not read this .fm file from cloud storage (such as Google Drive) — the file read timed out. Please download the .fm file to your device storage (Downloads folder) first, then import it from there.',
+        ),
       );
     }, timeoutMs);
     const stallTimer =
@@ -288,8 +281,8 @@ async function readBlobChunkWithTimeout(
         cleanup();
         reject(
           new Error(
-            `Could not read this .fm file from your device or cloud storage (${err instanceof Error ? err.message : 'file unreadable'}). If importing from Google Drive on mobile, download the .fm file to your phone first and import it from Downloads.`
-          )
+            `Could not read this .fm file from your device or cloud storage (${err instanceof Error ? err.message : 'file unreadable'}). If importing from Google Drive on mobile, download the .fm file to your phone first and import it from Downloads.`,
+          ),
         );
       });
   });
@@ -298,7 +291,7 @@ async function readBlobChunkWithTimeout(
 function sleepWithAbort(
   ms: number,
   signal?: AbortSignal,
-  pauseSignal?: AbortSignal
+  pauseSignal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -332,10 +325,7 @@ function sleepWithAbort(
   });
 }
 
-async function readErrorMessageFromResponse(
-  res: Response,
-  fallback: string
-): Promise<string> {
+async function readErrorMessageFromResponse(res: Response, fallback: string): Promise<string> {
   try {
     const body = (await res.json()) as { error?: string };
     if (body?.error) return body.error;
@@ -376,18 +366,14 @@ export async function decodeFmSaveViaServer(
     isOffline?: () => boolean;
     /** Injectable online/offline EventTarget for unit testing */
     networkEvents?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
-    onCheckpoint?: (checkpoint: {
-      stage: string;
-      payload: DecodedFmSavePayload;
-    }) => void;
+    onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
   } = {},
   onProgress?: (progress: FmSaveProgressStage) => void,
   fetchImpl: typeof fetch = hubAuthFetch,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<DecodedFmSavePayload> {
-  const fileName =
-    options.fileName || (file instanceof File ? file.name : 'save.fm');
+  const fileName = options.fileName || (file instanceof File ? file.name : 'save.fm');
   const scopeValue =
     options.scope === 'club_and_division' ||
     options.scope === 'full_division' ||
@@ -396,32 +382,19 @@ export async function decodeFmSaveViaServer(
       : options.scope === 'full_database' || options.scope === 'full_save'
         ? 'full_database'
         : 'club_only';
-  const chunkSizeBytes = Math.max(
-    1,
-    options.chunkSizeBytes ?? SERVER_UPLOAD_CHUNK_BYTES
-  );
-  const pollIntervalMs = Math.max(
-    10,
-    options.pollIntervalMs ?? SERVER_JOB_POLL_INTERVAL_MS
-  );
-  const pollTimeoutMs = Math.max(
-    10,
-    options.pollTimeoutMs ?? SERVER_JOB_POLL_TIMEOUT_MS
-  );
-  const maxPollDurationMs = Math.max(
-    20,
-    options.maxPollDurationMs ?? SERVER_JOB_MAX_POLL_MS
-  );
+  const chunkSizeBytes = Math.max(1, options.chunkSizeBytes ?? SERVER_UPLOAD_CHUNK_BYTES);
+  const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? SERVER_JOB_POLL_INTERVAL_MS);
+  const pollTimeoutMs = Math.max(10, options.pollTimeoutMs ?? SERVER_JOB_POLL_TIMEOUT_MS);
+  const maxPollDurationMs = Math.max(20, options.maxPollDurationMs ?? SERVER_JOB_MAX_POLL_MS);
   const retryBaseDelayMs = Math.max(10, options.retryBaseDelayMs ?? 1_000);
-  const stallTipThresholdMs =
-    options.stallTipThresholdMs ?? SERVER_STALL_TIP_THRESHOLD_MS;
+  const stallTipThresholdMs = options.stallTipThresholdMs ?? SERVER_STALL_TIP_THRESHOLD_MS;
   const startedAtMs = Date.now();
   const totalBytes = file.size || 0;
   const totalMbLabel = formatBytesMb(totalBytes);
 
   if (totalBytes > SERVER_MAX_SAVE_BYTES) {
     throw new Error(
-      `This .fm save (${totalMbLabel} MB) exceeds the 1024 MB (1 GB) server upload limit.`
+      `This .fm save (${totalMbLabel} MB) exceeds the 1024 MB (1 GB) server upload limit.`,
     );
   }
 
@@ -440,30 +413,20 @@ export async function decodeFmSaveViaServer(
   let lastSpeedBytesPerSec: number | null = null;
   let lastEtaSec: number | null = null;
 
-  const elapsedSec = () =>
-    Number(((Date.now() - startedAtMs) / 1000).toFixed(1));
+  const elapsedSec = () => Number(((Date.now() - startedAtMs) / 1000).toFixed(1));
 
   const throwIfCancelledOrFallback = () => {
     if (signal?.aborted) {
       throw new Error('CANCELLED_BY_USER');
     }
     if (controller.isLocalFallbackRequested()) {
-      throw new ServerDecodeUnavailableError(
-        'Switching to local on-device decoder as requested.'
-      );
+      throw new ServerDecodeUnavailableError('Switching to local on-device decoder as requested.');
     }
   };
 
-  const emitUploadProgress = (
-    bytesNow: number,
-    overrideLabel?: string,
-    recordSample = false
-  ) => {
+  const emitUploadProgress = (bytesNow: number, overrideLabel?: string, recordSample = false) => {
     uploadedBytes = Math.max(0, Math.min(totalBytes || bytesNow, bytesNow));
-    let pct =
-      totalBytes > 0
-        ? Math.min(100, Math.round((uploadedBytes / totalBytes) * 100))
-        : 100;
+    let pct = totalBytes > 0 ? Math.min(100, Math.round((uploadedBytes / totalBytes) * 100)) : 100;
     if (recordSample) {
       const snap = speedTracker.record(uploadedBytes);
       pct = snap.percent;
@@ -517,10 +480,7 @@ export async function decodeFmSaveViaServer(
       emitUploadProgress(uploadedBytes);
     } else if (!state.localFallbackRequested) {
       speedTracker.markResumed();
-      emitUploadProgress(
-        uploadedBytes,
-        'Resuming upload — checking saved progress on server…'
-      );
+      emitUploadProgress(uploadedBytes, 'Resuming upload — checking saved progress on server…');
     }
   });
 
@@ -550,12 +510,11 @@ export async function decodeFmSaveViaServer(
     init: RequestInit,
     allowFallbackStatus: boolean,
     timeoutMs?: number,
-    pauseSignal?: AbortSignal
+    pauseSignal?: AbortSignal,
   ): Promise<Response> => {
     throwIfCancelledOrFallback();
     let res: Response;
-    const reqController =
-      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const reqController = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const onCallerAbort = () => reqController?.abort();
     const onPauseAbort = () => reqController?.abort();
     signal?.addEventListener('abort', onCallerAbort, { once: true });
@@ -579,7 +538,7 @@ export async function decodeFmSaveViaServer(
       }
       if (controller.isLocalFallbackRequested()) {
         throw new ServerDecodeUnavailableError(
-          'Switching to local on-device decoder as requested.'
+          'Switching to local on-device decoder as requested.',
         );
       }
       if (pauseSignal?.aborted || controller.isPaused()) {
@@ -591,7 +550,7 @@ export async function decodeFmSaveViaServer(
       throw new ServerDecodeUnavailableError(
         timedOut
           ? SAVE_IMPORT_ERROR_COPY.server_timeout
-          : SAVE_IMPORT_ERROR_COPY.server_unreachable
+          : SAVE_IMPORT_ERROR_COPY.server_unreachable,
       );
     } finally {
       if (reqTimer) clearTimeout(reqTimer);
@@ -599,13 +558,10 @@ export async function decodeFmSaveViaServer(
       pauseSignal?.removeEventListener('abort', onPauseAbort);
     }
 
-    if (
-      allowFallbackStatus &&
-      (isTransientServerStatus(res.status) || res.status === 404)
-    ) {
+    if (allowFallbackStatus && (isTransientServerStatus(res.status) || res.status === 404)) {
       throw new ServerDecodeUnavailableError(
         `Server decoder unavailable (HTTP ${res.status}).`,
-        res.status
+        res.status,
       );
     }
     return res;
@@ -627,14 +583,14 @@ export async function decodeFmSaveViaServer(
       },
       true,
       SERVER_INIT_TIMEOUT_MS,
-      controller.getAttemptSignal()
+      controller.getAttemptSignal(),
     );
     if (!initRes.ok) {
       throw new Error(
         await readErrorMessageFromResponse(
           initRes,
-          `Failed to initialize server upload (HTTP ${initRes.status}).`
-        )
+          `Failed to initialize server upload (HTTP ${initRes.status}).`,
+        ),
       );
     }
     const initBody = (await initRes.json()) as {
@@ -654,10 +610,7 @@ export async function decodeFmSaveViaServer(
     throwIfCancelledOrFallback();
 
     // 1. Initialize chunked upload session
-    emitUploadProgress(
-      0,
-      `Uploading save to server (0.0 / ${totalMbLabel} MB — 0%)…`
-    );
+    emitUploadProgress(0, `Uploading save to server (0.0 / ${totalMbLabel} MB — 0%)…`);
 
     const initialized = await initUploadSession();
     uploadId = initialized.uploadId;
@@ -695,7 +648,7 @@ export async function decodeFmSaveViaServer(
           { method: 'GET', cache: 'no-store' },
           false,
           SERVER_INIT_TIMEOUT_MS,
-          attemptSignal
+          attemptSignal,
         );
       } catch (err: unknown) {
         if (err instanceof UploadPausedInterruption) {
@@ -717,10 +670,7 @@ export async function decodeFmSaveViaServer(
         completedOffsets.clear();
         uploadedBytes = 0;
         speedTracker.reset(totalBytes);
-        emitUploadProgress(
-          0,
-          'Server hold expired — restarting upload cleanly from 0%…'
-        );
+        emitUploadProgress(0, 'Server hold expired — restarting upload cleanly from 0%…');
         const fresh = await initUploadSession();
         uploadId = fresh.uploadId;
         supportsParallelChunks = fresh.supportsParallelChunks;
@@ -734,7 +684,7 @@ export async function decodeFmSaveViaServer(
         }
         throw new ServerDecodeUnavailableError(
           `Server upload status unavailable (HTTP ${statusRes.status}).`,
-          statusRes.status
+          statusRes.status,
         );
       }
 
@@ -742,8 +692,8 @@ export async function decodeFmSaveViaServer(
         throw new Error(
           await readErrorMessageFromResponse(
             statusRes,
-            `Failed to check resumable upload status (HTTP ${statusRes.status}).`
-          )
+            `Failed to check resumable upload status (HTTP ${statusRes.status}).`,
+          ),
         );
       }
 
@@ -760,14 +710,14 @@ export async function decodeFmSaveViaServer(
               typeof r.offset === 'number' &&
               Number.isFinite(r.offset) &&
               typeof r.length === 'number' &&
-              r.length > 0
+              r.length > 0,
           )
         : [];
 
       if (validRanges.length > 0) {
         for (const c of chunks) {
           const fullyCovered = validRanges.some(
-            (r) => r.offset <= c.offset && r.offset + r.length >= c.end
+            (r) => r.offset <= c.offset && r.offset + r.length >= c.end,
           );
           if (fullyCovered) {
             completedOffsets.add(c.offset);
@@ -782,10 +732,7 @@ export async function decodeFmSaveViaServer(
             completedOffsets.add(offset);
           }
         }
-      } else if (
-        typeof statusBody.bytesReceived === 'number' &&
-        statusBody.bytesReceived > 0
-      ) {
+      } else if (typeof statusBody.bytesReceived === 'number' && statusBody.bytesReceived > 0) {
         for (const c of chunks) {
           if (c.end <= statusBody.bytesReceived) {
             completedOffsets.add(c.offset);
@@ -805,7 +752,7 @@ export async function decodeFmSaveViaServer(
       const result = readQueueTail.then(read, read);
       readQueueTail = result.then(
         () => undefined,
-        () => undefined
+        () => undefined,
       );
       return result;
     };
@@ -813,7 +760,7 @@ export async function decodeFmSaveViaServer(
     const uploadSingleChunk = async (
       chunk: { offset: number; end: number },
       effectiveSignal?: AbortSignal,
-      pauseSignal?: AbortSignal
+      pauseSignal?: AbortSignal,
     ): Promise<void> => {
       throwIfCancelledOrFallback();
       const activeSignal = effectiveSignal ?? signal;
@@ -834,11 +781,11 @@ export async function decodeFmSaveViaServer(
                   stallTipVisible = true;
                   emitUploadProgress(
                     uploadedBytes,
-                    `Still reading ${fileName} from device storage (${formatBytesMb(uploadedBytes)} / ${totalMbLabel} MB)…`
+                    `Still reading ${fileName} from device storage (${formatBytesMb(uploadedBytes)} / ${totalMbLabel} MB)…`,
                   );
                 },
-              }
-        )
+              },
+        ),
       );
       const chunkByteLength = chunkBuffer.byteLength;
       // Allocate the Blob wrapper once per chunk so retries don't churn mobile GC
@@ -884,7 +831,7 @@ export async function decodeFmSaveViaServer(
           }
           if (controller.isLocalFallbackRequested()) {
             throw new ServerDecodeUnavailableError(
-              'Switching to local on-device decoder as requested.'
+              'Switching to local on-device decoder as requested.',
             );
           }
           if (pauseSignal?.aborted || controller.isPaused()) {
@@ -920,7 +867,7 @@ export async function decodeFmSaveViaServer(
         if (status === 404) {
           throw new ServerDecodeUnavailableError(
             'Server restarted during upload; switching to local browser decoder.',
-            404
+            404,
           );
         }
 
@@ -930,12 +877,12 @@ export async function decodeFmSaveViaServer(
           const maxAttempts = SERVER_CHUNK_MAX_RETRIES + 1;
           emitUploadProgress(
             uploadedBytes,
-            `Connection blip${status ? ` (HTTP ${status})` : ''} — retrying chunk (attempt ${nextAttempt}/${maxAttempts})…`
+            `Connection blip${status ? ` (HTTP ${status})` : ''} — retrying chunk (attempt ${nextAttempt}/${maxAttempts})…`,
           );
           await sleepWithAbort(
             retryBaseDelayMs * Math.pow(2, attempt),
             effectiveSignal ?? signal,
-            pauseSignal
+            pauseSignal,
           );
           continue;
         }
@@ -949,7 +896,7 @@ export async function decodeFmSaveViaServer(
             status
               ? `Server upload interrupted (HTTP ${status}); switching to local browser decoder.`
               : 'Server upload unreachable; switching to local browser decoder.',
-            status || undefined
+            status || undefined,
           );
         }
 
@@ -957,15 +904,15 @@ export async function decodeFmSaveViaServer(
           chunkRes
             ? await readErrorMessageFromResponse(
                 chunkRes,
-                `Chunk upload failed (HTTP ${chunkRes.status}).`
+                `Chunk upload failed (HTTP ${chunkRes.status}).`,
               )
-            : 'Chunk upload failed.'
+            : 'Chunk upload failed.',
         );
       }
 
       if (!chunkUploaded) {
         throw new ServerDecodeUnavailableError(
-          'Server chunk upload did not complete; switching to local browser decoder.'
+          'Server chunk upload did not complete; switching to local browser decoder.',
         );
       }
     };
@@ -977,7 +924,7 @@ export async function decodeFmSaveViaServer(
       : SERVER_UPLOAD_CONCURRENCY;
     const requestedConcurrency = Math.max(
       1,
-      Math.min(8, options.uploadConcurrency ?? defaultConcurrency)
+      Math.min(8, options.uploadConcurrency ?? defaultConcurrency),
     );
 
     try {
@@ -988,7 +935,7 @@ export async function decodeFmSaveViaServer(
           const resumeOutcome = await controller.waitUntilResumed(signal);
           if (resumeOutcome === 'fallback') {
             throw new ServerDecodeUnavailableError(
-              'Switching to local on-device decoder as requested.'
+              'Switching to local on-device decoder as requested.',
             );
           }
           const rec = await reconcileWithServerStatus();
@@ -1005,9 +952,7 @@ export async function decodeFmSaveViaServer(
 
         const pauseSignal = controller.getAttemptSignal();
         const useParallelUpload =
-          supportsParallelChunks &&
-          remainingChunks.length > 1 &&
-          requestedConcurrency > 1;
+          supportsParallelChunks && remainingChunks.length > 1 && requestedConcurrency > 1;
 
         try {
           if (useParallelUpload) {
@@ -1036,11 +981,7 @@ export async function decodeFmSaveViaServer(
                 if (idx >= remainingChunks.length) return;
                 const chunk = remainingChunks[idx];
                 try {
-                  await uploadSingleChunk(
-                    chunk,
-                    poolController?.signal ?? signal,
-                    pauseSignal
-                  );
+                  await uploadSingleChunk(chunk, poolController?.signal ?? signal, pauseSignal);
                   completedOffsets.add(chunk.offset);
                   emitUploadProgress(recomputeCompletedBytes(), undefined, true);
                 } catch (err) {
@@ -1069,7 +1010,7 @@ export async function decodeFmSaveViaServer(
             }
             if (controller.isLocalFallbackRequested()) {
               throw new ServerDecodeUnavailableError(
-                'Switching to local on-device decoder as requested.'
+                'Switching to local on-device decoder as requested.',
               );
             }
             if (sawPause || controller.isPaused()) {
@@ -1100,7 +1041,7 @@ export async function decodeFmSaveViaServer(
         void Promise.resolve(
           fetchImpl(`/api/fm27/decode-save/upload/${encodeURIComponent(uploadId)}`, {
             method: 'DELETE',
-          })
+          }),
         ).catch(() => {
           // non-blocking cleanup
         });
@@ -1139,15 +1080,15 @@ export async function decodeFmSaveViaServer(
       },
       true,
       SERVER_INIT_TIMEOUT_MS,
-      controller.getAttemptSignal()
+      controller.getAttemptSignal(),
     );
 
     if (!finishRes.ok) {
       throw new Error(
         await readErrorMessageFromResponse(
           finishRes,
-          `Failed to start server decode job (HTTP ${finishRes.status}).`
-        )
+          `Failed to start server decode job (HTTP ${finishRes.status}).`,
+        ),
       );
     }
 
@@ -1167,13 +1108,12 @@ export async function decodeFmSaveViaServer(
       if (Date.now() - pollStartedAtMs >= maxPollDurationMs) {
         throw new ServerDecodeUnavailableError(
           'Server decode timed out before completing; switching to local browser decoder.',
-          504
+          504,
         );
       }
 
       let jobRes: Response;
-      const pollController =
-        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const pollController = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const onCallerAbortPoll = () => pollController?.abort();
       const pauseSignal = controller.getAttemptSignal();
       const onPauseAbortPoll = () => pollController?.abort();
@@ -1189,14 +1129,11 @@ export async function decodeFmSaveViaServer(
           : null;
       try {
         try {
-          jobRes = await fetchImpl(
-            `/api/fm27/decode-save/job/${encodeURIComponent(jobId)}`,
-            {
-              method: 'GET',
-              cache: 'no-store',
-              signal: pollController?.signal ?? signal,
-            }
-          );
+          jobRes = await fetchImpl(`/api/fm27/decode-save/job/${encodeURIComponent(jobId)}`, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: pollController?.signal ?? signal,
+          });
         } finally {
           if (pollTimer !== null) clearTimeout(pollTimer);
           signal?.removeEventListener('abort', onCallerAbortPoll);
@@ -1208,7 +1145,7 @@ export async function decodeFmSaveViaServer(
         }
         if (controller.isLocalFallbackRequested()) {
           throw new ServerDecodeUnavailableError(
-            'Switching to local on-device decoder as requested.'
+            'Switching to local on-device decoder as requested.',
           );
         }
         if (err instanceof Error && err.name === 'AbortError' && !pollTimedOut) {
@@ -1217,7 +1154,7 @@ export async function decodeFmSaveViaServer(
         consecutivePollErrors += 1;
         if (consecutivePollErrors >= SERVER_POLL_MAX_RETRIES) {
           throw new ServerDecodeUnavailableError(
-            'Lost connection while checking server decode progress; switching to local browser decoder.'
+            'Lost connection while checking server decode progress; switching to local browser decoder.',
           );
         }
         onProgress?.({
@@ -1233,7 +1170,7 @@ export async function decodeFmSaveViaServer(
           await sleepWithAbort(
             Math.min(3_000, Math.max(pollIntervalMs, retryBaseDelayMs * consecutivePollErrors)),
             signal,
-            controller.getAttemptSignal()
+            controller.getAttemptSignal(),
           );
         } catch (sleepErr) {
           if (sleepErr instanceof UploadPausedInterruption) {
@@ -1250,7 +1187,7 @@ export async function decodeFmSaveViaServer(
         if (consecutivePollErrors >= SERVER_POLL_MAX_RETRIES) {
           throw new ServerDecodeUnavailableError(
             `Server decoder unavailable (HTTP ${jobRes.status}); switching to local browser decoder.`,
-            jobRes.status
+            jobRes.status,
           );
         }
         onProgress?.({
@@ -1266,7 +1203,7 @@ export async function decodeFmSaveViaServer(
           await sleepWithAbort(
             Math.min(3_000, Math.max(pollIntervalMs, retryBaseDelayMs * consecutivePollErrors)),
             signal,
-            controller.getAttemptSignal()
+            controller.getAttemptSignal(),
           );
         } catch (sleepErr) {
           if (sleepErr instanceof UploadPausedInterruption) {
@@ -1282,7 +1219,7 @@ export async function decodeFmSaveViaServer(
       if (jobRes.status === 404) {
         throw new ServerDecodeUnavailableError(
           'Server restarted during decode; switching to local browser decoder.',
-          404
+          404,
         );
       }
 
@@ -1292,9 +1229,9 @@ export async function decodeFmSaveViaServer(
         throw new ServerDecodeUnavailableError(
           await readErrorMessageFromResponse(
             jobRes,
-            'Server ran out of memory while decoding this .fm save; switching to local browser decoder.'
+            'Server ran out of memory while decoding this .fm save; switching to local browser decoder.',
           ),
-          507
+          507,
         );
       }
 
@@ -1304,8 +1241,8 @@ export async function decodeFmSaveViaServer(
         throw new Error(
           await readErrorMessageFromResponse(
             jobRes,
-            `Failed to check server decode status (HTTP ${jobRes.status}).`
-          )
+            `Failed to check server decode status (HTTP ${jobRes.status}).`,
+          ),
         );
       }
 
@@ -1385,11 +1322,7 @@ export async function decodeFmSaveViaServer(
       });
 
       try {
-        await sleepWithAbort(
-          pollIntervalMs,
-          signal,
-          controller.getAttemptSignal()
-        );
+        await sleepWithAbort(pollIntervalMs, signal, controller.getAttemptSignal());
       } catch (sleepErr) {
         if (sleepErr instanceof UploadPausedInterruption) {
           throwIfCancelledOrFallback();
@@ -1431,12 +1364,9 @@ export function decodeFmSaveInBrowserWorker(
     clubHint?: string;
     scope?: FmImportScope;
     fastSync?: boolean;
-    onCheckpoint?: (checkpoint: {
-      stage: string;
-      payload: DecodedFmSavePayload;
-    }) => void;
+    onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
-  } = {}
+  } = {},
 ): Promise<DecodedFmSavePayload> {
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
@@ -1478,7 +1408,7 @@ export function decodeFmSaveInBrowserWorker(
     const recoverOrReject = (
       reason: 'inactivity' | 'ceiling' | 'error',
       errorMessage: string,
-      limitMs?: number
+      limitMs?: number,
     ) => {
       if (settled) return;
       settled = true;
@@ -1493,15 +1423,9 @@ export function decodeFmSaveInBrowserWorker(
           lastStageLabel,
           elapsedSec,
           latestCheckpoint.stage,
-          limitMs !== undefined ? Math.round(limitMs / 1000) : undefined
+          limitMs !== undefined ? Math.round(limitMs / 1000) : undefined,
         );
-        resolve(
-          applyCheckpointRecoveryWarning(
-            latestCheckpoint.payload,
-            warning,
-            elapsedMs
-          )
-        );
+        resolve(applyCheckpointRecoveryWarning(latestCheckpoint.payload, warning, elapsedMs));
         return;
       }
 
@@ -1512,13 +1436,8 @@ export function decodeFmSaveInBrowserWorker(
       const elapsedSec = (Date.now() - startedAtMs) / 1000;
       recoverOrReject(
         kind,
-        formatWorkerTimeoutMessage(
-          kind,
-          lastStageLabel,
-          elapsedSec,
-          Math.round(limitMs / 1000)
-        ),
-        limitMs
+        formatWorkerTimeoutMessage(kind, lastStageLabel, elapsedSec, Math.round(limitMs / 1000)),
+        limitMs,
       );
     };
 
@@ -1526,7 +1445,7 @@ export function decodeFmSaveInBrowserWorker(
       if (inactivityTimer) clearTimeout(inactivityTimer);
       inactivityTimer = setTimeout(
         () => failWithTimeout('inactivity', WORKER_INACTIVITY_TIMEOUT_MS),
-        WORKER_INACTIVITY_TIMEOUT_MS
+        WORKER_INACTIVITY_TIMEOUT_MS,
       );
     };
 
@@ -1535,7 +1454,7 @@ export function decodeFmSaveInBrowserWorker(
       const remainingMs = Math.max(0, ceilingDeadlineMs - Date.now());
       hardCeilingTimer = setTimeout(
         () => failWithTimeout('ceiling', WORKER_HARD_CEILING_MS),
-        remainingMs
+        remainingMs,
       );
     };
 
@@ -1597,8 +1516,7 @@ export function decodeFmSaveInBrowserWorker(
             stageCode: typeof msg.stageCode === 'string' ? msg.stageCode : undefined,
             step: msg.step,
             phase: typeof msg.phase === 'string' ? msg.phase : undefined,
-            progressPct:
-              typeof msg.progressPct === 'number' ? msg.progressPct : undefined,
+            progressPct: typeof msg.progressPct === 'number' ? msg.progressPct : undefined,
             label: msg.label,
             technicalDetail:
               typeof msg.technicalDetail === 'string' ? msg.technicalDetail : undefined,
@@ -1639,10 +1557,7 @@ export function decodeFmSaveInBrowserWorker(
         if (typeof msg.technicalDetail === 'string' && msg.technicalDetail.trim()) {
           console.warn(`[fmSaveReader] Technical detail: ${msg.technicalDetail}`);
         }
-        recoverOrReject(
-          'error',
-          msg.message || 'Failed to decode .fm save file.'
-        );
+        recoverOrReject('error', msg.message || 'Failed to decode .fm save file.');
       }
     };
 
@@ -1650,14 +1565,14 @@ export function decodeFmSaveInBrowserWorker(
       recoverOrReject(
         'error',
         err.message ||
-          'The local .fm reader worker stopped unexpectedly (often due to browser memory limits on mobile). Try enabling "Fast Sync (Club Core — Recommended on Mobile)" or retry on desktop.'
+          'The local .fm reader worker stopped unexpectedly (often due to browser memory limits on mobile). Try enabling "Fast Sync (Club Core — Recommended on Mobile)" or retry on desktop.',
       );
     };
 
     const handleMessageError = () => {
       recoverOrReject(
         'error',
-        'Could not transfer decoded data from the local .fm reader worker. Please try again.'
+        'Could not transfer decoded data from the local .fm reader worker. Please try again.',
       );
     };
 
@@ -1723,20 +1638,16 @@ export async function decodeFmSaveWithServerFirst(
         clubHint?: string;
         scope?: FmImportScope;
         fastSync?: boolean;
-        onCheckpoint?: (checkpoint: {
-          stage: string;
-          payload: DecodedFmSavePayload;
-        }) => void;
+        onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
         benchmarkId?: string;
-      }
+      },
     ) => Promise<DecodedFmSavePayload>;
     signal?: AbortSignal;
-  } = {}
+  } = {},
 ): Promise<DecodedFmSavePayload> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const browserFallback =
-    deps.browserFallback ??
-    ((f, cb, opts) => decodeFmSaveInBrowserWorker(f as File, cb, opts));
+    deps.browserFallback ?? ((f, cb, opts) => decodeFmSaveInBrowserWorker(f as File, cb, opts));
 
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
@@ -1769,21 +1680,14 @@ export async function decodeFmSaveWithServerFirst(
           ? shouldDefaultFastSync(window.innerWidth)
           : false));
   const fallbackSyncLabel = fallbackFastSync ? 'Fast Sync' : 'Full Sync';
-  const fallbackUpgradedToFastSync =
-    options.fastSync === false && fallbackFastSync;
+  const fallbackUpgradedToFastSync = options.fastSync === false && fallbackFastSync;
 
-  if (
-    !options.forceBrowserWorker &&
-    !options.uploadControl?.isLocalFallbackRequested()
-  ) {
+  if (!options.forceBrowserWorker && !options.uploadControl?.isLocalFallbackRequested()) {
     const status = await checkServerDecodeStatus(fetchImpl, deps.signal);
     if (deps.signal?.aborted) {
       throw new Error('CANCELLED_BY_USER');
     }
-    if (
-      status.serverDecodeAvailable &&
-      !options.uploadControl?.isLocalFallbackRequested()
-    ) {
+    if (status.serverDecodeAvailable && !options.uploadControl?.isLocalFallbackRequested()) {
       try {
         return await decodeFmSaveViaServer(
           file,
@@ -1809,7 +1713,7 @@ export async function decodeFmSaveWithServerFirst(
           },
           onProgress,
           fetchImpl,
-          deps.signal
+          deps.signal,
         );
       } catch (err: unknown) {
         if (!(err instanceof ServerDecodeUnavailableError)) {
@@ -1818,9 +1722,7 @@ export async function decodeFmSaveWithServerFirst(
         if (deps.signal?.aborted) {
           throw new Error('CANCELLED_BY_USER');
         }
-        const manualFallback = Boolean(
-          options.uploadControl?.isLocalFallbackRequested()
-        );
+        const manualFallback = Boolean(options.uploadControl?.isLocalFallbackRequested());
         onProgress?.({
           stage: 'boot',
           stageCode: manualFallback
@@ -1864,7 +1766,7 @@ export async function decodeFmSaveWithServerFirst(
 export function decodeFmSaveFile(
   file: File,
   onProgress?: (progress: FmSaveProgressStage) => void,
-  clubHintOrOptions: string | DecodeFmSaveOptions = ''
+  clubHintOrOptions: string | DecodeFmSaveOptions = '',
 ): Promise<DecodedFmSavePayload> {
   // Concurrency guard: cancel and tear down any in-flight decode before starting a new one
   if (isJobActive || activeCancelFn) {
@@ -1876,8 +1778,7 @@ export function decodeFmSaveFile(
       ? { clubHint: clubHintOrOptions, scope: 'managed_club_only' }
       : clubHintOrOptions || {};
 
-  const abortController =
-    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const cancelThisJob = () => {
     abortController?.abort();
     if (activeCancelFn === cancelThisJob) {

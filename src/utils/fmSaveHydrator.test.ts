@@ -294,7 +294,7 @@ test('hydrateAppFromDecodedFmSave updates squad stats/attributes, logs new match
   const hydrated = hydrateAppFromDecodedFmSave(
     sampleDecoded,
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS
+    COMPETITIVE_MATCH_LOGS,
   );
 
   // Save date & live KPIs updated
@@ -394,11 +394,9 @@ test('hydrateAppFromDecodedFmSave handles non-contract players with null expires
   const hydrated = hydrateAppFromDecodedFmSave(
     payloadWithNullExpiry,
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS
+    COMPETITIVE_MATCH_LOGS,
   );
-  const trialist = hydrated.updatedSquad.find(
-    (p) => p.name === 'Lucas Youth Trialist'
-  );
+  const trialist = hydrated.updatedSquad.find((p) => p.name === 'Lucas Youth Trialist');
   assert.ok(trialist);
   assert.equal(trialist.expires, MISSING_VALUE);
   assert.equal(trialist.expires.slice(-2), MISSING_VALUE);
@@ -458,7 +456,7 @@ test('fmsave 0.14.4 staff jobs thread through while 0.14.3 payloads stay valid',
       staff: [oldStaff] as never,
     },
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS
+    COMPETITIVE_MATCH_LOGS,
   );
   const legacyStaff = legacy.updatedStaff.find((s) => s.name === 'Pieter Coach');
   assert.ok(legacyStaff);
@@ -472,7 +470,7 @@ test('fmsave 0.14.4 staff jobs thread through while 0.14.3 payloads stay valid',
       staff: [newStaff] as never,
     },
     SQUAD_PLAYERS,
-    COMPETITIVE_MATCH_LOGS
+    COMPETITIVE_MATCH_LOGS,
   );
   const currentStaff = current.updatedStaff.find((s) => s.name === 'Wouter Analyst');
   assert.ok(currentStaff);
@@ -505,8 +503,22 @@ test('fmsave 0.14.4 sponsorship dates_reordered raises an extraction warning', (
     tactics: [],
     mentoring: [],
     sponsorships: [
-      { club: 'KVV Zelzate', sponsor: 'Bold Brew', kind: 2, start: '2027-06-30', end: '2026-07-01', dates_reordered: true },
-      { club: 'KVV Zelzate', sponsor: 'Clean Kit Co', kind: 1, start: '2027-07-01', end: '2028-06-30', dates_reordered: false },
+      {
+        club: 'KVV Zelzate',
+        sponsor: 'Bold Brew',
+        kind: 2,
+        start: '2027-06-30',
+        end: '2026-07-01',
+        dates_reordered: true,
+      },
+      {
+        club: 'KVV Zelzate',
+        sponsor: 'Clean Kit Co',
+        kind: 1,
+        start: '2027-07-01',
+        end: '2028-06-30',
+        dates_reordered: false,
+      },
     ],
   } as unknown as DecodedFmSavePayload;
 
@@ -533,8 +545,26 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
     },
     players: [],
     staff: [
-      { uid: 77, name: 'Kris De Vos', role: 'Coach', age: 41, nation: 'Belgium', club: 'KVV Zelzate', wagePw: 1250, expires: '30/06/2027' },
-      { uid: 78, name: 'No Contract Coach', role: 'Coach', age: 38, nation: 'Belgium', club: 'KVV Zelzate', wagePw: null, expires: 'N/A' },
+      {
+        uid: 77,
+        name: 'Kris De Vos',
+        role: 'Coach',
+        age: 41,
+        nation: 'Belgium',
+        club: 'KVV Zelzate',
+        wagePw: 1250,
+        expires: '30/06/2027',
+      },
+      {
+        uid: 78,
+        name: 'No Contract Coach',
+        role: 'Coach',
+        age: 38,
+        nation: 'Belgium',
+        club: 'KVV Zelzate',
+        wagePw: null,
+        expires: 'N/A',
+      },
     ],
     playedMatches: [],
     upcomingFixtures: [],
@@ -578,11 +608,7 @@ test('deriveQualitativeScoutBadges derives qualitative Scout Report Badges from 
     injuryProneness: 14,
     versatility: 11,
   });
-  assert.deepEqual(badges, [
-    'Consistent Performer',
-    'Big-Game Player',
-    'Injury-Prone',
-  ]);
+  assert.deepEqual(badges, ['Consistent Performer', 'Big-Game Player', 'Injury-Prone']);
 });
 
 test('Pass 0 Group 2 & Group 3: calculates Last-5 Form trend and Financial Runway accurately', () => {
@@ -695,12 +721,40 @@ test('Full Integration: hydrateAppFromDecodedFmSave wires Groups 1–4 with zero
         traits: ['Places Shots', 'Likes To Try To Beat Offside Trap'],
         scoutBadges: ['Consistent Performer', 'Big-Game Player'],
         last5Ratings: [
-          { date: '2027-09-12', opponent: 'Knokke', rating: 6.9, minutes: 90, goals: 1, assists: 0 },
-          { date: '2027-09-19', opponent: 'Cercle', rating: 7.5, minutes: 90, goals: 2, assists: 0 },
-          { date: '2027-09-26', opponent: 'Dessel', rating: 7.9, minutes: 90, goals: 2, assists: 1 },
+          {
+            date: '2027-09-12',
+            opponent: 'Knokke',
+            rating: 6.9,
+            minutes: 90,
+            goals: 1,
+            assists: 0,
+          },
+          {
+            date: '2027-09-19',
+            opponent: 'Cercle',
+            rating: 7.5,
+            minutes: 90,
+            goals: 2,
+            assists: 0,
+          },
+          {
+            date: '2027-09-26',
+            opponent: 'Dessel',
+            rating: 7.9,
+            minutes: 90,
+            goals: 2,
+            assists: 1,
+          },
         ],
         seasonHistory: [
-          { season: '2026/27', club: 'KVV Zelzate', apps: 28, goals: 19, assists: 4, avgRating: 7.21 },
+          {
+            season: '2026/27',
+            club: 'KVV Zelzate',
+            apps: 28,
+            goals: 19,
+            assists: 4,
+            avgRating: 7.21,
+          },
         ],
         hiddenPersonality: null,
         suspensionsCount: 0,
@@ -975,11 +1029,76 @@ test('Pass 1 Tier-1: hydrates contracts, structured suspensions, full league tab
         { pos: 4, club: 'KVV Zelzate', played: 7, pts: 13, gd: 5 },
       ],
       rows: [
-        { position: 1, clubUid: 101, clubName: 'Royal Knokke FC', played: 7, won: 6, drawn: 0, lost: 1, goalsFor: 16, goalsAgainst: 6, goalDifference: 10, points: 18, form: ['W', 'W', 'W'] },
-        { position: 2, clubUid: 102, clubName: 'KVK Tienen', played: 7, won: 5, drawn: 1, lost: 1, goalsFor: 14, goalsAgainst: 7, goalDifference: 7, points: 16, form: ['W', 'D', 'W'] },
-        { position: 3, clubUid: 103, clubName: 'KFC Dessel Sport', played: 7, won: 4, drawn: 2, lost: 1, goalsFor: 11, goalsAgainst: 6, goalDifference: 5, points: 14, form: ['D', 'W', 'W'] },
-        { position: 4, clubUid: 4165, clubName: 'KVV Zelzate', played: 7, won: 4, drawn: 1, lost: 2, goalsFor: 12, goalsAgainst: 7, goalDifference: 5, points: 13, form: ['W', 'L', 'W'] },
-        { position: 16, clubUid: 116, clubName: 'KSC Lokeren B', played: 7, won: 1, drawn: 1, lost: 5, goalsFor: 4, goalsAgainst: 14, goalDifference: -10, points: 4, form: ['L', 'L', 'D'] },
+        {
+          position: 1,
+          clubUid: 101,
+          clubName: 'Royal Knokke FC',
+          played: 7,
+          won: 6,
+          drawn: 0,
+          lost: 1,
+          goalsFor: 16,
+          goalsAgainst: 6,
+          goalDifference: 10,
+          points: 18,
+          form: ['W', 'W', 'W'],
+        },
+        {
+          position: 2,
+          clubUid: 102,
+          clubName: 'KVK Tienen',
+          played: 7,
+          won: 5,
+          drawn: 1,
+          lost: 1,
+          goalsFor: 14,
+          goalsAgainst: 7,
+          goalDifference: 7,
+          points: 16,
+          form: ['W', 'D', 'W'],
+        },
+        {
+          position: 3,
+          clubUid: 103,
+          clubName: 'KFC Dessel Sport',
+          played: 7,
+          won: 4,
+          drawn: 2,
+          lost: 1,
+          goalsFor: 11,
+          goalsAgainst: 6,
+          goalDifference: 5,
+          points: 14,
+          form: ['D', 'W', 'W'],
+        },
+        {
+          position: 4,
+          clubUid: 4165,
+          clubName: 'KVV Zelzate',
+          played: 7,
+          won: 4,
+          drawn: 1,
+          lost: 2,
+          goalsFor: 12,
+          goalsAgainst: 7,
+          goalDifference: 5,
+          points: 13,
+          form: ['W', 'L', 'W'],
+        },
+        {
+          position: 16,
+          clubUid: 116,
+          clubName: 'KSC Lokeren B',
+          played: 7,
+          won: 1,
+          drawn: 1,
+          lost: 5,
+          goalsFor: 4,
+          goalsAgainst: 14,
+          goalDifference: -10,
+          points: 4,
+          form: ['L', 'L', 'D'],
+        },
       ],
     },
     divisionBenchmarks: {
@@ -987,10 +1106,26 @@ test('Pass 1 Tier-1: hydrates contracts, structured suspensions, full league tab
       scope: 'club_and_division',
       clubCount: 16,
       byPositionGroup: {
-        GK: { sampleSize: 32, medianWeeklyWage: 320, medianAttributes: { reflexes: 12, handling: 11 } },
-        DEF: { sampleSize: 110, medianWeeklyWage: 350, medianAttributes: { pace: 12, tackling: 13, passing: 10, jumpingReach: 13 } },
-        MID: { sampleSize: 115, medianWeeklyWage: 370, medianAttributes: { passing: 12, stamina: 12, workRate: 12 } },
-        FWD: { sampleSize: 55, medianWeeklyWage: 410, medianAttributes: { pace: 13, finishing: 13, offTheBall: 13 } },
+        GK: {
+          sampleSize: 32,
+          medianWeeklyWage: 320,
+          medianAttributes: { reflexes: 12, handling: 11 },
+        },
+        DEF: {
+          sampleSize: 110,
+          medianWeeklyWage: 350,
+          medianAttributes: { pace: 12, tackling: 13, passing: 10, jumpingReach: 13 },
+        },
+        MID: {
+          sampleSize: 115,
+          medianWeeklyWage: 370,
+          medianAttributes: { passing: 12, stamina: 12, workRate: 12 },
+        },
+        FWD: {
+          sampleSize: 55,
+          medianWeeklyWage: 410,
+          medianAttributes: { pace: 13, finishing: 13, offTheBall: 13 },
+        },
       },
     },
     competitionRules: {
@@ -1019,8 +1154,18 @@ test('Pass 1 Tier-1: hydrates contracts, structured suspensions, full league tab
         inPossessionFormation: '4-3-3 DM Wide',
         outOfPossessionFormation: '4-1-4-1',
         slots: [
-          { slotIndex: 0, position: 'GK', ipRole: 'Ball-Playing Goalkeeper', oopRole: 'Sweeper Keeper' },
-          { slotIndex: 1, position: 'D (C)', ipRole: 'Centre-Back', oopRole: 'Stopping Centre-Back' },
+          {
+            slotIndex: 0,
+            position: 'GK',
+            ipRole: 'Ball-Playing Goalkeeper',
+            oopRole: 'Sweeper Keeper',
+          },
+          {
+            slotIndex: 1,
+            position: 'D (C)',
+            ipRole: 'Centre-Back',
+            oopRole: 'Stopping Centre-Back',
+          },
         ],
       },
     ],
@@ -1084,7 +1229,7 @@ test('Step 4/6 & Step 3/6 Watchdogs: 150s inactivity + 480s hard ceiling, detail
     'inactivity',
     'Step 3/6: Competition rules (14.2s)...',
     104.4,
-    90
+    90,
   );
   assert.match(inactivityMsg, /90s/);
   assert.match(inactivityMsg, /Step 3\/6: Competition rules/);
@@ -1095,7 +1240,7 @@ test('Step 4/6 & Step 3/6 Watchdogs: 150s inactivity + 480s hard ceiling, detail
     'ceiling',
     'Step 4/6 (3/4): Career history (299.8s)...',
     300.1,
-    300
+    300,
   );
   assert.match(ceilingMsg, /300s/);
   assert.match(ceilingMsg, /Step 4\/6 \(3\/4\): Career history/);
@@ -1122,9 +1267,7 @@ test('Step 4/6 & Step 3/6 Watchdogs: 150s inactivity + 480s hard ceiling, detail
       'Fast Sync: skipped player_match_stats (Last-5 match history)',
       'player_season_stats: 12s budget reached (35/47 players matched; squad & attributes intact)',
     ],
-    warnings: [
-      'Fast Sync: skipped player_match_stats (Last-5 match history)',
-    ],
+    warnings: ['Fast Sync: skipped player_match_stats (Last-5 match history)'],
     players: [
       {
         uid: 8801,
@@ -1194,19 +1337,19 @@ test('Step 4/6 & Step 3/6 Watchdogs: 150s inactivity + 480s hard ceiling, detail
 test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_db reads finish before releasing game_db for Fixtures/League/SeasonStats/CareerHistory, and Checkpoints emitted', () => {
   const workerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-worker.js'),
-    'utf8'
+    'utf8',
   );
   const mapperSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
-    'utf8'
+    'utf8',
   );
   const clientSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/workers/fmSaveWorkerClient.ts'),
-    'utf8'
+    'utf8',
   );
   const readerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/services/fmSaveReader.ts'),
-    'utf8'
+    'utf8',
   );
 
   // Worker, mapper, and client cache-buster synced to ?v=53
@@ -1219,24 +1362,27 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
   assert.match(readerSrc, /type === 'checkpoint'/);
 
   // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174: Direct pinned fmsave wheel URL (with PyPI fallback) + Workbox CacheFirst route
-  assert.match(workerSrc, /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.18\.5-py3-none-any\.whl'/);
+  assert.match(
+    workerSrc,
+    /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.18\.5-py3-none-any\.whl'/,
+  );
   assert.match(workerSrc, /micropip\.install\(FMSAVE_WHEEL_URL\)/);
   assert.match(workerSrc, /micropip\.install\(`fmsave==\$\{FMSAVE_VERSION\}`\)/);
-  const viteConfigSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'vite.config.ts'),
-    'utf8'
-  );
+  const viteConfigSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
   assert.match(viteConfigSrc, /files\\\.pythonhosted\\\.org\\\/packages\\\//);
   assert.match(viteConfigSrc, /cacheName:\s*'fm-python-wheels'/);
 
   // R101: Worker warmup starts in parallel before full-file SHA-256 fingerprinting
   const ingestSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/hooks/useFmFileIngest.ts'),
-    'utf8'
+    'utf8',
   );
   const idxWarmup = ingestSrc.indexOf('warmBrowserDecoder()');
   const idxFingerprint = ingestSrc.indexOf('computeSaveFileFingerprint(file)');
-  assert.ok(idxWarmup > 0 && idxFingerprint > idxWarmup, 'warmBrowserDecoder() must start before computeSaveFileFingerprint(file)');
+  assert.ok(
+    idxWarmup > 0 && idxFingerprint > idxWarmup,
+    'warmBrowserDecoder() must start before computeSaveFileFingerprint(file)',
+  );
 
   // R101: Trimmed to 2 high-value checkpoints (stage_1_squad + stage_4_fixtures_league)
   assert.match(workerSrc, /type:\s*'checkpoint'/);
@@ -1262,7 +1408,9 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
   const idxCompRules = workerSrc.indexOf('mapperModule.step_3_3_competition_rules(false)');
   const idxMatchStats = workerSrc.indexOf('mapperModule.step_4_2_player_match_stats(false)');
   const idxContracts = workerSrc.indexOf('mapperModule.step_4_4_contracts_and_suspensions(false)');
-  const idxMarketScan = workerSrc.indexOf('mapperModule.step_3_4_market_scan_and_release_gamedb(false)');
+  const idxMarketScan = workerSrc.indexOf(
+    'mapperModule.step_3_4_market_scan_and_release_gamedb(false)',
+  );
   const idxFixtures = workerSrc.indexOf('mapperModule.step_fixtures(true)');
   const idxLeagueTable = workerSrc.indexOf('mapperModule.step_league_table()');
   const idxCp4 = workerSrc.indexOf("emitCheckpoint('stage_4_fixtures_league')");
@@ -1294,7 +1442,7 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     if (i > 0) {
       assert.ok(
         orderedIndices[i] > orderedIndices[i - 1],
-        `Expected stage marker #${i} (${orderedIndices[i]}) after #${i - 1} (${orderedIndices[i - 1]})`
+        `Expected stage marker #${i} (${orderedIndices[i]}) after #${i - 1} (${orderedIndices[i - 1]})`,
       );
     }
   }
@@ -1359,7 +1507,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     'Stage 4/4: player_season_stats for 47 players (18.4s)...',
     108.4,
     'stage_3_fixtures_league',
-    90
+    90,
   );
   assert.match(sampleWarning, /Stage 4 \(Fixtures & Full Domestic League Table\)/);
   assert.match(sampleWarning, /player_season_stats/);
@@ -1506,7 +1654,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
   });
 
   const recovered = (await clientRecover.parseFmSaveFile(
-    new ArrayBuffer(8)
+    new ArrayBuffer(8),
   )) as DecodedFmSavePayload;
 
   assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=53');
@@ -1517,7 +1665,10 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
   assert.ok((recovered.extractionWarnings?.length ?? 0) >= 1);
   assert.match(recovered.extractionWarnings![0], /Checkpoint recovery/);
   assert.match(recovered.extractionWarnings![0], /player_season_stats/);
-  assert.match(recovered.extractionWarnings![0], /Stage 4 \(Fixtures & Full Domestic League Table\)/);
+  assert.match(
+    recovered.extractionWarnings![0],
+    /Stage 4 \(Fixtures & Full Domestic League Table\)/,
+  );
   assert.equal('ca' in (recovered.players[0] as unknown as Record<string, unknown>), false);
   assert.equal('pa' in (recovered.players[0] as unknown as Record<string, unknown>), false);
 
@@ -1567,7 +1718,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
   });
 
   const ceilingRecovered = (await clientCeiling.parseFmSaveFile(
-    new ArrayBuffer(8)
+    new ArrayBuffer(8),
   )) as DecodedFmSavePayload;
   assert.equal(terminatedOnCeiling, true);
   assert.equal(ceilingRecovered.players.length, 1);
@@ -1609,7 +1760,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
 
   await assert.rejects(
     () => clientPreStage1.parseFmSaveFile(new ArrayBuffer(8)),
-    /Stage 1\/4: Opening save via zero-copy WORKERFS/
+    /Stage 1\/4: Opening save via zero-copy WORKERFS/,
   );
   assert.equal(terminatedPreStage1, true);
 });
@@ -1779,7 +1930,7 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
           pythonVersion: '3.14.10',
           fmsaveVersion: '0.14.2',
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -1796,10 +1947,10 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
       const chunkBlob = init?.body as Blob;
       chunkSizesReceived.push(chunkBlob.size);
       bytesAccumulated += chunkBlob.size;
-      return new Response(
-        JSON.stringify({ ok: true, bytesReceived: bytesAccumulated }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ ok: true, bytesReceived: bytesAccumulated }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     if (url === '/api/fm27/decode-save/finish' && method === 'POST') {
@@ -1815,13 +1966,16 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
       if (pollCount === 1) {
         return new Response(
           JSON.stringify({ status: 'running', progress: 'Extracting squad & 52 attributes...' }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
       if (pollCount === 2) {
         return new Response(
-          JSON.stringify({ status: 'running', progress: 'Reading fixtures, league table & match stats...' }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
+          JSON.stringify({
+            status: 'running',
+            progress: 'Reading fixtures, league table & match stats...',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
       return new Response(
@@ -1830,7 +1984,7 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
           progress: 'Server Full Sync complete',
           payload: sampleServerPayload,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -1863,7 +2017,7 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
         browserFallbackCalled = true;
         throw new Error('Should not invoke browser fallback when server succeeds');
       },
-    }
+    },
   );
 
   assert.equal(browserFallbackCalled, false);
@@ -1877,17 +2031,20 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
   assert.equal(bytesAccumulated, totalBytes);
   assert.ok(finishPayloadReceived, 'Expected POST /api/fm27/decode-save/finish');
   assert.equal((finishPayloadReceived as Record<string, unknown>).uploadId, mockUploadId);
-  assert.equal((finishPayloadReceived as Record<string, unknown>).filename, 'KVV_Zelzate_FullSync.fm');
+  assert.equal(
+    (finishPayloadReceived as Record<string, unknown>).filename,
+    'KVV_Zelzate_FullSync.fm',
+  );
   assert.equal((finishPayloadReceived as Record<string, unknown>).scope, 'club_only');
   assert.equal((finishPayloadReceived as Record<string, unknown>).fastSync, false);
   assert.equal(pollCount, 3);
   assert.ok(
     stages.some((s) => /Uploading save to server \(4\.0 \/ 9\.5 MB — 42%\)/i.test(s.label)),
-    'Expected MB/% 4 MB chunk upload progress update'
+    'Expected MB/% 4 MB chunk upload progress update',
   );
   assert.ok(
     stages.some((s) => /Extracting squad & 52 attributes/i.test(s.label)),
-    'Expected live server job progress update during polling'
+    'Expected live server job progress update during polling',
   );
   assert.equal(result.players.length, 1);
   assert.equal(result.fastSync, false);
@@ -1912,9 +2069,9 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
             fallbackOnOversize = true;
             return sampleServerPayload;
           },
-        }
+        },
       ),
-    /1050\.0 MB.*1024 MB \(1 GB\)/
+    /1050\.0 MB.*1024 MB \(1 GB\)/,
   );
   assert.equal(fallbackOnOversize, false);
 });
@@ -1947,7 +2104,11 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
   };
 
   // Case 1: Status says available, but /init returns 503 -> MUST invoke browser fallback (with mobile Fast Sync auto-enabled)
-  const fallbackReceivedOptsList: Array<{ clubHint?: string; scope?: FmImportScope; fastSync?: boolean }> = [];
+  const fallbackReceivedOptsList: Array<{
+    clubHint?: string;
+    scope?: FmImportScope;
+    fastSync?: boolean;
+  }> = [];
   const stages503: FmSaveProgressStage[] = [];
   const fetch503 = (async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -1958,8 +2119,11 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
       });
     }
     return new Response(
-      JSON.stringify({ error: 'Native Python fmsave is not available on this server.', serverDecodeAvailable: false }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }
+      JSON.stringify({
+        error: 'Native Python fmsave is not available on this server.',
+        serverDecodeAvailable: false,
+      }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } },
     );
   }) as typeof fetch;
 
@@ -1978,16 +2142,22 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
         fallbackReceivedOptsList.push(opts);
         return fallbackPayload;
       },
-    }
+    },
   );
 
   assert.equal(res503.meta.saveName, 'fallback_save.fm');
   assert.equal(fallbackReceivedOptsList.length, 1, 'Expected browser fallback to run after 503');
   assert.equal(fallbackReceivedOptsList[0].scope, 'club_and_division');
-  assert.equal(fallbackReceivedOptsList[0].fastSync, false, 'Mobile browser fallback should keep Full Sync by default so all data is captured');
+  assert.equal(
+    fallbackReceivedOptsList[0].fastSync,
+    false,
+    'Mobile browser fallback should keep Full Sync by default so all data is captured',
+  );
   assert.ok(
-    stages503.some((s) => /unavailable.*switching automatically to local browser decoder/i.test(s.label)),
-    'Expected browser fallback progress update'
+    stages503.some((s) =>
+      /unavailable.*switching automatically to local browser decoder/i.test(s.label),
+    ),
+    'Expected browser fallback progress update',
   );
 
   // Case 2: Status reports serverDecodeAvailable: false -> skips /init and falls back directly
@@ -2013,7 +2183,7 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
         assert.equal(opts.fastSync, false, 'Desktop browser fallback defaults to Full Sync');
         return fallbackPayload;
       },
-    }
+    },
   );
   assert.equal(initAttempted, false);
   assert.equal(fallbackInvoked, true);
@@ -2054,7 +2224,7 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
           status: 'error',
           error: 'This file is not a valid Football Manager (.fm) save file.',
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('Not Found', { status: 404 });
@@ -2072,9 +2242,9 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
             fallbackOnJobError = true;
             return fallbackPayload;
           },
-        }
+        },
       ),
-    /not a valid Football Manager/i
+    /not a valid Football Manager/i,
   );
   assert.equal(fallbackOnJobError, false);
 });
@@ -2083,18 +2253,18 @@ test('Server Chunked Decode Guardrails: Express server/routes/fmDecodeRoutes.ts 
   const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
   const decodeRouterSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'server/routes/fmDecodeRoutes.ts'),
-    'utf8'
+    'utf8',
   );
   const mapperSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
-    'utf8'
+    'utf8',
   );
   const pkgSrc = fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8');
 
   // Chunked upload routes mounted under /api (1 GB total cap, 8 MB raw chunk limit, lastActivityAt pruning, 300s decode timeout, stream stdout) — zero multer added
   assert.match(
     serverSrc,
-    /app\.use\(['"]\/api['"],\s*createFmDecodeRouter\(\{\s*autoTryLayout:\s*true\s*\}\)\)/
+    /app\.use\(['"]\/api['"],\s*createFmDecodeRouter\(\{\s*autoTryLayout:\s*true\s*\}\)\)/,
   );
   assert.match(decodeRouterSrc, /\/fm27\/decode-status/);
   assert.match(decodeRouterSrc, /\/fm27\/decode-save\/init/);
@@ -2108,7 +2278,10 @@ test('Server Chunked Decode Guardrails: Express server/routes/fmDecodeRoutes.ts 
   assert.match(mapperSrc, /def choose_better_layout_compat/);
   assert.match(decodeRouterSrc, /lastActivityAt/);
   assert.match(decodeRouterSrc, /outStream\.write\(/);
-  assert.match(decodeRouterSrc, /express\.raw\(\{\s*type:\s*['"]application\/octet-stream['"]\s*,\s*limit:\s*['"]8mb['"]/);
+  assert.match(
+    decodeRouterSrc,
+    /express\.raw\(\{\s*type:\s*['"]application\/octet-stream['"]\s*,\s*limit:\s*['"]8mb['"]/,
+  );
   assert.match(decodeRouterSrc, /fs\.promises\.open/);
   assert.match(decodeRouterSrc, /x-fm-chunk-offset/);
   assert.match(decodeRouterSrc, /os\.tmpdir\(\)/);
@@ -2165,7 +2338,7 @@ test('Server Chunk Upload Resilience: retries transient HTTP 520 with idempotent
             players: [],
           },
         }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     return new Response('Not found', { status: 404 });
@@ -2176,7 +2349,7 @@ test('Server Chunk Upload Resilience: retries transient HTTP 520 with idempotent
     blob,
     undefined,
     { fileName: 'retry-520.fm', chunkSizeBytes: 1024, pollIntervalMs: 10, retryBaseDelayMs: 10 },
-    { fetchImpl: mockFetch }
+    { fetchImpl: mockFetch },
   );
 
   assert.equal(chunkAttempts, 2, 'Expected 1 retry after HTTP 520');
@@ -2217,7 +2390,7 @@ test('Server Decode Polling Resilience: retries transient HTTP 502 blips and com
             players: [],
           },
         }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     return new Response('Not found', { status: 404 });
@@ -2228,7 +2401,7 @@ test('Server Decode Polling Resilience: retries transient HTTP 502 blips and com
     blob,
     undefined,
     { fileName: 'retry-502.fm', chunkSizeBytes: 1024, pollIntervalMs: 10, retryBaseDelayMs: 10 },
-    { fetchImpl: mockFetch }
+    { fetchImpl: mockFetch },
   );
 
   assert.equal(pollAttempts, 3, 'Expected polling to survive 2 transient HTTP 502 responses');
@@ -2261,9 +2434,12 @@ test('Server Decode Restart Fallback: persistent HTTP 502 / 404 during polling a
         return new Response('Bad Gateway', { status: 502 });
       }
       // Simulates Render container finishing restart with wiped in-memory job map
-      return new Response(JSON.stringify({ status: 'error', error: 'Decode job not found or expired.' }), {
-        status: 404,
-      });
+      return new Response(
+        JSON.stringify({ status: 'error', error: 'Decode job not found or expired.' }),
+        {
+          status: 404,
+        },
+      );
     }
     return new Response('Not found', { status: 404 });
   }) as typeof fetch;
@@ -2282,10 +2458,14 @@ test('Server Decode Restart Fallback: persistent HTTP 502 / 404 during polling a
           players: [],
         } as unknown as DecodedFmSavePayload;
       },
-    }
+    },
   );
 
-  assert.equal(fallbackCalled, true, 'Expected automatic fallback to local browser worker after server restart');
+  assert.equal(
+    fallbackCalled,
+    true,
+    'Expected automatic fallback to local browser worker after server restart',
+  );
   assert.equal(result.meta.clubName, 'KVV Zelzate');
 });
 
@@ -2463,16 +2643,53 @@ test('hydrateAppFromDecodedFmSave hydrates marketValue on re-sync and keeps 0-ap
 test('Phase 1: strips leaked Last-5 form for 0-minute players, updates per-90 on minutes change, starts at Event #1, preserves competitionRules, and excludes friendlies in summary', async () => {
   const { computeCompetitiveSummary } = await import('./fmSyncEngine');
   const fullAttrs = {
-    corners: 10, crossing: 10, dribbling: 10, finishing: 10, firstTouch: 10,
-    freeKicks: 10, heading: 10, longShots: 10, longThrows: 10, marking: 10,
-    passing: 10, penalties: 10, tackling: 10, technique: 10, aggression: 10,
-    anticipation: 10, bravery: 10, composure: 10, concentration: 10, decisions: 10,
-    determination: 10, flair: 10, leadership: 10, offTheBall: 10, positioning: 10,
-    teamwork: 10, vision: 10, workRate: 10, acceleration: 10, agility: 10,
-    balance: 10, jumpingReach: 10, naturalFitness: 10, pace: 10, stamina: 10,
-    strength: 10, aerialReach: 10, commandOfArea: 10, communication: 10,
-    eccentricity: 10, handling: 10, kicking: 10, oneOnOnes: 10, punching: 10,
-    reflexes: 10, rushingOut: 10, throwing: 10,
+    corners: 10,
+    crossing: 10,
+    dribbling: 10,
+    finishing: 10,
+    firstTouch: 10,
+    freeKicks: 10,
+    heading: 10,
+    longShots: 10,
+    longThrows: 10,
+    marking: 10,
+    passing: 10,
+    penalties: 10,
+    tackling: 10,
+    technique: 10,
+    aggression: 10,
+    anticipation: 10,
+    bravery: 10,
+    composure: 10,
+    concentration: 10,
+    decisions: 10,
+    determination: 10,
+    flair: 10,
+    leadership: 10,
+    offTheBall: 10,
+    positioning: 10,
+    teamwork: 10,
+    vision: 10,
+    workRate: 10,
+    acceleration: 10,
+    agility: 10,
+    balance: 10,
+    jumpingReach: 10,
+    naturalFitness: 10,
+    pace: 10,
+    stamina: 10,
+    strength: 10,
+    aerialReach: 10,
+    commandOfArea: 10,
+    communication: 10,
+    eccentricity: 10,
+    handling: 10,
+    kicking: 10,
+    oneOnOnes: 10,
+    punching: 10,
+    reflexes: 10,
+    rushingOut: 10,
+    throwing: 10,
   };
 
   const existingSquad = [
@@ -2755,7 +2972,7 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
       initReceivedTotalBytes = parsed.totalBytes ?? null;
       return new Response(
         JSON.stringify({ uploadId: mockUploadId, supportsParallelChunks: true }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     if (url === '/api/fm27/decode-save/chunk') {
@@ -2764,7 +2981,8 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
       const headers = new Headers(init?.headers);
       const offset = Number(headers.get('x-fm-chunk-offset') || '0');
       const body = init?.body;
-      const buf = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : new Uint8Array();
+      const buf =
+        body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : new Uint8Array();
       await new Promise((r) => setTimeout(r, 15));
       assembled.set(buf, offset);
       inFlightChunks -= 1;
@@ -2785,7 +3003,7 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
             checkpointStage: 'stage_2_club_core',
             checkpointPayload,
           }),
-          { status: 200 }
+          { status: 200 },
         );
       }
       return new Response(
@@ -2794,7 +3012,7 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
           progress: 'Complete',
           payload: finalPayload,
         }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     return new Response('Not found', { status: 404 });
@@ -2816,54 +3034,43 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
         });
       },
     },
-    { fetchImpl: mockFetch }
+    { fetchImpl: mockFetch },
   );
 
   assert.equal(initReceivedTotalBytes, totalBytes);
   assert.ok(
     maxConcurrentChunks >= 2,
-    `Expected parallel chunk uploads (observed max concurrency: ${maxConcurrentChunks})`
+    `Expected parallel chunk uploads (observed max concurrency: ${maxConcurrentChunks})`,
   );
   assert.deepEqual(Array.from(assembled), Array.from(sourceBytes));
-  assert.deepEqual(checkpointsReceived, [
-    { stage: 'stage_2_club_core', playerCount: 1 },
-  ]);
+  assert.deepEqual(checkpointsReceived, [{ stage: 'stage_2_club_core', playerCount: 1 }]);
   assert.equal(result.playedMatches?.length, 1);
 });
-
-
-
-
-
-
-
-
-
 
 test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab watchdog, MEMFS guard, filter row reset, and runtime asset caching', async () => {
   const decodeRouterSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'server/routes/fmDecodeRoutes.ts'),
-    'utf8'
+    'utf8',
   );
   const saveReaderSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/services/fmSaveReader.ts'),
-    'utf8'
+    'utf8',
   );
   const clientSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/workers/fmSaveWorkerClient.ts'),
-    'utf8'
+    'utf8',
   );
   const workerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-worker.js'),
-    'utf8'
+    'utf8',
   );
   const mapperSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
-    'utf8'
+    'utf8',
   );
   const squadTableSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/SquadAnalyticsTable.tsx'),
-    'utf8'
+    'utf8',
   );
   const viteSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
 
@@ -2933,7 +3140,7 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
           errorCode: 'SERVER_OOM',
           serverDecodeAvailable: false,
         },
-        507
+        507,
       );
     }
     return new Response('Not Found', { status: 404 });
@@ -2951,7 +3158,7 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
           meta: { saveName: 'fallback.fm' },
         } as unknown as DecodedFmSavePayload;
       },
-    }
+    },
   );
 
   assert.equal(fallbackInvoked, true, 'Expected immediate browser fallback on HTTP 507');
@@ -2963,14 +3170,42 @@ test('activeInjuries hydrates status=Injured (excluded by solveBestXi) and ST po
   const { evaluateDualPhaseRoles } = await import('./dualPhaseRoleEngine');
 
   const baseAttrs = {
-    corners: 8, crossing: 10, dribbling: 14, finishing: 16, first_touch: 14,
-    free_kick_taking: 8, heading: 13, long_shots: 12, long_throws: 6,
-    marking: 6, passing: 12, penalty_taking: 13, tackling: 7, technique: 14,
-    aggression: 12, anticipation: 15, bravery: 13, composure: 15, concentration: 13,
-    decisions: 14, determination: 16, flair: 13, leadership: 11, off_the_ball: 16,
-    positioning: 8, teamwork: 13, vision: 12, work_rate: 15,
-    acceleration: 15, agility: 14, balance: 13, jumping_reach: 13,
-    natural_fitness: 14, pace: 15, stamina: 14, strength: 13,
+    corners: 8,
+    crossing: 10,
+    dribbling: 14,
+    finishing: 16,
+    first_touch: 14,
+    free_kick_taking: 8,
+    heading: 13,
+    long_shots: 12,
+    long_throws: 6,
+    marking: 6,
+    passing: 12,
+    penalty_taking: 13,
+    tackling: 7,
+    technique: 14,
+    aggression: 12,
+    anticipation: 15,
+    bravery: 13,
+    composure: 15,
+    concentration: 13,
+    decisions: 14,
+    determination: 16,
+    flair: 13,
+    leadership: 11,
+    off_the_ball: 16,
+    positioning: 8,
+    teamwork: 13,
+    vision: 12,
+    work_rate: 15,
+    acceleration: 15,
+    agility: 14,
+    balance: 13,
+    jumping_reach: 13,
+    natural_fitness: 14,
+    pace: 15,
+    stamina: 14,
+    strength: 13,
   };
 
   const payload: DecodedFmSavePayload = {
@@ -3039,11 +3274,11 @@ test('activeInjuries hydrates status=Injured (excluded by solveBestXi) and ST po
   const dualPhase = evaluateDualPhaseRoles(fitPlayer);
   assert.ok(
     dualPhase.topInPossession.some((r) => r.position === 'ST' || r.position === 'STC'),
-    'Expected striker with positionRatings { ST: 20 } to score for Striker IP roles'
+    'Expected striker with positionRatings { ST: 20 } to score for Striker IP roles',
   );
   assert.ok(
     dualPhase.topOutOfPossession.some((r) => r.position === 'ST' || r.position === 'STC'),
-    'Expected striker with positionRatings { ST: 20 } to score for Striker OOP roles'
+    'Expected striker with positionRatings { ST: 20 } to score for Striker OOP roles',
   );
 
   const solved = solveBestXi(hydrated.updatedSquad, {
@@ -3165,9 +3400,6 @@ test('hydrateAppFromDecodedFmSave preserves marketValueState, marketValueCapped,
   assert.equal(updated.marketValueCapped, false);
   assert.equal(updated.potentialUncertain, false);
 });
-
-
-
 
 test('missing player/staff age, wage, nation and name stay explicit gaps (no 20/35/0/FM/N-A)', () => {
   const payload: DecodedFmSavePayload = {

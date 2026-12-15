@@ -60,7 +60,7 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       hasNativePrompt: true,
       isIosSafari: false,
     }),
-    true
+    true,
   );
 
   assert.equal(
@@ -70,7 +70,7 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       hasNativePrompt: true,
       isIosSafari: false,
     }),
-    false
+    false,
   );
 
   assert.equal(
@@ -80,7 +80,7 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       hasNativePrompt: true,
       isIosSafari: false,
     }),
-    false
+    false,
   );
 
   assert.equal(
@@ -90,7 +90,7 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       hasNativePrompt: false,
       isIosSafari: true,
     }),
-    true
+    true,
   );
 
   assert.equal(
@@ -100,27 +100,27 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       hasNativePrompt: false,
       isIosSafari: false,
     }),
-    false
+    false,
   );
 });
 
 test('isIosSafariUserAgent matches iPhone Safari and excludes Android Chrome / Chrome on iOS', () => {
   assert.equal(
     isIosSafariUserAgent(
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     ),
-    true
+    true,
   );
   assert.equal(
     isIosSafariUserAgent(
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1'
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
     ),
-    false
+    false,
   );
   assert.equal(
     isIosSafariUserAgent(
-      'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
+      'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
     ),
-    false
+    false,
   );
 });

@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  parseAnalystInlineTokens,
-  parseAnalystMarkdownBlocks,
-} from './analystMarkdown';
+import { parseAnalystInlineTokens, parseAnalystMarkdownBlocks } from './analystMarkdown';
 
 test('parseAnalystMarkdownBlocks parses headings, dividers, bullets, numbered items, and strips inline citations', () => {
   const sample = [
@@ -48,7 +45,7 @@ test('parseAnalystMarkdownBlocks handles empty and whitespace-only input', () =>
 test('parseAnalystInlineTokens parses bold, italic, inline code, and plain text without leaking raw markers', () => {
   assert.deepEqual(
     parseAnalystInlineTokens(
-      'Switch *Wide Outlet Winger* to **Tracking Winger** in `4-3-3 DM Wide`.'
+      'Switch *Wide Outlet Winger* to **Tracking Winger** in `4-3-3 DM Wide`.',
     ),
     [
       { type: 'text', text: 'Switch ' },
@@ -58,7 +55,7 @@ test('parseAnalystInlineTokens parses bold, italic, inline code, and plain text 
       { type: 'text', text: ' in ' },
       { type: 'code', text: '4-3-3 DM Wide' },
       { type: 'text', text: '.' },
-    ]
+    ],
   );
   assert.deepEqual(parseAnalystInlineTokens(''), []);
 });

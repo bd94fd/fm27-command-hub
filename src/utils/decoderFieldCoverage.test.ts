@@ -8,10 +8,7 @@ import {
   mergeDecoderFieldCoverage,
   summarizeDecoderFieldCoverage,
 } from './decoderFieldCoverage.ts';
-import type {
-  DecoderFieldCoverageRow,
-  DecoderFieldExpectation,
-} from './decoderFieldCoverage.ts';
+import type { DecoderFieldCoverageRow, DecoderFieldExpectation } from './decoderFieldCoverage.ts';
 
 function rowFor(rows: DecoderFieldCoverageRow[], path: string) {
   const row = rows.find((item) => item.path === path);
@@ -77,8 +74,20 @@ test('decoder field coverage treats null, empty strings, and empty arrays as gap
   const expectations: DecoderFieldExpectation[] = [
     { group: 'Meta', path: 'meta.game', label: 'Game', required: true, origin: 'decoder' },
     { group: 'Meta', path: 'meta.saveName', label: 'Save', required: true, origin: 'decoder' },
-    { group: 'Meta', path: 'warnings', label: 'Warnings', required: false, origin: 'decoder-optional' },
-    { group: 'Meta', path: 'leagueStanding', label: 'League', required: false, origin: 'decoder-optional' },
+    {
+      group: 'Meta',
+      path: 'warnings',
+      label: 'Warnings',
+      required: false,
+      origin: 'decoder-optional',
+    },
+    {
+      group: 'Meta',
+      path: 'leagueStanding',
+      label: 'League',
+      required: false,
+      origin: 'decoder-optional',
+    },
   ];
 
   const rows = auditDecoderFieldCoverage(payload, expectations);
@@ -89,14 +98,24 @@ test('decoder field coverage treats null, empty strings, and empty arrays as gap
 });
 
 test('decoder field coverage merges saves without losing partial data', () => {
-  const first = auditDecoderFieldCoverage(
-    { players: [{ uid: 1, rating: 7.2 }] },
-    [{ group: 'Squad', path: 'players[].rating', label: 'Rating', required: false, origin: 'decoder-optional' }]
-  );
-  const second = auditDecoderFieldCoverage(
-    { players: [{ uid: 2, rating: null }] },
-    [{ group: 'Squad', path: 'players[].rating', label: 'Rating', required: false, origin: 'decoder-optional' }]
-  );
+  const first = auditDecoderFieldCoverage({ players: [{ uid: 1, rating: 7.2 }] }, [
+    {
+      group: 'Squad',
+      path: 'players[].rating',
+      label: 'Rating',
+      required: false,
+      origin: 'decoder-optional',
+    },
+  ]);
+  const second = auditDecoderFieldCoverage({ players: [{ uid: 2, rating: null }] }, [
+    {
+      group: 'Squad',
+      path: 'players[].rating',
+      label: 'Rating',
+      required: false,
+      origin: 'decoder-optional',
+    },
+  ]);
   const merged = mergeDecoderFieldCoverage([
     { label: 'first', rows: first },
     { label: 'second', rows: second },
@@ -134,7 +153,7 @@ test('decoder field coverage markdown names every expectation and status', () =>
       summary.guessed +
       summary.unused +
       summary.stale,
-    summary.rows
+    summary.rows,
   );
 });
 
@@ -162,7 +181,10 @@ test('decoder field coverage manifest stays unique and covers every UI-critical 
 });
 
 test('decoder field coverage document lists every manifest path and the roadmap item', () => {
-  const doc = readFileSync(new URL('../../docs/decoder-field-coverage.md', import.meta.url), 'utf8');
+  const doc = readFileSync(
+    new URL('../../docs/decoder-field-coverage.md', import.meta.url),
+    'utf8',
+  );
   assert.match(doc, /Roadmap: R07/);
   for (const expectation of DECODER_FIELD_EXPECTATIONS) {
     assert.ok(doc.includes(`\`${expectation.path}\``), `document is missing ${expectation.path}`);

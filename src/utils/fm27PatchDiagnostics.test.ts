@@ -11,9 +11,7 @@ import {
   isNewFm27BuildDetected,
 } from './fm27PatchDiagnostics';
 
-function makeCompat(
-  overrides: Partial<PatchCompatibilitySummary> = {}
-): PatchCompatibilitySummary {
+function makeCompat(overrides: Partial<PatchCompatibilitySummary> = {}): PatchCompatibilitySummary {
   return {
     detectedBuild: '27.2.0+2506012',
     isFm27: true,
@@ -49,28 +47,30 @@ test('isNewFm27BuildDetected flags dynamic and untested builds only', () => {
         layoutStatus: 'known',
         isUntestedBuild: false,
         dynamicBuildRegistered: false,
-      })
+      }),
     ),
-    false
+    false,
   );
   assert.equal(
     isNewFm27BuildDetected(
-      makeCompat({ detectedBuild: '26.3.0', isFm27: false, layoutStatus: 'not-fm27', isUntestedBuild: false })
+      makeCompat({
+        detectedBuild: '26.3.0',
+        isFm27: false,
+        layoutStatus: 'not-fm27',
+        isUntestedBuild: false,
+      }),
     ),
-    false
+    false,
   );
 });
 
 test('describePatchLayout explains known, dynamic and unverified layouts', () => {
   assert.equal(describePatchLayout(makeCompat()), 'dynamic layout (27.1 base)');
   assert.equal(describePatchLayout(makeCompat({ layoutStatus: 'known' })), 'known layout');
-  assert.equal(
-    describePatchLayout(makeCompat({ layoutStatus: 'unknown' })),
-    'unverified layout'
-  );
+  assert.equal(describePatchLayout(makeCompat({ layoutStatus: 'unknown' })), 'unverified layout');
   assert.equal(
     describePatchLayout(makeCompat({ layoutStatus: 'not-fm27', isFm27: false })),
-    'non-FM27 build'
+    'non-FM27 build',
   );
 });
 
@@ -103,7 +103,10 @@ test('buildPatchDiagnosticReport produces a compact copyable summary', () => {
   assert.match(report, /- fallback: Tactics & set-piece takers \(2\)/);
   assert.match(report, /- clean: Squad & player attributes/);
   assert.match(report, /- unavailable: Selections/);
-  assert.match(report, /Extracted: players 24 · staff 6 · results 8 · fixtures 5 · tactics 2 · stats 42/);
+  assert.match(
+    report,
+    /Extracted: players 24 · staff 6 · results 8 · fixtures 5 · tactics 2 · stats 42/,
+  );
   assert.match(report, /Reader notes: 1/);
   assert.match(report, /Note: New FM27 build detected/);
   assert.ok(report.split('\n').length <= 20, 'report should stay compact');
@@ -179,7 +182,6 @@ print(json.dumps({
   assert.equal(parsed.invalid, null);
 });
 
-
 test('describeFm27HandoffVerdict turns raw section statuses into a plain verdict', () => {
   assert.match(
     describeFm27HandoffVerdict(
@@ -191,9 +193,9 @@ test('describeFm27HandoffVerdict turns raw section statuses into a plain verdict
           { id: 'staff', label: 'Staff', status: 'patched', fallbacks: 0 },
         ],
         advisory: null,
-      })
+      }),
     ).headline,
-    /Decoded normally/
+    /Decoded normally/,
   );
 
   assert.match(
@@ -203,9 +205,9 @@ test('describeFm27HandoffVerdict turns raw section statuses into a plain verdict
           { id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 2 },
           { id: 'players', label: 'Squad', status: 'clean', fallbacks: 0 },
         ],
-      })
+      }),
     ).headline,
-    /Decoded with fallbacks/
+    /Decoded with fallbacks/,
   );
 
   assert.match(
@@ -215,16 +217,16 @@ test('describeFm27HandoffVerdict turns raw section statuses into a plain verdict
           { id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 1 },
           { id: 'selections', label: 'Selections', status: 'unavailable', fallbacks: 0 },
         ],
-      })
+      }),
     ).headline,
-    /Decoded with gaps/
+    /Decoded with gaps/,
   );
 
   assert.equal(
     describeFm27HandoffVerdict(
-      makeCompat({ sections: [], isUntestedBuild: true, layoutStatus: 'dynamic' })
+      makeCompat({ sections: [], isUntestedBuild: true, layoutStatus: 'dynamic' }),
     ).needsAttention,
-    false
+    false,
   );
   assert.equal(describeFm27HandoffVerdict(null).needsAttention, true);
 });
@@ -287,7 +289,6 @@ test('buildFm27AgentHandoff degrades without crashing when diagnostics are missi
   assert.match(formatFm27AgentHandoff(handoff), /No build diagnostics available/);
 });
 
-
 test('handoff includes build history and says when a build was seen before', () => {
   const memory = {
     seenCount: 3,
@@ -300,11 +301,9 @@ test('handoff includes build history and says when a build was seen before', () 
 
   const verdict = describeFm27HandoffVerdict(
     makeCompat({
-      sections: [
-        { id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 2 },
-      ],
+      sections: [{ id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 2 }],
     }),
-    memory
+    memory,
   );
   assert.match(verdict.headline, /Seen before — still has fallbacks/);
   assert.match(verdict.detail, /2 previous imports/);
@@ -318,15 +317,14 @@ test('handoff includes build history and says when a build was seen before', () 
           patchCompatibility: makeCompat(),
         },
       },
-      memory
-    )
+      memory,
+    ),
   );
   assert.match(markdown, /## Build history/);
   assert.match(markdown, /Seen 3 times/);
   assert.match(markdown, /Last layout base: 27\.1/);
   assert.match(markdown, /This build was seen on 2 previous imports/);
 });
-
 
 test('handoff memory distinguishes first runs from repeat runs and keeps gaps visible', () => {
   const firstRun = {
@@ -344,26 +342,21 @@ test('handoff memory distinguishes first runs from repeat runs and keeps gaps vi
   });
   assert.match(
     describeFm27HandoffVerdict(cleanDynamic, firstRun).headline,
-    /New FM27 build — decoded cleanly/
+    /New FM27 build — decoded cleanly/,
   );
   assert.match(
     describeFm27HandoffVerdict(cleanDynamic, repeatRun).headline,
-    /Seen before — decoded cleanly/
+    /Seen before — decoded cleanly/,
   );
-  assert.doesNotMatch(
-    describeFm27HandoffVerdict(cleanDynamic, firstRun).detail,
-    /previous import/
-  );
+  assert.doesNotMatch(describeFm27HandoffVerdict(cleanDynamic, firstRun).detail, /previous import/);
   assert.match(
     describeFm27HandoffVerdict(
       makeCompat({
-        sections: [
-          { id: 'selections', label: 'Selections', status: 'unavailable', fallbacks: 0 },
-        ],
+        sections: [{ id: 'selections', label: 'Selections', status: 'unavailable', fallbacks: 0 }],
       }),
-      repeatRun
+      repeatRun,
     ).headline,
-    /Seen before — still has gaps/
+    /Seen before — still has gaps/,
   );
 
   const firstRunMarkdown = formatFm27AgentHandoff(
@@ -375,8 +368,8 @@ test('handoff memory distinguishes first runs from repeat runs and keeps gaps vi
           patchCompatibility: cleanDynamic,
         },
       },
-      firstRun
-    )
+      firstRun,
+    ),
   );
   assert.match(firstRunMarkdown, /First run for this build/);
   assert.doesNotMatch(firstRunMarkdown, /previous import/);

@@ -22,7 +22,7 @@ export interface HydratedHeaderLabels {
  */
 export function selectHydratedHeaderLabels(
   hydrated: HydratedSaveState,
-  isInterim: boolean
+  isInterim: boolean,
 ): HydratedHeaderLabels {
   const keep = (value: string | null | undefined) =>
     value && (!isInterim || value !== '--') ? value : undefined;

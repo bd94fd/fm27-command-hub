@@ -101,9 +101,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
                   <span className="min-w-0 truncate text-sm text-slate-100">{player.n}</span>
                   <span className="shrink-0 text-sm font-semibold text-emerald-300 tabular-nums">
                     {player.r}
-                    <span className="ml-1.5 text-micro font-normal text-slate-400">
-                      {player.p}
-                    </span>
+                    <span className="ml-1.5 text-micro font-normal text-slate-400">{player.p}</span>
                   </span>
                 </li>
               ))}

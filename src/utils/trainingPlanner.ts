@@ -7,14 +7,7 @@
  */
 
 export type TrainingSlotCategory =
-  | 'match'
-  | 'tactics'
-  | 'attacking'
-  | 'defending'
-  | 'physical'
-  | 'set_pieces'
-  | 'recovery'
-  | 'rest';
+  'match' | 'tactics' | 'attacking' | 'defending' | 'physical' | 'set_pieces' | 'recovery' | 'rest';
 
 export type TrainingIntensity = 'high' | 'medium' | 'low' | 'rest';
 
@@ -64,7 +57,9 @@ export function classifyTrainingSession(rawName: string): WeeklyTrainingSlot {
   if (/^(rest|off|day off|no session|—|-|--)$/i.test(lower) || /\bpost-match rest\b/.test(lower)) {
     return { label, category: 'rest', intensity: 'rest' };
   }
-  if (/\b(recovery|regen|light|cooldown|cool down|travel|bonding|outreach|match review)\b/.test(lower)) {
+  if (
+    /\b(recovery|regen|light|cooldown|cool down|travel|bonding|outreach|match review)\b/.test(lower)
+  ) {
     return { label, category: 'recovery', intensity: 'low' };
   }
   if (/\b(corner|free kick|set piece|penalty|throw-?in)\b/.test(lower)) {
@@ -73,13 +68,19 @@ export function classifyTrainingSession(rawName: string): WeeklyTrainingSlot {
   if (/\b(quick|endurance|strength|resistance|physical|fitness|aerobic|sprint)/.test(lower)) {
     return { label, category: 'physical', intensity: 'high' };
   }
-  if (/\b(attack|chance|finish|shooting|final third|crossing|direct|conversion|box)\b/.test(lower)) {
+  if (
+    /\b(attack|chance|finish|shooting|final third|crossing|direct|conversion|box)\b/.test(lower)
+  ) {
     return { label, category: 'attacking', intensity: 'medium' };
   }
   if (/\b(defend|press|compact|shape|engaged|aerial|ground|marking|tackling)\b/.test(lower)) {
     return { label, category: 'defending', intensity: 'medium' };
   }
-  if (/\b(tactic|shadow|build up|possession|transition|match preview|ball retention|distribution|overall|outfield|goalkeep)\b/.test(lower)) {
+  if (
+    /\b(tactic|shadow|build up|possession|transition|match preview|ball retention|distribution|overall|outfield|goalkeep)\b/.test(
+      lower,
+    )
+  ) {
     return { label, category: 'tactics', intensity: 'medium' };
   }
   return { label, category: 'tactics', intensity: 'medium' };
@@ -125,7 +126,7 @@ function parseTrainingRowDate(rawDate: string): Date | null {
  * Normalizes dynamic fixture-periodised rows into a 7-day Mon-Sun planner.
  */
 export function buildWeeklyPlannerFromDynamicSchedule(
-  rows: DynamicTrainingInputRow[]
+  rows: DynamicTrainingInputRow[],
 ): WeeklyTrainingDay[] {
   const byDay = new Map<number, DynamicTrainingInputRow>();
 
@@ -171,7 +172,8 @@ export function buildWeeklyPlannerFromDynamicSchedule(
       dayIndex: idx,
       dayShort: wd.short,
       dayFull: wd.full,
-      fixtureContext: idx === 5 ? 'Matchday Slot' : idx === 6 ? 'Post-Match Recovery' : 'Training Day',
+      fixtureContext:
+        idx === 5 ? 'Matchday Slot' : idx === 6 ? 'Post-Match Recovery' : 'Training Day',
       directive:
         idx === 6
           ? 'Playbook v2.0: Mandatory Post-Match Rest slashes injury roll.'
@@ -235,7 +237,7 @@ function splitDelimitedLine(line: string, delimiter: string): string[] {
  * - Legacy 3/4-column CSV: Day,Slot1,Slot2,Slot3
  */
 export function parseFm27TrainerSchedule(
-  rawText: string
+  rawText: string,
 ): { days: WeeklyTrainingDay[]; sourceLabel: string } | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
@@ -295,10 +297,7 @@ export function parseFm27TrainerSchedule(
             : null;
 
         if (firstWeek && Array.isArray(firstWeek.days)) {
-          if (
-            typeof firstWeek.schedule_name === 'string' &&
-            firstWeek.schedule_name.trim()
-          ) {
+          if (typeof firstWeek.schedule_name === 'string' && firstWeek.schedule_name.trim()) {
             sourceLabel = firstWeek.schedule_name.trim();
           } else if (typeof firstWeek.start === 'string' && firstWeek.start.trim()) {
             sourceLabel = `fm27-trainer Week (${firstWeek.start.trim()})`;
@@ -379,20 +378,16 @@ export function parseFm27TrainerSchedule(
     : firstLine.includes(';') && !firstLine.includes(',')
       ? ';'
       : ',';
-  const headerCols = splitDelimitedLine(firstLine, delimiter).map((c) =>
-    c.toLowerCase()
-  );
+  const headerCols = splitDelimitedLine(firstLine, delimiter).map((c) => c.toLowerCase());
 
   // Detect upstream 8-column header: date,day,period,type,session1,session2,extra,schedule
   // or Dutch: datum,dag,periode,type,sessie1,sessie2,extra,schema
   const isUpstream8ColHeader =
     (headerCols[0] === 'date' || headerCols[0] === 'datum') &&
     headerCols.some((c) => c === 'session1' || c === 'sessie1');
-  const isLegacyDayHeader =
-    !isUpstream8ColHeader && /^(?:day|dag)\s*[,;\t]/i.test(firstLine);
+  const isLegacyDayHeader = !isUpstream8ColHeader && /^(?:day|dag)\s*[,;\t]/i.test(firstLine);
 
-  const dataLines =
-    isUpstream8ColHeader || isLegacyDayHeader ? lines.slice(1) : lines;
+  const dataLines = isUpstream8ColHeader || isLegacyDayHeader ? lines.slice(1) : lines;
   const slotsByDay = new Map<number, [string, string, string]>();
   const dateByDay = new Map<number, string>();
   const contextByDay = new Map<number, string>();
@@ -410,9 +405,7 @@ export function parseFm27TrainerSchedule(
   const dayColIdx = isUpstream8ColHeader
     ? headerCols.findIndex((c) => c === 'day' || c === 'dag')
     : 0;
-  const typeColIdx = isUpstream8ColHeader
-    ? headerCols.findIndex((c) => c === 'type')
-    : -1;
+  const typeColIdx = isUpstream8ColHeader ? headerCols.findIndex((c) => c === 'type') : -1;
   const schedColIdx = isUpstream8ColHeader
     ? headerCols.findIndex((c) => c === 'schedule' || c === 'schema')
     : -1;
@@ -420,8 +413,7 @@ export function parseFm27TrainerSchedule(
   dataLines.slice(0, 7).forEach((line, idx) => {
     const cols = splitDelimitedLine(line, delimiter);
     if (isUpstream8ColHeader && s1Idx >= 0) {
-      const dayLabel =
-        (dayColIdx >= 0 ? cols[dayColIdx] : '') || cols[0] || '';
+      const dayLabel = (dayColIdx >= 0 ? cols[dayColIdx] : '') || cols[0] || '';
       const dIdx = resolveDayIndex(dayLabel, idx);
       slotsByDay.set(dIdx, [
         cols[s1Idx] || 'Rest',
@@ -438,11 +430,7 @@ export function parseFm27TrainerSchedule(
     } else if (cols.length >= 7 && /^\d{4}-\d{2}-\d{2}$/.test(cols[0])) {
       // Headerless upstream 8-column row
       const dIdx = resolveDayIndex(cols[1] || cols[0], idx);
-      slotsByDay.set(dIdx, [
-        cols[4] || 'Rest',
-        cols[5] || 'Rest',
-        cols[6] || 'Rest',
-      ]);
+      slotsByDay.set(dIdx, [cols[4] || 'Rest', cols[5] || 'Rest', cols[6] || 'Rest']);
       dateByDay.set(dIdx, cols[0]);
       if (cols[3]) contextByDay.set(dIdx, cols[3]);
       if (cols[7]) csvSourceLabel = cols[7];
@@ -479,9 +467,7 @@ export function parseFm27TrainerSchedule(
 /**
  * Deterministic intensity & fatigue summary across all 21 weekly training slots.
  */
-export function summarizeWeeklyTrainingLoad(
-  days: WeeklyTrainingDay[]
-): WeeklyTrainingLoadSummary {
+export function summarizeWeeklyTrainingLoad(days: WeeklyTrainingDay[]): WeeklyTrainingLoadSummary {
   let highCount = 0;
   let mediumCount = 0;
   let lowCount = 0;
@@ -552,7 +538,7 @@ const IGNORED_TRAINING_SESSIONS = new Set([
  * and the live AI Analyst `training_schedule` block (R103, R110).
  */
 export function buildDecodedTrainingSummary(
-  training: Record<string, unknown> | null | undefined
+  training: Record<string, unknown> | null | undefined,
 ): DecodedTrainingSummary | null {
   if (!training || typeof training !== 'object') return null;
   const calendar = Array.isArray(training.calendar)
@@ -588,9 +574,7 @@ export function buildDecodedTrainingSummary(
 
   const firstWeek = calendar.find(
     (w) =>
-      w &&
-      typeof w === 'object' &&
-      (typeof w.scheduleName === 'string' || Array.isArray(w.days))
+      w && typeof w === 'object' && (typeof w.scheduleName === 'string' || Array.isArray(w.days)),
   );
   if (!firstWeek && totalWeeks <= 0 && coachAssignments.length === 0) return null;
 
@@ -628,7 +612,7 @@ export function buildDecodedTrainingSummary(
     parts.push(
       activeWeekLabel
         ? `Current week (${activeWeekLabel}): ${activeScheduleName}`
-        : `Current schedule: ${activeScheduleName}`
+        : `Current schedule: ${activeScheduleName}`,
     );
   }
   if (sessionHighlights.length > 0) {
@@ -661,7 +645,7 @@ export function buildDecodedTrainingSummary(
  * Consumed identically by SetPiecesAndTraining UI and live AI Analyst context.
  */
 export function formatDecodedSetPiecesSummary(
-  rawSetPieces: Record<string, unknown> | null | undefined
+  rawSetPieces: Record<string, unknown> | null | undefined,
 ): string | null {
   if (!rawSetPieces || typeof rawSetPieces !== 'object') return null;
   const routines = Array.isArray(rawSetPieces.routines) ? rawSetPieces.routines : [];
@@ -693,4 +677,3 @@ export function formatDecodedSetPiecesSummary(
     labelSummary ? ` (${labelSummary})` : ''
   }`;
 }
-

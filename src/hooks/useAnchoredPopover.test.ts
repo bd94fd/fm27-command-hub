@@ -76,7 +76,12 @@ function createFakePopoverEnv() {
 
   function makeNode(
     id: string,
-    options: { tabIndex?: number; selected?: boolean; children?: FakeNode[]; enclosingModal?: FakeNode | null } = {}
+    options: {
+      tabIndex?: number;
+      selected?: boolean;
+      children?: FakeNode[];
+      enclosingModal?: FakeNode | null;
+    } = {},
   ): FakeNode {
     const node: FakeNode = {
       id,
@@ -172,11 +177,11 @@ test('findAdjacentFocusable locates next and previous controls inside body or en
 
   assert.equal(
     findAdjacentFocusable(triggerBtn as unknown as HTMLElement, 'next', doc as unknown as Document),
-    nextBtn as unknown as HTMLElement
+    nextBtn as unknown as HTMLElement,
   );
   assert.equal(
     findAdjacentFocusable(triggerBtn as unknown as HTMLElement, 'prev', doc as unknown as Document),
-    prevBtn as unknown as HTMLElement
+    prevBtn as unknown as HTMLElement,
   );
   assert.equal(findAdjacentFocusable(null, 'next', doc as unknown as Document), null);
 
@@ -187,8 +192,12 @@ test('findAdjacentFocusable locates next and previous controls inside body or en
   modal.children = [modalTrigger, modalNext];
 
   assert.equal(
-    findAdjacentFocusable(modalTrigger as unknown as HTMLElement, 'next', doc as unknown as Document),
-    modalNext as unknown as HTMLElement
+    findAdjacentFocusable(
+      modalTrigger as unknown as HTMLElement,
+      'next',
+      doc as unknown as Document,
+    ),
+    modalNext as unknown as HTMLElement,
   );
 });
 

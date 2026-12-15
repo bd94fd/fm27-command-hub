@@ -133,14 +133,10 @@ test('observeContainerOverflow tracks container and child resizes and disconnect
     resolveFonts = resolve;
   });
 
-  const cleanup = observeContainerOverflow(
-    container,
-    (overflowing) => updates.push(overflowing),
-    {
-      ResizeObserverImpl: FakeResizeObserver,
-      fontsReady,
-    },
-  );
+  const cleanup = observeContainerOverflow(container, (overflowing) => updates.push(overflowing), {
+    ResizeObserverImpl: FakeResizeObserver,
+    fontsReady,
+  });
 
   assert.equal(observedTargets.length, 2);
   assert.deepEqual(updates, [false]);
@@ -179,11 +175,9 @@ test('observeContainerOverflow falls back to focusable when ResizeObserver is un
   };
 
   const updates: boolean[] = [];
-  const cleanup = observeContainerOverflow(
-    container,
-    (overflowing) => updates.push(overflowing),
-    { ResizeObserverImpl: undefined },
-  );
+  const cleanup = observeContainerOverflow(container, (overflowing) => updates.push(overflowing), {
+    ResizeObserverImpl: undefined,
+  });
 
   assert.deepEqual(updates, [true]);
   cleanup();

@@ -11,11 +11,7 @@ import {
 import { decodeFm27RoleFromBinary } from './fm27NativeBinaryDecoder';
 
 export type TacticRoleResolutionSource =
-  | 'dictionary_decoded'
-  | 'save_decoded'
-  | 'confirmed'
-  | 'fingerprint_matched'
-  | 'inferred';
+  'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
 
 export interface TacticRoleCandidate {
   name: string;
@@ -62,9 +58,7 @@ export function loadTacticRoleOverrides(): StoredTacticRoleOverrides {
     const parsed = JSON.parse(raw);
     return {
       bySlot:
-        parsed && typeof parsed.bySlot === 'object' && parsed.bySlot !== null
-          ? parsed.bySlot
-          : {},
+        parsed && typeof parsed.bySlot === 'object' && parsed.bySlot !== null ? parsed.bySlot : {},
       byFingerprint:
         parsed && typeof parsed.byFingerprint === 'object' && parsed.byFingerprint !== null
           ? parsed.byFingerprint
@@ -153,16 +147,7 @@ export function clearTacticRoleOverrides(tacticKey?: string): StoredTacticRoleOv
 }
 
 export type SlotPositionBucket =
-  | 'GK'
-  | 'DC'
-  | 'FB'
-  | 'WB'
-  | 'DM'
-  | 'MC'
-  | 'WM'
-  | 'W'
-  | 'AMC'
-  | 'ST';
+  'GK' | 'DC' | 'FB' | 'WB' | 'DM' | 'MC' | 'WM' | 'W' | 'AMC' | 'ST';
 
 export function getSlotPositionBucket(positionCode: string | null | undefined): SlotPositionBucket {
   const code = normalizeTacticPositionToPlannerCode(positionCode);
@@ -241,14 +226,12 @@ const BUCKET_ROLE_FILTER: Partial<
 
 export function getValidFm27RolesForSlot(
   positionCode: string | null | undefined,
-  phase: 'ip' | 'oop'
+  phase: 'ip' | 'oop',
 ): Fm27RoleItem[] {
   const bucket = getSlotPositionBucket(positionCode);
   const group = BUCKET_TO_FM27_GROUP[bucket];
   const targetPhase = phase === 'ip' ? 'In Possession' : 'Out of Possession';
-  const allInGroup = FM27_ROLES.filter(
-    (r) => r.positionGroup === group && r.phase === targetPhase
-  );
+  const allInGroup = FM27_ROLES.filter((r) => r.positionGroup === group && r.phase === targetPhase);
   const filterSet = BUCKET_ROLE_FILTER[bucket]?.[phase];
   if (!filterSet) return allInGroup;
   const narrowed = allInGroup.filter((r) => filterSet.has(r.name));
@@ -261,7 +244,7 @@ export function getValidFm27RolesForSlot(
  */
 const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
   // GK
-  'Goalkeeper': [0, 3],
+  Goalkeeper: [0, 3],
   'No-Nonsense Goalkeeper': [1, 4],
   'Ball-Playing Goalkeeper': [2, 6],
   'Line-Holding Keeper': [0, 2],
@@ -306,7 +289,7 @@ const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
   'Pressing Central Midfielder': [2, 5],
   'Wide Covering Central Midfielder': [2, 5],
   // W / WM
-  'Winger': [3, 7],
+  Winger: [3, 7],
   'Inside Forward': [4, 8],
   'Inside Winger': [4, 8],
   'Playmaking Winger': [4, 8],
@@ -325,7 +308,7 @@ const ROLE_EXPECTED_SETTING_RANGE: Record<string, [number, number]> = {
   'Splitting Outlet Attacking Midfielder': [1, 3],
   // ST
   'Centre Forward': [2, 5],
-  'Poacher': [3, 7],
+  Poacher: [3, 7],
   'Channel Forward': [4, 8],
   'Deep-Lying Forward': [3, 7],
   'False Nine': [4, 8],
@@ -343,7 +326,7 @@ function computeStyleMentalityAffinity(
   roleName: string,
   phase: 'ip' | 'oop',
   styleName: string,
-  mentality: string
+  mentality: string,
 ): number {
   const style = (styleName || '').toLowerCase();
   const ment = (mentality || '').toLowerCase();
@@ -354,53 +337,126 @@ function computeStyleMentalityAffinity(
   const isPress = /gegenpress|high press/i.test(style);
   const isPossession = /control|possession|tiki/i.test(style);
   const isWing = /wing play/i.test(style);
-  const isDefensiveStyle = /catenaccio|park|defensive|cautious/i.test(style) || /defensive|cautious/i.test(ment);
+  const isDefensiveStyle =
+    /catenaccio|park|defensive|cautious/i.test(style) || /defensive|cautious/i.test(ment);
   const isAttackingMent = /positive|attacking|very attacking/i.test(ment);
 
   if (phase === 'ip') {
     if (isCounter) {
-      if (r === 'channel forward' || r === 'poacher' || r === 'inside forward' || r === 'winger') bonus += 6;
-      if (r === 'box-to-box midfielder' || r === 'central midfielder' || r === 'defensive midfielder') bonus += 4;
+      if (r === 'channel forward' || r === 'poacher' || r === 'inside forward' || r === 'winger')
+        bonus += 6;
+      if (
+        r === 'box-to-box midfielder' ||
+        r === 'central midfielder' ||
+        r === 'defensive midfielder'
+      )
+        bonus += 4;
       if (r === 'wing-back' || r === 'full-back' || r === 'centre-back') bonus += 3;
       if (r === 'false nine' || r === 'playmaking wing-back') bonus -= 4;
     }
     if (isPress) {
-      if (r === 'channel forward' || r === 'inside forward' || r === 'box-to-box midfielder' || r === 'wing-back') bonus += 6;
+      if (
+        r === 'channel forward' ||
+        r === 'inside forward' ||
+        r === 'box-to-box midfielder' ||
+        r === 'wing-back'
+      )
+        bonus += 6;
       if (r === 'ball-playing centre-back' || r === 'ball-playing goalkeeper') bonus += 4;
     }
     if (isPossession) {
-      if (r.includes('playmaker') || r.includes('ball-playing') || r === 'inside full-back' || r === 'inside wing-back' || r === 'deep-lying forward' || r === 'false nine') bonus += 7;
+      if (
+        r.includes('playmaker') ||
+        r.includes('ball-playing') ||
+        r === 'inside full-back' ||
+        r === 'inside wing-back' ||
+        r === 'deep-lying forward' ||
+        r === 'false nine'
+      )
+        bonus += 7;
       if (r.includes('no-nonsense') || r === 'target forward') bonus -= 5;
     }
     if (isWing) {
-      if (r === 'winger' || r === 'wing-back' || r === 'advanced wing-back' || r === 'target forward' || r === 'channel midfielder') bonus += 6;
+      if (
+        r === 'winger' ||
+        r === 'wing-back' ||
+        r === 'advanced wing-back' ||
+        r === 'target forward' ||
+        r === 'channel midfielder'
+      )
+        bonus += 6;
     }
     if (isAttackingMent) {
-      if (r === 'wing-back' || r === 'inside forward' || r === 'channel forward' || r === 'channel midfielder' || r === 'box-to-box midfielder') bonus += 2.5;
+      if (
+        r === 'wing-back' ||
+        r === 'inside forward' ||
+        r === 'channel forward' ||
+        r === 'channel midfielder' ||
+        r === 'box-to-box midfielder'
+      )
+        bonus += 2.5;
     }
     if (isDefensiveStyle) {
-      if (r === 'full-back' || r === 'centre-back' || r === 'no-nonsense centre-back' || r === 'defensive midfielder' || r === 'no-nonsense goalkeeper') bonus += 4;
+      if (
+        r === 'full-back' ||
+        r === 'centre-back' ||
+        r === 'no-nonsense centre-back' ||
+        r === 'defensive midfielder' ||
+        r === 'no-nonsense goalkeeper'
+      )
+        bonus += 4;
       if (r === 'advanced wing-back' || r === 'overlapping centre-back') bonus -= 5;
     }
   } else {
     // Out of Possession
     if (isCounter) {
-      if (r === 'central outlet centre forward' || r === 'splitting outlet centre forward') bonus += 7;
-      if (r === 'tracking winger' || r === 'screening defensive midfielder' || r === 'holding full-back' || r === 'covering centre-back') bonus += 5;
+      if (r === 'central outlet centre forward' || r === 'splitting outlet centre forward')
+        bonus += 7;
+      if (
+        r === 'tracking winger' ||
+        r === 'screening defensive midfielder' ||
+        r === 'holding full-back' ||
+        r === 'covering centre-back'
+      )
+        bonus += 5;
       if (r === 'pressing central midfielder') bonus += 3;
     }
     if (isPress) {
-      if (r.includes('pressing') || r === 'tracking centre forward' || r === 'sweeper keeper' || r === 'stopping centre-back') bonus += 7;
+      if (
+        r.includes('pressing') ||
+        r === 'tracking centre forward' ||
+        r === 'sweeper keeper' ||
+        r === 'stopping centre-back'
+      )
+        bonus += 7;
       if (r === 'line-holding keeper' || r === 'dropping defensive midfielder') bonus -= 4;
     }
     if (isPossession) {
-      if (r === 'sweeper keeper' || r === 'pressing central midfielder' || r === 'tracking winger' || r === 'screening defensive midfielder') bonus += 5;
+      if (
+        r === 'sweeper keeper' ||
+        r === 'pressing central midfielder' ||
+        r === 'tracking winger' ||
+        r === 'screening defensive midfielder'
+      )
+        bonus += 5;
     }
     if (isAttackingMent) {
-      if (r === 'pressing central midfielder' || r === 'pressing full-back' || r === 'sweeper keeper') bonus += 2;
+      if (
+        r === 'pressing central midfielder' ||
+        r === 'pressing full-back' ||
+        r === 'sweeper keeper'
+      )
+        bonus += 2;
     }
     if (isDefensiveStyle) {
-      if (r.includes('holding') || r.includes('screening') || r.includes('dropping') || r.includes('tracking') || r === 'line-holding keeper') bonus += 5;
+      if (
+        r.includes('holding') ||
+        r.includes('screening') ||
+        r.includes('dropping') ||
+        r.includes('tracking') ||
+        r === 'line-holding keeper'
+      )
+        bonus += 5;
       if (r.includes('outlet')) bonus -= 3;
     }
   }
@@ -415,7 +471,7 @@ function computeShiftAffinity(
   roleName: string,
   phase: 'ip' | 'oop',
   ipPos: string,
-  oopPos: string
+  oopPos: string,
 ): number {
   const ip = normalizeTacticPositionToPlannerCode(ipPos);
   const oop = normalizeTacticPositionToPlannerCode(oopPos);
@@ -435,7 +491,10 @@ function computeShiftAffinity(
     if (phase === 'oop' && r.includes('full-back')) return 7;
   }
   // DM dropping into back line or MC dropping to DM OOP
-  if ((ip === 'MC' || ip === 'MCR' || ip === 'MCL') && (oop === 'DM' || oop === 'DMR' || oop === 'DML')) {
+  if (
+    (ip === 'MC' || ip === 'MCR' || ip === 'MCL') &&
+    (oop === 'DM' || oop === 'DMR' || oop === 'DML')
+  ) {
     if (phase === 'oop' && (r.includes('screening') || r.includes('dropping'))) return 6;
   }
   return 0;
@@ -460,69 +519,263 @@ function computeSettingCountAffinity(roleName: string, settingCount: number): nu
  * FM27 Patch 27.1.0 built-in tactical tendencies for each role (3 crisp behavioural cues).
  */
 const FM27_ROLE_TENDENCIES: Array<[RegExp, string[]]> = [
-  [/ball-playing goalkeeper/i, ['Steps out in build-up', 'Plays progressive passes', 'Comfortable under press']],
-  [/no-nonsense goalkeeper/i, ['Prioritises safe clearances', 'Low-risk short passes', 'Shot-stopping focus']],
-  [/sweeper keeper/i, ['Sweeps behind high line', 'Quick counter distribution', 'Rushes out early']],
-  [/line-holding keeper/i, ['Stays close to goal line', 'Conservative claim range', 'Protects shot angles']],
-  [/^goalkeeper$/i, ['Standard penalty-area positioning', 'Simple distribution', 'Balanced command']],
-  [/ball-playing centre-back/i, ['Carries / passes through lines', 'Initiates vertical build-up', 'Higher passing risk']],
-  [/no-nonsense centre-back/i, ['Clears danger immediately', 'Minimal dribbling / risk', 'Pure box defending']],
-  [/overlapping centre-back/i, ['Overlaps wide in build-up', 'Creates flank overloads', 'Needs DM rest cover']],
-  [/advanced centre-back/i, ['Steps into midfield in IP', 'Adds central build-up body', 'High recovery pace needed']],
-  [/wide centre-back/i, ['Splits wide in back 3', 'Supports flank progression', 'Covers wide channels']],
-  [/stopping centre-back/i, ['Steps out aggressively', 'Engages striker early', 'Tight front-foot marking']],
-  [/covering centre-back/i, ['Drops slightly deeper', 'Sweeps balls in behind', 'Balances stopper partner']],
-  [/^centre-back$/i, ['Holds central rest-defence', 'Recycles possession safely', 'Structured box marking']],
-  [/holding full-back/i, ['Tucks narrow in rest-defence', 'Aggressive flank press (27.1.0)', 'Limits forward overlaps']],
-  [/pressing full-back/i, ['Jumps high onto wide outlets', 'Aggressive touchline press', 'High stamina demand']],
-  [/inside full-back/i, ['Tucks into back-3 build-up', 'Protects central transitions', 'Conservative width']],
-  [/inside wing-back/i, ['Inverts into midfield half-space', 'Creates central overloads', 'Opens lane for winger']],
-  [/playmaking wing-back/i, ['Primary wide playmaker', 'Threads diagonals into box', 'High creative freedom']],
-  [/advanced wing-back/i, ['Hugs touchline high up pitch', 'Frequent byline crosses', 'Needs strong rest-defence']],
-  [/holding wing-back/i, ['Holds disciplined wide block', 'Prevents overlaps in behind', 'Balanced press height']],
-  [/pressing wing-back/i, ['Steps onto opposing full-back', 'High wide counter-press', 'High transition workload']],
-  [/^wing-back$/i, ['Provides overlapping width', 'Supports attack & crosses', 'Tracks flank transitions']],
-  [/^full-back$/i, ['Balanced flank support', 'Selective overlapping runs', 'Disciplined wide cover']],
-  [/deep-lying playmaker/i, ['Dictates build-up tempo', 'Plays line-breaking passes', 'Holds central pocket']],
-  [/half-back/i, ['Drops between centre-backs', 'Creates back-3 build-up', 'Frees full-backs forward']],
-  [/screening defensive midfielder/i, ['Blocks Zone 14 pass lanes', 'Holds compact central screen', 'Protects back 4']],
-  [/dropping defensive midfielder/i, ['Sinks deep toward back line', 'Tracks late box runners', 'Low-block anchor']],
-  [/pressing defensive midfielder/i, ['Steps onto ball carriers', 'Disrupts central progression', 'High work-rate press']],
-  [/wide covering defensive midfielder/i, ['Shuttles to cover flanks', 'Supports full-back 2v1s', 'Covers wide transitions']],
-  [/^defensive midfielder$/i, ['Anchors midfield base', 'Recycles possession cleanly', 'Breaks up counters']],
-  [/channel midfielder/i, ['Runs into wide half-spaces', 'Stretches CB–FB gap', 'Arrives high in final third']],
-  [/box-to-box playmaker/i, ['Combines shuttling & vision', 'Links deep & final third', 'High creative workload']],
-  [/box-to-box midfielder/i, ['Shuttles box to box', 'Late penalty-box arrivals', 'Supports both phases']],
-  [/midfield playmaker|advanced playmaker/i, ['Finds pockets between lines', 'Threads final-third passes', 'Higher creative freedom']],
-  [/wide central midfielder/i, ['Drifts wide to overload flank', 'Delivers angled crosses', 'Links with winger/FB']],
-  [/pressing central midfielder/i, ['Triggers midfield press', 'Closes down aggressively', 'High stamina demand']],
-  [/screening central midfielder/i, ['Holds compact central block', 'Blocks vertical lanes', 'Funnels play wide']],
-  [/wide covering central midfielder/i, ['Shuttles out to defend flanks', 'Doubles up on opposing wingers', 'Protects attacking FB']],
-  [/^central midfielder$/i, ['Balanced link-up & cover', 'Controlled vertical support', 'Flexible midfield hub']],
-  [/inside forward/i, ['Cuts inside onto stronger foot', 'Attacks box as 2nd striker', 'Shoots from half-space']],
-  [/inside winger/i, ['Drives inside with ball', 'Opens overlap lane for FB', 'Creates diagonal chances']],
-  [/playmaking winger/i, ['Comes narrow to dictate', 'Primary wide chance creator', 'Links central runners']],
-  [/wide forward/i, ['Stays high & wide in IP', 'Attacks far-post crosses', 'Direct runs in behind']],
-  [/wide midfielder/i, ['Measured flank progression', 'Balances crossing & retention', 'Disciplined wide shape']],
-  [/tracking winger|tracking wide midfielder/i, ['Tracks overlapping full-backs', 'Prevents 2v1 flank overloads', 'Protects wide channels']],
-  [/wide outlet winger|wide outlet wide midfielder/i, ['Holds high touchline position', 'Minimal defensive tracking', 'Immediate counter outlet']],
-  [/inside outlet winger/i, ['Stays high in half-space', 'Conserves energy for counters', 'Exploits space behind FB']],
+  [
+    /ball-playing goalkeeper/i,
+    ['Steps out in build-up', 'Plays progressive passes', 'Comfortable under press'],
+  ],
+  [
+    /no-nonsense goalkeeper/i,
+    ['Prioritises safe clearances', 'Low-risk short passes', 'Shot-stopping focus'],
+  ],
+  [
+    /sweeper keeper/i,
+    ['Sweeps behind high line', 'Quick counter distribution', 'Rushes out early'],
+  ],
+  [
+    /line-holding keeper/i,
+    ['Stays close to goal line', 'Conservative claim range', 'Protects shot angles'],
+  ],
+  [
+    /^goalkeeper$/i,
+    ['Standard penalty-area positioning', 'Simple distribution', 'Balanced command'],
+  ],
+  [
+    /ball-playing centre-back/i,
+    ['Carries / passes through lines', 'Initiates vertical build-up', 'Higher passing risk'],
+  ],
+  [
+    /no-nonsense centre-back/i,
+    ['Clears danger immediately', 'Minimal dribbling / risk', 'Pure box defending'],
+  ],
+  [
+    /overlapping centre-back/i,
+    ['Overlaps wide in build-up', 'Creates flank overloads', 'Needs DM rest cover'],
+  ],
+  [
+    /advanced centre-back/i,
+    ['Steps into midfield in IP', 'Adds central build-up body', 'High recovery pace needed'],
+  ],
+  [
+    /wide centre-back/i,
+    ['Splits wide in back 3', 'Supports flank progression', 'Covers wide channels'],
+  ],
+  [
+    /stopping centre-back/i,
+    ['Steps out aggressively', 'Engages striker early', 'Tight front-foot marking'],
+  ],
+  [
+    /covering centre-back/i,
+    ['Drops slightly deeper', 'Sweeps balls in behind', 'Balances stopper partner'],
+  ],
+  [
+    /^centre-back$/i,
+    ['Holds central rest-defence', 'Recycles possession safely', 'Structured box marking'],
+  ],
+  [
+    /holding full-back/i,
+    ['Tucks narrow in rest-defence', 'Aggressive flank press (27.1.0)', 'Limits forward overlaps'],
+  ],
+  [
+    /pressing full-back/i,
+    ['Jumps high onto wide outlets', 'Aggressive touchline press', 'High stamina demand'],
+  ],
+  [
+    /inside full-back/i,
+    ['Tucks into back-3 build-up', 'Protects central transitions', 'Conservative width'],
+  ],
+  [
+    /inside wing-back/i,
+    ['Inverts into midfield half-space', 'Creates central overloads', 'Opens lane for winger'],
+  ],
+  [
+    /playmaking wing-back/i,
+    ['Primary wide playmaker', 'Threads diagonals into box', 'High creative freedom'],
+  ],
+  [
+    /advanced wing-back/i,
+    ['Hugs touchline high up pitch', 'Frequent byline crosses', 'Needs strong rest-defence'],
+  ],
+  [
+    /holding wing-back/i,
+    ['Holds disciplined wide block', 'Prevents overlaps in behind', 'Balanced press height'],
+  ],
+  [
+    /pressing wing-back/i,
+    ['Steps onto opposing full-back', 'High wide counter-press', 'High transition workload'],
+  ],
+  [
+    /^wing-back$/i,
+    ['Provides overlapping width', 'Supports attack & crosses', 'Tracks flank transitions'],
+  ],
+  [
+    /^full-back$/i,
+    ['Balanced flank support', 'Selective overlapping runs', 'Disciplined wide cover'],
+  ],
+  [
+    /deep-lying playmaker/i,
+    ['Dictates build-up tempo', 'Plays line-breaking passes', 'Holds central pocket'],
+  ],
+  [
+    /half-back/i,
+    ['Drops between centre-backs', 'Creates back-3 build-up', 'Frees full-backs forward'],
+  ],
+  [
+    /screening defensive midfielder/i,
+    ['Blocks Zone 14 pass lanes', 'Holds compact central screen', 'Protects back 4'],
+  ],
+  [
+    /dropping defensive midfielder/i,
+    ['Sinks deep toward back line', 'Tracks late box runners', 'Low-block anchor'],
+  ],
+  [
+    /pressing defensive midfielder/i,
+    ['Steps onto ball carriers', 'Disrupts central progression', 'High work-rate press'],
+  ],
+  [
+    /wide covering defensive midfielder/i,
+    ['Shuttles to cover flanks', 'Supports full-back 2v1s', 'Covers wide transitions'],
+  ],
+  [
+    /^defensive midfielder$/i,
+    ['Anchors midfield base', 'Recycles possession cleanly', 'Breaks up counters'],
+  ],
+  [
+    /channel midfielder/i,
+    ['Runs into wide half-spaces', 'Stretches CB–FB gap', 'Arrives high in final third'],
+  ],
+  [
+    /box-to-box playmaker/i,
+    ['Combines shuttling & vision', 'Links deep & final third', 'High creative workload'],
+  ],
+  [
+    /box-to-box midfielder/i,
+    ['Shuttles box to box', 'Late penalty-box arrivals', 'Supports both phases'],
+  ],
+  [
+    /midfield playmaker|advanced playmaker/i,
+    ['Finds pockets between lines', 'Threads final-third passes', 'Higher creative freedom'],
+  ],
+  [
+    /wide central midfielder/i,
+    ['Drifts wide to overload flank', 'Delivers angled crosses', 'Links with winger/FB'],
+  ],
+  [
+    /pressing central midfielder/i,
+    ['Triggers midfield press', 'Closes down aggressively', 'High stamina demand'],
+  ],
+  [
+    /screening central midfielder/i,
+    ['Holds compact central block', 'Blocks vertical lanes', 'Funnels play wide'],
+  ],
+  [
+    /wide covering central midfielder/i,
+    ['Shuttles out to defend flanks', 'Doubles up on opposing wingers', 'Protects attacking FB'],
+  ],
+  [
+    /^central midfielder$/i,
+    ['Balanced link-up & cover', 'Controlled vertical support', 'Flexible midfield hub'],
+  ],
+  [
+    /inside forward/i,
+    ['Cuts inside onto stronger foot', 'Attacks box as 2nd striker', 'Shoots from half-space'],
+  ],
+  [
+    /inside winger/i,
+    ['Drives inside with ball', 'Opens overlap lane for FB', 'Creates diagonal chances'],
+  ],
+  [
+    /playmaking winger/i,
+    ['Comes narrow to dictate', 'Primary wide chance creator', 'Links central runners'],
+  ],
+  [
+    /wide forward/i,
+    ['Stays high & wide in IP', 'Attacks far-post crosses', 'Direct runs in behind'],
+  ],
+  [
+    /wide midfielder/i,
+    ['Measured flank progression', 'Balances crossing & retention', 'Disciplined wide shape'],
+  ],
+  [
+    /tracking winger|tracking wide midfielder/i,
+    ['Tracks overlapping full-backs', 'Prevents 2v1 flank overloads', 'Protects wide channels'],
+  ],
+  [
+    /wide outlet winger|wide outlet wide midfielder/i,
+    ['Holds high touchline position', 'Minimal defensive tracking', 'Immediate counter outlet'],
+  ],
+  [
+    /inside outlet winger/i,
+    ['Stays high in half-space', 'Conserves energy for counters', 'Exploits space behind FB'],
+  ],
   [/^winger$/i, ['Holds touchline width', 'Beats full-back 1v1', 'Delivers early/byline crosses']],
-  [/second striker/i, ['Surges beyond centre-forward', 'Primary box runner from deep', 'High shooting volume']],
-  [/free role/i, ['Roams across final third', 'Finds space between lines', 'Maximum creative freedom']],
-  [/tracking attacking midfielder/i, ['Drops into midfield block', 'Screens opposition pivot', 'Bridges press & block']],
-  [/central outlet attacking midfielder/i, ['Holds central counter pocket', 'Links immediate breaks', 'Conserves pressing energy']],
-  [/splitting outlet attacking midfielder/i, ['Splits wide into counter channels', 'Stretches opposing CBs', 'Fast transition target']],
-  [/^attacking midfielder$/i, ['Operates in #10 pocket', 'Combines & shoots from edge', 'Links midfield to striker']],
-  [/channel forward/i, ['Darts into CB–FB channels', 'Stretches high defensive line', 'Direct runs onto through-balls']],
-  [/poacher/i, ['Plays on last defender shoulder', 'Box movement & 1st-time finish', 'Minimal deep link-up']],
-  [/deep-lying forward/i, ['Drops between lines to link', 'Brings wide runners into play', 'Holds up central ball']],
-  [/false nine/i, ['Drops deep into midfield', 'Drags CBs out of position', 'Playmaking centre-forward']],
-  [/target forward/i, ['Aerial hold-up & flick-ons', 'Physical box presence', 'Direct long-ball outlet']],
-  [/central outlet centre forward/i, ['Stays high centrally OOP', 'Pins both opposing CBs', 'First counter-attack target']],
-  [/splitting outlet centre forward/i, ['Drifts to channel OOP', 'Targets space behind full-backs', 'Direct transition outlet']],
-  [/tracking centre forward/i, ['Drops to screen opposition DM', 'Leads coordinated mid/high press', 'High defensive work rate']],
-  [/^centre forward$/i, ['Leads line centrally', 'Mixes box presence & runs', 'Balanced striker template']],
+  [
+    /second striker/i,
+    ['Surges beyond centre-forward', 'Primary box runner from deep', 'High shooting volume'],
+  ],
+  [
+    /free role/i,
+    ['Roams across final third', 'Finds space between lines', 'Maximum creative freedom'],
+  ],
+  [
+    /tracking attacking midfielder/i,
+    ['Drops into midfield block', 'Screens opposition pivot', 'Bridges press & block'],
+  ],
+  [
+    /central outlet attacking midfielder/i,
+    ['Holds central counter pocket', 'Links immediate breaks', 'Conserves pressing energy'],
+  ],
+  [
+    /splitting outlet attacking midfielder/i,
+    ['Splits wide into counter channels', 'Stretches opposing CBs', 'Fast transition target'],
+  ],
+  [
+    /^attacking midfielder$/i,
+    ['Operates in #10 pocket', 'Combines & shoots from edge', 'Links midfield to striker'],
+  ],
+  [
+    /channel forward/i,
+    [
+      'Darts into CB–FB channels',
+      'Stretches high defensive line',
+      'Direct runs onto through-balls',
+    ],
+  ],
+  [
+    /poacher/i,
+    ['Plays on last defender shoulder', 'Box movement & 1st-time finish', 'Minimal deep link-up'],
+  ],
+  [
+    /deep-lying forward/i,
+    ['Drops between lines to link', 'Brings wide runners into play', 'Holds up central ball'],
+  ],
+  [
+    /false nine/i,
+    ['Drops deep into midfield', 'Drags CBs out of position', 'Playmaking centre-forward'],
+  ],
+  [
+    /target forward/i,
+    ['Aerial hold-up & flick-ons', 'Physical box presence', 'Direct long-ball outlet'],
+  ],
+  [
+    /central outlet centre forward/i,
+    ['Stays high centrally OOP', 'Pins both opposing CBs', 'First counter-attack target'],
+  ],
+  [
+    /splitting outlet centre forward/i,
+    ['Drifts to channel OOP', 'Targets space behind full-backs', 'Direct transition outlet'],
+  ],
+  [
+    /tracking centre forward/i,
+    [
+      'Drops to screen opposition DM',
+      'Leads coordinated mid/high press',
+      'High defensive work rate',
+    ],
+  ],
+  [
+    /^centre forward$/i,
+    ['Leads line centrally', 'Mixes box presence & runs', 'Balanced striker template'],
+  ],
 ];
 
 export function getFm27RoleTendencies(roleName: string | null | undefined): string[] {
@@ -580,7 +833,7 @@ export function resolveSlotDualPhaseRoles(params: {
     roleObjs: Fm27RoleItem[],
     phase: 'ip' | 'oop',
     settingCount: number,
-    alreadyUsed: string[]
+    alreadyUsed: string[],
   ): TacticRoleCandidate[] => {
     const scored = roleObjs.map((roleObj) => {
       const fitPct = player ? scorePlayerForFm27Role(player, roleObj) : 65;
@@ -594,7 +847,10 @@ export function resolveSlotDualPhaseRoles(params: {
 
       const composite = Math.max(
         1,
-        Math.min(99, Math.round(fitPct + styleBonus + shiftBonus + settingBonus + duplicatePenalty))
+        Math.min(
+          99,
+          Math.round(fitPct + styleBonus + shiftBonus + settingBonus + duplicatePenalty),
+        ),
       );
       return {
         name: roleObj.name,
@@ -613,13 +869,13 @@ export function resolveSlotDualPhaseRoles(params: {
     validIpRoleObjs,
     'ip',
     ipSettingCount,
-    alreadyPickedIpRolesInSameBucket
+    alreadyPickedIpRolesInSameBucket,
   );
   const oopCandidates = scoreCandidates(
     validOopRoleObjs,
     'oop',
     oopSettingCount,
-    alreadyPickedOopRolesInSameBucket
+    alreadyPickedOopRolesInSameBucket,
   );
 
   const slotKey = `${tacticKey}::${slotIndex}`;
@@ -703,7 +959,11 @@ export function resolveSlotDualPhaseRoles(params: {
     ipConfidence = 96;
     ipReasoning = `Auto-matched from your calibrated binary role signature (${slot.ipBinaryFingerprint}).`;
   } else {
-    const top = ipCandidates[0] || { name: validIpRoles[0] || 'Central Midfielder', score: 70, fitPct: 70 };
+    const top = ipCandidates[0] || {
+      name: validIpRoles[0] || 'Central Midfielder',
+      score: 70,
+      fitPct: 70,
+    };
     const runner = ipCandidates[1];
     const margin = runner ? Math.max(0, top.score - runner.score) : 12;
     ipRole = top.name;
@@ -749,7 +1009,11 @@ export function resolveSlotDualPhaseRoles(params: {
     oopConfidence = 96;
     oopReasoning = `Auto-matched from your calibrated binary role signature (${slot.oopBinaryFingerprint}).`;
   } else {
-    const top = oopCandidates[0] || { name: validOopRoles[0] || 'Screening Central Midfielder', score: 70, fitPct: 70 };
+    const top = oopCandidates[0] || {
+      name: validOopRoles[0] || 'Screening Central Midfielder',
+      score: 70,
+      fitPct: 70,
+    };
     const runner = oopCandidates[1];
     const margin = runner ? Math.max(0, top.score - runner.score) : 12;
     oopRole = top.name;

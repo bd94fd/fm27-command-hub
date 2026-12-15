@@ -44,11 +44,9 @@ const NON_BOARD_DEPARTMENTS: readonly StandardStaffDepartment[] = [
  * Exact case-insensitive match against `member.role` (matching `staffOrgChart.ts`).
  */
 export function countMissingNonBoardStaffRoles(
-  staff: ReadonlyArray<{ role?: string | null }>
+  staff: ReadonlyArray<{ role?: string | null }>,
 ): number {
-  const filled = new Set(
-    staff.map((m) => (m.role || '').trim().toLowerCase()).filter(Boolean)
-  );
+  const filled = new Set(staff.map((m) => (m.role || '').trim().toLowerCase()).filter(Boolean));
   let missing = 0;
   for (const dept of NON_BOARD_DEPARTMENTS) {
     for (const role of STANDARD_STAFF_ROLES[dept]) {

@@ -34,7 +34,7 @@ test('a browser fallback keeps Full Sync on 8 GB devices and desktop browsers wi
       deviceMemoryGb: 8,
       isMobileDevice: true,
     }),
-    false
+    false,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -43,7 +43,7 @@ test('a browser fallback keeps Full Sync on 8 GB devices and desktop browsers wi
       deviceMemoryGb: undefined,
       isMobileDevice: false,
     }),
-    false
+    false,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -51,7 +51,7 @@ test('a browser fallback keeps Full Sync on 8 GB devices and desktop browsers wi
       fileSizeBytes: 250 * 1024 * 1024,
       deviceMemoryGb: undefined,
     }),
-    false
+    false,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -60,7 +60,7 @@ test('a browser fallback keeps Full Sync on 8 GB devices and desktop browsers wi
       deviceMemoryGb: 0,
       isMobileDevice: false,
     }),
-    false
+    false,
   );
 });
 
@@ -71,7 +71,7 @@ test('a large save upgrades to Fast Sync on 2 GB, 4 GB, and unknown-memory mobil
       fileSizeBytes: 250 * 1024 * 1024,
       deviceMemoryGb: 2,
     }),
-    true
+    true,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -79,7 +79,7 @@ test('a large save upgrades to Fast Sync on 2 GB, 4 GB, and unknown-memory mobil
       fileSizeBytes: 250 * 1024 * 1024,
       deviceMemoryGb: 4,
     }),
-    true
+    true,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -88,7 +88,7 @@ test('a large save upgrades to Fast Sync on 2 GB, 4 GB, and unknown-memory mobil
       deviceMemoryGb: undefined,
       isMobileDevice: true,
     }),
-    true
+    true,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -97,7 +97,7 @@ test('a large save upgrades to Fast Sync on 2 GB, 4 GB, and unknown-memory mobil
       deviceMemoryGb: 0,
       isMobileDevice: true,
     }),
-    true
+    true,
   );
 });
 
@@ -108,7 +108,7 @@ test('a small save keeps Full Sync even on low-memory or unknown-memory mobile d
       fileSizeBytes: 20 * 1024 * 1024,
       deviceMemoryGb: 2,
     }),
-    false
+    false,
   );
   assert.equal(
     resolveFallbackFastSync({
@@ -117,7 +117,7 @@ test('a small save keeps Full Sync even on low-memory or unknown-memory mobile d
       deviceMemoryGb: undefined,
       isMobileDevice: true,
     }),
-    false
+    false,
   );
 });
 
@@ -128,6 +128,6 @@ test('an explicit Fast Sync request always stays Fast Sync', () => {
       fileSizeBytes: 20 * 1024 * 1024,
       deviceMemoryGb: 8,
     }),
-    true
+    true,
   );
 });

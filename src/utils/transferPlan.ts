@@ -1,9 +1,6 @@
 import { PlayerRecord } from '../types/fm27';
 import { getPositionGroup, PositionGroupFilter } from './squadViewHelpers';
-import {
-  FinanceScenarioProjection,
-  projectFinanceScenario,
-} from './financeScenarios';
+import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
 
 export type PlanMoveKind = 'sign' | 'sell' | 'release' | 'wage';
 
@@ -97,11 +94,8 @@ const POSITION_ORDER: PlanPositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'];
 const isWage = (value: number | null): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-const findPlayer = (
-  squad: PlayerRecord[],
-  playerId: string | null
-): PlayerRecord | null =>
-  playerId ? squad.find((player) => player.id === playerId) ?? null : null;
+const findPlayer = (squad: PlayerRecord[], playerId: string | null): PlayerRecord | null =>
+  playerId ? (squad.find((player) => player.id === playerId) ?? null) : null;
 
 const describeMove = (move: PlanMove): string => {
   switch (move.kind) {
@@ -124,7 +118,7 @@ const describeMove = (move: PlanMove): string => {
 export function buildPlanImpact(
   squad: PlayerRecord[],
   moves: PlanMove[],
-  finance: PlanFinanceContext
+  finance: PlanFinanceContext,
 ): PlanImpact {
   const warnings: string[] = [];
   const impacts: PlanMoveImpact[] = [];
@@ -152,19 +146,23 @@ export function buildPlanImpact(
       const wage = isWage(move.wagePw) ? move.wagePw : 0;
       wageDelta = wage;
       moveFeeOut = Math.abs(move.fee || 0);
-      detail = wage > 0 ? `adds ${PLAN_MOVE_LABELS.sign.toLowerCase()} at the offered wage` : 'no wage offered yet';
+      detail =
+        wage > 0
+          ? `adds ${PLAN_MOVE_LABELS.sign.toLowerCase()} at the offered wage`
+          : 'no wage offered yet';
       depthAfter.set(move.position, (depthAfter.get(move.position) ?? 0) + 1);
     } else {
-      const squadWage = player ? player.wagePw ?? 0 : move.wagePw ?? 0;
+      const squadWage = player ? (player.wagePw ?? 0) : (move.wagePw ?? 0);
       if (stale) {
         warnings.push(
-          `${move.playerName} is no longer in the save, so the wage recorded when the move was added is used.`
+          `${move.playerName} is no longer in the save, so the wage recorded when the move was added is used.`,
         );
       }
       if (move.kind === 'sell') {
         wageDelta = -squadWage;
         moveFeeIn = Math.abs(move.fee || 0);
-        detail = squadWage > 0 ? 'removes the wage and brings the fee in' : 'no decoded wage to remove';
+        detail =
+          squadWage > 0 ? 'removes the wage and brings the fee in' : 'no decoded wage to remove';
         const group = getPositionGroup(player?.position ?? move.position);
         depthAfter.set(group, Math.max(0, (depthAfter.get(group) ?? 0) - 1));
       } else if (move.kind === 'release') {
@@ -199,18 +197,24 @@ export function buildPlanImpact(
 
   const squadWageBefore = squad.reduce((sum, player) => sum + (player.wagePw ?? 0), 0);
   const squadSizeBefore = squad.length;
-  const squadSizeAfter = Math.max(0, squadSizeBefore + impacts.reduce((sum, impact) => {
-    if (impact.kind === 'sign') return sum + 1;
-    if (impact.kind === 'sell' || impact.kind === 'release') return sum - 1;
-    return sum;
-  }, 0));
+  const squadSizeAfter = Math.max(
+    0,
+    squadSizeBefore +
+      impacts.reduce((sum, impact) => {
+        if (impact.kind === 'sign') return sum + 1;
+        if (impact.kind === 'sell' || impact.kind === 'release') return sum - 1;
+        return sum;
+      }, 0),
+  );
 
   const depth: PlanDepthRow[] = POSITION_ORDER.map((group) => {
     const before = depthBefore.get(group) ?? 0;
     const after = depthAfter.get(group) ?? 0;
     let warning: string | null = null;
-    if (before > 0 && after === 0) warning = `This plan leaves no ${PLAN_POSITION_LABELS[group].toLowerCase()}.`;
-    else if (before > 0 && after === 1) warning = `Only one ${PLAN_POSITION_LABELS[group].toLowerCase()} left.`;
+    if (before > 0 && after === 0)
+      warning = `This plan leaves no ${PLAN_POSITION_LABELS[group].toLowerCase()}.`;
+    else if (before > 0 && after === 1)
+      warning = `Only one ${PLAN_POSITION_LABELS[group].toLowerCase()} left.`;
     return { group, label: PLAN_POSITION_LABELS[group], before, after, warning };
   });
 
@@ -283,8 +287,10 @@ const buildVerdict = (input: {
   parts.push(signedWeekly(input.wageDeltaWeekly, input.currencySymbol));
   if (input.feeIn > 0 || input.feeOut > 0) {
     const feeParts: string[] = [];
-    if (input.feeIn > 0) feeParts.push(`${input.currencySymbol}${Math.round(input.feeIn).toLocaleString()} in`);
-    if (input.feeOut > 0) feeParts.push(`${input.currencySymbol}${Math.round(input.feeOut).toLocaleString()} out`);
+    if (input.feeIn > 0)
+      feeParts.push(`${input.currencySymbol}${Math.round(input.feeIn).toLocaleString()} in`);
+    if (input.feeOut > 0)
+      feeParts.push(`${input.currencySymbol}${Math.round(input.feeOut).toLocaleString()} out`);
     parts.push(feeParts.join(', '));
   }
   if (input.projection.available) {

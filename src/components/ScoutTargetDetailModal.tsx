@@ -23,10 +23,7 @@ import {
 import { evaluateScoutTargetCard } from '../utils/cardIntelligenceEngine';
 import type { ClubDnaPillarWeights } from '../utils/clubDnaEngine';
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
-import {
-  formatAgentQuoteBadge,
-  type ShortlistAgentQuote,
-} from '../utils/shortlistAgentQuotes';
+import { formatAgentQuoteBadge, type ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
 import { AttributeRadarChart, PercentilePizzaChart } from './charts/PlayerRadarAndPizzaCharts';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
@@ -183,7 +180,8 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   const displayIpRole = shortlistAdvice?.bestIpRole ?? intel.bestIpRole;
   const displayOopRole = shortlistAdvice?.bestOopRole ?? intel.bestOopRole;
   const displayRoleFit = shortlistAdvice?.ipRoleFitPct ?? intel.bestRoleFitPct;
-  const personality = shortlistAdvice?.character.personalityLabel || target.personality || 'Balanced';
+  const personality =
+    shortlistAdvice?.character.personalityLabel || target.personality || 'Balanced';
   const currentClubWage = Math.round(target.currentWagePw ?? 0);
   const knownDemandedWage = Math.round(target.demandedWageEur ?? 0);
   const verifiedQuoteBadge = agentQuote ? formatAgentQuoteBadge(agentQuote) : null;
@@ -199,7 +197,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   const clubLabel = target.currentClub || 'Unattached';
   const isGk = (target.primaryPosition || '').toUpperCase().includes('GK');
 
-  const posEntries = Object.entries(target.positionRatings || intel.syntheticPlayerRecord.positionRatings || {})
+  const posEntries = Object.entries(
+    target.positionRatings || intel.syntheticPlayerRecord.positionRatings || {},
+  )
     .filter(([, v]) => typeof v === 'number' && v >= 12)
     .sort((a, b) => b[1] - a[1]);
 
@@ -245,10 +245,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             <span className="font-mono text-slate-200">
               {shortlistAdvice?.budget.feeLabel || intel.valueTag}
             </span>{' '}
-            ·{' '}
-            <span className="font-mono text-slate-200">
-              {wageStatusLabel}
-            </span>
+            · <span className="font-mono text-slate-200">{wageStatusLabel}</span>
           </p>
         </div>
       }
@@ -315,7 +312,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       {activeTab === 'fit' && (
         <div className="space-y-4">
           {/* Verdict Banner */}
-          <div className={`rounded-xl border p-3.5 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}>
+          <div
+            className={`rounded-xl border p-3.5 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-bold ${TONE_TEXT[displayTone] || 'text-white'}`}>
                 {displayVerdict}
@@ -400,7 +399,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 {shortlistAdvice?.budget.feeLabel || intel.valueTag}
               </div>
               <div className="text-micro text-slate-400 leading-snug">
-                {shortlistAdvice?.dealStructureAdvice || intel.promiseTag || 'Within club guidelines'}
+                {shortlistAdvice?.dealStructureAdvice ||
+                  intel.promiseTag ||
+                  'Within club guidelines'}
               </div>
             </div>
           </div>
@@ -522,7 +523,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 </div>
                 {group.items.map((item) => {
                   const val = Math.round(
-                    Number(intel.syntheticPlayerRecord.attributes[item.key] ?? 10)
+                    Number(intel.syntheticPlayerRecord.attributes[item.key] ?? 10),
                   );
                   return (
                     <div
@@ -530,9 +531,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       className="flex items-center justify-between text-xs py-0.5"
                     >
                       <span className="text-slate-300">{item.label}</span>
-                      <span className={`font-mono tabular-nums ${attrToneClass(val)}`}>
-                        {val}
-                      </span>
+                      <span className={`font-mono tabular-nums ${attrToneClass(val)}`}>{val}</span>
                     </div>
                   );
                 })}

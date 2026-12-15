@@ -1,13 +1,13 @@
-import React, { useState } from "react";
-import type { PlayerRecord } from "../../types/fm27";
-import type { PercentilePizzaSlice } from "../../utils/cardIntelligenceEngine";
-import type { PlayerProgressionPoint } from "../../utils/progressionDiff";
+import React, { useState } from 'react';
+import type { PlayerRecord } from '../../types/fm27';
+import type { PercentilePizzaSlice } from '../../utils/cardIntelligenceEngine';
+import type { PlayerProgressionPoint } from '../../utils/progressionDiff';
 import {
   getPaddedRadialViewBox,
   getResponsiveChartBox,
   resolveTouchTooltipSelection,
-} from "../../utils/mobileChartHelpers";
-import { useCompactChartViewport } from "../ChartRankedListToggle";
+} from '../../utils/mobileChartHelpers';
+import { useCompactChartViewport } from '../ChartRankedListToggle';
 
 interface RadarAxis {
   key: keyof PlayerRecord['attributes'];
@@ -118,12 +118,8 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
             <g
               key={ax.key}
               onMouseEnter={() => setHoveredAxisKey(ax.key)}
-              onMouseLeave={() =>
-                setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
-              }
-              onClick={() =>
-                setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))
-              }
+              onMouseLeave={() => setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))}
+              onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
               className="cursor-pointer"
             >
               <line
@@ -141,9 +137,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                 y={ly}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className={`text-2xs font-semibold ${
-                  isSelected ? 'fill-white' : 'fill-slate-300'
-                }`}
+                className={`text-2xs font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
               >
                 {ax.label}
               </text>
@@ -155,9 +149,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                 className="fill-emerald-400 type-meta font-mono tabular-nums"
               >
                 {pVal}
-                {comparePlayer
-                  ? `/${Number(comparePlayer.attributes?.[ax.key] ?? 10)}`
-                  : ''}
+                {comparePlayer ? `/${Number(comparePlayer.attributes?.[ax.key] ?? 10)}` : ''}
               </text>
             </g>
           );
@@ -189,12 +181,8 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
             <g
               key={`dot-p1-${ax.key}`}
               onMouseEnter={() => setHoveredAxisKey(ax.key)}
-              onMouseLeave={() =>
-                setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
-              }
-              onClick={() =>
-                setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))
-              }
+              onMouseLeave={() => setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))}
+              onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
               className="cursor-pointer"
             >
               <circle cx={x} cy={y} r={14} fill="transparent" />
@@ -211,10 +199,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
         })}
         {comparePlayer &&
           axes.map((ax, idx) => {
-            const [x, y] = getPoint(
-              idx,
-              Number(comparePlayer.attributes?.[ax.key] ?? 10)
-            );
+            const [x, y] = getPoint(idx, Number(comparePlayer.attributes?.[ax.key] ?? 10));
             const isSelected = activeAxisKey === ax.key;
             return (
               <circle
@@ -230,39 +215,41 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
           })}
       </svg>
 
-      {activeAxis ? (() => {
-        const p1Val = Number(player.attributes?.[activeAxis.key] ?? 10);
-        const p2Val = comparePlayer
-          ? Number(comparePlayer.attributes?.[activeAxis.key] ?? 10)
-          : null;
-        const delta = p2Val !== null ? p1Val - p2Val : null;
-        return (
-          <div className="mt-2 w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-white">{activeAxis.label}</span>
-            <span className="font-mono tabular-nums text-emerald-300">
-              {p1Val}/20
-              {p2Val !== null && (
-                <>
-                  {' '}
-                  <span className="text-slate-400">vs</span>{' '}
-                  <span className="text-sky-300">{p2Val}/20</span>{' '}
-                  <span
-                    className={
-                      delta !== null && delta > 0
-                        ? 'text-emerald-400'
-                        : delta !== null && delta < 0
-                          ? 'text-rose-400'
-                          : 'text-slate-400'
-                    }
-                  >
-                    ({delta !== null && delta > 0 ? `+${delta}` : delta})
-                  </span>
-                </>
-              )}
-            </span>
-          </div>
-        );
-      })() : (
+      {activeAxis ? (
+        (() => {
+          const p1Val = Number(player.attributes?.[activeAxis.key] ?? 10);
+          const p2Val = comparePlayer
+            ? Number(comparePlayer.attributes?.[activeAxis.key] ?? 10)
+            : null;
+          const delta = p2Val !== null ? p1Val - p2Val : null;
+          return (
+            <div className="mt-2 w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-white">{activeAxis.label}</span>
+              <span className="font-mono tabular-nums text-emerald-300">
+                {p1Val}/20
+                {p2Val !== null && (
+                  <>
+                    {' '}
+                    <span className="text-slate-400">vs</span>{' '}
+                    <span className="text-sky-300">{p2Val}/20</span>{' '}
+                    <span
+                      className={
+                        delta !== null && delta > 0
+                          ? 'text-emerald-400'
+                          : delta !== null && delta < 0
+                            ? 'text-rose-400'
+                            : 'text-slate-400'
+                      }
+                    >
+                      ({delta !== null && delta > 0 ? `+${delta}` : delta})
+                    </span>
+                  </>
+                )}
+              </span>
+            </div>
+          );
+        })()
+      ) : (
         <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-micro">
           <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
@@ -279,7 +266,6 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
     </div>
   );
 };
-
 
 export interface PizzaSliceDefinition {
   key: keyof PlayerRecord['attributes'];
@@ -364,10 +350,7 @@ export function getPizzaSlicesForPosition(position: string): PizzaSliceDefinitio
   return MID_PIZZA_SLICES;
 }
 
-export function estimateAttributePercentile(
-  rawValue: number,
-  baselineMean = 11.5
-): number {
+export function estimateAttributePercentile(rawValue: number, baselineMean = 11.5): number {
   const val = Math.max(1, Math.min(20, Number(rawValue) || 10));
   // Smooth logistic curve centered on division baseline mean
   const z = (val - baselineMean) / 2.2;
@@ -378,7 +361,7 @@ export function estimateAttributePercentile(
 export function computeSquadRelativePercentile(
   rawValue: number,
   attrKey: keyof PlayerRecord['attributes'],
-  squadPlayers: PlayerRecord[]
+  squadPlayers: PlayerRecord[],
 ): number {
   const values = squadPlayers
     .map((p) => p.attributes?.[attrKey])
@@ -397,7 +380,7 @@ function buildWedgePath(
   cy: number,
   r: number,
   startAngle: number,
-  endAngle: number
+  endAngle: number,
 ): string {
   const x1 = cx + r * Math.cos(startAngle);
   const y1 = cy + r * Math.sin(startAngle);
@@ -441,10 +424,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
     return { fill: '#f59e0b', stroke: '#fbbf24' };
   };
 
-  const activeSliceKey = resolveTouchTooltipSelection(
-    pinnedSliceKey,
-    hoveredSliceKey
-  );
+  const activeSliceKey = resolveTouchTooltipSelection(pinnedSliceKey, hoveredSliceKey);
   const activeSlice = slices.find((s) => String(s.key) === activeSliceKey) ?? null;
 
   return (
@@ -461,8 +441,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         {(ipRoleName || oopRoleName) && (
           <div className="text-micro text-slate-400 mt-0.5">
             IP: <span className="text-emerald-300 font-semibold">{ipRoleName || '--'}</span>
-            {' · '}OOP:{' '}
-            <span className="text-sky-300 font-semibold">{oopRoleName || '--'}</span>
+            {' · '}OOP: <span className="text-sky-300 font-semibold">{oopRoleName || '--'}</span>
           </div>
         )}
       </div>
@@ -499,7 +478,9 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
             : estimateAttributePercentile(rawVal);
           const r = Math.max(maxR * 0.14, (pct / 100) * maxR);
           const colors = categoryColor(slice.category);
-          const normKey = String(slice.key).toLowerCase().replace(/[^a-z]/g, '');
+          const normKey = String(slice.key)
+            .toLowerCase()
+            .replace(/[^a-z]/g, '');
           const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
           const sliceId = String(slice.key);
           const isSelected = activeSliceKey === sliceId;
@@ -511,12 +492,8 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
             <g
               key={slice.key}
               onMouseEnter={() => setHoveredSliceKey(sliceId)}
-              onMouseLeave={() =>
-                setHoveredSliceKey((curr) => (curr === sliceId ? null : curr))
-              }
-              onClick={() =>
-                setPinnedSliceKey((curr) => (curr === sliceId ? null : sliceId))
-              }
+              onMouseLeave={() => setHoveredSliceKey((curr) => (curr === sliceId ? null : curr))}
+              onClick={() => setPinnedSliceKey((curr) => (curr === sliceId ? null : sliceId))}
               className="cursor-pointer"
             >
               <path
@@ -557,27 +534,32 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         })}
       </svg>
 
-      {activeSlice ? (() => {
-        const rawVal = Number(player.attributes?.[activeSlice.key] ?? 10);
-        const pct = useSquadBaseline
-          ? computeSquadRelativePercentile(rawVal, activeSlice.key, squadPlayers)
-          : estimateAttributePercentile(rawVal);
-        const normKey = String(activeSlice.key).toLowerCase().replace(/[^a-z]/g, '');
-        const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
-        return (
-          <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <span className="font-semibold text-white">{activeSlice.label}</span>
-              <span className="ml-1.5 text-2xs text-slate-400">
-                ({activeSlice.category}{isRoleKey ? ' · Key Role Attr' : ''})
+      {activeSlice ? (
+        (() => {
+          const rawVal = Number(player.attributes?.[activeSlice.key] ?? 10);
+          const pct = useSquadBaseline
+            ? computeSquadRelativePercentile(rawVal, activeSlice.key, squadPlayers)
+            : estimateAttributePercentile(rawVal);
+          const normKey = String(activeSlice.key)
+            .toLowerCase()
+            .replace(/[^a-z]/g, '');
+          const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
+          return (
+            <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-semibold text-white">{activeSlice.label}</span>
+                <span className="ml-1.5 text-2xs text-slate-400">
+                  ({activeSlice.category}
+                  {isRoleKey ? ' · Key Role Attr' : ''})
+                </span>
+              </div>
+              <span className="font-mono tabular-nums text-emerald-300 shrink-0">
+                {rawVal}/20 · {pct}th pct
               </span>
             </div>
-            <span className="font-mono tabular-nums text-emerald-300 shrink-0">
-              {rawVal}/20 · {pct}th pct
-            </span>
-          </div>
-        );
-      })() : (
+          );
+        })()
+      ) : (
         <>
           <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
             <span className="inline-flex items-center gap-1">
@@ -590,18 +572,19 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
               <span className="h-2.5 w-2.5 rounded-md bg-amber-500" /> Mental
             </span>
             <span className="inline-flex items-center gap-1 text-slate-300">
-              <span className="h-2.5 w-2.5 rounded-md border border-white bg-slate-700" /> White rim = Key for Role
+              <span className="h-2.5 w-2.5 rounded-md border border-white bg-slate-700" /> White rim
+              = Key for Role
             </span>
           </div>
           <p className="type-body text-slate-500 text-center max-w-xs">
-            Tap any slice to inspect. E.g. <span className="font-mono text-slate-300">85p</span> means higher than 85% of {useSquadBaseline ? 'your squad' : 'the division baseline'}.
+            Tap any slice to inspect. E.g. <span className="font-mono text-slate-300">85p</span>{' '}
+            means higher than 85% of {useSquadBaseline ? 'your squad' : 'the division baseline'}.
           </p>
         </>
       )}
     </div>
   );
 };
-
 
 export interface PlayerProgressionSparklineProps {
   points: PlayerProgressionPoint[];
@@ -619,7 +602,8 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
   if (points.length < 2) {
     return (
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-        Save at least 2 `.fm` snapshots over time to unlock {playerName}&apos;s progression timeline (star rating &amp; attribute delta).
+        Save at least 2 `.fm` snapshots over time to unlock {playerName}&apos;s progression timeline
+        (star rating &amp; attribute delta).
       </div>
     );
   }
@@ -644,7 +628,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
   const activeIdx = resolveTouchTooltipSelection(
     pinnedIdx !== null && pinnedIdx < points.length ? pinnedIdx : null,
     hoveredIdx !== null && hoveredIdx < points.length ? hoveredIdx : null,
-    points.length - 1
+    points.length - 1,
   );
   const activePoint = activeIdx !== null ? points[activeIdx] : latest;
   const deltaSign = activePoint.netDeltaFromStart > 0 ? '+' : '';
@@ -657,9 +641,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
         </span>
         <div className="flex items-center gap-2 font-mono text-micro tabular-nums">
           <span
-            className={
-              activePoint.netDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            }
+            className={activePoint.netDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}
           >
             {deltaSign}
             {activePoint.netDeltaFromStart} net attr
@@ -774,12 +756,8 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
   return (
     <div className="flex flex-col items-center space-y-2 w-full min-w-0">
       <div className="text-center">
-        <div className="text-xs font-semibold text-slate-100">
-          Position Percentile Profile
-        </div>
-        {subtitle && (
-          <div className="text-micro text-slate-400 mt-0.5">{subtitle}</div>
-        )}
+        <div className="text-xs font-semibold text-slate-100">Position Percentile Profile</div>
+        {subtitle && <div className="text-micro text-slate-400 mt-0.5">{subtitle}</div>}
       </div>
 
       <svg
@@ -817,9 +795,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
               key={slice.key}
               onMouseEnter={() => setHoveredKey(slice.key)}
               onMouseLeave={() => setHoveredKey((curr) => (curr === slice.key ? null : curr))}
-              onClick={() =>
-                setPinnedKey((curr) => (curr === slice.key ? null : slice.key))
-              }
+              onClick={() => setPinnedKey((curr) => (curr === slice.key ? null : slice.key))}
               className="cursor-pointer"
             >
               <path
@@ -886,4 +862,3 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
     </div>
   );
 };
-

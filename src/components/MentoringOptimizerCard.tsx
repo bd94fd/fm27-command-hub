@@ -4,7 +4,14 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, BookOpen, ChevronDown, ChevronUp, MessageSquare, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  MessageSquare,
+  Users,
+} from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import {
   buildMentoringOptimizationPlan,
@@ -167,9 +174,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             : 'Needs Stronger Mentor'}
                       </span>
                     </div>
-                    <div className="text-micro text-slate-400">
-                      {g.members.join(', ')}
-                    </div>
+                    <div className="text-micro text-slate-400">{g.members.join(', ')}</div>
                     <p className="type-body text-slate-300">{g.note}</p>
                   </div>
                 ))}

@@ -4,19 +4,19 @@ import { readFileSync } from 'node:fs';
 
 const tacticalWarRoomSource = readFileSync(
   new URL('../components/TacticalWarRoom.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const recruitmentHeaderSource = readFileSync(
   new URL('../components/recruitment/RecruitmentHeader.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadAnalyticsTableSource = readFileSync(
   new URL('../components/SquadAnalyticsTable.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const a11yAuditSource = readFileSync(
   new URL('../../scripts/a11y-audit.mjs', import.meta.url),
-  'utf8'
+  'utf8',
 );
 
 test('TacticalWarRoom renders a persistent sr-only h1 via SectionHeading driven by subTab while preserving mobile drawers', () => {
@@ -26,11 +26,11 @@ test('TacticalWarRoom renders a persistent sr-only h1 via SectionHeading driven 
   assert.match(tacticalWarRoomSource, /'Tactics: Pitch XI'/);
   assert.match(
     tacticalWarRoomSource,
-    /<SectionHeading level=\{1\} scale="page" className="sr-only">\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/
+    /<SectionHeading level=\{1\} scale="page" className="sr-only">\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/,
   );
   assert.match(
     tacticalWarRoomSource,
-    /className=\{showMobileLastMatch \? 'block' : 'hidden md:block'\}/
+    /className=\{showMobileLastMatch \? 'block' : 'hidden md:block'\}/,
   );
 });
 
@@ -38,22 +38,19 @@ test('RecruitmentHeader exposes a mobile sr-only h1 via SectionHeading only when
   assert.match(recruitmentHeaderSource, /const sectionTitle = 'Transfers & Audit';/);
   assert.match(
     recruitmentHeaderSource,
-    /\{isMobileMd && !showMobileStrategy && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only md:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}/
+    /\{isMobileMd && !showMobileStrategy && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only md:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}/,
   );
-  assert.match(
-    recruitmentHeaderSource,
-    /<span className="sm:hidden">\{sectionTitle\}<\/span>/
-  );
+  assert.match(recruitmentHeaderSource, /<span className="sm:hidden">\{sectionTitle\}<\/span>/);
 });
 
 test('SquadAnalyticsTable exposes a mobile sr-only h1 via SectionHeading above the desktop header row using a shared club-aware title', () => {
   assert.match(
     squadAnalyticsTableSource,
-    /const sectionTitle =\s*clubName && clubName !== '--' \? `\$\{clubName\} Squad` : 'Squad Database';/
+    /const sectionTitle =\s*clubName && clubName !== '--' \? `\$\{clubName\} Squad` : 'Squad Database';/,
   );
   assert.match(
     squadAnalyticsTableSource,
-    /\{isMobileSm && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only sm:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}\s*<div className="hidden sm:flex items-center justify-between sm:justify-start/
+    /\{isMobileSm && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only sm:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}\s*<div className="hidden sm:flex items-center justify-between sm:justify-start/,
   );
 });
 
@@ -66,7 +63,7 @@ test('scripts/a11y-audit.mjs checks heading outline order across first-run and l
   assert.match(a11yAuditSource, /current\.level > prev\.level \+ 1/);
   assert.match(
     a11yAuditSource,
-    /await runHeadingOutlineChecks\(\s*client,\s*\{\s*profile: profileName,\s*screen: 'first run'\s*\},\s*results,?\s*\)/
+    /await runHeadingOutlineChecks\(\s*client,\s*\{\s*profile: profileName,\s*screen: 'first run'\s*\},\s*results,?\s*\)/,
   );
   assert.match(a11yAuditSource, /await runHeadingOutlineChecks\(client, label, results\);/);
 });

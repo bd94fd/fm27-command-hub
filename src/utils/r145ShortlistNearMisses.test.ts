@@ -19,7 +19,7 @@ function makeAdvice(
   overrides: Partial<ShortlistTargetAdvice> & {
     targetOverrides?: Partial<RecruitmentTarget>;
     budgetOverrides?: Partial<ShortlistTargetAdvice['budget']>;
-  } = {}
+  } = {},
 ): ShortlistTargetAdvice {
   const target: RecruitmentTarget = {
     uid: 1001,
@@ -92,7 +92,13 @@ function makeAdvice(
 
 test('R145: Free Agent and Expiring <=12m quick-search predicates handle real & missing data honestly', () => {
   const freeAgent = makeAdvice({
-    targetOverrides: { uid: 1, name: 'Free Man', isFreeAgent: true, contractExpiryMonths: 0, currentClub: '' },
+    targetOverrides: {
+      uid: 1,
+      name: 'Free Man',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      currentClub: '',
+    },
     budgetOverrides: { dealRoute: 'free_agent', feeLabel: 'Free' },
   });
   const expiring6m = makeAdvice({
@@ -106,15 +112,28 @@ test('R145: Free Agent and Expiring <=12m quick-search predicates handle real & 
     targetOverrides: { uid: 4, name: 'Long Deal', isFreeAgent: false, contractExpiryMonths: 24 },
   });
   const unknownExpiry = makeAdvice({
-    targetOverrides: { uid: 5, name: 'Unknown Expiry', isFreeAgent: false, contractExpiryMonths: 0 },
+    targetOverrides: {
+      uid: 5,
+      name: 'Unknown Expiry',
+      isFreeAgent: false,
+      contractExpiryMonths: 0,
+    },
   });
 
   assert.equal(isShortlistFreeAgent(freeAgent), true);
-  assert.equal(isShortlistExpiring12m(freeAgent), false, 'Free agents should not double-count as Expiring <=12m');
+  assert.equal(
+    isShortlistExpiring12m(freeAgent),
+    false,
+    'Free agents should not double-count as Expiring <=12m',
+  );
   assert.equal(isShortlistExpiring12m(expiring6m), true);
   assert.equal(isShortlistExpiring12m(expiring12m), true);
   assert.equal(isShortlistExpiring12m(longDeal), false);
-  assert.equal(isShortlistExpiring12m(unknownExpiry), false, 'Missing/0 expiry months must not falsely match Expiring <=12m');
+  assert.equal(
+    isShortlistExpiring12m(unknownExpiry),
+    false,
+    'Missing/0 expiry months must not falsely match Expiring <=12m',
+  );
 
   const counts = countShortlistQuickFilters([
     freeAgent,
@@ -204,7 +223,10 @@ test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches
     makeAdvice({ targetOverrides: { uid: 31, name: 'A' } }),
     makeAdvice({ targetOverrides: { uid: 32, name: 'B' } }),
     makeAdvice({ targetOverrides: { uid: 33, name: 'C' } }),
-    makeAdvice({ bucketCode: 'ST', targetOverrides: { uid: 34, name: 'D', primaryPosition: 'ST' } }),
+    makeAdvice({
+      bucketCode: 'ST',
+      targetOverrides: { uid: 34, name: 'D', primaryPosition: 'ST' },
+    }),
   ];
 
   // No active filter -> empty
@@ -217,7 +239,7 @@ test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches
       search: '',
       trackedTargets: [],
     }),
-    []
+    [],
   );
 
   // 3 exact matches -> empty
@@ -230,7 +252,7 @@ test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches
       search: '',
       trackedTargets: [],
     }),
-    []
+    [],
   );
 
   // Search-only with zero token overlap -> empty (no unrelated spam)
@@ -243,7 +265,7 @@ test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches
       search: 'zzzznonexistent',
       trackedTargets: [],
     }),
-    []
+    [],
   );
 
   // Quick helper sanity + zero raw CA/PA check
@@ -269,7 +291,7 @@ test('R145: Near Misses stay hidden when no filter is active or 3+ exact matches
 test('R145: ShortlistView wires Small-Club Quick Searches and Closest Near Misses into a single chip bar', () => {
   const src = fs.readFileSync(
     path.join(process.cwd(), 'src/components/recruitment/ShortlistView.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(src, /Upgrades for XI/);
   assert.match(src, /Free Agents/);

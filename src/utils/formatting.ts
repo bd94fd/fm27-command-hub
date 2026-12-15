@@ -9,11 +9,7 @@
  */
 
 import { MISSING_VALUE, isPlaceholderValue } from './displayValue';
-import {
-  formatClubMoney,
-  formatSignedClubMoney,
-  formatWeeklyAmount,
-} from './moneyFormat';
+import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
 
 export {
   MISSING_VALUE,
@@ -47,7 +43,7 @@ export function resolveCurrencySymbol(
 
 /** ISO currency code matching a resolved CurrencySymbol. */
 export function getCurrencyCode(
-  symbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  symbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): 'GBP' | 'EUR' | 'USD' {
   if (symbol === '€') return 'EUR';
   if (symbol === '$') return 'USD';
@@ -55,9 +51,7 @@ export function getCurrencyCode(
 }
 
 /** Compact currency pill label, e.g. `EUR €`, `GBP £`, `USD $`. */
-export function formatCurrencyBadge(
-  symbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
-): string {
+export function formatCurrencyBadge(symbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL): string {
   return `${getCurrencyCode(symbol)} ${symbol}`;
 }
 
@@ -70,7 +64,7 @@ export const formatCompactMoney = formatClubMoney;
  */
 export function formatCompactCurrency(
   value?: number | null,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     return MISSING_VALUE;
@@ -81,7 +75,7 @@ export function formatCompactCurrency(
 /** Exact rounded currency amount (`£12,400`, `€0`, `-£500`, or `MISSING_VALUE`). */
 export function formatExactMoney(
   amount: number | null | undefined,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) {
     return MISSING_VALUE;
@@ -94,7 +88,7 @@ export function formatExactMoney(
 /** Exact annual currency amount (`£520,000/yr`, or `MISSING_VALUE`). */
 export function formatAnnualMoney(
   amount: number | null | undefined,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) {
     return MISSING_VALUE;
@@ -108,7 +102,7 @@ export function formatAnnualMoney(
  */
 export function formatCompactWeeklyWage(
   wagePw?: number | null,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
     return MISSING_VALUE;
@@ -128,7 +122,7 @@ export const formatWeeklyWage = formatCompactWeeklyWage;
  */
 export function formatExactWeeklyWage(
   amount: number | null | undefined,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   return formatWeeklyAmount(amount, currencySymbol);
 }
@@ -136,7 +130,7 @@ export function formatExactWeeklyWage(
 /** Signed compact currency delta (`+£12K`, `-€1.20M`, or `MISSING_VALUE`). */
 export function formatSignedMoneyDelta(
   amount: number | null | undefined,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   return formatSignedClubMoney(amount, currencySymbol);
 }
@@ -145,7 +139,7 @@ export function formatSignedMoneyDelta(
 export function formatSignedWeeklyWageDelta(
   amount: number | null | undefined,
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
-  mode: 'exact' | 'compact' = 'exact'
+  mode: 'exact' | 'compact' = 'exact',
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) {
     return MISSING_VALUE;
@@ -167,7 +161,7 @@ export function formatSignedWeeklyWageDelta(
  */
 export function formatCappedMarketValueLabel(
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
-  variant: 'full' | 'short' | 'tooltip' = 'full'
+  variant: 'full' | 'short' | 'tooltip' = 'full',
 ): string {
   const cap = `${currencySymbol}${CAPPED_MARKET_VALUE_MILLIONS}M`;
   if (variant === 'short') return `${cap} cap`;
@@ -187,7 +181,7 @@ export function formatMarketValue(
     capped?: boolean;
     currencySymbol?: CurrencySymbol;
     capVariant?: 'full' | 'short';
-  } = {}
+  } = {},
 ): string {
   const currencySymbol = options.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
   if (options.capped) {

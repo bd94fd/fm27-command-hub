@@ -1,13 +1,10 @@
 import type { StaffRecord } from '../types/fm27';
-import {
-  clampAttributeValue,
-  type StaffScoutingKnowledgeEntry,
-} from '../types/fmSave';
+import { clampAttributeValue, type StaffScoutingKnowledgeEntry } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { MISSING_VALUE } from './squadViewHelpers';
 
 function sanitizeStaffScoutingKnowledge(
-  rawEntries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined
+  rawEntries: ReadonlyArray<StaffScoutingKnowledgeEntry> | null | undefined,
 ): StaffScoutingKnowledgeEntry[] | undefined {
   if (!Array.isArray(rawEntries) || rawEntries.length === 0) return undefined;
   const cleaned: StaffScoutingKnowledgeEntry[] = [];
@@ -19,7 +16,10 @@ function sanitizeStaffScoutingKnowledge(
     const knowledgePct = Math.min(100, Math.round(rawPct));
     cleaned.push({
       nation,
-      nationId: typeof entry.nationId === 'number' && Number.isFinite(entry.nationId) ? entry.nationId : null,
+      nationId:
+        typeof entry.nationId === 'number' && Number.isFinite(entry.nationId)
+          ? entry.nationId
+          : null,
       knowledgePct,
     });
     if (cleaned.length >= 5) break;
@@ -39,7 +39,7 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
     rawStaff.some(
       (s) =>
         (s.role || '').trim().toLowerCase() === 'manager' &&
-        (s.name || '').trim().toLowerCase() === humanManagerName
+        (s.name || '').trim().toLowerCase() === humanManagerName,
     );
 
   return rawStaff.map((s, idx) => {
@@ -57,43 +57,39 @@ export function hydrateStaff(decoded: DecodedFmSavePayload): StaffRecord[] {
       name: s.name?.trim() || MISSING_VALUE,
       role,
       age:
-        s.age !== null &&
-        s.age !== undefined &&
-        Number.isFinite(Number(s.age)) &&
-        Number(s.age) > 0
+        s.age !== null && s.age !== undefined && Number.isFinite(Number(s.age)) && Number(s.age) > 0
           ? Number(s.age)
           : NaN,
       nation: s.nation?.trim() || MISSING_VALUE,
       club: s.club || decoded.meta.clubName || '',
-      wagePw:
-        typeof s.wagePw === 'number' && Number.isFinite(s.wagePw) ? s.wagePw : null,
+      wagePw: typeof s.wagePw === 'number' && Number.isFinite(s.wagePw) ? s.wagePw : null,
       expires: s.expires?.trim() || MISSING_VALUE,
       secondaryJob: s.secondaryJob ?? null,
       jobRatings: s.jobRatings ?? null,
       ...(scoutingKnowledge ? { scoutingKnowledge } : {}),
-    attributes: s.attributes || {
-      attacking: clampAttributeValue(s.coachingAttacking ?? 10),
-      defending: clampAttributeValue(s.coachingDefending ?? 10),
-      fitness: 10,
-      goalkeeping: 10,
-      mental: 10,
-      possession: 10,
-      set_pieces: 10,
-      tactical: clampAttributeValue(s.coachingTactical ?? 10),
-      technical: 10,
-      working_with_youngsters: 10,
-      adaptability: 10,
-      authority: 10,
-      determination: 10,
-      judging_player_ability: clampAttributeValue(s.judgingAbility ?? 10),
-      judging_player_potential: clampAttributeValue(s.judgingPotential ?? 10),
-      judging_staff_ability: 10,
-      man_management: 10,
-      motivating: 10,
-      negotiating: 10,
-      physiotherapy: 10,
-      sports_science: 10,
-      tactical_knowledge: 10,
+      attributes: s.attributes || {
+        attacking: clampAttributeValue(s.coachingAttacking ?? 10),
+        defending: clampAttributeValue(s.coachingDefending ?? 10),
+        fitness: 10,
+        goalkeeping: 10,
+        mental: 10,
+        possession: 10,
+        set_pieces: 10,
+        tactical: clampAttributeValue(s.coachingTactical ?? 10),
+        technical: 10,
+        working_with_youngsters: 10,
+        adaptability: 10,
+        authority: 10,
+        determination: 10,
+        judging_player_ability: clampAttributeValue(s.judgingAbility ?? 10),
+        judging_player_potential: clampAttributeValue(s.judgingPotential ?? 10),
+        judging_staff_ability: 10,
+        man_management: 10,
+        motivating: 10,
+        negotiating: 10,
+        physiotherapy: 10,
+        sports_science: 10,
+        tactical_knowledge: 10,
         analysing_data: 10,
       },
     };

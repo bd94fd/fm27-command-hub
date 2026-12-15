@@ -65,7 +65,7 @@ export interface StaffActionPlan {
 export function buildStaffActionPlan(
   staff: readonly StaffRecord[],
   saveDate?: string,
-  clubName?: string
+  clubName?: string,
 ): StaffActionPlan {
   const club = clubName && clubName !== '--' ? clubName : 'our club';
   const mutableStaff = [...staff];
@@ -101,7 +101,7 @@ export function buildStaffActionPlan(
     }
   }
   const overloadedCoaches = [...overloadedMap.values()].sort(
-    (a, b) => b.units - a.units || a.name.localeCompare(b.name)
+    (a, b) => b.units - a.units || a.name.localeCompare(b.name),
   );
   const overloadedCoachNames = new Set(overloadedCoaches.map((c) => c.name));
 
@@ -166,15 +166,10 @@ export function buildStaffActionPlan(
 
   priorityRenewals.sort(
     (a, b) =>
-      (b.stars ?? 0) - (a.stars ?? 0) ||
-      (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999)
+      (b.stars ?? 0) - (a.stars ?? 0) || (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999),
   );
-  letExpireOrUpgrade.sort(
-    (a, b) => (b.member.wagePw ?? 0) - (a.member.wagePw ?? 0)
-  );
-  payrollWatch.sort(
-    (a, b) => b.wagePw - a.wagePw || a.stars - b.stars
-  );
+  letExpireOrUpgrade.sort((a, b) => (b.member.wagePw ?? 0) - (a.member.wagePw ?? 0));
+  payrollWatch.sort((a, b) => b.wagePw - a.wagePw || a.stars - b.stars);
   const topPayrollWatch = payrollWatch.slice(0, 3);
 
   const totalActionCount =
@@ -191,22 +186,22 @@ export function buildStaffActionPlan(
       .map((r) => r.role)
       .join(', ');
     summaryBits.push(
-      `${missingRoles.length} missing ${missingRoles.length === 1 ? 'role' : 'roles'} (${preview})`
+      `${missingRoles.length} missing ${missingRoles.length === 1 ? 'role' : 'roles'} (${preview})`,
     );
   }
   if (overloadedCoaches.length > 0) {
     summaryBits.push(
-      `${overloadedCoaches.length} overloaded ${overloadedCoaches.length === 1 ? 'coach' : 'coaches'}`
+      `${overloadedCoaches.length} overloaded ${overloadedCoaches.length === 1 ? 'coach' : 'coaches'}`,
     );
   }
   if (weakestUnits.length > 0) {
     summaryBits.push(
-      `${weakestUnits.length} weak ${weakestUnits.length === 1 ? 'unit' : 'units'} under 2.5★`
+      `${weakestUnits.length} weak ${weakestUnits.length === 1 ? 'unit' : 'units'} under 2.5★`,
     );
   }
   if (priorityRenewals.length > 0) {
     summaryBits.push(
-      `${priorityRenewals.length} priority ${priorityRenewals.length === 1 ? 'renewal' : 'renewals'}`
+      `${priorityRenewals.length} priority ${priorityRenewals.length === 1 ? 'renewal' : 'renewals'}`,
     );
   }
 
@@ -215,22 +210,20 @@ export function buildStaffActionPlan(
       ? `Backroom priorities: ${summaryBits.join(' · ')}.`
       : 'Backroom coverage, coaching workload, and near-term renewals all look stable.';
 
-  const promptParts: string[] = [
-    `Build a practical FM27 backroom staff action plan for ${club}.`,
-  ];
+  const promptParts: string[] = [`Build a practical FM27 backroom staff action plan for ${club}.`];
   if (missingRoles.length > 0) {
     promptParts.push(
-      `Missing roles: ${missingRoles.map((r) => `${r.role} (${r.department})`).join(', ')}.`
+      `Missing roles: ${missingRoles.map((r) => `${r.role} (${r.department})`).join(', ')}.`,
     );
   }
   if (overloadedCoaches.length > 0) {
     promptParts.push(
-      `Overloaded pitch coaches: ${overloadedCoaches.map((c) => `${c.name} (${c.units} units)`).join(', ')}.`
+      `Overloaded pitch coaches: ${overloadedCoaches.map((c) => `${c.name} (${c.units} units)`).join(', ')}.`,
     );
   }
   if (weakestUnits.length > 0) {
     promptParts.push(
-      `Weakest units: ${weakestUnits.map((u) => `${u.label} at ${formatStars(u.stars)}`).join(', ')}.`
+      `Weakest units: ${weakestUnits.map((u) => `${u.label} at ${formatStars(u.stars)}`).join(', ')}.`,
     );
   }
   if (priorityRenewals.length > 0) {
@@ -238,18 +231,21 @@ export function buildStaffActionPlan(
       `Expiring key staff to consider renewing: ${priorityRenewals
         .slice(0, 4)
         .map((c) => `${c.member.name} (${c.member.role}, ${formatStars(c.stars ?? 0)})`)
-        .join(', ')}.`
+        .join(', ')}.`,
     );
   }
   if (topPayrollWatch.length > 0) {
     promptParts.push(
       `Highest-paid low-rated staff: ${topPayrollWatch
-        .map((p) => `${p.member.name} (${p.member.role}, ${formatStars(p.stars)}, ${formatWeeklyWage(p.wagePw)})`)
-        .join(', ')}.`
+        .map(
+          (p) =>
+            `${p.member.name} (${p.member.role}, ${formatStars(p.stars)}, ${formatWeeklyWage(p.wagePw)})`,
+        )
+        .join(', ')}.`,
     );
   }
   promptParts.push(
-    'Give me exact in-game hiring priorities, coaching assignment fixes, and who to renew vs let expire.'
+    'Give me exact in-game hiring priorities, coaching assignment fixes, and who to renew vs let expire.',
   );
 
   return {

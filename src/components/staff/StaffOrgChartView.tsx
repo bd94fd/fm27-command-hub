@@ -134,7 +134,9 @@ const DepartmentCard: React.FC<{
         </div>
         <div className="text-right shrink-0">
           <div className="font-mono text-xs font-bold text-slate-200 tabular-nums">
-            {department.headcount === 0 ? MISSING_VALUE : formatWeeklyWage(department.wageWeekly, currencySymbol)}
+            {department.headcount === 0
+              ? MISSING_VALUE
+              : formatWeeklyWage(department.wageWeekly, currencySymbol)}
           </div>
           <div className="text-micro uppercase tracking-wider text-slate-400">weekly</div>
         </div>
@@ -150,7 +152,11 @@ const DepartmentCard: React.FC<{
                   ? 'Head of department'
                   : 'Acting head (by rating)'}
             </div>
-            <PersonButton person={department.lead} onSelect={() => select(department.lead!)} emphasis />
+            <PersonButton
+              person={department.lead}
+              onSelect={() => select(department.lead!)}
+              emphasis
+            />
           </div>
         ) : (
           <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
@@ -246,12 +252,9 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
   const { currencySymbol } = useCurrency();
   const chart: StaffOrgChart = useMemo(
     () => buildStaffOrgChart(staff, saveDate),
-    [staff, saveDate]
+    [staff, saveDate],
   );
-  const staffById = useMemo(
-    () => new Map(staff.map((member) => [member.id, member])),
-    [staff]
-  );
+  const staffById = useMemo(() => new Map(staff.map((member) => [member.id, member])), [staff]);
 
   return (
     <div className="space-y-3">
@@ -289,7 +292,11 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
 
       {chart.unpricedCount > 0 && (
         <p className="type-body text-slate-400 px-1">
-          {chart.unpricedCount} staff {chart.unpricedCount === 1 ? 'wage did not decode and is' : 'wages did not decode and are'} left out of the totals.
+          {chart.unpricedCount} staff{' '}
+          {chart.unpricedCount === 1
+            ? 'wage did not decode and is'
+            : 'wages did not decode and are'}{' '}
+          left out of the totals.
         </p>
       )}
 

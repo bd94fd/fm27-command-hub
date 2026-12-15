@@ -80,10 +80,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
   const effectiveEntries = useMemo(() => {
     if (compareTrayTargets.length === 1) {
       const only = compareTrayTargets[0];
-      const starter = findTopSeniorStarterForPosition(
-        only.primaryPosition,
-        auditPlayers
-      );
+      const starter = findTopSeniorStarterForPosition(only.primaryPosition, auditPlayers);
       const isSamePlayer = starter !== null && (starter.uid ?? 0) === only.uid;
       return starter && !isSamePlayer
         ? [resolveCompareTrayComparable(only, auditPlayers), starter]
@@ -94,7 +91,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
   const multiDataset = useMemo(
     () => buildMultiPlayerComparison(effectiveEntries, auditPlayers),
-    [effectiveEntries, auditPlayers]
+    [effectiveEntries, auditPlayers],
   );
 
   const h2hModel = useMemo(() => {
@@ -110,12 +107,11 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     return buildHeadToHeadComparison(effectiveEntries[0], effectiveEntries[1]);
   }, [effectiveEntries, pairKey]);
 
-  const activeMode: TraySheetMode =
-    sheetMode === 'h2h' && !h2hModel ? 'radar' : sheetMode;
+  const activeMode: TraySheetMode = sheetMode === 'h2h' && !h2hModel ? 'radar' : sheetMode;
 
   const visibleTrayTabs = useMemo(
     () => TRAY_MODE_TABS.filter((tab) => tab.id !== 'h2h' || Boolean(h2hModel)),
-    [h2hModel]
+    [h2hModel],
   );
 
   const trayTablist = useRovingTablist<TraySheetMode>({
@@ -150,9 +146,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                   Compare ({compareTrayTargets.length}/3)
                 </div>
                 <div className="truncate text-xs font-semibold text-slate-100">
-                  {compareTrayTargets
-                    .map((t) => formatCompactPlayerSurname(t.name))
-                    .join(' · ')}
+                  {compareTrayTargets.map((t) => formatCompactPlayerSurname(t.name)).join(' · ')}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -314,9 +308,18 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 </span>
                 {(
                   [
-                    { id: '01', label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[1].name.split(' ').slice(-1)[0]}` },
-                    { id: '02', label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}` },
-                    { id: '12', label: `${effectiveEntries[1].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}` },
+                    {
+                      id: '01',
+                      label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[1].name.split(' ').slice(-1)[0]}`,
+                    },
+                    {
+                      id: '02',
+                      label: `${effectiveEntries[0].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}`,
+                    },
+                    {
+                      id: '12',
+                      label: `${effectiveEntries[1].name.split(' ').slice(-1)[0]} vs ${effectiveEntries[2].name.split(' ').slice(-1)[0]}`,
+                    },
                   ] as const
                 ).map((pair) => (
                   <button

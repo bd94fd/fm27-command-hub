@@ -71,116 +71,114 @@ export interface SaveImportStageInput {
   technicalDetail?: string;
 }
 
-export const SAVE_IMPORT_STAGE_COPY: Record<
-  FmSaveStageCode,
-  { title: string; subtitle: string }
-> = {
-  boot: {
-    title: 'Preparing save reader',
-    subtitle: 'Starting the local save reader on your device…',
-  },
-  install: {
-    title: 'Preparing save reader',
-    subtitle: 'Loading Football Manager save tools on your device…',
-  },
-  memfs_limit: {
-    title: 'Save file too large for quick buffer',
-    subtitle:
-      'Pick your .fm save directly from the file picker so it can be read without extra device memory.',
-  },
-  open_save: {
-    title: 'Step 1 of 4 · Opening save',
-    subtitle: 'Opening your Football Manager save file…',
-  },
-  squad: {
-    title: 'Step 1 of 4 · Reading squad',
-    subtitle: 'Reading squad players, attributes, contracts, and injuries…',
-  },
-  finances: {
-    title: 'Step 2 of 4 · Reading finances',
-    subtitle: 'Reading club finances and 12-month cash runway…',
-  },
-  staff: {
-    title: 'Step 2 of 4 · Reading staff',
-    subtitle: 'Reading coaching, recruitment, and medical staff…',
-  },
-  tactics: {
-    title: 'Step 2 of 4 · Reading tactics',
-    subtitle: 'Reading active tactics and mentoring groups…',
-  },
-  injuries: {
-    title: 'Step 3 of 4 · Reading injuries',
-    subtitle: 'Reading club injury records…',
-  },
-  facilities: {
-    title: 'Step 3 of 4 · Reading facilities',
-    subtitle: 'Reading training and youth facilities…',
-  },
-  competition_rules: {
-    title: 'Step 3 of 4 · Reading competition rules',
-    subtitle: 'Reading league and cup registration rules…',
-  },
-  transfer_windows: {
-    title: 'Step 3 of 4 · Reading transfer windows',
-    subtitle: 'Reading transfer window dates…',
-  },
-  secondary_ops: {
-    title: 'Step 3 of 4 · Reading club details',
-    subtitle: 'Reading sponsorships, set pieces, and training…',
-  },
-  player_match_stats: {
-    title: 'Step 3 of 4 · Reading recent form',
-    subtitle: 'Reading recent player match form…',
-  },
-  contracts_and_bans: {
-    title: 'Step 3 of 4 · Reading contracts',
-    subtitle: 'Reading contract and suspension details…',
-  },
-  shortlist: {
-    title: 'Step 3 of 4 · Reading shortlist',
-    subtitle: 'Reading your in-game FM27 shortlist…',
-  },
-  fixtures: {
-    title: 'Step 4 of 4 · Loading fixtures',
-    subtitle: 'Loading fixtures and match results…',
-  },
-  league_table: {
-    title: 'Step 4 of 4 · Loading league table',
-    subtitle: 'Loading the domestic league table…',
-  },
-  team_match_stats: {
-    title: 'Step 4 of 4 · Loading match stats',
-    subtitle: 'Loading team match stats (xG, shots, and possession)…',
-  },
-  player_season_stats: {
-    title: 'Step 4 of 4 · Loading season stats',
-    subtitle: 'Loading player season statistics…',
-  },
-  player_season_history: {
-    title: 'Step 4 of 4 · Loading career history',
-    subtitle: 'Loading player career history…',
-  },
-  server_complete: {
-    title: 'Finalising save',
-    subtitle: 'Save read complete — updating your club hub…',
-  },
-  server_running: {
-    title: 'Reading save',
-    subtitle: 'Reading your Football Manager save file…',
-  },
-  fallback_on_device: {
-    title: 'Reading on this device',
-    subtitle: 'Switched to reading your save on this device…',
-  },
-  fallback_browser: {
-    title: 'Reading on this device',
-    subtitle: 'Server reader unavailable — switching to reading on your device…',
-  },
-  fallback_fast_sync: {
-    title: 'Reading with Fast Sync',
-    subtitle: 'Switching to on-device Fast Sync to save device memory…',
-  },
-};
+export const SAVE_IMPORT_STAGE_COPY: Record<FmSaveStageCode, { title: string; subtitle: string }> =
+  {
+    boot: {
+      title: 'Preparing save reader',
+      subtitle: 'Starting the local save reader on your device…',
+    },
+    install: {
+      title: 'Preparing save reader',
+      subtitle: 'Loading Football Manager save tools on your device…',
+    },
+    memfs_limit: {
+      title: 'Save file too large for quick buffer',
+      subtitle:
+        'Pick your .fm save directly from the file picker so it can be read without extra device memory.',
+    },
+    open_save: {
+      title: 'Step 1 of 4 · Opening save',
+      subtitle: 'Opening your Football Manager save file…',
+    },
+    squad: {
+      title: 'Step 1 of 4 · Reading squad',
+      subtitle: 'Reading squad players, attributes, contracts, and injuries…',
+    },
+    finances: {
+      title: 'Step 2 of 4 · Reading finances',
+      subtitle: 'Reading club finances and 12-month cash runway…',
+    },
+    staff: {
+      title: 'Step 2 of 4 · Reading staff',
+      subtitle: 'Reading coaching, recruitment, and medical staff…',
+    },
+    tactics: {
+      title: 'Step 2 of 4 · Reading tactics',
+      subtitle: 'Reading active tactics and mentoring groups…',
+    },
+    injuries: {
+      title: 'Step 3 of 4 · Reading injuries',
+      subtitle: 'Reading club injury records…',
+    },
+    facilities: {
+      title: 'Step 3 of 4 · Reading facilities',
+      subtitle: 'Reading training and youth facilities…',
+    },
+    competition_rules: {
+      title: 'Step 3 of 4 · Reading competition rules',
+      subtitle: 'Reading league and cup registration rules…',
+    },
+    transfer_windows: {
+      title: 'Step 3 of 4 · Reading transfer windows',
+      subtitle: 'Reading transfer window dates…',
+    },
+    secondary_ops: {
+      title: 'Step 3 of 4 · Reading club details',
+      subtitle: 'Reading sponsorships, set pieces, and training…',
+    },
+    player_match_stats: {
+      title: 'Step 3 of 4 · Reading recent form',
+      subtitle: 'Reading recent player match form…',
+    },
+    contracts_and_bans: {
+      title: 'Step 3 of 4 · Reading contracts',
+      subtitle: 'Reading contract and suspension details…',
+    },
+    shortlist: {
+      title: 'Step 3 of 4 · Reading shortlist',
+      subtitle: 'Reading your in-game FM27 shortlist…',
+    },
+    fixtures: {
+      title: 'Step 4 of 4 · Loading fixtures',
+      subtitle: 'Loading fixtures and match results…',
+    },
+    league_table: {
+      title: 'Step 4 of 4 · Loading league table',
+      subtitle: 'Loading the domestic league table…',
+    },
+    team_match_stats: {
+      title: 'Step 4 of 4 · Loading match stats',
+      subtitle: 'Loading team match stats (xG, shots, and possession)…',
+    },
+    player_season_stats: {
+      title: 'Step 4 of 4 · Loading season stats',
+      subtitle: 'Loading player season statistics…',
+    },
+    player_season_history: {
+      title: 'Step 4 of 4 · Loading career history',
+      subtitle: 'Loading player career history…',
+    },
+    server_complete: {
+      title: 'Finalising save',
+      subtitle: 'Save read complete — updating your club hub…',
+    },
+    server_running: {
+      title: 'Reading save',
+      subtitle: 'Reading your Football Manager save file…',
+    },
+    fallback_on_device: {
+      title: 'Reading on this device',
+      subtitle: 'Switched to reading your save on this device…',
+    },
+    fallback_browser: {
+      title: 'Reading on this device',
+      subtitle: 'Server reader unavailable — switching to reading on your device…',
+    },
+    fallback_fast_sync: {
+      title: 'Reading with Fast Sync',
+      subtitle: 'Switching to on-device Fast Sync to save device memory…',
+    },
+  };
 
 export const SAVE_IMPORT_ERROR_COPY: Record<FmSaveErrorCode, string> = {
   not_fm_save: 'This file is not a valid Football Manager (.fm) save file.',
@@ -198,8 +196,7 @@ export const SAVE_IMPORT_ERROR_COPY: Record<FmSaveErrorCode, string> = {
     'The server save reader took too long to start — switching to reading on your device.',
   server_unreachable:
     'The server save reader could not be reached — switching to reading on your device.',
-  unknown_error:
-    'Could not finish reading this .fm save. Please try importing the file again.',
+  unknown_error: 'Could not finish reading this .fm save. Please try importing the file again.',
 };
 
 export const PLAYER_COPY = {
@@ -238,8 +235,7 @@ export const PLAYER_COPY = {
     rolesHeading: 'In-Possession & Out-of-Possession Roles',
     rolesDescription:
       'Role mappings match each player position and tactical phase automatically, so tweaking individual player instructions will not break role detection in future saves.',
-    rolesEmptyState:
-      'Import an FM27 save file to review and adjust tactic role mappings.',
+    rolesEmptyState: 'Import an FM27 save file to review and adjust tactic role mappings.',
     technicalDetailsLabel: 'Technical details',
     technicalDetailsHint: 'Patch diagnostics & raw rule export',
     copyPatchReport: 'Copy Patch Diagnostic Report',
@@ -306,9 +302,7 @@ function isErrorCode(value: string | undefined): value is FmSaveErrorCode {
   return Boolean(value && value in SAVE_IMPORT_ERROR_COPY);
 }
 
-function inferStageCodeFromStage(
-  input: SaveImportStageInput
-): FmSaveStageCode | null {
+function inferStageCodeFromStage(input: SaveImportStageInput): FmSaveStageCode | null {
   if (isStageCode(input.stageCode)) return input.stageCode;
   if (isStageCode(input.phase)) return input.phase;
   if (input.stage === 'boot') return 'boot';
@@ -322,22 +316,18 @@ function inferStageCodeFromStage(
  * subtitle copy while keeping any technical details separate for collapsed
  * diagnostics.
  */
-export function resolveSaveImportStageCopy(
-  input: SaveImportStageInput
-): SaveImportStageCopy {
+export function resolveSaveImportStageCopy(input: SaveImportStageInput): SaveImportStageCopy {
   const mappedCode = inferStageCodeFromStage(input);
   const rawLabel = (input.label || '').trim();
   const rawStep = (input.step || '').trim();
-  const rawHasJargon =
-    findProhibitedPlayerCopyTerms(`${rawStep} ${rawLabel}`).length > 0;
+  const rawHasJargon = findProhibitedPlayerCopyTerms(`${rawStep} ${rawLabel}`).length > 0;
 
   const technicalDetail =
     input.technicalDetail?.trim() || (rawHasJargon ? rawLabel || rawStep : undefined);
 
   if (mappedCode) {
     const catalogEntry = SAVE_IMPORT_STAGE_COPY[mappedCode];
-    const useIncomingLabel =
-      rawLabel.length > 0 && !rawHasJargon && !input.stageCode;
+    const useIncomingLabel = rawLabel.length > 0 && !rawHasJargon && !input.stageCode;
     return {
       title: !rawHasJargon && rawStep && !input.stageCode ? rawStep : catalogEntry.title,
       subtitle: useIncomingLabel ? rawLabel : catalogEntry.subtitle,
@@ -366,7 +356,7 @@ export function resolveSaveImportStageCopy(
  */
 export function resolveSaveImportErrorCopy(
   codeOrMessage: string,
-  technicalDetail?: string
+  technicalDetail?: string,
 ): SaveImportErrorCopy {
   const trimmed = (codeOrMessage || '').trim();
   if (isErrorCode(trimmed)) {

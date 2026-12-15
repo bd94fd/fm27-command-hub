@@ -68,7 +68,10 @@ interface TabKeyDownEventLike {
 
 /** Normalises an ID segment so generated tab/panel IDs are valid HTML and CSS identifiers. */
 export function sanitizeTabIdSegment(value: string): string {
-  const cleaned = value.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  const cleaned = value
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   return cleaned || 'item';
 }
 
@@ -99,7 +102,7 @@ export function getTabPanelProps(prefix: string, id: string): TabPanelAriaProps 
 export function resolveRovingTabIndex(
   currentIndex: number,
   key: string,
-  count: number
+  count: number,
 ): number | null {
   if (count <= 0) return null;
   if (key === 'ArrowRight') return (currentIndex + 1) % count;
@@ -139,11 +142,7 @@ export function createRovingTablistController<T extends string = string>({
     'aria-label': ariaLabel,
   });
 
-  const handleKeyDown = (
-    id: T,
-    index: number,
-    event: TabKeyDownEventLike
-  ): void => {
+  const handleKeyDown = (id: T, index: number, event: TabKeyDownEventLike): void => {
     if (activationMode === 'manual' && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       if (id !== activeId) {
@@ -182,8 +181,7 @@ export function createRovingTablistController<T extends string = string>({
       'aria-controls': panelId,
       tabIndex: isTabStop ? 0 : -1,
       onClick: () => onChange(id),
-      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) =>
-        handleKeyDown(id, index, event),
+      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => handleKeyDown(id, index, event),
     };
   };
 

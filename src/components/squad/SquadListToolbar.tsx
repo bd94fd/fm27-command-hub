@@ -1,15 +1,6 @@
 import React, { useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Columns3,
-  Filter,
-  LayoutList,
-  Search,
-  Table2,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Columns3, Filter, LayoutList, Search, Table2, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   SQUAD_VIEW_PRESETS,
@@ -17,10 +8,7 @@ import {
   SquadUnitFilter,
   SquadViewPresetId,
 } from '../../utils/squadViewHelpers';
-import {
-  SQUAD_SORT_CATEGORIES,
-  getSortOptionsForCategory,
-} from '../../utils/squadSortCatalog';
+import { SQUAD_SORT_CATEGORIES, getSortOptionsForCategory } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 import { useRovingTablist } from '../../hooks/useRovingTablist';

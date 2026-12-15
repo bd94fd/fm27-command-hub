@@ -44,7 +44,10 @@ test('Fm27BinaryCalibrationLab wires useModalDialog, tabIndex={-1}, and trapTabK
   assert.match(labSrc, /ref=\{rootRef\}/);
   assert.match(labSrc, /ref=\{surfaceRef\}/);
   assert.match(labSrc, /tabIndex=\{-1\}/);
-  assert.match(labSrc, /onKeyDown=\{\(e\) => trapTabKey\(e, surfaceRef\.current, document\.activeElement\)\}/);
+  assert.match(
+    labSrc,
+    /onKeyDown=\{\(e\) => trapTabKey\(e, surfaceRef\.current, document\.activeElement\)\}/,
+  );
 
   // Confirm useModalDialog binds Escape to onClose and restores focus on cleanup
   assert.match(dialogHookSrc, /e\.key === 'Escape'/);
@@ -60,7 +63,7 @@ test('Fm27BinaryCalibrationLab renders dialog semantics and tabIndex=-1 when ope
       players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
-    })
+    }),
   );
   assert.equal(closedHtml, '');
 
@@ -71,7 +74,7 @@ test('Fm27BinaryCalibrationLab renders dialog semantics and tabIndex=-1 when ope
       players: [],
       onClose: () => {},
       onDictionaryChanged: () => {},
-    })
+    }),
   );
   assert.match(openHtml, /role="dialog"/);
   assert.match(openHtml, /aria-modal="true"/);

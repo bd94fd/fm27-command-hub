@@ -41,7 +41,7 @@ export function buildCheckpointRecoveryWarning(
   stalledStageLabel: string,
   elapsedSec: number,
   checkpointStage: string,
-  limitSec?: number
+  limitSec?: number,
 ): string {
   const safeElapsed = Math.max(0, Number(elapsedSec.toFixed(1)));
   const checkpointDesc = formatCheckpointStageLabel(checkpointStage);
@@ -59,7 +59,7 @@ export function buildCheckpointRecoveryWarning(
 export function applyCheckpointRecoveryWarning<T extends DecodedFmSavePayload>(
   checkpointPayload: T,
   warning: string,
-  totalElapsedMs?: number
+  totalElapsedMs?: number,
 ): T {
   const cloned = { ...(checkpointPayload as unknown as Record<string, unknown>) };
   const existingExtraction = Array.isArray(cloned.extractionWarnings)
@@ -96,7 +96,7 @@ export function formatWorkerTimeoutMessage(
   kind: 'inactivity' | 'ceiling',
   lastStageLabel: string,
   elapsedSec: number,
-  limitSec: number
+  limitSec: number,
 ): string {
   const safeElapsed = Math.max(0, Math.round(elapsedSec));
   if (kind === 'inactivity') {
@@ -145,10 +145,8 @@ export class FmSaveWorkerClient {
 
   constructor(options?: FmSaveWorkerClientOptions) {
     this.workerFactory =
-      options?.workerFactory ??
-      ((url: string) => new Worker(url, { type: 'module' }));
-    this.inactivityTimeoutMs =
-      options?.inactivityTimeoutMs ?? WORKER_INACTIVITY_TIMEOUT_MS;
+      options?.workerFactory ?? ((url: string) => new Worker(url, { type: 'module' }));
+    this.inactivityTimeoutMs = options?.inactivityTimeoutMs ?? WORKER_INACTIVITY_TIMEOUT_MS;
     this.hardCeilingMs = options?.hardCeilingMs ?? WORKER_HARD_CEILING_MS;
   }
 
@@ -192,7 +190,7 @@ export class FmSaveWorkerClient {
       fastSync?: boolean;
       onProgress?: (progress: WorkerProgressEvent) => void;
       onCheckpoint?: (checkpoint: CheckpointSnapshot) => void;
-    }
+    },
   ): Promise<DecodedFmSavePayload> {
     this.cancelActiveJob('New parse job initiated');
     // Terminate any previous completed worker so its Pyodide WASM heap is released before spawning a new one
@@ -231,7 +229,7 @@ export class FmSaveWorkerClient {
       const recoverOrReject = (
         reason: 'inactivity' | 'ceiling' | 'error',
         errorMessage: string,
-        limitMs?: number
+        limitMs?: number,
       ) => {
         if (this.activeRequestId !== requestId) return;
         const elapsedMs = Date.now() - startedAtMs;
@@ -244,15 +242,9 @@ export class FmSaveWorkerClient {
             lastStageLabel,
             elapsedSec,
             latestCheckpoint.stage,
-            limitMs !== undefined ? Math.round(limitMs / 1000) : undefined
+            limitMs !== undefined ? Math.round(limitMs / 1000) : undefined,
           );
-          resolve(
-            applyCheckpointRecoveryWarning(
-              latestCheckpoint.payload,
-              warning,
-              elapsedMs
-            )
-          );
+          resolve(applyCheckpointRecoveryWarning(latestCheckpoint.payload, warning, elapsedMs));
           return;
         }
 
@@ -263,13 +255,8 @@ export class FmSaveWorkerClient {
         const elapsedSec = (Date.now() - startedAtMs) / 1000;
         recoverOrReject(
           kind,
-          formatWorkerTimeoutMessage(
-            kind,
-            lastStageLabel,
-            elapsedSec,
-            Math.round(limitMs / 1000)
-          ),
-          limitMs
+          formatWorkerTimeoutMessage(kind, lastStageLabel, elapsedSec, Math.round(limitMs / 1000)),
+          limitMs,
         );
       };
 
@@ -282,7 +269,7 @@ export class FmSaveWorkerClient {
         }
         this.inactivityTimer = setTimeout(
           () => failWithTimeout('inactivity', this.inactivityTimeoutMs),
-          this.inactivityTimeoutMs
+          this.inactivityTimeoutMs,
         );
       };
 
@@ -293,7 +280,7 @@ export class FmSaveWorkerClient {
         const remainingMs = Math.max(0, ceilingDeadlineMs - Date.now());
         this.hardCeilingTimer = setTimeout(
           () => failWithTimeout('ceiling', this.hardCeilingMs),
-          remainingMs
+          remainingMs,
         );
       };
 
@@ -310,10 +297,7 @@ export class FmSaveWorkerClient {
       };
 
       const handleVisibilityChange = () => {
-        if (
-          typeof document === 'undefined' ||
-          this.activeRequestId !== requestId
-        ) {
+        if (typeof document === 'undefined' || this.activeRequestId !== requestId) {
           return;
         }
         if (document.visibilityState === 'hidden') {
@@ -378,8 +362,7 @@ export class FmSaveWorkerClient {
             stageCode: typeof data.stageCode === 'string' ? data.stageCode : undefined,
             step: data.step,
             phase: typeof data.phase === 'string' ? data.phase : undefined,
-            progressPct:
-              typeof data.progressPct === 'number' ? data.progressPct : undefined,
+            progressPct: typeof data.progressPct === 'number' ? data.progressPct : undefined,
             label: data.label,
             technicalDetail:
               typeof data.technicalDetail === 'string' ? data.technicalDetail : undefined,
@@ -419,10 +402,7 @@ export class FmSaveWorkerClient {
         }
         detachVisibilityListener();
         this.visibilityCleanup = null;
-        recoverOrReject(
-          'error',
-          data.error || data.message || 'Unknown worker extraction error.'
-        );
+        recoverOrReject('error', data.error || data.message || 'Unknown worker extraction error.');
       };
 
       this.worker!.onerror = (err: ErrorEvent) => {
@@ -432,7 +412,7 @@ export class FmSaveWorkerClient {
       this.worker!.onmessageerror = () => {
         recoverOrReject(
           'error',
-          'Could not transfer decoded data from the local .fm reader worker.'
+          'Could not transfer decoded data from the local .fm reader worker.',
         );
       };
 
@@ -456,7 +436,7 @@ export class FmSaveWorkerClient {
             scope: options?.scope || 'managed_club_only',
             fastSync: Boolean(options?.fastSync),
           },
-          [buf]
+          [buf],
         );
       }
     });

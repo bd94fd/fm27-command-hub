@@ -17,17 +17,14 @@ export interface CompareTrayToggleOutcome {
   result: CompareTrayToggleResult;
 }
 
-export function isTargetInCompareTray(
-  targets: RecruitmentTarget[],
-  uid: number
-): boolean {
+export function isTargetInCompareTray(targets: RecruitmentTarget[], uid: number): boolean {
   return targets.some((target) => target.uid === uid);
 }
 
 export function toggleCompareTrayEntry(
   targets: RecruitmentTarget[],
   target: RecruitmentTarget,
-  maxSize: number = MAX_COMPARE_TRAY_SIZE
+  maxSize: number = MAX_COMPARE_TRAY_SIZE,
 ): CompareTrayToggleOutcome {
   if (isTargetInCompareTray(targets, target.uid)) {
     return {

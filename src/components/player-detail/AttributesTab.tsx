@@ -121,9 +121,7 @@ export function AttributesTab({
                   </span>
                 ))
               ) : (
-                <span className="text-micro text-slate-500 italic">
-                  No flagged scout traits
-                </span>
+                <span className="text-micro text-slate-500 italic">No flagged scout traits</span>
               )}
             </div>
           </div>
@@ -154,7 +152,9 @@ export function AttributesTab({
                   {formTrend.recentRatings.map((r, i) => {
                     const recentEntry = player.last5Ratings?.[i];
                     const pos =
-                      recentEntry && typeof recentEntry.position === 'string' && recentEntry.position.trim()
+                      recentEntry &&
+                      typeof recentEntry.position === 'string' &&
+                      recentEntry.position.trim()
                         ? recentEntry.position.trim()
                         : null;
                     return (
@@ -171,16 +171,12 @@ export function AttributesTab({
                 {(() => {
                   const posSummary = summarizeRecentMatchPositions(player.last5Ratings);
                   return posSummary.label ? (
-                    <div className="text-2xs text-sky-300/90 font-medium">
-                      {posSummary.label}
-                    </div>
+                    <div className="text-2xs text-sky-300/90 font-medium">{posSummary.label}</div>
                   ) : null;
                 })()}
               </div>
             ) : (
-              <span className="text-micro text-slate-500 italic">
-                Awaiting match ratings
-              </span>
+              <span className="text-micro text-slate-500 italic">Awaiting match ratings</span>
             )}
           </div>
 
@@ -199,9 +195,7 @@ export function AttributesTab({
                   </span>
                 ))
               ) : (
-                <span className="text-micro text-slate-500 italic">
-                  No player traits recorded
-                </span>
+                <span className="text-micro text-slate-500 italic">No player traits recorded</span>
               )}
             </div>
           </div>

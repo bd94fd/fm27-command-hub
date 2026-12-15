@@ -22,12 +22,7 @@ test('R185: 5-tab mobile top strip promotes Tactics alongside Hub, Matches, Squa
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
-    'analyst',
-    'staff',
-    'finances',
-    'journey',
-  ]);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
   assert.deepEqual(MOBILE_SECTION_ORDER, [
     'hub',
     'tactics',
@@ -100,7 +95,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 220,
       viewportWidth: 390,
     }),
-    'next'
+    'next',
   );
 
   // Clean swipe right -> prev
@@ -113,7 +108,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 180,
       viewportWidth: 390,
     }),
-    'prev'
+    'prev',
   );
 
   // Edge-back guard on left edge (< 24px)
@@ -126,7 +121,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 180,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 
   // Edge-back guard on right edge (> viewportWidth - 24px)
@@ -139,7 +134,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 180,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 
   // Too short (< 56px)
@@ -152,7 +147,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 180,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 
   // Vertical scroll dominates -> rejected
@@ -165,7 +160,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 200,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 
   // Slow drag (> 700ms) -> rejected
@@ -178,7 +173,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 850,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 
   // Invalid inputs -> rejected
@@ -191,7 +186,7 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
       durationMs: 100,
       viewportWidth: 390,
     }),
-    null
+    null,
   );
 });
 
@@ -205,7 +200,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: false,
     }),
-    false
+    false,
   );
 
   // Scrolling down past 64px -> hide
@@ -217,7 +212,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: false,
     }),
-    true
+    true,
   );
 
   // Small scroll jitter preserves current state
@@ -229,7 +224,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: false,
     }),
-    true
+    true,
   );
 
   // Scrolling up -> reveal immediately
@@ -241,7 +236,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: false,
     }),
-    false
+    false,
   );
 
   // Overlay open -> force visible even if keyboard is open
@@ -253,7 +248,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: true,
       isKeyboardOpen: false,
     }),
-    false
+    false,
   );
   assert.equal(
     computeScrollHeaderHidden({
@@ -263,7 +258,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: true,
       isKeyboardOpen: true,
     }),
-    false
+    false,
   );
 
   // Virtual keyboard open with no overlay -> hide header even at top of page
@@ -275,7 +270,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: true,
     }),
-    true
+    true,
   );
   assert.equal(
     computeScrollHeaderHidden({
@@ -285,7 +280,7 @@ test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboa
       isOverlayOpen: false,
       isKeyboardOpen: true,
     }),
-    true
+    true,
   );
 });
 

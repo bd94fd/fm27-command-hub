@@ -22,12 +22,7 @@ test('R128 + R185: mobile top bar fits 5 everyday tabs without horizontal scroll
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
-    'analyst',
-    'staff',
-    'finances',
-    'journey',
-  ]);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.tab, 'tactics');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
@@ -82,7 +77,7 @@ test('R128 + R185: TacticalWarRoom renders the 3-tab bar directly on mobile and 
   // Touchline View replaces MatchPrepCard rather than stacking both (and stays mounted via CSS while active)
   assert.match(
     warRoom,
-    /hasSquad && companionMode && effectiveSolvedSlots\.length > 0 && \(\s*<div className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}>[\s\S]*?<MatchdayCompanionView[\s\S]*?subTab === 'prep' &&\s*!\(hasSquad && companionMode && effectiveSolvedSlots\.length > 0\) && \([\s\S]*?<MatchPrepCard/
+    /hasSquad && companionMode && effectiveSolvedSlots\.length > 0 && \(\s*<div className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}>[\s\S]*?<MatchdayCompanionView[\s\S]*?subTab === 'prep' &&\s*!\(hasSquad && companionMode && effectiveSolvedSlots\.length > 0\) && \([\s\S]*?<MatchPrepCard/,
   );
 
   // Duplicate Match List toggle is hidden inside Matches -> Trends & xG
@@ -112,8 +107,5 @@ test('R128: Binary Calibration Lab moves out of Tactics and Governance into Save
   assert.doesNotMatch(governance, /Binary Inspector/);
   assert.match(autoSync, /FM27 Binary Calibration Lab/);
   assert.match(autoSync, /Open Binary Calibration Lab/);
-  assert.match(
-    main,
-    /<AutoSyncWorkspace[\s\S]*?onOpenCalibrationLab=\{gatedOpenCalibrationLab\}/
-  );
+  assert.match(main, /<AutoSyncWorkspace[\s\S]*?onOpenCalibrationLab=\{gatedOpenCalibrationLab\}/);
 });

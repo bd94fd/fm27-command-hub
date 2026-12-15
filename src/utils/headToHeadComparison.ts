@@ -154,9 +154,7 @@ function buildProfile(input: PlayerRecord | RecruitmentTarget): HeadToHeadPlayer
   if (isPlayerRecord(input)) {
     const dual = evaluateDualPhaseRoles(input, 1);
     const abilityStr =
-      isFiniteNum(input.ability) && input.ability > 0
-        ? `${input.ability.toFixed(1)}★`
-        : '--';
+      isFiniteNum(input.ability) && input.ability > 0 ? `${input.ability.toFixed(1)}★` : '--';
     return {
       id: input.id,
       name: input.name,
@@ -203,8 +201,16 @@ function buildRow(params: {
   minDelta?: number;
   lowerIsBetter?: boolean;
 }): HeadToHeadMetricRow {
-  const { key, label, group, leftVal, rightVal, format, minDelta = 0.01, lowerIsBetter = false } =
-    params;
+  const {
+    key,
+    label,
+    group,
+    leftVal,
+    rightVal,
+    format,
+    minDelta = 0.01,
+    lowerIsBetter = false,
+  } = params;
 
   let edge: HeadToHeadSide = 'even';
   if (leftVal !== null && rightVal !== null) {
@@ -216,7 +222,7 @@ function buildRow(params: {
   const maxAbs = Math.max(
     0.01,
     leftVal !== null ? Math.abs(leftVal) : 0,
-    rightVal !== null ? Math.abs(rightVal) : 0
+    rightVal !== null ? Math.abs(rightVal) : 0,
   );
 
   return {
@@ -230,7 +236,9 @@ function buildRow(params: {
     lowerIsBetter,
     edge,
     leftBarPct:
-      leftVal !== null ? Math.max(8, Math.min(100, Math.round((Math.abs(leftVal) / maxAbs) * 100))) : 0,
+      leftVal !== null
+        ? Math.max(8, Math.min(100, Math.round((Math.abs(leftVal) / maxAbs) * 100)))
+        : 0,
     rightBarPct:
       rightVal !== null
         ? Math.max(8, Math.min(100, Math.round((Math.abs(rightVal) / maxAbs) * 100)))
@@ -260,22 +268,20 @@ function readSavesPer90(p: PlayerRecord): number | null {
  */
 export function resolveCompareTrayComparable(
   entry: RecruitmentTarget,
-  auditPlayers: readonly PlayerRecord[]
+  auditPlayers: readonly PlayerRecord[],
 ): PlayerRecord | RecruitmentTarget {
   const byUid =
     typeof entry.uid === 'number' && entry.uid > 0
       ? auditPlayers.find((p) => p.uid === entry.uid)
       : undefined;
   if (byUid) return byUid;
-  const byName = auditPlayers.find(
-    (p) => p.name.toLowerCase() === entry.name.toLowerCase()
-  );
+  const byName = auditPlayers.find((p) => p.name.toLowerCase() === entry.name.toLowerCase());
   return byName ?? entry;
 }
 
 export function buildHeadToHeadComparison(
   leftInput: PlayerRecord | RecruitmentTarget,
-  rightInput: PlayerRecord | RecruitmentTarget
+  rightInput: PlayerRecord | RecruitmentTarget,
 ): HeadToHeadComparisonModel {
   const left = buildProfile(leftInput);
   const right = buildProfile(rightInput);
@@ -373,9 +379,7 @@ export function buildHeadToHeadComparison(
                 label: 'xG Prevented',
                 group: 'Per-90 Output',
                 leftVal:
-                  leftHasMins && isFiniteNum(leftInput.xGPrevented)
-                    ? leftInput.xGPrevented
-                    : null,
+                  leftHasMins && isFiniteNum(leftInput.xGPrevented) ? leftInput.xGPrevented : null,
                 rightVal:
                   rightHasMins && isFiniteNum(rightInput.xGPrevented)
                     ? rightInput.xGPrevented
@@ -390,7 +394,8 @@ export function buildHeadToHeadComparison(
                 label: 'xG / 90',
                 group: 'Per-90 Output',
                 leftVal: leftHasMins && isFiniteNum(leftInput.xGPer90) ? leftInput.xGPer90 : null,
-                rightVal: rightHasMins && isFiniteNum(rightInput.xGPer90) ? rightInput.xGPer90 : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.xGPer90) ? rightInput.xGPer90 : null,
                 format: formatDec2,
                 minDelta: 0.04,
               }),
@@ -399,7 +404,8 @@ export function buildHeadToHeadComparison(
                 label: 'xA / 90',
                 group: 'Per-90 Output',
                 leftVal: leftHasMins && isFiniteNum(leftInput.xAPer90) ? leftInput.xAPer90 : null,
-                rightVal: rightHasMins && isFiniteNum(rightInput.xAPer90) ? rightInput.xAPer90 : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.xAPer90) ? rightInput.xAPer90 : null,
                 format: formatDec2,
                 minDelta: 0.04,
               }),
@@ -432,7 +438,8 @@ export function buildHeadToHeadComparison(
                 label: 'Interceptions / 90',
                 group: 'Per-90 Output',
                 leftVal: leftHasMins && isFiniteNum(leftInput.intPer90) ? leftInput.intPer90 : null,
-                rightVal: rightHasMins && isFiniteNum(rightInput.intPer90) ? rightInput.intPer90 : null,
+                rightVal:
+                  rightHasMins && isFiniteNum(rightInput.intPer90) ? rightInput.intPer90 : null,
                 format: formatDec1,
                 minDelta: 0.25,
               }),
@@ -525,7 +532,11 @@ export function buildHeadToHeadComparison(
     }
   }
 
-  if (left.wagePw !== null && right.wagePw !== null && Math.abs(left.wagePw - right.wagePw) >= 100) {
+  if (
+    left.wagePw !== null &&
+    right.wagePw !== null &&
+    Math.abs(left.wagePw - right.wagePw) >= 100
+  ) {
     const cheaper: HeadToHeadSide = left.wagePw < right.wagePw ? 'left' : 'right';
     const cheaperProfile = cheaper === 'left' ? left : right;
     const saving = Math.abs(left.wagePw - right.wagePw);

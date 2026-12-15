@@ -13,10 +13,7 @@ import {
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
 } from './saveCache';
-import {
-  normalizeDecoderVersionTag,
-  WORKER_CACHE_BUSTER,
-} from '../utils/decoderVersion';
+import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
 
 function installIndexedDbMock(stores: Map<string, Map<string, unknown>>) {
   const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
@@ -98,33 +95,28 @@ test('fingerprint cache key separates scope, sync mode, and decoder version', ()
     'r15:250:abc',
     'club_and_division',
     false,
-    'r15-v1'
+    'r15-v1',
   );
   const blankVersionFallback = buildFingerprintSaveCacheKey(
     'r15:250:abc',
     'club_and_division',
     false,
-    '   '
+    '   ',
   );
 
-  assert.equal(
-    full,
-    `fp::${DECODED_CACHE_SCHEMA_VERSION}::club_and_division::full::r15:250:abc`
-  );
+  assert.equal(full, `fp::${DECODED_CACHE_SCHEMA_VERSION}::club_and_division::full::r15:250:abc`);
   assert.equal(blankVersionFallback, full);
   assert.notEqual(full, fast);
   assert.notEqual(full, clubOnly);
   assert.notEqual(
     full,
     olderDecoder,
-    'A decoder version bump must invalidate stale cached decoded payloads for the same .fm file'
+    'A decoder version bump must invalidate stale cached decoded payloads for the same .fm file',
   );
 });
 
 test('decoded payload cache round-trips by file fingerprint and ignores stale pre-update cache entries', async () => {
-  const stores = new Map<string, Map<string, unknown>>([
-    [SAVE_CACHE_STORE, new Map()],
-  ]);
+  const stores = new Map<string, Map<string, unknown>>([[SAVE_CACHE_STORE, new Map()]]);
   const restore = installIndexedDbMock(stores);
   try {
     const payload = { meta: { clubName: 'Cache United' }, players: [] };
@@ -133,32 +125,32 @@ test('decoded payload cache round-trips by file fingerprint and ignores stale pr
     // Simulate an older cached decode from before a decoder update (r15-v1).
     stores
       .get(SAVE_CACHE_STORE)
-      ?.set(
-        buildFingerprintSaveCacheKey(fingerprint, 'club_and_division', false, 'r15-v1'),
-        { meta: { clubName: 'Stale Cache United' }, players: [] }
-      );
+      ?.set(buildFingerprintSaveCacheKey(fingerprint, 'club_and_division', false, 'r15-v1'), {
+        meta: { clubName: 'Stale Cache United' },
+        players: [],
+      });
     assert.equal(
       await getCachedDecodedSavePayload(fingerprint, 'club_and_division', false),
       null,
-      'Current decoder version must miss a stale r15-v1 cache entry'
+      'Current decoder version must miss a stale r15-v1 cache entry',
     );
 
     assert.equal(
       await putCachedDecodedSavePayload(fingerprint, 'club_and_division', false, payload),
-      true
+      true,
     );
     assert.deepEqual(
       await getCachedDecodedSavePayload(fingerprint, 'club_and_division', false),
-      payload
+      payload,
     );
     assert.equal(
       await getCachedDecodedSavePayload(fingerprint, 'club_and_division', true),
       null,
-      'Fast Sync must not read the Full Sync payload'
+      'Fast Sync must not read the Full Sync payload',
     );
     assert.equal(
       await getCachedDecodedSavePayload('r15:250:different', 'club_and_division', false),
-      null
+      null,
     );
   } finally {
     restore();
@@ -205,7 +197,11 @@ test('re-syncing the same save refreshes that date snapshot in place without wip
     assert.equal(await putSaveHistoryPoint(currentAfterRefresh), true);
 
     const history = await listSaveHistoryPoints();
-    assert.equal(history.length, 2, 'Re-syncing the same save date must not duplicate or wipe earlier checkpoints');
+    assert.equal(
+      history.length,
+      2,
+      'Re-syncing the same save date must not duplicate or wipe earlier checkpoints',
+    );
     assert.equal(history[0]?.inGameDate, '01 Nov 2027');
     assert.equal(history[0]?.balance, '£155K');
     assert.equal(history[1]?.inGameDate, '01 Oct 2027');

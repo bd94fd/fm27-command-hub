@@ -140,9 +140,10 @@ export function buildSquadPressingLeaderboard(
 
   const rows = pool.slice(0, Math.max(1, maxRows));
   const topPresser = rows[0] ?? null;
-  const topPct = topPresser?.pressureSuccessPct !== null && topPresser?.pressureSuccessPct !== undefined
-    ? ` (${topPresser.pressureSuccessPct}% won)`
-    : '';
+  const topPct =
+    topPresser?.pressureSuccessPct !== null && topPresser?.pressureSuccessPct !== undefined
+      ? ` (${topPresser.pressureSuccessPct}% won)`
+      : '';
   const avgPctText = teamAvgSuccessPct !== null ? `, ${teamAvgSuccessPct}% won` : '';
   const headline = topPresser
     ? `${topPresser.name} leads the press at ${topPresser.pressuresPer90.toFixed(1)}/90${topPct} · Outfield avg ${teamAvgPressuresPer90.toFixed(1)}/90${avgPctText} across ${pool.length} players.`
@@ -203,7 +204,9 @@ export function summarizeRecentMatchPositions(
   const breakdown: RecentMatchPositionBreakdown[] = [...counts.entries()]
     .map(([position, count]) => ({ position, count }))
     .sort((a, b) => b.count - a.count || a.position.localeCompare(b.position));
-  const summaryParts = breakdown.map((b) => (b.count > 1 ? `${b.position} ×${b.count}` : b.position));
+  const summaryParts = breakdown.map((b) =>
+    b.count > 1 ? `${b.position} ×${b.count}` : b.position,
+  );
   return {
     totalWithPosition: total,
     breakdown,

@@ -17,9 +17,7 @@ export const WORKER_CACHE_BUSTER = '?v=53';
  * fingerprint decode cache automatically misses so re-uploading the same `.fm`
  * save runs a fresh decode without wiping Save Journey history.
  */
-export function normalizeDecoderVersionTag(
-  cacheBuster: string = WORKER_CACHE_BUSTER
-): string {
+export function normalizeDecoderVersionTag(cacheBuster: string = WORKER_CACHE_BUSTER): string {
   const match = cacheBuster.match(/v=(\d+)/i);
   if (match?.[1]) {
     return `v${match[1]}`;

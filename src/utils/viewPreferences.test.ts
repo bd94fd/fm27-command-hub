@@ -51,7 +51,12 @@ test('corrupt or foreign values fall back instead of throwing', () => {
   assert.deepEqual(parseViewPreferences('{"squadView":""}'), {});
   assert.deepEqual(parseViewPreferences(null), {});
 
-  const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => {} };
+  const broken = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {},
+  };
   assert.equal(readViewPreference(broken, 'squadView'), null);
 });
 
@@ -67,14 +72,14 @@ test('recent views keep the newest first, one entry per location, capped', () =>
   views = recordRecentView(views, { href: '?tab=matches', label: 'Matches', visitedAt: 2 });
   assert.deepEqual(
     views.map((v) => v.href),
-    ['?tab=matches', '?tab=squad']
+    ['?tab=matches', '?tab=squad'],
   );
 
   views = recordRecentView(views, { href: '?tab=squad', label: 'Squad ratings', visitedAt: 3 });
   assert.deepEqual(
     views.map((v) => v.href),
     ['?tab=squad', '?tab=matches'],
-    'revisiting moves an entry up instead of duplicating it'
+    'revisiting moves an entry up instead of duplicating it',
   );
 
   for (let i = 0; i < 10; i += 1) {
@@ -94,7 +99,7 @@ test('recent views are validated on the way back in', () => {
   ]);
   assert.deepEqual(
     parseRecentViews(good).map((v) => v.href),
-    ['?tab=tactics&panel=prep', '?tab=matches']
+    ['?tab=tactics&panel=prep', '?tab=matches'],
   );
   assert.deepEqual(parseRecentViews('nonsense'), []);
   assert.deepEqual(parseRecentViews('{}'), []);

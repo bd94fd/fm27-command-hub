@@ -225,7 +225,7 @@ describe('data parity contract map', () => {
       for (const selector of [...probe.uiSelectors, ...probe.analystSelectors]) {
         assert.ok(
           doc.includes(selector),
-          `contract map is missing the selector ${selector} for ${probe.label}`
+          `contract map is missing the selector ${selector} for ${probe.label}`,
         );
       }
     }
@@ -238,11 +238,11 @@ describe('data parity contract map', () => {
 
       assert.ok(
         hasAnySelector(uiSource, probe.uiSelectors),
-        `${probe.label}: ${probe.uiFile} no longer uses ${probe.uiSelectors.join(' or ')}`
+        `${probe.label}: ${probe.uiFile} no longer uses ${probe.uiSelectors.join(' or ')}`,
       );
       assert.ok(
         hasAnySelector(analystSource, probe.analystSelectors),
-        `${probe.label}: ${probe.analystFile} no longer uses ${probe.analystSelectors.join(' or ')}`
+        `${probe.label}: ${probe.analystFile} no longer uses ${probe.analystSelectors.join(' or ')}`,
       );
     }
   });
@@ -250,9 +250,7 @@ describe('data parity contract map', () => {
   it('keeps one numbered contract row per value with no gaps or duplicates', () => {
     const doc = read(DOC_PATH);
     const contractSection = doc.split('## Shared selectors the test enforces')[0];
-    const rows = contractSection
-      .split('\n')
-      .filter((line) => /^\| \d+ \|/.test(line));
+    const rows = contractSection.split('\n').filter((line) => /^\| \d+ \|/.test(line));
 
     assert.ok(rows.length >= 85, `expected at least 85 contract rows, found ${rows.length}`);
 
@@ -262,7 +260,7 @@ describe('data parity contract map', () => {
       assert.equal(
         ids[index],
         ids[index - 1] + 1,
-        `contract row numbers must run in order; ${ids[index - 1]} is followed by ${ids[index]}`
+        `contract row numbers must run in order; ${ids[index - 1]} is followed by ${ids[index]}`,
       );
     }
   });

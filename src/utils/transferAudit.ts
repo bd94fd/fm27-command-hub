@@ -1,8 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
-import {
-  CompetitionRegistrationRules,
-  DivisionBenchmarks,
-} from '../types/fmSave';
+import { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSave';
 import {
   formatClubMoney,
   parseSignedMoneyValue,
@@ -28,16 +25,7 @@ export type TransferActionVerdict =
 
 export type SquadTier = 'senior' | 'youth_reserve' | 'on_loan' | 'on_trial';
 
-export type PositionBucketCode =
-  | 'GK'
-  | 'RB'
-  | 'CB'
-  | 'LB'
-  | 'DM'
-  | 'CM'
-  | 'AM'
-  | 'W'
-  | 'ST';
+export type PositionBucketCode = 'GK' | 'RB' | 'CB' | 'LB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
 
 export interface ClubFinancialInput {
   balanceNum?: number | null;
@@ -116,11 +104,7 @@ export interface ClubFinancialProfile {
 }
 
 export type AbilityReadinessTier =
-  | 'squad_star'
-  | 'starter_level'
-  | 'rotation_ready'
-  | 'developing_prospect'
-  | 'academy_raw';
+  'squad_star' | 'starter_level' | 'rotation_ready' | 'developing_prospect' | 'academy_raw';
 
 export interface PlayerTransferAdvice {
   player: PlayerRecord;
@@ -256,9 +240,7 @@ export function classifySquadTier(p: PlayerRecord): SquadTier {
   if (typeof p.teamSlot === 'number' && p.teamSlot > 0) return 'youth_reserve';
   if (p.status === 'Youth') return 'youth_reserve';
   if (
-    /youth|u21|u19|u18|reserve/i.test(
-      p.contractDetails?.promisedPlayingTime || ''
-    ) &&
+    /youth|u21|u19|u18|reserve/i.test(p.contractDetails?.promisedPlayingTime || '') &&
     p.age <= 21
   ) {
     return 'youth_reserve';
@@ -266,22 +248,9 @@ export function classifySquadTier(p: PlayerRecord): SquadTier {
   return 'senior';
 }
 
-const BUCKET_ORDER: PositionBucketCode[] = [
-  'GK',
-  'RB',
-  'CB',
-  'LB',
-  'DM',
-  'CM',
-  'AM',
-  'W',
-  'ST',
-];
+const BUCKET_ORDER: PositionBucketCode[] = ['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'];
 
-function getBucketFamiliarity(
-  p: PlayerRecord,
-  code: PositionBucketCode
-): number | null {
+function getBucketFamiliarity(p: PlayerRecord, code: PositionBucketCode): number | null {
   const pr = p.positionRatings;
   if (!pr || !Object.values(pr).some((v) => typeof v === 'number' && v > 1)) {
     return null;
@@ -290,8 +259,7 @@ function getBucketFamiliarity(
   for (const [k, v] of Object.entries(pr)) {
     if (typeof v === 'number') lower[k.toLowerCase()] = v;
   }
-  const maxOf = (...keys: string[]) =>
-    Math.max(0, ...keys.map((k) => lower[k] || 0));
+  const maxOf = (...keys: string[]) => Math.max(0, ...keys.map((k) => lower[k] || 0));
   switch (code) {
     case 'GK':
       return maxOf('gk');
@@ -334,17 +302,14 @@ function matchesPositionText(posUpper: string, code: PositionBucketCode): boolea
       return /\bAMC\b|\bAM\s*\([RLC]*C/.test(posUpper);
     case 'W':
       return /\b(M|AM)\s*\([RLC]*[RL][RLC]*\)|\bAMR\b|\bAML\b|\bMR\b|\bML\b|\bRW\b|\bLW\b/.test(
-        posUpper
+        posUpper,
       );
     case 'ST':
       return /\bST\b|\bSTC\b|\bCF\b/.test(posUpper);
   }
 }
 
-function matchesPositionBucket(
-  p: PlayerRecord,
-  code: PositionBucketCode
-): boolean {
+function matchesPositionBucket(p: PlayerRecord, code: PositionBucketCode): boolean {
   const fam = getBucketFamiliarity(p, code);
   if (fam !== null) {
     return fam >= 15;
@@ -356,9 +321,7 @@ function matchesPositionBucket(
  * Assigns every player EXACTLY ONE primary position bucket so versatile multi-position
  * players are never double-counted as separate bodies across multiple positional lists.
  */
-export function resolvePrimaryPositionBucket(
-  p: PlayerRecord
-): PositionBucketCode {
+export function resolvePrimaryPositionBucket(p: PlayerRecord): PositionBucketCode {
   const posUpper = (p.position || '').toUpperCase();
   const primaryToken = (posUpper.split(/[,/]/)[0] || posUpper).trim();
 
@@ -400,26 +363,14 @@ export function resolvePrimaryPositionBucket(
 }
 
 function playerStrengthScore(p: PlayerRecord): number {
-  const ratingBonus =
-    typeof p.rating === 'number' && p.rating > 0 ? p.rating * 5 : 33;
+  const ratingBonus = typeof p.rating === 'number' && p.rating > 0 ? p.rating * 5 : 33;
   // Long-term squad building score: ability + potential + form (never temporary match condition)
-  return (
-    (p.ability || 2.5) * 32 +
-    (p.potential || p.ability || 2.5) * 6 +
-    ratingBonus
-  );
+  return (p.ability || 2.5) * 32 + (p.potential || p.ability || 2.5) * 6 + ratingBonus;
 }
 
-function percentileValue(
-  sortedAsc: number[],
-  pct: number,
-  fallback: number
-): number {
+function percentileValue(sortedAsc: number[], pct: number, fallback: number): number {
   if (sortedAsc.length === 0) return fallback;
-  const idx = Math.min(
-    sortedAsc.length - 1,
-    Math.max(0, Math.floor(sortedAsc.length * pct))
-  );
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.floor(sortedAsc.length * pct)));
   return sortedAsc[idx];
 }
 
@@ -429,15 +380,13 @@ function percentileValue(
  */
 export function computeDynamicSquadTierBenchmarks(
   players: PlayerRecord[],
-  divisionBenchmarks?: DivisionBenchmarks | null
+  divisionBenchmarks?: DivisionBenchmarks | null,
 ): DynamicSquadTierBenchmarks {
   const paidWages = players
     .map((p) => p.wagePw || 0)
     .filter((w) => w > 0)
     .sort((a, b) => a - b);
-  const abilities = players
-    .map((p) => p.ability || 2.5)
-    .sort((a, b) => a - b);
+  const abilities = players.map((p) => p.ability || 2.5).sort((a, b) => a - b);
 
   const medianPaidWeeklyWage = percentileValue(paidWages, 0.5, 200);
   const p75PaidWeeklyWage = percentileValue(paidWages, 0.75, 350);
@@ -454,33 +403,22 @@ export function computeDynamicSquadTierBenchmarks(
   const top11 = activeAbilitiesDesc.slice(0, Math.min(11, activeAbilitiesDesc.length));
   const squadBestAbility = top11[0] ?? 4.0;
   const top11AvgAbility =
-    top11.length > 0
-      ? Number((top11.reduce((s, v) => s + v, 0) / top11.length).toFixed(2))
-      : 3.5;
+    top11.length > 0 ? Number((top11.reduce((s, v) => s + v, 0) / top11.length).toFixed(2)) : 3.5;
   const top11Asc = [...top11].sort((a, b) => a - b);
   // 25th percentile of the top-11 (approx 8th-9th best player in squad) sets First-Team Starter floor
   const rawStarterFloor = percentileValue(top11Asc, 0.25, 3.5);
   const firstTeamStarterFloor = Number(
-    Math.min(4.5, Math.max(2.5, Math.round(rawStarterFloor * 2) / 2)).toFixed(1)
+    Math.min(4.5, Math.max(2.5, Math.round(rawStarterFloor * 2) / 2)).toFixed(1),
   );
-  const firstTeamRotationFloor = Number(
-    Math.max(2.5, firstTeamStarterFloor - 0.5).toFixed(1)
-  );
+  const firstTeamRotationFloor = Number(Math.max(2.5, firstTeamStarterFloor - 0.5).toFixed(1));
 
   const divisionDeficits: string[] = [];
   if (divisionBenchmarks?.byPositionGroup && players.length > 0) {
-    const groups: Array<'GK' | 'DEF' | 'MID' | 'FWD'> = [
-      'GK',
-      'DEF',
-      'MID',
-      'FWD',
-    ];
+    const groups: Array<'GK' | 'DEF' | 'MID' | 'FWD'> = ['GK', 'DEF', 'MID', 'FWD'];
     for (const grp of groups) {
       const divGrp = divisionBenchmarks.byPositionGroup[grp];
       if (!divGrp || divGrp.sampleSize === 0) continue;
-      const grpPlayers = players.filter(
-        (p) => classifyPositionGroup(p.position) === grp
-      );
+      const grpPlayers = players.filter((p) => classifyPositionGroup(p.position) === grp);
       if (grpPlayers.length === 0) continue;
 
       const checkKey: keyof PlayerRecord['attributes'] =
@@ -494,13 +432,11 @@ export function computeDynamicSquadTierBenchmarks(
       const divMedian = divGrp.medianAttributes[checkKey];
       if (typeof divMedian === 'number' && divMedian > 0) {
         const clubAvg =
-          grpPlayers.reduce(
-            (sum, p) => sum + Number(p.attributes?.[checkKey] ?? 10),
-            0
-          ) / grpPlayers.length;
+          grpPlayers.reduce((sum, p) => sum + Number(p.attributes?.[checkKey] ?? 10), 0) /
+          grpPlayers.length;
         if (clubAvg < divMedian - 1.2) {
           divisionDeficits.push(
-            `${grp} ${checkKey} avg ${clubAvg.toFixed(1)} trails ${divisionBenchmarks.competitionName} median (${divMedian.toFixed(1)})`
+            `${grp} ${checkKey} avg ${clubAvg.toFixed(1)} trails ${divisionBenchmarks.competitionName} median (${divMedian.toFixed(1)})`,
           );
         }
       }
@@ -527,12 +463,12 @@ export function classifyPlayerAbilityReadiness(
     'firstTeamStarterFloor' | 'firstTeamRotationFloor' | 'squadBestAbility'
   >,
   clubWidePositionRank = 99,
-  starterSlots = 1
+  starterSlots = 1,
 ): { tier: AbilityReadinessTier; label: string } {
   const ab = player.ability || 0;
   const starThreshold = Math.min(
     5.0,
-    Math.max(benchmarks.firstTeamStarterFloor + 0.5, benchmarks.squadBestAbility - 0.5)
+    Math.max(benchmarks.firstTeamStarterFloor + 0.5, benchmarks.squadBestAbility - 0.5),
   );
   if (
     ab >= starThreshold &&
@@ -562,16 +498,10 @@ export function buildSquadTransferAudit(
   saveDate: string,
   finances?: ClubFinancialInput,
   divisionBenchmarks?: DivisionBenchmarks | null,
-  leagueContext?: ClubLeagueContextInput | null
+  leagueContext?: ClubLeagueContextInput | null,
 ): SquadTransferAuditSummary {
-  const tierBenchmarks = computeDynamicSquadTierBenchmarks(
-    players,
-    divisionBenchmarks
-  );
-  const squadWeeklyWageSum = players.reduce(
-    (sum, p) => sum + (p.wagePw || 0),
-    0
-  );
+  const tierBenchmarks = computeDynamicSquadTierBenchmarks(players, divisionBenchmarks);
+  const squadWeeklyWageSum = players.reduce((sum, p) => sum + (p.wagePw || 0), 0);
 
   // Single canonical financial source of truth
   const resolvedCurrency =
@@ -581,15 +511,13 @@ export function buildSquadTransferAudit(
     financesBalance: finances?.balanceNum ?? null,
     balanceLabel: finances?.balanceLabel ?? null,
     wagePayrollWeekly:
-      typeof finances?.wagePayrollWeekly === 'number' &&
-      finances.wagePayrollWeekly > 0
+      typeof finances?.wagePayrollWeekly === 'number' && finances.wagePayrollWeekly > 0
         ? finances.wagePayrollWeekly
         : squadWeeklyWageSum > 0
           ? squadWeeklyWageSum
           : null,
     wageBudgetWeekly:
-      typeof finances?.wageBudgetWeekly === 'number' &&
-      finances.wageBudgetWeekly > 0
+      typeof finances?.wageBudgetWeekly === 'number' && finances.wageBudgetWeekly > 0
         ? finances.wageBudgetWeekly
         : null,
     wageSpendLabel: finances?.wageSpendLabel ?? null,
@@ -599,19 +527,16 @@ export function buildSquadTransferAudit(
 
   const balanceNum = canonicalFinances.balanceNum;
   const balanceLabel = canonicalFinances.balanceLabel;
-  const wagePayrollWeekly =
-    canonicalFinances.wagePayrollWeekly ?? squadWeeklyWageSum;
+  const wagePayrollWeekly = canonicalFinances.wagePayrollWeekly ?? squadWeeklyWageSum;
   const wageBudgetWeekly = canonicalFinances.wageBudgetWeekly;
   const wageHeadroomWeekly = canonicalFinances.wageHeadroomWeekly;
   const wageVariancePct = canonicalFinances.wageVariancePct;
   const wageComplianceSeverity = canonicalFinances.wageComplianceSeverity;
   const isInDebt = canonicalFinances.isInDebt;
   const isOverWageBudget = canonicalFinances.isOverWageBudget;
-  const isMateriallyOverWageBudget =
-    canonicalFinances.isMateriallyOverWageBudget;
+  const isMateriallyOverWageBudget = canonicalFinances.isMateriallyOverWageBudget;
   const monthlyBurnRate =
-    typeof finances?.monthlyBurnRate === 'number' &&
-    Number.isFinite(finances.monthlyBurnRate)
+    typeof finances?.monthlyBurnRate === 'number' && Number.isFinite(finances.monthlyBurnRate)
       ? Math.round(finances.monthlyBurnRate)
       : null;
 
@@ -800,8 +725,7 @@ export function buildSquadTransferAudit(
   ];
 
   const isSurplusToRequirements = (p: PlayerRecord): boolean =>
-    p.status === 'Surplus' ||
-    /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
 
   const sortBucketPlayers = (list: PlayerRecord[]) =>
     [...list].sort((a, b) => {
@@ -814,43 +738,31 @@ export function buildSquadTransferAudit(
   const positionalNeeds: PositionalSigningNeed[] = bucketDefs.map((d) => {
     const seniorPrimaryPlayers = sortBucketPlayers(
       players.filter(
-        (p) =>
-          tierById.get(p.id) === 'senior' &&
-          primaryBucketById.get(p.id) === d.code
-      )
+        (p) => tierById.get(p.id) === 'senior' && primaryBucketById.get(p.id) === d.code,
+      ),
     );
     const secondaryCoverPlayers = sortBucketPlayers(
       players.filter(
         (p) =>
           tierById.get(p.id) === 'senior' &&
           primaryBucketById.get(p.id) !== d.code &&
-          matchesPositionBucket(p, d.code)
-      )
+          matchesPositionBucket(p, d.code),
+      ),
     );
     const youthReservePlayers = sortBucketPlayers(
       players.filter(
-        (p) =>
-          tierById.get(p.id) === 'youth_reserve' &&
-          primaryBucketById.get(p.id) === d.code
-      )
+        (p) => tierById.get(p.id) === 'youth_reserve' && primaryBucketById.get(p.id) === d.code,
+      ),
     );
     const onLoanPlayers = sortBucketPlayers(
       players.filter(
-        (p) =>
-          tierById.get(p.id) === 'on_loan' &&
-          primaryBucketById.get(p.id) === d.code
-      )
+        (p) => tierById.get(p.id) === 'on_loan' && primaryBucketById.get(p.id) === d.code,
+      ),
     );
 
-    const activeSeniorPrimary = seniorPrimaryPlayers.filter(
-      (p) => !isSurplusToRequirements(p)
-    );
-    const activeSecondaryCover = secondaryCoverPlayers.filter(
-      (p) => !isSurplusToRequirements(p)
-    );
-    const activeYouthReserve = youthReservePlayers.filter(
-      (p) => !isSurplusToRequirements(p)
-    );
+    const activeSeniorPrimary = seniorPrimaryPlayers.filter((p) => !isSurplusToRequirements(p));
+    const activeSecondaryCover = secondaryCoverPlayers.filter((p) => !isSurplusToRequirements(p));
+    const activeYouthReserve = youthReservePlayers.filter((p) => !isSurplusToRequirements(p));
 
     // Split U21 / Youth / Reserve players by squad-relative Current Ability:
     // First-Team Ready (3.0★+ / meets rotation floor — e.g. 22yo 3.5★) vs Academy/Developing (e.g. 16yo 1.0★/5.0★)
@@ -869,7 +781,7 @@ export function buildSquadTransferAudit(
       }
     }
     const activeFirstTeamReadyYouth = firstTeamReadyYouthPlayers.filter(
-      (p) => !isSurplusToRequirements(p)
+      (p) => !isSurplusToRequirements(p),
     );
 
     // Primary-bucket roster: senior primary first, then ready U21, then academy, then loaned
@@ -891,10 +803,8 @@ export function buildSquadTransferAudit(
       !hasU23Cover;
 
     const currentCount = activeSeniorPrimary.length;
-    const effectiveReadyCount =
-      activeSeniorPrimary.length + activeFirstTeamReadyYouth.length;
-    const totalWithCoverCount =
-      activeSeniorPrimary.length + activeSecondaryCover.length;
+    const effectiveReadyCount = activeSeniorPrimary.length + activeFirstTeamReadyYouth.length;
+    const totalWithCoverCount = activeSeniorPrimary.length + activeSecondaryCover.length;
 
     const status: PositionalSigningNeed['status'] =
       players.length === 0
@@ -928,9 +838,7 @@ export function buildSquadTransferAudit(
     };
   });
 
-  const successionGapCodes = positionalNeeds
-    .filter((b) => b.hasSuccessionGap)
-    .map((b) => b.code);
+  const successionGapCodes = positionalNeeds.filter((b) => b.hasSuccessionGap).map((b) => b.code);
   const thinBucketCodes = positionalNeeds
     .filter((b) => b.status === 'Need Signing')
     .map((b) => b.code);
@@ -941,7 +849,7 @@ export function buildSquadTransferAudit(
     .filter((b) => b.status === 'Overstocked')
     .map((b) => b.code);
   const actionableNeedsCount = positionalNeeds.filter(
-    (b) => b.status === 'Need Signing' || b.hasSuccessionGap
+    (b) => b.status === 'Need Signing' || b.hasSuccessionGap,
   ).length;
 
   // Compute paid-player median wage (ignoring £0 youth/amateur deals)
@@ -949,30 +857,22 @@ export function buildSquadTransferAudit(
     .map((p) => p.wagePw || 0)
     .filter((w) => w > 0)
     .sort((a, b) => a - b);
-  const medianPaidWage =
-    paidWages.length > 0
-      ? paidWages[Math.floor(paidWages.length / 2)]
-      : 200;
+  const medianPaidWage = paidWages.length > 0 ? paidWages[Math.floor(paidWages.length / 2)] : 200;
   const highWageThreshold =
-    paidWages.length > 0
-      ? paidWages[Math.floor(paidWages.length * 0.65)]
-      : 300;
+    paidWages.length > 0 ? paidWages[Math.floor(paidWages.length * 0.65)] : 300;
 
   const bucketByCode = new Map<PositionBucketCode, PositionalSigningNeed>(
-    positionalNeeds.map((b) => [b.code, b])
+    positionalNeeds.map((b) => [b.code, b]),
   );
   const starterSlotsByCode = new Map<PositionBucketCode, number>(
-    bucketDefs.map((d) => [d.code, d.starterSlots])
+    bucketDefs.map((d) => [d.code, d.starterSlots]),
   );
 
   // Pure ability-first club-wide rank per bucket (across Senior + U21/Reserve active players)
   // so an 18-year-old 4.5★ phenom is immediately recognized as #1 at his position regardless of squad slot!
   const clubWideRankByPlayerId = new Map<string, number>();
   for (const bucket of positionalNeeds) {
-    const activeClubAtBucket = [
-      ...bucket.seniorPrimaryPlayers,
-      ...bucket.youthReservePlayers,
-    ]
+    const activeClubAtBucket = [...bucket.seniorPrimaryPlayers, ...bucket.youthReservePlayers]
       .filter((pl) => !isSurplusToRequirements(pl))
       .sort((a, b) => {
         if ((b.ability || 0) !== (a.ability || 0)) {
@@ -998,21 +898,15 @@ export function buildSquadTransferAudit(
     return { bestBucket, bestRank, clubWidePositionRank, starterSlots, primaryCode };
   };
 
-  const maxSquadMinutes = players.reduce(
-    (max, pl) => Math.max(max, pl.minutes || 0),
-    0
-  );
+  const maxSquadMinutes = players.reduce((max, pl) => Math.max(max, pl.minutes || 0), 0);
 
   const findInternalYouthSuccessor = (
     p: PlayerRecord,
-    bucket: PositionalSigningNeed | null
+    bucket: PositionalSigningNeed | null,
   ): PlayerRecord | null => {
     if (!bucket) return null;
     // Search primary-bucket youth/reserves AND young first-team options (never players out on loan)
-    const pool = [
-      ...bucket.youthReservePlayers,
-      ...bucket.seniorPrimaryPlayers,
-    ];
+    const pool = [...bucket.youthReservePlayers, ...bucket.seniorPrimaryPlayers];
     const youthCands = pool
       .filter(
         (cand) =>
@@ -1022,14 +916,12 @@ export function buildSquadTransferAudit(
           cand.age <= 22 &&
           cand.potential >= 3.5 &&
           cand.ability >= (p.ability || 2.5) - 1.0 &&
-          (cand.wagePw || 0) < (p.wagePw || 0)
+          (cand.wagePw || 0) < (p.wagePw || 0),
       )
       .sort((a, b) => {
         // Prefer true U21 / youth-reserve prospects on lower wages ahead of already-senior 22yo backups
-        const aIsTrueYouth =
-          tierById.get(a.id) === 'youth_reserve' || a.age <= 21 ? 1 : 0;
-        const bIsTrueYouth =
-          tierById.get(b.id) === 'youth_reserve' || b.age <= 21 ? 1 : 0;
+        const aIsTrueYouth = tierById.get(a.id) === 'youth_reserve' || a.age <= 21 ? 1 : 0;
+        const bIsTrueYouth = tierById.get(b.id) === 'youth_reserve' || b.age <= 21 ? 1 : 0;
         if (bIsTrueYouth !== aIsTrueYouth) return bIsTrueYouth - aIsTrueYouth;
         return (
           (b.ability || 0) - (a.ability || 0) ||
@@ -1062,9 +954,7 @@ export function buildSquadTransferAudit(
     const squadTier = tierById.get(p.id) || 'senior';
     const monthsLeft = resolvePlayerContractMonthsLeft(p, saveDate);
     const annualWage =
-      typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0
-        ? p.wagePw * 52
-        : 0;
+      typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0 ? p.wagePw * 52 : 0;
     const annualWageLabel = annualWage > 0 ? `£${annualWage.toLocaleString()}/yr` : '--';
     const isSurplus = isSurplusToRequirements(p);
     const positivePers = isPositivePersonality(p);
@@ -1091,8 +981,7 @@ export function buildSquadTransferAudit(
       typeof p.rating === 'number' &&
       Number.isFinite(p.rating) &&
       (p.rating >= 7.05 || (p.rating >= 6.95 && goalInvolvements >= 3));
-    const isHighPotYouth =
-      p.age <= 21 && (p.potential >= 3.5 || p.potential - p.ability >= 1.0);
+    const isHighPotYouth = p.age <= 21 && (p.potential >= 3.5 || p.potential - p.ability >= 1.0);
     const isExpiringSoon = monthsLeft !== null && monthsLeft <= 11;
 
     const { bestBucket, bestRank, clubWidePositionRank, starterSlots, primaryCode } =
@@ -1103,7 +992,7 @@ export function buildSquadTransferAudit(
       p,
       tierBenchmarks,
       clubWidePositionRank,
-      starterSlots
+      starterSlots,
     );
     const abilityReadinessTier = readiness.tier;
     const abilityReadinessLabel = readiness.label;
@@ -1127,8 +1016,7 @@ export function buildSquadTransferAudit(
     const isTrueStarter =
       !isSurplus &&
       squadTier !== 'on_loan' &&
-      ((squadTier === 'senior' && bestRank <= starterSlots) ||
-        isEliteYoungStarter);
+      ((squadTier === 'senior' && bestRank <= starterSlots) || isEliteYoungStarter);
 
     const isPrimaryBackup =
       !isSurplus &&
@@ -1151,16 +1039,14 @@ export function buildSquadTransferAudit(
         (isActiveMentoringAnchor && (p.minutes || 0) >= 180));
     const isThinPositionCover =
       bestBucket !== null && bestBucket.effectiveReadyCount <= bestBucket.idealMin;
-    const isOverstockedPos =
-      bestBucket !== null && bestBucket.status === 'Overstocked';
+    const isOverstockedPos = bestBucket !== null && bestBucket.status === 'Overstocked';
     const youthSuccessor =
       squadTier === 'senior' ? findInternalYouthSuccessor(p, bestBucket) : null;
     if (youthSuccessor) {
       youthSuccessorByPlayerId.set(p.id, youthSuccessor);
     }
 
-    const isHighEarner =
-      (p.wagePw || 0) >= highWageThreshold && (p.wagePw || 0) > 0;
+    const isHighEarner = (p.wagePw || 0) >= highWageThreshold && (p.wagePw || 0) > 0;
     const isPaidSenior =
       squadTier === 'senior' &&
       p.age >= 22 &&
@@ -1168,10 +1054,7 @@ export function buildSquadTransferAudit(
     const isAgingExpensiveBackup =
       squadTier === 'senior' && p.age >= 27 && isHighEarner && !isTrueStarter;
     const isAgingDecliningStarter =
-      squadTier === 'senior' &&
-      p.age >= 32 &&
-      isHighEarner &&
-      youthSuccessor !== null;
+      squadTier === 'senior' && p.age >= 32 && isHighEarner && youthSuccessor !== null;
     // Only treat a high-earning backup as genuinely unused once the season has enough games played
     // (never flag a 22-year-old #2 backup as surplus because of early-September rotation minutes)
     const isUnusedHighEarnerBackup =
@@ -1216,33 +1099,20 @@ export function buildSquadTransferAudit(
     ) {
       tags.push('Promote to First Team');
     }
-    if (
-      youthSuccessor &&
-      (p.age >= 24 || isSurplus) &&
-      (!isTrueStarter || isSurplus)
-    ) {
+    if (youthSuccessor && (p.age >= 24 || isSurplus) && (!isTrueStarter || isSurplus)) {
       tags.push(`Youth Ready: ${youthSuccessor.name}`);
     }
     if (isMentor) tags.push(`Mentor (Det ${p.attributes.determination})`);
-    else if (positivePers)
-      tags.push(`${p.personality} (Det ${p.attributes.determination})`);
+    else if (positivePers) tags.push(`${p.personality} (Det ${p.attributes.determination})`);
     else if (weakPers) tags.push(`Low Det (${p.attributes.determination})`);
     if (isThinPositionCover && squadTier === 'senior') tags.push('Thin Depth');
     if (isOverstockedPos && squadTier === 'senior') tags.push('Overstocked Pos');
     if (p.morale) tags.push(`Morale: ${p.morale}`);
-    if (
-      p.contractDetails?.optionalExtensionYears &&
-      p.contractDetails.optionalExtensionYears > 0
-    ) {
+    if (p.contractDetails?.optionalExtensionYears && p.contractDetails.optionalExtensionYears > 0) {
       tags.push(`Club Option +${p.contractDetails.optionalExtensionYears}y`);
     }
-    if (
-      p.contractDetails?.releaseClauses &&
-      p.contractDetails.releaseClauses.length > 0
-    ) {
-      const lowest = Math.min(
-        ...p.contractDetails.releaseClauses.map((rc) => rc.amount)
-      );
+    if (p.contractDetails?.releaseClauses && p.contractDetails.releaseClauses.length > 0) {
+      const lowest = Math.min(...p.contractDetails.releaseClauses.map((rc) => rc.amount));
       tags.push(`Release Clause ${formatClubMoney(lowest)}`);
     }
     if (Array.isArray(p.activeSuspensions) && p.activeSuspensions.length > 0) {
@@ -1380,11 +1250,7 @@ export function buildSquadTransferAudit(
     // 4. Expiring Contracts (<= 11m): Separate True Starters & In-Form Leaders (Renew) from Backups/Aging (Let Expire)
     else if (
       isExpiringSoon &&
-      !(
-        isSurplus &&
-        (p.wagePw || 0) > 0 &&
-        (monthsLeft === null || monthsLeft > 6)
-      )
+      !(isSurplus && (p.wagePw || 0) > 0 && (monthsLeft === null || monthsLeft > 6))
     ) {
       const shouldRenew =
         !isSurplus &&
@@ -1406,27 +1272,24 @@ export function buildSquadTransferAudit(
         if (isNamedCaptain || isSquadLeader) dynamicsReasons.push('dressing-room leadership');
         if (isActiveMentoringAnchor) dynamicsReasons.push('active mentoring influence');
         if (isInFormPerformer && typeof p.rating === 'number') {
-          dynamicsReasons.push(`strong ${p.rating.toFixed(2)} season form (${p.goals}G/${p.assists}A)`);
+          dynamicsReasons.push(
+            `strong ${p.rating.toFixed(2)} season form (${p.goals}G/${p.assists}A)`,
+          );
         }
         const dynamicsNote =
-          dynamicsReasons.length > 0
-            ? ` Protected for ${dynamicsReasons.join(' + ')}.`
-            : '';
+          dynamicsReasons.length > 0 ? ` Protected for ${dynamicsReasons.join(' + ')}.` : '';
         headline = `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} expiring in ${monthsLeft}m — renew on disciplined terms`;
         rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${p.attributes.determination}).${dynamicsNote} ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
         recommendedMove = `Offer a ${p.age >= 29 ? '1-year' : '2-year'} extension capped at ≤ £${wageCap}/wk (no automatic yearly wage-rise clause).`;
       } else {
         verdict = 'Let Expire';
         priority =
-          isSurplus || isHighEarner || isInDebt || isMateriallyOverWageBudget
-            ? 'High'
-            : 'Medium';
+          isSurplus || isHighEarner || isInDebt || isMateriallyOverWageBudget ? 'High' : 'Medium';
         headline = `Keep until contract ends in ${monthsLeft}m — free ${formatWeeklyWage(p.wagePw)} exit`;
         rationale = `#${bestRank} ${bestBucket?.code || p.position} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, ${formatWeeklyWage(p.wagePw)} = ${annualWageLabel}${isSurplus ? ', marked Surplus To Requirements' : ''}). ${youthSuccessor ? `${youthSuccessor.name} (Age ${formatAge(youthSuccessor.age)}, ${youthSuccessor.ability.toFixed(1)}★/${youthSuccessor.potential.toFixed(1)}★, ${formatWeeklyWage(youthSuccessor.wagePw)}) is ready to step up.` : 'Not worth committing fresh wages while managing club finances.'}`;
         const succIsTrueYouth =
           youthSuccessor !== null &&
-          (tierById.get(youthSuccessor.id) === 'youth_reserve' ||
-            youthSuccessor.age <= 21);
+          (tierById.get(youthSuccessor.id) === 'youth_reserve' || youthSuccessor.age <= 21);
         recommendedMove = youthSuccessor
           ? `Keep for squad depth until ${p.expires}, then let expire and ${succIsTrueYouth ? 'promote' : 'hand minutes to'} ${youthSuccessor.name} (already on payroll at ${formatWeeklyWage(youthSuccessor.wagePw)} — clears ${formatWeeklyWage(p.wagePw)} when ${p.name} departs).`
           : `Keep as cheap cover until ${p.expires}, then let contract expire (or accept any small Jan fee to clear ${formatWeeklyWage(p.wagePw)} early).`;
@@ -1446,8 +1309,7 @@ export function buildSquadTransferAudit(
     ) {
       const succIsTrueYouth =
         youthSuccessor !== null &&
-        (tierById.get(youthSuccessor.id) === 'youth_reserve' ||
-          youthSuccessor.age <= 21);
+        (tierById.get(youthSuccessor.id) === 'youth_reserve' || youthSuccessor.age <= 21);
 
       if (isThinPositionCover && !youthSuccessor && !isSurplus) {
         verdict = 'Replace Before Selling';
@@ -1478,7 +1340,9 @@ export function buildSquadTransferAudit(
       priority = 'Low';
       const dynamicsHighlights: string[] = [];
       if (isInFormPerformer && typeof p.rating === 'number') {
-        dynamicsHighlights.push(`${p.rating.toFixed(2)} avg rating (${p.goals}G/${p.assists}A in ${p.minutes}')`);
+        dynamicsHighlights.push(
+          `${p.rating.toFixed(2)} avg rating (${p.goals}G/${p.assists}A in ${p.minutes}')`,
+        );
       }
       if (isNamedCaptain || isSquadLeader) {
         dynamicsHighlights.push('dressing-room leadership');
@@ -1543,10 +1407,7 @@ export function buildSquadTransferAudit(
   // Sell, Loan Out, Replace, or Let Expire X!).
   const promotedYouthForSale = new Map<string, string[]>();
   for (const item of playerAdvice) {
-    if (
-      item.verdict !== 'Sell / Transfer List' &&
-      item.verdict !== 'Let Expire'
-    ) {
+    if (item.verdict !== 'Sell / Transfer List' && item.verdict !== 'Let Expire') {
       continue;
     }
     const succ = youthSuccessorByPlayerId.get(item.player.id);
@@ -1576,11 +1437,7 @@ export function buildSquadTransferAudit(
     if (isContradictoryExit) {
       const expiringSoon = item.monthsLeft !== null && item.monthsLeft <= 11;
       const isU21 = item.player.age <= 21;
-      item.verdict = expiringSoon
-        ? isU21
-          ? 'Protect Youth Asset'
-          : 'Renew Now'
-        : 'Hold';
+      item.verdict = expiringSoon ? (isU21 ? 'Protect Youth Asset' : 'Renew Now') : 'Hold';
       item.priority = expiringSoon ? 'High' : 'Medium';
       item.headline = expiringSoon
         ? `Keep & extend backup (replacing ${departingNames.join(', ')}) — do NOT sell or loan out`
@@ -1615,7 +1472,7 @@ export function buildSquadTransferAudit(
     (a, b) =>
       verdictOrder[a.verdict] - verdictOrder[b.verdict] ||
       priorityOrder[a.priority] - priorityOrder[b.priority] ||
-      (b.player.wagePw || 0) - (a.player.wagePw || 0)
+      (b.player.wagePw || 0) - (a.player.wagePw || 0),
   );
 
   const countsByVerdict: Record<TransferActionVerdict, number> = {
@@ -1636,12 +1493,12 @@ export function buildSquadTransferAudit(
       (a) =>
         a.verdict === 'Sell / Transfer List' ||
         a.verdict === 'Replace Before Selling' ||
-        a.verdict === 'Let Expire'
+        a.verdict === 'Let Expire',
     )
     .reduce((sum, a) => sum + (a.player.wagePw || 0), 0);
 
   const expiringWithin12mCount = playerAdvice.filter(
-    (a) => a.squadTier !== 'on_trial' && a.monthsLeft !== null && a.monthsLeft <= 12
+    (a) => a.squadTier !== 'on_trial' && a.monthsLeft !== null && a.monthsLeft <= 12,
   ).length;
 
   // Build Club & League Level Calibration + Complete Loan Strategy (Incoming + Outgoing)
@@ -1679,9 +1536,7 @@ export function buildSquadTransferAudit(
   for (const need of positionalNeeds) {
     if (need.code === 'AM' && need.idealMin === 0) continue;
     const replaceItem = playerAdvice.find(
-      (a) =>
-        a.verdict === 'Replace Before Selling' &&
-        a.primaryBucketCode === need.code
+      (a) => a.verdict === 'Replace Before Selling' && a.primaryBucketCode === need.code,
     );
     if (need.status === 'Need Signing') {
       incomingLoanPriorities.push({
@@ -1701,7 +1556,7 @@ export function buildSquadTransferAudit(
         targetRoles: need.scoutProfile,
         maxWeeklyWageSharePw: Math.min(
           maxLoanWageSharePw,
-          Math.max(0, Math.round((replaceItem.player.wagePw || 0) * 0.45))
+          Math.max(0, Math.round((replaceItem.player.wagePw || 0) * 0.45)),
         ),
         recommendedWageSplitLabel,
         rationale: `Securing a low-cost loan at ${need.code} unlocks selling ${replaceItem.player.name} (£${replaceItem.player.wagePw.toLocaleString()}/wk) without leaving your ${resolvedLeagueName} matchday squad short.`,
@@ -1727,7 +1582,7 @@ export function buildSquadTransferAudit(
   const wageReliefLoanFallbacks = playerAdvice.filter(
     (a) =>
       a.verdict === 'Sell / Transfer List' &&
-      (a.player.wagePw || 0) >= Math.max(100, medianPaidWage * 0.6)
+      (a.player.wagePw || 0) >= Math.max(100, medianPaidWage * 0.6),
   );
   const activeLoansMonitor = playerAdvice.filter((a) => a.squadTier === 'on_loan');
   const doNotLoanGuardrails = playerAdvice.filter(
@@ -1736,13 +1591,15 @@ export function buildSquadTransferAudit(
       (a.player.age <= 21 &&
         a.squadTier !== 'on_loan' &&
         (a.abilityReadinessTier === 'squad_star' ||
-          (a.abilityReadinessTier === 'starter_level' && a.clubWidePositionRank <= 2)))
+          (a.abilityReadinessTier === 'starter_level' && a.clubWidePositionRank <= 2))),
   );
 
   const cr = leagueContext?.competitionRules ?? null;
   const ruleNotes: string[] = [];
   if (cr?.u21Exempt) {
-    ruleNotes.push('U21 players are exempt from senior squad registration caps — incoming U21 loanees do not consume a senior slot');
+    ruleNotes.push(
+      'U21 players are exempt from senior squad registration caps — incoming U21 loanees do not consume a senior slot',
+    );
   }
   if (cr?.maxSquadSize) {
     ruleNotes.push(`Max registered squad size: ${cr.maxSquadSize}`);
@@ -1754,14 +1611,14 @@ export function buildSquadTransferAudit(
         cr.minHomegrownClub ? `HGC ≥ ${cr.minHomegrownClub}` : null,
       ]
         .filter(Boolean)
-        .join(', ')})`
+        .join(', ')})`,
     );
   }
   if (typeof leagueContext?.transferWindowOpen === 'boolean') {
     ruleNotes.push(
       leagueContext.transferWindowOpen
         ? 'Transfer/loan window is OPEN — execute loan bids and TransferRoom loan offers now'
-        : 'Window is currently CLOSED — shortlist parent-club loan targets and line up outgoing development loans for the next window'
+        : 'Window is currently CLOSED — shortlist parent-club loan targets and line up outgoing development loans for the next window',
     );
   }
   const leagueLoanRulesNote =
@@ -1774,21 +1631,33 @@ export function buildSquadTransferAudit(
       ? `Incoming Loan Targets (${resolvedLeagueName}): Prioritise ${incomingLoanPriorities.map((i) => i.bucketCode).join(', ')} from higher-division U21/B-teams on ${recommendedWageSplitLabel} (zero Unused-Sub fees).`
       : `Incoming Loans (${resolvedLeagueName}): Core 4-3-3 depth is covered internally — only add an opportunistic 0%-wage higher-tier loanee if they beat your ${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor (attrs ≥ ${standoutAttrBaseline}/20).`,
     developmentLoansOut.length > 0
-      ? `Outgoing Development Loans (${developmentLoansOut.length}): Send ${developmentLoansOut.slice(0, 4).map((d) => `${d.player.name} (${d.primaryBucketCode})`).join(', ')} to a club 1 tier below ${resolvedLeagueName} with locked 'Regular Starter' status + Recall Clause.`
+      ? `Outgoing Development Loans (${developmentLoansOut.length}): Send ${developmentLoansOut
+          .slice(0, 4)
+          .map((d) => `${d.player.name} (${d.primaryBucketCode})`)
+          .join(
+            ', ',
+          )} to a club 1 tier below ${resolvedLeagueName} with locked 'Regular Starter' status + Recall Clause.`
       : `Outgoing Development Loans: No unblocked 18–22yo prospects require a loan right now — keep 15–17yo raw academy teens in U18/U21 mentoring and keep First-Team Ready U21s in senior rotation.`,
   ];
   if (wageReliefLoanFallbacks.length > 0) {
-    const fallbackSum = wageReliefLoanFallbacks.reduce(
-      (s, a) => s + (a.player.wagePw || 0),
-      0
-    );
+    const fallbackSum = wageReliefLoanFallbacks.reduce((s, a) => s + (a.player.wagePw || 0), 0);
     loanStrategyNotes.push(
-      `Wage-Relief Loan Fallback: If permanent buyers don't pay fees at ${resolvedLeagueName} level, offer ${wageReliefLoanFallbacks.slice(0, 3).map((w) => w.player.name).join(', ')} via TransferRoom on 50%–100% wage-share loans (up to £${fallbackSum.toLocaleString()}/wk payroll relief).`
+      `Wage-Relief Loan Fallback: If permanent buyers don't pay fees at ${resolvedLeagueName} level, offer ${wageReliefLoanFallbacks
+        .slice(0, 3)
+        .map((w) => w.player.name)
+        .join(
+          ', ',
+        )} via TransferRoom on 50%–100% wage-share loans (up to £${fallbackSum.toLocaleString()}/wk payroll relief).`,
     );
   }
   if (doNotLoanGuardrails.length > 0) {
     loanStrategyNotes.push(
-      `Do NOT Loan Out Guardrail: Keep ${doNotLoanGuardrails.slice(0, 4).map((g) => g.player.name).join(', ')} in your senior squad — they are already First-Team starters or designated U21 backup successors.`
+      `Do NOT Loan Out Guardrail: Keep ${doNotLoanGuardrails
+        .slice(0, 4)
+        .map((g) => g.player.name)
+        .join(
+          ', ',
+        )} in your senior squad — they are already First-Team starters or designated U21 backup successors.`,
     );
   }
 
@@ -1811,31 +1680,25 @@ export function buildSquadTransferAudit(
         ? ` (est. burn £${monthlyBurnRate.toLocaleString()}/mo)`
         : '';
     strategyBullets.push(
-      `Bank balance is ${balanceLabel}${burnNote} — avoid cash fees in ${resolvedLeagueName}; trim high-wage senior backups, promote U21 successors, and use free transfers or ${recommendedWageSplitLabel} loans.`
+      `Bank balance is ${balanceLabel}${burnNote} — avoid cash fees in ${resolvedLeagueName}; trim high-wage senior backups, promote U21 successors, and use free transfers or ${recommendedWageSplitLabel} loans.`,
     );
   } else if (balanceNum !== null) {
     strategyBullets.push(
-      `Bank balance is ${balanceLabel} (${resolvedLeagueName}, starter attr baseline ≥ ${starterAttrBaseline}/20) — maintain disciplined wage structure and prioritize value signings & targeted loans.`
+      `Bank balance is ${balanceLabel} (${resolvedLeagueName}, starter attr baseline ≥ ${starterAttrBaseline}/20) — maintain disciplined wage structure and prioritize value signings & targeted loans.`,
     );
   }
 
   if (wageComplianceSeverity === 'over' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
-      `Materially over weekly wage cap by £${Math.abs(wageHeadroomWeekly).toLocaleString()}/wk (${wageVariancePct ?? 0}% over ${canonicalFinances.wageComplianceLabel}) — moving 1–2 surplus earners (sale or 100%-wage loan) fixes compliance.`
+      `Materially over weekly wage cap by £${Math.abs(wageHeadroomWeekly).toLocaleString()}/wk (${wageVariancePct ?? 0}% over ${canonicalFinances.wageComplianceLabel}) — moving 1–2 surplus earners (sale or 100%-wage loan) fixes compliance.`,
     );
-  } else if (
-    wageComplianceSeverity === 'minor_over' &&
-    wageHeadroomWeekly !== null
-  ) {
+  } else if (wageComplianceSeverity === 'minor_over' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
-      `Weekly wages are virtually at cap (${canonicalFinances.wageComplianceLabel} — minor ${wageVariancePct ?? 0}% variance); no panic sales needed, just hold net wages flat until a planned exit.`
+      `Weekly wages are virtually at cap (${canonicalFinances.wageComplianceLabel} — minor ${wageVariancePct ?? 0}% variance); no panic sales needed, just hold net wages flat until a planned exit.`,
     );
-  } else if (
-    wageComplianceSeverity === 'under' &&
-    wageHeadroomWeekly !== null
-  ) {
+  } else if (wageComplianceSeverity === 'under' && wageHeadroomWeekly !== null) {
     strategyBullets.push(
-      `Weekly wages have £${wageHeadroomWeekly.toLocaleString()}/wk headroom (${canonicalFinances.wageComplianceLabel}).`
+      `Weekly wages have £${wageHeadroomWeekly.toLocaleString()}/wk headroom (${canonicalFinances.wageComplianceLabel}).`,
     );
   }
 
@@ -1845,7 +1708,9 @@ export function buildSquadTransferAudit(
     depthParts.push(`External signing/loan gaps: ${thinBucketCodes.join(', ')}`);
   }
   if (promoteInternalBucketCodes.length > 0) {
-    depthParts.push(`Promote from U21/Reserves (ready now): ${promoteInternalBucketCodes.join(', ')}`);
+    depthParts.push(
+      `Promote from U21/Reserves (ready now): ${promoteInternalBucketCodes.join(', ')}`,
+    );
   }
   if (countsByVerdict['Loan Out'] > 0) {
     depthParts.push(`Development loans out: ${countsByVerdict['Loan Out']}`);
@@ -1861,7 +1726,7 @@ export function buildSquadTransferAudit(
   }
   if (countsByVerdict['Protect Youth Asset'] > 0 || youthReserveCount > 0) {
     depthParts.push(
-      `${countsByVerdict['Protect Youth Asset']} U21 assets protected (${youthReserveCount} U21/Reserve${onLoanCount > 0 ? `, ${onLoanCount} on loan` : ''})`
+      `${countsByVerdict['Protect Youth Asset']} U21 assets protected (${youthReserveCount} U21/Reserve${onLoanCount > 0 ? `, ${onLoanCount} on loan` : ''})`,
     );
   }
   if (depthParts.length > 0) {

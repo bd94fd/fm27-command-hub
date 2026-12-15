@@ -25,10 +25,7 @@ import {
   type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
 } from './shortlistAgentQuotes';
-import {
-  buildPlayerRoleChartProfile,
-  resolveRoleKeySliceKeys,
-} from './playerRoleChartProfile';
+import { buildPlayerRoleChartProfile, resolveRoleKeySliceKeys } from './playerRoleChartProfile';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 
@@ -168,7 +165,7 @@ test('R173: chatStorage handles placeholders, corrupt payloads, quota retry, and
   });
   assert.equal(
     saveClubChatHistory('club:q', [{ id: '1', role: 'user', userText: 'hello' }], quotaStorage),
-    true
+    true,
   );
   assert.equal(setCalls, 2);
 
@@ -183,7 +180,7 @@ test('R173: chatStorage handles placeholders, corrupt payloads, quota retry, and
   });
   assert.equal(
     saveClubChatHistory('club:x', [{ id: '1', role: 'user' }], alwaysThrowStorage),
-    false
+    false,
   );
   assert.equal(saveClubChatHistory('club:x', [], alwaysThrowStorage), false);
   clearAllChatHistory(null);
@@ -193,7 +190,7 @@ test('R173: chatStorage handles placeholders, corrupt payloads, quota retry, and
   const mem = createMemoryStorage();
   assert.equal(
     saveClubChatHistory('club:one', [{ id: '1', role: 'user', userText: 'a' }], mem),
-    true
+    true,
   );
   assert.equal(listStoredChatClubs(mem).length, 1);
   clearClubChatHistory('', mem);

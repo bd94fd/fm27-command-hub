@@ -6,12 +6,7 @@ import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { feedback } from '../utils/feedbackBus';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
-import {
-  PlayerRecord,
-  RecruitmentCase,
-  ShortlistRecord,
-  StaffRecord,
-} from '../types/fm27';
+import { PlayerRecord, RecruitmentCase, ShortlistRecord, StaffRecord } from '../types/fm27';
 import {
   ActiveTransferOffer,
   ClubGovernanceState,
@@ -42,45 +37,36 @@ import {
   loadTrackedScoutTargets,
   toggleTrackedScoutTarget,
 } from '../services/fmStorage';
-import {
-  ClubDnaPillarWeights,
-  loadPersistedClubDnaWeights,
-} from '../utils/clubDnaEngine';
+import { ClubDnaPillarWeights, loadPersistedClubDnaWeights } from '../utils/clubDnaEngine';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
-import {
-  buildContractExpiryCentre,
-  ContractDecision,
-} from '../utils/contractExpiryCentre';
-import {
-  readContractPlan,
-  writeContractDecision,
-} from '../services/contractPlan';
+import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
+import { readContractPlan, writeContractDecision } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
 import { resolveBrowserStorage } from '../utils/browserStorage';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
     default: m.SquadAdviceView,
-  }))
+  })),
 );
 const ShortlistView = lazy(() =>
   import('./recruitment/ShortlistView').then((m) => ({
     default: m.ShortlistView,
-  }))
+  })),
 );
 const AgentQuoteEditorModal = lazy(() =>
   import('./recruitment/AgentQuoteEditorModal').then((m) => ({
     default: m.AgentQuoteEditorModal,
-  }))
+  })),
 );
 const ScoutTargetDetailModal = lazy(() =>
   import('./ScoutTargetDetailModal').then((m) => ({
     default: m.ScoutTargetDetailModal,
-  }))
+  })),
 );
 import {
   applyAgentQuotesToTargets,
@@ -173,13 +159,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [view, setView] = useState<AuditView>(() =>
-    coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView'))
+    coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
   );
-  useInnerTabSwipe(
-    ['decisions', 'shortlist', 'audit'] as const,
-    view,
-    setView
-  );
+  useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, setView);
 
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
@@ -190,19 +172,15 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     requestId: 0,
   });
   const [includeYouthInAudit, setIncludeYouthInAudit] = useState<boolean>(false);
-  const [verdictFilter, setVerdictFilter] = useState<
-    'ALL' | TransferActionVerdict
-  >('ALL');
+  const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [clubDnaWeights] = useState<ClubDnaPillarWeights>(
-    () => loadPersistedClubDnaWeights()
-  );
+  const [clubDnaWeights] = useState<ClubDnaPillarWeights>(() => loadPersistedClubDnaWeights());
   const [contractHorizonTier, setContractHorizonTier] = useState<
     'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
   >('ALL');
   const [localTrackedTargets, setLocalTrackedTargets] = useState<RecruitmentTarget[]>(() =>
-    loadTrackedScoutTargets()
+    loadTrackedScoutTargets(),
   );
   const [compareTarget, setCompareTarget] = useState<RecruitmentTarget | null>(null);
   const [deepScoutTarget, setDeepScoutTarget] = useState<RecruitmentTarget | null>(null);
@@ -222,17 +200,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
           (p.teamSlot === undefined || p.teamSlot === 0) &&
           !p.onLoan &&
           !p.onTrial &&
-          p.status !== 'Youth'
+          p.status !== 'Youth',
       ),
-    [players]
+    [players],
   );
   const youthReservesCount = players.length - firstTeamPlayers.length;
   const auditPlayers = useMemo(
-    () =>
-      includeYouthInAudit || firstTeamPlayers.length === 0
-        ? players
-        : firstTeamPlayers,
-    [includeYouthInAudit, firstTeamPlayers, players]
+    () => (includeYouthInAudit || firstTeamPlayers.length === 0 ? players : firstTeamPlayers),
+    [includeYouthInAudit, firstTeamPlayers, players],
   );
 
   const trackedTargets = controlledTrackedTargets ?? localTrackedTargets;
@@ -251,21 +226,15 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         position: target.primaryPosition,
         age: target.age,
         currentClub:
-          target.currentClub ||
-          (target.isFreeAgent ? 'Free Agent' : 'Expiring Contract'),
+          target.currentClub || (target.isFreeAgent ? 'Free Agent' : 'Expiring Contract'),
         targetIpRole: bestRole.roleName,
         targetOopRole: 'To Assign',
         interest: 'Interested',
         stage: 'Shortlisted',
-        estimatedFee: target.isFreeAgent
-          ? 'Free Transfer'
-          : 'Pre-Contract / Cut-Price',
+        estimatedFee: target.isFreeAgent ? 'Free Transfer' : 'Pre-Contract / Cut-Price',
         estimatedWagePw: target.demandedWageEur,
         expiresOn:
-          target.expires ||
-          (target.isFreeAgent
-            ? 'Free'
-            : `<= ${target.contractExpiryMonths}m`),
+          target.expires || (target.isFreeAgent ? 'Free' : `<= ${target.contractExpiryMonths}m`),
         notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct}% Fit)`,
       });
     }
@@ -305,7 +274,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       balance,
       wageSpend,
       resolvedMonthlyBurnRate,
-    ]
+    ],
   );
 
   const leagueCompetitionName = leagueContext?.competitionName;
@@ -313,15 +282,12 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const leagueTotalClubs = leagueContext?.totalClubs;
   const leaguePoints = leagueContext?.points;
   const leaguePlayed = leagueContext?.played;
-  const resolvedCompetitionRules =
-    leagueContext?.competitionRules ?? competitionRules ?? null;
+  const resolvedCompetitionRules = leagueContext?.competitionRules ?? competitionRules ?? null;
   const resolvedTransferWindowOpen =
     leagueContext?.transferWindowOpen ??
     (typeof transferWindows?.isOpen === 'boolean' ? transferWindows.isOpen : null);
   const resolvedBoardObjectiveSummary =
-    leagueContext?.boardObjectiveSummary ??
-    governance?.boardObjectives?.[0]?.target ??
-    null;
+    leagueContext?.boardObjectiveSummary ?? governance?.boardObjectives?.[0]?.target ?? null;
   const leagueMentoringGroups = leagueContext?.mentoringGroups;
   const leagueCaptainNames = leagueContext?.captainNames;
   const governanceCaptainName = governance?.captaincy?.captainName ?? null;
@@ -340,8 +306,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       mentoringGroups: leagueMentoringGroups,
       captainNames:
         leagueCaptainNames ??
-        [governanceCaptainName, governanceViceCaptainName].filter(
-          (n): n is string => Boolean(n && n.trim())
+        [governanceCaptainName, governanceViceCaptainName].filter((n): n is string =>
+          Boolean(n && n.trim()),
         ),
     }),
     [
@@ -357,7 +323,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       leagueCaptainNames,
       governanceCaptainName,
       governanceViceCaptainName,
-    ]
+    ],
   );
 
   // Always audit the full club roster so Senior / Youth / Out-on-Loan splits and U21 successor paths stay unified.
@@ -368,15 +334,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         saveDate,
         normalizedFinances,
         divisionBenchmarks,
-        normalizedLeagueContext
+        normalizedLeagueContext,
       ),
-    [
-      players,
-      saveDate,
-      normalizedFinances,
-      divisionBenchmarks,
-      normalizedLeagueContext,
-    ]
+    [players, saveDate, normalizedFinances, divisionBenchmarks, normalizedLeagueContext],
   );
 
   // Scoped advice list respects the Senior First Team vs All Club toggle without hiding youth successors from Depth
@@ -385,7 +345,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       includeYouthInAudit || audit.squadTierCounts.senior === 0
         ? audit.playerAdvice
         : audit.playerAdvice.filter((item) => item.squadTier === 'senior'),
-    [audit.playerAdvice, audit.squadTierCounts.senior, includeYouthInAudit]
+    [audit.playerAdvice, audit.squadTierCounts.senior, includeYouthInAudit],
   );
 
   const registrationCheck = useMemo(() => {
@@ -399,12 +359,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     if (!hasAnyRule) return null;
 
     const u21Count = players.filter((p) => (p.age || 25) <= 21).length;
-    const countableSenior = competitionRules.u21Exempt
-      ? players.length - u21Count
-      : players.length;
+    const countableSenior = competitionRules.u21Exempt ? players.length - u21Count : players.length;
     const overLimit =
-      competitionRules.maxSquadSize !== null &&
-      countableSenior > competitionRules.maxSquadSize;
+      competitionRules.maxSquadSize !== null && countableSenior > competitionRules.maxSquadSize;
 
     return {
       u21Count,
@@ -449,37 +406,29 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   // Phase 2.3 (v3.0): Longer-term contract horizon (12-18m / 18m+) alongside Expiring Soon (<=12m)
   const contractHorizonSummary = useMemo(() => {
     const signedClubAdvice = audit.playerAdvice.filter(
-      (i) => i.squadTier !== 'on_trial' && !i.player.onTrial
+      (i) => i.squadTier !== 'on_trial' && !i.player.onTrial,
     );
-    const critical6m = signedClubAdvice.filter(
-      (i) => i.monthsLeft !== null && i.monthsLeft <= 6
-    );
+    const critical6m = signedClubAdvice.filter((i) => i.monthsLeft !== null && i.monthsLeft <= 6);
     const warning12m = signedClubAdvice.filter(
-      (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12
+      (i) => i.monthsLeft !== null && i.monthsLeft > 6 && i.monthsLeft <= 12,
     );
     const watch18m = signedClubAdvice.filter(
-      (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18
+      (i) => i.monthsLeft !== null && i.monthsLeft > 12 && i.monthsLeft <= 18,
     );
     const secure18mPlus = signedClubAdvice.filter(
-      (i) => i.monthsLeft === null || i.monthsLeft > 18
+      (i) => i.monthsLeft === null || i.monthsLeft > 18,
     );
 
     const wageAtRisk12m = [...critical6m, ...warning12m].reduce(
       (sum, i) => sum + (i.player.wagePw || 0),
-      0
+      0,
     );
     const keyAssetsAtRisk = [...critical6m, ...warning12m].filter(
       (i) =>
-        i.verdict === 'Renew Now' ||
-        i.verdict === 'Protect Youth Asset' ||
-        i.player.ability >= 3.5
+        i.verdict === 'Renew Now' || i.verdict === 'Protect Youth Asset' || i.player.ability >= 3.5,
     );
     const projectedWageFreed = [...critical6m, ...warning12m]
-      .filter(
-        (i) =>
-          i.verdict === 'Let Expire' ||
-          i.verdict === 'Sell / Transfer List'
-      )
+      .filter((i) => i.verdict === 'Let Expire' || i.verdict === 'Sell / Transfer List')
       .reduce((sum, i) => sum + (i.player.wagePw || 0), 0);
 
     const activeList =
@@ -501,13 +450,10 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     };
   }, [audit.playerAdvice, contractHorizonTier]);
 
-  const planClubKey = useMemo(
-    () => resolveChatClubKey(clubName ?? null, null),
-    [clubName]
-  );
+  const planClubKey = useMemo(() => resolveChatClubKey(clubName ?? null, null), [clubName]);
   const planStorage = useMemo(() => resolveBrowserStorage(), []);
-  const [contractDecisions, setContractDecisions] = useState<Record<string, ContractDecision>>(
-    () => readContractPlan(planStorage, planClubKey)
+  const [contractDecisions, setContractDecisions] = useState<Record<string, ContractDecision>>(() =>
+    readContractPlan(planStorage, planClubKey),
   );
 
   useEffect(() => {
@@ -522,16 +468,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         saveDate,
         decisions: contractDecisions,
       }),
-    [audit.playerAdvice, staff, saveDate, contractDecisions]
+    [audit.playerAdvice, staff, saveDate, contractDecisions],
   );
 
   const handleSetContractDecision = useCallback(
     (rowKey: string, decision: ContractDecision | null) => {
-      setContractDecisions(
-        writeContractDecision(planStorage, planClubKey, rowKey, decision)
-      );
+      setContractDecisions(writeContractDecision(planStorage, planClubKey, rowKey, decision));
     },
-    [planStorage, planClubKey]
+    [planStorage, planClubKey],
   );
 
   const handleClearContractPlan = useCallback(() => {
@@ -546,31 +490,31 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       const player = players.find((entry) => entry.id === playerId);
       if (player) onSelectPlayer(player);
     },
-    [players, onSelectPlayer]
+    [players, onSelectPlayer],
   );
 
   const thinPositions = useMemo(
     () => audit.positionalNeeds.filter((b) => b.status === 'Need Signing'),
-    [audit.positionalNeeds]
+    [audit.positionalNeeds],
   );
 
   const promoteInternalPositions = useMemo(
     () => audit.positionalNeeds.filter((b) => b.status === 'Promote Internal'),
-    [audit.positionalNeeds]
+    [audit.positionalNeeds],
   );
 
   const successionGapPositions = useMemo(
     () => audit.positionalNeeds.filter((b) => b.hasSuccessionGap),
-    [audit.positionalNeeds]
+    [audit.positionalNeeds],
   );
 
   const overstockedPositions = useMemo(
     () => audit.positionalNeeds.filter((b) => b.status === 'Overstocked'),
-    [audit.positionalNeeds]
+    [audit.positionalNeeds],
   );
 
   const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
-    readShortlistAgentQuotes()
+    readShortlistAgentQuotes(),
   );
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
 
@@ -592,7 +536,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const targetsWithQuotes = useMemo(
     () => applyAgentQuotesToTargets(scoutedTargets, agentQuotes),
-    [scoutedTargets, agentQuotes]
+    [scoutedTargets, agentQuotes],
   );
 
   const shortlistAudit = useMemo(
@@ -614,7 +558,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       lastMatchTactic,
       clubDnaWeights,
       normalizedFinances.transferBudgetRemaining,
-    ]
+    ],
   );
 
   const shortlistAdviceByUid = useMemo(() => {
@@ -654,7 +598,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const loanWatch = useMemo(
     () => buildLoanWatchSummary({ players, loansOut, saveDate, fastSync }),
-    [players, loansOut, saveDate, fastSync]
+    [players, loansOut, saveDate, fastSync],
   );
 
   const decisionsSummary = useMemo(
@@ -676,7 +620,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       contractCentre.staffCount,
       thinPositions,
       successionGapPositions,
-    ]
+    ],
   );
 
   const headerSharedProps = {
@@ -730,114 +674,114 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         contentClassName={players.length === 0 ? 'p-4' : view === 'decisions' ? '' : 'p-3 sm:p-4'}
       >
         <div {...getTabPanelProps('transfers-views', view)}>
-      {players.length === 0 ? (
-        <EmptyStatePanel
-          copy={EMPTY_STATES.recruitment}
-          onRequestImport={onRequestImport}
-          headingLevel={2}
-        />
-      ) : (
-        <>
-          {/* VIEW 1: ACTION-FIRST DECISIONS (4 collapsible queues: Expiring, Move On, Loans, Gaps) */}
-          {view === 'decisions' && (
-            <TransferDecisionsView
-              decisions={decisionsSummary}
-              audit={audit}
-              contractCentre={contractCentre}
-              contractHorizonSummary={contractHorizonSummary}
-              contractHorizonTier={contractHorizonTier}
-              setContractHorizonTier={setContractHorizonTier}
-              thinPositions={thinPositions}
-              promoteInternalPositions={promoteInternalPositions}
-              successionGapPositions={successionGapPositions}
-              overstockedPositions={overstockedPositions}
-              shortlistByBucketCode={shortlistAudit.byBucketCode}
-              scoutedTargets={scoutedTargets}
-              onSetContractDecision={handleSetContractDecision}
-              onClearContractPlan={handleClearContractPlan}
-              onSelectPlayerById={handleSelectPlayerById}
-              onSelectPlayer={onSelectPlayer}
-              onOpenShortlistTarget={handleOpenTargetCard}
-              onJumpToLoanTargets={(bucketCode?: string) => {
-                const normalizedPos =
-                  bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
-                setShortlistDrilldown((prev) => ({
-                  tier: 'LOAN',
-                  position: normalizedPos,
-                  requestId: prev.requestId + 1,
-                }));
-                setView('shortlist');
-              }}
-              onAskAnalyst={onAskAnalyst}
-              loanWatch={loanWatch}
+          {players.length === 0 ? (
+            <EmptyStatePanel
+              copy={EMPTY_STATES.recruitment}
+              onRequestImport={onRequestImport}
+              headingLevel={2}
             />
-          )}
-
-          {/* VIEW 2: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
-          {view === 'shortlist' && (
-            <LazyBoundary
-              scopeLabel="Shortlist Hub"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Shortlist Hub"
-                  heightClass="min-h-[380px]"
-                  rows={4}
+          ) : (
+            <>
+              {/* VIEW 1: ACTION-FIRST DECISIONS (4 collapsible queues: Expiring, Move On, Loans, Gaps) */}
+              {view === 'decisions' && (
+                <TransferDecisionsView
+                  decisions={decisionsSummary}
+                  audit={audit}
+                  contractCentre={contractCentre}
+                  contractHorizonSummary={contractHorizonSummary}
+                  contractHorizonTier={contractHorizonTier}
+                  setContractHorizonTier={setContractHorizonTier}
+                  thinPositions={thinPositions}
+                  promoteInternalPositions={promoteInternalPositions}
+                  successionGapPositions={successionGapPositions}
+                  overstockedPositions={overstockedPositions}
+                  shortlistByBucketCode={shortlistAudit.byBucketCode}
+                  scoutedTargets={scoutedTargets}
+                  onSetContractDecision={handleSetContractDecision}
+                  onClearContractPlan={handleClearContractPlan}
+                  onSelectPlayerById={handleSelectPlayerById}
+                  onSelectPlayer={onSelectPlayer}
+                  onOpenShortlistTarget={handleOpenTargetCard}
+                  onJumpToLoanTargets={(bucketCode?: string) => {
+                    const normalizedPos =
+                      bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
+                    setShortlistDrilldown((prev) => ({
+                      tier: 'LOAN',
+                      position: normalizedPos,
+                      requestId: prev.requestId + 1,
+                    }));
+                    setView('shortlist');
+                  }}
+                  onAskAnalyst={onAskAnalyst}
+                  loanWatch={loanWatch}
                 />
-              }
-            >
-              <ShortlistView
-                shortlistAudit={shortlistAudit}
-                trackedTargets={trackedTargets}
-                drilldown={shortlistDrilldown}
-                agentQuotes={agentQuotes}
-                onLogAgentQuote={setQuoteTarget}
-                onAskAnalyst={onAskAnalyst}
-                handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
-                handleOpenTargetCard={handleOpenTargetCard}
-                setCompareTarget={setCompareTarget}
-                handleToggleTrack={handleToggleTrack}
-                handleToggleCompareTray={handleToggleCompareTray}
-                compareTrayTargets={compareTray.targets}
-              />
-            </LazyBoundary>
-          )}
+              )}
 
-          {/* VIEW 3: FULL SQUAD AUDIT (searchable/sortable player-by-player verdicts) */}
-          {view === 'audit' && (
-            <LazyBoundary
-              scopeLabel="Squad Audit"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Squad Audit"
-                  heightClass="min-h-[380px]"
-                  rows={4}
-                />
-              }
-            >
-              <SquadAdviceView
-                scopedPlayerAdvice={scopedPlayerAdvice}
-                scopedCountsByVerdict={scopedCountsByVerdict}
-                verdictFilter={verdictFilter}
-                setVerdictFilter={setVerdictFilter}
-                search={search}
-                setSearch={setSearch}
-                filteredAdvice={filteredAdvice}
-                shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
-                onSelectPlayer={onSelectPlayer}
-                onOpenShortlistTarget={handleOpenTargetCard}
-                onCompareShortlistTarget={setCompareTarget}
-              />
-            </LazyBoundary>
+              {/* VIEW 2: UNIFIED IN-GAME SHORTLIST & DIRECT UPGRADE HUB */}
+              {view === 'shortlist' && (
+                <LazyBoundary
+                  scopeLabel="Shortlist Hub"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Shortlist Hub"
+                      heightClass="min-h-[380px]"
+                      rows={4}
+                    />
+                  }
+                >
+                  <ShortlistView
+                    shortlistAudit={shortlistAudit}
+                    trackedTargets={trackedTargets}
+                    drilldown={shortlistDrilldown}
+                    agentQuotes={agentQuotes}
+                    onLogAgentQuote={setQuoteTarget}
+                    onAskAnalyst={onAskAnalyst}
+                    handleAskAnalystCompareShortlist={handleAskAnalystCompareShortlist}
+                    handleOpenTargetCard={handleOpenTargetCard}
+                    setCompareTarget={setCompareTarget}
+                    handleToggleTrack={handleToggleTrack}
+                    handleToggleCompareTray={handleToggleCompareTray}
+                    compareTrayTargets={compareTray.targets}
+                  />
+                </LazyBoundary>
+              )}
+
+              {/* VIEW 3: FULL SQUAD AUDIT (searchable/sortable player-by-player verdicts) */}
+              {view === 'audit' && (
+                <LazyBoundary
+                  scopeLabel="Squad Audit"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Squad Audit"
+                      heightClass="min-h-[380px]"
+                      rows={4}
+                    />
+                  }
+                >
+                  <SquadAdviceView
+                    scopedPlayerAdvice={scopedPlayerAdvice}
+                    scopedCountsByVerdict={scopedCountsByVerdict}
+                    verdictFilter={verdictFilter}
+                    setVerdictFilter={setVerdictFilter}
+                    search={search}
+                    setSearch={setSearch}
+                    filteredAdvice={filteredAdvice}
+                    shortlistBySquadPlayerId={shortlistAudit.bySquadPlayerId}
+                    onSelectPlayer={onSelectPlayer}
+                    onOpenShortlistTarget={handleOpenTargetCard}
+                    onCompareShortlistTarget={setCompareTarget}
+                  />
+                </LazyBoundary>
+              )}
+            </>
           )}
-        </>
-      )}
         </div>
       </WorkspaceViewShell>
 
       <CompareTargetModal
         activeComparison={activeComparison}
         shortlistAdvice={
-          compareTarget ? shortlistAdviceByUid.get(compareTarget.uid) ?? null : null
+          compareTarget ? (shortlistAdviceByUid.get(compareTarget.uid) ?? null) : null
         }
         setCompareTarget={setCompareTarget}
         handleOpenTargetCard={handleOpenTargetCard}

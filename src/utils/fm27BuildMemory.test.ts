@@ -26,9 +26,7 @@ function createStorage(): BuildMemoryStorage {
   };
 }
 
-function makeCompat(
-  overrides: Partial<PatchCompatibilitySummary> = {}
-): PatchCompatibilitySummary {
+function makeCompat(overrides: Partial<PatchCompatibilitySummary> = {}): PatchCompatibilitySummary {
   return {
     detectedBuild: '27.2.0+2506012',
     isFm27: true,
@@ -50,7 +48,7 @@ function makeCompat(
 function makePayload(
   build = '27.2.0+2506012',
   fmsaveVersion = '0.14.4',
-  compat = makeCompat({ detectedBuild: build })
+  compat = makeCompat({ detectedBuild: build }),
 ): PatchDiagnosticPayload {
   return {
     meta: {
@@ -89,20 +87,12 @@ test('build memory isolates builds and fmsave versions but can fall back to the 
   recordFm27BuildRun(makePayload('27.2.0+2506012', '0.14.4'), storage);
   recordFm27BuildRun(makePayload('27.3.0+2507001', '0.14.4'), storage);
 
-  assert.equal(
-    getFm27BuildProfile('27.2.0+2506012', '0.14.4', storage)?.seenCount,
-    1
-  );
-  assert.equal(
-    getFm27BuildProfile('27.2.0+2506012', '0.15.0', storage)?.build,
-    '27.2.0+2506012'
-  );
+  assert.equal(getFm27BuildProfile('27.2.0+2506012', '0.14.4', storage)?.seenCount, 1);
+  assert.equal(getFm27BuildProfile('27.2.0+2506012', '0.15.0', storage)?.build, '27.2.0+2506012');
   assert.equal(getFm27BuildProfile('27.4.0+2508001', '0.14.4', storage), null);
   assert.equal(
-    loadFm27BuildMemory(storage).profiles[
-      buildMemoryKey('27.3.0+2507001', '0.14.4')
-    ]?.build,
-    '27.3.0+2507001'
+    loadFm27BuildMemory(storage).profiles[buildMemoryKey('27.3.0+2507001', '0.14.4')]?.build,
+    '27.3.0+2507001',
   );
 });
 
@@ -113,24 +103,20 @@ test('build memory updates section outcomes while keeping the first-seen date an
       '27.2.0+2506012',
       '0.14.4',
       makeCompat({
-        sections: [
-          { id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 2 },
-        ],
-      })
+        sections: [{ id: 'tactics_set_piece', label: 'Tactics', status: 'fallback', fallbacks: 2 }],
+      }),
     ),
-    storage
+    storage,
   );
   const second = recordFm27BuildRun(
     makePayload(
       '27.2.0+2506012',
       '0.14.4',
       makeCompat({
-        sections: [
-          { id: 'tactics_set_piece', label: 'Tactics', status: 'clean', fallbacks: 0 },
-        ],
-      })
+        sections: [{ id: 'tactics_set_piece', label: 'Tactics', status: 'clean', fallbacks: 0 }],
+      }),
     ),
-    storage
+    storage,
   );
 
   assert.ok(first);
@@ -182,9 +168,9 @@ test('R104: getRememberedLayoutBase returns verified 27.0/27.1 base and refuses 
         detectedBuild: '27.1.0+2505117',
         layoutBase: '27.1',
         sections: [{ id: 'players', label: 'Players', status: 'clean', fallbacks: 0 }],
-      })
+      }),
     ),
-    storage
+    storage,
   );
   recordFm27BuildRun(
     makePayload(
@@ -196,9 +182,9 @@ test('R104: getRememberedLayoutBase returns verified 27.0/27.1 base and refuses 
         sections: [
           { id: 'league_table', label: 'League table', status: 'unavailable', fallbacks: 0 },
         ],
-      })
+      }),
     ),
-    storage
+    storage,
   );
 
   assert.equal(getRememberedLayoutBase('27.1.0+2505117', '0.14.9', storage), '27.1');
@@ -209,4 +195,3 @@ test('R104: getRememberedLayoutBase returns verified 27.0/27.1 base and refuses 
     layoutBase: '27.1',
   });
 });
-

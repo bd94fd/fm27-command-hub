@@ -54,10 +54,7 @@ const EMPTY_PLACEHOLDER_CLUBS = new Set([
  * Uses the normalized club name when available so CSV + .fm imports for the
  * same club share one continuous thread, falling back to clubUid or 'general'.
  */
-export function resolveChatClubKey(
-  clubName?: string | null,
-  clubUid?: number | null
-): string {
+export function resolveChatClubKey(clubName?: string | null, clubUid?: number | null): string {
   const trimmedName = (clubName ?? '').trim();
   if (trimmedName && !EMPTY_PLACEHOLDER_CLUBS.has(trimmedName.toLowerCase())) {
     const slug = trimmedName
@@ -127,7 +124,12 @@ function readStore(storage: StorageLike | null): PersistedChatStore {
     const raw = storage.getItem(FM27_CHAT_STORAGE_KEY);
     if (!raw) return { version: 1, clubs: {} };
     const parsed = JSON.parse(raw) as Partial<PersistedChatStore> | null;
-    if (!parsed || typeof parsed !== 'object' || !parsed.clubs || typeof parsed.clubs !== 'object') {
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !parsed.clubs ||
+      typeof parsed.clubs !== 'object'
+    ) {
       return { version: 1, clubs: {} };
     }
     const clubs: Record<string, StoredClubChatRecord> = {};
@@ -154,7 +156,9 @@ function readStore(storage: StorageLike | null): PersistedChatStore {
   }
 }
 
-function pruneClubs(clubs: Record<string, StoredClubChatRecord>): Record<string, StoredClubChatRecord> {
+function pruneClubs(
+  clubs: Record<string, StoredClubChatRecord>,
+): Record<string, StoredClubChatRecord> {
   const entries = Object.values(clubs)
     .filter((rec) => rec.turns.length > 0)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -199,10 +203,7 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
           turns: entry.turns.slice(-10),
         };
       }
-      storage.setItem(
-        FM27_CHAT_STORAGE_KEY,
-        JSON.stringify({ version: 1, clubs: compactClubs })
-      );
+      storage.setItem(FM27_CHAT_STORAGE_KEY, JSON.stringify({ version: 1, clubs: compactClubs }));
       return true;
     } catch {
       return false;
@@ -212,7 +213,7 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
 
 export function loadClubChatHistory(
   clubKey: string,
-  storage: StorageLike | null = resolveBrowserStorage()
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): ChatTurnPayload[] {
   if (!clubKey) return [];
   const store = readStore(storage);
@@ -222,7 +223,7 @@ export function loadClubChatHistory(
 export function saveClubChatHistory(
   clubKey: string,
   turns: ChatTurnPayload[],
-  storage: StorageLike | null = resolveBrowserStorage()
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): boolean {
   if (!clubKey) return false;
   const store = readStore(storage);
@@ -245,7 +246,7 @@ export function saveClubChatHistory(
 
 export function clearClubChatHistory(
   clubKey: string,
-  storage: StorageLike | null = resolveBrowserStorage()
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): void {
   if (!clubKey) return;
   const store = readStore(storage);
@@ -254,9 +255,7 @@ export function clearClubChatHistory(
   writeStoreWithRetry(storage, store);
 }
 
-export function clearAllChatHistory(
-  storage: StorageLike | null = resolveBrowserStorage()
-): void {
+export function clearAllChatHistory(storage: StorageLike | null = resolveBrowserStorage()): void {
   if (!storage) return;
   try {
     storage.removeItem(FM27_CHAT_STORAGE_KEY);
@@ -266,7 +265,7 @@ export function clearAllChatHistory(
 }
 
 export function listStoredChatClubs(
-  storage: StorageLike | null = resolveBrowserStorage()
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Array<{ clubKey: string; turnCount: number; updatedAt: string }> {
   const store = readStore(storage);
   return Object.values(store.clubs)

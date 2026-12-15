@@ -39,13 +39,16 @@ test('R120: filterSwitchableEntities filters by name or subtitle case-insensitiv
   assert.equal(filterSwitchableEntities(SAMPLE, '', (p) => p.pos).length, 3);
   assert.deepEqual(
     filterSwitchableEntities(SAMPLE, 'peet', (p) => p.pos).map((p) => p.id),
-    ['p2']
+    ['p2'],
   );
   assert.deepEqual(
     filterSwitchableEntities(SAMPLE, 'st', (p) => p.pos).map((p) => p.id),
-    ['p3']
+    ['p3'],
   );
-  assert.deepEqual(filterSwitchableEntities(SAMPLE, 'zzz', (p) => p.pos), []);
+  assert.deepEqual(
+    filterSwitchableEntities(SAMPLE, 'zzz', (p) => p.pos),
+    [],
+  );
 });
 
 test('R120: shouldResetDetailTabOnPlayerChange preserves active tab when switching players in place', () => {

@@ -2,13 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
-import {
-  buildHeadToHeadAnalystPrompt,
-  buildHeadToHeadComparison,
-} from './headToHeadComparison';
+import { buildHeadToHeadAnalystPrompt, buildHeadToHeadComparison } from './headToHeadComparison';
 
 function makeSquadPlayer(
-  overrides: Partial<PlayerRecord> & { id: string; name: string }
+  overrides: Partial<PlayerRecord> & { id: string; name: string },
 ): PlayerRecord {
   return {
     number: 8,
@@ -173,11 +170,11 @@ describe('headToHeadComparison (R117)', () => {
     assert.ok(model.left.bestOopFit !== null && model.right.bestOopFit !== null);
     assert.ok(
       model.left.bestIpFit > model.right.bestIpFit,
-      `Expected key* fallbacks to raise IP fit (${model.left.bestIpFit} vs ${model.right.bestIpFit})`
+      `Expected key* fallbacks to raise IP fit (${model.left.bestIpFit} vs ${model.right.bestIpFit})`,
     );
     assert.ok(
       model.left.bestOopFit > model.right.bestOopFit,
-      `Expected key* fallbacks to raise OOP fit (${model.left.bestOopFit} vs ${model.right.bestOopFit})`
+      `Expected key* fallbacks to raise OOP fit (${model.left.bestOopFit} vs ${model.right.bestOopFit})`,
     );
   });
 

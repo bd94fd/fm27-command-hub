@@ -62,7 +62,7 @@ function describeWedgePath(
   cy: number,
   radius: number,
   startAngle: number,
-  endAngle: number
+  endAngle: number,
 ): string {
   const x1 = cx + radius * Math.cos(startAngle);
   const y1 = cy + radius * Math.sin(startAngle);
@@ -93,7 +93,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
   const model = useMemo(
     () => buildPlayerOutputPizzaModel(player, squadPlayers, divisionBenchmarks, baseline),
-    [player, squadPlayers, divisionBenchmarks, baseline]
+    [player, squadPlayers, divisionBenchmarks, baseline],
   );
 
   const activeKey = pinnedKey ?? hoveredKey;
@@ -129,9 +129,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           </div>
           <div className="type-meta text-slate-400 mt-0.5">{model.cohortLabel}</div>
           {model.divisionContextLabel && (
-            <div className="type-meta text-slate-400 mt-0.5">
-              {model.divisionContextLabel}
-            </div>
+            <div className="type-meta text-slate-400 mt-0.5">{model.divisionContextLabel}</div>
           )}
         </div>
 
@@ -163,236 +161,227 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
       </div>
 
       <div {...cohortTablist.getPanelProps(baseline)} className="space-y-3">
-      {model.baselineFallbackReason && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-2xs text-amber-200">
-          {model.baselineFallbackReason}
-        </div>
-      )}
-
-      {!model.hasEnoughMinutes || model.cohortSize < 2 ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900 px-4 py-6 text-center space-y-1">
-          <div className="text-xs font-semibold text-slate-200">
-            Not enough match minutes yet
+        {model.baselineFallbackReason && (
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-2xs text-amber-200">
+            {model.baselineFallbackReason}
           </div>
-          <p className="type-body text-slate-400 max-w-sm mx-auto">{model.verdict}</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-6 flex flex-col items-center min-w-0">
-            <svg
-              viewBox={radialBox.viewBox}
-              role="img"
-              aria-label={`Season per-90 output percentile pizza chart for ${model.playerName}`}
-              className="w-full max-w-[300px] h-auto select-none"
-            >
-              {[0.25, 0.5, 0.75, 1].map((frac) => (
-                <circle
-                  key={frac}
-                  cx={cx}
-                  cy={cy}
-                  r={maxR * frac}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={frac === 1 ? 1.1 : 0.7}
-                  strokeDasharray={frac === 0.5 ? '2 2' : undefined}
-                  className="text-slate-700/75"
-                />
-              ))}
+        )}
 
-              {model.slices.map((slice, idx) => {
-                const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
-                const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
-                const midAngle = (startAngle + endAngle) / 2;
-                const colors = DOMAIN_COLORS[slice.domain];
-                const isSelected = activeKey === slice.key;
-                const hasData = slice.percentile !== null;
-                const pct = slice.percentile ?? 0;
-                const radius = hasData
-                  ? Math.max(maxR * 0.14, (pct / 100) * maxR)
-                  : maxR * 0.2;
+        {!model.hasEnoughMinutes || model.cohortSize < 2 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900 px-4 py-6 text-center space-y-1">
+            <div className="text-xs font-semibold text-slate-200">Not enough match minutes yet</div>
+            <p className="type-body text-slate-400 max-w-sm mx-auto">{model.verdict}</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div className="md:col-span-6 flex flex-col items-center min-w-0">
+              <svg
+                viewBox={radialBox.viewBox}
+                role="img"
+                aria-label={`Season per-90 output percentile pizza chart for ${model.playerName}`}
+                className="w-full max-w-[300px] h-auto select-none"
+              >
+                {[0.25, 0.5, 0.75, 1].map((frac) => (
+                  <circle
+                    key={frac}
+                    cx={cx}
+                    cy={cy}
+                    r={maxR * frac}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={frac === 1 ? 1.1 : 0.7}
+                    strokeDasharray={frac === 0.5 ? '2 2' : undefined}
+                    className="text-slate-700/75"
+                  />
+                ))}
 
-                const lx = cx + (maxR + 24) * Math.cos(midAngle);
-                const ly = cy + (maxR + 22) * Math.sin(midAngle);
-                const anchor =
-                  Math.cos(midAngle) > 0.25
-                    ? 'start'
-                    : Math.cos(midAngle) < -0.25
-                      ? 'end'
-                      : 'middle';
+                {model.slices.map((slice, idx) => {
+                  const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
+                  const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
+                  const midAngle = (startAngle + endAngle) / 2;
+                  const colors = DOMAIN_COLORS[slice.domain];
+                  const isSelected = activeKey === slice.key;
+                  const hasData = slice.percentile !== null;
+                  const pct = slice.percentile ?? 0;
+                  const radius = hasData ? Math.max(maxR * 0.14, (pct / 100) * maxR) : maxR * 0.2;
 
-                return (
-                  <g
-                    key={slice.key}
-                    className="cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${slice.label}: ${slice.formattedValue}${hasData ? `, ${pct}th percentile` : ', not available'}`}
-                    onMouseEnter={() => setHoveredKey(slice.key)}
-                    onMouseLeave={() => setHoveredKey(null)}
-                    onClick={() =>
-                      setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setPinnedKey((prev) => (prev === slice.key ? null : slice.key));
+                  const lx = cx + (maxR + 24) * Math.cos(midAngle);
+                  const ly = cy + (maxR + 22) * Math.sin(midAngle);
+                  const anchor =
+                    Math.cos(midAngle) > 0.25
+                      ? 'start'
+                      : Math.cos(midAngle) < -0.25
+                        ? 'end'
+                        : 'middle';
+
+                  return (
+                    <g
+                      key={slice.key}
+                      className="cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${slice.label}: ${slice.formattedValue}${hasData ? `, ${pct}th percentile` : ', not available'}`}
+                      onMouseEnter={() => setHoveredKey(slice.key)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                      onClick={() =>
+                        setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }
-                    }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setPinnedKey((prev) => (prev === slice.key ? null : slice.key));
+                        }
+                      }}
+                    >
+                      <path
+                        d={describeWedgePath(cx, cy, maxR, startAngle, endAngle)}
+                        fill="rgba(15, 23, 42, 0.45)"
+                        stroke="rgba(51, 65, 85, 0.55)"
+                        strokeWidth={0.7}
+                      />
+                      {hasData ? (
+                        <path
+                          d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
+                          fill={colors.fill}
+                          fillOpacity={isSelected ? 0.92 : 0.72}
+                          stroke={isSelected ? '#ffffff' : colors.stroke}
+                          strokeWidth={isSelected ? 1.8 : 1.1}
+                        />
+                      ) : (
+                        <path
+                          d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
+                          fill="none"
+                          stroke="rgba(148, 163, 184, 0.45)"
+                          strokeDasharray="2 2"
+                          strokeWidth={1}
+                        />
+                      )}
+                      <text
+                        x={lx}
+                        y={ly}
+                        fontSize={10}
+                        textAnchor={anchor}
+                        dominantBaseline="middle"
+                        className={`font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
+                      >
+                        {slice.shortLabel}
+                      </text>
+                      {hasData && (
+                        <text
+                          x={
+                            cx +
+                            Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.cos(midAngle)
+                          }
+                          y={
+                            cy +
+                            Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.sin(midAngle)
+                          }
+                          fontSize={10}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          className="font-mono font-bold fill-slate-950"
+                        >
+                          {pct}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
+                <circle cx={cx} cy={cy} r={17} fill="#0f172a" stroke="#334155" strokeWidth={1.1} />
+                <text
+                  x={cx}
+                  y={cy}
+                  fontSize={10}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  className="font-mono font-bold fill-slate-200"
+                >
+                  {model.minutes}m
+                </text>
+              </svg>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                {uniqueDomains.map((domain) => (
+                  <span
+                    key={domain}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${DOMAIN_COLORS[domain].badge}`}
                   >
-                    <path
-                      d={describeWedgePath(cx, cy, maxR, startAngle, endAngle)}
-                      fill="rgba(15, 23, 42, 0.45)"
-                      stroke="rgba(51, 65, 85, 0.55)"
-                      strokeWidth={0.7}
-                    />
-                    {hasData ? (
-                      <path
-                        d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
-                        fill={colors.fill}
-                        fillOpacity={isSelected ? 0.92 : 0.72}
-                        stroke={isSelected ? '#ffffff' : colors.stroke}
-                        strokeWidth={isSelected ? 1.8 : 1.1}
-                      />
-                    ) : (
-                      <path
-                        d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
-                        fill="none"
-                        stroke="rgba(148, 163, 184, 0.45)"
-                        strokeDasharray="2 2"
-                        strokeWidth={1}
-                      />
-                    )}
-                    <text
-                      x={lx}
-                      y={ly}
-                      fontSize={10}
-                      textAnchor={anchor}
-                      dominantBaseline="middle"
-                      className={`font-semibold ${
-                        isSelected ? 'fill-white' : 'fill-slate-300'
+                    <span className={`h-1.5 w-1.5 rounded-full ${DOMAIN_COLORS[domain].dot}`} />
+                    {domain}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="md:col-span-6 space-y-2.5 min-w-0">
+              <div className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 type-body text-slate-200">
+                {model.verdict}
+              </div>
+
+              {activeSlice ? (
+                <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">{activeSlice.label}</span>
+                    <span className="text-xs font-mono font-bold text-emerald-300">
+                      {activeSlice.percentile !== null
+                        ? `${activeSlice.percentile}th pct`
+                        : MISSING_VALUE}
+                    </span>
+                  </div>
+                  <div className="text-2xs text-slate-300 font-mono">
+                    {model.playerName}: {activeSlice.formattedValue} · Cohort median:{' '}
+                    {activeSlice.cohortMedianFormatted} ({activeSlice.cohortSampleSize} players)
+                  </div>
+                </div>
+              ) : (
+                <div className="text-2xs text-slate-400">
+                  Tap any slice to compare against the cohort median.
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                {model.slices.map((slice) => {
+                  const colors = DOMAIN_COLORS[slice.domain];
+                  const isSelected = activeKey === slice.key;
+                  const isRoleKey = highlightSet.has(slice.key);
+                  return (
+                    <button
+                      key={slice.key}
+                      type="button"
+                      onClick={() =>
+                        setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
+                      }
+                      className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
+                        isSelected
+                          ? 'border-emerald-500/50 bg-slate-900 text-white'
+                          : isRoleKey
+                            ? 'border-emerald-500/30 bg-slate-950/60 text-slate-200 hover:border-emerald-500/50'
+                            : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      {slice.shortLabel}
-                    </text>
-                    {hasData && (
-                      <text
-                        x={cx + Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.cos(midAngle)}
-                        y={cy + Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.sin(midAngle)}
-                        fontSize={10}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        className="font-mono font-bold fill-slate-950"
-                      >
-                        {pct}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-
-              <circle
-                cx={cx}
-                cy={cy}
-                r={17}
-                fill="#0f172a"
-                stroke="#334155"
-                strokeWidth={1.1}
-              />
-              <text
-                x={cx}
-                y={cy}
-                fontSize={10}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="font-mono font-bold fill-slate-200"
-              >
-                {model.minutes}m
-              </text>
-            </svg>
-
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-              {uniqueDomains.map((domain) => (
-                <span
-                  key={domain}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${DOMAIN_COLORS[domain].badge}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${DOMAIN_COLORS[domain].dot}`} />
-                  {domain}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="md:col-span-6 space-y-2.5 min-w-0">
-            <div className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 type-body text-slate-200">
-              {model.verdict}
-            </div>
-
-            {activeSlice ? (
-              <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 space-y-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white">{activeSlice.label}</span>
-                  <span className="text-xs font-mono font-bold text-emerald-300">
-                    {activeSlice.percentile !== null
-                      ? `${activeSlice.percentile}th pct`
-                      : MISSING_VALUE}
-                  </span>
-                </div>
-                <div className="text-2xs text-slate-300 font-mono">
-                  {model.playerName}: {activeSlice.formattedValue} · Cohort median:{' '}
-                  {activeSlice.cohortMedianFormatted} ({activeSlice.cohortSampleSize} players)
-                </div>
-              </div>
-            ) : (
-              <div className="text-2xs text-slate-400">
-                Tap any slice to compare against the cohort median.
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              {model.slices.map((slice) => {
-                const colors = DOMAIN_COLORS[slice.domain];
-                const isSelected = activeKey === slice.key;
-                const isRoleKey = highlightSet.has(slice.key);
-                return (
-                  <button
-                    key={slice.key}
-                    type="button"
-                    onClick={() =>
-                      setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
-                    }
-                    className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left transition cursor-pointer ${
-                      isSelected
-                        ? 'border-emerald-500/50 bg-slate-900 text-white'
-                        : isRoleKey
-                          ? 'border-emerald-500/30 bg-slate-950/60 text-slate-200 hover:border-emerald-500/50'
-                          : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-2xs truncate">
-                      <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
-                      <span className="truncate">{slice.label}</span>
-                      {isRoleKey && (
-                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 type-meta font-semibold text-emerald-300 shrink-0">
-                          Role Key
+                      <span className="inline-flex items-center gap-1.5 text-2xs truncate">
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
+                        <span className="truncate">{slice.label}</span>
+                        {isRoleKey && (
+                          <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 type-meta font-semibold text-emerald-300 shrink-0">
+                            Role Key
+                          </span>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-2 font-mono text-2xs shrink-0 tabular-nums">
+                        <span className="text-slate-200 font-semibold">{slice.formattedValue}</span>
+                        <span className="w-9 text-right text-slate-400">
+                          {slice.percentile !== null ? `${slice.percentile}p` : '--'}
                         </span>
-                      )}
-                    </span>
-                    <span className="inline-flex items-center gap-2 font-mono text-2xs shrink-0 tabular-nums">
-                      <span className="text-slate-200 font-semibold">
-                        {slice.formattedValue}
                       </span>
-                      <span className="w-9 text-right text-slate-400">
-                        {slice.percentile !== null ? `${slice.percentile}p` : '--'}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
     </div>
   );

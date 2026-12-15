@@ -48,19 +48,12 @@ export function hasPrivacyOptOutSignal(): boolean {
     typeof navigator !== 'undefined'
       ? (navigator as Navigator & { globalPrivacyControl?: boolean; doNotTrack?: string })
       : null;
-  const win =
-    typeof window !== 'undefined'
-      ? (window as Window & { doNotTrack?: string })
-      : null;
-  return (
-    nav?.globalPrivacyControl === true ||
-    nav?.doNotTrack === '1' ||
-    win?.doNotTrack === '1'
-  );
+  const win = typeof window !== 'undefined' ? (window as Window & { doNotTrack?: string }) : null;
+  return nav?.globalPrivacyControl === true || nav?.doNotTrack === '1' || win?.doNotTrack === '1';
 }
 
 export function isUsageSignalsEnabled(
-  storage: UsageStorage | null = resolveBrowserStorage()
+  storage: UsageStorage | null = resolveBrowserStorage(),
 ): boolean {
   if (hasPrivacyOptOutSignal()) return false;
   if (!storage) return false;
@@ -77,7 +70,7 @@ function notifyPreferenceListeners(): void {
 
 export function setUsageSignalsEnabled(
   enabled: boolean,
-  storage: UsageStorage | null = resolveBrowserStorage()
+  storage: UsageStorage | null = resolveBrowserStorage(),
 ): void {
   try {
     storage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, enabled ? 'on' : 'off');
@@ -142,10 +135,7 @@ function enqueue(signal: UsageSignal): void {
   scheduleFlush();
 }
 
-export function trackSectionView(
-  section: UsageSection,
-  options: { force?: boolean } = {}
-): void {
+export function trackSectionView(section: UsageSection, options: { force?: boolean } = {}): void {
   currentSection = section;
   if (!isUsageSignalsEnabled()) return;
   if (!options.force && lastTrackedSection === section) return;
@@ -155,7 +145,7 @@ export function trackSectionView(
 
 export function trackFeatureOpen(
   feature: UsageFeature,
-  options: { transport?: UsageTransport; immediate?: boolean } = {}
+  options: { transport?: UsageTransport; immediate?: boolean } = {},
 ): void {
   if (!isUsageSignalsEnabled()) return;
   enqueue(buildUsageSignal({ name: 'feature_open', feature, transport: options.transport }));
@@ -181,11 +171,7 @@ export function clearUsageSignalQueue(): void {
 }
 
 export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> {
-  if (
-    events.length === 0 ||
-    typeof window === 'undefined' ||
-    typeof window.fetch !== 'function'
-  ) {
+  if (events.length === 0 || typeof window === 'undefined' || typeof window.fetch !== 'function') {
     return false;
   }
   try {
@@ -197,7 +183,7 @@ export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> 
         body: JSON.stringify({ events }),
         keepalive: true,
       },
-      { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false }
+      { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false },
     );
     return response.ok;
   } catch {
@@ -205,9 +191,7 @@ export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> 
   }
 }
 
-export async function flushUsageSignals(
-  sender: UsageSender = sendUsageSignals
-): Promise<boolean> {
+export async function flushUsageSignals(sender: UsageSender = sendUsageSignals): Promise<boolean> {
   if (!isUsageSignalsEnabled()) {
     clearUsageSignalQueue();
     return false;

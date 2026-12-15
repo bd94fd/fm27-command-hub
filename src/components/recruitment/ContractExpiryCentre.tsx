@@ -23,10 +23,7 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
-import {
-  FilteredEmptyState,
-  type FilteredEmptyStateBadge,
-} from './FilteredEmptyState';
+import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
 
 interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
@@ -36,7 +33,11 @@ interface ContractExpiryCentreProps {
 }
 
 const DECISION_LABELS: Array<{ id: ContractDecision; label: string; active: string }> = [
-  { id: 'renew', label: 'Renew', active: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60' },
+  {
+    id: 'renew',
+    label: 'Renew',
+    active: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60',
+  },
   { id: 'sell', label: 'Sell', active: 'bg-sky-500/25 text-sky-200 border-sky-400/60' },
   { id: 'release', label: 'Release', active: 'bg-rose-500/25 text-rose-200 border-rose-400/60' },
 ];
@@ -75,7 +76,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
   const filteredRows = useMemo(
     () => filterAndSortContractExpiryRows(summary.rows, kindFilter, search, sortBy, sortDir),
-    [summary.rows, kindFilter, search, sortBy, sortDir]
+    [summary.rows, kindFilter, search, sortBy, sortDir],
   );
 
   const visibleRows = expanded ? filteredRows : filteredRows.slice(0, COLLAPSED_ROW_COUNT);
@@ -88,14 +89,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
         { id: 'player' as const, label: `Players (${summary.playerCount})` },
         { id: 'staff' as const, label: `Staff (${summary.staffCount})` },
       ] as const,
-    [summary.rows.length, summary.playerCount, summary.staffCount]
+    [summary.rows.length, summary.playerCount, summary.staffCount],
   );
 
   return (
-    <section
-      aria-labelledby="contract-centre-heading"
-      className="space-y-3"
-    >
+    <section aria-labelledby="contract-centre-heading" className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <SectionHeading
@@ -220,19 +218,21 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
             <FilteredEmptyState
               title="No expiring contracts match your active filters"
               description="Reset the players/staff filter or search query to review all contracts expiring within 12 months."
-              activeFilters={[
-                ...(kindFilter !== 'all'
-                  ? [
-                      {
-                        label: kindFilter === 'player' ? 'Players' : 'Staff',
-                        tone: 'sky' as const,
-                      },
-                    ]
-                  : []),
-                ...(search.trim()
-                  ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                  : []),
-              ] satisfies FilteredEmptyStateBadge[]}
+              activeFilters={
+                [
+                  ...(kindFilter !== 'all'
+                    ? [
+                        {
+                          label: kindFilter === 'player' ? 'Players' : 'Staff',
+                          tone: 'sky' as const,
+                        },
+                      ]
+                    : []),
+                  ...(search.trim()
+                    ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                    : []),
+                ] satisfies FilteredEmptyStateBadge[]
+              }
               onReset={() => {
                 setKindFilter('all');
                 setSearch('');

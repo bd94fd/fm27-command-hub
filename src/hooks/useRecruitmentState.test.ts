@@ -73,7 +73,7 @@ test('undoShortlistRemoval restores targets in memory and persists them to local
       // Reloading from localStorage preserves the undone shortlist
       assert.deepEqual(
         loadTrackedScoutTargets().map((t) => t.name),
-        ['Joris De Vries', 'Milan Peeters']
+        ['Joris De Vries', 'Milan Peeters'],
       );
       assert.equal(received.length, 0);
     });
@@ -98,7 +98,7 @@ test('undoShortlistRemoval restores in memory and emits an error toast when loca
       },
       {
         saveTargets: () => false,
-      }
+      },
     );
 
     assert.equal(didSave, false);

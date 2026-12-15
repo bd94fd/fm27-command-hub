@@ -25,9 +25,7 @@ export function isLowMemoryDevice(deviceMemoryGb: number | undefined): boolean {
 
 function hasKnownDeviceMemory(deviceMemoryGb: number | undefined): boolean {
   return (
-    typeof deviceMemoryGb === 'number' &&
-    Number.isFinite(deviceMemoryGb) &&
-    deviceMemoryGb > 0
+    typeof deviceMemoryGb === 'number' && Number.isFinite(deviceMemoryGb) && deviceMemoryGb > 0
   );
 }
 

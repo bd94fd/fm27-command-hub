@@ -1,12 +1,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 
 export type MatchCompetitionBucket = 'league' | 'cup' | 'friendly';
-export type MatchCompetitionFilter =
-  | 'competitive'
-  | 'league'
-  | 'cup'
-  | 'friendly'
-  | 'all';
+export type MatchCompetitionFilter = 'competitive' | 'league' | 'cup' | 'friendly' | 'all';
 
 export interface CompetitionBucketRecord {
   played: number;
@@ -91,14 +86,14 @@ function isPreSeasonCalendarWindow(dateStr?: string | null): boolean {
  * 'league', 'cup', or 'friendly'. Never lumps friendlies or ambiguous placeholders into cup.
  */
 export function classifyMatchCompetitionBucket(
-  competition?: string | null
+  competition?: string | null,
 ): MatchCompetitionBucket {
   const c = (competition || '').trim().toLowerCase();
   if (!c) return 'friendly';
 
   if (
     /\bfriendly\b|\bfriendlies\b|friendly\s+cup|pre[- ]?season|testimonial|exhibition|non[-_ ]?comp|\breserve\b|\bu21\b|\bu19\b|\bu18\b|\byouth\b|\binternational\b|club friendly|match practice|vriendschappelijk|oefenwedstrijd|oefenduel|amical|amicaux|freundschaft|testspiel|amistoso|amichevole|inter-?squad|intra-?squad|training\s+match|summer\s+tour|trial(?:ist)?/i.test(
-      c
+      c,
     )
   ) {
     return 'friendly';
@@ -112,7 +107,7 @@ export function classifyMatchCompetitionBucket(
 
   if (
     /\bcup\b|\bbeker\b|\bcoupe\b|\bpokal\b|\bcopa\b|\bcoppa\b|\btaca\b|\btaça\b|\btrophy\b|\bshield\b|super ?cup|knockout|champions league|europa league|conference league|croky|fa cup|efl cup|carabao|play-?off/i.test(
-      c
+      c,
     )
   ) {
     return 'cup';
@@ -142,7 +137,7 @@ const matchContextCupIndexCache = new WeakMap<
 >();
 
 function getOrBuildMatchContextCupIndex(
-  contextMatches: ReadonlyArray<MatchBucketContextEntry>
+  contextMatches: ReadonlyArray<MatchBucketContextEntry>,
 ): MatchContextCupIndex {
   const cached = matchContextCupIndexCache.get(contextMatches);
   if (cached && cached.length === contextMatches.length) {
@@ -196,7 +191,7 @@ function getOrBuildMatchContextCupIndex(
  */
 export function classifyMatchEntryBucket(
   match: MatchBucketContextEntry,
-  contextMatches?: ReadonlyArray<MatchBucketContextEntry>
+  contextMatches?: ReadonlyArray<MatchBucketContextEntry>,
 ): MatchCompetitionBucket {
   const base = classifyMatchCompetitionBucket(match.competition);
   if (base !== 'cup') return base;
@@ -227,7 +222,7 @@ export function classifyMatchEntryBucket(
 export function matchesEntryCompetitionFilter(
   match: Pick<MatchLogEntry, 'competition' | 'date' | 'result'>,
   filter: MatchCompetitionFilter,
-  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>
+  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
 ): boolean {
   if (filter === 'all') return true;
   const bucket = classifyMatchEntryBucket(match, contextMatches);
@@ -235,17 +230,13 @@ export function matchesEntryCompetitionFilter(
   return bucket === filter;
 }
 
-export function formatCompetitionBucketTag(
-  bucket: MatchCompetitionBucket
-): string {
+export function formatCompetitionBucketTag(bucket: MatchCompetitionBucket): string {
   if (bucket === 'league') return 'LGE';
   if (bucket === 'cup') return 'CUP';
   return 'FRD';
 }
 
-export function formatCompetitionFilterLabel(
-  filter: MatchCompetitionFilter
-): string {
+export function formatCompetitionFilterLabel(filter: MatchCompetitionFilter): string {
   switch (filter) {
     case 'competitive':
       return 'Competitive (League + Cup)';
@@ -265,9 +256,7 @@ export function parseScoreGoals(score?: string | null): [number, number] {
   return m ? [Number(m[1]), Number(m[2])] : [0, 0];
 }
 
-export function buildBucketRecord(
-  matches: MatchLogEntry[]
-): CompetitionBucketRecord {
+export function buildBucketRecord(matches: MatchLogEntry[]): CompetitionBucketRecord {
   let won = 0;
   let drawn = 0;
   let lost = 0;
@@ -296,9 +285,7 @@ export function buildBucketRecord(
   const xgFor = xgMatchesCount > 0 ? Number(xgForSum.toFixed(2)) : null;
   const xgAgainst = xgMatchesCount > 0 ? Number(xgAgainstSum.toFixed(2)) : null;
   const xgDiff =
-    xgFor !== null && xgAgainst !== null
-      ? Number((xgFor - xgAgainst).toFixed(2))
-      : null;
+    xgFor !== null && xgAgainst !== null ? Number((xgFor - xgAgainst).toFixed(2)) : null;
 
   return {
     played: matches.length,
@@ -317,7 +304,7 @@ export function buildBucketRecord(
 
 export function extractMatchSeasons(
   matches: MatchLogEntry[],
-  currentSaveDate?: string | null
+  currentSaveDate?: string | null,
 ): { seasons: string[]; currentSeason: string } {
   const set = new Set<string>();
   for (const m of matches) {
@@ -340,7 +327,7 @@ export function extractMatchSeasons(
 
 export function summarizeMatchesByScope(
   matches: MatchLogEntry[],
-  seasonFilter?: string | null
+  seasonFilter?: string | null,
 ): CompetitionScopeBreakdown {
   const effectiveSeason =
     seasonFilter && seasonFilter !== 'ALL' && seasonFilter !== 'Unknown Season'
@@ -383,9 +370,7 @@ export function formatSignedCurrency(amount: number, symbol = '£'): string {
   return `${sign}${symbol}${Math.abs(rounded).toLocaleString()}`;
 }
 
-export function formatBucketCompactSummary(
-  rec: CompetitionBucketRecord
-): string {
+export function formatBucketCompactSummary(rec: CompetitionBucketRecord): string {
   if (rec.played === 0) return '0 GP';
   const base = `${rec.played} GP (${rec.won}W-${rec.drawn}D-${rec.lost}L, ${rec.goalsFor}:${rec.goalsAgainst})`;
   if (rec.xgFor !== null && rec.xgAgainst !== null && rec.xgDiff !== null) {
@@ -406,7 +391,7 @@ export type CupOutcomeMatchInput = Pick<
 export function isKnockoutCupDraw(
   match: CupOutcomeMatchInput,
   contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
-  compBucketOverride?: MatchCompetitionBucket
+  compBucketOverride?: MatchCompetitionBucket,
 ): boolean {
   if (match.result !== 'D') return false;
   const bucket = compBucketOverride ?? classifyMatchEntryBucket(match, contextMatches);
@@ -420,7 +405,7 @@ export function isKnockoutCupDraw(
  * from player match minutes (>= 100 mins).
  */
 export function formatMatchScoreBadgeLabel(
-  match: Pick<MatchLogEntry, 'result' | 'score' | 'wentToExtraTime'>
+  match: Pick<MatchLogEntry, 'result' | 'score' | 'wentToExtraTime'>,
 ): string {
   const base = `${match.result} ${match.score}`;
   return match.wentToExtraTime ? `${base} AET` : base;
@@ -434,7 +419,7 @@ export function formatMatchScoreBadgeLabel(
 export function getCupOutcomeNote(
   match: CupOutcomeMatchInput,
   contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
-  compBucketOverride?: MatchCompetitionBucket
+  compBucketOverride?: MatchCompetitionBucket,
 ): string | null {
   const knockoutDraw = isKnockoutCupDraw(match, contextMatches, compBucketOverride);
   if (knockoutDraw && match.wentToExtraTime) {
@@ -456,7 +441,7 @@ export function getCupOutcomeNote(
  */
 export function formatAnalystMatchOutcomeSuffix(
   match: CupOutcomeMatchInput,
-  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>
+  contextMatches?: ReadonlyArray<Pick<MatchLogEntry, 'competition' | 'date' | 'result'>>,
 ): string {
   const knockoutDraw = isKnockoutCupDraw(match, contextMatches);
   if (knockoutDraw && match.wentToExtraTime) {
@@ -489,7 +474,7 @@ export function formatCompactMatchStatsSummary(
   match: Pick<
     MatchLogEntry,
     'possession' | 'shotsFor' | 'shotsAgainst' | 'cccFor' | 'cccAgainst' | 'passCompletion'
-  >
+  >,
 ): string {
   const parts: string[] = [];
   if (typeof match.possession === 'number' && Number.isFinite(match.possession)) {
@@ -526,16 +511,14 @@ export interface LeagueVenueSplitInput {
  */
 export function formatLeagueHomeAwaySplit(
   homeSplit: LeagueVenueSplitInput | null | undefined,
-  awaySplit: LeagueVenueSplitInput | null | undefined
+  awaySplit: LeagueVenueSplitInput | null | undefined,
 ): string | null {
   const fmt = (label: string, s: LeagueVenueSplitInput | null | undefined): string | null => {
     if (!s || !Number.isFinite(s.played) || s.played <= 0) return null;
     return `${label} ${s.won}W-${s.drawn}D-${s.lost}L (${s.points}pts, ${s.goalsFor}-${s.goalsAgainst})`;
   };
-  const parts = [fmt('Home', homeSplit), fmt('Away', awaySplit)].filter(
-    (v): v is string => Boolean(v)
+  const parts = [fmt('Home', homeSplit), fmt('Away', awaySplit)].filter((v): v is string =>
+    Boolean(v),
   );
   return parts.length > 0 ? parts.join(' | ') : null;
 }
-
-

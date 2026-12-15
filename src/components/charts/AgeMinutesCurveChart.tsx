@@ -9,10 +9,7 @@
 
 import React, { useMemo } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
-import {
-  buildAgeMinutesProfile,
-  type AgeBandId,
-} from '../../utils/mobileAnalyticsSelectors';
+import { buildAgeMinutesProfile, type AgeBandId } from '../../utils/mobileAnalyticsSelectors';
 import { formatAge } from '../../utils/squadViewHelpers';
 
 interface AgeMinutesCurveChartProps {
@@ -20,10 +17,7 @@ interface AgeMinutesCurveChartProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const BAND_ACCENT: Record<
-  AgeBandId,
-  { bar: string; badge: string; heavyPill: string }
-> = {
+const BAND_ACCENT: Record<AgeBandId, { bar: string; badge: string; heavyPill: string }> = {
   developing: {
     bar: 'bg-sky-500',
     badge: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',

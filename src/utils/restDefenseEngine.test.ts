@@ -131,16 +131,13 @@ test('Rest Defence keeps LW and LCM separated on pitch and explains every role i
   const dist = Math.hypot(lw.restX - lcm.restX, lw.restY - lcm.restY);
   assert.ok(
     dist >= 16,
-    `Expected LW (${lw.restX},${lw.restY}) and LCM (${lcm.restX},${lcm.restY}) to stay separated, got dist=${dist.toFixed(1)}`
+    `Expected LW (${lw.restX},${lw.restY}) and LCM (${lcm.restX},${lcm.restY}) to stay separated, got dist=${dist.toFixed(1)}`,
   );
   for (const node of matrix.nodes) {
-    const explanation = getRestDefenseRoleExplanation(
-      node.categoryLabel,
-      node.category
-    );
+    const explanation = getRestDefenseRoleExplanation(node.categoryLabel, node.category);
     assert.ok(
       explanation.length >= 25,
-      `Expected plain-English explanation for ${node.categoryLabel}`
+      `Expected plain-English explanation for ${node.categoryLabel}`,
     );
   }
 });
@@ -164,7 +161,7 @@ test('Phase 2: Inside Forward moves forward, Advanced Wing-Back & Inside Full-Ba
   assert.ok(lwSlot && lw && rb && lb);
   assert.ok(
     lw.ipY < lwSlot.y,
-    `Expected Inside Forward to move forward (ipY ${lw.ipY} < slot.y ${lwSlot.y})`
+    `Expected Inside Forward to move forward (ipY ${lw.ipY} < slot.y ${lwSlot.y})`,
   );
   assert.equal(rb.categoryLabel, 'High Flank Overlapper');
   assert.equal(rb.category, 'ATTACKING_OUTLET');
@@ -178,7 +175,6 @@ test('Phase 2: Inside Forward moves forward, Advanced Wing-Back & Inside Full-Ba
   assert.equal(ram?.ipRole, 'Second Striker');
 });
 
-
 test('classifySlotRestDefenseCategory covers every outfield role family', () => {
   const cases: Array<[string, string, string, string, string]> = [
     ['Goalkeeper', 'Goalkeeper', 'Goalkeeper', 'GOALKEEPER', 'Sweeper / Line Keeper'],
@@ -186,20 +182,92 @@ test('classifySlotRestDefenseCategory covers every outfield role family', () => 
     ['Full-Back', 'Inverted Full-Back', 'Holding Full-Back', 'BASE_ANCHOR', 'Auxiliary 3rd CB'],
     ['Wing-Back', 'Inside Full-Back', 'Pressing Wing-Back', 'BASE_ANCHOR', 'Auxiliary 3rd CB'],
     ['Full-Back', 'Full-Back', 'Holding Full-Back', 'BASE_ANCHOR', 'Tucked Rest-Defense FB'],
-    ['Wing-Back', 'Attacking Wing-Back', 'Pressing Wing-Back', 'ATTACKING_OUTLET', 'High Flank Overlapper'],
+    [
+      'Wing-Back',
+      'Attacking Wing-Back',
+      'Pressing Wing-Back',
+      'ATTACKING_OUTLET',
+      'High Flank Overlapper',
+    ],
     ['Full-Back', 'Full-Back', 'Pressing Full-Back', 'TRANSITION_SHUTTLE', 'Recovery Full-Back'],
-    ['Defensive Midfielder', 'Half-Back', 'Screening Defensive Midfielder', 'BASE_ANCHOR', 'Dropping Half-Back Base'],
-    ['Central Midfielder', 'Central Midfielder', 'Dropping Defensive Midfielder', 'BASE_ANCHOR', 'Dropping Half-Back Base'],
-    ['Defensive Midfielder', 'Defensive Midfielder', 'Screening Defensive Midfielder', 'BASE_ANCHOR', 'Zone 5 Pivot Screen'],
-    ['Central Midfielder', 'Central Midfielder', 'Screening Central Midfielder', 'BASE_ANCHOR', 'Zone 5 Pivot Screen'],
-    ['Central Midfielder', 'Box-to-Box Midfielder', 'Screening Central Midfielder', 'TRANSITION_SHUTTLE', 'Box-to-Box Counter-Presser'],
+    [
+      'Defensive Midfielder',
+      'Half-Back',
+      'Screening Defensive Midfielder',
+      'BASE_ANCHOR',
+      'Dropping Half-Back Base',
+    ],
+    [
+      'Central Midfielder',
+      'Central Midfielder',
+      'Dropping Defensive Midfielder',
+      'BASE_ANCHOR',
+      'Dropping Half-Back Base',
+    ],
+    [
+      'Defensive Midfielder',
+      'Defensive Midfielder',
+      'Screening Defensive Midfielder',
+      'BASE_ANCHOR',
+      'Zone 5 Pivot Screen',
+    ],
+    [
+      'Central Midfielder',
+      'Central Midfielder',
+      'Screening Central Midfielder',
+      'BASE_ANCHOR',
+      'Zone 5 Pivot Screen',
+    ],
+    [
+      'Central Midfielder',
+      'Box-to-Box Midfielder',
+      'Screening Central Midfielder',
+      'TRANSITION_SHUTTLE',
+      'Box-to-Box Counter-Presser',
+    ],
     ['Winger', 'Winger', 'Tracking Winger', 'TRANSITION_SHUTTLE', 'Tracking Wide Shuttle'],
-    ['Wide Midfielder', 'Wide Midfielder', 'Wide Outlet Winger', 'ATTACKING_OUTLET', 'Wide Counter Outlet'],
-    ['Attacking Midfielder', 'Attacking Midfielder', 'Tracking Attacking Midfielder', 'TRANSITION_SHUTTLE', 'Half-Space Recovery AM'],
-    ['Attacking Midfielder', 'Attacking Midfielder', 'Pressing Attacking Midfielder', 'ATTACKING_OUTLET', 'High Line Breaker'],
-    ['Striker', 'Deep-Lying Forward', 'Pressing Forward', 'TRANSITION_SHUTTLE', 'Pressing Link Forward'],
-    ['Striker', 'Advanced Forward', 'Tracking Forward', 'TRANSITION_SHUTTLE', 'Pressing Link Forward'],
-    ['Striker', 'Advanced Forward', 'Pressing Forward', 'ATTACKING_OUTLET', 'Vertical Pin / Outlet'],
+    [
+      'Wide Midfielder',
+      'Wide Midfielder',
+      'Wide Outlet Winger',
+      'ATTACKING_OUTLET',
+      'Wide Counter Outlet',
+    ],
+    [
+      'Attacking Midfielder',
+      'Attacking Midfielder',
+      'Tracking Attacking Midfielder',
+      'TRANSITION_SHUTTLE',
+      'Half-Space Recovery AM',
+    ],
+    [
+      'Attacking Midfielder',
+      'Attacking Midfielder',
+      'Pressing Attacking Midfielder',
+      'ATTACKING_OUTLET',
+      'High Line Breaker',
+    ],
+    [
+      'Striker',
+      'Deep-Lying Forward',
+      'Pressing Forward',
+      'TRANSITION_SHUTTLE',
+      'Pressing Link Forward',
+    ],
+    [
+      'Striker',
+      'Advanced Forward',
+      'Tracking Forward',
+      'TRANSITION_SHUTTLE',
+      'Pressing Link Forward',
+    ],
+    [
+      'Striker',
+      'Advanced Forward',
+      'Pressing Forward',
+      'ATTACKING_OUTLET',
+      'Vertical Pin / Outlet',
+    ],
   ];
 
   for (const [positionGroup, ipRole, oopRole, category, label] of cases) {
@@ -241,7 +309,16 @@ test('classifySlotRestDefenseCategory marks which roles form the rear and screen
 
 test('getRestDefenseRoleExplanation falls back to the category when the label is unknown', () => {
   assert.match(getRestDefenseRoleExplanation('Unlisted', 'BASE_ANCHOR'), /Stays behind the ball/);
-  assert.match(getRestDefenseRoleExplanation('Unlisted', 'TRANSITION_SHUTTLE'), /Shuttles between attack and defence/);
-  assert.match(getRestDefenseRoleExplanation('Unlisted', 'ATTACKING_OUTLET'), /Stays high up the pitch/);
-  assert.match(getRestDefenseRoleExplanation('Unlisted', 'GOALKEEPER'), /Protects the space behind/);
+  assert.match(
+    getRestDefenseRoleExplanation('Unlisted', 'TRANSITION_SHUTTLE'),
+    /Shuttles between attack and defence/,
+  );
+  assert.match(
+    getRestDefenseRoleExplanation('Unlisted', 'ATTACKING_OUTLET'),
+    /Stays high up the pitch/,
+  );
+  assert.match(
+    getRestDefenseRoleExplanation('Unlisted', 'GOALKEEPER'),
+    /Protects the space behind/,
+  );
 });

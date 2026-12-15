@@ -20,10 +20,7 @@ import {
   getSortCategoryForKey,
   getSortOptionsForCategory,
 } from './squadSortCatalog';
-import {
-  buildHeadToHeadComparison,
-  resolveCompareTrayComparable,
-} from './headToHeadComparison';
+import { buildHeadToHeadComparison, resolveCompareTrayComparable } from './headToHeadComparison';
 import { PitchZoneHeatmap } from '../components/charts/PitchZoneHeatmap';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
 import { HeadToHeadPanel } from '../components/HeadToHeadPanel';
@@ -71,8 +68,7 @@ function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
       overrides.pressuresAttempted === undefined ? 140 : overrides.pressuresAttempted,
     pressuresCompleted:
       overrides.pressuresCompleted === undefined ? 56 : overrides.pressuresCompleted,
-    pressuresPer90:
-      'pressuresPer90' in overrides ? overrides.pressuresPer90 : 14.0,
+    pressuresPer90: 'pressuresPer90' in overrides ? overrides.pressuresPer90 : 14.0,
     pressureSuccessPct:
       overrides.pressureSuccessPct === undefined ? 40 : overrides.pressureSuccessPct,
     xGPrevented: overrides.xGPrevented,
@@ -110,7 +106,7 @@ function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
 test('R132: SQUAD_SORT_CATEGORIES cover all 5 categories with unique, cleanly ordered metrics', () => {
   assert.deepEqual(
     SQUAD_SORT_CATEGORIES.map((c) => c.id),
-    ['core', 'stats', 'physical', 'contracts', 'attributes']
+    ['core', 'stats', 'physical', 'contracts', 'attributes'],
   );
 
   const keys = SQUAD_SORT_OPTIONS.map((o) => o.value);
@@ -267,7 +263,7 @@ test('R132: filterAndSortSquadRows sorts across new metrics, attributes, GK stat
     undefined,
     null,
     null,
-    extraScores
+    extraScores,
   );
 
   const sortIds = (sortKey: SquadSortKey, sortDir: 'asc' | 'desc' = 'desc') =>
@@ -330,16 +326,10 @@ test('R132: formatActiveSortBadge formats every metric category cleanly with -- 
     pressuresPer90: null,
   });
 
-  const [row1, row2] = buildEnrichedSquadRows(
-    [player, missingPlayer],
-    undefined,
-    null,
-    null,
-    {
-      roleFitById: new Map([['p1', 79]]),
-      metaScoreById: new Map([['p1', 13.4]]),
-    }
-  );
+  const [row1, row2] = buildEnrichedSquadRows([player, missingPlayer], undefined, null, null, {
+    roleFitById: new Map([['p1', 79]]),
+    metaScoreById: new Map([['p1', 13.4]]),
+  });
 
   // Always-visible card metrics return null
   assert.equal(formatActiveSortBadge(row1, 'position'), null);
@@ -350,7 +340,10 @@ test('R132: formatActiveSortBadge formats every metric category cleanly with -- 
   assert.deepEqual(formatActiveSortBadge(row1, 'metaScore'), { label: 'Meta', value: '13.4' });
   assert.deepEqual(formatActiveSortBadge(row1, 'attr_pace'), { label: 'Pac', value: '13' });
   assert.deepEqual(formatActiveSortBadge(row1, 'xGPer90'), { label: 'xG/90', value: '0.24' });
-  assert.deepEqual(formatActiveSortBadge(row1, 'pressuresPer90'), { label: 'Pr/90', value: '14.0' });
+  assert.deepEqual(formatActiveSortBadge(row1, 'pressuresPer90'), {
+    label: 'Pr/90',
+    value: '14.0',
+  });
   assert.deepEqual(formatActiveSortBadge(row1, 'xGPrevented'), { label: 'xGP', value: '+1.25' });
   assert.deepEqual(formatActiveSortBadge(row1, 'apps'), { label: 'Mins', value: "900'" });
   assert.deepEqual(formatActiveSortBadge(row1, 'appearances'), { label: 'Apps', value: '10' });
@@ -445,7 +438,7 @@ test('R133: buildHeadToHeadComparison supports GK matchups, shortlist-vs-shortli
   assert.equal(gkModel.mode, 'squad_vs_squad');
   assert.deepEqual(
     gkModel.outputRows.map((r) => r.key),
-    ['rating', 'savesPer90', 'xGPrevented']
+    ['rating', 'savesPer90', 'xGPrevented'],
   );
   assert.ok(gkModel.edges.some((e) => e.category === 'Shot Stopping'));
 
@@ -492,7 +485,7 @@ test('R133: buildHeadToHeadComparison supports GK matchups, shortlist-vs-shortli
       demandedWageEur: 620,
       attributes: {},
     },
-    [gk1, gk2]
+    [gk1, gk2],
   );
   assert.equal('ipRole' in resolvedSquad, true);
 
@@ -501,7 +494,13 @@ test('R133: buildHeadToHeadComparison supports GK matchups, shortlist-vs-shortli
 });
 
 test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZoneHeatmap render cleanly', () => {
-  const p1 = makePlayer({ id: 'p1', name: 'Nathan Kaninda', position: 'AMR', ability: 4.5, wagePw: 625 });
+  const p1 = makePlayer({
+    id: 'p1',
+    name: 'Nathan Kaninda',
+    position: 'AMR',
+    ability: 4.5,
+    wagePw: 625,
+  });
   const p2 = makePlayer({
     id: 'p2',
     name: 'Matteo Polizzi',
@@ -520,7 +519,7 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
       setCompareAId: () => undefined,
       setCompareBId: () => undefined,
       onAskAnalyst: () => undefined,
-    })
+    }),
   );
   assert.match(compareHtml, /Head-to-Head/);
   assert.match(compareHtml, />Charts</);
@@ -533,16 +532,31 @@ test('R133 & R134: Unified SquadCompareView, HeadToHeadPanel, and 14-zone PitchZ
   const h2hHtml = renderToStaticMarkup(
     React.createElement(HeadToHeadPanel, {
       model: buildHeadToHeadComparison(p1, p2),
-    })
+    }),
   );
   assert.match(h2hHtml, /Nathan Kaninda/);
   assert.match(h2hHtml, /Matteo Polizzi/);
 
   // 14-zone PitchZoneHeatmap renders LM, RM, LWB, RWB alongside the original 10 zones
   const pitchHtml = renderToStaticMarkup(
-    React.createElement(PitchZoneHeatmap, { players: [p1, p2, p3] })
+    React.createElement(PitchZoneHeatmap, { players: [p1, p2, p3] }),
   );
-  for (const zone of ['ST', 'LW', 'AM', 'RW', 'LM', 'CM', 'RM', 'LWB', 'DM', 'RWB', 'LB', 'CB', 'RB', 'GK']) {
+  for (const zone of [
+    'ST',
+    'LW',
+    'AM',
+    'RW',
+    'LM',
+    'CM',
+    'RM',
+    'LWB',
+    'DM',
+    'RWB',
+    'LB',
+    'CB',
+    'RB',
+    'GK',
+  ]) {
     assert.ok(pitchHtml.includes(`>${zone}<`), `PitchZoneHeatmap renders ${zone}`);
   }
 });

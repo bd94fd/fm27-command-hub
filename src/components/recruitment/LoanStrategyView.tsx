@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Compass,
-  ShieldAlert,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Compass, ShieldAlert, Sparkles } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
@@ -72,7 +66,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                 type="button"
                 onClick={() =>
                   onAskAnalyst(
-                    `Build a complete Incoming & Outgoing Loan Plan calibrated specifically for our club level (${leagueLevelCalibration.clubTierLabel}) and league (${leagueLevelCalibration.standingContextLabel}, starter attr baseline >= ${leagueLevelCalibration.starterAttrBaseline}/20). Cover: 1) Which exact positions to loan IN and on what wage share, 2) Which U21 prospects to loan OUT for regular men's minutes (and who NOT to loan out), and 3) Any surplus earners we should offer out on wage-relief loans.`
+                    `Build a complete Incoming & Outgoing Loan Plan calibrated specifically for our club level (${leagueLevelCalibration.clubTierLabel}) and league (${leagueLevelCalibration.standingContextLabel}, starter attr baseline >= ${leagueLevelCalibration.starterAttrBaseline}/20). Cover: 1) Which exact positions to loan IN and on what wage share, 2) Which U21 prospects to loan OUT for regular men's minutes (and who NOT to loan out), and 3) Any surplus earners we should offer out on wage-relief loans.`,
                   )
                 }
                 className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
@@ -105,9 +99,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="text-2xs uppercase tracking-wider text-slate-400">
-              Dev Loans Out
-            </div>
+            <div className="text-2xs uppercase tracking-wider text-slate-400">Dev Loans Out</div>
             <div className="mt-0.5 font-bold text-emerald-300">
               {loanAdvice.developmentLoansOut.length} Prospect
               {loanAdvice.developmentLoansOut.length === 1 ? '' : 's'}
@@ -153,14 +145,13 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
         {loanAdvice.incomingLoanPriorities.length === 0 ? (
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
             Your core 4-3-3 positional depth is already covered internally for{' '}
-            <strong>{leagueLevelCalibration.competitionName}</strong>. Only add an
-            incoming loanee if a higher-tier U21 becomes available at{' '}
-            <strong>{formatExactMoney(0, currencySymbol)} fee / 0% wage share</strong> and clearly beats your{' '}
-            <strong>
-              {tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor
-            </strong>{' '}
-            (key attributes ≥ {leagueLevelCalibration.standoutAttrBaseline}/20) —
-            never bring in paid rotation loanees who block your own U21 pathway.
+            <strong>{leagueLevelCalibration.competitionName}</strong>. Only add an incoming loanee
+            if a higher-tier U21 becomes available at{' '}
+            <strong>{formatExactMoney(0, currencySymbol)} fee / 0% wage share</strong> and clearly
+            beats your{' '}
+            <strong>{tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor</strong> (key
+            attributes ≥ {leagueLevelCalibration.standoutAttrBaseline}/20) — never bring in paid
+            rotation loanees who block your own U21 pathway.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -177,15 +168,11 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     {item.reason}
                   </span>
                 </div>
-                <p className="type-body text-slate-300 leading-relaxed">
-                  {item.rationale}
-                </p>
+                <p className="type-body text-slate-300 leading-relaxed">{item.rationale}</p>
                 <div className="text-micro font-mono text-emerald-300">
                   Terms: {item.recommendedWageSplitLabel}
                 </div>
-                <div className="text-micro text-slate-400">
-                  Profile: {item.targetRoles}
-                </div>
+                <div className="text-micro text-slate-400">Profile: {item.targetRoles}</div>
                 {loanCandidatesCount > 0 && (
                   <div className="pt-1">
                     <button
@@ -217,10 +204,9 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
 
         {loanAdvice.developmentLoansOut.length === 0 ? (
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
-            No 18–23yo developing prospects need an outgoing loan right now —
-            First-Team Ready U21s ({tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★+)
-            are needed in your matchday squad, and 15–17yo raw academy players
-            develop best in U18/U21 training with mentoring.
+            No 18–23yo developing prospects need an outgoing loan right now — First-Team Ready U21s
+            ({tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★+) are needed in your matchday
+            squad, and 15–17yo raw academy players develop best in U18/U21 training with mentoring.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -244,9 +230,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     {item.player.ability.toFixed(1)}★/{item.player.potential.toFixed(1)}★
                   </span>
                 </div>
-                <p className="type-body text-slate-300 leading-relaxed">
-                  {item.rationale}
-                </p>
+                <p className="type-body text-slate-300 leading-relaxed">{item.rationale}</p>
                 <div className="text-micro text-emerald-300 font-medium">
                   Action: {item.recommendedMove}
                 </div>
@@ -269,11 +253,11 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           ) : (
             <div className="space-y-2">
               <p className="type-body text-slate-300">
-                At <strong>{leagueLevelCalibration.clubTierLabel}</strong> level,
-                rival clubs often hesitate to pay cash fees. If permanent bids do
-                not land for these transfer-listed/surplus earners, offer via{' '}
-                <strong>TransferRoom for Loan (50%–100% wage share)</strong> to
-                cut weekly payroll burn immediately:
+                At <strong>{leagueLevelCalibration.clubTierLabel}</strong> level, rival clubs often
+                hesitate to pay cash fees. If permanent bids do not land for these
+                transfer-listed/surplus earners, offer via{' '}
+                <strong>TransferRoom for Loan (50%–100% wage share)</strong> to cut weekly payroll
+                burn immediately:
               </p>
               <div className="space-y-1.5">
                 {loanAdvice.wageReliefLoanFallbacks.slice(0, 6).map((item) => (
@@ -309,8 +293,8 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           {loanAdvice.doNotLoanGuardrails.length > 0 && (
             <div className="space-y-1.5">
               <p className="type-body text-slate-300">
-                Keep these U21 players in your first-team squad — they already
-                start or cover senior departures:
+                Keep these U21 players in your first-team squad — they already start or cover senior
+                departures:
               </p>
               {loanAdvice.doNotLoanGuardrails.slice(0, 6).map((item) => (
                 <div

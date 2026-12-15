@@ -67,9 +67,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const { currencySymbol } = useCurrency();
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
   const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
-  const [selectedCategory, setSelectedCategory] = useState<
-    'All' | KnowledgeCategory
-  >('All');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
   const [verifyInput, setVerifyInput] = useState('');
   const accuracyCheckerHeadingId = useId();
 
@@ -98,9 +96,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const [posGroupFilter, setPosGroupFilter] = useState<string>('All');
 
   const results = useMemo(() => {
-    const base = query.trim()
-      ? searchFm27KnowledgeBase(query, 12)
-      : FM27_KNOWLEDGE_BASE;
+    const base = query.trim() ? searchFm27KnowledgeBase(query, 12) : FM27_KNOWLEDGE_BASE;
     if (selectedCategory === 'All') return base;
     return base.filter((e) => e.category === selectedCategory);
   }, [query, selectedCategory]);
@@ -332,12 +328,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           key={item.id}
                           className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1"
                         >
-                          <div className="text-xs font-bold text-white">
-                            {item.title}
-                          </div>
-                          <p className="type-body text-slate-300 leading-snug">
-                            {item.short}
-                          </p>
+                          <div className="text-xs font-bold text-white">{item.title}</div>
+                          <p className="type-body text-slate-300 leading-snug">{item.short}</p>
                           <p className="type-body text-emerald-300 leading-snug">
                             {item.howToRead}
                           </p>
@@ -347,15 +339,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   </div>
 
                   <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1.5">
-                    <div className="text-xs font-bold text-white">
-                      AI Analyst Reasoning Levels
-                    </div>
+                    <div className="text-xs font-bold text-white">AI Analyst Reasoning Levels</div>
                     <div className="space-y-1">
                       {ANALYST_LEVEL_OPTIONS.map((opt) => (
-                        <div
-                          key={opt.id}
-                          className="text-micro text-slate-300 leading-snug"
-                        >
+                        <div key={opt.id} className="text-micro text-slate-300 leading-snug">
                           <strong className="text-emerald-300">
                             {opt.label} ({opt.speedLabel}):
                           </strong>{' '}
@@ -383,15 +370,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       </span>
                     </div>
                     <h3 className="text-sm font-bold text-white">{entry.title}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      {entry.summary}
-                    </p>
+                    <p className="text-xs text-slate-400 leading-relaxed">{entry.summary}</p>
                     <ul className="space-y-1 pt-1">
                       {entry.keyFacts.map((fact, idx) => (
-                        <li
-                          key={idx}
-                          className="text-xs text-slate-300 flex items-start gap-2"
-                        >
+                        <li key={idx} className="text-xs text-slate-300 flex items-start gap-2">
                           <span className="text-emerald-400 mt-0.5">•</span>
                           <span>{fact}</span>
                         </li>
@@ -490,105 +472,100 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                               phase: role.rawPhase,
                               priorities: role.priorities,
                             },
-                            3
+                            3,
                           )
                         : [];
                     return (
-                    <div
-                      key={role.id}
-                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold text-white">
-                            {role.name}
-                          </h3>
-                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
-                            {role.positionGroup}
+                      <div
+                        key={role.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-white">{role.name}</h3>
+                            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                              {role.positionGroup}
+                            </span>
+                          </div>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
+                              role.phase === 'IP'
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                            }`}
+                          >
+                            {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
                           </span>
                         </div>
-                        <span
-                          className={`rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
-                            role.phase === 'IP'
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                              : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                          }`}
-                        >
-                          {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
-                        </span>
-                      </div>
 
-                      <div className="space-y-1 text-micro">
-                        <div className="flex flex-wrap gap-1 items-center">
-                          <span className="text-slate-400 font-semibold mr-1">
-                            Primary:
-                          </span>
-                          {role.primaryAttributes.map((attr) => (
-                            <span
-                              key={`p-${attr}`}
-                              className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-emerald-300"
-                            >
-                              {attr}
-                            </span>
-                          ))}
-                        </div>
-                        {role.secondaryAttributes.length > 0 && (
+                        <div className="space-y-1 text-micro">
                           <div className="flex flex-wrap gap-1 items-center">
-                            <span className="text-slate-400 font-semibold mr-1">
-                              Secondary:
-                            </span>
-                            {role.secondaryAttributes.map((attr) => (
+                            <span className="text-slate-400 font-semibold mr-1">Primary:</span>
+                            {role.primaryAttributes.map((attr) => (
                               <span
-                                key={`s-${attr}`}
-                                className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-slate-300"
+                                key={`p-${attr}`}
+                                className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-emerald-300"
                               >
                                 {attr}
                               </span>
                             ))}
                           </div>
+                          {role.secondaryAttributes.length > 0 && (
+                            <div className="flex flex-wrap gap-1 items-center">
+                              <span className="text-slate-400 font-semibold mr-1">Secondary:</span>
+                              {role.secondaryAttributes.map((attr) => (
+                                <span
+                                  key={`s-${attr}`}
+                                  className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-slate-300"
+                                >
+                                  {attr}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {topMatches.length > 0 ? (
+                          <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                            <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
+                              <Users className="h-3 w-3 text-emerald-400" />
+                              Best-Suited Players in Your Squad
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                              {topMatches.map((m) => (
+                                <div
+                                  key={m.player.id}
+                                  className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-micro"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-semibold text-slate-100 truncate">
+                                      {m.player.name}
+                                    </span>
+                                    <span className="font-mono font-bold text-emerald-400 shrink-0">
+                                      {m.fitPct}%
+                                    </span>
+                                  </div>
+                                  <div className="text-2xs font-mono text-slate-400">
+                                    {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
+                                    {formatWeeklyWage(m.player.wagePw, currencySymbol)}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : players.length > 0 ? (
+                          <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                            No natural/accomplished fits (&ge;15/20) in your active {players.length}
+                            -player squad for {role.name}.
+                          </div>
+                        ) : (
+                          <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                            Load a .fm save to rank your squad&apos;s best fits for {role.name}.
+                          </div>
                         )}
                       </div>
-
-                      {topMatches.length > 0 ? (
-                        <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
-                            <Users className="h-3 w-3 text-emerald-400" />
-                            Best-Suited Players in Your Squad
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                            {topMatches.map((m) => (
-                              <div
-                                key={m.player.id}
-                                className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-micro"
-                              >
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="font-semibold text-slate-100 truncate">
-                                    {m.player.name}
-                                  </span>
-                                  <span className="font-mono font-bold text-emerald-400 shrink-0">
-                                    {m.fitPct}%
-                                  </span>
-                                </div>
-                                <div className="text-2xs font-mono text-slate-400">
-                                  {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
-                                  {formatWeeklyWage(m.player.wagePw, currencySymbol)}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : players.length > 0 ? (
-                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
-                          No natural/accomplished fits (&ge;15/20) in your active {players.length}-player squad for {role.name}.
-                        </div>
-                      ) : (
-                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
-                          Load a .fm save to rank your squad&apos;s best fits for {role.name}.
-                        </div>
-                      )}
-                    </div>
-                  );
-                });
+                    );
+                  });
                 })()}
               </div>
             </div>

@@ -16,11 +16,7 @@ import {
 } from './fm27RoleMatcher';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
-export type FormationPresetKey =
-  | '4-3-3 DM Wide'
-  | '4-2-3-1 DM AM Wide'
-  | '4-4-2'
-  | '3-4-2-1';
+export type FormationPresetKey = '4-3-3 DM Wide' | '4-2-3-1 DM AM Wide' | '4-4-2' | '3-4-2-1';
 
 export interface PlayerDurabilityProfile {
   score: number;
@@ -37,9 +33,7 @@ export interface PlayerDurabilityProfile {
  * Natural Fitness, Match Sharpness, and Injury-Proneness instead of volatile
  * single-day Condition % that fluctuates every in-game day.
  */
-export function computeDurabilityProfile(
-  player: PlayerRecord
-): PlayerDurabilityProfile {
+export function computeDurabilityProfile(player: PlayerRecord): PlayerDurabilityProfile {
   const stamina = Number(player.attributes?.stamina) || 10;
   const naturalFitness = Number(player.attributes?.naturalFitness) || 10;
   const sharpness =
@@ -47,7 +41,7 @@ export function computeDurabilityProfile(
       ? Math.round(player.sharpness)
       : null;
   const isInjuryProne = Boolean(
-    player.scoutBadges?.some((b) => b.toLowerCase().includes('injury'))
+    player.scoutBadges?.some((b) => b.toLowerCase().includes('injury')),
   );
 
   // Weighted durability score (0–100): Stamina (45%) + Natural Fitness (35%) + Sharpness (20%)
@@ -97,56 +91,452 @@ export interface FormationSlotTemplate {
 
 export const FORMATION_PRESETS: Record<FormationPresetKey, FormationSlotTemplate[]> = {
   '4-3-3 DM Wide': [
-    { slotId: 'GK', label: 'GK', positionGroup: 'Goalkeeper', defaultIpRole: 'No-Nonsense Goalkeeper', defaultOopRole: 'Line-Holding Keeper', flank: 'C', x: 50, y: 90 },
-    { slotId: 'DR', label: 'RB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'R', x: 87, y: 74 },
-    { slotId: 'DCR', label: 'RCB', positionGroup: 'Centre-Back', defaultIpRole: 'Ball-Playing Centre-Back', defaultOopRole: 'Covering Centre-Back', flank: 'C', x: 63, y: 78 },
-    { slotId: 'DCL', label: 'LCB', positionGroup: 'Centre-Back', defaultIpRole: 'Centre-Back', defaultOopRole: 'Stopping Centre-Back', flank: 'C', x: 37, y: 78 },
-    { slotId: 'DL', label: 'LB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'L', x: 13, y: 74 },
-    { slotId: 'DM', label: 'DM', positionGroup: 'Defensive Midfielder', defaultIpRole: 'Defensive Midfielder', defaultOopRole: 'Screening Defensive Midfielder', flank: 'C', x: 50, y: 60 },
-    { slotId: 'MCR', label: 'RCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Channel Midfielder', defaultOopRole: 'Pressing Central Midfielder', flank: 'R', x: 68, y: 46 },
-    { slotId: 'MCL', label: 'LCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Box-to-Box Midfielder', defaultOopRole: 'Screening Central Midfielder', flank: 'L', x: 32, y: 46 },
-    { slotId: 'AMR', label: 'RW', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Winger', defaultOopRole: 'Tracking Winger', flank: 'R', x: 84, y: 27 },
-    { slotId: 'AML', label: 'LW', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Inside Forward', defaultOopRole: 'Tracking Winger', flank: 'L', x: 16, y: 27 },
-    { slotId: 'ST', label: 'ST', positionGroup: 'Striker', defaultIpRole: 'Channel Forward', defaultOopRole: 'Central Outlet Centre Forward', flank: 'C', x: 50, y: 13 },
+    {
+      slotId: 'GK',
+      label: 'GK',
+      positionGroup: 'Goalkeeper',
+      defaultIpRole: 'No-Nonsense Goalkeeper',
+      defaultOopRole: 'Line-Holding Keeper',
+      flank: 'C',
+      x: 50,
+      y: 90,
+    },
+    {
+      slotId: 'DR',
+      label: 'RB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'R',
+      x: 87,
+      y: 74,
+    },
+    {
+      slotId: 'DCR',
+      label: 'RCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Ball-Playing Centre-Back',
+      defaultOopRole: 'Covering Centre-Back',
+      flank: 'C',
+      x: 63,
+      y: 78,
+    },
+    {
+      slotId: 'DCL',
+      label: 'LCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Centre-Back',
+      defaultOopRole: 'Stopping Centre-Back',
+      flank: 'C',
+      x: 37,
+      y: 78,
+    },
+    {
+      slotId: 'DL',
+      label: 'LB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'L',
+      x: 13,
+      y: 74,
+    },
+    {
+      slotId: 'DM',
+      label: 'DM',
+      positionGroup: 'Defensive Midfielder',
+      defaultIpRole: 'Defensive Midfielder',
+      defaultOopRole: 'Screening Defensive Midfielder',
+      flank: 'C',
+      x: 50,
+      y: 60,
+    },
+    {
+      slotId: 'MCR',
+      label: 'RCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Channel Midfielder',
+      defaultOopRole: 'Pressing Central Midfielder',
+      flank: 'R',
+      x: 68,
+      y: 46,
+    },
+    {
+      slotId: 'MCL',
+      label: 'LCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Box-to-Box Midfielder',
+      defaultOopRole: 'Screening Central Midfielder',
+      flank: 'L',
+      x: 32,
+      y: 46,
+    },
+    {
+      slotId: 'AMR',
+      label: 'RW',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Winger',
+      defaultOopRole: 'Tracking Winger',
+      flank: 'R',
+      x: 84,
+      y: 27,
+    },
+    {
+      slotId: 'AML',
+      label: 'LW',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Inside Forward',
+      defaultOopRole: 'Tracking Winger',
+      flank: 'L',
+      x: 16,
+      y: 27,
+    },
+    {
+      slotId: 'ST',
+      label: 'ST',
+      positionGroup: 'Striker',
+      defaultIpRole: 'Channel Forward',
+      defaultOopRole: 'Central Outlet Centre Forward',
+      flank: 'C',
+      x: 50,
+      y: 13,
+    },
   ],
   '4-2-3-1 DM AM Wide': [
-    { slotId: 'GK', label: 'GK', positionGroup: 'Goalkeeper', defaultIpRole: 'No-Nonsense Goalkeeper', defaultOopRole: 'Line-Holding Keeper', flank: 'C', x: 50, y: 90 },
-    { slotId: 'DR', label: 'RB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'R', x: 87, y: 74 },
-    { slotId: 'DCR', label: 'RCB', positionGroup: 'Centre-Back', defaultIpRole: 'Ball-Playing Centre-Back', defaultOopRole: 'Covering Centre-Back', flank: 'C', x: 63, y: 78 },
-    { slotId: 'DCL', label: 'LCB', positionGroup: 'Centre-Back', defaultIpRole: 'Centre-Back', defaultOopRole: 'Stopping Centre-Back', flank: 'C', x: 37, y: 78 },
-    { slotId: 'DL', label: 'LB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'L', x: 13, y: 74 },
-    { slotId: 'DMR', label: 'RDM', positionGroup: 'Defensive Midfielder', defaultIpRole: 'Defensive Midfielder', defaultOopRole: 'Screening Defensive Midfielder', flank: 'R', x: 64, y: 58 },
-    { slotId: 'DML', label: 'LDM', positionGroup: 'Defensive Midfielder', defaultIpRole: 'Deep-Lying Playmaker', defaultOopRole: 'Dropping Defensive Midfielder', flank: 'L', x: 36, y: 58 },
-    { slotId: 'AMR', label: 'RW', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Winger', defaultOopRole: 'Tracking Winger', flank: 'R', x: 84, y: 33 },
-    { slotId: 'AMC', label: 'AM', positionGroup: 'Attacking Midfielder', defaultIpRole: 'Advanced Playmaker', defaultOopRole: 'Tracking Attacking Midfielder', flank: 'C', x: 50, y: 33 },
-    { slotId: 'AML', label: 'LW', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Inside Forward', defaultOopRole: 'Tracking Winger', flank: 'L', x: 16, y: 33 },
-    { slotId: 'ST', label: 'ST', positionGroup: 'Striker', defaultIpRole: 'Channel Forward', defaultOopRole: 'Central Outlet Centre Forward', flank: 'C', x: 50, y: 13 },
+    {
+      slotId: 'GK',
+      label: 'GK',
+      positionGroup: 'Goalkeeper',
+      defaultIpRole: 'No-Nonsense Goalkeeper',
+      defaultOopRole: 'Line-Holding Keeper',
+      flank: 'C',
+      x: 50,
+      y: 90,
+    },
+    {
+      slotId: 'DR',
+      label: 'RB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'R',
+      x: 87,
+      y: 74,
+    },
+    {
+      slotId: 'DCR',
+      label: 'RCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Ball-Playing Centre-Back',
+      defaultOopRole: 'Covering Centre-Back',
+      flank: 'C',
+      x: 63,
+      y: 78,
+    },
+    {
+      slotId: 'DCL',
+      label: 'LCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Centre-Back',
+      defaultOopRole: 'Stopping Centre-Back',
+      flank: 'C',
+      x: 37,
+      y: 78,
+    },
+    {
+      slotId: 'DL',
+      label: 'LB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'L',
+      x: 13,
+      y: 74,
+    },
+    {
+      slotId: 'DMR',
+      label: 'RDM',
+      positionGroup: 'Defensive Midfielder',
+      defaultIpRole: 'Defensive Midfielder',
+      defaultOopRole: 'Screening Defensive Midfielder',
+      flank: 'R',
+      x: 64,
+      y: 58,
+    },
+    {
+      slotId: 'DML',
+      label: 'LDM',
+      positionGroup: 'Defensive Midfielder',
+      defaultIpRole: 'Deep-Lying Playmaker',
+      defaultOopRole: 'Dropping Defensive Midfielder',
+      flank: 'L',
+      x: 36,
+      y: 58,
+    },
+    {
+      slotId: 'AMR',
+      label: 'RW',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Winger',
+      defaultOopRole: 'Tracking Winger',
+      flank: 'R',
+      x: 84,
+      y: 33,
+    },
+    {
+      slotId: 'AMC',
+      label: 'AM',
+      positionGroup: 'Attacking Midfielder',
+      defaultIpRole: 'Advanced Playmaker',
+      defaultOopRole: 'Tracking Attacking Midfielder',
+      flank: 'C',
+      x: 50,
+      y: 33,
+    },
+    {
+      slotId: 'AML',
+      label: 'LW',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Inside Forward',
+      defaultOopRole: 'Tracking Winger',
+      flank: 'L',
+      x: 16,
+      y: 33,
+    },
+    {
+      slotId: 'ST',
+      label: 'ST',
+      positionGroup: 'Striker',
+      defaultIpRole: 'Channel Forward',
+      defaultOopRole: 'Central Outlet Centre Forward',
+      flank: 'C',
+      x: 50,
+      y: 13,
+    },
   ],
   '4-4-2': [
-    { slotId: 'GK', label: 'GK', positionGroup: 'Goalkeeper', defaultIpRole: 'No-Nonsense Goalkeeper', defaultOopRole: 'Line-Holding Keeper', flank: 'C', x: 50, y: 90 },
-    { slotId: 'DR', label: 'RB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'R', x: 87, y: 74 },
-    { slotId: 'DCR', label: 'RCB', positionGroup: 'Centre-Back', defaultIpRole: 'Ball-Playing Centre-Back', defaultOopRole: 'Covering Centre-Back', flank: 'C', x: 63, y: 78 },
-    { slotId: 'DCL', label: 'LCB', positionGroup: 'Centre-Back', defaultIpRole: 'Centre-Back', defaultOopRole: 'Stopping Centre-Back', flank: 'C', x: 37, y: 78 },
-    { slotId: 'DL', label: 'LB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Full-Back', defaultOopRole: 'Holding Full-Back', flank: 'L', x: 13, y: 74 },
-    { slotId: 'MR', label: 'RM', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Winger', defaultOopRole: 'Tracking Wide Midfielder', flank: 'R', x: 87, y: 47 },
-    { slotId: 'MCR', label: 'RCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Deep-Lying Playmaker', defaultOopRole: 'Screening Central Midfielder', flank: 'C', x: 63, y: 50 },
-    { slotId: 'MCL', label: 'LCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Box-to-Box Midfielder', defaultOopRole: 'Pressing Central Midfielder', flank: 'C', x: 37, y: 50 },
-    { slotId: 'ML', label: 'LM', positionGroup: 'Wide Midfielder / Winger', defaultIpRole: 'Wide Midfielder', defaultOopRole: 'Tracking Wide Midfielder', flank: 'L', x: 13, y: 47 },
-    { slotId: 'STR', label: 'RST', positionGroup: 'Striker', defaultIpRole: 'Channel Forward', defaultOopRole: 'Central Outlet Centre Forward', flank: 'R', x: 64, y: 16 },
-    { slotId: 'STL', label: 'LST', positionGroup: 'Striker', defaultIpRole: 'Deep-Lying Forward', defaultOopRole: 'Tracking Centre Forward', flank: 'L', x: 36, y: 16 },
+    {
+      slotId: 'GK',
+      label: 'GK',
+      positionGroup: 'Goalkeeper',
+      defaultIpRole: 'No-Nonsense Goalkeeper',
+      defaultOopRole: 'Line-Holding Keeper',
+      flank: 'C',
+      x: 50,
+      y: 90,
+    },
+    {
+      slotId: 'DR',
+      label: 'RB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'R',
+      x: 87,
+      y: 74,
+    },
+    {
+      slotId: 'DCR',
+      label: 'RCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Ball-Playing Centre-Back',
+      defaultOopRole: 'Covering Centre-Back',
+      flank: 'C',
+      x: 63,
+      y: 78,
+    },
+    {
+      slotId: 'DCL',
+      label: 'LCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Centre-Back',
+      defaultOopRole: 'Stopping Centre-Back',
+      flank: 'C',
+      x: 37,
+      y: 78,
+    },
+    {
+      slotId: 'DL',
+      label: 'LB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Full-Back',
+      defaultOopRole: 'Holding Full-Back',
+      flank: 'L',
+      x: 13,
+      y: 74,
+    },
+    {
+      slotId: 'MR',
+      label: 'RM',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Winger',
+      defaultOopRole: 'Tracking Wide Midfielder',
+      flank: 'R',
+      x: 87,
+      y: 47,
+    },
+    {
+      slotId: 'MCR',
+      label: 'RCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Deep-Lying Playmaker',
+      defaultOopRole: 'Screening Central Midfielder',
+      flank: 'C',
+      x: 63,
+      y: 50,
+    },
+    {
+      slotId: 'MCL',
+      label: 'LCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Box-to-Box Midfielder',
+      defaultOopRole: 'Pressing Central Midfielder',
+      flank: 'C',
+      x: 37,
+      y: 50,
+    },
+    {
+      slotId: 'ML',
+      label: 'LM',
+      positionGroup: 'Wide Midfielder / Winger',
+      defaultIpRole: 'Wide Midfielder',
+      defaultOopRole: 'Tracking Wide Midfielder',
+      flank: 'L',
+      x: 13,
+      y: 47,
+    },
+    {
+      slotId: 'STR',
+      label: 'RST',
+      positionGroup: 'Striker',
+      defaultIpRole: 'Channel Forward',
+      defaultOopRole: 'Central Outlet Centre Forward',
+      flank: 'R',
+      x: 64,
+      y: 16,
+    },
+    {
+      slotId: 'STL',
+      label: 'LST',
+      positionGroup: 'Striker',
+      defaultIpRole: 'Deep-Lying Forward',
+      defaultOopRole: 'Tracking Centre Forward',
+      flank: 'L',
+      x: 36,
+      y: 16,
+    },
   ],
   '3-4-2-1': [
-    { slotId: 'GK', label: 'GK', positionGroup: 'Goalkeeper', defaultIpRole: 'Ball-Playing Goalkeeper', defaultOopRole: 'Sweeper Keeper', flank: 'C', x: 50, y: 90 },
-    { slotId: 'DCR', label: 'RCB', positionGroup: 'Centre-Back', defaultIpRole: 'Wide Centre-Back', defaultOopRole: 'Covering Wide Centre-Back', flank: 'R', x: 77, y: 76 },
-    { slotId: 'DC', label: 'CCB', positionGroup: 'Centre-Back', defaultIpRole: 'Ball-Playing Centre-Back', defaultOopRole: 'Stopping Centre-Back', flank: 'C', x: 50, y: 79 },
-    { slotId: 'DCL', label: 'LCB', positionGroup: 'Centre-Back', defaultIpRole: 'Wide Centre-Back', defaultOopRole: 'Covering Wide Centre-Back', flank: 'L', x: 23, y: 76 },
-    { slotId: 'WBR', label: 'RWB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Wing-Back', defaultOopRole: 'Holding Wing-Back', flank: 'R', x: 87, y: 52 },
-    { slotId: 'MCR', label: 'RCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Deep-Lying Playmaker', defaultOopRole: 'Screening Central Midfielder', flank: 'C', x: 63, y: 55 },
-    { slotId: 'MCL', label: 'LCM', positionGroup: 'Central Midfielder', defaultIpRole: 'Box-to-Box Midfielder', defaultOopRole: 'Pressing Central Midfielder', flank: 'C', x: 37, y: 55 },
-    { slotId: 'WBL', label: 'LWB', positionGroup: 'Full-Back / Wing-Back', defaultIpRole: 'Wing-Back', defaultOopRole: 'Holding Wing-Back', flank: 'L', x: 13, y: 52 },
-    { slotId: 'AMCR', label: 'RAM', positionGroup: 'Attacking Midfielder', defaultIpRole: 'Second Striker', defaultOopRole: 'Tracking Attacking Midfielder', flank: 'R', x: 67, y: 31 },
-    { slotId: 'AMCL', label: 'LAM', positionGroup: 'Attacking Midfielder', defaultIpRole: 'Attacking Midfielder', defaultOopRole: 'Tracking Attacking Midfielder', flank: 'L', x: 33, y: 31 },
-    { slotId: 'ST', label: 'ST', positionGroup: 'Striker', defaultIpRole: 'Channel Forward', defaultOopRole: 'Central Outlet Centre Forward', flank: 'C', x: 50, y: 13 },
+    {
+      slotId: 'GK',
+      label: 'GK',
+      positionGroup: 'Goalkeeper',
+      defaultIpRole: 'Ball-Playing Goalkeeper',
+      defaultOopRole: 'Sweeper Keeper',
+      flank: 'C',
+      x: 50,
+      y: 90,
+    },
+    {
+      slotId: 'DCR',
+      label: 'RCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Wide Centre-Back',
+      defaultOopRole: 'Covering Wide Centre-Back',
+      flank: 'R',
+      x: 77,
+      y: 76,
+    },
+    {
+      slotId: 'DC',
+      label: 'CCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Ball-Playing Centre-Back',
+      defaultOopRole: 'Stopping Centre-Back',
+      flank: 'C',
+      x: 50,
+      y: 79,
+    },
+    {
+      slotId: 'DCL',
+      label: 'LCB',
+      positionGroup: 'Centre-Back',
+      defaultIpRole: 'Wide Centre-Back',
+      defaultOopRole: 'Covering Wide Centre-Back',
+      flank: 'L',
+      x: 23,
+      y: 76,
+    },
+    {
+      slotId: 'WBR',
+      label: 'RWB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Wing-Back',
+      defaultOopRole: 'Holding Wing-Back',
+      flank: 'R',
+      x: 87,
+      y: 52,
+    },
+    {
+      slotId: 'MCR',
+      label: 'RCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Deep-Lying Playmaker',
+      defaultOopRole: 'Screening Central Midfielder',
+      flank: 'C',
+      x: 63,
+      y: 55,
+    },
+    {
+      slotId: 'MCL',
+      label: 'LCM',
+      positionGroup: 'Central Midfielder',
+      defaultIpRole: 'Box-to-Box Midfielder',
+      defaultOopRole: 'Pressing Central Midfielder',
+      flank: 'C',
+      x: 37,
+      y: 55,
+    },
+    {
+      slotId: 'WBL',
+      label: 'LWB',
+      positionGroup: 'Full-Back / Wing-Back',
+      defaultIpRole: 'Wing-Back',
+      defaultOopRole: 'Holding Wing-Back',
+      flank: 'L',
+      x: 13,
+      y: 52,
+    },
+    {
+      slotId: 'AMCR',
+      label: 'RAM',
+      positionGroup: 'Attacking Midfielder',
+      defaultIpRole: 'Second Striker',
+      defaultOopRole: 'Tracking Attacking Midfielder',
+      flank: 'R',
+      x: 67,
+      y: 31,
+    },
+    {
+      slotId: 'AMCL',
+      label: 'LAM',
+      positionGroup: 'Attacking Midfielder',
+      defaultIpRole: 'Attacking Midfielder',
+      defaultOopRole: 'Tracking Attacking Midfielder',
+      flank: 'L',
+      x: 33,
+      y: 31,
+    },
+    {
+      slotId: 'ST',
+      label: 'ST',
+      positionGroup: 'Striker',
+      defaultIpRole: 'Channel Forward',
+      defaultOopRole: 'Central Outlet Centre Forward',
+      flank: 'C',
+      x: 50,
+      y: 13,
+    },
   ],
 };
 
@@ -202,11 +592,11 @@ export interface BestXiResult {
 }
 
 const IP_ROLE_MAP = new Map<string, Fm27RoleItem>(
-  IN_POSSESSION_ROLES.map((r) => [r.name.toLowerCase(), r])
+  IN_POSSESSION_ROLES.map((r) => [r.name.toLowerCase(), r]),
 );
 
 const OOP_ROLE_MAP = new Map<string, Fm27RoleItem>(
-  OUT_OF_POSSESSION_ROLES.map((r) => [r.name.toLowerCase(), r])
+  OUT_OF_POSSESSION_ROLES.map((r) => [r.name.toLowerCase(), r]),
 );
 
 export function findIpRole(name: string, fallbackPositionGroup?: string): Fm27RoleItem {
@@ -214,7 +604,7 @@ export function findIpRole(name: string, fallbackPositionGroup?: string): Fm27Ro
   if (found) return found;
   if (fallbackPositionGroup) {
     const byGroup = IN_POSSESSION_ROLES.find(
-      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase()
+      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase(),
     );
     if (byGroup) return byGroup;
   }
@@ -226,7 +616,7 @@ export function findOopRole(name: string, fallbackPositionGroup?: string): Fm27R
   if (found) return found;
   if (fallbackPositionGroup) {
     const byGroup = OUT_OF_POSSESSION_ROLES.find(
-      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase()
+      (r) => r.positionGroup.toLowerCase() === fallbackPositionGroup.toLowerCase(),
     );
     if (byGroup) return byGroup;
   }
@@ -238,10 +628,7 @@ const FLANK_KEYS_FB_R: readonly string[] = ['DR', 'WBR'];
 const FLANK_KEYS_WING_L: readonly string[] = ['AML', 'ML'];
 const FLANK_KEYS_WING_R: readonly string[] = ['AMR', 'MR'];
 
-function maxOfUpperMap(
-  upper: ReadonlyMap<string, number>,
-  keys: readonly string[]
-): number | null {
+function maxOfUpperMap(upper: ReadonlyMap<string, number>, keys: readonly string[]): number | null {
   let best: number | null = null;
   for (let i = 0; i < keys.length; i++) {
     const val = upper.get(keys[i]);
@@ -256,7 +643,7 @@ function getFlankAwareFamiliarity(
   player: PlayerRecord,
   positionGroup: string,
   flank?: 'L' | 'C' | 'R',
-  indexedRatings?: ReadonlyMap<string, number> | null
+  indexedRatings?: ReadonlyMap<string, number> | null,
 ): number | null {
   const upper =
     indexedRatings !== undefined
@@ -293,7 +680,7 @@ function getFlankAwareFamiliarity(
 function doesPlayerMatchFlankText(
   player: PlayerRecord,
   positionGroup: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
 ): boolean {
   const grp = (positionGroup || '').toUpperCase();
   const combined = [player.position || '', ...(player.secondaryPositions || [])]
@@ -319,7 +706,7 @@ function doesPlayerMatchFlankText(
   return doesPlayerMatchRolePositionGroup(
     player.position,
     player.secondaryPositions,
-    positionGroup
+    positionGroup,
   );
 }
 
@@ -327,7 +714,7 @@ function isNaturalForPositionGroup(
   player: PlayerRecord,
   positionGroup: string,
   flank?: 'L' | 'C' | 'R',
-  indexedRatings?: ReadonlyMap<string, number> | null
+  indexedRatings?: ReadonlyMap<string, number> | null,
 ): boolean {
   const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
   if (fam !== null) return fam >= 15;
@@ -335,7 +722,7 @@ function isNaturalForPositionGroup(
 }
 
 export function classifyCompetitionKind(
-  competitionName?: string | null
+  competitionName?: string | null,
 ): 'cup' | 'continental' | 'league' | 'unknown' {
   const txt = (competitionName || '').trim().toLowerCase();
   if (!txt || txt === '--' || txt === 'league / cup') return 'unknown';
@@ -354,7 +741,7 @@ export function classifyCompetitionKind(
  */
 export function isSuspensionActiveForCompetition(
   ban: ActiveSuspensionRecord,
-  nextCompetitionName?: string | null
+  nextCompetitionName?: string | null,
 ): boolean {
   if (ban.matchesRemaining !== undefined && ban.matchesRemaining <= 0) {
     return false;
@@ -365,7 +752,11 @@ export function isSuspensionActiveForCompetition(
 
   const nextNorm = nextCompetitionName.trim().toLowerCase();
   const banCompNorm = (ban.competitionName || '').trim().toLowerCase();
-  if (banCompNorm && nextNorm && (nextNorm.includes(banCompNorm) || banCompNorm.includes(nextNorm))) {
+  if (
+    banCompNorm &&
+    nextNorm &&
+    (nextNorm.includes(banCompNorm) || banCompNorm.includes(nextNorm))
+  ) {
     return true;
   }
 
@@ -380,7 +771,7 @@ export function isSuspensionActiveForCompetition(
 export function buildSuspensionLookup(
   players: PlayerRecord[],
   activeSuspensions: ActiveSuspensionRecord[] = [],
-  nextCompetitionName?: string | null
+  nextCompetitionName?: string | null,
 ): {
   byUid: Map<number, ActiveSuspensionRecord>;
   byNameLower: Map<string, ActiveSuspensionRecord>;
@@ -389,10 +780,7 @@ export function buildSuspensionLookup(
   const byUid = new Map<number, ActiveSuspensionRecord>();
   const byNameLower = new Map<string, ActiveSuspensionRecord>();
 
-  const combined = [
-    ...activeSuspensions,
-    ...players.flatMap((p) => p.activeSuspensions || []),
-  ];
+  const combined = [...activeSuspensions, ...players.flatMap((p) => p.activeSuspensions || [])];
 
   for (const ban of combined) {
     if (!isSuspensionActiveForCompetition(ban, nextCompetitionName)) continue;
@@ -413,7 +801,7 @@ export function getPlayerSuspension(
     byUid: Map<number, ActiveSuspensionRecord>;
     byNameLower: Map<string, ActiveSuspensionRecord>;
     nextCompetitionName?: string | null;
-  }
+  },
 ): ActiveSuspensionRecord | undefined {
   if (player.uid && lookup.byUid.has(player.uid)) {
     return lookup.byUid.get(player.uid);
@@ -421,7 +809,7 @@ export function getPlayerSuspension(
   const byName = lookup.byNameLower.get(player.name.trim().toLowerCase());
   if (byName) return byName;
   return player.activeSuspensions?.find((b) =>
-    isSuspensionActiveForCompetition(b, lookup.nextCompetitionName)
+    isSuspensionActiveForCompetition(b, lookup.nextCompetitionName),
   );
 }
 
@@ -501,7 +889,7 @@ function evaluatePlayerForSlotCore(
   oopRole: Fm27RoleItem,
   flank: 'L' | 'C' | 'R' | undefined,
   indexedRatings: ReadonlyMap<string, number> | null,
-  surplus: boolean
+  surplus: boolean,
 ): SlotScore {
   const slotContext = { positionGroup, flank, indexedPositionRatings: indexedRatings };
   const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext);
@@ -520,18 +908,10 @@ function evaluatePlayerForSlotCore(
   // take Starting XI or B-Team/bench slots ahead of active first-team or youth options.
   const abilityNorm = Math.min(100, Math.max(0, ((player.ability || 2.5) / 5) * 100));
   const exactNaturalBonus =
-    fam !== null
-      ? fam >= 18
-        ? 6
-        : fam >= 15
-          ? 0
-          : -20
-      : isNaturalPosition
-        ? 4
-        : -20;
+    fam !== null ? (fam >= 18 ? 6 : fam >= 15 ? 0 : -20) : isNaturalPosition ? 4 : -20;
   const surplusPenalty = surplus ? -22 : 0;
   const selectionScore = Math.round(
-    combinedFitPct * 0.58 + abilityNorm * 0.42 + exactNaturalBonus + surplusPenalty
+    combinedFitPct * 0.58 + abilityNorm * 0.42 + exactNaturalBonus + surplusPenalty,
   );
 
   return { ipFitPct, oopFitPct, combinedFitPct, selectionScore, isNaturalPosition };
@@ -542,7 +922,7 @@ export function evaluatePlayerForSlot(
   positionGroup: string,
   ipRoleName: string,
   oopRoleName: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
 ): SlotScore {
   const ipRole = findIpRole(ipRoleName, positionGroup);
   const oopRole = findOopRole(oopRoleName, positionGroup);
@@ -554,7 +934,7 @@ export function evaluatePlayerForSlot(
     oopRole,
     flank,
     upperRatings,
-    isSurplusPlayer(player)
+    isSurplusPlayer(player),
   );
 }
 
@@ -566,7 +946,7 @@ function solveSingleLineup(
     byNameLower: Map<string, ActiveSuspensionRecord>;
     nextCompetitionName?: string | null;
   },
-  ctx: SolveContext
+  ctx: SolveContext,
 ): SolvedSlot[] {
   const usedIds = new Set<string>();
   const assigned = new Map<string, PlayerRecord | null>();
@@ -580,26 +960,20 @@ function solveSingleLineup(
     return meta;
   };
 
-  const getNaturalForSlot = (
-    p: PlayerRecord,
-    slot: ResolvedSlotTemplate
-  ): boolean => {
+  const getNaturalForSlot = (p: PlayerRecord, slot: ResolvedSlotTemplate): boolean => {
     const cached = slot.naturalCache.get(p);
     if (cached !== undefined) return cached;
     const isNat = isNaturalForPositionGroup(
       p,
       slot.positionGroup,
       slot.flank,
-      getMeta(p).upperRatings
+      getMeta(p).upperRatings,
     );
     slot.naturalCache.set(p, isNat);
     return isNat;
   };
 
-  const getSlotScore = (
-    p: PlayerRecord,
-    slot: ResolvedSlotTemplate
-  ): SlotScore => {
+  const getSlotScore = (p: PlayerRecord, slot: ResolvedSlotTemplate): SlotScore => {
     const cached = slot.scoreCache.get(p);
     if (cached !== undefined) return cached;
     const meta = getMeta(p);
@@ -610,7 +984,7 @@ function solveSingleLineup(
       slot.oopRoleItem,
       slot.flank,
       meta.upperRatings,
-      meta.isSurplus
+      meta.isSurplus,
     );
     slot.scoreCache.set(p, score);
     if (!slot.naturalCache.has(p)) {
@@ -619,10 +993,7 @@ function solveSingleLineup(
     return score;
   };
 
-  const getCompetentForSlot = (
-    p: PlayerRecord,
-    slot: ResolvedSlotTemplate
-  ): boolean => {
+  const getCompetentForSlot = (p: PlayerRecord, slot: ResolvedSlotTemplate): boolean => {
     const cached = slot.competentCache.get(p);
     if (cached !== undefined) return cached;
     let competent = getNaturalForSlot(p, slot);
@@ -631,7 +1002,7 @@ function solveSingleLineup(
         p,
         slot.positionGroup,
         undefined,
-        getMeta(p).upperRatings
+        getMeta(p).upperRatings,
       );
       competent = fam !== null && fam >= 10;
     }
@@ -684,18 +1055,14 @@ function solveSingleLineup(
       // Never place an outfielder in GK unless zero GKs are available
       const availableGks = gkPool.filter((p) => !usedIds.has(p.id));
       candidates =
-        availableGks.length > 0
-          ? availableGks
-          : outfieldPool.filter((p) => !usedIds.has(p.id));
+        availableGks.length > 0 ? availableGks : outfieldPool.filter((p) => !usedIds.has(p.id));
     } else {
       // Never place a GK in an outfield slot unless zero outfielders remain.
       // Tier 1: strict flank-aware natural/accomplished familiarity (>= 15/20)
       // Tier 2: competent familiarity (>= 10/20) in the same position group
       // Tier 3: adjacent defensive/midfield cover (never put a pure striker/winger at CB/DM/FB when defenders/DMs exist)
       const availableOutfield = outfieldPool.filter((p) => !usedIds.has(p.id));
-      const naturalOutfield = availableOutfield.filter((p) =>
-        getNaturalForSlot(p, slot)
-      );
+      const naturalOutfield = availableOutfield.filter((p) => getNaturalForSlot(p, slot));
       if (naturalOutfield.length > 0) {
         candidates = naturalOutfield;
       } else {
@@ -704,7 +1071,7 @@ function solveSingleLineup(
             p,
             slot.positionGroup,
             undefined,
-            getMeta(p).upperRatings
+            getMeta(p).upperRatings,
           );
           return fam !== null && fam >= 10;
         });
@@ -729,7 +1096,7 @@ function solveSingleLineup(
           const adjacentOutfield = availableOutfield.filter((p) => {
             const upper = getMeta(p).upperRatings;
             return adjacentGroups.some((grp) =>
-              isNaturalForPositionGroup(p, grp, undefined, upper)
+              isNaturalForPositionGroup(p, grp, undefined, upper),
             );
           });
 
@@ -750,8 +1117,7 @@ function solveSingleLineup(
 
     // Surplus & Promoted Youth Law: never start/pick a Surplus player when active cover exists in the same tier
     const nonSurplusCandidates = candidates.filter((p) => !getMeta(p).isSurplus);
-    const effectiveCandidates =
-      nonSurplusCandidates.length > 0 ? nonSurplusCandidates : candidates;
+    const effectiveCandidates = nonSurplusCandidates.length > 0 ? nonSurplusCandidates : candidates;
 
     const ranked = effectiveCandidates
       .map((player) => ({
@@ -909,7 +1275,7 @@ function solveSingleLineup(
  */
 export function solveBestXi(
   players: PlayerRecord[],
-  options: BestXiSolverOptions = {}
+  options: BestXiSolverOptions = {},
 ): BestXiResult {
   const shape: FormationPresetKey = options.shape || '4-3-3 DM Wide';
   const excludeInjured = options.excludeInjured ?? true;
@@ -920,13 +1286,11 @@ export function solveBestXi(
   const suspensionLookup = buildSuspensionLookup(
     players,
     options.activeSuspensions || [],
-    options.nextCompetitionName
+    options.nextCompetitionName,
   );
 
   const baseTemplates = FORMATION_PRESETS[shape] || FORMATION_PRESETS['4-3-3 DM Wide'];
-  const customMap = new Map(
-    (options.customSlots || []).map((c) => [c.slotId, c])
-  );
+  const customMap = new Map((options.customSlots || []).map((c) => [c.slotId, c]));
 
   const templates: ResolvedSlotTemplate[] = baseTemplates.map((tpl) => {
     const custom = customMap.get(tpl.slotId);
@@ -990,7 +1354,7 @@ export function solveBestXi(
 
   const startingXI = solveSingleLineup(eligible, templates, suspensionLookup, solveContext);
   const xiIds = new Set(
-    startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id))
+    startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
   );
 
   const remainingForBTeam = eligible.filter((p) => !xiIds.has(p.id));
@@ -998,15 +1362,13 @@ export function solveBestXi(
     remainingForBTeam,
     templates,
     suspensionLookup,
-    solveContext
+    solveContext,
   );
 
   const filledSlots = startingXI.filter((s) => s.player !== null);
   const averageFitPct =
     filledSlots.length > 0
-      ? Math.round(
-          filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length
-        )
+      ? Math.round(filledSlots.reduce((sum, s) => sum + s.combinedFitPct, 0) / filledSlots.length)
       : 0;
 
   return {
@@ -1067,20 +1429,18 @@ export function buildLineupFromSavedTactic(
     customSlots?: CustomSlotOverride[];
     activeSuspensions?: ActiveSuspensionRecord[];
     nextCompetitionName?: string | null;
-  } = {}
+  } = {},
 ): { slots: SolvedSlot[]; matchedCount: number } | null {
   if (!savedTactic?.slots || savedTactic.slots.length === 0 || players.length === 0) {
     return null;
   }
 
   const baseTemplates = FORMATION_PRESETS[shape] || FORMATION_PRESETS['4-3-3 DM Wide'];
-  const customMap = new Map(
-    (options.customSlots || []).map((c) => [c.slotId, c])
-  );
+  const customMap = new Map((options.customSlots || []).map((c) => [c.slotId, c]));
   const suspensionLookup = buildSuspensionLookup(
     players,
     options.activeSuspensions || [],
-    options.nextCompetitionName
+    options.nextCompetitionName,
   );
 
   const byUid = new Map<number, PlayerRecord>();
@@ -1125,8 +1485,7 @@ export function buildLineupFromSavedTactic(
     const posKey = (sl.position || '').trim().toUpperCase();
     const candidateSlotIds = SAVE_POS_TO_SLOT_IDS[posKey] || [posKey];
     const targetSlot = candidateSlotIds.find(
-      (sid) =>
-        baseTemplates.some((t) => t.slotId === sid) && !assignedBySlotId.has(sid)
+      (sid) => baseTemplates.some((t) => t.slotId === sid) && !assignedBySlotId.has(sid),
     );
     if (targetSlot) {
       usedPlayerIds.add(matchedPlayer.id);
@@ -1152,9 +1511,7 @@ export function buildLineupFromSavedTactic(
     nextCompetitionName: options.nextCompetitionName,
     excludePlayerIds: Array.from(usedPlayerIds),
   });
-  const fallbackBySlot = new Map(
-    fallbackSolved.startingXI.map((s) => [s.slotId, s])
-  );
+  const fallbackBySlot = new Map(fallbackSolved.startingXI.map((s) => [s.slotId, s]));
 
   const slots: SolvedSlot[] = baseTemplates.map((tpl) => {
     const custom = customMap.get(tpl.slotId);
@@ -1184,13 +1541,7 @@ export function buildLineupFromSavedTactic(
       };
     }
 
-    const score = evaluatePlayerForSlot(
-      player,
-      tpl.positionGroup,
-      ipRole,
-      oopRole,
-      tpl.flank
-    );
+    const score = evaluatePlayerForSlot(player, tpl.positionGroup, ipRole, oopRole, tpl.flank);
     const warnings: string[] = [];
     if (!score.isNaturalPosition) {
       warnings.push(`Out of natural position (${player.position} in ${tpl.label})`);

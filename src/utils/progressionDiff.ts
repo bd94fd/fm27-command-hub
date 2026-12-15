@@ -5,18 +5,14 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { resolveBrowserStorage, type StorageLike } from './browserStorage';
-import {
-  evaluatePlayerClubDna,
-  loadPersistedClubDnaWeights,
-} from './clubDnaEngine';
+import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
 export { isGoalkeeperPosition };
 
 export type { StorageLike };
 
-export const FM27_PROGRESSION_ARCHIVE_KEY =
-  'fm27_command_hub_progression_archive_v1';
+export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
 
 /**
@@ -132,10 +128,7 @@ export function formatAttributeLabel(attrKey: string): string {
  * Filters out goalkeeper-only attributes on outfield players and irrelevant
  * outfield-only attributes (finishing, crossing, long throws, etc.) on goalkeepers.
  */
-export function isAttributeRelevantForPosition(
-  attrKey: string,
-  position: string
-): boolean {
+export function isAttributeRelevantForPosition(attrKey: string, position: string): boolean {
   const isGk = isGoalkeeperPosition(position);
   if (isGk) {
     return !OUTFIELD_ONLY_NOISE_FOR_GK.has(attrKey);
@@ -301,19 +294,13 @@ export interface ProgressionDiffReport {
 function isQuotaExceededError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as { name?: string; code?: number; message?: string };
-  if (
-    e.name === 'QuotaExceededError' ||
-    e.name === 'NS_ERROR_DOM_QUOTA_REACHED'
-  ) {
+  if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
     return true;
   }
   if (e.code === 22 || e.code === 1014) {
     return true;
   }
-  if (
-    typeof e.message === 'string' &&
-    e.message.toLowerCase().includes('quota')
-  ) {
+  if (typeof e.message === 'string' && e.message.toLowerCase().includes('quota')) {
     return true;
   }
   return false;
@@ -324,7 +311,7 @@ function isQuotaExceededError(err: unknown): boolean {
  * Explicitly excludes any raw CA/PA fields.
  */
 function extractNumericCamelCaseAttributes(
-  attrs: PlayerRecord['attributes'] | undefined
+  attrs: PlayerRecord['attributes'] | undefined,
 ): Record<string, number> {
   const out: Record<string, number> = {};
   if (!attrs || typeof attrs !== 'object') return out;
@@ -349,15 +336,12 @@ function extractNumericCamelCaseAttributes(
 /**
  * Computes the FM27 Patch 27.1.0 Physical Engine Score (0-100) from 1-20 attributes.
  */
-function computeSnapshotPhysicalEngineScore(
-  attrs: Record<string, number>
-): number {
+function computeSnapshotPhysicalEngineScore(attrs: Record<string, number>): number {
   const pace = Number(attrs.pace) || 10;
   const acceleration = Number(attrs.acceleration) || pace;
   const jumpingReach = Number(attrs.jumpingReach) || 10;
   const stamina = Number(attrs.stamina) || 10;
-  const raw =
-    pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
+  const raw = pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
   return Math.min(100, Math.max(0, Math.round(raw)));
 }
 
@@ -367,20 +351,16 @@ function computeSnapshotPhysicalEngineScore(
  */
 function estimateStarsFromVisibleAttributes(
   attrs: Record<string, number>,
-  age: number
+  age: number,
 ): { abilityStars: number; potentialStars: number } {
   const vals = Object.values(attrs).filter(
-    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 20
+    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 20,
   );
-  const avg =
-    vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : 11;
+  const avg = vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : 11;
   const rawAbility = Math.min(5, Math.max(1, 1.5 + (avg - 8) * 0.35));
   const abilityStars = Math.round(rawAbility * 2) / 2;
   const youthRoom = age <= 18 ? 1.5 : age <= 21 ? 1.0 : 0.5;
-  const potentialStars = Math.min(
-    5,
-    Math.max(abilityStars, abilityStars + youthRoom)
-  );
+  const potentialStars = Math.min(5, Math.max(abilityStars, abilityStars + youthRoom));
   return { abilityStars, potentialStars };
 }
 
@@ -391,7 +371,7 @@ export function buildProgressionSnapshot(
   saveDate: string,
   clubName: string,
   players: PlayerRecord[],
-  capturedAt: string = new Date().toISOString()
+  capturedAt: string = new Date().toISOString(),
 ): ProgressionSnapshot {
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
@@ -439,9 +419,7 @@ const progressionArchiveCache = new WeakMap<StorageLike, CachedArchive>();
 /**
  * Loads the rolling progression snapshot archive from storage.
  */
-export function loadProgressionArchive(
-  storage?: StorageLike | null
-): ProgressionSnapshot[] {
+export function loadProgressionArchive(storage?: StorageLike | null): ProgressionSnapshot[] {
   const store = storage === undefined ? resolveBrowserStorage() : storage;
   if (!store) return [];
 
@@ -466,7 +444,7 @@ export function loadProgressionArchive(
         typeof item === 'object' &&
         typeof item.saveDate === 'string' &&
         Boolean(item.players) &&
-        typeof item.players === 'object'
+        typeof item.players === 'object',
     );
     progressionArchiveCache.set(store, { raw, parsed: valid });
     return valid;
@@ -482,7 +460,7 @@ export function loadProgressionArchive(
  */
 export function saveProgressionArchive(
   archive: ProgressionSnapshot[],
-  storage?: StorageLike | null
+  storage?: StorageLike | null,
 ): { saved: boolean; prunedCount: number; count: number } {
   const store = storage === undefined ? resolveBrowserStorage() : storage;
   const working = archive.slice(-MAX_PROGRESSION_SNAPSHOTS);
@@ -531,18 +509,13 @@ export function captureProgressionSnapshot(
   clubName: string,
   players: PlayerRecord[],
   storage?: StorageLike | null,
-  capturedAt?: string
+  capturedAt?: string,
 ): {
   archive: ProgressionSnapshot[];
   saved: boolean;
   prunedCount: number;
 } {
-  const snapshot = buildProgressionSnapshot(
-    saveDate,
-    clubName,
-    players,
-    capturedAt
-  );
+  const snapshot = buildProgressionSnapshot(saveDate, clubName, players, capturedAt);
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
     return { archive: existing, saved: false, prunedCount: 0 };
@@ -551,7 +524,7 @@ export function captureProgressionSnapshot(
   const existing = loadProgressionArchive(storage);
   const normalizedDate = snapshot.saveDate.toLowerCase();
   const deduped = existing.filter(
-    (entry) => entry.saveDate.trim().toLowerCase() !== normalizedDate
+    (entry) => entry.saveDate.trim().toLowerCase() !== normalizedDate,
   );
   deduped.push(snapshot);
 
@@ -559,9 +532,7 @@ export function captureProgressionSnapshot(
   const result = saveProgressionArchive(capped, storage);
 
   const finalArchive =
-    result.count < capped.length
-      ? capped.slice(capped.length - result.count)
-      : capped;
+    result.count < capped.length ? capped.slice(capped.length - result.count) : capped;
 
   return {
     archive: finalArchive,
@@ -598,7 +569,7 @@ function tierRank(tier: ProgressionImpactTier): number {
  */
 export function computeProgressionDiff(
   baseline: ProgressionSnapshot,
-  latest: ProgressionSnapshot
+  latest: ProgressionSnapshot,
 ): ProgressionDiffReport {
   const risers: AttributeDeltaEntry[] = [];
   const fallers: AttributeDeltaEntry[] = [];
@@ -621,18 +592,15 @@ export function computeProgressionDiff(
       const dnaEval = evaluatePlayerClubDna(
         latestPlayer.position,
         latestPlayer.attributes as Partial<PlayerRecord['attributes']>,
-        dnaWeights
+        dnaWeights,
       );
-      const physicalEngineScore = computeSnapshotPhysicalEngineScore(
-        latestPlayer.attributes
-      );
+      const physicalEngineScore = computeSnapshotPhysicalEngineScore(latestPlayer.attributes);
       const estimatedStars = estimateStarsFromVisibleAttributes(
         latestPlayer.attributes,
-        latestPlayer.age
+        latestPlayer.age,
       );
       const abilityStars =
-        typeof latestPlayer.abilityStars === 'number' &&
-        Number.isFinite(latestPlayer.abilityStars)
+        typeof latestPlayer.abilityStars === 'number' && Number.isFinite(latestPlayer.abilityStars)
           ? latestPlayer.abilityStars
           : estimatedStars.abilityStars;
       const potentialStars =
@@ -724,18 +692,15 @@ export function computeProgressionDiff(
           tierRank(a.impactTier) - tierRank(b.impactTier) ||
           Math.abs(b.delta) - Math.abs(a.delta) ||
           b.delta - a.delta ||
-          a.attributeLabel.localeCompare(b.attributeLabel)
+          a.attributeLabel.localeCompare(b.attributeLabel),
       );
       const meaningfulDeltas = playerDeltas.filter(
-        (d) => d.impactTier === 'major' || d.impactTier === 'key'
+        (d) => d.impactTier === 'major' || d.impactTier === 'key',
       );
       const minorDeltas = playerDeltas.filter((d) => d.impactTier === 'minor');
       // Impact score prioritizes major shifts (|Δ|>=2) first, then key role stats, then total magnitude
       const impactScore =
-        majorCount * 10 +
-        keyCount * 3 +
-        Math.abs(totalRises - totalFalls) +
-        minorCount * 0.5;
+        majorCount * 10 + keyCount * 3 + Math.abs(totalRises - totalFalls) + minorCount * 0.5;
 
       playerSummaries.push({
         uid,
@@ -760,22 +725,22 @@ export function computeProgressionDiff(
     (a, b) =>
       b.delta - a.delta ||
       tierRank(a.impactTier) - tierRank(b.impactTier) ||
-      a.playerName.localeCompare(b.playerName)
+      a.playerName.localeCompare(b.playerName),
   );
   fallers.sort(
     (a, b) =>
       a.delta - b.delta ||
       tierRank(a.impactTier) - tierRank(b.impactTier) ||
-      a.playerName.localeCompare(b.playerName)
+      a.playerName.localeCompare(b.playerName),
   );
   mentoringDeterminationJumps.sort(
-    (a, b) => b.delta - a.delta || a.playerName.localeCompare(b.playerName)
+    (a, b) => b.delta - a.delta || a.playerName.localeCompare(b.playerName),
   );
   playerSummaries.sort(
     (a, b) =>
       b.impactScore - a.impactScore ||
       b.netDelta - a.netDelta ||
-      a.playerName.localeCompare(b.playerName)
+      a.playerName.localeCompare(b.playerName),
   );
   newgenRadar.sort(
     (a, b) =>
@@ -785,7 +750,7 @@ export function computeProgressionDiff(
       b.physicalEngineScore - a.physicalEngineScore ||
       b.abilityStars - a.abilityStars ||
       a.age - b.age ||
-      a.playerName.localeCompare(b.playerName)
+      a.playerName.localeCompare(b.playerName),
   );
 
   return {
@@ -819,13 +784,9 @@ export interface PlayerProgressionPoint {
  */
 export function buildPlayerProgressionSeries(
   uid: number | undefined,
-  archive: ProgressionSnapshot[]
+  archive: ProgressionSnapshot[],
 ): PlayerProgressionPoint[] {
-  if (
-    typeof uid !== 'number' ||
-    !Number.isFinite(uid) ||
-    !Array.isArray(archive)
-  ) {
+  if (typeof uid !== 'number' || !Number.isFinite(uid) || !Array.isArray(archive)) {
     return [];
   }
 
@@ -841,14 +802,12 @@ export function buildPlayerProgressionSeries(
       ([k, v]) =>
         typeof v === 'number' &&
         Number.isFinite(v) &&
-        isAttributeRelevantForPosition(k, entry.position)
+        isAttributeRelevantForPosition(k, entry.position),
     );
     const values = relevantEntries.map(([, v]) => v);
     const avgCoreAttr =
       values.length > 0
-        ? Number(
-            (values.reduce((acc, v) => acc + v, 0) / values.length).toFixed(2)
-          )
+        ? Number((values.reduce((acc, v) => acc + v, 0) / values.length).toFixed(2))
         : 0;
 
     if (!baselineAttrs) {
@@ -868,13 +827,11 @@ export function buildPlayerProgressionSeries(
       capturedAt: snap.capturedAt,
       age: entry.age,
       abilityStars:
-        typeof entry.abilityStars === 'number' &&
-        Number.isFinite(entry.abilityStars)
+        typeof entry.abilityStars === 'number' && Number.isFinite(entry.abilityStars)
           ? entry.abilityStars
           : null,
       potentialStars:
-        typeof entry.potentialStars === 'number' &&
-        Number.isFinite(entry.potentialStars)
+        typeof entry.potentialStars === 'number' && Number.isFinite(entry.potentialStars)
           ? entry.potentialStars
           : null,
       avgCoreAttr,

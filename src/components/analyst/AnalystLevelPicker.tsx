@@ -13,10 +13,7 @@ import { Check, ChevronDown, Clock, Sparkles, X } from 'lucide-react';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { IconButton } from '../IconButton';
 import { useAnchoredPopover } from '../../hooks/useAnchoredPopover';
-import {
-  getOptionTabIndex,
-  handleListboxKeyDown,
-} from '../../utils/listboxKeyboard';
+import { getOptionTabIndex, handleListboxKeyDown } from '../../utils/listboxKeyboard';
 import {
   ANALYST_LEVEL_OPTIONS,
   getAnalystLevelOption,
@@ -31,10 +28,7 @@ export interface AnalystLevelPickerProps {
 const PICKER_WIDTH = 320;
 const SELECTED_OPTION_SELECTOR = '[role="option"][aria-selected="true"]';
 
-export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
-  value,
-  onChange,
-}) => {
+export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, onChange }) => {
   const active = getAnalystLevelOption(value);
   const baseId = useId();
   const dialogId = `${baseId}-dialog`;
@@ -43,24 +37,17 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
 
   const selectedIndex = Math.max(
     0,
-    ANALYST_LEVEL_OPTIONS.findIndex((opt) => opt.id === value)
+    ANALYST_LEVEL_OPTIONS.findIndex((opt) => opt.id === value),
   );
   const [focusedIndex, setFocusedIndex] = useState(selectedIndex);
 
-  const {
-    open,
-    isNarrow,
-    coords,
-    triggerRef,
-    panelRef,
-    closePopover,
-    togglePopover,
-  } = useAnchoredPopover({
-    maxWidth: PICKER_WIDTH,
-    align: 'right',
-    estimatedHeight: 280,
-    initialFocusSelector: SELECTED_OPTION_SELECTOR,
-  });
+  const { open, isNarrow, coords, triggerRef, panelRef, closePopover, togglePopover } =
+    useAnchoredPopover({
+      maxWidth: PICKER_WIDTH,
+      align: 'right',
+      estimatedHeight: 280,
+      initialFocusSelector: SELECTED_OPTION_SELECTOR,
+    });
 
   useEffect(() => {
     if (open) {
@@ -129,9 +116,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 )}
               </div>
             </div>
-            <p className="mt-1 type-body text-slate-300 leading-snug">
-              {opt.detail}
-            </p>
+            <p className="mt-1 type-body text-slate-300 leading-snug">{opt.detail}</p>
           </button>
         );
       })}
@@ -220,7 +205,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 {optionsList}
               </div>
             ) : null,
-            document.body
+            document.body,
           )
         : null}
     </>

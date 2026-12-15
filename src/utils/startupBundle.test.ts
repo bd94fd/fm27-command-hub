@@ -8,11 +8,11 @@ const requireDistBundleChecks = process.env.REQUIRE_DIST_BUNDLE_CHECKS === '1';
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const scoutTargetSource = readFileSync(
   new URL('./scoutTargetFromPlayer.ts', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const summariesSource = readFileSync(
   new URL('../hooks/useCampaignSummaries.ts', import.meta.url),
-  'utf8'
+  'utf8',
 );
 
 test('App shell imports display and summary helpers without the heavy squad engines', () => {
@@ -29,15 +29,15 @@ test('App shell imports display and summary helpers without the heavy squad engi
 test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically', () => {
   const overlaysSource = readFileSync(
     new URL('../components/shell/AppOverlays.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const ingestSource = readFileSync(
     new URL('../hooks/useFmFileIngest.ts', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const shareModalSource = readFileSync(
     new URL('../components/ShareReportModal.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(overlaysSource, /const SharedReportView = lazy\(/);
@@ -66,7 +66,7 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
   const squadDataSource = readFileSync(new URL('../data/squadData.ts', import.meta.url), 'utf8');
   const workspaceSource = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.doesNotMatch(squadDataSource, /fm27RoleMatcher|fm27Roles/);
@@ -78,19 +78,19 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
   if (requireDistBundleChecks) {
     assert.ok(
       existsSync(distAssetsDir),
-      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
     );
   }
   if (existsSync(distAssetsDir)) {
     const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
     const roleChunks = jsAssets.filter((name) =>
-      readFileSync(path.join(distAssetsDir, name), 'utf8').includes('"touchlineSupporting":[')
+      readFileSync(path.join(distAssetsDir, name), 'utf8').includes('"touchlineSupporting":['),
     );
     const indexRoleChunks = roleChunks.filter((name) => name.startsWith('index-'));
     assert.equal(indexRoleChunks.length, 0, 'fm27Roles.json must never be bundled into index-*.js');
     assert.ok(
       roleChunks.length <= 1,
-      `fm27Roles.json should live in at most 1 shared lazy chunk, found ${roleChunks.join(', ')}`
+      `fm27Roles.json should live in at most 1 shared lazy chunk, found ${roleChunks.join(', ')}`,
     );
   }
 });
@@ -101,15 +101,15 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
   const mergeSource = readFileSync(new URL('./hydratePlayerMerge.ts', import.meta.url), 'utf8');
   const availabilitySource = readFileSync(
     new URL('./hydrateAvailability.ts', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const squadCardsSource = readFileSync(
     new URL('../components/squad/SquadCardsList.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const scatterSource = readFileSync(
     new URL('../components/charts/SquadScatterAndPlannerCharts.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(displaySource, /export function normalizePlayerName\(/);
@@ -120,14 +120,14 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
   assert.equal(
     existsSync(path.resolve(process.cwd(), 'src', 'services', 'liveBridge.ts')),
     false,
-    'Retired liveBridge.ts must stay deleted'
+    'Retired liveBridge.ts must stay deleted',
   );
 
   const cardEvalMatches = squadCardsSource.match(/evaluateSquadPlayerCard\(/g) ?? [];
   assert.equal(
     cardEvalMatches.length,
     1,
-    `SquadCardsList.tsx should call evaluateSquadPlayerCard once per row, found ${cardEvalMatches.length}`
+    `SquadCardsList.tsx should call evaluateSquadPlayerCard once per row, found ${cardEvalMatches.length}`,
   );
   assert.doesNotMatch(scatterSource, /SquadAgeValueScatterPlot/);
 
@@ -135,7 +135,7 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
   if (requireDistBundleChecks) {
     assert.ok(
       existsSync(distAssetsDir),
-      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
     );
   }
   if (existsSync(distAssetsDir)) {
@@ -147,12 +147,12 @@ test('R156: normalizePlayerName stays out of fmFileImporter boundary, dead modul
     if (indexAsset) {
       const indexSource = readFileSync(path.join(distAssetsDir, indexAsset), 'utf8');
       const staticImports = [...indexSource.matchAll(/from\s*["'](\.\/[^"']+)["']/g)].map(
-        (m) => m[1]
+        (m) => m[1],
       );
       assert.equal(
         staticImports.some((imp) => /lucide-lazy-icons|shared-lazy-ui/.test(imp)),
         false,
-        `index-*.js must not statically import lazy icon/UI chunks: ${staticImports.join(', ')}`
+        `index-*.js must not statically import lazy icon/UI chunks: ${staticImports.join(', ')}`,
       );
     }
   }
@@ -165,7 +165,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
   const moneyFormatSource = readFileSync(new URL('./moneyFormat.ts', import.meta.url), 'utf8');
   const mobileHomeSummarySource = readFileSync(
     new URL('./mobileClubHomeSummary.ts', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const campaignStateSource = readFileSync(new URL('./campaignState.ts', import.meta.url), 'utf8');
 
@@ -183,7 +183,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
   if (requireDistBundleChecks) {
     assert.ok(
       existsSync(distAssetsDir),
-      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.'
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
     );
   }
   if (existsSync(distAssetsDir)) {
@@ -192,27 +192,27 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     assert.ok(indexAsset, 'Expected index-*.js inside dist/assets');
     const indexSource = readFileSync(path.join(distAssetsDir, indexAsset), 'utf8');
     const staticImports = [...indexSource.matchAll(/from\s*["'](\.\/[^"']+)["']/g)].map(
-      (m) => m[1]
+      (m) => m[1],
     );
     assert.equal(
       staticImports.some((imp) => /lucide-lazy-icons|fm27-roles-data|shared-lazy-/.test(imp)),
       false,
-      `index-*.js must not statically import lazy chunks: ${staticImports.join(', ')}`
+      `index-*.js must not statically import lazy chunks: ${staticImports.join(', ')}`,
     );
     assert.equal(
       indexSource.includes('buildClubFinancesPanel'),
       false,
-      'index-*.js must not bundle clubFinances.ts'
+      'index-*.js must not bundle clubFinances.ts',
     );
     assert.equal(
       indexSource.includes('computeWeeklyStaffPayroll'),
       false,
-      'index-*.js must not bundle staffRatings.ts'
+      'index-*.js must not bundle staffRatings.ts',
     );
     assert.equal(
       indexSource.includes('PLAYBOOK_V2_REFERENCE_RULES'),
       false,
-      'index-*.js must not bundle matchAndTacticsData.ts'
+      'index-*.js must not bundle matchAndTacticsData.ts',
     );
 
     const adj = new Map<string, string[]>();
@@ -247,7 +247,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     assert.equal(
       cycles.length,
       0,
-      `Static chunk import cycles cause TDZ crashes in production: ${cycles.join('; ')}`
+      `Static chunk import cycles cause TDZ crashes in production: ${cycles.join('; ')}`,
     );
   }
 
@@ -259,7 +259,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     for (const [name] of pyPairs) {
       assert.ok(
         existsSync(path.join(distDir, name)),
-        `dist/${name} is missing. Run \`npm run build\` before \`npm run verify:bundle\`.`
+        `dist/${name} is missing. Run \`npm run build\` before \`npm run verify:bundle\`.`,
       );
     }
   }
@@ -270,19 +270,22 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     const distMapperSource = readFileSync(path.join(distDir, 'fm-save-mapper.py'), 'utf8');
     assert.match(distMapperSource, /MAPPER_CACHE_BUSTER/);
 
-    const probe = spawnSync('python3', ['-B', '-c', 'import sys; print(sys.version_info >= (3, 9))'], {
-      env: { ...process.env, PYTHONPYCACHEPREFIX: '/tmp/fm27-pycache' },
-      encoding: 'utf8',
-    });
-    const pythonMissing =
-      probe.error && 'code' in probe.error && probe.error.code === 'ENOENT';
+    const probe = spawnSync(
+      'python3',
+      ['-B', '-c', 'import sys; print(sys.version_info >= (3, 9))'],
+      {
+        env: { ...process.env, PYTHONPYCACHEPREFIX: '/tmp/fm27-pycache' },
+        encoding: 'utf8',
+      },
+    );
+    const pythonMissing = probe.error && 'code' in probe.error && probe.error.code === 'ENOENT';
     if (!pythonMissing && probe.status === 0 && probe.stdout.trim() === 'True') {
       for (const [name] of pyPairs) {
         const pubSize = statSync(path.resolve(process.cwd(), 'public', name)).size;
         const distSize = statSync(path.join(distDir, name)).size;
         assert.ok(
           distSize < pubSize,
-          `Expected dist/${name} (${distSize} B) to be smaller than public/${name} (${pubSize} B)`
+          `Expected dist/${name} (${distSize} B) to be smaller than public/${name} (${pubSize} B)`,
         );
       }
       const compile = spawnSync('python3', ['-m', 'py_compile', ...distPyFiles], {
@@ -292,7 +295,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
       assert.equal(
         compile.status,
         0,
-        `dist/*.py must compile cleanly: ${compile.stderr || compile.stdout}`
+        `dist/*.py must compile cleanly: ${compile.stderr || compile.stdout}`,
       );
     }
   }
@@ -301,7 +304,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
   if (requireDistBundleChecks) {
     assert.ok(
       existsSync(distWorkerPath),
-      'dist/fm-save-worker.js is missing. Run `npm run build` before `npm run verify:bundle`.'
+      'dist/fm-save-worker.js is missing. Run `npm run build` before `npm run verify:bundle`.',
     );
   }
   if (existsSync(distWorkerPath)) {
@@ -309,7 +312,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
     const distWorkerSize = statSync(distWorkerPath).size;
     assert.ok(
       distWorkerSize < pubWorkerSize,
-      `Expected dist/fm-save-worker.js (${distWorkerSize} B) to be smaller than public/fm-save-worker.js (${pubWorkerSize} B)`
+      `Expected dist/fm-save-worker.js (${distWorkerSize} B) to be smaller than public/fm-save-worker.js (${pubWorkerSize} B)`,
     );
     const distWorkerSrc = readFileSync(distWorkerPath, 'utf8');
     assert.match(distWorkerSrc, /fm-save-mapper\.py/);
@@ -327,7 +330,7 @@ test('R160: .agents/skills stays lean with fm27-* repo skills only', () => {
   assert.deepEqual(
     nonFm27,
     [],
-    `Unexpected non-fm27 skill directories inflate per-turn quota: ${nonFm27.join(', ')}`
+    `Unexpected non-fm27 skill directories inflate per-turn quota: ${nonFm27.join(', ')}`,
   );
   assert.ok(skillDirs.includes('fm27-release-check'));
   assert.ok(skillDirs.includes('fm27-performance-audit'));
@@ -336,11 +339,11 @@ test('R160: .agents/skills stays lean with fm27-* repo skills only', () => {
 test('R161: AutoSyncWorkspace does not statically import saveDataQuality and delegates onboarding to HubOnboardingCard', () => {
   const workspaceSource = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const dataQualityPanelSource = readFileSync(
     new URL('../components/DataQualityPanel.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/saveDataQuality'/);
@@ -352,7 +355,7 @@ test('R161: AutoSyncWorkspace does not statically import saveDataQuality and del
 test('R164: Fm27BinaryCalibrationLab lazy-loads CalibrationGovernanceTab', () => {
   const labSource = readFileSync(
     new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   assert.match(labSource, /const CalibrationGovernanceTab = lazy\(/);
   assert.match(labSource, /import\('\.\/calibration\/CalibrationGovernanceTab'\)/);
@@ -361,11 +364,11 @@ test('R164: Fm27BinaryCalibrationLab lazy-loads CalibrationGovernanceTab', () =>
 test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tabs and modals', () => {
   const tacticsSource = readFileSync(
     new URL('../components/TacticalWarRoom.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const transfersSource = readFileSync(
     new URL('../components/RecruitmentWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(tacticsSource, /const SetPiecesAndTraining = lazy\(/);
@@ -382,7 +385,7 @@ test('R165: TacticalWarRoom and RecruitmentWorkspace lazy-load secondary sub-tab
 test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports playerCardExport', () => {
   const modalSource = readFileSync(
     new URL('../components/PlayerDetailModal.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   assert.match(modalSource, /const AttributesTab = lazy\(/);
   assert.match(modalSource, /const ContractTab = lazy\(/);
@@ -395,11 +398,11 @@ test('R166: PlayerDetailModal lazy-loads secondary tabs and dynamically imports 
 test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable stays off saveCache', () => {
   const matchArchiveSource = readFileSync(
     new URL('../components/MatchLogArchive.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const squadTableSource = readFileSync(
     new URL('../components/SquadAnalyticsTable.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(matchArchiveSource, /const MatchXgMomentumChart = lazy\(/);
@@ -411,11 +414,11 @@ test('R168: MatchLogArchive lazy-loads xG charts and SquadAnalyticsTable stays o
 test('R172: AutoSyncWorkspace stays off squadViewHelpers and TacticalWarRoom lazy-loads LastMatchTacticBlueprintCard', () => {
   const workspaceSource = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const tacticsSource = readFileSync(
     new URL('../components/TacticalWarRoom.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/squadViewHelpers'/);
@@ -428,7 +431,7 @@ test('R176: public/robots.txt is valid and PwaStatusBanners install prompt uses 
   const robotsTxt = readFileSync(new URL('../../public/robots.txt', import.meta.url), 'utf8');
   const pwaBannersSource = readFileSync(
     new URL('../components/PwaStatusBanners.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(robotsTxt, /^User-agent:\s*\*/m);
@@ -439,7 +442,7 @@ test('R176: public/robots.txt is valid and PwaStatusBanners install prompt uses 
 test('R177: AutoSyncWorkspace lazy-loads AnalystChatFeed, AnalystLevelPicker, and NextMatchBriefingCard', () => {
   const workspaceSource = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(workspaceSource, /const AnalystChatFeed = lazy\(/);

@@ -35,9 +35,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
             </h3>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="type-body text-slate-500 dark:text-slate-400">
-            {leaderboard.headline}
-          </p>
+          <p className="type-body text-slate-500 dark:text-slate-400">{leaderboard.headline}</p>
         </div>
         {leaderboard.teamAvgPressuresPer90 !== null && (
           <div className="flex items-center gap-1.5 shrink-0">
@@ -55,12 +53,16 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
 
       {leaderboard.rows.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-4 text-xs text-slate-500 dark:text-slate-400">
-          No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.
+          No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27
+          save, their per-90 rate and win percentage will rank here.
         </div>
       ) : (
         <div className="space-y-1.5">
           {leaderboard.rows.map((row, idx) => {
-            const widthPct = Math.max(8, Math.min(100, Math.round((row.pressuresPer90 / maxPer90) * 100)));
+            const widthPct = Math.max(
+              8,
+              Math.min(100, Math.round((row.pressuresPer90 / maxPer90) * 100)),
+            );
             const fullPlayer = playerById.get(row.playerId);
             const pctBadge =
               row.pressureSuccessPct !== null ? `${row.pressureSuccessPct}% won` : MISSING_VALUE;
@@ -89,9 +91,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
                     <span className="font-bold text-slate-900 dark:text-white">
                       {row.pressuresPer90.toFixed(1)}/90
                     </span>
-                    <span className="text-2xs text-slate-500 dark:text-slate-400">
-                      {pctBadge}
-                    </span>
+                    <span className="text-2xs text-slate-500 dark:text-slate-400">{pctBadge}</span>
                   </div>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">

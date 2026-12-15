@@ -25,18 +25,12 @@ export interface MobileSheetFrameClassOptions {
   zIndexClass?: string;
 }
 
-export function getMobileSheetFrameClasses(
-  options: MobileSheetFrameClassOptions = {}
-): {
+export function getMobileSheetFrameClasses(options: MobileSheetFrameClassOptions = {}): {
   overlayClass: string;
   surfaceClass: string;
   closeButtonClass: string;
 } {
-  const {
-    maxWidthClass = 'sm:max-w-2xl',
-    alignTopDesktop = false,
-    zIndexClass = 'z-50',
-  } = options;
+  const { maxWidthClass = 'sm:max-w-2xl', alignTopDesktop = false, zIndexClass = 'z-50' } = options;
 
   const desktopAlignClass = alignTopDesktop
     ? 'sm:items-start sm:pt-16 md:pt-20'
@@ -108,12 +102,11 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
 
   if (!isOpen) return null;
 
-  const { overlayClass, surfaceClass, closeButtonClass } =
-    getMobileSheetFrameClasses({
-      maxWidthClass,
-      alignTopDesktop,
-      zIndexClass,
-    });
+  const { overlayClass, surfaceClass, closeButtonClass } = getMobileSheetFrameClasses({
+    maxWidthClass,
+    alignTopDesktop,
+    zIndexClass,
+  });
 
   const handleSurfaceKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     trapTabKey(e, surfaceRef.current, document.activeElement);
@@ -143,10 +136,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
       >
         {/* Mobile bottom-sheet grab handle */}
         <div className="sm:hidden pt-2 pb-0.5 flex justify-center shrink-0 bg-slate-900">
-          <span
-            aria-hidden="true"
-            className="w-10 h-1 rounded-full bg-slate-700"
-          />
+          <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-700" />
         </div>
 
         {/* Sticky 44px+ Header / Close Bar */}

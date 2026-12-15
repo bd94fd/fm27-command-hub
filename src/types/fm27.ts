@@ -208,12 +208,7 @@ export interface StaffRecord {
 }
 
 export type InterestStatus =
-  | 'Extremely Interested'
-  | 'Very Interested'
-  | 'Interested'
-  | 'Unsure'
-  | 'Dubious'
-  | 'No Interest';
+  'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
 
 export type DealStage =
   | 'Scouted'

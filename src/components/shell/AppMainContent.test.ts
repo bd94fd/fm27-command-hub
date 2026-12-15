@@ -12,10 +12,7 @@ import { RecruitmentWorkspace } from '../RecruitmentWorkspace';
 import { SquadAnalyticsTable } from '../SquadAnalyticsTable';
 import { EngineTab } from '../player-detail/EngineTab';
 import type { PlayerRecord } from '../../types/fm27';
-import type {
-  ClubGovernanceState,
-  RecruitmentTarget,
-} from '../../types/fmSave';
+import type { ClubGovernanceState, RecruitmentTarget } from '../../types/fmSave';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
@@ -53,11 +50,7 @@ interface EffectHookRecord {
 }
 
 type HookRecord =
-  | MemoHookRecord
-  | StateHookRecord
-  | RefHookRecord
-  | CallbackHookRecord
-  | EffectHookRecord;
+  MemoHookRecord | StateHookRecord | RefHookRecord | CallbackHookRecord | EffectHookRecord;
 
 interface ReactClientInternals {
   H: unknown;
@@ -69,7 +62,7 @@ interface ReactWithInternals {
 
 function areDepsEqual(
   nextDeps: readonly unknown[] | null,
-  prevDeps: readonly unknown[] | null
+  prevDeps: readonly unknown[] | null,
 ): boolean {
   if (!nextDeps || !prevDeps || nextDeps.length !== prevDeps.length) {
     return false;
@@ -102,7 +95,7 @@ const DEFAULT_COMPARE_CONTEXT = {
  */
 function createComponentHarness<P, R>(
   renderFn: (props: P) => R,
-  options?: { contextFallback?: unknown }
+  options?: { contextFallback?: unknown },
 ) {
   const hooks: HookRecord[] = [];
   const internals = (React as unknown as ReactWithInternals)
@@ -113,22 +106,17 @@ function createComponentHarness<P, R>(
     render(props: P): R {
       let cursor = 0;
       const dispatcher = {
-        useState<T>(
-          initial: T | (() => T)
-        ): [T, (next: T | ((prev: T) => T)) => void] {
+        useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
           const idx = cursor++;
           const existing = hooks[idx];
           if (!existing) {
-            const value =
-              typeof initial === 'function' ? (initial as () => T)() : initial;
+            const value = typeof initial === 'function' ? (initial as () => T)() : initial;
             hooks[idx] = { kind: 'state', value };
           }
           const slot = hooks[idx] as StateHookRecord;
           const setter = (next: T | ((prev: T) => T)) => {
             slot.value =
-              typeof next === 'function'
-                ? (next as (prev: T) => T)(slot.value as T)
-                : next;
+              typeof next === 'function' ? (next as (prev: T) => T)(slot.value as T) : next;
           };
           return [slot.value as T, setter];
         },
@@ -201,8 +189,7 @@ function createComponentHarness<P, R>(
     },
     findMemo(predicate: (value: unknown) => boolean): MemoHookRecord | undefined {
       return hooks.find(
-        (hook): hook is MemoHookRecord =>
-          hook.kind === 'memo' && predicate(hook.value)
+        (hook): hook is MemoHookRecord => hook.kind === 'memo' && predicate(hook.value),
       );
     },
   };
@@ -210,7 +197,7 @@ function createComponentHarness<P, R>(
 
 function findElementProps(
   node: unknown,
-  predicate: (el: ReactElement<Record<string, unknown>>) => boolean
+  predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
 ): Record<string, unknown> | null {
   if (!node || typeof node !== 'object') return null;
   if (Array.isArray(node)) {
@@ -313,11 +300,7 @@ function makePlayer(id: string, name: string, position: string): PlayerRecord {
   };
 }
 
-function makeTarget(
-  uid: number,
-  name: string,
-  primaryPosition: string
-): RecruitmentTarget {
+function makeTarget(uid: number, name: string, primaryPosition: string): RecruitmentTarget {
   return {
     uid,
     name,
@@ -376,9 +359,7 @@ function makeTarget(
   };
 }
 
-function makeHydratedSave(
-  overrides?: Partial<HydratedSaveState>
-): HydratedSaveState {
+function makeHydratedSave(overrides?: Partial<HydratedSaveState>): HydratedSaveState {
   const base = {
     canonicalBalanceNum: 950000,
     balanceLabel: '€950k',
@@ -478,9 +459,7 @@ function makeMinimalHydratedSave(overrides?: {
 
 const NOOP = () => {};
 
-function makeAppMainProps(
-  overrides: Partial<AppMainContentProps> = {}
-): AppMainContentProps {
+function makeAppMainProps(overrides: Partial<AppMainContentProps> = {}): AppMainContentProps {
   const players = [
     makePlayer('p-1', 'Jan Peeters', 'CM'),
     makePlayer('p-2', 'Tom De Smet', 'CB'),
@@ -547,8 +526,7 @@ function makeAppMainProps(
       skipped: 0,
     })) as unknown as AppMainContentProps['onBulkMergePlayers'],
     onApplyDecodedFmSave: (() =>
-      overrides.hydratedFmSave ??
-      null) as unknown as AppMainContentProps['onApplyDecodedFmSave'],
+      overrides.hydratedFmSave ?? null) as unknown as AppMainContentProps['onApplyDecodedFmSave'],
     onBackgroundSyncStatusChange: NOOP,
     onChangeShape: NOOP,
     onChangeCustomSlots: NOOP,
@@ -637,10 +615,7 @@ test('buildRecruitmentLeagueContext matches prior output and applies liveGoverna
     boardObjectives: [{ target: 'Qualify for promotion play-offs' }],
   } as unknown as ClubGovernanceState;
   const overridden = buildRecruitmentLeagueContext(hydrated, liveGov);
-  assert.equal(
-    overridden.boardObjectiveSummary,
-    'Qualify for promotion play-offs'
-  );
+  assert.equal(overridden.boardObjectiveSummary, 'Qualify for promotion play-offs');
 
   // Fallback chain when leagueStanding is absent
   const withoutStanding = makeHydratedSave({
@@ -680,34 +655,34 @@ test('AppMainContent memoizes finances and leagueContext across unrelated shell 
       activeTab: 'recruitment',
       hydratedFmSave,
       showMobileDetails: false,
-    })
+    }),
   );
   const secondTree = shellHarness.render(
     makeAppMainProps({
       activeTab: 'recruitment',
       hydratedFmSave,
       showMobileDetails: true,
-    })
+    }),
   );
 
   const firstRecProps = findElementProps(
     firstTree,
-    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
   );
   const secondRecProps = findElementProps(
     secondTree,
-    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
   );
   assert.ok(firstRecProps && secondRecProps);
   assert.equal(
     Object.is(firstRecProps.finances, secondRecProps.finances),
     true,
-    'finances reference must stay stable across unrelated shell updates'
+    'finances reference must stay stable across unrelated shell updates',
   );
   assert.equal(
     Object.is(firstRecProps.leagueContext, secondRecProps.leagueContext),
     true,
-    'leagueContext reference must stay stable across unrelated shell updates'
+    'leagueContext reference must stay stable across unrelated shell updates',
   );
 
   // Updating liveGovernance immediately updates leagueContext while keeping finances stable
@@ -720,39 +695,36 @@ test('AppMainContent memoizes finances and leagueContext across unrelated shell 
       hydratedFmSave,
       liveGovernance: nextGovernance,
       showMobileDetails: false,
-    })
+    }),
   );
   const thirdRecProps = findElementProps(
     thirdTree,
-    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
   );
   assert.ok(thirdRecProps);
   assert.equal(
     Object.is(firstRecProps.finances, thirdRecProps.finances),
     true,
-    'finances reference should not change when only liveGovernance changes'
+    'finances reference should not change when only liveGovernance changes',
   );
   assert.equal(
     Object.is(firstRecProps.leagueContext, thirdRecProps.leagueContext),
     false,
-    'leagueContext must recompute when liveGovernance changes'
+    'leagueContext must recompute when liveGovernance changes',
   );
   assert.equal(
-    (thirdRecProps.leagueContext as { boardObjectiveSummary: string | null })
-      .boardObjectiveSummary,
-    'Win the league'
+    (thirdRecProps.leagueContext as { boardObjectiveSummary: string | null }).boardObjectiveSummary,
+    'Win the league',
   );
 });
 
 test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits across unchanged re-renders', () => {
   const shellHarness = createComponentHarness(AppMainContent);
   const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) =>
-      RecruitmentWorkspace(props)
+    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
   );
-  const squadHarness = createComponentHarness(
-    (props: ComponentProps<typeof SquadAnalyticsTable>) =>
-      SquadAnalyticsTable(props)
+  const squadHarness = createComponentHarness((props: ComponentProps<typeof SquadAnalyticsTable>) =>
+    SquadAnalyticsTable(props),
   );
 
   const hydratedFmSave = makeHydratedSave();
@@ -766,13 +738,13 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   });
   const recProps1 = findElementProps(
     recShell1,
-    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
   ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
   assert.ok(recProps1);
   const recTree1 = recruitmentHarness.render(recProps1);
   const decisions1 = findElementProps(
     recTree1,
-    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props,
   );
   assert.ok(decisions1);
 
@@ -783,13 +755,13 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   });
   const recProps2 = findElementProps(
     recShell2,
-    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
   ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
   assert.ok(recProps2);
   const recTree2 = recruitmentHarness.render(recProps2);
   const decisions2 = findElementProps(
     recTree2,
-    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props,
   );
   assert.ok(decisions2);
 
@@ -797,26 +769,18 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   const recTree3 = recruitmentHarness.render({
     ...recProps2,
     finances: recProps2.finances ? { ...recProps2.finances } : null,
-    leagueContext: recProps2.leagueContext
-      ? { ...recProps2.leagueContext }
-      : undefined,
+    leagueContext: recProps2.leagueContext ? { ...recProps2.leagueContext } : undefined,
   });
   const decisions3 = findElementProps(
     recTree3,
-    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props,
   );
   assert.ok(decisions3);
 
   assert.equal(Object.is(decisions1.audit, decisions2.audit), true);
   assert.equal(Object.is(decisions1.audit, decisions3.audit), true);
-  assert.equal(
-    Object.is(decisions1.shortlistByBucketCode, decisions2.shortlistByBucketCode),
-    true
-  );
-  assert.equal(
-    Object.is(decisions1.shortlistByBucketCode, decisions3.shortlistByBucketCode),
-    true
-  );
+  assert.equal(Object.is(decisions1.shortlistByBucketCode, decisions2.shortlistByBucketCode), true);
+  assert.equal(Object.is(decisions1.shortlistByBucketCode, decisions3.shortlistByBucketCode), true);
 
   // Squad tab: re-renders with unchanged save inputs and cloned finances/governance wrappers
   const squadShell1 = shellHarness.render({
@@ -826,14 +790,11 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   });
   const squadProps1 = findElementProps(
     squadShell1,
-    (el) => 'mentoringGroups' in el.props && 'finances' in el.props
+    (el) => 'mentoringGroups' in el.props && 'finances' in el.props,
   ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
   assert.ok(squadProps1);
   const squadTree1 = squadHarness.render(squadProps1);
-  const list1 = findElementProps(
-    squadTree1,
-    (el) => 'transferVerdictById' in el.props
-  );
+  const list1 = findElementProps(squadTree1, (el) => 'transferVerdictById' in el.props);
   assert.ok(list1);
 
   const squadTree2 = squadHarness.render({
@@ -851,16 +812,13 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
         }
       : null,
   });
-  const list2 = findElementProps(
-    squadTree2,
-    (el) => 'transferVerdictById' in el.props
-  );
+  const list2 = findElementProps(squadTree2, (el) => 'transferVerdictById' in el.props);
   assert.ok(list2);
 
   assert.equal(
     Object.is(list1.transferVerdictById, list2.transferVerdictById),
     true,
-    'transferVerdictById must remain stable across unchanged finances and captaincy values'
+    'transferVerdictById must remain stable across unchanged finances and captaincy values',
   );
 });
 
@@ -871,22 +829,21 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
     hydratedFmSave: hydrated,
   });
   const shellHarness = createComponentHarness(AppMainContent);
-  const squadHarness = createComponentHarness(
-    (props: ComponentProps<typeof SquadAnalyticsTable>) =>
-      SquadAnalyticsTable(props)
+  const squadHarness = createComponentHarness((props: ComponentProps<typeof SquadAnalyticsTable>) =>
+    SquadAnalyticsTable(props),
   );
 
   const extractSquadProps = (tree: ReactNode) =>
     findElementProps(
       tree,
-      (el) => 'mentoringGroups' in el.props && 'upcomingFixtures' in el.props
+      (el) => 'mentoringGroups' in el.props && 'upcomingFixtures' in el.props,
     ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
 
   const findSubTabBarOnChange = (tree: unknown) => {
     const shellElProps = findElementProps(tree, (el) => 'header' in el.props);
     const subTabBarProps = findElementProps(
       shellElProps?.header,
-      (el) => el.props.idPrefix === 'squad-views'
+      (el) => el.props.idPrefix === 'squad-views',
     );
     return subTabBarProps?.onChange as ((mode: string) => void) | undefined;
   };
@@ -901,14 +858,14 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
   assert.equal(
     squadHarness.findMemo(isTransferAuditResult),
     undefined,
-    'default desktop table mount must skip buildSquadTransferAudit'
+    'default desktop table mount must skip buildSquadTransferAudit',
   );
   const extraScoreMemoDefault = squadHarness.findMemo(
     (value) =>
       Boolean(value) &&
       typeof value === 'object' &&
       'roleFitById' in (value as Record<string, unknown>) &&
-      'metaScoreById' in (value as Record<string, unknown>)
+      'metaScoreById' in (value as Record<string, unknown>),
   );
   assert.ok(extraScoreMemoDefault, 'expected extraScoreMaps memo');
   const defaultMaps = extraScoreMemoDefault.value as {
@@ -925,10 +882,7 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
   squadHarness.render(squadProps1);
 
   const auditMemo1 = squadHarness.findMemo(isTransferAuditResult);
-  assert.ok(
-    auditMemo1,
-    'expected buildSquadTransferAudit useMemo once analytics view is active'
-  );
+  assert.ok(auditMemo1, 'expected buildSquadTransferAudit useMemo once analytics view is active');
   const analyticsComputeCount = auditMemo1.computeCount;
 
   // Render 2: unrelated shell props change (keyboard, mobile details, swipe, prompt, nonce)
@@ -941,24 +895,18 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
       swipeTransition: { direction: 'next', nonce: 1 },
       pendingAnalystPrompt: 'Check depth',
       snapshotResetNonce: 2,
-    })
+    }),
   );
   assert.equal(Object.is(squadProps1.finances, squadProps2.finances), true);
-  assert.equal(
-    Object.is(squadProps1.mentoringGroups, squadProps2.mentoringGroups),
-    true
-  );
-  assert.equal(
-    Object.is(squadProps1.upcomingFixtures, squadProps2.upcomingFixtures),
-    true
-  );
+  assert.equal(Object.is(squadProps1.mentoringGroups, squadProps2.mentoringGroups), true);
+  assert.equal(Object.is(squadProps1.upcomingFixtures, squadProps2.upcomingFixtures), true);
 
   squadHarness.render(squadProps2);
   const auditMemo2 = squadHarness.findMemo(isTransferAuditResult);
   assert.equal(
     auditMemo2?.computeCount,
     analyticsComputeCount,
-    'buildSquadTransferAudit should not recompute when unrelated shell props change'
+    'buildSquadTransferAudit should not recompute when unrelated shell props change',
   );
 
   // Render 3: an actual finance field changes -> finances updates & audit recomputes
@@ -969,7 +917,7 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
     shellHarness.render({
       ...baseProps,
       hydratedFmSave: updatedHydrated,
-    })
+    }),
   );
   assert.equal(Object.is(squadProps1.finances, squadProps3.finances), false);
   assert.equal(squadProps3.finances?.transferBudgetRemaining, 900_000);
@@ -979,7 +927,7 @@ test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view me
   assert.equal(
     auditMemo3?.computeCount,
     analyticsComputeCount + 1,
-    'buildSquadTransferAudit should recompute when a finance source field changes'
+    'buildSquadTransferAudit should recompute when a finance source field changes',
   );
 });
 
@@ -989,7 +937,7 @@ function withMockLocalStorage<T>(
     setItem(key: string, value: string): void;
     removeItem(key: string): void;
   },
-  fn: () => T
+  fn: () => T,
 ): T {
   const g = globalThis as Record<string, unknown>;
   const hasWindow = typeof window !== 'undefined' && window !== null;
@@ -1040,22 +988,23 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
 
   const p1 = { ...makePlayer('p-1', 'Jan Peeters', 'MC'), uid: 101 };
   const p2 = { ...makePlayer('p-2', 'Tom De Smet', 'DC'), uid: 102 };
-  const snap1 = buildProgressionSnapshot('2026-09-01', 'RFC Liege', [p1, p2], '2026-09-01T00:00:00Z');
+  const snap1 = buildProgressionSnapshot(
+    '2026-09-01',
+    'RFC Liege',
+    [p1, p2],
+    '2026-09-01T00:00:00Z',
+  );
   const snap2 = buildProgressionSnapshot(
     '2026-12-01',
     'RFC Liege',
-    [
-      { ...p1, attributes: { ...p1.attributes, passing: 16 } },
-      p2,
-    ],
-    '2026-12-01T00:00:00Z'
+    [{ ...p1, attributes: { ...p1.attributes, passing: 16 } }, p2],
+    '2026-12-01T00:00:00Z',
   );
   storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
 
   withMockLocalStorage(mockStorage, () => {
     const squadHarness = createComponentHarness(
-      (props: ComponentProps<typeof SquadAnalyticsTable>) =>
-        SquadAnalyticsTable(props)
+      (props: ComponentProps<typeof SquadAnalyticsTable>) => SquadAnalyticsTable(props),
     );
     const props: ComponentProps<typeof SquadAnalyticsTable> = {
       players: [p1, p2],
@@ -1067,7 +1016,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
       const shellElProps = findElementProps(tree, (el) => 'header' in el.props);
       const subTabBarProps = findElementProps(
         shellElProps?.header,
-        (el) => el.props.idPrefix === 'squad-views'
+        (el) => el.props.idPrefix === 'squad-views',
       );
       return subTabBarProps?.onChange as ((mode: string) => void) | undefined;
     };
@@ -1079,7 +1028,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
 
     const listProps1 = findElementProps(
       tree1,
-      (el) => 'setDisplayMode' in el.props && 'handleSortSelect' in el.props
+      (el) => 'setDisplayMode' in el.props && 'handleSortSelect' in el.props,
     );
     assert.ok(listProps1);
     assert.equal((listProps1.transferVerdictById as Map<string, unknown>).size, 0);
@@ -1091,7 +1040,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
       (value) =>
         Boolean(value) &&
         typeof value === 'object' &&
-        'roleFitById' in (value as Record<string, unknown>)
+        'roleFitById' in (value as Record<string, unknown>),
     )?.value as { roleFitById: Map<string, number>; metaScoreById: Map<string, number> };
     assert.equal(roleFitMaps.roleFitById.size, 2);
     assert.equal(roleFitMaps.metaScoreById.size, 0);
@@ -1102,7 +1051,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
       (value) =>
         Boolean(value) &&
         typeof value === 'object' &&
-        'roleFitById' in (value as Record<string, unknown>)
+        'roleFitById' in (value as Record<string, unknown>),
     )?.value as { roleFitById: Map<string, number>; metaScoreById: Map<string, number> };
     assert.equal(metaMaps.roleFitById.size, 0);
     assert.equal(metaMaps.metaScoreById.size, 2);
@@ -1111,10 +1060,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
     (listProps1.setDisplayMode as (mode: string) => void)('cards');
     const cardsTree = squadHarness.render(props);
     assert.ok(squadHarness.findMemo(isTransferAuditResult));
-    const cardsListProps = findElementProps(
-      cardsTree,
-      (el) => 'transferVerdictById' in el.props
-    );
+    const cardsListProps = findElementProps(cardsTree, (el) => 'transferVerdictById' in el.props);
     assert.ok(cardsListProps);
     assert.ok((cardsListProps.transferVerdictById as Map<string, unknown>).size > 0);
     assert.equal(progressionReads, 0, 'cards mode must still skip progression archive');
@@ -1127,7 +1073,7 @@ test('SquadAnalyticsTable gates progression archive, transfer audit, and sort sc
     assert.equal(progressionReads, 1, 'progression view must load progression archive');
     const progViewProps = findElementProps(
       progTree,
-      (el) => 'progressionArchive' in el.props && 'progressionDiff' in el.props
+      (el) => 'progressionArchive' in el.props && 'progressionDiff' in el.props,
     );
     assert.ok(progViewProps);
     assert.equal((progViewProps.progressionArchive as unknown[]).length, 2);
@@ -1142,7 +1088,12 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
 
   const p1 = { ...makePlayer('p-1', 'Jan Peeters', 'CM'), uid: 401 };
   const p2 = { ...makePlayer('p-2', 'Tom De Smet', 'CB'), uid: 402 };
-  const snap1 = buildProgressionSnapshot('2026-09-01', 'RFC Liege', [p1, p2], '2026-09-01T00:00:00Z');
+  const snap1 = buildProgressionSnapshot(
+    '2026-09-01',
+    'RFC Liege',
+    [p1, p2],
+    '2026-09-01T00:00:00Z',
+  );
   const snap2 = buildProgressionSnapshot(
     '2026-12-01',
     'RFC Liege',
@@ -1150,7 +1101,7 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       { ...p1, attributes: { ...p1.attributes, pace: 15 } },
       { ...p2, attributes: { ...p2.attributes, tackling: 15 } },
     ],
-    '2026-12-01T00:00:00Z'
+    '2026-12-01T00:00:00Z',
   );
   storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
 
@@ -1167,8 +1118,8 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
 
   try {
     withMockLocalStorage(mockStorage, () => {
-      const engineHarness = createComponentHarness(
-        (props: ComponentProps<typeof EngineTab>) => EngineTab(props)
+      const engineHarness = createComponentHarness((props: ComponentProps<typeof EngineTab>) =>
+        EngineTab(props),
       );
       const analysis1 = analyzePlayerCard(p1, [p1, p2]);
       const baseEngineProps: ComponentProps<typeof EngineTab> = {
@@ -1188,7 +1139,7 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       const tree1 = engineHarness.render(baseEngineProps);
       const spark1 = findElementProps(
         tree1,
-        (el) => 'points' in el.props && 'playerName' in el.props
+        (el) => 'points' in el.props && 'playerName' in el.props,
       );
       assert.ok(spark1);
       assert.equal((spark1.points as unknown[]).length, 2);
@@ -1202,7 +1153,7 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       });
       const spark2 = findElementProps(
         tree2,
-        (el) => 'points' in el.props && 'playerName' in el.props
+        (el) => 'points' in el.props && 'playerName' in el.props,
       );
       assert.ok(spark2);
       assert.equal(Object.is(spark1.points, spark2.points), true);
@@ -1211,7 +1162,8 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       // Toggle showMoreVisuals button
       const toggleBtn = findElementProps(
         tree2,
-        (el) => typeof el.props['aria-expanded'] === 'boolean' && typeof el.props.onClick === 'function'
+        (el) =>
+          typeof el.props['aria-expanded'] === 'boolean' && typeof el.props.onClick === 'function',
       );
       assert.ok(toggleBtn);
       (toggleBtn.onClick as () => void)();
@@ -1222,7 +1174,7 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       });
       const spark3 = findElementProps(
         tree3,
-        (el) => 'points' in el.props && 'playerName' in el.props
+        (el) => 'points' in el.props && 'playerName' in el.props,
       );
       assert.ok(spark3);
       assert.equal(Object.is(spark1.points, spark3.points), true);
@@ -1237,12 +1189,16 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       });
       const spark4 = findElementProps(
         tree4,
-        (el) => 'points' in el.props && 'playerName' in el.props
+        (el) => 'points' in el.props && 'playerName' in el.props,
       );
       assert.ok(spark4);
       assert.equal(Object.is(spark1.points, spark4.points), false);
       assert.equal((spark4.points as unknown[]).length, 2);
-      assert.equal(parseCount, 1, 'switching player should hit WeakMap archive cache without JSON.parse');
+      assert.equal(
+        parseCount,
+        1,
+        'switching player should hit WeakMap archive cache without JSON.parse',
+      );
     });
   } finally {
     JSON.parse = originalParse;
@@ -1257,14 +1213,13 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
   });
   const shellHarness = createComponentHarness(AppMainContent);
   const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) =>
-      RecruitmentWorkspace(props)
+    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
   );
 
   const extractRecruitmentProps = (tree: ReactNode) =>
     findElementProps(
       tree,
-      (el) => 'leagueContext' in el.props && 'scoutedTargets' in el.props
+      (el) => 'leagueContext' in el.props && 'scoutedTargets' in el.props,
     ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
 
   // Render 1
@@ -1276,14 +1231,8 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
 
   const auditMemo1 = recruitmentHarness.findMemo(isTransferAuditResult);
   const shortlistMemo1 = recruitmentHarness.findMemo(isShortlistAuditResult);
-  assert.ok(
-    auditMemo1,
-    'expected buildSquadTransferAudit useMemo in RecruitmentWorkspace'
-  );
-  assert.ok(
-    shortlistMemo1,
-    'expected evaluateInGameShortlist useMemo in RecruitmentWorkspace'
-  );
+  assert.ok(auditMemo1, 'expected buildSquadTransferAudit useMemo in RecruitmentWorkspace');
+  assert.ok(shortlistMemo1, 'expected evaluateInGameShortlist useMemo in RecruitmentWorkspace');
   assert.equal(auditMemo1.computeCount, 1);
   assert.equal(shortlistMemo1.computeCount, 1);
 
@@ -1301,21 +1250,12 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
       } as unknown as AppMainContentProps['backgroundSyncStatus'],
       pendingAnalystPrompt: 'Review wages',
       snapshotResetNonce: 5,
-    })
+    }),
   );
   assert.equal(Object.is(recProps1.finances, recProps2.finances), true);
-  assert.equal(
-    Object.is(recProps1.leagueContext, recProps2.leagueContext),
-    true
-  );
-  assert.equal(
-    Object.is(recProps1.activeTransferOffers, recProps2.activeTransferOffers),
-    true
-  );
-  assert.equal(
-    Object.is(recProps1.scoutedTargets, recProps2.scoutedTargets),
-    true
-  );
+  assert.equal(Object.is(recProps1.leagueContext, recProps2.leagueContext), true);
+  assert.equal(Object.is(recProps1.activeTransferOffers, recProps2.activeTransferOffers), true);
+  assert.equal(Object.is(recProps1.scoutedTargets, recProps2.scoutedTargets), true);
 
   recruitmentHarness.render(recProps2);
   const auditMemo2 = recruitmentHarness.findMemo(isTransferAuditResult);
@@ -1323,12 +1263,12 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
   assert.equal(
     auditMemo2?.computeCount,
     1,
-    'buildSquadTransferAudit should not recompute when unrelated shell props change'
+    'buildSquadTransferAudit should not recompute when unrelated shell props change',
   );
   assert.equal(
     shortlistMemo2?.computeCount,
     1,
-    'evaluateInGameShortlist should not recompute when unrelated shell props change'
+    'evaluateInGameShortlist should not recompute when unrelated shell props change',
   );
 
   // Render 3: leagueContext source field changes -> leagueContext updates & downstream memos recompute
@@ -1337,13 +1277,10 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
     shellHarness.render({
       ...baseProps,
       hydratedFmSave: updatedHydrated,
-    })
+    }),
   );
   assert.equal(Object.is(recProps1.finances, recProps3.finances), true);
-  assert.equal(
-    Object.is(recProps1.leagueContext, recProps3.leagueContext),
-    false
-  );
+  assert.equal(Object.is(recProps1.leagueContext, recProps3.leagueContext), false);
   assert.equal(recProps3.leagueContext?.leaguePosition, 2);
 
   recruitmentHarness.render(recProps3);

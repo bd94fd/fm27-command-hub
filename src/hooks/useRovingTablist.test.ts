@@ -162,20 +162,26 @@ test('createRovingTablistController supports manual activation and fallback tab 
 
   // Manual mode: ArrowRight moves focus without calling onChange
   const evRight = makeKeyEvent('ArrowRight');
-  ctrl.getTabProps('radar', 0).onKeyDown(evRight as unknown as React.KeyboardEvent<HTMLButtonElement>);
+  ctrl
+    .getTabProps('radar', 0)
+    .onKeyDown(evRight as unknown as React.KeyboardEvent<HTMLButtonElement>);
   assert.equal(evRight.prevented, true);
   assert.deepEqual(focused, ['pizza']);
   assert.deepEqual(selected, []);
 
   // Manual mode: Enter activates focused tab
   const evEnter = makeKeyEvent('Enter');
-  ctrl.getTabProps('pizza', 1).onKeyDown(evEnter as unknown as React.KeyboardEvent<HTMLButtonElement>);
+  ctrl
+    .getTabProps('pizza', 1)
+    .onKeyDown(evEnter as unknown as React.KeyboardEvent<HTMLButtonElement>);
   assert.equal(evEnter.prevented, true);
   assert.deepEqual(selected, ['pizza']);
 
   // Manual mode: Space activates focused tab
   const evSpace = makeKeyEvent(' ');
-  ctrl.getTabProps('bars', 2).onKeyDown(evSpace as unknown as React.KeyboardEvent<HTMLButtonElement>);
+  ctrl
+    .getTabProps('bars', 2)
+    .onKeyDown(evSpace as unknown as React.KeyboardEvent<HTMLButtonElement>);
   assert.equal(evSpace.prevented, true);
   assert.deepEqual(selected, ['pizza', 'bars']);
 });
@@ -197,10 +203,10 @@ test('useRovingTablist renders matching tablist, tab, and tabpanel attributes vi
         'div',
         getTablistProps(),
         tabs.map((id, idx) =>
-          React.createElement('button', { key: id, ...getTabProps(id, idx) }, id)
-        )
+          React.createElement('button', { key: id, ...getTabProps(id, idx) }, id),
+        ),
       ),
-      React.createElement('div', getPanelProps('chart'), 'Panel content')
+      React.createElement('div', getPanelProps('chart'), 'Panel content'),
     );
   };
 

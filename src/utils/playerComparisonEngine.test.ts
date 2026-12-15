@@ -10,7 +10,13 @@ import {
 import { RecruitmentTarget } from '../types/fmSave';
 import { PlayerRecord } from '../types/fm27';
 
-const makeTarget = (uid: number, name: string, pos: string, pace: number, passing: number): RecruitmentTarget => ({
+const makeTarget = (
+  uid: number,
+  name: string,
+  pos: string,
+  pace: number,
+  passing: number,
+): RecruitmentTarget => ({
   uid,
   name,
   age: 22,
@@ -131,7 +137,7 @@ test('computeRelativePercentile falls back to the division estimate without enou
       makeBaselinePlayer('a', { passing: 12 }),
       makeBaselinePlayer('b', { passing: 13 }),
     ]),
-    fallback
+    fallback,
   );
   assert.equal(
     computeRelativePercentile(14, 'passing', [
@@ -139,7 +145,7 @@ test('computeRelativePercentile falls back to the division estimate without enou
       makeBaselinePlayer('b', { passing: 0 }),
       makeBaselinePlayer('c', { passing: 0 }),
     ]),
-    fallback
+    fallback,
   );
 });
 
@@ -173,7 +179,7 @@ test('buildMultiPlayerComparison switches to goalkeeper axes when every selectio
   assert.equal(dataset.players.length, 2);
   assert.deepEqual(
     dataset.radarAxes.map((axis) => axis.key),
-    ['reflexes', 'handling', 'aerialReach', 'commandOfArea', 'agility', 'positioning']
+    ['reflexes', 'handling', 'aerialReach', 'commandOfArea', 'agility', 'positioning'],
   );
   assert.ok(dataset.barMetrics.some((axis) => axis.key === 'kicking'));
   assert.ok(dataset.barMetrics.some((axis) => axis.key === 'oneOnOnes'));
@@ -195,7 +201,10 @@ test('buildMultiPlayerComparison mixes squad players and targets without changin
   ]);
 
   assert.equal(dataset.isGk, false);
-  assert.deepEqual(dataset.players.map((player) => player.source), ['squad', 'target']);
+  assert.deepEqual(
+    dataset.players.map((player) => player.source),
+    ['squad', 'target'],
+  );
   assert.deepEqual(dataset.colors, ['#10b981', '#38bdf8']);
   assert.equal(dataset.players[0].subtitle, 'Starter · GK');
   assert.equal(dataset.players[1].id, 'target-7');
@@ -214,29 +223,20 @@ test('normalizePlayerForComparison prefers positive currentWagePw, falls back to
     attributes: {},
   };
 
-  assert.equal(
-    normalizePlayerForComparison({ ...baseTarget, currentWagePw: 650 }).wagePw,
-    650
-  );
-  assert.equal(
-    normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0 }).wagePw,
-    900
-  );
-  assert.equal(
-    normalizePlayerForComparison({ ...baseTarget, currentWagePw: -100 }).wagePw,
-    900
-  );
+  assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: 650 }).wagePw, 650);
+  assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0 }).wagePw, 900);
+  assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: -100 }).wagePw, 900);
   assert.equal(
     normalizePlayerForComparison({ ...baseTarget, currentWagePw: Number.NaN }).wagePw,
-    900
+    900,
   );
   assert.equal(
     normalizePlayerForComparison({ ...baseTarget, currentWagePw: Number.POSITIVE_INFINITY }).wagePw,
-    900
+    900,
   );
   assert.equal(
     normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0, demandedWageEur: 0 }).wagePw,
-    0
+    0,
   );
   assert.equal(
     normalizePlayerForComparison({
@@ -244,7 +244,7 @@ test('normalizePlayerForComparison prefers positive currentWagePw, falls back to
       currentWagePw: null,
       demandedWageEur: -250,
     }).wagePw,
-    0
+    0,
   );
   assert.equal(
     normalizePlayerForComparison({
@@ -252,7 +252,7 @@ test('normalizePlayerForComparison prefers positive currentWagePw, falls back to
       currentWagePw: undefined,
       demandedWageEur: Number.NaN,
     }).wagePw,
-    0
+    0,
   );
 });
 

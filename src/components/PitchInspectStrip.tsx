@@ -13,10 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import {
-  computeDurabilityProfile,
-  type SolvedSlot,
-} from '../utils/bestXiSolver';
+import { computeDurabilityProfile, type SolvedSlot } from '../utils/bestXiSolver';
 import {
   getRestDefenseRoleExplanation,
   type RestDefenseSlotNode,
@@ -131,7 +128,10 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               onClick={onJumpToEditor}
               className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-950/60 hover:bg-emerald-900/60 px-2.5 min-h-[44px] text-xs font-semibold text-emerald-300 transition cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <SlidersHorizontal
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+              />
               <span>Edit Role</span>
             </button>
           )}
@@ -169,9 +169,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
                 {dur.label} · Sta {dur.stamina} / NF {dur.naturalFitness}
               </span>
               {dur.sharpness !== null && (
-                <span className="font-mono text-2xs text-slate-400">
-                  Sharp {dur.sharpness}%
-                </span>
+                <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>
               )}
             </div>
           )}
@@ -211,9 +209,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               {dur.label} · Sta {dur.stamina} / NF {dur.naturalFitness}
             </span>
             {dur.sharpness !== null && (
-              <span className="font-mono text-2xs text-slate-400">
-                Sharp {dur.sharpness}%
-              </span>
+              <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>
             )}
           </div>
         )}
@@ -243,12 +239,12 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
 
         {/* Plain-English Rest Defence Job */}
         {restNode && (
-          <div className={`rounded-lg border px-2.5 py-1.5 text-micro leading-snug ${restToneClass}`}>
+          <div
+            className={`rounded-lg border px-2.5 py-1.5 text-micro leading-snug ${restToneClass}`}
+          >
             <div className="flex items-center gap-1.5 font-bold">
               <Shield className="w-3 h-3 shrink-0" />
-              <span>
-                {restNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
-              </span>
+              <span>{restNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}</span>
             </div>
             <p className="mt-0.5 opacity-90">
               {getRestDefenseRoleExplanation(restNode.categoryLabel, restNode.category)}

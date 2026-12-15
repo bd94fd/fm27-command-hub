@@ -153,7 +153,7 @@ export interface SnapshotDiffSummary {
  */
 export function diffSaveHistoryPoints(
   previous: SaveHistoryPoint,
-  current: SaveHistoryPoint
+  current: SaveHistoryPoint,
 ): SnapshotDiffSummary {
   const prevPermanent = previous.players.filter((p) => !p.onTrial);
   const currPermanent = current.players.filter((p) => !p.onTrial);
@@ -228,9 +228,7 @@ export function diffSaveHistoryPoints(
     const prevExpires = (prev.expires || '--').trim();
     const currExpires = (curr.expires || '--').trim();
     const wageDeltaPw =
-      Number.isFinite(curr.wagePw) && Number.isFinite(prev.wagePw)
-        ? curr.wagePw - prev.wagePw
-        : 0;
+      Number.isFinite(curr.wagePw) && Number.isFinite(prev.wagePw) ? curr.wagePw - prev.wagePw : 0;
     if (prevExpires !== currExpires || wageDeltaPw !== 0) {
       contractChanges.push({
         uid: curr.uid,
@@ -255,26 +253,20 @@ export function diffSaveHistoryPoints(
     previous.players.length > 0
       ? Number(
           (
-            previous.players.reduce((sum, p) => sum + p.ability, 0) /
-            previous.players.length
-          ).toFixed(2)
+            previous.players.reduce((sum, p) => sum + p.ability, 0) / previous.players.length
+          ).toFixed(2),
         )
       : 0;
   const toAvgAbility =
     current.players.length > 0
       ? Number(
-          (
-            current.players.reduce((sum, p) => sum + p.ability, 0) /
-            current.players.length
-          ).toFixed(2)
+          (current.players.reduce((sum, p) => sum + p.ability, 0) / current.players.length).toFixed(
+            2,
+          ),
         )
       : 0;
-  const fromWageSubtotal = computeSquadWageSubtotal(
-    previous.players.map((p) => p.wagePw)
-  );
-  const toWageSubtotal = computeSquadWageSubtotal(
-    current.players.map((p) => p.wagePw)
-  );
+  const fromWageSubtotal = computeSquadWageSubtotal(previous.players.map((p) => p.wagePw));
+  const toWageSubtotal = computeSquadWageSubtotal(current.players.map((p) => p.wagePw));
   const fromTotalWagePw = fromWageSubtotal.knownWeekly;
   const toTotalWagePw = toWageSubtotal.knownWeekly;
   const fromClubWagePayrollWeekly =
@@ -342,23 +334,19 @@ export function buildDeepJourneyReport(
   previous: SaveHistoryPoint,
   current: SaveHistoryPoint,
   allSnapshots: SaveHistoryPoint[] = [previous, current],
-  liveMatches?: MatchLogEntry[]
+  liveMatches?: MatchLogEntry[],
 ): DeepJourneyReport {
   const baseDiff = diffSaveHistoryPoints(previous, current);
 
-  const fromSeason =
-    previous.seasonLabel || deriveFootballSeasonLabel(previous.inGameDate);
-  const toSeason =
-    current.seasonLabel || deriveFootballSeasonLabel(current.inGameDate);
+  const fromSeason = previous.seasonLabel || deriveFootballSeasonLabel(previous.inGameDate);
+  const toSeason = current.seasonLabel || deriveFootballSeasonLabel(current.inGameDate);
   const sameSeason =
-    fromSeason === toSeason ||
-    fromSeason === 'Unknown Season' ||
-    toSeason === 'Unknown Season';
+    fromSeason === toSeason || fromSeason === 'Unknown Season' || toSeason === 'Unknown Season';
 
   // Sanitize legacy cached snapshots where pre-season friendlies ("League / Cup") were dumped into Cup
   // (e.g. 8 Cup GP with 5 losses — impossible in a single-elimination domestic cup).
   const sanitizeCachedBreakdown = (
-    bd: CompetitionScopeBreakdown | null | undefined
+    bd: CompetitionScopeBreakdown | null | undefined,
   ): CompetitionScopeBreakdown | null => {
     if (!bd) return null;
     if (bd.cup.lost >= 2 && bd.cup.played >= 3) {
@@ -417,14 +405,11 @@ export function buildDeepJourneyReport(
 
   // Resolve competition breakdowns: always prefer freshly classified liveMatches for active save so stale cache fixes automatically
   const fromBreakdown: CompetitionScopeBreakdown | null = sanitizeCachedBreakdown(
-    previous.competitionBreakdown
+    previous.competitionBreakdown,
   );
   const liveToBreakdown: CompetitionScopeBreakdown | null =
     Array.isArray(liveMatches) && liveMatches.length > 0
-      ? summarizeMatchesByScope(
-          liveMatches,
-          toSeason !== 'Unknown Season' ? toSeason : undefined
-        )
+      ? summarizeMatchesByScope(liveMatches, toSeason !== 'Unknown Season' ? toSeason : undefined)
       : null;
   const toBreakdown: CompetitionScopeBreakdown | null =
     liveToBreakdown && liveToBreakdown.all.played > 0
@@ -455,9 +440,7 @@ export function buildDeepJourneyReport(
       squadCount > 0
         ? Number((s.players.reduce((sum, p) => sum + p.age, 0) / squadCount).toFixed(1))
         : 0;
-    const totalWagePw = computeSquadWageSubtotal(
-      s.players.map((p) => p.wagePw)
-    ).knownWeekly;
+    const totalWagePw = computeSquadWageSubtotal(s.players.map((p) => p.wagePw)).knownWeekly;
     const ppg =
       typeof s.played === 'number' && s.played > 0 && typeof s.points === 'number'
         ? Number((s.points / s.played).toFixed(2))
@@ -495,9 +478,7 @@ export function buildDeepJourneyReport(
   });
 
   // Player match-stat deltas between saves (only subtract within the same football season!)
-  const prevByUid = new Map(
-    previous.players.filter((p) => !p.onTrial).map((p) => [p.uid, p])
-  );
+  const prevByUid = new Map(previous.players.filter((p) => !p.onTrial).map((p) => [p.uid, p]));
   const playerStatDeltas: DeepJourneyReport['playerStatDeltas'] = [];
   if (sameSeason) {
     for (const curr of current.players) {
@@ -542,7 +523,7 @@ export function buildDeepJourneyReport(
         b.goalsDelta * 3 +
         b.assistsDelta * 2 +
         (b.ratingDelta ?? 0) * 4 -
-        (a.goalsDelta * 3 + a.assistsDelta * 2 + (a.ratingDelta ?? 0) * 4)
+        (a.goalsDelta * 3 + a.assistsDelta * 2 + (a.ratingDelta ?? 0) * 4),
     );
   }
 
@@ -567,7 +548,9 @@ export function buildDeepJourneyReport(
         category: 'results',
         title: `Climbed ${posChange} league place${posChange === 1 ? '' : 's'} (${toSeason})`,
         detail: `Moved from #${previous.leaguePosition} to #${current.leaguePosition} in league standings${
-          current.points != null ? ` (${current.points} pts in ${current.played ?? '?'} league GP)` : ''
+          current.points != null
+            ? ` (${current.points} pts in ${current.played ?? '?'} league GP)`
+            : ''
         }.`,
         deltaLabel: `+${posChange} pos`,
       });
@@ -576,7 +559,9 @@ export function buildDeepJourneyReport(
         category: 'results',
         title: `Dropped ${Math.abs(posChange)} league place${Math.abs(posChange) === 1 ? '' : 's'} (${toSeason})`,
         detail: `Slipped from #${previous.leaguePosition} to #${current.leaguePosition} in league standings${
-          current.points != null ? ` (${current.points} pts in ${current.played ?? '?'} league GP)` : ''
+          current.points != null
+            ? ` (${current.points} pts in ${current.played ?? '?'} league GP)`
+            : ''
         }.`,
         deltaLabel: `${posChange} pos`,
       });
@@ -624,7 +609,8 @@ export function buildDeepJourneyReport(
           : 'Tracked matches';
       const item: JourneyFindingItem = {
         category: 'analytics',
-        title: xgDelta > 0 ? 'Competitive xG balance strengthened' : 'Competitive xG margin softened',
+        title:
+          xgDelta > 0 ? 'Competitive xG balance strengthened' : 'Competitive xG margin softened',
         detail: `${scopeTag} xG diff moved from ${prevCompXgDiff >= 0 ? '+' : ''}${prevCompXgDiff.toFixed(2)} to ${currCompXgDiff >= 0 ? '+' : ''}${currCompXgDiff.toFixed(2)} (${toSeason}).`,
         deltaLabel: `${xgDelta > 0 ? '+' : ''}${xgDelta.toFixed(2)} xGD`,
       };
@@ -633,11 +619,17 @@ export function buildDeepJourneyReport(
   }
 
   // 2b. Competition Scope Breakdown Note (League vs Cup vs Friendlies)
-  if (toBreakdown && (toBreakdown.league.played > 0 || toBreakdown.cup.played > 0 || toBreakdown.friendly.played > 0)) {
+  if (
+    toBreakdown &&
+    (toBreakdown.league.played > 0 || toBreakdown.cup.played > 0 || toBreakdown.friendly.played > 0)
+  ) {
     const parts: string[] = [];
-    if (toBreakdown.league.played > 0) parts.push(`League: ${formatBucketCompactSummary(toBreakdown.league)}`);
-    if (toBreakdown.cup.played > 0) parts.push(`Cup: ${formatBucketCompactSummary(toBreakdown.cup)}`);
-    if (toBreakdown.friendly.played > 0) parts.push(`Friendlies: ${formatBucketCompactSummary(toBreakdown.friendly)}`);
+    if (toBreakdown.league.played > 0)
+      parts.push(`League: ${formatBucketCompactSummary(toBreakdown.league)}`);
+    if (toBreakdown.cup.played > 0)
+      parts.push(`Cup: ${formatBucketCompactSummary(toBreakdown.cup)}`);
+    if (toBreakdown.friendly.played > 0)
+      parts.push(`Friendlies: ${formatBucketCompactSummary(toBreakdown.friendly)}`);
     thingsToNote.push({
       category: 'analytics',
       title: `${toSeason} Competition Split (League · Cup · Friendlies)`,
@@ -727,7 +719,10 @@ export function buildDeepJourneyReport(
       category: 'analytics',
       title: 'Standout goal-involvement surge',
       detail: topProd
-        .map((p) => `${p.name} (+${p.goalsDelta}G/+${p.assistsDelta}A${p.ratingTo ? `, ${p.ratingTo.toFixed(2)}rt` : ''})`)
+        .map(
+          (p) =>
+            `${p.name} (+${p.goalsDelta}G/+${p.assistsDelta}A${p.ratingTo ? `, ${p.ratingTo.toFixed(2)}rt` : ''})`,
+        )
         .join(', '),
     });
   }
@@ -769,7 +764,17 @@ export function buildDeepJourneyReport(
     thingsToNote.push({
       category: 'squad',
       title: 'Squad roster turnover',
-      detail: `${baseDiff.newgens.length} arrival(s)/intake (${baseDiff.newgens.slice(0, 3).map((n) => n.name).join(', ') || 'None'}) and ${baseDiff.departed.length} departure(s) (${baseDiff.departed.slice(0, 3).map((d) => d.name).join(', ') || 'None'}).`,
+      detail: `${baseDiff.newgens.length} arrival(s)/intake (${
+        baseDiff.newgens
+          .slice(0, 3)
+          .map((n) => n.name)
+          .join(', ') || 'None'
+      }) and ${baseDiff.departed.length} departure(s) (${
+        baseDiff.departed
+          .slice(0, 3)
+          .map((d) => d.name)
+          .join(', ') || 'None'
+      }).`,
     });
   }
   if (baseDiff.contractChanges.length > 0) {
@@ -780,7 +785,7 @@ export function buildDeepJourneyReport(
         .slice(0, 3)
         .map(
           (c) =>
-            `${c.name} (${c.wageDeltaPw >= 0 ? '+' : '-'}£${Math.abs(c.wageDeltaPw)}/wk, exp ${c.currentExpires})`
+            `${c.name} (${c.wageDeltaPw >= 0 ? '+' : '-'}£${Math.abs(c.wageDeltaPw)}/wk, exp ${c.currentExpires})`,
         )
         .join(' · '),
     });
@@ -889,7 +894,7 @@ export function buildDeepJourneyReport(
       playerBasicWagesMissingFrom: baseDiff.kpiDeltas.fromWageMissingCount ?? 0,
       playerBasicWagesMissingTo: baseDiff.kpiDeltas.toWageMissingCount ?? 0,
       strictRule:
-        'clubPayrollWeekly is FM27\'s player wage bill from the finance table, measured against clubWageBudgetWeekly. It does NOT include staff wages, which are separate and can exceed it. playerBasicWagesWeekly is the sum of basic weekly contracts for tracked playing squad members ONLY. Always distinguish them and NEVER call either total club weekly wages.',
+        "clubPayrollWeekly is FM27's player wage bill from the finance table, measured against clubWageBudgetWeekly. It does NOT include staff wages, which are separate and can exceed it. playerBasicWagesWeekly is the sum of basic weekly contracts for tracked playing squad members ONLY. Always distinguish them and NEVER call either total club weekly wages.",
     },
     kpiDeltas: baseDiff.kpiDeltas,
     timeline: timeline.slice(-8),
@@ -928,8 +933,12 @@ export function buildDeepJourneyReport(
       starDelta: f.abilityDelta,
     })),
     topProductionDeltas: playerStatDeltas.slice(0, 8),
-    arrivals: baseDiff.newgens.slice(0, 6).map((n) => `${n.name} (${n.position}, ${formatAge(n.age)}y)`),
-    departures: baseDiff.departed.slice(0, 6).map((d) => `${d.name} (${d.position}, ${formatAge(d.age)}y)`),
+    arrivals: baseDiff.newgens
+      .slice(0, 6)
+      .map((n) => `${n.name} (${n.position}, ${formatAge(n.age)}y)`),
+    departures: baseDiff.departed
+      .slice(0, 6)
+      .map((d) => `${d.name} (${d.position}, ${formatAge(d.age)}y)`),
     contractChanges: baseDiff.contractChanges.slice(0, 6),
   };
 

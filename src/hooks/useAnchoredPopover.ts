@@ -33,7 +33,7 @@ export const NARROW_VIEWPORT_BREAKPOINT = 640;
 
 export function isNarrowViewport(
   viewportWidth: number,
-  breakpoint = NARROW_VIEWPORT_BREAKPOINT
+  breakpoint = NARROW_VIEWPORT_BREAKPOINT,
 ): boolean {
   return viewportWidth < breakpoint;
 }
@@ -49,8 +49,7 @@ export function computeAnchoredPopoverCoords({
   margin = 8,
 }: ComputeAnchoredPopoverCoordsParams): AnchoredPopoverCoords {
   const width = Math.min(maxWidth, Math.max(0, viewportWidth - margin * 2));
-  const rawLeft =
-    align === 'right' ? triggerRect.right - width : triggerRect.left - margin;
+  const rawLeft = align === 'right' ? triggerRect.right - width : triggerRect.left - margin;
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
   const left = Math.min(Math.max(margin, rawLeft), maxLeft);
 
@@ -69,7 +68,7 @@ export function computeAnchoredPopoverCoords({
 export function findAdjacentFocusable(
   trigger: HTMLElement | null,
   direction: 'next' | 'prev',
-  doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null
+  doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null,
 ): HTMLElement | null {
   if (!trigger || !doc?.body) return null;
   const enclosingModal =
@@ -261,7 +260,7 @@ export function useAnchoredPopover({
         estimatedHeight,
         offset,
         margin,
-      })
+      }),
     );
   }, [align, breakpoint, estimatedHeight, margin, maxWidth, offset]);
 

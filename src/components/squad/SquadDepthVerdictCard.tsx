@@ -35,10 +35,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
   onSelectPlayer,
 }) => {
   const depth = useMemo(() => buildThreeTierSquadDepth(players), [players]);
-  const playerById = useMemo(
-    () => new Map(players.map((p) => [p.id, p])),
-    [players],
-  );
+  const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
 
   const renderSlot = (slot: DepthTierSlot | null, tierLabel: string, fallback: string) => {
     if (!slot) {
@@ -61,9 +58,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
         className="w-full text-left min-h-[40px] sm:min-h-[44px] rounded-md border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-2.5 py-1.5 transition cursor-pointer flex items-center justify-between gap-2 sm:block"
       >
         <div className="min-w-0 flex items-center gap-2 sm:block">
-          <span className="text-2xs uppercase text-slate-400 shrink-0 sm:block">
-            {tierLabel}
-          </span>
+          <span className="text-2xs uppercase text-slate-400 shrink-0 sm:block">{tierLabel}</span>
           <span className="sm:mt-0.5 text-xs font-semibold text-slate-100 truncate sm:block">
             {slot.name}
           </span>
@@ -88,9 +83,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
             </h3>
             <MetricInfoPopover metricId="three_tier_depth" />
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-            {depth.headline}
-          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{depth.headline}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-2xs font-semibold">
           <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
@@ -135,9 +128,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
               {renderSlot(row.development, 'Development', 'No U22')}
             </div>
 
-            <p className="type-body text-slate-600 dark:text-slate-400">
-              {row.explanation}
-            </p>
+            <p className="type-body text-slate-600 dark:text-slate-400">{row.explanation}</p>
           </div>
         ))}
       </div>

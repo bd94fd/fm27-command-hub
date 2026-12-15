@@ -57,7 +57,7 @@ const EMPTY_MATCH_LOGS: MatchLogEntry[] = [];
 export function setCustomSlotsForShape(
   map: PersistedCustomSlotsByShape,
   shape: FormationPresetKey,
-  slots: PersistedCustomSlot[]
+  slots: PersistedCustomSlot[],
 ): PersistedCustomSlotsByShape {
   const next: PersistedCustomSlotsByShape = { ...map };
   if (slots.length > 0) {
@@ -108,7 +108,7 @@ export function clearedCampaignState(): CampaignState {
  */
 export function restorePersistedCampaign(
   current: CampaignState,
-  saved: FmHubPersistedState
+  saved: FmHubPersistedState,
 ): CampaignState {
   const nextShape = saved.activeShape || current.activeShape;
   const hasSavedByShape =
@@ -124,7 +124,7 @@ export function restorePersistedCampaign(
     nextCustomSlotsByShape = setCustomSlotsForShape(
       saved.customSlotsByShape as PersistedCustomSlotsByShape,
       nextShape,
-      saved.customSlots
+      saved.customSlots,
     );
   } else if (hasSavedByShape) {
     nextCustomSlotsByShape = saved.customSlotsByShape as PersistedCustomSlotsByShape;
@@ -134,7 +134,7 @@ export function restorePersistedCampaign(
     nextCustomSlotsByShape = setCustomSlotsForShape(
       current.customSlotsByShape,
       nextShape,
-      saved.customSlots
+      saved.customSlots,
     );
   }
 
@@ -156,7 +156,7 @@ export function restorePersistedCampaign(
     customSlotsByShape: nextCustomSlotsByShape,
     importedTrainingSchedule:
       saved.importedTrainingSchedule !== undefined
-        ? saved.importedTrainingSchedule ?? null
+        ? (saved.importedTrainingSchedule ?? null)
         : current.importedTrainingSchedule,
     applyToAnalystOnly:
       typeof saved.applyToAnalystOnly === 'boolean'
@@ -172,7 +172,7 @@ export function restorePersistedCampaign(
  */
 export function campaignFromBackup(
   imported: FmHubPersistedState,
-  current: CampaignState
+  current: CampaignState,
 ): CampaignState {
   const nextShape = imported.activeShape || current.activeShape;
   const importedByShape: PersistedCustomSlotsByShape =
@@ -181,12 +181,11 @@ export function campaignFromBackup(
     !Array.isArray(imported.customSlotsByShape)
       ? { ...imported.customSlotsByShape }
       : {};
-  const nextCustomSlots =
-    imported.customSlots ?? importedByShape[nextShape] ?? [];
+  const nextCustomSlots = imported.customSlots ?? importedByShape[nextShape] ?? [];
   const nextCustomSlotsByShape = setCustomSlotsForShape(
     importedByShape,
     nextShape,
-    nextCustomSlots
+    nextCustomSlots,
   );
 
   return {
@@ -215,7 +214,7 @@ export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTarge
   const customSlotsByShape = setCustomSlotsForShape(
     state.customSlotsByShape,
     state.activeShape,
-    state.customSlots
+    state.customSlots,
   );
   return {
     saveDate: state.saveDate,

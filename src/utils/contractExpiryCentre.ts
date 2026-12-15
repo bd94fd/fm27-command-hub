@@ -1,9 +1,6 @@
 import type { StaffRecord } from '../types/fm27';
 import type { PlayerTransferAdvice } from './transferAudit';
-import {
-  classifyStaffDepartment,
-  staffContractDaysRemaining,
-} from './staffRatings';
+import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 /** Players inside this window are in the alert centre. Matches the Transfers 12m tier. */
 export const CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS = 12;
@@ -101,8 +98,10 @@ function knownValue(value: number | null | undefined): number | null {
 
 function byUrgencyThenTime(a: ContractCentreRow, b: ContractCentreRow): number {
   if (a.urgency !== b.urgency) return a.urgency === 'critical' ? -1 : 1;
-  const aTime = a.daysLeft ?? (a.monthsLeft !== null ? a.monthsLeft * 30.44 : Number.MAX_SAFE_INTEGER);
-  const bTime = b.daysLeft ?? (b.monthsLeft !== null ? b.monthsLeft * 30.44 : Number.MAX_SAFE_INTEGER);
+  const aTime =
+    a.daysLeft ?? (a.monthsLeft !== null ? a.monthsLeft * 30.44 : Number.MAX_SAFE_INTEGER);
+  const bTime =
+    b.daysLeft ?? (b.monthsLeft !== null ? b.monthsLeft * 30.44 : Number.MAX_SAFE_INTEGER);
   if (aTime !== bTime) return aTime - bTime;
   return (b.weeklyWage ?? 0) - (a.weeklyWage ?? 0);
 }

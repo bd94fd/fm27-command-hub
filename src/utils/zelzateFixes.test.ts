@@ -88,7 +88,9 @@ test('KVV Zelzate Fix #1: Single source of truth prevents -£802K vs -£749K mis
   const canonicalBal = resolveCanonicalBalanceNum({
     financesBalance: -749_000,
     metaBalance: -802_000,
-    monthlyFinances: [{ month: '2027-09', balance: -749_000, wageSpend: 10257, netCashflow: -45000 }],
+    monthlyFinances: [
+      { month: '2027-09', balance: -749_000, wageSpend: 10257, netCashflow: -45000 },
+    ],
   });
   assert.equal(canonicalBal, -749_000);
   assert.equal(formatClubMoney(canonicalBal), '-£749K');
@@ -106,7 +108,14 @@ test('KVV Zelzate Fix #1: Single source of truth prevents -£802K vs -£749K mis
 
   const audit = buildSquadTransferAudit(
     [
-      makePlayer({ id: 'sr-1', name: 'Senior CM', wagePw: 550, age: 29, ability: 2.5, status: 'Surplus' }),
+      makePlayer({
+        id: 'sr-1',
+        name: 'Senior CM',
+        wagePw: 550,
+        age: 29,
+        ability: 2.5,
+        status: 'Surplus',
+      }),
       makePlayer({ id: 'sr-2', name: 'Starter CM', wagePw: 300, age: 24, ability: 4.0 }),
     ],
     '15/09/2027',
@@ -116,19 +125,19 @@ test('KVV Zelzate Fix #1: Single source of truth prevents -£802K vs -£749K mis
       wagePayrollWeekly: 10257,
       wageBudgetWeekly: 10203,
       monthlyBurnRate: 45_000,
-    }
+    },
   );
 
   assert.equal(audit.clubProfile.balanceLabel, '-£749K');
   assert.match(audit.clubProfile.strategyHeadline, /-£749K/);
   assert.ok(
     audit.clubProfile.strategyBullets.some((b) => b.includes('-£749K')),
-    'Strategy bullet must use canonical -£749K'
+    'Strategy bullet must use canonical -£749K',
   );
   assert.equal(
     audit.clubProfile.strategyBullets.some((b) => b.includes('-£802K')),
     false,
-    'Strategy bullet must never show conflicting -£802K'
+    'Strategy bullet must never show conflicting -£802K',
   );
   // Projected vs actual banked savings are explicitly separated
   assert.equal(audit.projectedWeeklySavings, 550);
@@ -185,7 +194,7 @@ test('KVV Zelzate Fix #2 & #3: Primary-position headcount avoids multi-position 
       balanceNum: -749_000,
       wagePayrollWeekly: 10257,
       wageBudgetWeekly: 10203, // -£54/wk = 0.5% minor variance
-    }
+    },
   );
 
   // Versatile DC/DM/MC is counted ONCE as senior primary at CB, and marked Versatility/Cover at DM & CM
@@ -198,11 +207,20 @@ test('KVV Zelzate Fix #2 & #3: Primary-position headcount avoids multi-position 
   assert.equal(cb.seniorPrimaryPlayers.length, 1);
   assert.equal(cb.youthReservePlayers.length, 1);
   assert.equal(dm.currentCount, 0);
-  assert.equal(dm.secondaryCoverPlayers.some((p) => p.id === 'vers-1'), true);
+  assert.equal(
+    dm.secondaryCoverPlayers.some((p) => p.id === 'vers-1'),
+    true,
+  );
   assert.equal(cm.currentCount, 0);
-  assert.equal(cm.secondaryCoverPlayers.some((p) => p.id === 'vers-1'), true);
+  assert.equal(
+    cm.secondaryCoverPlayers.some((p) => p.id === 'vers-1'),
+    true,
+  );
   assert.equal(st.currentCount, 0);
-  assert.equal(st.onLoanPlayers.some((p) => p.id === 'loan-1'), true);
+  assert.equal(
+    st.onLoanPlayers.some((p) => p.id === 'loan-1'),
+    true,
+  );
 
   // Actionable needs are surfaced accurately (never falsely Needs (0))
   assert.ok(audit.actionableNeedsCount > 0);
@@ -221,7 +239,7 @@ test('KVV Zelzate Fix #2 & #3: Primary-position headcount avoids multi-position 
   assert.equal(audit.clubProfile.isMateriallyOverWageBudget, false);
   assert.ok(
     audit.clubProfile.strategyBullets.some((b) => /minor.*variance/i.test(b)),
-    `Expected calm minor variance note, got: ${audit.clubProfile.strategyBullets.join(' | ')}`
+    `Expected calm minor variance note, got: ${audit.clubProfile.strategyBullets.join(' | ')}`,
   );
 
   // Genuine large overrun (>3%) IS flagged as material
@@ -338,16 +356,22 @@ test('KVV Zelzate Fix #4: Progression diff humanizes attribute names, filters GK
 
   const diff = computeProgressionDiff(base, latest);
   assert.equal(diff.filteredIrrelevantCount, 2);
-  assert.equal(diff.risers.some((r) => r.attributeName === 'aerialReach'), false);
-  assert.equal(diff.risers.some((r) => r.attributeName === 'oneOnOnes'), false);
+  assert.equal(
+    diff.risers.some((r) => r.attributeName === 'aerialReach'),
+    false,
+  );
+  assert.equal(
+    diff.risers.some((r) => r.attributeName === 'oneOnOnes'),
+    false,
+  );
 
   // Player-grouped summaries rank major-impact striker first
   assert.equal(diff.playerSummaries[0].playerName, 'Outfield Striker');
   assert.equal(diff.playerSummaries[0].majorCount, 3);
   assert.ok(
     diff.playerSummaries[0].meaningfulDeltas.some(
-      (d) => d.attributeLabel === 'Jumping Reach' && d.impactTier === 'major'
-    )
+      (d) => d.attributeLabel === 'Jumping Reach' && d.impactTier === 'major',
+    ),
   );
   assert.equal(diff.playerSummaries[1].meaningfulDeltas.length, 0);
   assert.equal(diff.playerSummaries[1].minorDeltas.length, 1);
@@ -356,11 +380,11 @@ test('KVV Zelzate Fix #4: Progression diff humanizes attribute names, filters GK
 test('KVV Zelzate Fix #5 & Gemini 404 retry: MatchLogArchive explicitly labels scopes & unbeaten spacing, and GeminiService clears cache on 404 fallback', async () => {
   const matchLogSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/MatchLogArchive.tsx'),
-    'utf8'
+    'utf8',
   );
   const scopeHelperSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/utils/matchScopeHelpers.ts'),
-    'utf8'
+    'utf8',
   );
   assert.match(matchLogSrc, /League Table Only:/);
   assert.match(matchLogSrc, /formatCompetitionFilterLabel/);
@@ -383,12 +407,16 @@ test('KVV Zelzate Fix #5 & Gemini 404 retry: MatchLogArchive explicitly labels s
       models: {
         list: async () => {
           listCallCount += 1;
-          return { models: [{ name: 'models/gemini-3.6-flash' }, { name: 'models/gemini-3.5-flash-lite' }] };
+          return {
+            models: [{ name: 'models/gemini-3.6-flash' }, { name: 'models/gemini-3.5-flash-lite' }],
+          };
         },
         generateContent: async (req) => {
           calledModels.push(req.model);
           if (req.model === 'gemini-3.6-flash') {
-            const err = new Error('models/gemini-3.6-flash NOT_FOUND') as Error & { status?: number };
+            const err = new Error('models/gemini-3.6-flash NOT_FOUND') as Error & {
+              status?: number;
+            };
             err.status = 404;
             throw err;
           }
@@ -404,7 +432,7 @@ test('KVV Zelzate Fix #5 & Gemini 404 retry: MatchLogArchive explicitly labels s
 
   const result = await service.generateContent(
     { contents: 'test' },
-    { reasoningMode: 'deep_high' }
+    { reasoningMode: 'deep_high' },
   );
   assert.equal((result as { text?: string }).text, '{"ok":true}');
   assert.deepEqual(calledModels, ['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
@@ -424,7 +452,7 @@ test('Irregularity fixes: pre-season 0 GP never blames Fast Sync, no fake shirt 
       isFastSync: false,
       playedMatchesCount: 0,
     }).mode,
-    'preseason_no_matches'
+    'preseason_no_matches',
   );
 
   // Mid-season Full Sync save where season_stats unavailable -> stats_unavailable (NOT fast_sync_missing)
@@ -433,7 +461,7 @@ test('Irregularity fixes: pre-season 0 GP never blames Fast Sync, no fake shirt 
       isFastSync: false,
       playedMatchesCount: 6,
     }).mode,
-    'stats_unavailable'
+    'stats_unavailable',
   );
 
   // True Fast Sync save -> fast_sync_missing
@@ -442,7 +470,7 @@ test('Irregularity fixes: pre-season 0 GP never blames Fast Sync, no fake shirt 
       isFastSync: true,
       playedMatchesCount: 6,
     }).mode,
-    'fast_sync_missing'
+    'fast_sync_missing',
   );
 
   // Hydration should NOT fabricate fake sequential shirt numbers (#10, #16) and SHOULD keep new youth on 2nd save sync
@@ -574,7 +602,14 @@ test('Irregularity fixes: pre-season 0 GP never blames Fast Sync, no fake shirt 
     ],
     playerMatchStats: {
       '1001': [
-        { date: '2027-09-01', rating: 7.4, goals: 1, assists: 0, opponent: 'KVK Ninove', minutes: 90 },
+        {
+          date: '2027-09-01',
+          rating: 7.4,
+          goals: 1,
+          assists: 0,
+          opponent: 'KVK Ninove',
+          minutes: 90,
+        },
       ],
     },
   };
@@ -620,12 +655,74 @@ test('Journey Report reconciles Club Wage Payroll vs Player Basic Wages and prev
     ...overrides,
   });
   const liveMatches: MatchLogEntry[] = [
-    makeMatch({ id: 'l1', eventNumber: 1, date: '22/08/2027', opponent: 'Club 1', venue: 'H', score: '2-0', result: 'W', xGFor: 1.5, xGAgainst: 0.8 }),
-    makeMatch({ id: 'l2', eventNumber: 2, date: '29/08/2027', opponent: 'Club 2', venue: 'A', score: '2-1', result: 'W', xGFor: 1.2, xGAgainst: 1.1 }),
-    makeMatch({ id: 'l3', eventNumber: 3, date: '05/09/2027', opponent: 'Club 3', venue: 'H', score: '1-2', result: 'L', xGFor: 0.9, xGAgainst: 1.2 }),
-    makeMatch({ id: 'l4', eventNumber: 4, date: '12/09/2027', opponent: 'Club 4', venue: 'A', score: '0-1', result: 'L', xGFor: 0.68, xGAgainst: 0.94 }),
-    makeMatch({ id: 'c1', eventNumber: 5, date: '16/08/2027', competition: 'Croky Cup', opponent: 'Cup 1', venue: 'H', score: '1-1', result: 'D', xGFor: 2.1, xGAgainst: 1.7 }),
-    makeMatch({ id: 'c2', eventNumber: 6, date: '08/09/2027', competition: 'Croky Cup', opponent: 'Cup 2', venue: 'A', score: '1-1', result: 'D', xGFor: 2.14, xGAgainst: 1.92 }),
+    makeMatch({
+      id: 'l1',
+      eventNumber: 1,
+      date: '22/08/2027',
+      opponent: 'Club 1',
+      venue: 'H',
+      score: '2-0',
+      result: 'W',
+      xGFor: 1.5,
+      xGAgainst: 0.8,
+    }),
+    makeMatch({
+      id: 'l2',
+      eventNumber: 2,
+      date: '29/08/2027',
+      opponent: 'Club 2',
+      venue: 'A',
+      score: '2-1',
+      result: 'W',
+      xGFor: 1.2,
+      xGAgainst: 1.1,
+    }),
+    makeMatch({
+      id: 'l3',
+      eventNumber: 3,
+      date: '05/09/2027',
+      opponent: 'Club 3',
+      venue: 'H',
+      score: '1-2',
+      result: 'L',
+      xGFor: 0.9,
+      xGAgainst: 1.2,
+    }),
+    makeMatch({
+      id: 'l4',
+      eventNumber: 4,
+      date: '12/09/2027',
+      opponent: 'Club 4',
+      venue: 'A',
+      score: '0-1',
+      result: 'L',
+      xGFor: 0.68,
+      xGAgainst: 0.94,
+    }),
+    makeMatch({
+      id: 'c1',
+      eventNumber: 5,
+      date: '16/08/2027',
+      competition: 'Croky Cup',
+      opponent: 'Cup 1',
+      venue: 'H',
+      score: '1-1',
+      result: 'D',
+      xGFor: 2.1,
+      xGAgainst: 1.7,
+    }),
+    makeMatch({
+      id: 'c2',
+      eventNumber: 6,
+      date: '08/09/2027',
+      competition: 'Croky Cup',
+      opponent: 'Cup 2',
+      venue: 'A',
+      score: '1-1',
+      result: 'D',
+      xGFor: 2.14,
+      xGAgainst: 1.92,
+    }),
   ];
 
   // Previous legacy snapshot lacks wagePayrollWeekly; current snapshot has both club payroll & budget
@@ -691,5 +788,3 @@ test('Journey Report reconciles Club Wage Payroll vs Player Basic Wages and prev
   assert.match(prompt, /Cup knockout ties award ZERO league points/i);
   assert.match(prompt, /FM Club Wage Payroll vs Cap/i);
 });
-
-

@@ -10,10 +10,7 @@ import {
   classifyStaffDepartment,
   isStaffContractExpiringSoon,
 } from './staffRatings';
-import {
-  createSaveHistoryPoint,
-  diffSaveHistoryPoints,
-} from '../services/saveCache';
+import { createSaveHistoryPoint, diffSaveHistoryPoints } from '../services/saveCache';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
 
 describe('trainingPlanner', () => {
@@ -94,7 +91,11 @@ describe('trainingPlanner', () => {
           start: '2027-02-15',
           schedule_name: 'High Tempo 1-Match Week',
           days: [
-            { date: '2027-02-15', role: 'training', slots: ['Quickness', 'Match Tactics', 'Team Bonding'] },
+            {
+              date: '2027-02-15',
+              role: 'training',
+              slots: ['Quickness', 'Match Tactics', 'Team Bonding'],
+            },
             { date: '2027-02-20', role: 'match', slots: ['Matchday', 'Rest', 'Rest'] },
             { date: '2027-02-21', role: 'recovery', slots: ['Recovery', 'Match Review', 'Rest'] },
           ],
@@ -249,8 +250,20 @@ describe('saveCache enriched snapshot diffing', () => {
       balance: '£250K',
       leaguePosition: 8,
       players: [
-        basePlayer({ uid: 101, name: 'Player One', ability: 110, wagePw: 1200, expires: '30 Jun 2027' }),
-        basePlayer({ uid: 102, name: 'Departing Vet', ability: 105, wagePw: 1500, expires: '30 Jun 2027' }),
+        basePlayer({
+          uid: 101,
+          name: 'Player One',
+          ability: 110,
+          wagePw: 1200,
+          expires: '30 Jun 2027',
+        }),
+        basePlayer({
+          uid: 102,
+          name: 'Departing Vet',
+          ability: 105,
+          wagePw: 1500,
+          expires: '30 Jun 2027',
+        }),
       ],
     });
 
@@ -261,8 +274,21 @@ describe('saveCache enriched snapshot diffing', () => {
       balance: '£400K',
       leaguePosition: 3,
       players: [
-        basePlayer({ uid: 101, name: 'Player One', ability: 116, wagePw: 1600, expires: '30 Jun 2029' }),
-        basePlayer({ uid: 103, name: 'Youth Newgen', age: 16, ability: 88, wagePw: 200, expires: '30 Jun 2029' }),
+        basePlayer({
+          uid: 101,
+          name: 'Player One',
+          ability: 116,
+          wagePw: 1600,
+          expires: '30 Jun 2029',
+        }),
+        basePlayer({
+          uid: 103,
+          name: 'Youth Newgen',
+          age: 16,
+          ability: 88,
+          wagePw: 200,
+          expires: '30 Jun 2029',
+        }),
       ],
     });
 

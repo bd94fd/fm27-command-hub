@@ -6,11 +6,7 @@ import {
   RETIRED_FM24_ROLES,
 } from '../utils/fm27AccuracyCheck';
 
-export {
-  RETIRED_FM24_ROLES,
-  RETIRED_FM24_DUTY_PATTERNS,
-  RAW_CA_PA_LEAK_PATTERNS,
-};
+export { RETIRED_FM24_ROLES, RETIRED_FM24_DUTY_PATTERNS, RAW_CA_PA_LEAK_PATTERNS };
 
 export type KnowledgeCategory =
   | 'Match Engine & Patch 27.1.0'
@@ -58,9 +54,7 @@ export interface Fm27RoleCatalogEntry {
 }
 
 function formatAttrLabel(snake: string): string {
-  return snake
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return snake.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
@@ -71,32 +65,28 @@ const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
  * Pure FM27 Patch 27.1.0 Dual-Phase Role Catalog sourced strictly from src/data/fm27Roles.json.
  * Zero legacy Defend/Support/Attack duties and zero retired FM24 roles.
  */
-export const FM27_ROLE_CATALOG: Fm27RoleCatalogEntry[] = RAW_ROLES.map(
-  (r, idx) => {
-    const priorities = r.priorities || {};
-    const primaryAttributes: string[] = [];
-    const secondaryAttributes: string[] = [];
-    for (const [k, tier] of Object.entries(priorities)) {
-      if (tier === 'primary') primaryAttributes.push(formatAttrLabel(k));
-      else secondaryAttributes.push(formatAttrLabel(k));
-    }
-    const phase: 'IP' | 'OOP' =
-      r.phase === 'Out of Possession' ? 'OOP' : 'IP';
-    return {
-      id: `${phase.toLowerCase()}-${r.positionGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
-      positionGroup: r.positionGroup,
-      name: r.name,
-      phase,
-      rawPhase: r.phase,
-      primaryAttributes,
-      secondaryAttributes,
-      priorities,
-    };
+export const FM27_ROLE_CATALOG: Fm27RoleCatalogEntry[] = RAW_ROLES.map((r, idx) => {
+  const priorities = r.priorities || {};
+  const primaryAttributes: string[] = [];
+  const secondaryAttributes: string[] = [];
+  for (const [k, tier] of Object.entries(priorities)) {
+    if (tier === 'primary') primaryAttributes.push(formatAttrLabel(k));
+    else secondaryAttributes.push(formatAttrLabel(k));
   }
-);
+  const phase: 'IP' | 'OOP' = r.phase === 'Out of Possession' ? 'OOP' : 'IP';
+  return {
+    id: `${phase.toLowerCase()}-${r.positionGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
+    positionGroup: r.positionGroup,
+    name: r.name,
+    phase,
+    rawPhase: r.phase,
+    primaryAttributes,
+    secondaryAttributes,
+    priorities,
+  };
+});
 
 const CANONICAL_ROLE_NAMES: string[] = FM27_ROLE_CATALOG.map((r) => r.name);
-
 
 export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   {
@@ -327,18 +317,13 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
 /**
  * Searches the verified FM27 Knowledge Base for entries most relevant to a user question or topic.
  */
-export function searchFm27KnowledgeBase(
-  query: string,
-  limit = 4
-): Fm27KnowledgeEntry[] {
+export function searchFm27KnowledgeBase(query: string, limit = 4): Fm27KnowledgeEntry[] {
   const q = (query || '').trim().toLowerCase();
   if (!q) {
     return FM27_KNOWLEDGE_BASE.slice(0, limit);
   }
 
-  const tokens = q
-    .split(/[^a-z0-9.]+/)
-    .filter((t) => t.length >= 2);
+  const tokens = q.split(/[^a-z0-9.]+/).filter((t) => t.length >= 2);
 
   const scored = FM27_KNOWLEDGE_BASE.map((entry) => {
     let score = 0;
@@ -380,16 +365,13 @@ export function searchFm27KnowledgeBase(
  * Formats retrieved FM27 Knowledge Base entries into a compact prompt grounding block
  * so the AI Analyst cross-checks every response against verified FM27 27.1.0 facts.
  */
-export function buildFm27KnowledgeGroundingBlock(
-  query: string,
-  limit = 3
-): string {
+export function buildFm27KnowledgeGroundingBlock(query: string, limit = 3): string {
   const entries = searchFm27KnowledgeBase(query, limit);
   const lines = entries.map(
     (e) =>
       `[${e.category} · ${e.patchVerified}] ${e.title}:\n${e.keyFacts
         .map((f) => `  - ${f}`)
-        .join('\n')}`
+        .join('\n')}`,
   );
   return `=== VERIFIED FM27 KNOWLEDGE BASE (FACT-CHECK GROUNDING) ===\n${lines.join('\n\n')}`;
 }
@@ -408,9 +390,7 @@ export function verifyFm27Accuracy(text: string): Fm27AccuracyCheckResult {
   const citedVerifiedRoles = CANONICAL_ROLE_NAMES.filter((roleName) => {
     const clean = roleName.replace(/\s*\([^)]*\)\s*/g, '').trim();
     if (clean.length < 4) return false;
-    return new RegExp(`\\b${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(
-      safeText
-    );
+    return new RegExp(`\\b${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(safeText);
   }).slice(0, 8);
 
   const matchedTopicCount = searchFm27KnowledgeBase(safeText, 5).length;

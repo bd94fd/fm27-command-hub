@@ -151,7 +151,7 @@ test('Plan 2: dualPhaseRoleEngine scores IP & OOP roles independently and recomm
         recommendedSession: 'Match Preview + Set Pieces',
       },
     ],
-    2
+    2,
   );
 
   assert.equal(recs.length, 2);

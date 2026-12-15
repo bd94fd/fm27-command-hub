@@ -4,7 +4,12 @@
  */
 
 import { FM27_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher';
-import { formatAge, formatContractExpiry, formatNation, formatWeeklyWage } from './squadViewHelpers';
+import {
+  formatAge,
+  formatContractExpiry,
+  formatNation,
+  formatWeeklyWage,
+} from './squadViewHelpers';
 import type { PlayerCardAnalysis } from './playerCardAnalysis';
 import type { PlayerRecord } from '../types/fm27';
 
@@ -61,10 +66,10 @@ export function buildPlayerCardModel({
 }: PlayerCardModelInput): PlayerCardModel {
   const a = player.attributes;
   const ipRoleObj = FM27_ROLES.find(
-    (r) => r.phase === 'In Possession' && r.name === effectiveIpRole
+    (r) => r.phase === 'In Possession' && r.name === effectiveIpRole,
   );
   const oopRoleObj = FM27_ROLES.find(
-    (r) => r.phase === 'Out of Possession' && r.name === effectiveOopRole
+    (r) => r.phase === 'Out of Possession' && r.name === effectiveOopRole,
   );
   const ipFitScore = ipRoleObj ? scorePlayerForFm27Role(player, ipRoleObj) : 75;
   const oopFitScore = oopRoleObj ? scorePlayerForFm27Role(player, oopRoleObj) : 75;
@@ -120,10 +125,7 @@ function attributeColour(value: number): string {
   return value >= 16 ? '#6ee7b7' : value >= 13 ? '#bef264' : value >= 10 ? '#fde68a' : '#94a3b8';
 }
 
-export function drawPlayerCard(
-  ctx: CanvasRenderingContext2D,
-  model: PlayerCardModel
-): void {
+export function drawPlayerCard(ctx: CanvasRenderingContext2D, model: PlayerCardModel): void {
   const bg = ctx.createLinearGradient(0, 0, PLAYER_CARD_WIDTH, PLAYER_CARD_HEIGHT);
   bg.addColorStop(0, '#020617');
   bg.addColorStop(0.55, '#0f172a');
@@ -208,7 +210,7 @@ export function drawPlayerCard(
 /** Returns false when the environment has no canvas or no 2D context. */
 export function exportPlayerCardPng(
   model: PlayerCardModel,
-  doc: Document | undefined = typeof document === 'undefined' ? undefined : document
+  doc: Document | undefined = typeof document === 'undefined' ? undefined : document,
 ): boolean {
   if (!doc) return false;
   const canvas = doc.createElement('canvas');

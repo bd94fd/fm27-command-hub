@@ -54,7 +54,12 @@ test('a new recruitment case goes to the front and keeps its fields', () => {
 
 test('patching a case touches only that case and stamps updatedAt', () => {
   const cases = [caseEntry('a'), caseEntry('b')];
-  const next = patchRecruitmentCase(cases, 'b', { stage: 'Bid Submitted' }, '2026-03-03T00:00:00.000Z');
+  const next = patchRecruitmentCase(
+    cases,
+    'b',
+    { stage: 'Bid Submitted' },
+    '2026-03-03T00:00:00.000Z',
+  );
 
   assert.equal(next[1].stage, 'Bid Submitted');
   assert.equal(next[1].updatedAt, '2026-03-03T00:00:00.000Z');
@@ -64,7 +69,12 @@ test('patching a case touches only that case and stamps updatedAt', () => {
 
 test('patching an unknown case changes nothing', () => {
   const cases = [caseEntry('a')];
-  const next = patchRecruitmentCase(cases, 'missing', { stage: 'Bid Submitted' }, '2026-03-03T00:00:00.000Z');
+  const next = patchRecruitmentCase(
+    cases,
+    'missing',
+    { stage: 'Bid Submitted' },
+    '2026-03-03T00:00:00.000Z',
+  );
 
   assert.deepEqual(next, cases);
   assert.notEqual(next, cases, 'a new array is returned so React sees the change');
@@ -72,11 +82,20 @@ test('patching an unknown case changes nothing', () => {
 
 test('removing a case drops only that row', () => {
   const next = removeRecruitmentCase([caseEntry('a'), caseEntry('b')], 'a');
-  assert.deepEqual(next.map((entry) => entry.id), ['b']);
+  assert.deepEqual(
+    next.map((entry) => entry.id),
+    ['b'],
+  );
 });
 
 test('a new shortlist starts empty and goes to the front', () => {
-  const next = appendShortlist([shortlist('a', ['p1'])], 'Youth', 'Under 21s', 'sl-1', '2026-04-04T00:00:00.000Z');
+  const next = appendShortlist(
+    [shortlist('a', ['p1'])],
+    'Youth',
+    'Under 21s',
+    'sl-1',
+    '2026-04-04T00:00:00.000Z',
+  );
 
   assert.equal(next[0].id, 'sl-1');
   assert.deepEqual(next[0].playerIds, []);
@@ -86,7 +105,10 @@ test('a new shortlist starts empty and goes to the front', () => {
 
 test('removing a shortlist drops only that list', () => {
   const next = removeShortlist([shortlist('a'), shortlist('b')], 'b');
-  assert.deepEqual(next.map((list) => list.id), ['a']);
+  assert.deepEqual(
+    next.map((list) => list.id),
+    ['a'],
+  );
 });
 
 test('adding a player twice to one shortlist keeps a single entry', () => {

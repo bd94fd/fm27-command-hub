@@ -81,8 +81,7 @@ export function createUploadController(): UploadController {
     if (!paused) return;
     paused = false;
     pauseReason = null;
-    attemptController =
-      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    attemptController = typeof AbortController !== 'undefined' ? new AbortController() : null;
     emit();
     resolveWaiters('resumed');
   };
@@ -97,9 +96,7 @@ export function createUploadController(): UploadController {
     resolveWaiters('fallback');
   };
 
-  const waitUntilResumed = (
-    signal?: AbortSignal
-  ): Promise<'resumed' | 'fallback'> => {
+  const waitUntilResumed = (signal?: AbortSignal): Promise<'resumed' | 'fallback'> => {
     if (signal?.aborted) {
       return Promise.reject(new Error('CANCELLED_BY_USER'));
     }
@@ -170,14 +167,12 @@ const SPEED_WINDOW_MS = 10_000;
  */
 export function createUploadSpeedTracker(
   initialTotalBytes: number,
-  startedAtMs: number = Date.now()
+  startedAtMs: number = Date.now(),
 ): UploadSpeedTracker {
   let totalBytes = Math.max(0, initialTotalBytes);
   let activeTimeOffsetMs = 0;
   let pausedAtMs: number | null = null;
-  let samples: Array<{ activeMs: number; bytes: number }> = [
-    { activeMs: startedAtMs, bytes: 0 },
-  ];
+  let samples: Array<{ activeMs: number; bytes: number }> = [{ activeMs: startedAtMs, bytes: 0 }];
 
   const toActiveMs = (nowMs: number): number => {
     const refMs = pausedAtMs !== null ? pausedAtMs : nowMs;
@@ -189,10 +184,7 @@ export function createUploadSpeedTracker(
     return Math.min(100, Math.max(0, Math.round((bytesUploaded / totalBytes) * 100)));
   };
 
-  const record = (
-    bytesUploaded: number,
-    nowMs: number = Date.now()
-  ): UploadSpeedSnapshot => {
+  const record = (bytesUploaded: number, nowMs: number = Date.now()): UploadSpeedSnapshot => {
     const safeBytes = Math.max(0, Math.min(totalBytes || bytesUploaded, bytesUploaded));
     const activeMs = toActiveMs(nowMs);
     const percent = computePercent(safeBytes);

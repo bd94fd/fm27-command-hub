@@ -100,8 +100,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   onOpenShare,
 }) => {
   const isCompactShell = useIsMobileViewport('compact');
-  const resolvedHeadingLevel: SectionHeadingLevel =
-    headingLevel ?? (isCompactShell ? 1 : 2);
+  const resolvedHeadingLevel: SectionHeadingLevel = headingLevel ?? (isCompactShell ? 1 : 2);
   const summary = useMemo(
     () =>
       hasSave
@@ -113,7 +112,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             saveDate,
           })
         : null,
-    [hasSave, hydrated, players, matches, staff, saveDate]
+    [hasSave, hydrated, players, matches, staff, saveDate],
   );
 
   return (
@@ -238,7 +237,8 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               Import your FM27 save to unlock your club briefing
             </SectionHeading>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-              Decodes directly on your phone with zero fake data. Use the top bar to open AI Analyst or the FM27 Playbook anytime.
+              Decodes directly on your phone with zero fake data. Use the top bar to open AI Analyst
+              or the FM27 Playbook anytime.
             </p>
           </div>
           <button
@@ -253,68 +253,71 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
       )}
 
       {/* 2. Next Match Briefing + Recent Competitive Form */}
-      {hasSave && (summary?.nextMatch || (summary?.recentForm.length ?? 0) > 0 || (nextFixture && nextFixture !== '--')) && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {summary?.nextMatch
-                    ? `Next Match · ${summary.nextMatch.dateLabel} · ${summary.nextMatch.venueLabel}`
-                    : 'Next Match'}
-                </span>
-              </div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 leading-snug">
-                {summary?.nextMatch ? summary.nextMatch.opponentName : nextFixture}
+      {hasSave &&
+        (summary?.nextMatch ||
+          (summary?.recentForm.length ?? 0) > 0 ||
+          (nextFixture && nextFixture !== '--')) && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {summary?.nextMatch
+                      ? `Next Match · ${summary.nextMatch.dateLabel} · ${summary.nextMatch.venueLabel}`
+                      : 'Next Match'}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                  {summary?.nextMatch ? summary.nextMatch.opponentName : nextFixture}
+                </div>
+                {summary?.nextMatch && (
+                  <div className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
+                    {summary.nextMatch.competition}
+                    {summary.nextMatch.opponentStandingLabel
+                      ? ` · ${summary.nextMatch.opponentStandingLabel}`
+                      : ''}
+                  </div>
+                )}
               </div>
               {summary?.nextMatch && (
-                <div className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
-                  {summary.nextMatch.competition}
-                  {summary.nextMatch.opponentStandingLabel
-                    ? ` · ${summary.nextMatch.opponentStandingLabel}`
-                    : ''}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt)}
+                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Match Plan</span>
+                </button>
               )}
             </div>
-            {summary?.nextMatch && (
+
+            {summary && summary.recentForm.length > 0 && (
               <button
                 type="button"
-                onClick={() => onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt)}
-                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                onClick={() => onOpenSection('matches')}
+                className="w-full pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Match Plan</span>
+                <span className="text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 shrink-0">
+                  Last {summary.recentForm.length}
+                </span>
+                <span className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                  {summary.recentForm.map((m) => (
+                    <span
+                      key={m.id}
+                      title={`${m.date}: ${m.venue} vs ${m.opponent} (${m.score})`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums shrink-0 ${FORM_BADGE_TONES[m.result]}`}
+                    >
+                      <span>{m.result}</span>
+                      <span className="font-normal opacity-90">{m.score}</span>
+                    </span>
+                  ))}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
             )}
           </div>
-
-          {summary && summary.recentForm.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onOpenSection('matches')}
-              className="w-full pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
-            >
-              <span className="text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 shrink-0">
-                Last {summary.recentForm.length}
-              </span>
-              <span className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                {summary.recentForm.map((m) => (
-                  <span
-                    key={m.id}
-                    title={`${m.date}: ${m.venue} vs ${m.opponent} (${m.score})`}
-                    className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums shrink-0 ${FORM_BADGE_TONES[m.result]}`}
-                  >
-                    <span>{m.result}</span>
-                    <span className="font-normal opacity-90">{m.score}</span>
-                  </span>
-                ))}
-              </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-          )}
-        </div>
-      )}
+        )}
 
       {/* 3. Manager Action Radar (live save alerts, 1-tap straight to the right screen) */}
       {hasSave && summary && summary.alerts.length > 0 && (
@@ -340,9 +343,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                     className={`w-4 h-4 shrink-0 mt-0.5 ${ALERT_ICON_TONES[alert.tone]}`}
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold leading-tight">
-                      {alert.title}
-                    </div>
+                    <div className="text-xs font-bold leading-tight">{alert.title}</div>
                     <div className="text-micro opacity-90 leading-snug line-clamp-2 mt-0.5">
                       {alert.detail}
                     </div>
@@ -410,7 +411,8 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           saveDate,
         });
         const tileIcon = (id: TodayAdminTile['id']) => {
-          if (id === 'finances') return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+          if (id === 'finances')
+            return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
           if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
           if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
           return <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
@@ -435,7 +437,10 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                       {tileIcon(tile.id)}
                       <span className="truncate">{tile.label}</span>
                     </span>
-                    <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                    />
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">

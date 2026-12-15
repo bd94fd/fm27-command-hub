@@ -45,7 +45,7 @@ export function monthsBetweenDates(from: Date, to: Date): number {
  */
 export function resolvePlayerContractMonthsLeft(
   player: Pick<PlayerRecord, 'expires' | 'contractExpiryMonths' | 'onTrial'>,
-  saveDate?: string | null
+  saveDate?: string | null,
 ): number | null {
   if (player.onTrial === true) return null;
 
@@ -88,11 +88,18 @@ export function countExpiringPlayerContracts(
   players: ReadonlyArray<
     Pick<
       PlayerRecord,
-      'expires' | 'contractExpiryMonths' | 'onTrial' | 'onLoan' | 'teamSlot' | 'status' | 'age' | 'contractDetails'
+      | 'expires'
+      | 'contractExpiryMonths'
+      | 'onTrial'
+      | 'onLoan'
+      | 'teamSlot'
+      | 'status'
+      | 'age'
+      | 'contractDetails'
     >
   >,
   saveDate?: string | null,
-  maxMonths = EXPIRING_CONTRACT_WINDOW_MONTHS
+  maxMonths = EXPIRING_CONTRACT_WINDOW_MONTHS,
 ): ExpiringPlayerContractCounts {
   let allClubCount = 0;
   let seniorCount = 0;

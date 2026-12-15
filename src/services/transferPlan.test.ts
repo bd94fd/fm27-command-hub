@@ -61,7 +61,10 @@ test('the plan is stored under its own key, never in the save state', () => {
 
 test('a saved plan loads back unchanged', () => {
   installStorage();
-  const moves = [move(), move({ id: 'm2', kind: 'sell', playerId: 'p1', playerName: 'Sold', fee: 50_000 })];
+  const moves = [
+    move(),
+    move({ id: 'm2', kind: 'sell', playerId: 'p1', playerName: 'Sold', fee: 50_000 }),
+  ];
   assert.equal(savePlanMoves(moves), true);
   assert.deepEqual(loadPlanMoves(), moves);
 });
@@ -91,7 +94,7 @@ test('corrupt or partial storage never throws and never yields junk rows', () =>
         null,
         'nope',
       ],
-    })
+    }),
   );
   const loaded = loadPlanMoves();
   assert.equal(loaded.length, 1);

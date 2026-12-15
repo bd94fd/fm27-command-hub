@@ -25,7 +25,8 @@ const player = (uid: string, name: string): PlayerRecord =>
 const match = (opponent: string): MatchLogEntry =>
   ({ id: `m-${opponent}`, opponent }) as unknown as MatchLogEntry;
 
-const staffRow = (uid: string): StaffRecord => ({ uid, name: 'Alex Example' }) as unknown as StaffRecord;
+const staffRow = (uid: string): StaffRecord =>
+  ({ uid, name: 'Alex Example' }) as unknown as StaffRecord;
 
 const save = (clubName: string): HydratedSaveState =>
   ({ decodedPayload: { meta: { clubName } } }) as unknown as HydratedSaveState;
@@ -97,8 +98,14 @@ test('a cleared campaign keeps no squad, no matches and no save', () => {
 
 test('a stored snapshot replaces every field it carries', () => {
   const restored = restorePersistedCampaign(campaign(), snapshot());
-  assert.deepEqual(restored.players.map((p) => p.uid), ['2', '3']);
-  assert.deepEqual(restored.matches.map((m) => m.opponent), ['Delta']);
+  assert.deepEqual(
+    restored.players.map((p) => p.uid),
+    ['2', '3'],
+  );
+  assert.deepEqual(
+    restored.matches.map((m) => m.opponent),
+    ['Delta'],
+  );
   assert.equal(restored.staff.length, 1);
   assert.equal(restored.saveDate, '01/09/2027');
   assert.equal(restored.nextFixture, 'vs Gamma (A)');
@@ -117,7 +124,10 @@ test('a stored snapshot missing a field keeps what is on screen', () => {
     players: [player('9', 'Nine')],
   } as unknown as FmHubPersistedState;
   const restored = restorePersistedCampaign(current, sparse);
-  assert.deepEqual(restored.players.map((p) => p.uid), ['9']);
+  assert.deepEqual(
+    restored.players.map((p) => p.uid),
+    ['9'],
+  );
   assert.equal(restored.matches, current.matches);
   assert.equal(restored.staff, current.staff);
   assert.equal(restored.saveDate, current.saveDate);
@@ -150,7 +160,10 @@ test('players and matches that are not arrays keep what is on screen', () => {
 });
 
 test('a boolean false survives the restore', () => {
-  const restored = restorePersistedCampaign(campaign({ applyToAnalystOnly: true }), snapshot({ applyToAnalystOnly: false }));
+  const restored = restorePersistedCampaign(
+    campaign({ applyToAnalystOnly: true }),
+    snapshot({ applyToAnalystOnly: false }),
+  );
   assert.equal(restored.applyToAnalystOnly, false);
 });
 
@@ -183,8 +196,14 @@ test('the tracked targets are not part of a stored snapshot', () => {
 
 test('a backup file replaces the squad, the matches and the save outright', () => {
   const imported = campaignFromBackup(snapshot(), campaign());
-  assert.deepEqual(imported.players.map((p) => p.uid), ['2', '3']);
-  assert.deepEqual(imported.matches.map((m) => m.opponent), ['Delta']);
+  assert.deepEqual(
+    imported.players.map((p) => p.uid),
+    ['2', '3'],
+  );
+  assert.deepEqual(
+    imported.matches.map((m) => m.opponent),
+    ['Delta'],
+  );
   assert.equal(imported.saveDate, '01/09/2027');
   assert.equal(imported.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Riverside FC');
 });
@@ -193,7 +212,7 @@ test('a backup with no staff or recruitment lists clears them instead of keeping
   const current = campaign({ staff: [staffRow('old')] });
   const imported = campaignFromBackup(
     snapshot({ staff: undefined, recruitmentCases: undefined, shortlists: undefined }),
-    current
+    current,
   );
   assert.deepEqual(imported.staff, []);
   assert.deepEqual(imported.recruitmentCases, []);
@@ -204,7 +223,7 @@ test('a backup with no plan fields keeps the plan on screen', () => {
   const current = campaign({ activeShape: '3-4-2-1', customSlots: [] });
   const imported = campaignFromBackup(
     snapshot({ activeShape: undefined, customSlots: undefined, applyToAnalystOnly: undefined }),
-    current
+    current,
   );
   assert.equal(imported.activeShape, '3-4-2-1');
   assert.deepEqual(imported.customSlots, []);

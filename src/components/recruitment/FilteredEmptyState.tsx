@@ -23,13 +23,9 @@ export interface FilteredEmptyStateProps {
   resetLabel?: string;
 }
 
-const BADGE_TONE_CLASSES: Record<
-  NonNullable<FilteredEmptyStateBadge['tone']>,
-  string
-> = {
+const BADGE_TONE_CLASSES: Record<NonNullable<FilteredEmptyStateBadge['tone']>, string> = {
   sky: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
-  emerald:
-    'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  emerald: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
   amber: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200',
   slate:
     'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200',
@@ -48,14 +44,9 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
     className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 py-10 px-5 flex flex-col items-center justify-center text-center"
   >
     <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-center mb-3">
-      <FilterX
-        aria-hidden="true"
-        className="h-5 w-5 text-slate-500 dark:text-slate-400"
-      />
+      <FilterX aria-hidden="true" className="h-5 w-5 text-slate-500 dark:text-slate-400" />
     </div>
-    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-      {title}
-    </h3>
+    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
     {description && (
       <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md leading-relaxed">
         {description}

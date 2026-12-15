@@ -52,9 +52,7 @@ export interface QuickCompareShortlistProps {
   onAskAnalyst?: (prompt: string) => void;
 }
 
-export type QuickCompareSheetProps =
-  | QuickCompareSquadProps
-  | QuickCompareShortlistProps;
+export type QuickCompareSheetProps = QuickCompareSquadProps | QuickCompareShortlistProps;
 
 export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
   const { isOpen, onClose, onAskAnalyst } = props;
@@ -67,10 +65,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     }
     if (!props.activeComparison?.starter) return null;
     // Target on left (emerald) vs Current Starter on right (sky) for consistent visual framing
-    return buildHeadToHeadComparison(
-      props.activeComparison.target,
-      props.activeComparison.starter
-    );
+    return buildHeadToHeadComparison(props.activeComparison.target, props.activeComparison.starter);
   }, [props]);
 
   if (!isOpen) return null;
@@ -124,18 +119,14 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
         {/* Compact Sticky VS Header */}
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-2.5 min-w-0">
-            <div className="text-xs font-bold text-emerald-300 truncate">
-              {h2hModel.left.name}
-            </div>
+            <div className="text-xs font-bold text-emerald-300 truncate">{h2hModel.left.name}</div>
             <div className="mt-0.5 text-2xs font-mono text-slate-300">
               {h2hModel.left.position} · {h2hModel.left.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.left.starsLabel} · {h2hModel.left.wageLabel}
             </div>
           </div>
           <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
-            <div className="text-xs font-bold text-sky-300 truncate">
-              {h2hModel.right.name}
-            </div>
+            <div className="text-xs font-bold text-sky-300 truncate">{h2hModel.right.name}</div>
             <div className="mt-0.5 text-2xs font-mono text-slate-300">
               {h2hModel.right.position} · {h2hModel.right.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.right.starsLabel} · {h2hModel.right.wageLabel}
@@ -169,8 +160,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
   const targetWage =
     activeComparison.target.currentWagePw && activeComparison.target.currentWagePw > 0
       ? activeComparison.target.currentWagePw
-      : activeComparison.target.demandedWageEur &&
-          activeComparison.target.demandedWageEur > 0
+      : activeComparison.target.demandedWageEur && activeComparison.target.demandedWageEur > 0
         ? activeComparison.target.demandedWageEur
         : 0;
   const starterWage =
@@ -198,9 +188,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
             <span className="text-emerald-300">{activeComparison.target.name}</span>{' '}
             <span className="text-slate-500">vs</span>{' '}
             <span className="text-sky-300">
-              {activeComparison.starter
-                ? activeComparison.starter.name
-                : 'No Senior Starter'}
+              {activeComparison.starter ? activeComparison.starter.name : 'No Senior Starter'}
             </span>
           </h3>
         </div>
@@ -247,8 +235,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
       {!activeComparison.comparison || !activeComparison.starter || !h2hModel ? (
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
           No senior starter found in the squad for{' '}
-          <strong>{activeComparison.target.primaryPosition}</strong> to compare against
-          yet.
+          <strong>{activeComparison.target.primaryPosition}</strong> to compare against yet.
         </div>
       ) : (
         <>
@@ -262,8 +249,8 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
                 {activeComparison.target.name}
               </div>
               <div className="mt-0.5 text-2xs font-mono text-slate-300">
-                {activeComparison.target.primaryPosition} ·{' '}
-                {formatAge(activeComparison.target.age)} · {formatWeeklyWage(targetWage, currencySymbol)}
+                {activeComparison.target.primaryPosition} · {formatAge(activeComparison.target.age)}{' '}
+                · {formatWeeklyWage(targetWage, currencySymbol)}
               </div>
             </div>
             <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
@@ -274,8 +261,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
                 {activeComparison.starter.name}
               </div>
               <div className="mt-0.5 text-2xs font-mono text-slate-300">
-                {activeComparison.starter.position} ·{' '}
-                {formatAge(activeComparison.starter.age)} ·{' '}
+                {activeComparison.starter.position} · {formatAge(activeComparison.starter.age)} ·{' '}
                 {formatWeeklyWage(starterWage, currencySymbol)}
               </div>
             </div>
@@ -311,7 +297,8 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
                 <div className="text-2xs text-slate-400">Weekly Wage</div>
                 <div className="font-mono font-bold text-white mt-0.5">
-                  {formatWeeklyWage(targetWage, currencySymbol)} vs {formatWeeklyWage(starterWage, currencySymbol)}
+                  {formatWeeklyWage(targetWage, currencySymbol)} vs{' '}
+                  {formatWeeklyWage(starterWage, currencySymbol)}
                 </div>
                 {knownBothWages ? (
                   <div
@@ -332,9 +319,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 p-2.5">
               <span className="text-2xs text-slate-300">
                 Playbook Archetype:{' '}
-                <strong className="text-white">
-                  {activeComparison.comparison.archetype.name}
-                </strong>
+                <strong className="text-white">{activeComparison.comparison.archetype.name}</strong>
               </span>
               <span className="font-mono text-xs font-bold">
                 <span className="text-emerald-300">

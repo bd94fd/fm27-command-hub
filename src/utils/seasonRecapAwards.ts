@@ -285,7 +285,10 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
 
 export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
   const awardsText = report.awards
-    .map((a) => `${a.title}: ${a.winnerName}${a.position ? ` (${a.position})` : ''} (${a.statHighlight})`)
+    .map(
+      (a) =>
+        `${a.title}: ${a.winnerName}${a.position ? ` (${a.position})` : ''} (${a.statHighlight})`,
+    )
     .join('; ');
   return `Write a sharp, magazine-style FM27 Season Review for ${report.clubName} as of ${report.saveDate}. Headline: ${report.headline} Awards: ${awardsText}. Give me: (1) The Story of the Season so far, (2) Standout Performers & Why They Fit Our System, (3) One Tactical or Recruitment Priority for the Next Window.`;
 }

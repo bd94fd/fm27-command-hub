@@ -54,7 +54,7 @@ function buildAttributes(): PlayerRecord['attributes'] {
 }
 
 function makeDecodedPlayer(
-  overrides: Partial<DecodedFmSavePlayer> & { uid: number; name: string }
+  overrides: Partial<DecodedFmSavePlayer> & { uid: number; name: string },
 ): DecodedFmSavePlayer {
   return {
     position: 'DC',
@@ -284,7 +284,10 @@ test('R150: hydrateStaff & formatStaffScoutingKnowledgeSummary handle top nation
 
   const staff = hydrateStaff(payload);
   assert.equal(staff[0].scoutingKnowledge?.length, 4);
-  assert.equal(formatStaffScoutingKnowledgeSummary(staff[0].scoutingKnowledge, 3), 'Belgium 95%, France 80%, Netherlands 65%');
+  assert.equal(
+    formatStaffScoutingKnowledgeSummary(staff[0].scoutingKnowledge, 3),
+    'Belgium 95%, France 80%, Netherlands 65%',
+  );
   assert.equal(staff[1].scoutingKnowledge, undefined);
   assert.equal(formatStaffScoutingKnowledgeSummary(staff[1].scoutingKnowledge), null);
 });
@@ -298,11 +301,11 @@ test('R150: formatClubFacilitiesSummary converts 1..20 integers cleanly and neve
       youthRecruitment: '0/20',
       corporate: 0,
     }),
-    'Training=12/20, Youth=10/20, Academy Coaching=Average'
+    'Training=12/20, Youth=10/20, Academy Coaching=Average',
   );
   assert.equal(
     formatClubFacilitiesSummary({ training: 0, youth: '0', corporate: 'Unknown' }),
-    'Training=Unknown, Youth=Unknown, Corporate=Unknown'
+    'Training=Unknown, Youth=Unknown, Corporate=Unknown',
   );
 });
 
@@ -352,29 +355,39 @@ test('R150: shared captaincy, training plan & sponsor formatters match UI/Analys
       viceCaptainUid: 102,
       viceCaptainName: 'Bram Peeters',
     }),
-    'Captain: Quinten Boudry · Vice-Captain: Bram Peeters'
+    'Captain: Quinten Boudry · Vice-Captain: Bram Peeters',
   );
   assert.equal(
-    formatCaptaincySummary({ captainUid: 101, captainName: 'Quinten Boudry', viceCaptainUid: null }),
-    'Captain: Quinten Boudry'
+    formatCaptaincySummary({
+      captainUid: 101,
+      captainName: 'Quinten Boudry',
+      viceCaptainUid: null,
+    }),
+    'Captain: Quinten Boudry',
   );
   assert.equal(formatCaptaincySummary({ captainUid: null, viceCaptainUid: null }), null);
 
   assert.equal(
-    formatPlayerTrainingPlanBadge({ weakerFootTraining: true, individualTrainingIntensity: 'double' }),
-    'Double intensity · Weaker foot'
+    formatPlayerTrainingPlanBadge({
+      weakerFootTraining: true,
+      individualTrainingIntensity: 'double',
+    }),
+    'Double intensity · Weaker foot',
   );
   assert.equal(
-    formatPlayerTrainingPlanBadge({ weakerFootTraining: false, individualTrainingIntensity: 'half' }),
-    'Half intensity'
+    formatPlayerTrainingPlanBadge({
+      weakerFootTraining: false,
+      individualTrainingIntensity: 'half',
+    }),
+    'Half intensity',
   );
   assert.equal(
     formatPlayerTrainingPlanBadge({ weakerFootTraining: true, individualTrainingIntensity: null }),
-    'Weaker foot'
+    'Weaker foot',
   );
   assert.equal(
     formatPlayerTrainingPlanBadge({ weakerFootTraining: false, individualTrainingIntensity: null }),
-    null
+    null,
   );
 
   assert.equal(formatSponsorKindLabel(6), 'Other Income');

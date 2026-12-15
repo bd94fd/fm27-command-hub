@@ -28,14 +28,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   clubName,
   onRequestImport,
 }) => {
-  const decodedSetPiecesLine = useMemo(
-    () => formatDecodedSetPiecesSummary(setPieces),
-    [setPieces]
-  );
+  const decodedSetPiecesLine = useMemo(() => formatDecodedSetPiecesSummary(setPieces), [setPieces]);
   const setPieceSummary = buildDynamicSetPieceRoutines(players);
 
-  const [activeRoutineId, setActiveRoutineId] =
-    useState<string>('routine-2-centre');
+  const [activeRoutineId, setActiveRoutineId] = useState<string>('routine-2-centre');
 
   if (players.length === 0) {
     return (
@@ -48,12 +44,9 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   }
 
   const routines = setPieceSummary.routines;
-  const activeRoutine =
-    routines.find((r) => r.id === activeRoutineId) || routines[0];
+  const activeRoutine = routines.find((r) => r.id === activeRoutineId) || routines[0];
   const displayClub =
-    clubName && clubName !== '--' && clubName !== 'Awaiting .fm Save'
-      ? clubName
-      : 'Managed Club';
+    clubName && clubName !== '--' && clubName !== 'Awaiting .fm Save' ? clubName : 'Managed Club';
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -73,10 +66,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           </div>
           <div className="space-y-1.5 text-xs">
             {setPieceSummary.aerialThreats.slice(0, 5).map((item) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between gap-2"
-              >
+              <div key={item.name} className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                   A{item.rank}. {item.name}
                 </span>
@@ -94,16 +84,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           </div>
           <div className="space-y-1.5 text-xs">
             {setPieceSummary.leftFootTakers.map((item, idx) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between gap-2"
-              >
+              <div key={item.name} className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {idx + 1}. {item.name}
                 </span>
                 <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Cor {item.corners} · Cro {item.crossing} · Tec{' '}
-                  {item.technique}
+                  Cor {item.corners} · Cro {item.crossing} · Tec {item.technique}
                 </span>
               </div>
             ))}
@@ -116,16 +102,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           </div>
           <div className="space-y-1.5 text-xs">
             {setPieceSummary.rightFootTakers.map((item, idx) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between gap-2"
-              >
+              <div key={item.name} className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {idx + 1}. {item.name}
                 </span>
                 <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Cor {item.corners} · Cro {item.crossing} · Tec{' '}
-                  {item.technique}
+                  Cor {item.corners} · Cro {item.crossing} · Tec {item.technique}
                 </span>
               </div>
             ))}
@@ -138,16 +120,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           </div>
           <div className="space-y-1.5 text-xs">
             {setPieceSummary.recoveryDefenders.map((item, idx) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between gap-2"
-              >
+              <div key={item.name} className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                   D{idx + 1}. {item.name}
                 </span>
                 <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Pac {item.pace} · Acc {item.acceleration} · Tck{' '}
-                  {item.tackling}
+                  Pac {item.pace} · Acc {item.acceleration} · Tck {item.tackling}
                 </span>
               </div>
             ))}
@@ -161,12 +139,12 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                {displayClub} · Calibrated FM27 Set-Piece Routines (Auto-Built
-                from Squad Attributes)
+                {displayClub} · Calibrated FM27 Set-Piece Routines (Auto-Built from Squad
+                Attributes)
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Inswinging Centre &amp; Far-Post attacking routines paired with
-                the Zonal 6-Yard Wall + Edge-of-Area Counter-Attack Hub.
+                Inswinging Centre &amp; Far-Post attacking routines paired with the Zonal 6-Yard
+                Wall + Edge-of-Area Counter-Attack Hub.
               </p>
             </div>
 
@@ -191,9 +169,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
               <div>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Active Routine
-                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Active Routine</span>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                   {activeRoutine.name}
                 </h3>
@@ -220,9 +196,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 </div>
               </div>
               <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                <strong className="text-slate-900 dark:text-slate-200">
-                  Calibration Note:
-                </strong>{' '}
+                <strong className="text-slate-900 dark:text-slate-200">Calibration Note:</strong>{' '}
                 {activeRoutine.auditNote}
               </div>
             </div>
@@ -239,7 +213,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   header: 'Slot',
                   align: 'left',
                   numeric: true,
-                  cellClassName: 'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                  cellClassName:
+                    'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
                   render: (a) => a.code,
                 },
                 {
@@ -253,7 +228,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   id: 'specialist',
                   header: 'Assigned Specialist',
                   align: 'left',
-                  cellClassName: 'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                  cellClassName:
+                    'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
                   render: (a) => a.player,
                 },
                 {

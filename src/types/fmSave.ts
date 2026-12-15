@@ -58,11 +58,7 @@ export interface PlayerAttributes {
   penaltyTaking?: number;
 }
 
-export type ScoutBadge =
-  | 'Consistent Performer'
-  | 'Big-Game Player'
-  | 'Injury-Prone'
-  | 'Versatile';
+export type ScoutBadge = 'Consistent Performer' | 'Big-Game Player' | 'Injury-Prone' | 'Versatile';
 
 export interface InternalReliabilityFlags {
   consistency: number;
@@ -77,11 +73,7 @@ export interface ContractReleaseClause {
 }
 
 export type ContractClauseCategory =
-  | 'wage_rise'
-  | 'extension'
-  | 'sell_on'
-  | 'wage_drop'
-  | 'landmark_bonus';
+  'wage_rise' | 'extension' | 'sell_on' | 'wage_drop' | 'landmark_bonus';
 
 export interface ContractClauseItem {
   category: ContractClauseCategory;
@@ -234,17 +226,9 @@ export interface TacticSlotAssignment {
   ipRole?: string | null;
   oopRole?: string | null;
   ipRoleSource?:
-    | 'dictionary_decoded'
-    | 'save_decoded'
-    | 'confirmed'
-    | 'fingerprint_matched'
-    | 'inferred';
+    'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
   oopRoleSource?:
-    | 'dictionary_decoded'
-    | 'save_decoded'
-    | 'confirmed'
-    | 'fingerprint_matched'
-    | 'inferred';
+    'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
   ipRoleConfidence?: number;
   oopRoleConfidence?: number;
   ipRoleReasoning?: string | null;
@@ -316,11 +300,7 @@ export interface BinaryManagerContractProbe {
   confidence: 'high' | 'medium' | 'probe';
 }
 
-export type PatchCompatibilitySectionStatus =
-  | 'clean'
-  | 'patched'
-  | 'fallback'
-  | 'unavailable';
+export type PatchCompatibilitySectionStatus = 'clean' | 'patched' | 'fallback' | 'unavailable';
 
 export interface PatchCompatibilitySection {
   id: string;

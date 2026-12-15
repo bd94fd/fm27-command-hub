@@ -10,7 +10,7 @@
 export function compressImageFile(
   file: File,
   maxDimension = 1600,
-  quality = 0.82
+  quality = 0.82,
 ): Promise<{ base64: string; mimeType: string; name: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

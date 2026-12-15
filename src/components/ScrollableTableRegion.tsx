@@ -36,10 +36,7 @@ export type ScrollableTableRegionProps = {
   /** Force keyboard focusability even when the table does not currently overflow. */
   alwaysFocusable?: boolean;
   children: React.ReactNode;
-} & (
-  | { label: string; labelledBy?: string }
-  | { label?: string; labelledBy: string }
-);
+} & ({ label: string; labelledBy?: string } | { label?: string; labelledBy: string });
 
 /**
  * Returns true when content overflows horizontally or vertically past the
@@ -47,10 +44,7 @@ export type ScrollableTableRegionProps = {
  */
 export function isElementOverflowing(metrics: ScrollOverflowMetrics | null): boolean {
   if (!metrics) return false;
-  return (
-    metrics.scrollWidth > metrics.clientWidth ||
-    metrics.scrollHeight > metrics.clientHeight
-  );
+  return metrics.scrollWidth > metrics.clientWidth || metrics.scrollHeight > metrics.clientHeight;
 }
 
 /**
@@ -96,13 +90,9 @@ export function getScrollableRegionClassName(className = ''): string {
   const tokens = className.split(/\s+/).filter(Boolean);
   const hasOverflowUtility = tokens.some(
     (token) =>
-      token === 'overflow-auto' ||
-      token === 'overflow-scroll' ||
-      token.startsWith('overflow-x-'),
+      token === 'overflow-auto' || token === 'overflow-scroll' || token.startsWith('overflow-x-'),
   );
-  const hasOutlineOffset = tokens.some((token) =>
-    token.includes('outline-offset-'),
-  );
+  const hasOutlineOffset = tokens.some((token) => token.includes('outline-offset-'));
 
   const result = [...tokens];
   if (!hasOverflowUtility) {
@@ -123,9 +113,7 @@ export interface ResizeObserverLike {
   disconnect(): void;
 }
 
-export type ResizeObserverCtorLike = new (
-  callback: () => void,
-) => ResizeObserverLike;
+export type ResizeObserverCtorLike = new (callback: () => void) => ResizeObserverLike;
 
 export interface ObserveContainerOverflowOptions {
   ResizeObserverImpl?: ResizeObserverCtorLike | undefined;

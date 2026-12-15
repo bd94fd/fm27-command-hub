@@ -45,7 +45,7 @@ export function BackgroundSyncPill({ status, onOpenSync }: BackgroundSyncPillPro
             : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-900 dark:text-emerald-100 border-emerald-500/40'
         }`}
       >
-      {status.paused ? 'Resume' : 'View Sync'}
+        {status.paused ? 'Resume' : 'View Sync'}
       </button>
     </div>
   );

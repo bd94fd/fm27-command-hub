@@ -38,9 +38,7 @@ export const FM_ARENA_OUTFIELD_META_WEIGHTS: Partial<
   offTheBall: 0.5,
 };
 
-export const FM_ARENA_GK_META_WEIGHTS: Partial<
-  Record<keyof PlayerRecord['attributes'], number>
-> = {
+export const FM_ARENA_GK_META_WEIGHTS: Partial<Record<keyof PlayerRecord['attributes'], number>> = {
   reflexes: 12.8,
   agility: 8.0,
   acceleration: 4.7,
@@ -90,7 +88,9 @@ export function evaluatePlayerMetaScore(player: PlayerRecord): PlayerMetaEvaluat
   const starHeadroom = Math.max(0, (player.potential ?? player.ability) - player.ability);
   const ageFactor = player.age <= 21 ? 1.0 : player.age <= 24 ? 0.65 : 0.25;
   const projectedUplift = starHeadroom * 1.15 * ageFactor;
-  const paMetaScore = Number(Math.min(20, Math.max(metaScore, metaScore + projectedUplift)).toFixed(2));
+  const paMetaScore = Number(
+    Math.min(20, Math.max(metaScore, metaScore + projectedUplift)).toFixed(2),
+  );
 
   const tier: PlayerMetaEvaluation['tier'] =
     metaScore >= 14.5

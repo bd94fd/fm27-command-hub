@@ -22,13 +22,9 @@ export const ANALYST_CITATION_SECTIONS = [
 
 export type AnalystCitationSection = (typeof ANALYST_CITATION_SECTIONS)[number];
 
-const SECTION_PREFIX =
-  'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Knowledge Base|Analyst';
+const SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Knowledge Base|Analyst';
 
-const INLINE_CITATION_PATTERN = new RegExp(
-  `\\[((?:${SECTION_PREFIX})[^\\]]{0,80})\\]`,
-  'g'
-);
+const INLINE_CITATION_PATTERN = new RegExp(`\\[((?:${SECTION_PREFIX})[^\\]]{0,80})\\]`, 'g');
 
 export function buildAnalystCitationPromptRules(): string {
   return `CITATION & GROUNDING LAW (MANDATORY):
@@ -80,15 +76,12 @@ export function stripInlineCitations(markdown?: string | null): string {
         .replace(INLINE_CITATION_PATTERN, '')
         .replace(/\s+([.,;:!?])/g, '$1')
         .replace(/[ \t]{2,}/g, ' ')
-        .trimEnd()
+        .trimEnd(),
     )
     .join('\n');
 }
 
-export function mergeAnalystCitations(
-  raw: unknown,
-  markdown?: string | null
-): string[] {
+export function mergeAnalystCitations(raw: unknown, markdown?: string | null): string[] {
   return normalizeAnalystCitations([
     ...normalizeAnalystCitations(raw),
     ...extractInlineCitations(markdown),

@@ -19,7 +19,7 @@ export interface DynamicScatterScale {
 export function formatDynamicCurrency(
   value: number,
   metric: 'marketValue' | 'wagePw',
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   const safe = Math.max(0, Math.round(value));
   if (metric === 'wagePw') {
@@ -38,16 +38,13 @@ export function formatDynamicCurrency(
  */
 export function computeDynamicScatterScale(
   players: PlayerRecord[],
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): DynamicScatterScale {
   const validMarketValues = players
-    .map((p) =>
-      typeof p.marketValue === 'number' && p.marketValue > 0 ? p.marketValue : 0
-    )
+    .map((p) => (typeof p.marketValue === 'number' && p.marketValue > 0 ? p.marketValue : 0))
     .filter((v) => v > 0);
 
-  const metric: 'marketValue' | 'wagePw' =
-    validMarketValues.length >= 2 ? 'marketValue' : 'wagePw';
+  const metric: 'marketValue' | 'wagePw' = validMarketValues.length >= 2 ? 'marketValue' : 'wagePw';
 
   const values = players
     .map((p) =>
@@ -55,23 +52,15 @@ export function computeDynamicScatterScale(
         ? typeof p.marketValue === 'number' && p.marketValue > 0
           ? p.marketValue
           : 0
-        : Math.max(0, Number(p.wagePw) || 0)
+        : Math.max(0, Number(p.wagePw) || 0),
     )
     .filter((v) => v > 0);
 
-  const rawMax =
-    values.length > 0
-      ? Math.max(...values)
-      : metric === 'wagePw'
-        ? 500
-        : 100_000;
+  const rawMax = values.length > 0 ? Math.max(...values) : metric === 'wagePw' ? 500 : 100_000;
   const maxWithHeadroom = Math.max(10, Math.ceil(rawMax * 1.1));
 
   // Round ceiling to a clean human step scaled to the magnitude
-  const mag = Math.pow(
-    10,
-    Math.max(0, Math.floor(Math.log10(maxWithHeadroom)) - 1)
-  );
+  const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(maxWithHeadroom)) - 1));
   const cleanMax = Math.ceil(maxWithHeadroom / mag) * mag;
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(cleanMax * f));

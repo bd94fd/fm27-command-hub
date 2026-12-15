@@ -43,11 +43,7 @@ function ddmWeighted2x(a: StaffAttributes): number {
   return (a.determination + a.authority + a.motivating) * 2;
 }
 
-function dualAttrCoachingScore(
-  primary: number,
-  secondary: number,
-  attrs: StaffAttributes
-): number {
+function dualAttrCoachingScore(primary: number, secondary: number, attrs: StaffAttributes): number {
   return (primary * 6 + secondary * 3 + ddmWeighted2x(attrs)) / 15;
 }
 
@@ -57,16 +53,14 @@ function singleAttrCoachingScore(primary: number, attrs: StaffAttributes): numbe
 
 function toStars(rawOutOf20: number): { stars: number; score: number } {
   const clamped = Math.max(1, Math.min(20, rawOutOf20));
-  const stars = Math.round(((clamped / 20) * 5) * 2) / 2;
+  const stars = Math.round((clamped / 20) * 5 * 2) / 2;
   return {
     stars: Math.max(0.5, Math.min(5.0, stars)),
     score: Math.round((clamped / 20) * 100),
   };
 }
 
-export function calculateAllStaffRoleRatings(
-  attrs: StaffAttributes
-): StaffRoleRating[] {
+export function calculateAllStaffRoleRatings(attrs: StaffAttributes): StaffRoleRating[] {
   const defs: Array<{
     key: string;
     label: string;
@@ -141,9 +135,7 @@ export function calculateAllStaffRoleRatings(
       label: 'Performance & Data Analysis',
       category: 'Scouting & Analysis',
       value:
-        attrs.analysing_data * 0.55 +
-        attrs.tactical_knowledge * 0.3 +
-        attrs.determination * 0.15,
+        attrs.analysing_data * 0.55 + attrs.tactical_knowledge * 0.3 + attrs.determination * 0.15,
     },
     {
       key: 'medical',
@@ -170,11 +162,7 @@ export function calculateAllStaffRoleRatings(
     .sort((a, b) => b.score - a.score);
 }
 
-export type StaffJobEligibility =
-  | 'coaching'
-  | 'recruitment'
-  | 'medical'
-  | 'board';
+export type StaffJobEligibility = 'coaching' | 'recruitment' | 'medical' | 'board';
 
 const MEDICAL_ROLE_RE = /physio|doctor|medic|sport\w*\s*scien|rehab/;
 const RECRUITMENT_ROLE_RE =
@@ -342,11 +330,11 @@ const DEPARTMENT_SPECS: Array<{
  * never leads Attacking coaching and a Manager never shows a Medical lead.
  */
 export function evaluateBackroomDepartmentEfficiency(
-  staffList: StaffRecord[]
+  staffList: StaffRecord[],
 ): BackroomDepartmentSummary[] {
   return DEPARTMENT_SPECS.map((dept) => {
     const eligible = staffList.filter(
-      (member) => resolveStaffJobEligibility(member) === dept.eligibility
+      (member) => resolveStaffJobEligibility(member) === dept.eligibility,
     );
     let bestLead: StaffRecord | null = null;
     let bestRating: StaffRoleRating | null = null;
@@ -387,11 +375,7 @@ export function evaluateBackroomDepartmentEfficiency(
   });
 }
 
-export type StaffDepartmentGroup =
-  | 'coaching'
-  | 'scouting'
-  | 'medical'
-  | 'board';
+export type StaffDepartmentGroup = 'coaching' | 'scouting' | 'medical' | 'board';
 
 export function classifyStaffDepartment(member: StaffRecord): StaffDepartmentGroup {
   const eligibility = resolveStaffJobEligibility(member);
@@ -423,8 +407,10 @@ const COACHING_MATRIX_KEYS: Array<{ key: string; label: string }> = [
   { key: 'goalkeeping', label: 'Goalkeeping' },
 ];
 
-interface CoachingMatrixDraft
-  extends Omit<CoachingCategoryMatrixRow, 'workload' | 'leadUnitCount'> {
+interface CoachingMatrixDraft extends Omit<
+  CoachingCategoryMatrixRow,
+  'workload' | 'leadUnitCount'
+> {
   leadStaffId: string | null;
 }
 
@@ -433,12 +419,8 @@ interface CoachingMatrixDraft
  * Only coaching-eligible staff (Manager, Assistant, Coaches, GK/Fitness/Set Piece Coaches,
  * HoYD) are considered, so a Chief Scout or Physio can never lead a training unit.
  */
-export function buildCoachingCategoryMatrix(
-  staffList: StaffRecord[]
-): CoachingCategoryMatrixRow[] {
-  const pool = staffList.filter(
-    (m) => resolveStaffJobEligibility(m) === 'coaching'
-  );
+export function buildCoachingCategoryMatrix(staffList: StaffRecord[]): CoachingCategoryMatrixRow[] {
+  const pool = staffList.filter((m) => resolveStaffJobEligibility(m) === 'coaching');
 
   const drafts = COACHING_MATRIX_KEYS.map((cat): CoachingMatrixDraft => {
     let bestMember: StaffRecord | null = null;
@@ -446,9 +428,7 @@ export function buildCoachingCategoryMatrix(
     let qualifiedCount = 0;
 
     for (const member of pool) {
-      const rating = calculateAllStaffRoleRatings(member.attributes).find(
-        (r) => r.key === cat.key
-      );
+      const rating = calculateAllStaffRoleRatings(member.attributes).find((r) => r.key === cat.key);
       if (!rating) continue;
       if (rating.stars >= 2.5) {
         qualifiedCount += 1;
@@ -480,16 +460,11 @@ export function buildCoachingCategoryMatrix(
   const leadCounts = new Map<string, number>();
   for (const row of drafts) {
     if (!row.leadStaffId) continue;
-    leadCounts.set(
-      row.leadStaffId,
-      (leadCounts.get(row.leadStaffId) ?? 0) + 1
-    );
+    leadCounts.set(row.leadStaffId, (leadCounts.get(row.leadStaffId) ?? 0) + 1);
   }
 
   return drafts.map(({ leadStaffId, ...row }) => {
-    const leadUnitCount = leadStaffId
-      ? (leadCounts.get(leadStaffId) ?? 0)
-      : 0;
+    const leadUnitCount = leadStaffId ? (leadCounts.get(leadStaffId) ?? 0) : 0;
     const workload: CoachingCategoryMatrixRow['workload'] =
       leadUnitCount >= 3 || pool.length <= 3 || row.qualifiedCount === 0
         ? 'Heavy / Overloaded'
@@ -541,27 +516,25 @@ const NON_COACHING_MATRIX_SPECS: Array<{
  * Medical, each with the best eligible lead on the same star scale. Replaces the two
  * near-identical 8-card walls that used to stack above the staff list.
  */
-export function buildUnifiedStaffMatrix(
-  staffList: StaffRecord[]
-): UnifiedStaffMatrixRow[] {
-  const coachingRows: UnifiedStaffMatrixRow[] = buildCoachingCategoryMatrix(
-    staffList
-  ).map((row) => ({
-    key: row.key,
-    label: row.label,
-    group: 'Pitch Training',
-    leadStaffName: row.leadCoachName,
-    leadStaffRole: row.leadCoachRole,
-    stars: row.stars,
-    score: row.score,
-    qualifiedCount: row.qualifiedCount,
-    workload: row.workload,
-    leadUnitCount: row.leadUnitCount,
-  }));
+export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffMatrixRow[] {
+  const coachingRows: UnifiedStaffMatrixRow[] = buildCoachingCategoryMatrix(staffList).map(
+    (row) => ({
+      key: row.key,
+      label: row.label,
+      group: 'Pitch Training',
+      leadStaffName: row.leadCoachName,
+      leadStaffRole: row.leadCoachRole,
+      stars: row.stars,
+      score: row.score,
+      qualifiedCount: row.qualifiedCount,
+      workload: row.workload,
+      leadUnitCount: row.leadUnitCount,
+    }),
+  );
 
   const specialistRows = NON_COACHING_MATRIX_SPECS.map((spec) => {
     const eligible = staffList.filter(
-      (member) => resolveStaffJobEligibility(member) === spec.eligibility
+      (member) => resolveStaffJobEligibility(member) === spec.eligibility,
     );
     let bestMember: StaffRecord | null = null;
     let bestRating: StaffRoleRating | null = null;
@@ -609,29 +582,24 @@ export interface StaffKpiSummary {
 /** Shared KPI strip numbers for the Staff tab; payroll and expiry reuse the Analyst selectors. */
 export function computeStaffKpiSummary(
   staffList: StaffRecord[],
-  saveDate?: string
+  saveDate?: string,
 ): StaffKpiSummary {
   const list = staffList ?? [];
   const expiringSoonCount = list.filter((s) =>
-    isStaffContractExpiringSoon(s.expires, saveDate)
+    isStaffContractExpiringSoon(s.expires, saveDate),
   ).length;
   // Board/Executive members have no coaching rating, so they never drag the staff average.
-  const ratedStaff = list.filter(
-    (s) => classifyStaffDepartment(s) !== 'board'
-  );
+  const ratedStaff = list.filter((s) => classifyStaffDepartment(s) !== 'board');
   const averageHeadlineStars =
     ratedStaff.length > 0
       ? Math.round(
-          (ratedStaff.reduce(
-            (sum, s) => sum + getHeadlineStaffRoleRating(s).stars,
-            0
-          ) /
+          (ratedStaff.reduce((sum, s) => sum + getHeadlineStaffRoleRating(s).stars, 0) /
             ratedStaff.length) *
-            10
+            10,
         ) / 10
       : null;
   const weakDepartmentCount = evaluateBackroomDepartmentEfficiency(list).filter(
-    (d) => d.status === 'Weak / Upgrade Needed'
+    (d) => d.status === 'Weak / Upgrade Needed',
   ).length;
   const payroll = computeWeeklyStaffPayroll(list);
 
@@ -695,7 +663,7 @@ export const STAFF_CONTRACT_EXPIRY_WINDOW_DAYS = 190;
  */
 export function staffContractDaysRemaining(
   expires: string | undefined,
-  saveDate?: string
+  saveDate?: string,
 ): number | null {
   const parsedExp = parseFmDate(expires);
   if (!parsedExp) return null;
@@ -705,7 +673,7 @@ export function staffContractDaysRemaining(
 
 export function isStaffContractExpiringSoon(
   expires: string | undefined,
-  saveDate?: string
+  saveDate?: string,
 ): boolean {
   if (!expires || expires === '--' || expires === 'Unknown') return false;
   const expYearMatch = expires.match(/(20\d{2})/);
@@ -717,8 +685,7 @@ export function isStaffContractExpiringSoon(
 
   const parsedExp = parseFmDate(expires);
   if (parsedExp) {
-    const diffDays =
-      (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
+    const diffDays = (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
     return diffDays <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
   }
   return expYear <= refYear;
@@ -742,7 +709,7 @@ export interface WeeklyStaffPayroll {
  * folding an unreadable contract into the sum as £0.
  */
 export function computeWeeklyStaffPayroll(
-  staff: ReadonlyArray<{ wagePw?: number | null; role?: string | null }> | null | undefined
+  staff: ReadonlyArray<{ wagePw?: number | null; role?: string | null }> | null | undefined,
 ): WeeklyStaffPayroll {
   const list = staff ?? [];
   let knownWeekly = 0;
@@ -750,8 +717,7 @@ export function computeWeeklyStaffPayroll(
   let excludedWithoutContractCount = 0;
   for (const member of list) {
     const wage = member?.wagePw;
-    const hasWage =
-      typeof wage === 'number' && Number.isFinite(wage) && wage > 0;
+    const hasWage = typeof wage === 'number' && Number.isFinite(wage) && wage > 0;
     if (!hasWage && isBoardExecutiveRole(member?.role)) {
       excludedWithoutContractCount += 1;
       continue;
@@ -812,9 +778,7 @@ const EXTENDED_PREFERRED_JOB_ABBREVIATIONS: Array<[keyof StaffJobRatings, string
 ];
 
 /** One-line Preferred Jobs summary; unreadable ratings print `--` instead of a fake 0. */
-export function formatStaffJobRatings(
-  jobRatings: StaffJobRatings | null | undefined
-): string {
+export function formatStaffJobRatings(jobRatings: StaffJobRatings | null | undefined): string {
   if (!jobRatings) return '--';
   const parts = PREFERRED_JOB_ABBREVIATIONS.map(([key, label]) => {
     const value = jobRatings[key];
@@ -828,5 +792,3 @@ export function formatStaffJobRatings(
   }
   return parts.join('/');
 }
-
-

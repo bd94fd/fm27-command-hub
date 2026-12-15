@@ -63,7 +63,7 @@ function describeTrendVerdict(
   attackDelta: number,
   defenceDelta: number,
   netDelta: number,
-  windowSize: number
+  windowSize: number,
 ): { direction: RollingXgDirection; verdict: string } {
   const attackNote =
     attackDelta >= 0.15
@@ -83,9 +83,7 @@ function describeTrendVerdict(
     netDelta >= 0.2 ? 'improving' : netDelta <= -0.2 ? 'declining' : 'steady';
 
   const windowLabel =
-    latest.windowCount >= windowSize
-      ? `${windowSize}-match`
-      : `${latest.windowCount}-match`;
+    latest.windowCount >= windowSize ? `${windowSize}-match` : `${latest.windowCount}-match`;
 
   return {
     direction,
@@ -95,7 +93,7 @@ function describeTrendVerdict(
 
 export function buildRollingXgTrend(
   matches: readonly MatchLogEntry[],
-  windowSize = 5
+  windowSize = 5,
 ): RollingXgTrendModel {
   const safeWindow = Math.max(2, Math.round(windowSize));
   const competitive = matches.filter((m) => {
@@ -161,7 +159,7 @@ export function buildRollingXgTrend(
     attackDelta,
     defenceDelta,
     netDelta,
-    safeWindow
+    safeWindow,
   );
 
   return {
@@ -181,7 +179,7 @@ export function buildRollingXgTrend(
 
 export function formatRollingXgTrendSummary(
   matches: readonly MatchLogEntry[],
-  windowSize = 5
+  windowSize = 5,
 ): string | null {
   const model = buildRollingXgTrend(matches, windowSize);
   if (!model.hasEnoughData || !model.latest) return null;

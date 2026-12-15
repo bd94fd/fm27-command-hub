@@ -1,16 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  ShieldCheck,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
-import {
-  buildSaveDataQualityReport,
-  type SaveDataQualityReport,
-} from '../utils/saveDataQuality';
+import { buildSaveDataQualityReport, type SaveDataQualityReport } from '../utils/saveDataQuality';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 
 interface DataQualityPanelProps {
@@ -34,9 +25,7 @@ const DataQualityTile: React.FC<{
   hint: string;
 }> = ({ label, value, hint }) => (
   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-    <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-      {label}
-    </div>
+    <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">{label}</div>
     <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums truncate">
       {value}
     </div>
@@ -51,19 +40,19 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
   const [expanded, setExpanded] = useState(false);
   const report = useMemo(
     () => providedReport ?? (decodedSave ? buildSaveDataQualityReport(decodedSave) : null),
-    [providedReport, decodedSave]
+    [providedReport, decodedSave],
   );
   if (!report) return null;
 
   const gaps = report.sections.flatMap((section) =>
     section.gaps
       .filter((gap) => gap.missing > 0 && gap.severity !== 'info')
-      .map((gap) => ({ ...gap, section: section.title }))
+      .map((gap) => ({ ...gap, section: section.title })),
   );
   const infoGaps = report.sections.flatMap((section) =>
     section.gaps
       .filter((gap) => gap.missing > 0 && gap.severity === 'info')
-      .map((gap) => ({ ...gap, section: section.title }))
+      .map((gap) => ({ ...gap, section: section.title })),
   );
 
   return (
@@ -81,8 +70,8 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
             {CANONICAL_LABELS.diagnostics}
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            Missing wages, ages, contracts, staff roles and sections — the same
-            report the Analyst receives.
+            Missing wages, ages, contracts, staff roles and sections — the same report the Analyst
+            receives.
           </p>
           <p className="text-xs text-slate-400 mt-1 font-mono truncate">
             {report.fileName} · {report.saveDate}
@@ -90,7 +79,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         </div>
         <span
           className={`rounded-md border px-2 py-0.5 font-mono text-micro font-semibold tabular-nums ${scoreTone(
-            report.scorePct
+            report.scorePct,
           )}`}
         >
           {report.scorePct}% complete
@@ -127,7 +116,9 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
       {gaps.length === 0 ? (
         <p className="flex items-start gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-1.5 type-body text-emerald-700 dark:text-emerald-200">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-          <span>No blocking data gaps in the checked squad, staff, match and recruitment fields.</span>
+          <span>
+            No blocking data gaps in the checked squad, staff, match and recruitment fields.
+          </span>
         </p>
       ) : (
         <div className="space-y-2">

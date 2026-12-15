@@ -16,12 +16,7 @@ import {
   type SquadSortKey,
 } from './squadViewHelpers';
 
-export type SquadSortCategoryId =
-  | 'core'
-  | 'stats'
-  | 'physical'
-  | 'contracts'
-  | 'attributes';
+export type SquadSortCategoryId = 'core' | 'stats' | 'physical' | 'contracts' | 'attributes';
 
 export interface SquadSortCategoryMeta {
   id: SquadSortCategoryId;
@@ -69,7 +64,12 @@ export const SQUAD_SORT_OPTIONS: readonly SquadSortOptionMeta[] = [
   { value: 'prPassesPer90', label: 'Prog. Passes / 90', shortLabel: 'PrP/90', category: 'stats' },
   { value: 'drbPer90', label: 'Dribbles / 90', shortLabel: 'Drb/90', category: 'stats' },
   { value: 'pressuresPer90', label: 'Pressures / 90', shortLabel: 'Pr/90', category: 'stats' },
-  { value: 'pressureSuccessPct', label: 'Pressure Win %', shortLabel: 'Pr Win%', category: 'stats' },
+  {
+    value: 'pressureSuccessPct',
+    label: 'Pressure Win %',
+    shortLabel: 'Pr Win%',
+    category: 'stats',
+  },
   { value: 'intPer90', label: 'Interceptions / 90', shortLabel: 'Int/90', category: 'stats' },
   { value: 'tckPct', label: 'Tackle Win %', shortLabel: 'Tck%', category: 'stats' },
   { value: 'hdrPct', label: 'Header Win %', shortLabel: 'Hdr%', category: 'stats' },
@@ -93,7 +93,12 @@ export const SQUAD_SORT_OPTIONS: readonly SquadSortOptionMeta[] = [
   { value: 'attr_pace', label: 'Pace', shortLabel: 'Pac', category: 'attributes' },
   { value: 'attr_acceleration', label: 'Acceleration', shortLabel: 'Acc', category: 'attributes' },
   { value: 'attr_stamina', label: 'Stamina', shortLabel: 'Sta', category: 'attributes' },
-  { value: 'attr_naturalFitness', label: 'Natural Fitness', shortLabel: 'Nat', category: 'attributes' },
+  {
+    value: 'attr_naturalFitness',
+    label: 'Natural Fitness',
+    shortLabel: 'Nat',
+    category: 'attributes',
+  },
   { value: 'attr_strength', label: 'Strength', shortLabel: 'Str', category: 'attributes' },
   { value: 'attr_jumpingReach', label: 'Jumping Reach', shortLabel: 'Jum', category: 'attributes' },
   { value: 'attr_agility', label: 'Agility', shortLabel: 'Agi', category: 'attributes' },
@@ -120,31 +125,66 @@ export const SQUAD_SORT_OPTIONS: readonly SquadSortOptionMeta[] = [
   { value: 'attr_positioning', label: 'Positioning', shortLabel: 'Pos', category: 'attributes' },
   { value: 'attr_workRate', label: 'Work Rate', shortLabel: 'Wor', category: 'attributes' },
   { value: 'attr_teamwork', label: 'Teamwork', shortLabel: 'Tea', category: 'attributes' },
-  { value: 'attr_concentration', label: 'Concentration', shortLabel: 'Cnt', category: 'attributes' },
-  { value: 'attr_determination', label: 'Determination', shortLabel: 'Det', category: 'attributes' },
+  {
+    value: 'attr_concentration',
+    label: 'Concentration',
+    shortLabel: 'Cnt',
+    category: 'attributes',
+  },
+  {
+    value: 'attr_determination',
+    label: 'Determination',
+    shortLabel: 'Det',
+    category: 'attributes',
+  },
   { value: 'attr_leadership', label: 'Leadership', shortLabel: 'Ldr', category: 'attributes' },
   { value: 'attr_bravery', label: 'Bravery', shortLabel: 'Bra', category: 'attributes' },
   { value: 'attr_aggression', label: 'Aggression', shortLabel: 'Agg', category: 'attributes' },
   { value: 'attr_flair', label: 'Flair', shortLabel: 'Fla', category: 'attributes' },
   { value: 'attr_reflexes', label: 'Reflexes (GK)', shortLabel: 'Ref', category: 'attributes' },
   { value: 'attr_handling', label: 'Handling (GK)', shortLabel: 'Han', category: 'attributes' },
-  { value: 'attr_aerialReach', label: 'Aerial Reach (GK)', shortLabel: 'Aer', category: 'attributes' },
-  { value: 'attr_commandOfArea', label: 'Command of Area (GK)', shortLabel: 'Cmd', category: 'attributes' },
+  {
+    value: 'attr_aerialReach',
+    label: 'Aerial Reach (GK)',
+    shortLabel: 'Aer',
+    category: 'attributes',
+  },
+  {
+    value: 'attr_commandOfArea',
+    label: 'Command of Area (GK)',
+    shortLabel: 'Cmd',
+    category: 'attributes',
+  },
   { value: 'attr_oneOnOnes', label: 'One on Ones (GK)', shortLabel: '1v1', category: 'attributes' },
-  { value: 'attr_communication', label: 'Communication (GK)', shortLabel: 'Com', category: 'attributes' },
+  {
+    value: 'attr_communication',
+    label: 'Communication (GK)',
+    shortLabel: 'Com',
+    category: 'attributes',
+  },
   { value: 'attr_kicking', label: 'Kicking (GK)', shortLabel: 'Kic', category: 'attributes' },
   { value: 'attr_throwing', label: 'Throwing (GK)', shortLabel: 'Thr', category: 'attributes' },
-  { value: 'attr_rushingOut', label: 'Rushing Out (GK)', shortLabel: 'Rus', category: 'attributes' },
+  {
+    value: 'attr_rushingOut',
+    label: 'Rushing Out (GK)',
+    shortLabel: 'Rus',
+    category: 'attributes',
+  },
   { value: 'attr_punching', label: 'Punching (GK)', shortLabel: 'Pun', category: 'attributes' },
-  { value: 'attr_eccentricity', label: 'Eccentricity (GK)', shortLabel: 'Ecc', category: 'attributes' },
+  {
+    value: 'attr_eccentricity',
+    label: 'Eccentricity (GK)',
+    shortLabel: 'Ecc',
+    category: 'attributes',
+  },
 ];
 
 const OPTION_BY_KEY = new Map<SquadSortKey, SquadSortOptionMeta>(
-  SQUAD_SORT_OPTIONS.map((opt) => [opt.value, opt])
+  SQUAD_SORT_OPTIONS.map((opt) => [opt.value, opt]),
 );
 
 export const SQUAD_STATS_SORT_KEYS: ReadonlySet<SquadSortKey> = new Set(
-  SQUAD_SORT_OPTIONS.filter((opt) => opt.category === 'stats').map((opt) => opt.value)
+  SQUAD_SORT_OPTIONS.filter((opt) => opt.category === 'stats').map((opt) => opt.value),
 );
 
 export function getSortCategoryForKey(key: SquadSortKey): SquadSortCategoryId {
@@ -152,17 +192,13 @@ export function getSortCategoryForKey(key: SquadSortKey): SquadSortCategoryId {
 }
 
 export function getSortOptionsForCategory(
-  category: SquadSortCategoryId
+  category: SquadSortCategoryId,
 ): readonly SquadSortOptionMeta[] {
   return SQUAD_SORT_OPTIONS.filter((opt) => opt.category === category);
 }
 
-export function getDefaultSortKeyForCategory(
-  category: SquadSortCategoryId
-): SquadSortKey {
-  return (
-    SQUAD_SORT_CATEGORIES.find((cat) => cat.id === category)?.defaultKey ?? 'position'
-  );
+export function getDefaultSortKeyForCategory(category: SquadSortCategoryId): SquadSortKey {
+  return SQUAD_SORT_CATEGORIES.find((cat) => cat.id === category)?.defaultKey ?? 'position';
 }
 
 const ALWAYS_VISIBLE_ON_CARD: ReadonlySet<SquadSortKey> = new Set([
@@ -182,7 +218,7 @@ const ALWAYS_VISIBLE_ON_CARD: ReadonlySet<SquadSortKey> = new Set([
  */
 export function formatActiveSortBadge(
   row: EnrichedSquadRow,
-  sortKey: SquadSortKey
+  sortKey: SquadSortKey,
 ): { label: string; value: string } | null {
   if (ALWAYS_VISIBLE_ON_CARD.has(sortKey)) return null;
   const meta = OPTION_BY_KEY.get(sortKey);

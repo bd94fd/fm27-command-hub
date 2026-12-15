@@ -34,7 +34,7 @@ export interface PlayerRoleChartProfile {
 export function resolveRoleKeySliceKeys(
   positionGroup: OutputPositionGroup,
   ipRole: string,
-  oopRole: string
+  oopRole: string,
 ): readonly string[] {
   const combined = `${ipRole} ${oopRole}`.toLowerCase();
 
@@ -45,7 +45,11 @@ export function resolveRoleKeySliceKeys(
     if (combined.includes('press')) {
       return ['xGPer90', 'goalsPer90', 'pressuresPer90', 'rating'];
     }
-    if (combined.includes('inside') || combined.includes('winger') || combined.includes('creator')) {
+    if (
+      combined.includes('inside') ||
+      combined.includes('winger') ||
+      combined.includes('creator')
+    ) {
       return ['xGPer90', 'xAPer90', 'drbPer90', 'rating'];
     }
     return ['xGPer90', 'goalsPer90', 'xAPer90', 'rating'];
@@ -57,7 +61,11 @@ export function resolveRoleKeySliceKeys(
     return ['tckPct', 'intPer90', 'prPassesPer90', 'rating'];
   }
   // MID
-  if (combined.includes('playmaker') || combined.includes('channel') || combined.includes('attacking')) {
+  if (
+    combined.includes('playmaker') ||
+    combined.includes('channel') ||
+    combined.includes('attacking')
+  ) {
     return ['xAPer90', 'prPassesPer90', 'drbPer90', 'rating'];
   }
   return ['prPassesPer90', 'pressuresPer90', 'intPer90', 'tckPct'];
@@ -110,7 +118,7 @@ export function buildPlayerRoleChartProfile(
   squadPlayers: readonly PlayerRecord[],
   divisionBenchmarks: DivisionBenchmarks | null,
   ipRole: string,
-  oopRole: string
+  oopRole: string,
 ): PlayerRoleChartProfile {
   const positionGroup = classifyOutputPositionGroup(player.position);
   const cleanIp = ipRole.trim() || player.ipRole || player.position;
@@ -122,7 +130,7 @@ export function buildPlayerRoleChartProfile(
     player,
     squadPlayers,
     divisionBenchmarks,
-    'position_group'
+    'position_group',
   );
 
   if (!outputModel.hasEnoughMinutes) {
@@ -134,9 +142,7 @@ export function buildPlayerRoleChartProfile(
       keySliceKeys,
       headline: `Under 90 mins played — judging ${cleanIp} profile on decoded attributes for now.`,
       strengths:
-        attrStrengths.length > 0
-          ? [`Key ${cleanIp} attributes: ${attrStrengths.join(' & ')}`]
-          : [],
+        attrStrengths.length > 0 ? [`Key ${cleanIp} attributes: ${attrStrengths.join(' & ')}`] : [],
       watchOut:
         'Play 90+ competitive minutes to unlock live per-90 percentile rankings against teammates.',
     };
@@ -144,7 +150,7 @@ export function buildPlayerRoleChartProfile(
 
   const keySet = new Set(keySliceKeys);
   const scoredKeySlices: OutputPizzaSlice[] = outputModel.slices.filter(
-    (s) => keySet.has(s.key) && typeof s.percentile === 'number'
+    (s) => keySet.has(s.key) && typeof s.percentile === 'number',
   );
   const scoredAll = outputModel.slices.filter((s) => typeof s.percentile === 'number');
   const pool = scoredKeySlices.length >= 2 ? scoredKeySlices : scoredAll;
@@ -155,9 +161,7 @@ export function buildPlayerRoleChartProfile(
     .sort((a, b) => (a.percentile ?? 100) - (b.percentile ?? 100))
     .find((s) => (s.percentile ?? 100) <= 40);
 
-  const strengths = topTwo.map(
-    (s) => `${s.label} (${s.formattedValue} · ${s.percentile}th pct)`
-  );
+  const strengths = topTwo.map((s) => `${s.label} (${s.formattedValue} · ${s.percentile}th pct)`);
 
   const headline =
     topTwo.length > 0

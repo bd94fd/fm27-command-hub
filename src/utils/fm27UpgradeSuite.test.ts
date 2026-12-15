@@ -44,7 +44,7 @@ import {
 function makePlayer(
   overrides: Partial<Omit<PlayerRecord, 'attributes'>> & {
     attributes?: Partial<PlayerRecord['attributes']>;
-  } = {}
+  } = {},
 ): PlayerRecord {
   return {
     id: overrides.id ?? 'p-1',
@@ -159,7 +159,7 @@ test('buildClubGovernanceState auto-extracts manager contract from staff, honest
         competition: '1e Nationale VV',
       })),
     } as never,
-    [starBench, regularStarter]
+    [starBench, regularStarter],
   );
 
   assert.equal(gov.managerContract.available, true);
@@ -172,7 +172,7 @@ test('buildClubGovernanceState auto-extracts manager contract from staff, honest
   assert.ok(starAudit, 'Expected playing-time audit for Frustrated Star');
   assert.ok(
     starAudit!.status === 'breached' || starAudit!.status === 'at_risk',
-    `Expected breached/at_risk, got ${starAudit!.status}`
+    `Expected breached/at_risk, got ${starAudit!.status}`,
   );
 
   const regAudit = gov.playerPromiseAudits.find((a) => a.playerName === 'Happy Starter');
@@ -240,7 +240,7 @@ test('buildLastMatchTacticBlueprint decodes IP/Transition/OOP team instructions,
       ],
     } as never,
     players,
-    0
+    0,
   );
 
   assert.ok(bp);
@@ -253,18 +253,25 @@ test('buildLastMatchTacticBlueprint decodes IP/Transition/OOP team instructions,
   assert.equal(bp!.starters[0].inPossessionInstructions?.length, 1);
   assert.ok(
     bp!.tacticalEffectivenessNotes.some((n) => /Wide Outlet Winger/i.test(n)),
-    'Should warn about Wide Outlet Winger OOP flank overload risk'
+    'Should warn about Wide Outlet Winger OOP flank overload risk',
   );
   assert.ok(
     bp!.tacticalEffectivenessNotes.some((n) => /Holding Full-Back/i.test(n)),
-    'Should include Patch 27.1.0 Holding Full-Back pressing note'
+    'Should include Patch 27.1.0 Holding Full-Back pressing note',
   );
 });
 
 test('cardIntelligenceEngine computes 8-spoke Percentile Pizza and verdicts for both squad players and scout targets with zero raw CA/PA', () => {
   const squad = [
     makePlayer({ id: 'p-1', uid: 1, name: 'Mbey Epolo', position: 'ST (C)', wagePw: 420 }),
-    makePlayer({ id: 'p-2', uid: 2, name: 'Backup Striker', position: 'ST (C)', ability: 3.0, wagePw: 250 }),
+    makePlayer({
+      id: 'p-2',
+      uid: 2,
+      name: 'Backup Striker',
+      position: 'ST (C)',
+      ability: 3.0,
+      wagePw: 250,
+    }),
     makePlayer({ id: 'p-3', uid: 3, name: 'Mid Anchor', position: 'DM', wagePw: 350 }),
     makePlayer({ id: 'p-4', uid: 4, name: 'Top Keeper', position: 'GK', wagePw: 400 }),
   ];
@@ -326,8 +333,24 @@ test('cardIntelligenceEngine computes 8-spoke Percentile Pizza and verdicts for 
 });
 
 test('buildDeepJourneyReport builds timeline, Improved/Worsened/Things to Note, stat deltas, and sanitized AI payload', () => {
-  const p1Before = makePlayer({ uid: 101, name: 'Mbey Epolo', ability: 3.5, goals: 2, assists: 0, minutes: 360, rating: 6.85 });
-  const p1After = makePlayer({ uid: 101, name: 'Mbey Epolo', ability: 4.0, goals: 8, assists: 3, minutes: 900, rating: 7.42 });
+  const p1Before = makePlayer({
+    uid: 101,
+    name: 'Mbey Epolo',
+    ability: 3.5,
+    goals: 2,
+    assists: 0,
+    minutes: 360,
+    rating: 6.85,
+  });
+  const p1After = makePlayer({
+    uid: 101,
+    name: 'Mbey Epolo',
+    ability: 4.0,
+    goals: 8,
+    assists: 3,
+    minutes: 900,
+    rating: 7.42,
+  });
 
   const snap1 = createSaveHistoryPoint({
     saveName: 'zelzate_sep.fm',
@@ -390,13 +413,21 @@ test('buildLiveTacticalAnalystContext integrates all 7 app domains (Governance, 
       staff: [{ uid: 1, name: 'Bobby Dean', role: 'Manager', wagePw: 650, expires: '30/06/2029' }],
       playedMatches: [{ dateIso: '2027-09-15' }],
     } as never,
-    [p]
+    [p],
   );
 
   const lastTac = buildLastMatchTacticBlueprint(
     {
       meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean' },
-      playedMatches: [{ dateDmy: '15/09/2027', opponent: 'Royal Knokke FC', score: '2 - 0', result: 'W', venue: 'H' }],
+      playedMatches: [
+        {
+          dateDmy: '15/09/2027',
+          opponent: 'Royal Knokke FC',
+          score: '2 - 0',
+          result: 'W',
+          venue: 'H',
+        },
+      ],
       tactics: [
         {
           name: '433 Counter Positive',
@@ -427,7 +458,7 @@ test('buildLiveTacticalAnalystContext integrates all 7 app domains (Governance, 
       ],
     } as never,
     [p],
-    0
+    0,
   );
 
   const snap1 = createSaveHistoryPoint({
@@ -526,9 +557,7 @@ test('clearSaveHistoryPoints and clearAllSaveCache degrade cleanly when IndexedD
 });
 
 test('putCachedSavePayload enforces MAX_CACHED_SAVES limit in parsed_saves', async () => {
-  const stores = new Map<string, Map<string, unknown>>([
-    [SAVE_CACHE_STORE, new Map()],
-  ]);
+  const stores = new Map<string, Map<string, unknown>>([[SAVE_CACHE_STORE, new Map()]]);
   const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
 
   const mockIndexedDb = {
@@ -635,7 +664,7 @@ test('squadPlannerHelper decodes raw FM27 27-slot indices, strips Setting 1..N p
       'Tackle Harder',
       'Stay Wider',
     ]),
-    ['Stay Wider', 'Tackle Harder']
+    ['Stay Wider', 'Tackle Harder'],
   );
 
   const poacherDesc = describeFm27RoleBrief('Poacher');
@@ -650,7 +679,13 @@ test('buildLastMatchTacticBlueprint strips opaque Setting 1..5 strings while pre
     {
       meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean' },
       playedMatches: [
-        { dateDmy: '15/09/2027', opponent: 'SK Roeselare', score: '2 - 0', result: 'W', venue: 'H' },
+        {
+          dateDmy: '15/09/2027',
+          opponent: 'SK Roeselare',
+          score: '2 - 0',
+          result: 'W',
+          venue: 'H',
+        },
       ],
       tactics: [
         {
@@ -674,7 +709,13 @@ test('buildLastMatchTacticBlueprint strips opaque Setting 1..5 strings while pre
               playerName: 'Mbey Epolo',
               inPossessionRole: 'Poacher',
               outOfPossessionRole: 'Central Outlet Centre Forward',
-              inPossessionInstructions: ['Setting 1', 'Setting 2', 'Setting 3', 'Setting 4', 'Setting 5'],
+              inPossessionInstructions: [
+                'Setting 1',
+                'Setting 2',
+                'Setting 3',
+                'Setting 4',
+                'Setting 5',
+              ],
               outOfPossessionInstructions: ['Setting 1', 'Setting 2'],
               settingCountIp: 5,
               settingCountOop: 2,
@@ -684,7 +725,7 @@ test('buildLastMatchTacticBlueprint strips opaque Setting 1..5 strings while pre
       ],
     } as never,
     [striker],
-    0
+    0,
   );
 
   assert.ok(bp);
@@ -709,8 +750,18 @@ test('buildLastMatchTacticBlueprint strips opaque Setting 1..5 strings while pre
       decodedPayload: { meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean' } },
       lastMatchTactic: bp,
       squadPlanner: [
-        { seasonOffset: 0, slot: 1, playerUids: [1, 2], playerNames: ['René Vanden Borre', 'Jasper Baeyens'] },
-        { seasonOffset: 0, slot: 24, playerUids: [77, 78], playerNames: ['Mbey Epolo', 'Backup ST'] },
+        {
+          seasonOffset: 0,
+          slot: 1,
+          playerUids: [1, 2],
+          playerNames: ['René Vanden Borre', 'Jasper Baeyens'],
+        },
+        {
+          seasonOffset: 0,
+          slot: 24,
+          playerUids: [77, 78],
+          playerNames: ['Mbey Epolo', 'Backup ST'],
+        },
         { seasonOffset: 1, slot: 24, playerUids: [77], playerNames: ['Mbey Epolo'] },
       ],
     } as never,
@@ -781,7 +832,7 @@ test('fm27TacticRoleInference works out slot-accurate IP/OOP roles from position
   });
   assert.ok(
     /tracking/i.test(wRes.oopRole),
-    `Expected AMR->MR shift to infer a Tracking role OOP, got ${wRes.oopRole}`
+    `Expected AMR->MR shift to infer a Tracking role OOP, got ${wRes.oopRole}`,
   );
 
   // 3. Calibrated binary fingerprint on DCR auto-matches DCL with identical binary fingerprint
@@ -938,7 +989,15 @@ test('matchScopeHelpers cleanly differentiates football seasons, League vs Cup v
 });
 
 test('buildDeepJourneyReport separates League/Cup/Friendlies and guards cross-season stat resets', () => {
-  const mkMatch = (id: string, date: string, competition: string, result: 'W' | 'D' | 'L', score: string, xGFor: number, xGAgainst: number): MatchLogEntry => ({
+  const mkMatch = (
+    id: string,
+    date: string,
+    competition: string,
+    result: 'W' | 'D' | 'L',
+    score: string,
+    xGFor: number,
+    xGAgainst: number,
+  ): MatchLogEntry => ({
     id,
     eventNumber: 1,
     date,
@@ -1053,13 +1112,22 @@ test('buildClubGovernanceState excludes pre-season Friendlies from playing-time 
     {
       meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
       playedMatches: [...friendlies, ...leagueMatches],
-      leagueStanding: { played: 4, position: 6, totalTeams: 16, points: 7, competitionName: 'Eerste Nationale VV' },
+      leagueStanding: {
+        played: 4,
+        position: 6,
+        totalTeams: 16,
+        points: 7,
+        competitionName: 'Eerste Nationale VV',
+      },
     } as never,
-    [squadPlayer, youthProspect]
+    [squadPlayer, youthProspect],
   );
 
   // Youth/U21 player with Breakthrough Prospect should NOT be audited as senior At Risk
-  assert.equal(gov.playerPromiseAudits.find((a) => a.playerName === 'Mario Gega'), undefined);
+  assert.equal(
+    gov.playerPromiseAudits.find((a) => a.playerName === 'Mario Gega'),
+    undefined,
+  );
   // Squad Player with 90m out of 4 competitive GP (360m = 25% share) is On Track, NOT At Risk/Breached!
   const visar = gov.playerPromiseAudits.find((a) => a.playerName === 'Visar Shala');
   assert.ok(visar);
@@ -1082,7 +1150,7 @@ test('Regression: League / Cup placeholders and 8-match multi-loss pre-season fr
     result: 'W' | 'D' | 'L',
     score: string,
     xGFor: number,
-    xGAgainst: number
+    xGAgainst: number,
   ): MatchLogEntry => ({
     id,
     eventNumber: 1,
@@ -1130,5 +1198,3 @@ test('Regression: League / Cup placeholders and 8-match multi-loss pre-season fr
   assert.equal(bd.competitive.played, 5);
   assert.equal(bd.competitive.xgFor, 6.38);
 });
-
-

@@ -12,7 +12,7 @@ export interface SquadPoolCounts {
 }
 
 export function countSquadPool(
-  players: ReadonlyArray<PlayerRecord> | null | undefined
+  players: ReadonlyArray<PlayerRecord> | null | undefined,
 ): SquadPoolCounts {
   const list = players ?? [];
   const firstTeam = list.filter(isFirstTeamPlayer).length;
@@ -29,7 +29,5 @@ export function countSquadPool(
  */
 export function describeSquadPool(counts: SquadPoolCounts): string {
   const base = `${counts.firstTeam} First Team · ${counts.fullPool} Full Pool`;
-  return counts.youthReserves > 0
-    ? `${base} (${counts.youthReserves} Youth/Reserves)`
-    : base;
+  return counts.youthReserves > 0 ? `${base} (${counts.youthReserves} Youth/Reserves)` : base;
 }

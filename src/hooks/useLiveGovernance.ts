@@ -22,9 +22,14 @@ interface LiveGovernanceOptions {
  * as a dynamic import after the first paint and falls back to the save values
  * if it cannot.
  */
-export function useLiveGovernance({ hydratedFmSave, players, dictionaryVersion }: LiveGovernanceOptions) {
+export function useLiveGovernance({
+  hydratedFmSave,
+  players,
+  dictionaryVersion,
+}: LiveGovernanceOptions) {
   const [derivedGovernance, setDerivedGovernance] = useState<ClubGovernanceState | null>(null);
-  const [derivedLastMatchTactic, setDerivedLastMatchTactic] = useState<LastMatchTacticBlueprint | null>(null);
+  const [derivedLastMatchTactic, setDerivedLastMatchTactic] =
+    useState<LastMatchTacticBlueprint | null>(null);
 
   useEffect(() => {
     if (!hydratedFmSave?.decodedPayload) {
@@ -46,19 +51,21 @@ export function useLiveGovernance({ hydratedFmSave, players, dictionaryVersion }
         ]) => {
           if (cancelled || !hydratedFmSave.decodedPayload) return;
           const dict = loadFm27BinaryDictionary();
-          setDerivedGovernance(buildClubGovernanceState(hydratedFmSave.decodedPayload, players, dict));
+          setDerivedGovernance(
+            buildClubGovernanceState(hydratedFmSave.decodedPayload, players, dict),
+          );
           setDerivedLastMatchTactic(
             buildLastMatchTacticBlueprint(
               hydratedFmSave.decodedPayload,
               players,
               0,
               loadTacticRoleOverrides(),
-              dict
+              dict,
             ) ??
               hydratedFmSave.lastMatchTactic ??
-              null
+              null,
           );
-        }
+        },
       )
       .catch(() => {
         // fallback cleanly to hydratedFmSave persisted governance/tactic
@@ -68,9 +75,11 @@ export function useLiveGovernance({ hydratedFmSave, players, dictionaryVersion }
     };
   }, [hydratedFmSave, players, dictionaryVersion]);
 
-  const liveGovernance = hydratedFmSave ? derivedGovernance ?? hydratedFmSave.governance ?? null : null;
+  const liveGovernance = hydratedFmSave
+    ? (derivedGovernance ?? hydratedFmSave.governance ?? null)
+    : null;
   const liveLastMatchTactic = hydratedFmSave
-    ? derivedLastMatchTactic ?? hydratedFmSave.lastMatchTactic ?? null
+    ? (derivedLastMatchTactic ?? hydratedFmSave.lastMatchTactic ?? null)
     : null;
 
   return { liveGovernance, liveLastMatchTactic };

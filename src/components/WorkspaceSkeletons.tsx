@@ -6,12 +6,7 @@
 import React from 'react';
 
 export type WorkspaceSkeletonVariant =
-  | 'sync'
-  | 'squad'
-  | 'tactics'
-  | 'recruitment'
-  | 'matches'
-  | 'staff';
+  'sync' | 'squad' | 'tactics' | 'recruitment' | 'matches' | 'staff';
 
 const PULSE = 'animate-pulse motion-reduce:animate-none';
 
@@ -37,11 +32,15 @@ export const TabWorkspaceSkeleton: React.FC<{
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3">
         <div className="space-y-1.5 min-w-0 flex-1">
           <div className={`h-4 w-40 rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
-          <div className={`h-3 w-56 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
+          <div
+            className={`h-3 w-56 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+          />
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <div className={`h-9 sm:h-8 w-24 rounded-lg bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
-          <div className={`hidden sm:block h-8 w-20 rounded-lg bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
+          <div
+            className={`hidden sm:block h-8 w-20 rounded-lg bg-slate-200 dark:bg-slate-800 ${PULSE}`}
+          />
         </div>
       </div>
 
@@ -60,9 +59,15 @@ export const TabWorkspaceSkeleton: React.FC<{
           </div>
           {/* Primary workspace / hero area */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3 min-h-[210px]">
-            <div className={`h-5 w-3/5 max-w-sm rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
-            <div className={`h-3.5 w-full max-w-xl rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
-            <div className={`h-3.5 w-4/5 max-w-lg rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
+            <div
+              className={`h-5 w-3/5 max-w-sm rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`}
+            />
+            <div
+              className={`h-3.5 w-full max-w-xl rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+            />
+            <div
+              className={`h-3.5 w-4/5 max-w-lg rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
               {[0, 1, 2].map((i) => (
                 <div
@@ -74,8 +79,12 @@ export const TabWorkspaceSkeleton: React.FC<{
           </div>
           {/* Composer strip */}
           <div className="flex items-center gap-2">
-            <div className={`h-11 w-11 sm:w-36 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`} />
-            <div className={`h-11 flex-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`} />
+            <div
+              className={`h-11 w-11 sm:w-36 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`}
+            />
+            <div
+              className={`h-11 flex-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+            />
             <div className={`h-11 w-11 sm:w-20 rounded-xl bg-emerald-500/20 shrink-0 ${PULSE}`} />
           </div>
         </div>
@@ -84,9 +93,15 @@ export const TabWorkspaceSkeleton: React.FC<{
       {variant === 'squad' && (
         <div className="p-3.5 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className={`h-11 sm:h-9 flex-1 min-w-[160px] rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`} />
-            <div className={`h-11 sm:h-9 w-28 rounded-lg bg-slate-100 dark:bg-slate-800 ${PULSE}`} />
-            <div className={`h-11 sm:h-9 w-24 rounded-lg bg-slate-100 dark:bg-slate-800 ${PULSE}`} />
+            <div
+              className={`h-11 sm:h-9 flex-1 min-w-[160px] rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+            />
+            <div
+              className={`h-11 sm:h-9 w-28 rounded-lg bg-slate-100 dark:bg-slate-800 ${PULSE}`}
+            />
+            <div
+              className={`h-11 sm:h-9 w-24 rounded-lg bg-slate-100 dark:bg-slate-800 ${PULSE}`}
+            />
           </div>
           <div className="space-y-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -102,12 +117,20 @@ export const TabWorkspaceSkeleton: React.FC<{
       {variant === 'tactics' && (
         <div className="p-3.5 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 space-y-3">
-            <div className={`aspect-[4/5] sm:aspect-[16/11] w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-emerald-500/5 dark:bg-emerald-950/20 ${PULSE}`} />
-            <div className={`h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+            <div
+              className={`aspect-[4/5] sm:aspect-[16/11] w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-emerald-500/5 dark:bg-emerald-950/20 ${PULSE}`}
+            />
+            <div
+              className={`h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
           </div>
           <div className="lg:col-span-5 space-y-3">
-            <div className={`h-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
-            <div className={`h-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+            <div
+              className={`h-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
+            <div
+              className={`h-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
           </div>
         </div>
       )}
@@ -179,13 +202,21 @@ export const JourneyPanelSkeleton: React.FC = () => (
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div className="space-y-1.5">
         <div className={`h-4 w-52 rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
-        <div className={`h-3 w-72 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
+        <div
+          className={`h-3 w-72 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+        />
       </div>
-      <div className={`h-11 sm:h-9 w-36 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`} />
+      <div
+        className={`h-11 sm:h-9 w-36 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`}
+      />
     </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <div className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`} />
-      <div className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`} />
+      <div
+        className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+      />
+      <div
+        className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+      />
     </div>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
       {[0, 1, 2, 3].map((i) => (
@@ -245,20 +276,32 @@ export const SquadSubViewSkeleton: React.FC<{
       {variant === 'analytics' && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
-            <div className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+            <div
+              className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
+            <div
+              className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
           </div>
-          <div className={`h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+          <div
+            className={`h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+          />
         </>
       )}
 
       {variant === 'compare' && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
-            <div className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+            <div
+              className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
+            <div
+              className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+            />
           </div>
-          <div className={`h-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`} />
+          <div
+            className={`h-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+          />
         </>
       )}
 
@@ -286,12 +329,7 @@ export const SquadSubViewSkeleton: React.FC<{
   );
 };
 
-export type OverlaySheetSkeletonSize =
-  | 'compact'
-  | 'md'
-  | 'lg'
-  | 'drawer'
-  | 'palette';
+export type OverlaySheetSkeletonSize = 'compact' | 'md' | 'lg' | 'drawer' | 'palette';
 
 /**
  * Geometry-matched Suspense fallback for lazy-loaded modals, sheets, and drawers.
@@ -345,7 +383,9 @@ export const OverlaySheetSkeleton: React.FC<{
         <div className="p-4 sm:p-5 space-y-3">
           {isPalette ? (
             <>
-              <div className={`h-11 w-full rounded-xl bg-slate-950 border border-slate-800 ${PULSE}`} />
+              <div
+                className={`h-11 w-full rounded-xl bg-slate-950 border border-slate-800 ${PULSE}`}
+              />
               <div className="space-y-2 pt-1">
                 {[0, 1, 2, 3].map((i) => (
                   <div
@@ -390,12 +430,7 @@ export const ChartStackSkeleton: React.FC<{
   cards?: number;
   showRibbon?: boolean;
 }> = ({ label = 'Match xG charts', cards = 2, showRibbon = true }) => (
-  <div
-    role="status"
-    aria-live="polite"
-    aria-label={`Loading ${label}`}
-    className="space-y-4"
-  >
+  <div role="status" aria-live="polite" aria-label={`Loading ${label}`} className="space-y-4">
     <span className="sr-only">Loading {label}...</span>
     {showRibbon && (
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 min-h-[112px]">
@@ -405,10 +440,7 @@ export const ChartStackSkeleton: React.FC<{
         </div>
         <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 pt-1">
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
-            <div
-              key={i}
-              className={`h-10 rounded-lg bg-slate-100 dark:bg-slate-800/70 ${PULSE}`}
-            />
+            <div key={i} className={`h-10 rounded-lg bg-slate-100 dark:bg-slate-800/70 ${PULSE}`} />
           ))}
         </div>
       </div>
@@ -421,12 +453,18 @@ export const ChartStackSkeleton: React.FC<{
       >
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-1.5">
-            <div className={`h-4 w-48 max-w-full rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
-            <div className={`h-3 w-64 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
+            <div
+              className={`h-4 w-48 max-w-full rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`}
+            />
+            <div
+              className={`h-3 w-64 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+            />
           </div>
           <div className={`h-8 w-24 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`} />
         </div>
-        <div className={`h-52 w-full rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 ${PULSE}`} />
+        <div
+          className={`h-52 w-full rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 ${PULSE}`}
+        />
       </div>
     ))}
   </div>
@@ -454,7 +492,9 @@ export const WorkspaceCardSkeleton: React.FC<{
       <div className="space-y-1.5 min-w-0 flex-1">
         <div className={`h-4 w-44 max-w-full rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
         {!compact && (
-          <div className={`h-3 w-64 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`} />
+          <div
+            className={`h-3 w-64 max-w-full rounded-md bg-slate-200/70 dark:bg-slate-800/70 ${PULSE}`}
+          />
         )}
       </div>
       <div className={`h-8 w-20 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`} />

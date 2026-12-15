@@ -144,7 +144,8 @@ export function scoreVisiblePersonality(
   determination: number | null | undefined,
 ): PersonalityAssessment {
   const label = (personality || '').trim() || 'Unknown';
-  const det = typeof determination === 'number' && Number.isFinite(determination) ? determination : null;
+  const det =
+    typeof determination === 'number' && Number.isFinite(determination) ? determination : null;
 
   for (const [re, score] of ELITE_PERSONALITY_SCORES) {
     if (re.test(label)) {
@@ -280,7 +281,10 @@ export function buildMentoringOptimizationPlan(
       const aActive = activeGroupByMember.has(normalizeName(a.player.name)) ? 1 : 0;
       const bActive = activeGroupByMember.has(normalizeName(b.player.name)) ? 1 : 0;
       if (bActive !== aActive) return bActive - aActive;
-      return (b.player.attributes.leadership ?? 0) - (a.player.attributes.leadership ?? 0) || b.player.age - a.player.age;
+      return (
+        (b.player.attributes.leadership ?? 0) - (a.player.attributes.leadership ?? 0) ||
+        b.player.age - a.player.age
+      );
     })
     .map(({ player, assessment }) => ({
       playerId: player.id,
@@ -289,7 +293,8 @@ export function buildMentoringOptimizationPlan(
       age: player.age,
       personality: player.personality || 'Unknown',
       determination: player.attributes.determination,
-      leadership: typeof player.attributes.leadership === 'number' ? player.attributes.leadership : null,
+      leadership:
+        typeof player.attributes.leadership === 'number' ? player.attributes.leadership : null,
       inActiveGroup: activeGroupByMember.get(normalizeName(player.name)) ?? null,
       reason: assessment.reason,
     }));
@@ -301,12 +306,16 @@ export function buildMentoringOptimizationPlan(
       .filter((p): p is PlayerRecord => Boolean(p));
 
     const badSenior = resolved.find(
-      (p) => p.age >= 24 && scoreVisiblePersonality(p.personality, p.attributes.determination).tier === 'risk',
+      (p) =>
+        p.age >= 24 &&
+        scoreVisiblePersonality(p.personality, p.attributes.determination).tier === 'risk',
     );
     const hasStrongMentor = resolved.some(
       (p) =>
         p.age >= 23 &&
-        ['elite', 'solid'].includes(scoreVisiblePersonality(p.personality, p.attributes.determination).tier),
+        ['elite', 'solid'].includes(
+          scoreVisiblePersonality(p.personality, p.attributes.determination).tier,
+        ),
     );
 
     if (badSenior) {
@@ -503,7 +512,10 @@ export function formatMentoringPlanForAnalyst(plan: MentoringOptimizationPlan): 
   if (plan.worthPromoting.length > 0) {
     const promo = plan.worthPromoting
       .slice(0, 3)
-      .map((y) => `${y.name} (${y.position}, ${y.squadUnit}, ${y.age}y, ${y.potential.toFixed(1)}★ pot)`)
+      .map(
+        (y) =>
+          `${y.name} (${y.position}, ${y.squadUnit}, ${y.age}y, ${y.potential.toFixed(1)}★ pot)`,
+      )
       .join('; ');
     lines.push(`- Youth Worth Promoting for Mentoring: ${promo}`);
   }

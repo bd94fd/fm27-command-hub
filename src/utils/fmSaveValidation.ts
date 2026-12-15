@@ -20,7 +20,7 @@ export class FmSaveValidationError extends Error {
         ? ` ${issues.length - 1} more field${issues.length - 1 === 1 ? '' : 's'} also failed the check.`
         : '';
     super(
-      `This save decoded, but the result is incomplete, so the Hub did not load it. ${first.path}: ${first.message}${extra} Re-import the .fm file. If it still fails, this save may use a newer FM27 build than this app supports.`
+      `This save decoded, but the result is incomplete, so the Hub did not load it. ${first.path}: ${first.message}${extra} Re-import the .fm file. If it still fails, this save may use a newer FM27 build than this app supports.`,
     );
     this.name = 'FmSaveValidationError';
     this.issues = issues;
@@ -48,7 +48,7 @@ function pushIssue(context: ValidationContext, path: string, message: string): v
 function requireObject(
   context: ValidationContext,
   value: unknown,
-  path: string
+  path: string,
 ): value is Record<string, unknown> {
   if (!isRecord(value)) {
     pushIssue(context, path, 'expected an object');
@@ -60,7 +60,7 @@ function requireObject(
 function requireArray(
   context: ValidationContext,
   value: unknown,
-  path: string
+  path: string,
 ): value is unknown[] {
   if (!Array.isArray(value)) {
     pushIssue(context, path, 'expected an array');
@@ -69,21 +69,13 @@ function requireArray(
   return true;
 }
 
-function optionalArray(
-  context: ValidationContext,
-  value: unknown,
-  path: string
-): void {
+function optionalArray(context: ValidationContext, value: unknown, path: string): void {
   if (value !== undefined && value !== null && !Array.isArray(value)) {
     pushIssue(context, path, 'expected an array when present');
   }
 }
 
-function optionalObject(
-  context: ValidationContext,
-  value: unknown,
-  path: string
-): void {
+function optionalObject(context: ValidationContext, value: unknown, path: string): void {
   if (value !== undefined && value !== null && !isRecord(value)) {
     pushIssue(context, path, 'expected an object when present');
   }
@@ -93,7 +85,7 @@ function requireString(
   context: ValidationContext,
   value: unknown,
   path: string,
-  { allowEmpty = false }: { allowEmpty?: boolean } = {}
+  { allowEmpty = false }: { allowEmpty?: boolean } = {},
 ): void {
   if (allowEmpty) {
     if (value !== undefined && value !== null && typeof value !== 'string') {
@@ -117,10 +109,18 @@ function validateMeta(context: ValidationContext, payload: Record<string, unknow
   if (typeof meta.knownBuild !== 'boolean') {
     pushIssue(context, 'meta.knownBuild', 'expected true or false');
   }
-  if (meta.gameDateIso !== undefined && meta.gameDateIso !== null && typeof meta.gameDateIso !== 'string') {
+  if (
+    meta.gameDateIso !== undefined &&
+    meta.gameDateIso !== null &&
+    typeof meta.gameDateIso !== 'string'
+  ) {
     pushIssue(context, 'meta.gameDateIso', 'expected a string or null');
   }
-  if (meta.gameDateDmy !== undefined && meta.gameDateDmy !== null && typeof meta.gameDateDmy !== 'string') {
+  if (
+    meta.gameDateDmy !== undefined &&
+    meta.gameDateDmy !== null &&
+    typeof meta.gameDateDmy !== 'string'
+  ) {
     pushIssue(context, 'meta.gameDateDmy', 'expected a string or null');
   }
   if (!isNonEmptyString(meta.gameDateIso) && !isNonEmptyString(meta.gameDateDmy)) {
@@ -131,11 +131,7 @@ function validateMeta(context: ValidationContext, payload: Record<string, unknow
   }
 }
 
-function validatePlayer(
-  context: ValidationContext,
-  player: unknown,
-  path: string
-): void {
+function validatePlayer(context: ValidationContext, player: unknown, path: string): void {
   if (!requireObject(context, player, path)) return;
   const uid = player.uid;
   if (typeof uid !== 'number' || !Number.isFinite(uid) || uid <= 0) {
@@ -146,7 +142,11 @@ function validatePlayer(
   if (!isRecord(player.attributes)) {
     pushIssue(context, `${path}.attributes`, 'expected an attribute object');
   }
-  if (player.secondaryPositions !== undefined && player.secondaryPositions !== null && !Array.isArray(player.secondaryPositions)) {
+  if (
+    player.secondaryPositions !== undefined &&
+    player.secondaryPositions !== null &&
+    !Array.isArray(player.secondaryPositions)
+  ) {
     pushIssue(context, `${path}.secondaryPositions`, 'expected an array when present');
   }
   if (player.traits !== undefined && player.traits !== null && !Array.isArray(player.traits)) {
@@ -154,10 +154,7 @@ function validatePlayer(
   }
 }
 
-function validatePlayers(
-  context: ValidationContext,
-  payload: Record<string, unknown>
-): void {
+function validatePlayers(context: ValidationContext, payload: Record<string, unknown>): void {
   if (!requireArray(context, payload.players, 'players')) return;
   if (payload.players.length === 0) {
     pushIssue(context, 'players', 'expected at least one player');
@@ -214,7 +211,7 @@ function validateTactics(context: ValidationContext, payload: Record<string, unk
 
 function validateOptionalCollections(
   context: ValidationContext,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
 ): void {
   for (const key of [
     'monthlyFinances',
@@ -262,7 +259,7 @@ function validateOptionalCollections(
  */
 export function assertValidDecodedFmSavePayload(
   payload: unknown,
-  options: { mode?: FmSaveValidationMode } = {}
+  options: { mode?: FmSaveValidationMode } = {},
 ): DecodedFmSavePayload {
   const mode = options.mode ?? 'full';
   const context: ValidationContext = { issues: [] };
@@ -275,7 +272,13 @@ export function assertValidDecodedFmSavePayload(
 
   if (mode === 'full') {
     validateMeta(context, payload);
-    for (const key of ['playedMatches', 'upcomingFixtures', 'tactics', 'activeInjuries', 'mentoring']) {
+    for (const key of [
+      'playedMatches',
+      'upcomingFixtures',
+      'tactics',
+      'activeInjuries',
+      'mentoring',
+    ]) {
       requireArray(context, payload[key], key);
     }
   }
@@ -295,7 +298,7 @@ export function assertValidDecodedFmSavePayload(
 
 export function isValidDecodedFmSavePayload(
   payload: unknown,
-  options: { mode?: FmSaveValidationMode } = {}
+  options: { mode?: FmSaveValidationMode } = {},
 ): boolean {
   try {
     assertValidDecodedFmSavePayload(payload, options);

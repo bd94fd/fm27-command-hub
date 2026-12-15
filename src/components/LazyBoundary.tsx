@@ -5,10 +5,7 @@
 
 import React, { Suspense } from 'react';
 import { AppErrorBoundary } from './AppErrorBoundary';
-import {
-  OverlaySheetSkeleton,
-  type OverlaySheetSkeletonSize,
-} from './WorkspaceSkeletons';
+import { OverlaySheetSkeleton, type OverlaySheetSkeletonSize } from './WorkspaceSkeletons';
 
 export interface LazyBoundaryProps {
   children: React.ReactNode;
@@ -31,12 +28,7 @@ export const LazyBoundary: React.FC<LazyBoundaryProps> = ({
   onClose,
   onResetTab,
 }) => (
-  <AppErrorBoundary
-    scopeLabel={scopeLabel}
-    mode={mode}
-    onClose={onClose}
-    onResetTab={onResetTab}
-  >
+  <AppErrorBoundary scopeLabel={scopeLabel} mode={mode} onClose={onClose} onResetTab={onResetTab}>
     <Suspense fallback={fallback}>{children}</Suspense>
   </AppErrorBoundary>
 );

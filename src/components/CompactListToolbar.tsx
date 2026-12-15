@@ -62,8 +62,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
 }: CompactListToolbarProps<K, F>) {
   const ringClass =
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
-  const currentSortLabel =
-    sortOptions.find((opt) => opt.id === sortBy)?.label ?? sortBy;
+  const currentSortLabel = sortOptions.find((opt) => opt.id === sortBy)?.label ?? sortBy;
 
   return (
     <div className="space-y-1.5 sm:space-y-2">
@@ -113,7 +112,9 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             type="button"
             onClick={onToggleSortDir}
             aria-label={`Sort ${currentSortLabel} ${
-              sortDir === 'asc' ? 'ascending — switch to descending' : 'descending — switch to ascending'
+              sortDir === 'asc'
+                ? 'ascending — switch to descending'
+                : 'descending — switch to ascending'
             }`}
             title={sortDir === 'asc' ? 'Ascending (tap to reverse)' : 'Descending (tap to reverse)'}
             className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}

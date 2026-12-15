@@ -80,7 +80,7 @@ function makeSlot(player: PlayerRecord | null): SolvedSlot {
 }
 
 function makeTarget(
-  overrides: Partial<RecruitmentTarget> & { uid: number; name: string }
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string },
 ): RecruitmentTarget {
   return {
     age: 21,
@@ -114,13 +114,24 @@ function makeTarget(
 test('R143: findShortlistCoverTargets ranks natural role fits, excludes Not For Sale and Not Interested, and limits to top 3', () => {
   const slot = makeSlot(makeStarter());
   const targets: RecruitmentTarget[] = [
-    makeTarget({ uid: 101, name: 'Lucas De Vries', isFreeAgent: true, currentClub: 'Free Agent', currentWagePw: 0 }),
+    makeTarget({
+      uid: 101,
+      name: 'Lucas De Vries',
+      isFreeAgent: true,
+      currentClub: 'Free Agent',
+      currentWagePw: 0,
+    }),
     makeTarget({ uid: 102, name: 'Capped Striker', transferValueState: 'capped' }),
     makeTarget({ uid: 103, name: 'Declined Striker' }),
     makeTarget({ uid: 104, name: 'Loan Striker', isLoanCandidate: true, currentWagePw: 400 }),
     makeTarget({ uid: 105, name: 'Expiring Striker', contractExpiryMonths: 4, currentWagePw: 280 }),
     makeTarget({ uid: 106, name: 'Fourth Striker', attributes: { pace: 11, finishing: 11 } }),
-    makeTarget({ uid: 107, name: 'Pure Keeper', primaryPosition: 'GK', attributes: { reflexes: 15, handling: 15 } }),
+    makeTarget({
+      uid: 107,
+      name: 'Pure Keeper',
+      primaryPosition: 'GK',
+      attributes: { reflexes: 15, handling: 15 },
+    }),
   ];
 
   const quotes: ShortlistAgentQuoteMap = {
@@ -147,7 +158,10 @@ test('R143: findShortlistCoverTargets ranks natural role fits, excludes Not For 
 
   const names = results.map((r) => r.target.name);
   assert.ok(!names.includes('Capped Striker'), 'Not For Sale targets must be excluded');
-  assert.ok(!names.includes('Declined Striker'), 'Not Interested Agent Quote targets must be excluded');
+  assert.ok(
+    !names.includes('Declined Striker'),
+    'Not Interested Agent Quote targets must be excluded',
+  );
   assert.ok(!names.includes('Pure Keeper'), 'Out-of-position GK must be excluded from ST slot');
 
   const loanMatch = results.find((r) => r.target.uid === 104);
@@ -157,7 +171,7 @@ test('R143: findShortlistCoverTargets ranks natural role fits, excludes Not For 
   assert.match(loanMatch.wageLabel, /£250\/wk \(Agent\)/);
   assert.ok(
     loanMatch.fitDeltaVsStarter !== null && loanMatch.fitDeltaVsStarter > 0,
-    'Stronger target should show positive fit delta vs starter'
+    'Stronger target should show positive fit delta vs starter',
   );
 
   const expiringMatch = results.find((r) => r.target.uid === 105);
@@ -196,7 +210,7 @@ test('R143: PitchPositionCoverSheet renders Shortlist Fits section with VS Start
       candidates: [],
       shortlistCandidates,
       onAskAnalyst: () => {},
-    })
+    }),
   );
 
   assert.match(html, /Shortlist Fits \(1\)/);

@@ -3,11 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import { verdictBadgeClass } from './recruitmentBadges';
 import type { ContractHorizonSummary, ContractHorizonTier } from './recruitmentTypes';
-import {
-  formatAge,
-  formatContractExpiry,
-  formatWeeklyWage,
-} from '../../utils/squadViewHelpers';
+import { formatAge, formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
 
@@ -26,8 +22,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const longerTermCount =
-    contractHorizonSummary.watch18m.length +
-    contractHorizonSummary.secure18mPlus.length;
+    contractHorizonSummary.watch18m.length + contractHorizonSummary.secure18mPlus.length;
 
   if (longerTermCount === 0) return null;
 
@@ -74,26 +69,16 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
             <button
               key={tier.id}
               type="button"
-              onClick={() =>
-                setContractHorizonTier((curr) =>
-                  curr === tier.id ? 'ALL' : tier.id
-                )
-              }
+              onClick={() => setContractHorizonTier((curr) => (curr === tier.id ? 'ALL' : tier.id))}
               className={`rounded-xl border p-3 text-left transition cursor-pointer ${tier.cls} ${
-                activeTier === tier.id
-                  ? 'ring-2 ring-white/70'
-                  : 'opacity-90 hover:opacity-100'
+                activeTier === tier.id ? 'ring-2 ring-white/70' : 'opacity-90 hover:opacity-100'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold">{tier.title}</span>
-                <span className="font-mono text-base font-bold">
-                  {tier.count}
-                </span>
+                <span className="font-mono text-base font-bold">{tier.count}</span>
               </div>
-              <div className="text-micro opacity-80 mt-1">
-                {tier.desc}
-              </div>
+              <div className="text-micro opacity-80 mt-1">{tier.desc}</div>
             </button>
           ))}
         </div>
@@ -109,90 +94,82 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
               item.monthsLeft !== null && item.monthsLeft <= 18
                 ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
                 : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
-          return (
-            <div
-              key={p.id}
-              className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSelectPlayer(p)}
-                  className="text-left min-h-[44px] flex-1 min-w-0 cursor-pointer"
-                >
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-bold text-white hover:text-emerald-300">
-                      {p.name}
-                    </span>
-                    <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
-                      {p.position}
-                    </span>
-                    <span className="text-micro font-mono text-slate-400">
-                      {formatAge(p.age)}y
-                    </span>
-                    <span className="text-micro font-mono font-bold text-amber-300 tabular-nums">
-                      {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
-                    </span>
-                  </div>
-                </button>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-bold ${horizonBadge}`}
+            return (
+              <div
+                key={p.id}
+                className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPlayer(p)}
+                    className="text-left min-h-[44px] flex-1 min-w-0 cursor-pointer"
                   >
-                    {item.monthsLeft !== null
-                      ? `${item.monthsLeft}m Horizon`
-                      : '18m+'}
-                  </span>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-micro font-bold ${verdictBadgeClass(
-                      item.verdict
-                    )}`}
-                  >
-                    {item.verdict}
-                  </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-white hover:text-emerald-300">
+                        {p.name}
+                      </span>
+                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                        {p.position}
+                      </span>
+                      <span className="text-micro font-mono text-slate-400">
+                        {formatAge(p.age)}y
+                      </span>
+                      <span className="text-micro font-mono font-bold text-amber-300 tabular-nums">
+                        {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
+                      </span>
+                    </div>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-bold ${horizonBadge}`}
+                    >
+                      {item.monthsLeft !== null ? `${item.monthsLeft}m Horizon` : '18m+'}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-micro font-bold ${verdictBadgeClass(
+                        item.verdict,
+                      )}`}
+                    >
+                      {item.verdict}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Expires
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">Expires</div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums truncate">
+                      {formatContractExpiry(p.expires)} ({item.monthsLeft ?? MISSING_VALUE}m)
+                    </div>
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums truncate">
-                    {formatContractExpiry(p.expires)} ({item.monthsLeft ?? MISSING_VALUE}m)
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">Wage</div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
+                      {formatWeeklyWage(p.wagePw, currencySymbol)}
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Wage
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Season Mins
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
+                      {p.minutes}m ({p.apps || 0} apps)
+                    </div>
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                    {formatWeeklyWage(p.wagePw, currencySymbol)}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Season Mins
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                    {p.minutes}m ({p.apps || 0} apps)
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Personality
-                  </div>
-                  <div className="mt-0.5 text-xs font-semibold text-slate-200 truncate">
-                    {p.personality || MISSING_VALUE}
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Personality
+                    </div>
+                    <div className="mt-0.5 text-xs font-semibold text-slate-200 truncate">
+                      {p.personality || MISSING_VALUE}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="text-xs text-slate-300 leading-relaxed">
-                {item.recommendedMove}
+                <div className="text-xs text-slate-300 leading-relaxed">{item.recommendedMove}</div>
               </div>
-            </div>
-          );
+            );
           })
         )}
       </div>

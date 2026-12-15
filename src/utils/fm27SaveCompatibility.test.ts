@@ -14,7 +14,7 @@ import type { PatchCompatibilitySummary } from '../types/fmSave';
 
 function compat(
   detectedBuild: string,
-  overrides: Partial<PatchCompatibilitySummary> = {}
+  overrides: Partial<PatchCompatibilitySummary> = {},
 ): PatchCompatibilitySummary {
   return {
     detectedBuild,
@@ -33,7 +33,7 @@ function compat(
 test('compatibility matrix records supported FM27 patches and changed fields', () => {
   assert.deepEqual(
     FM27_SAVE_COMPATIBILITY_MATRIX.map((row) => row.id),
-    ['27.1', '27.0', '27.2']
+    ['27.1', '27.0', '27.2'],
   );
   const verified = FM27_SAVE_COMPATIBILITY_MATRIX[0];
   assert.equal(verified.level, 'verified');
@@ -125,7 +125,7 @@ test('the compatibility panel renders the current state and known-build matrix',
     patchCompatibility: compat('27.1.0+2505117', { layoutBase: '27.1' }),
   });
   const html = renderToStaticMarkup(
-    React.createElement(SaveCompatibilityPanel, { compatibility: resolution })
+    React.createElement(SaveCompatibilityPanel, { compatibility: resolution }),
   );
 
   for (const label of [
@@ -178,7 +178,7 @@ test('Analyst context carries the same compatibility answer', () => {
 test('Diagnostics shows the compatibility panel without adding an extra nav tab', () => {
   const source = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   assert.match(source, /resolveSaveCompatibility\(hydratedFmSave\?\.decodedPayload\?\.meta\)/);
   assert.match(source, /<SaveCompatibilityPanel compatibility=\{saveCompatibility\} \/>/);
@@ -193,7 +193,7 @@ test('formatSaveCompatibilityForAnalyst states level, fields and behavior', () =
       game: 'FM27',
       fmsaveVersion: '0.14.4',
       patchCompatibility: compat('27.1.0+2505117', { layoutBase: '27.1' }),
-    })
+    }),
   );
   assert.match(text, /Save compatibility: FM27 27\.1\.x/);
   assert.match(text, /Level: verified · layout 27\.1/);

@@ -57,10 +57,7 @@ function isDeviceOffline(): boolean {
  * Builds a short, human-readable "HTTP <status>: <reason>" description.
  * Pass `isOffline` to override the browser probe, for tests.
  */
-export function describeApiFailure(
-  err: unknown,
-  options: { isOffline?: boolean } = {}
-): string {
+export function describeApiFailure(err: unknown, options: { isOffline?: boolean } = {}): string {
   const offline = options.isOffline ?? isDeviceOffline();
   if (err instanceof ApiResponseError) {
     if (err.kind === 'network' || err.status <= 0) {
@@ -79,16 +76,11 @@ export function describeApiFailure(
 /** True when retrying (Fast Analyst / offline fallback) can plausibly succeed. */
 export function isRecoverableAnalystFailure(err: unknown): boolean {
   if (err instanceof ApiResponseError) {
-    return (
-      err.retryable ||
-      err.isHtml ||
-      err.kind === 'non-json' ||
-      isRetryableStatus(err.status)
-    );
+    return err.retryable || err.isHtml || err.kind === 'non-json' || isRetryableStatus(err.status);
   }
   const message = err instanceof Error ? err.message : String(err ?? '');
   return /failed to fetch|networkerror|load failed|unexpected non-json|timed out|timeout|aborted|\b(?:429|500|502|503|504)\b/i.test(
-    message
+    message,
   );
 }
 
@@ -107,13 +99,12 @@ export function toApiResponseError(err: unknown): ApiResponseError {
 
 export async function parseJsonApiResponse<T = Record<string, unknown>>(
   res: Response,
-  fallbackError = 'Request failed. Please try again.'
+  fallbackError = 'Request failed. Please try again.',
 ): Promise<T> {
   const rawText = await res.text();
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const looksLikeHtml =
-    contentType.includes('text/html') ||
-    /^\s*<(?:!doctype|html|head|body)\b/i.test(rawText);
+    contentType.includes('text/html') || /^\s*<(?:!doctype|html|head|body)\b/i.test(rawText);
   const isJsonContentType = contentType.includes('application/json');
 
   let parsed: unknown = null;
@@ -217,7 +208,7 @@ export async function parseJsonApiResponse<T = Record<string, unknown>>(
         retryable: true,
         isHtml: looksLikeHtml,
         reason,
-      }
+      },
     );
   }
 
@@ -271,7 +262,7 @@ export function isMissingAiKeyError(err: unknown): boolean {
  */
 export function formatAiErrorMessage(
   err: unknown,
-  options: { surface?: AiErrorSurface; isOffline?: boolean } = {}
+  options: { surface?: AiErrorSurface; isOffline?: boolean } = {},
 ): string {
   const surface = options.surface ?? 'analyst';
   const offline = options.isOffline ?? isDeviceOffline();
@@ -279,7 +270,10 @@ export function formatAiErrorMessage(
   const status =
     err instanceof ApiResponseError
       ? err.status
-      : err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
+      : err &&
+          typeof err === 'object' &&
+          'status' in err &&
+          typeof (err as { status?: unknown }).status === 'number'
         ? (err as { status: number }).status
         : undefined;
   const isNetwork =
@@ -339,7 +333,7 @@ export function formatAiErrorMessage(
     raw
       .replace(/^HTTP\s+\d{3}:\s*/i, '')
       .replace(INTERNAL_ENV_VAR_RE, 'server configuration')
-      .replace(/\s*in your \.env file[^.]*\.?/gi, '')
+      .replace(/\s*in your \.env file[^.]*\.?/gi, ''),
   );
 
   if (sanitized && !/^network error:/i.test(sanitized)) {
@@ -365,7 +359,7 @@ export function sanitizeReaderNote(raw: string): string {
     // Remove "Please report it at https://github.com/... with the output of fmsave validate."
     .replace(
       /\s*Please report (?:it|this) at https?:\/\/\S+(?:\s+with the output of[^.]*)?\.?/gi,
-      ''
+      '',
     )
     // Remove any remaining raw GitHub or http(s) URLs
     .replace(/\s*\(?https?:\/\/[^\s)]+\)?/gi, '')

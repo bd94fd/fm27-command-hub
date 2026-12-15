@@ -9,7 +9,7 @@ import type { FmFileIngestOptions } from './useFmFileIngest.ts';
  */
 function makeOptions(
   captured: { errors: Array<string | null>; offline: Array<File | null> },
-  overrides: Partial<FmFileIngestOptions> = {}
+  overrides: Partial<FmFileIngestOptions> = {},
 ): FmFileIngestOptions {
   return {
     cancelDecodeRef: { current: null },
@@ -63,7 +63,7 @@ test('a file the app cannot read is named in the message instead of being ignore
 
   assert.equal(
     captured.errors.filter((entry) => entry !== null).at(-1),
-    'Unsupported file "notes.pdf". Drop a .fm save file or screenshot image.'
+    'Unsupported file "notes.pdf". Drop a .fm save file or screenshot image.',
   );
   assert.equal(captured.offline.at(-1), null);
 });
@@ -80,7 +80,8 @@ test('an empty drop changes nothing', async () => {
 
 test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh bypasses the cache', async () => {
   const { computeSaveFileFingerprint } = await import('../utils/saveFileFingerprint.ts');
-  const { buildFingerprintSaveCacheKey, SAVE_CACHE_STORE } = await import('../services/saveCache.ts');
+  const { buildFingerprintSaveCacheKey, SAVE_CACHE_STORE } =
+    await import('../services/saveCache.ts');
 
   const save = makeFile('auto_save.fm');
   const fingerprint = await computeSaveFileFingerprint(save);
@@ -189,7 +190,7 @@ test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh by
             updatedStaff: [],
           } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
         },
-      })
+      }),
     );
 
     await ingestDefault([save]);
@@ -198,7 +199,10 @@ test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh by
     assert.match(notices.at(-1) ?? '', /already decoded with the current decoder/i);
 
     // 2. forceRefresh skips the local cache lookup (does not set cacheHitFile or cacheHitNotice).
-    const capturedRefresh = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const capturedRefresh = {
+      errors: [] as Array<string | null>,
+      offline: [] as Array<File | null>,
+    };
     const refreshNotices: Array<string | null> = [];
     const refreshHitFiles: Array<File | null> = [];
     const stages: string[] = [];
@@ -217,14 +221,25 @@ test('a cache hit keeps the file for one-tap Re-decode fresh and forceRefresh by
           const val = typeof v === 'function' ? null : v;
           if (val?.step) stages.push(val.step);
         },
-      })
+      }),
     );
 
     // Server fetch will fail in unit test environment after bypassing the cache — proving cache was skipped.
     await ingestRefresh([save], { forceRefresh: true });
-    assert.ok(stages.includes('Refreshing .fm Save'), 'forceRefresh must enter the fresh decode path');
-    assert.equal(refreshNotices.filter(Boolean).length, 0, 'forceRefresh must not emit a cache-hit notice');
-    assert.equal(refreshHitFiles.filter(Boolean).length, 0, 'forceRefresh must not record a cache-hit file');
+    assert.ok(
+      stages.includes('Refreshing .fm Save'),
+      'forceRefresh must enter the fresh decode path',
+    );
+    assert.equal(
+      refreshNotices.filter(Boolean).length,
+      0,
+      'forceRefresh must not emit a cache-hit notice',
+    );
+    assert.equal(
+      refreshHitFiles.filter(Boolean).length,
+      0,
+      'forceRefresh must not record a cache-hit file',
+    );
   } finally {
     if (originalIndexedDb === undefined) {
       delete (globalThis as { indexedDB?: unknown }).indexedDB;

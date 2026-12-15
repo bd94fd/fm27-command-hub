@@ -38,7 +38,7 @@ export function parseSaveDateMs(raw: string | undefined): number {
  */
 export function selectJourneyPair<T extends SaveHistoryLike>(
   items: readonly T[],
-  clubName?: string
+  clubName?: string,
 ): JourneyPair<T> | null {
   if (items.length < 2) return null;
   const latestClub = (clubName ?? items[0].clubName ?? '').trim().toLowerCase();

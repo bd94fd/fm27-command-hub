@@ -29,7 +29,9 @@ const attributes: StaffRecord['attributes'] = {
   analysing_data: 8,
 };
 
-const make = (over: Partial<StaffRecord> & { id: string; name: string; role: string }): StaffRecord => ({
+const make = (
+  over: Partial<StaffRecord> & { id: string; name: string; role: string },
+): StaffRecord => ({
   age: 40,
   nation: 'Belgium',
   club: 'KVV Zelzate',
@@ -58,7 +60,7 @@ test('each department is headed by its most senior job title', () => {
       make({ id: 's6', name: 'Mauro Schoors', role: 'Head Physio' }),
       make({ id: 's7', name: 'Marius Turon', role: 'Physio' }),
     ],
-    saveDate
+    saveDate,
   );
 
   const byId = Object.fromEntries(chart.departments.map((d) => [d.id, d]));
@@ -77,7 +79,7 @@ test('a plain Coach is never mistaken for the Manager', () => {
       make({ id: 's1', name: 'Assistant', role: 'Assistant Manager' }),
       make({ id: 's2', name: 'Coach', role: 'Coach' }),
     ],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   assert.equal(coaching.lead?.name, 'Assistant');
@@ -90,14 +92,14 @@ test('members report to the head, and the head reports to nobody', () => {
       make({ id: 's2', name: 'Axel', role: 'Coach' }),
       make({ id: 's3', name: 'Mustafa', role: 'Coach' }),
     ],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   assert.equal(coaching.lead?.reportsTo, null);
   assert.equal(coaching.members.length, 2);
   assert.deepEqual(
     coaching.members.map((m) => m.reportsTo),
-    ['Aaron', 'Aaron']
+    ['Aaron', 'Aaron'],
   );
   assert.equal(coaching.headcount, 3);
 });
@@ -107,7 +109,15 @@ test('a department with people but no head job gets an acting head by rating', (
     id: 's1',
     name: 'Strong',
     role: 'Performance Analyst',
-    attributes: { ...attributes, mental: 20, tactical: 20, technical: 20, judging_player_ability: 20, judging_player_potential: 20, judging_staff_ability: 20 },
+    attributes: {
+      ...attributes,
+      mental: 20,
+      tactical: 20,
+      technical: 20,
+      judging_player_ability: 20,
+      judging_player_potential: 20,
+      judging_staff_ability: 20,
+    },
   });
   const weak = make({ id: 's2', name: 'Weak', role: 'Scout' });
   const chart = buildStaffOrgChart([strong, weak], saveDate);
@@ -123,14 +133,17 @@ test('an empty department is a gap and says so', () => {
   const medical = chart.departments.find((d) => d.id === 'medical')!;
   assert.equal(medical.headcount, 0);
   assert.ok(medical.risks.some((r) => r.id === 'empty-department'));
-  assert.deepEqual(medical.missingRoles.sort(), ['Doctor', 'Head Physio', 'Physio', 'Sports Scientist'].sort());
+  assert.deepEqual(
+    medical.missingRoles.sort(),
+    ['Doctor', 'Head Physio', 'Physio', 'Sports Scientist'].sort(),
+  );
   assert.ok(chart.gapCount > 0);
 });
 
 test('a one-person board is not treated as a risk', () => {
   const chart = buildStaffOrgChart(
     [make({ id: 's1', name: 'Marcel Stevens', role: 'Chairperson', wagePw: null })],
-    saveDate
+    saveDate,
   );
   const board = chart.departments.find((d) => d.id === 'board')!;
   assert.ok(!board.risks.some((r) => r.id === 'single-person'));
@@ -138,19 +151,26 @@ test('a one-person board is not treated as a risk', () => {
 });
 
 test('board coverage never counts towards the headline gap count', () => {
-  const chart = buildStaffOrgChart([make({ id: 's1', name: 'Marcel Stevens', role: 'Chairperson' })], saveDate);
+  const chart = buildStaffOrgChart(
+    [make({ id: 's1', name: 'Marcel Stevens', role: 'Chairperson' })],
+    saveDate,
+  );
   const board = chart.departments.find((d) => d.id === 'board')!;
   assert.deepEqual(board.missingRoles.sort(), ['Director', 'Managing Director'].sort());
   const withoutBoard = chart.departments.filter((d) => d.id !== 'board');
   const expected = withoutBoard.reduce(
-    (sum, department) => sum + department.missingRoles.length + (department.headcount === 0 ? 1 : 0),
-    0
+    (sum, department) =>
+      sum + department.missingRoles.length + (department.headcount === 0 ? 1 : 0),
+    0,
   );
   assert.equal(chart.gapCount, expected);
 });
 
 test('a single-person department is flagged', () => {
-  const chart = buildStaffOrgChart([make({ id: 's1', name: 'Solo', role: 'Head Physio' })], saveDate);
+  const chart = buildStaffOrgChart(
+    [make({ id: 's1', name: 'Solo', role: 'Head Physio' })],
+    saveDate,
+  );
   const medical = chart.departments.find((d) => d.id === 'medical')!;
   assert.ok(medical.risks.some((r) => r.id === 'single-person'));
 });
@@ -158,7 +178,7 @@ test('a single-person department is flagged', () => {
 test('a head inside the contract window is a critical risk', () => {
   const chart = buildStaffOrgChart(
     [make({ id: 's1', name: 'Aaron', role: 'Manager', expires: '01/01/2028' })],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   const risk = coaching.risks.find((r) => r.id === 'head-expiring');
@@ -174,7 +194,7 @@ test('duplicate head titles are reported as a save limitation, not a fault', () 
       make({ id: 's2', name: 'Ali', role: 'Manager' }),
       make({ id: 's3', name: 'Bobby', role: 'Manager' }),
     ],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   const risk = coaching.risks.find((r) => r.id === 'duplicate-head-title');
@@ -191,7 +211,7 @@ test('coverage lists who fills each standard job and which jobs are missing', ()
       make({ id: 's2', name: 'Dylan', role: 'Goalkeeping Coach' }),
       make({ id: 's3', name: 'Ilyass', role: 'Goalkeeping Coach' }),
     ],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   const keeper = coaching.coverage.find((slot) => slot.role === 'Goalkeeping Coach')!;
@@ -209,7 +229,7 @@ test('wages add up and undecoded wages are left out and counted', () => {
       make({ id: 's2', name: 'Ali', role: 'Coach', wagePw: null }),
       make({ id: 's3', name: 'Bobby', role: 'Coach', wagePw: 500 }),
     ],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   assert.equal(coaching.wageWeekly, 750);
@@ -222,7 +242,7 @@ test('wages add up and undecoded wages are left out and counted', () => {
 test('board staff keep a null rating rather than an invented score', () => {
   const chart = buildStaffOrgChart(
     [make({ id: 's1', name: 'Marcel Stevens', role: 'Chairperson', wagePw: null })],
-    saveDate
+    saveDate,
   );
   const board = chart.departments.find((d) => d.id === 'board')!;
   assert.equal(board.lead?.stars, null);
@@ -232,7 +252,7 @@ test('board staff keep a null rating rather than an invented score', () => {
 test('an unreadable expiry leaves days remaining null instead of guessing', () => {
   const chart = buildStaffOrgChart(
     [make({ id: 's1', name: 'Aaron', role: 'Manager', expires: '--' })],
-    saveDate
+    saveDate,
   );
   const coaching = chart.departments.find((d) => d.id === 'coaching')!;
   assert.equal(coaching.lead?.daysRemaining, null);
@@ -243,7 +263,7 @@ test('departments keep a stable order for the UI', () => {
   const chart = buildStaffOrgChart([make({ id: 's1', name: 'Aaron', role: 'Manager' })], saveDate);
   assert.deepEqual(
     chart.departments.map((d) => d.id),
-    ['coaching', 'scouting', 'medical', 'board']
+    ['coaching', 'scouting', 'medical', 'board'],
   );
   assert.equal(chart.headcount, 1);
 });

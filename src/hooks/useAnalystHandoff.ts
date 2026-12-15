@@ -24,7 +24,7 @@ export function useAnalystHandoff({ latestJourneyPromiseRef }: AnalystHandoffOpt
 
   const getLatestJourneyReportAsync = useCallback(
     async () => latestJourneyPromiseRef.current ?? latestJourneyReport,
-    [latestJourneyReport, latestJourneyPromiseRef]
+    [latestJourneyReport, latestJourneyPromiseRef],
   );
 
   const clearJourneyReport = useCallback(() => {

@@ -12,7 +12,7 @@ function makeSquadPlayer(
     name: string;
     position: string;
     attributes?: Partial<PlayerRecord['attributes']>;
-  }
+  },
 ): PlayerRecord {
   const baseAttrs = {
     pace: 11,
@@ -87,7 +87,7 @@ function makeSquadPlayer(
 }
 
 function makeShortlistTarget(
-  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string }
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
 ): RecruitmentTarget {
   return {
     age: 22,
@@ -150,7 +150,15 @@ test('Shortlist Engine: flags budget-compliant Direct XI Upgrade on a First-Team
     wagePw: 500,
     ability: 3.5,
     potential: 3.5,
-    attributes: { pace: 11, stamina: 10, tackling: 11, positioning: 11, passing: 10, crossing: 9, determination: 10 },
+    attributes: {
+      pace: 11,
+      stamina: 10,
+      tackling: 11,
+      positioning: 11,
+      passing: 10,
+      crossing: 9,
+      determination: 10,
+    },
   });
   const backupRb = makeSquadPlayer({
     id: 'rb-2',
@@ -193,7 +201,10 @@ test('Shortlist Engine: flags budget-compliant Direct XI Upgrade on a First-Team
   assert.equal(advice.tier, 'direct_xi_upgrade');
   assert.equal(advice.targetIncumbent?.id, 'rb-1');
   assert.equal(advice.budget.passesBudgetGate, true);
-  assert.ok((advice.budget.netWeeklyWageDelta ?? 0) < 0, 'Expected cheaper weekly wage than incumbent');
+  assert.ok(
+    (advice.budget.netWeeklyWageDelta ?? 0) < 0,
+    'Expected cheaper weekly wage than incumbent',
+  );
   assert.ok(advice.howFitsNow.includes('Current RB Starter'));
   assert.equal(result.bySquadPlayerId['rb-1']?.[0]?.target.uid, 101);
 });
@@ -258,9 +269,33 @@ test('Shortlist Engine: Injury-Prone / Unambitious red flags block false Direct 
     potential: 3.5,
     personality: 'Professional',
   });
-  const backupMc1 = makeSquadPlayer({ id: 'mc-2', name: 'CM 2', position: 'MC', age: 24, wagePw: 220, ability: 3.0, potential: 3.0 });
-  const backupMc2 = makeSquadPlayer({ id: 'mc-3', name: 'CM 3', position: 'MC', age: 22, wagePw: 180, ability: 2.8, potential: 3.2 });
-  const backupMc3 = makeSquadPlayer({ id: 'mc-4', name: 'CM 4', position: 'MC', age: 21, wagePw: 150, ability: 2.5, potential: 3.0 });
+  const backupMc1 = makeSquadPlayer({
+    id: 'mc-2',
+    name: 'CM 2',
+    position: 'MC',
+    age: 24,
+    wagePw: 220,
+    ability: 3.0,
+    potential: 3.0,
+  });
+  const backupMc2 = makeSquadPlayer({
+    id: 'mc-3',
+    name: 'CM 3',
+    position: 'MC',
+    age: 22,
+    wagePw: 180,
+    ability: 2.8,
+    potential: 3.2,
+  });
+  const backupMc3 = makeSquadPlayer({
+    id: 'mc-4',
+    name: 'CM 4',
+    position: 'MC',
+    age: 21,
+    wagePw: 150,
+    ability: 2.5,
+    potential: 3.0,
+  });
   const squad = [starterMc, backupMc1, backupMc2, backupMc3];
   const audit = buildSquadTransferAudit(squad, '15/09/2027', {
     balanceNum: 50000,
@@ -292,10 +327,75 @@ test('Shortlist Engine: Injury-Prone / Unambitious red flags block false Direct 
 });
 
 test('Shortlist Engine: classifies Future U23 Successor for 28+ Succession Gap and handles empty shortlist cleanly', () => {
-  const vetDc1 = makeSquadPlayer({ id: 'dc-1', name: 'Vet CB 1', position: 'DC', age: 31, wagePw: 400, ability: 3.5, potential: 3.5, attributes: { tackling: 14, marking: 14, positioning: 14, jumpingReach: 14, pace: 12, concentration: 14 } });
-  const vetDc2 = makeSquadPlayer({ id: 'dc-2', name: 'Vet CB 2', position: 'DC', age: 30, wagePw: 380, ability: 3.4, potential: 3.4, attributes: { tackling: 14, marking: 14, positioning: 14, jumpingReach: 14, pace: 12, concentration: 14 } });
-  const vetDc3 = makeSquadPlayer({ id: 'dc-3', name: 'Vet CB 3', position: 'DC', age: 29, wagePw: 200, ability: 3.1, potential: 3.1, attributes: { tackling: 13, marking: 13, positioning: 13, jumpingReach: 13, pace: 11, concentration: 13 } });
-  const vetDc4 = makeSquadPlayer({ id: 'dc-4', name: 'Vet CB 4', position: 'DC', age: 29, wagePw: 200, ability: 2.9, potential: 2.9, status: 'Rotation', attributes: { tackling: 13, marking: 13, positioning: 13, jumpingReach: 13, pace: 11, concentration: 13 } });
+  const vetDc1 = makeSquadPlayer({
+    id: 'dc-1',
+    name: 'Vet CB 1',
+    position: 'DC',
+    age: 31,
+    wagePw: 400,
+    ability: 3.5,
+    potential: 3.5,
+    attributes: {
+      tackling: 14,
+      marking: 14,
+      positioning: 14,
+      jumpingReach: 14,
+      pace: 12,
+      concentration: 14,
+    },
+  });
+  const vetDc2 = makeSquadPlayer({
+    id: 'dc-2',
+    name: 'Vet CB 2',
+    position: 'DC',
+    age: 30,
+    wagePw: 380,
+    ability: 3.4,
+    potential: 3.4,
+    attributes: {
+      tackling: 14,
+      marking: 14,
+      positioning: 14,
+      jumpingReach: 14,
+      pace: 12,
+      concentration: 14,
+    },
+  });
+  const vetDc3 = makeSquadPlayer({
+    id: 'dc-3',
+    name: 'Vet CB 3',
+    position: 'DC',
+    age: 29,
+    wagePw: 200,
+    ability: 3.1,
+    potential: 3.1,
+    attributes: {
+      tackling: 13,
+      marking: 13,
+      positioning: 13,
+      jumpingReach: 13,
+      pace: 11,
+      concentration: 13,
+    },
+  });
+  const vetDc4 = makeSquadPlayer({
+    id: 'dc-4',
+    name: 'Vet CB 4',
+    position: 'DC',
+    age: 29,
+    wagePw: 200,
+    ability: 2.9,
+    potential: 2.9,
+    status: 'Rotation',
+    attributes: {
+      tackling: 13,
+      marking: 13,
+      positioning: 13,
+      jumpingReach: 13,
+      pace: 11,
+      concentration: 13,
+    },
+  });
   const squad = [vetDc1, vetDc2, vetDc3, vetDc4];
   const audit = buildSquadTransferAudit(squad, '15/09/2027', {
     balanceNum: 25000,
@@ -388,15 +488,60 @@ test('Shortlist Engine parity: caches squad base metrics across varied posRef va
 
   // Targets with varied primaryPosition formats hitting the same squad buckets & player IDs
   const targets = [
-    makeShortlistTarget({ uid: 501, name: 'Target ST A', primaryPosition: 'ST', demandedWageEur: 280 }),
-    makeShortlistTarget({ uid: 502, name: 'Target ST B', primaryPosition: 'STC', demandedWageEur: 290 }),
-    makeShortlistTarget({ uid: 503, name: 'Target ST C', primaryPosition: 'ST (C)', demandedWageEur: 300 }),
-    makeShortlistTarget({ uid: 504, name: 'Target W A', primaryPosition: 'AMR', demandedWageEur: 260 }),
-    makeShortlistTarget({ uid: 505, name: 'Target W B', primaryPosition: 'AML', demandedWageEur: 270 }),
-    makeShortlistTarget({ uid: 506, name: 'Target RB A', primaryPosition: 'DR', demandedWageEur: 250 }),
-    makeShortlistTarget({ uid: 507, name: 'Target RB B', primaryPosition: 'DR, WBR', demandedWageEur: 260 }),
-    makeShortlistTarget({ uid: 508, name: 'Target CM A', primaryPosition: 'MC', demandedWageEur: 280 }),
-    makeShortlistTarget({ uid: 509, name: 'Target CM B', primaryPosition: 'M (C)', demandedWageEur: 285 }),
+    makeShortlistTarget({
+      uid: 501,
+      name: 'Target ST A',
+      primaryPosition: 'ST',
+      demandedWageEur: 280,
+    }),
+    makeShortlistTarget({
+      uid: 502,
+      name: 'Target ST B',
+      primaryPosition: 'STC',
+      demandedWageEur: 290,
+    }),
+    makeShortlistTarget({
+      uid: 503,
+      name: 'Target ST C',
+      primaryPosition: 'ST (C)',
+      demandedWageEur: 300,
+    }),
+    makeShortlistTarget({
+      uid: 504,
+      name: 'Target W A',
+      primaryPosition: 'AMR',
+      demandedWageEur: 260,
+    }),
+    makeShortlistTarget({
+      uid: 505,
+      name: 'Target W B',
+      primaryPosition: 'AML',
+      demandedWageEur: 270,
+    }),
+    makeShortlistTarget({
+      uid: 506,
+      name: 'Target RB A',
+      primaryPosition: 'DR',
+      demandedWageEur: 250,
+    }),
+    makeShortlistTarget({
+      uid: 507,
+      name: 'Target RB B',
+      primaryPosition: 'DR, WBR',
+      demandedWageEur: 260,
+    }),
+    makeShortlistTarget({
+      uid: 508,
+      name: 'Target CM A',
+      primaryPosition: 'MC',
+      demandedWageEur: 280,
+    }),
+    makeShortlistTarget({
+      uid: 509,
+      name: 'Target CM B',
+      primaryPosition: 'M (C)',
+      demandedWageEur: 285,
+    }),
   ];
 
   const firstRun = evaluateInGameShortlist({
@@ -410,7 +555,11 @@ test('Shortlist Engine parity: caches squad base metrics across varied posRef va
     audit,
   });
 
-  assert.deepEqual(firstRun, secondRun, 'Shortlist evaluation must be deterministic and bit-identical');
+  assert.deepEqual(
+    firstRun,
+    secondRun,
+    'Shortlist evaluation must be deterministic and bit-identical',
+  );
   assert.equal(firstRun.items.length, targets.length);
   assert.equal(firstRun.byBucketCode.ST.length, 3);
   assert.equal(firstRun.byBucketCode.W.length, 2);
@@ -429,8 +578,18 @@ test('Shortlist Engine parity: caches squad base metrics across varied posRef va
   };
   const missingBucketResult = evaluateInGameShortlist({
     shortlistTargets: [
-      makeShortlistTarget({ uid: 510, name: 'Missing Need LB', primaryPosition: 'DL', demandedWageEur: 220 }),
-      makeShortlistTarget({ uid: 511, name: 'Exit-Only ST', primaryPosition: 'ST', demandedWageEur: 220 }),
+      makeShortlistTarget({
+        uid: 510,
+        name: 'Missing Need LB',
+        primaryPosition: 'DL',
+        demandedWageEur: 220,
+      }),
+      makeShortlistTarget({
+        uid: 511,
+        name: 'Exit-Only ST',
+        primaryPosition: 'ST',
+        demandedWageEur: 220,
+      }),
     ],
     squadPlayers: squad,
     audit: trimmedAudit,
@@ -450,7 +609,7 @@ test('Shortlist Engine benchmark: evaluates 25-player squad against 120 shortlis
       age: 20 + (i % 13),
       wagePw: 250 + (i % 6) * 60,
       status: i % 11 === 0 ? 'Surplus' : i < 14 ? 'Starter' : 'Rotation',
-    })
+    }),
   );
   const audit = buildSquadTransferAudit(squad, '15/09/2027', {
     balanceNum: 150000,
@@ -481,7 +640,7 @@ test('Shortlist Engine benchmark: evaluates 25-player squad against 120 shortlis
       primaryPosition: targetPosFormats[i % targetPosFormats.length],
       age: 18 + (i % 14),
       demandedWageEur: 200 + (i % 8) * 40,
-    })
+    }),
   );
 
   // Warm up
@@ -494,7 +653,7 @@ test('Shortlist Engine benchmark: evaluates 25-player squad against 120 shortlis
   assert.equal(result.items.length, 120);
   assert.ok(
     elapsedMs < 500,
-    `Expected 120-target shortlist evaluation to complete under 500ms, took ${elapsedMs.toFixed(2)}ms`
+    `Expected 120-target shortlist evaluation to complete under 500ms, took ${elapsedMs.toFixed(2)}ms`,
   );
 });
 
@@ -539,7 +698,7 @@ test('evaluateInGameShortlist preserves exact parity across multiple posRefs in 
         positioning: 11 + (i % 4),
         determination: 13 + (i % 4),
       },
-    })
+    }),
   );
 
   const start = performance.now();
@@ -552,7 +711,10 @@ test('evaluateInGameShortlist preserves exact parity across multiple posRefs in 
   const elapsedMs = performance.now() - start;
 
   assert.equal(batchResult.items.length, targets.length);
-  assert.ok(elapsedMs < 500, `Expected 42-target shortlist evaluation in <500ms, took ${elapsedMs.toFixed(1)}ms`);
+  assert.ok(
+    elapsedMs < 500,
+    `Expected 42-target shortlist evaluation in <500ms, took ${elapsedMs.toFixed(1)}ms`,
+  );
 
   // Verify exact parity between batched multi-posRef evaluation and isolated single-target evaluation
   for (const sampleIdx of [0, 1, 2, 3, 4]) {

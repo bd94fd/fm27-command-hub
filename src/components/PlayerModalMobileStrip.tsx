@@ -62,9 +62,7 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
       {!isManagedClubPlayer && (
         <button
           type="button"
-          onClick={() =>
-            onToggleTrack ? onToggleTrack(player) : onAddRecruitment(player)
-          }
+          onClick={() => (onToggleTrack ? onToggleTrack(player) : onAddRecruitment(player))}
           className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 sm:px-2.5 py-1.5 text-xs font-medium transition cursor-pointer shrink-0 ${
             isTracked
               ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/45 text-emerald-300'

@@ -1,7 +1,4 @@
-import type {
-  PatchCompatibilitySectionStatus,
-  PatchCompatibilitySummary,
-} from '../types/fmSave';
+import type { PatchCompatibilitySectionStatus, PatchCompatibilitySummary } from '../types/fmSave';
 
 export interface PatchDiagnosticManifest {
   totalPlayers?: number;
@@ -118,12 +115,13 @@ function uniqueStrings(values: readonly string[]): string[] {
 
 export function describeFm27HandoffVerdict(
   compat?: PatchCompatibilitySummary | null,
-  memory?: Fm27BuildMemorySnapshot | null
+  memory?: Fm27BuildMemorySnapshot | null,
 ): Fm27HandoffVerdict {
   if (!compat) {
     return {
       headline: 'No build diagnostics available',
-      detail: 'The decoder did not return a compatibility summary. Re-import the save to populate it.',
+      detail:
+        'The decoder did not return a compatibility summary. Re-import the save to populate it.',
       needsAttention: true,
     };
   }
@@ -138,7 +136,7 @@ export function describeFm27HandoffVerdict(
 
   const fallbackCount = compat.sections.filter((section) => section.status === 'fallback').length;
   const unavailableCount = compat.sections.filter(
-    (section) => section.status === 'unavailable'
+    (section) => section.status === 'unavailable',
   ).length;
   const previousRuns = Math.max(0, (memory?.seenCount ?? 0) - 1);
   const seenNote =
@@ -165,9 +163,7 @@ export function describeFm27HandoffVerdict(
   if (compat.isUntestedBuild || compat.layoutStatus === 'dynamic') {
     return {
       headline:
-        previousRuns > 0
-          ? 'Seen before — decoded cleanly'
-          : 'New FM27 build — decoded cleanly',
+        previousRuns > 0 ? 'Seen before — decoded cleanly' : 'New FM27 build — decoded cleanly',
       detail: `The app inherited the closest 27.x layout and no section needed a fallback.${seenNote} Spot-check new fields before relying on them.`,
       needsAttention: false,
     };
@@ -182,7 +178,7 @@ export function describeFm27HandoffVerdict(
 
 export function buildFm27AgentHandoff(
   payload: PatchDiagnosticPayload | null | undefined,
-  memory: Fm27BuildMemorySnapshot | null = null
+  memory: Fm27BuildMemorySnapshot | null = null,
 ): Fm27AgentHandoff {
   const meta = payload?.meta ?? {};
   const compat = meta.patchCompatibility ?? null;
@@ -203,14 +199,14 @@ export function buildFm27AgentHandoff(
   for (const section of sections) counts[section.status] += 1;
 
   const needsAttention = sections.filter(
-    (section) => section.status === 'fallback' || section.status === 'unavailable'
+    (section) => section.status === 'fallback' || section.status === 'unavailable',
   );
   const nextProbes = uniqueStrings(
-    needsAttention.map((section) => SECTION_PROBES[section.id] ?? '')
+    needsAttention.map((section) => SECTION_PROBES[section.id] ?? ''),
   );
   if (nextProbes.length === 0 && compat?.isUntestedBuild) {
     nextProbes.push(
-      'No section failed. Compare the new build against the 27.1 layout only if a specific field looks wrong.'
+      'No section failed. Compare the new build against the 27.1 layout only if a specific field looks wrong.',
     );
   }
 
@@ -282,7 +278,7 @@ export function formatFm27AgentHandoff(handoff: Fm27AgentHandoff): string {
 
   if (handoff.layout) {
     lines.push(
-      `Layout: ${handoff.layout.status}${handoff.layout.base ? ` (${handoff.layout.base} base)` : ''} · runtime patches ${handoff.layout.runtimePatchesApplied ? 'applied' : 'inactive'}`
+      `Layout: ${handoff.layout.status}${handoff.layout.base ? ` (${handoff.layout.base} base)` : ''} · runtime patches ${handoff.layout.runtimePatchesApplied ? 'applied' : 'inactive'}`,
     );
     if (handoff.layout.advisory) lines.push(`Advisory: ${handoff.layout.advisory}`);
   }
@@ -296,7 +292,7 @@ export function formatFm27AgentHandoff(handoff: Fm27AgentHandoff): string {
         : `- Seen ${handoff.memory.seenCount} times`,
       `- First seen: ${handoff.memory.firstSeenIso}`,
       `- Last seen: ${handoff.memory.lastSeenIso}`,
-      `- Last layout base: ${handoff.memory.layoutBase ?? 'unknown'}`
+      `- Last layout base: ${handoff.memory.layoutBase ?? 'unknown'}`,
     );
   }
 
@@ -304,7 +300,7 @@ export function formatFm27AgentHandoff(handoff: Fm27AgentHandoff): string {
     lines.push('', '## Sections needing attention');
     for (const section of handoff.needsAttention) {
       lines.push(
-        `- ${section.label}: ${section.status}${section.fallbacks ? ` (${section.fallbacks} fallback${section.fallbacks === 1 ? '' : 's'})` : ''}${section.detail ? ` — ${section.detail}` : ''}`
+        `- ${section.label}: ${section.status}${section.fallbacks ? ` (${section.fallbacks} fallback${section.fallbacks === 1 ? '' : 's'})` : ''}${section.detail ? ` — ${section.detail}` : ''}`,
       );
     }
   }
@@ -314,7 +310,7 @@ export function formatFm27AgentHandoff(handoff: Fm27AgentHandoff): string {
     lines.push(
       Object.entries(handoff.extraction)
         .map(([key, value]) => `- ${key}: ${value}`)
-        .join('\n')
+        .join('\n'),
     );
   }
 
@@ -331,15 +327,13 @@ export function formatFm27AgentHandoff(handoff: Fm27AgentHandoff): string {
   lines.push(
     '',
     '## Agent instruction',
-    'Work out why the sections above failed. Return a minimal patch plan: the section, the layout assumption, the byte pattern to inspect, and the smallest safe change. Do not guess decoded values.'
+    'Work out why the sections above failed. Return a minimal patch plan: the section, the layout assumption, the byte pattern to inspect, and the smallest safe change. Do not guess decoded values.',
   );
 
   return lines.join('\n');
 }
 
-export function isNewFm27BuildDetected(
-  compat?: PatchCompatibilitySummary | null
-): boolean {
+export function isNewFm27BuildDetected(compat?: PatchCompatibilitySummary | null): boolean {
   if (!compat || !compat.isFm27) return false;
   return Boolean(compat.isUntestedBuild) || compat.layoutStatus === 'dynamic';
 }
@@ -365,7 +359,7 @@ const SECTION_STATUS_ORDER: PatchCompatibilitySectionStatus[] = [
 ];
 
 export function buildPatchDiagnosticReport(
-  payload: PatchDiagnosticPayload | null | undefined
+  payload: PatchDiagnosticPayload | null | undefined,
 ): string {
   const meta = payload?.meta ?? {};
   const compat = meta.patchCompatibility ?? null;
@@ -386,7 +380,7 @@ export function buildPatchDiagnosticReport(
     lines.push(
       `Layout: ${describePatchLayout(compat)} · runtime patches ${
         compat.runtimePatchesApplied ? 'applied' : 'inactive'
-      }`
+      }`,
     );
     lines.push(`Build: ${buildState}`);
 
@@ -396,7 +390,8 @@ export function buildPatchDiagnosticReport(
         const labels = compat.sections
           .filter((section) => section.status === status)
           .map((section) => {
-            const count = section.fallbacks && section.fallbacks > 0 ? ` (${section.fallbacks})` : '';
+            const count =
+              section.fallbacks && section.fallbacks > 0 ? ` (${section.fallbacks})` : '';
             return `${section.label}${count}`;
           });
         if (labels.length > 0) lines.push(`- ${status}: ${labels.join(', ')}`);
@@ -420,10 +415,7 @@ export function buildPatchDiagnosticReport(
     lines.push(`Extracted: ${extractedBits.join(' · ')}`);
   }
 
-  const warnings = new Set([
-    ...(payload?.warnings ?? []),
-    ...(payload?.extractionWarnings ?? []),
-  ]);
+  const warnings = new Set([...(payload?.warnings ?? []), ...(payload?.extractionWarnings ?? [])]);
   const warningCount = warnings.size || manifest?.warningsCount || 0;
   if (warningCount > 0) lines.push(`Reader notes: ${warningCount}`);
 

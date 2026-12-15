@@ -90,8 +90,8 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               Patch Compatibility Self-Diagnostics
             </h3>
             <p className="text-xs text-slate-400">
-              Detects future FM27 builds and shows which sections decoded cleanly versus
-              through a runtime fallback.
+              Detects future FM27 builds and shows which sections decoded cleanly versus through a
+              runtime fallback.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -117,14 +117,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         {patchCompat ? (
           <>
             <p className="text-xs text-slate-300">
-              <span className="font-semibold text-slate-100">
-                {handoffVerdict.headline}.
-              </span>{' '}
+              <span className="font-semibold text-slate-100">{handoffVerdict.headline}.</span>{' '}
               {handoffVerdict.detail}
             </p>
-            <p className="text-xs font-mono tabular-nums text-slate-400">
-              {patchCompat.summary}
-            </p>
+            <p className="text-xs font-mono tabular-nums text-slate-400">{patchCompat.summary}</p>
             {buildProfile && (
               <p className="type-body text-slate-400">
                 {priorBuildRuns > 0
@@ -149,9 +145,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </span>
               ))}
             </div>
-            {patchCompat.advisory && (
-              <p className="text-xs text-sky-300">{patchCompat.advisory}</p>
-            )}
+            {patchCompat.advisory && <p className="text-xs text-sky-300">{patchCompat.advisory}</p>}
           </>
         ) : (
           <p className="text-xs text-slate-400">
@@ -164,14 +158,11 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
       <div className="space-y-3 pb-5 border-b border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-white">
-              Shareable FM27 JSON ID Dictionary
-            </h3>
+            <h3 className="text-sm font-semibold text-white">Shareable FM27 JSON ID Dictionary</h3>
             <p className="text-xs text-slate-400 font-mono tabular-nums">
-              Roles: {mappingCounts.roles} · Team Instr: {mappingCounts.teamInstructions} ·
-              Styles: {mappingCounts.styleCodes} · Player Instr:{' '}
-              {mappingCounts.playerInstructions} · Governance Rules:{' '}
-              {mappingCounts.governanceRules}
+              Roles: {mappingCounts.roles} · Team Instr: {mappingCounts.teamInstructions} · Styles:{' '}
+              {mappingCounts.styleCodes} · Player Instr: {mappingCounts.playerInstructions} ·
+              Governance Rules: {mappingCounts.governanceRules}
             </p>
           </div>
 
@@ -211,7 +202,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                       fmsaveVersion: decodedPayload.meta.fmsaveVersion,
                       tactics: decodedPayload.tactics || [],
                       binaryForensics: decodedPayload.binaryForensics ?? null,
-                    })
+                    }),
                   )
                 }
                 className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-300 hover:text-white"
@@ -223,7 +214,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               type="button"
               onClick={() => {
                 const cleared = resetFm27BinaryDictionary(
-                  decodedPayload?.meta?.build || dict.fmBuild
+                  decodedPayload?.meta?.build || dict.fmBuild,
                 );
                 onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
               }}
@@ -292,10 +283,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         {mappingCounts.total > 0 && (
           <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-48 overflow-y-auto text-xs">
             {Object.values(dict.roleMappings).map((r) => (
-              <div
-                key={r.key}
-                className="px-3 py-2 flex items-center justify-between gap-2"
-              >
+              <div key={r.key} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-emerald-300">{r.key}</span>
                   <span className="text-slate-400"> → </span>
@@ -305,7 +293,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'roleMappings', r.key),
-                      `Removed role rule ${r.key}`
+                      `Removed role rule ${r.key}`,
                     )
                   }
                   aria-label={`Delete rule ${r.key}`}
@@ -316,10 +304,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               </div>
             ))}
             {Object.values(dict.teamInstructionMappings).map((ti) => (
-              <div
-                key={ti.key}
-                className="px-3 py-2 flex items-center justify-between gap-2"
-              >
+              <div key={ti.key} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-amber-300">
                     TI[{String(ti.byteIndex).padStart(2, '0')}]={ti.matchValue}
@@ -331,7 +316,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key),
-                      `Removed TI rule ${ti.key}`
+                      `Removed TI rule ${ti.key}`,
                     )
                   }
                   aria-label={`Delete rule ${ti.key}`}
@@ -342,10 +327,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               </div>
             ))}
             {Object.values(dict.governanceOffsetRules).map((gr) => (
-              <div
-                key={gr.id}
-                className="px-3 py-2 flex items-center justify-between gap-2"
-              >
+              <div key={gr.id} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-sky-300">
                     {gr.section}.{gr.anchorLabel} +{gr.relOffset}
@@ -359,7 +341,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id),
-                      `Removed governance rule ${gr.id}`
+                      `Removed governance rule ${gr.id}`,
                     )
                   }
                   aria-label={`Delete rule ${gr.id}`}
@@ -381,8 +363,8 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
           </h4>
           {!forensics || forensics.sections.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
-              Re-import your <span className="font-mono">.fm</span> save with v19 to populate
-              the archive section inventory.
+              Re-import your <span className="font-mono">.fm</span> save with v19 to populate the
+              archive section inventory.
             </div>
           ) : (
             <DataTable
@@ -424,15 +406,14 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
 
         <div className="space-y-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Anchored Governance Probes ({forensics?.governanceProbes?.length ?? 0}) &amp;
-            Promise Candidates ({forensics?.promiseCandidates?.length ?? 0})
+            Anchored Governance Probes ({forensics?.governanceProbes?.length ?? 0}) &amp; Promise
+            Candidates ({forensics?.promiseCandidates?.length ?? 0})
           </h4>
           {!forensics ||
-          (forensics.governanceProbes.length === 0 &&
-            forensics.promiseCandidates.length === 0) ? (
+          (forensics.governanceProbes.length === 0 && forensics.promiseCandidates.length === 0) ? (
             <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
-              Anchored binary probes and player promise candidates appear here once decoded
-              from your <span className="font-mono">.fm</span> save.
+              Anchored binary probes and player promise candidates appear here once decoded from
+              your <span className="font-mono">.fm</span> save.
             </div>
           ) : (
             <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs">

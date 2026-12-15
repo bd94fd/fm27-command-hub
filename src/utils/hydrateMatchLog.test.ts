@@ -110,7 +110,14 @@ test('team match stats without a shots-on-target figure give the shot count alon
   const { matches } = buildMatchLog({
     decoded: decodedWith([played()], {
       teamMatchStats: [
-        { matchId: null, date: '2027-02-08', opponent: 'Club Brugge', isHome: true, shots: 9, shotsOnTarget: null },
+        {
+          matchId: null,
+          date: '2027-02-08',
+          opponent: 'Club Brugge',
+          isHome: true,
+          shots: 9,
+          shotsOnTarget: null,
+        },
       ],
     }),
     currentMatches: [],
@@ -157,14 +164,19 @@ test('a played match with no date is skipped instead of creating a blank row', (
 
 test('a new match gets a stable id, the next event number and a readable audit line', () => {
   const { matches, newlyAddedCount } = buildMatchLog({
-    decoded: decodedWith([played({ opponent: 'Anderlecht', xGFor: 1.84, xGAgainst: 1.12, distanceKm: 112.4 })]),
+    decoded: decodedWith([
+      played({ opponent: 'Anderlecht', xGFor: 1.84, xGAgainst: 1.12, distanceKm: 112.4 }),
+    ]),
     currentMatches: [logEntry({ eventNumber: 7 })],
   });
   assert.equal(newlyAddedCount, 1);
   assert.equal(matches[0].id, 'fm-match-8 Feb 2027-anderlecht');
   assert.equal(matches[0].eventNumber, 8);
   assert.equal(matches[0].defensiveWatchpoints, 'Team distance: 112.4 km');
-  assert.match(matches[0].tacticalAudit, /^Verified directly from zelzate\.fm \(W 2-1, xG 1\.84-1\.12\)\.$/);
+  assert.match(
+    matches[0].tacticalAudit,
+    /^Verified directly from zelzate\.fm \(W 2-1, xG 1\.84-1\.12\)\.$/,
+  );
 });
 
 test('a new match with no numbers says so rather than inventing them', () => {
@@ -181,7 +193,9 @@ test('a new match with no numbers says so rather than inventing them', () => {
 });
 
 test('four or more played matches replace the log, newest first', () => {
-  const four = [4, 3, 2, 1].map((d) => played({ dateIso: `2027-02-0${d}`, dateDmy: `${d} Feb 2027`, opponent: `Opp ${d}` }));
+  const four = [4, 3, 2, 1].map((d) =>
+    played({ dateIso: `2027-02-0${d}`, dateDmy: `${d} Feb 2027`, opponent: `Opp ${d}` }),
+  );
   const { matches } = buildMatchLog({
     decoded: decodedWith(four),
     currentMatches: [logEntry({ id: 'old-1', date: '1 Jan 2027', opponent: 'Old Match' })],
@@ -263,11 +277,25 @@ test('R96: buildMatchLog detects wentToExtraTime from playerMatchStats >= 100 mi
       {
         playerMatchStats: {
           101: [
-            { date: '2027-09-12', rating: 7.4, goals: 0, assists: 0, opponent: 'Club Brugge', minutes: 120 },
-            { date: '2027-09-19', rating: 6.9, goals: 0, assists: 0, opponent: 'KRC Genk', minutes: 90 },
+            {
+              date: '2027-09-12',
+              rating: 7.4,
+              goals: 0,
+              assists: 0,
+              opponent: 'Club Brugge',
+              minutes: 120,
+            },
+            {
+              date: '2027-09-19',
+              rating: 6.9,
+              goals: 0,
+              assists: 0,
+              opponent: 'KRC Genk',
+              minutes: 90,
+            },
           ],
         },
-      }
+      },
     ),
     currentMatches: [],
   });
@@ -281,4 +309,3 @@ test('R96: buildMatchLog detects wentToExtraTime from playerMatchStats >= 100 mi
   assert.equal(genk?.wentToExtraTime, undefined);
   assert.equal(anderlecht?.wentToExtraTime, true);
 });
-

@@ -21,7 +21,7 @@ import {
 } from './reportExport';
 
 const makePlayer = (
-  over: Partial<PlayerRecord> & { id: string; name: string; position: string }
+  over: Partial<PlayerRecord> & { id: string; name: string; position: string },
 ): PlayerRecord =>
   ({
     number: 1,
@@ -199,7 +199,10 @@ test('csvCell neutralizes formula prefixes in strings while preserving signed nu
   assert.equal(csvCell(' \tfoo'), '"\' \tfoo"');
   assert.equal(csvCell(' \rOpponent'), '"\' \rOpponent"');
   assert.equal(csvCell('\n+1+1'), '"\'\n+1+1"');
-  assert.equal(csvCell('=HYPERLINK("http://example.test","go")'), '"\'=HYPERLINK(""http://example.test"",""go"")"');
+  assert.equal(
+    csvCell('=HYPERLINK("http://example.test","go")'),
+    '"\'=HYPERLINK(""http://example.test"",""go"")"',
+  );
   assert.equal(csvCell('-5'), "'-5");
   assert.equal(csvCell(-5), '-5');
   assert.equal(csvCell(-12.5), '-12.5');
@@ -220,7 +223,7 @@ test('buildReportCsv neutralizes untrusted formula prefixes in squad player name
     const unquotedStart = nameFieldStart.startsWith('"') ? nameFieldStart.slice(1) : nameFieldStart;
     assert.ok(
       unquotedStart.startsWith("'"),
-      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`
+      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`,
     );
   }
 });
@@ -446,7 +449,14 @@ test('a wage the save does not have is blank, matching the app dash', () => {
 
 test('the contracts CSV sorts the soonest expiry first and mixes players and staff', () => {
   const rows = buildReportRows('contracts', context);
-  assert.deepEqual(rows[0], ['Type', 'Name', 'Position or role', 'Wage/wk', 'Contract expires', 'Time left']);
+  assert.deepEqual(rows[0], [
+    'Type',
+    'Name',
+    'Position or role',
+    'Wage/wk',
+    'Contract expires',
+    'Time left',
+  ]);
   assert.equal(rows[1][1], 'Nathan Kaninda');
   assert.equal(rows[1][5], '6 months');
   assert.ok(rows.some((row) => row[0] === 'Staff' && row[1] === 'Bram De Coninck'));
@@ -508,7 +518,10 @@ test('the printable HTML carries the stats and every data row', () => {
 test('the printable HTML escapes a name that looks like markup', () => {
   const hostile = makePlayer({ id: 'x', name: '<img src=x onerror=alert(1)>', position: 'GK' });
   const model = buildReportCardModel({ ...context, players: [hostile] });
-  const report = buildPrintableReportHtml(model, buildReportRows('squad', { ...context, players: [hostile] }));
+  const report = buildPrintableReportHtml(
+    model,
+    buildReportRows('squad', { ...context, players: [hostile] }),
+  );
   assert.doesNotMatch(report.html, /<img src=x/);
   assert.match(report.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
@@ -586,7 +599,9 @@ test('buildReportCardModel and SVG reflect every selected report kind (R56)', ()
     assert.ok(svg.includes(model.title.toUpperCase()), `SVG should include ${model.title}`);
     assert.equal(model.headline.length, 8, `${kind} card should have 8 headline tiles`);
     const pngName = buildReportFileName(kind, context, 'png');
-    assert.ok(pngName.endsWith(`-${kind}.png`), `${kind} PNG filename should end with -${kind}.png`);
+    assert.ok(
+      pngName.endsWith(`-${kind}.png`),
+      `${kind} PNG filename should end with -${kind}.png`,
+    );
   }
 });
-

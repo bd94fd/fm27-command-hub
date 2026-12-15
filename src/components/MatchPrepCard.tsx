@@ -6,14 +6,7 @@
 import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import {
-  AlertTriangle,
-  Calendar,
-  Compass,
-  Flag,
-  Shield,
-  Timer,
-} from 'lucide-react';
+import { AlertTriangle, Calendar, Compass, Flag, Shield, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, LeagueTableRow } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -40,16 +33,12 @@ interface SetPieceTakers {
 }
 
 function pickSetPieceTakers(pool: PlayerRecord[]): SetPieceTakers {
-  const outfield = pool.filter(
-    (p) => !(p.position || '').toUpperCase().includes('GK')
-  );
+  const outfield = pool.filter((p) => !(p.position || '').toUpperCase().includes('GK'));
   if (outfield.length === 0) {
     return { corners: null, penalties: null, freeKicks: null };
   }
 
-  const pickBest = (
-    getter: (p: PlayerRecord) => number
-  ): PlayerRecord | null => {
+  const pickBest = (getter: (p: PlayerRecord) => number): PlayerRecord | null => {
     return [...outfield].sort((a, b) => {
       const diff = getter(b) - getter(a);
       if (diff !== 0) return diff;
@@ -59,12 +48,8 @@ function pickSetPieceTakers(pool: PlayerRecord[]): SetPieceTakers {
 
   return {
     corners: pickBest((p) => p.attributes.corners ?? p.attributes.passing ?? 0),
-    penalties: pickBest(
-      (p) => p.attributes.penalties ?? p.attributes.finishing ?? 0
-    ),
-    freeKicks: pickBest(
-      (p) => p.attributes.freeKicks ?? p.attributes.passing ?? 0
-    ),
+    penalties: pickBest((p) => p.attributes.penalties ?? p.attributes.finishing ?? 0),
+    freeKicks: pickBest((p) => p.attributes.freeKicks ?? p.attributes.passing ?? 0),
   };
 }
 
@@ -92,7 +77,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     const row: LeagueTableRow | undefined = leagueStanding.rows.find(
       (r) =>
         r.clubName.trim().toLowerCase() === oppLower ||
-        r.clubName.trim().toLowerCase().includes(oppLower)
+        r.clubName.trim().toLowerCase().includes(oppLower),
     );
     if (!row) return null;
     return {
@@ -105,26 +90,24 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   }, [leagueStanding, nextFixtureObj]);
 
   const activeXiPlayers: PlayerRecord[] = useMemo(() => {
-    const fromSlots = activeSlots
-      .map((s) => s.player)
-      .filter((p): p is PlayerRecord => Boolean(p));
+    const fromSlots = activeSlots.map((s) => s.player).filter((p): p is PlayerRecord => Boolean(p));
     if (fromSlots.length > 0) return fromSlots;
     return players.slice(0, 11);
   }, [activeSlots, players]);
 
   const suspensionLookup = useMemo(
-    () =>
-      buildSuspensionLookup(
-        players,
-        activeSuspensions,
-        nextFixtureObj?.competition ?? null
-      ),
-    [players, activeSuspensions, nextFixtureObj]
+    () => buildSuspensionLookup(players, activeSuspensions, nextFixtureObj?.competition ?? null),
+    [players, activeSuspensions, nextFixtureObj],
   );
 
   // Active XI injury / ban / sharpness & durability warnings
   const xiWarnings = useMemo(() => {
-    const items: Array<{ player: string; badge: string; detail: string; severity: 'error' | 'warning' }> = [];
+    const items: Array<{
+      player: string;
+      badge: string;
+      detail: string;
+      severity: 'error' | 'warning';
+    }> = [];
     for (const p of activeXiPlayers) {
       if (p.status === 'Injured') {
         items.push({
@@ -174,13 +157,11 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         !xiIds.has(p.id) &&
         p.status !== 'Injured' &&
         !getPlayerSuspension(p, suspensionLookup) &&
-        !(p.position || '').toUpperCase().includes('GK')
+        !(p.position || '').toUpperCase().includes('GK'),
     );
 
-    const isCbSlot = (slot: SolvedSlot) =>
-      slot.positionGroup === 'Centre-Back';
-    const isGkSlot = (slot: SolvedSlot) =>
-      slot.positionGroup === 'Goalkeeper';
+    const isCbSlot = (slot: SolvedSlot) => slot.positionGroup === 'Centre-Back';
+    const isGkSlot = (slot: SolvedSlot) => slot.positionGroup === 'Goalkeeper';
 
     // Candidate non-GK starters sorted by lowest long-term durability (Stamina + Natural Fitness + Sharpness)
     const subCandidates =
@@ -221,7 +202,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             slot.positionGroup,
             slot.ipRole,
             slot.oopRole,
-            slot.flank
+            slot.flank,
           ),
         }))
         .sort((a, b) => {
@@ -244,9 +225,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       if (isCbSlot(slot)) cbSubbedCount++;
 
       const sharpTag =
-        typeof slot.player.sharpness === 'number'
-          ? `, Shp ${slot.player.sharpness}%`
-          : '';
+        typeof slot.player.sharpness === 'number' ? `, Shp ${slot.player.sharpness}%` : '';
       const line = `${replacement.name} (${replacement.position}, ${bestMatch.fit.combinedFitPct}% fit) ON for ${slot.player.name} (${slot.label}, Sta ${slot.player.attributes.stamina}${sharpTag})`;
       if (window62.length < 2) {
         window62.push(line);
@@ -261,10 +240,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   }, [activeSlots, activeXiPlayers, players, suspensionLookup]);
 
   // CamelCase set-piece takers (corners, penalties, freeKicks)
-  const setPieceTakers = useMemo(
-    () => pickSetPieceTakers(activeXiPlayers),
-    [activeXiPlayers]
-  );
+  const setPieceTakers = useMemo(() => pickSetPieceTakers(activeXiPlayers), [activeXiPlayers]);
 
   // Playbook v2.0 home/away/table cues
   const tacticalCues = useMemo(() => {
@@ -275,28 +251,28 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 
     if (venue === 'A' && oppPos !== null && oppPos <= 4) {
       cues.push(
-        'Away at Top-4 Opponent: Start Balanced Mentality + Standard Tempo; lock both AML/AMR to Tracking Winger OOP.'
+        'Away at Top-4 Opponent: Start Balanced Mentality + Standard Tempo; lock both AML/AMR to Tracking Winger OOP.',
       );
     } else if (venue === 'A') {
       cues.push(
-        'Away Fixture: Keep Mid Block + Higher Defensive Line (Step Up More OFF vs Pace 15+ strikers) and Balanced Ground Build-Up.'
+        'Away Fixture: Keep Mid Block + Higher Defensive Line (Step Up More OFF vs Pace 15+ strikers) and Balanced Ground Build-Up.',
       );
     } else if (venue === 'H' && oppPos !== null && oppPos > Math.ceil(totalTeams / 2)) {
       cues.push(
-        'Home vs Lower-Half Opponent: Positive Mentality + Slightly Higher Tempo; attack half-spaces while keeping 3-man midfield intact.'
+        'Home vs Lower-Half Opponent: Positive Mentality + Slightly Higher Tempo; attack half-spaces while keeping 3-man midfield intact.',
       );
     } else if (venue === 'H') {
       cues.push(
-        'Home Fixture: Positive Mentality + Standard Passing Directness; batch all subs into 62m & 75m windows.'
+        'Home Fixture: Positive Mentality + Standard Passing Directness; batch all subs into 62m & 75m windows.',
       );
     } else {
       cues.push(
-        'Playbook v2.0 Default: Balanced Ground Build-Up, Tracking Wingers OOP, 1 structural tweak per 20-25m.'
+        'Playbook v2.0 Default: Balanced Ground Build-Up, Tracking Wingers OOP, 1 structural tweak per 20-25m.',
       );
     }
 
     cues.push(
-      'Dual-CB 90m Continuity Lock: Never substitute both starting Centre-Backs together when protecting a lead.'
+      'Dual-CB 90m Continuity Lock: Never substitute both starting Centre-Backs together when protecting a lead.',
     );
     return cues;
   }, [nextFixtureObj, opponentStanding, leagueStanding]);
@@ -317,12 +293,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     const fullRow: LeagueTableRow | undefined = leagueStanding?.rows?.find(
       (r) =>
         r.clubName.trim().toLowerCase() === oppName.trim().toLowerCase() ||
-        r.clubName.trim().toLowerCase().includes(oppName.trim().toLowerCase())
+        r.clubName.trim().toLowerCase().includes(oppName.trim().toLowerCase()),
     );
-    const gfPerGame =
-      fullRow && fullRow.played > 0 ? fullRow.goalsFor / fullRow.played : null;
-    const gaPerGame =
-      fullRow && fullRow.played > 0 ? fullRow.goalsAgainst / fullRow.played : null;
+    const gfPerGame = fullRow && fullRow.played > 0 ? fullRow.goalsFor / fullRow.played : null;
+    const gaPerGame = fullRow && fullRow.played > 0 ? fullRow.goalsAgainst / fullRow.played : null;
 
     const tierLabel =
       oppPos !== null && oppPos <= 4
@@ -334,31 +308,31 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     const threatProfile =
       (gfPerGame !== null && gfPerGame >= 1.65) || gdPerGame >= 0.6
         ? 'High-Scoring Vertical Transition Threat'
-        : (gaPerGame !== null && gaPerGame <= 1.0)
+        : gaPerGame !== null && gaPerGame <= 1.0
           ? 'Compact Low-Block & Set-Piece Unit'
           : 'Balanced Dual-Phase Structure';
 
     const counterAdjustments: string[] = [];
     if (tierLabel === 'Title / Promotion Contender' || venue === 'A') {
       counterAdjustments.push(
-        'Rest Defence Shape: Lock 2-3 Base (Screening DM + 2 Holding Full-Backs) and keep both wingers on Tracking Winger OOP.'
+        'Rest Defence Shape: Lock 2-3 Base (Screening DM + 2 Holding Full-Backs) and keep both wingers on Tracking Winger OOP.',
       );
       counterAdjustments.push(
-        'Transition Counter: Exploit space behind opponent wing-backs with Channel Forward IP + Inside Forward IP diagonal runs.'
+        'Transition Counter: Exploit space behind opponent wing-backs with Channel Forward IP + Inside Forward IP diagonal runs.',
       );
     } else if (tierLabel === 'Relegation Low-Block Underdog') {
       counterAdjustments.push(
-        'Break Low Block: Use Positive Mentality + 3-2 Rest Defence Base (allow 1 full-back to overlap while opposite full-back holds).'
+        'Break Low Block: Use Positive Mentality + 3-2 Rest Defence Base (allow 1 full-back to overlap while opposite full-back holds).',
       );
       counterAdjustments.push(
-        'Half-Space Creation: Pair Channel Midfielder IP + Inside Forward IP with Work Ball Into Box if shot quality drops.'
+        'Half-Space Creation: Pair Channel Midfielder IP + Inside Forward IP with Work Ball Into Box if shot quality drops.',
       );
     } else {
       counterAdjustments.push(
-        'Zone 5 Control: Keep 3-man midfield triangle intact (1 Screening DM + 1 Box-to-Box + 1 Channel/Playmaker CM).'
+        'Zone 5 Control: Keep 3-man midfield triangle intact (1 Screening DM + 1 Box-to-Box + 1 Channel/Playmaker CM).',
       );
       counterAdjustments.push(
-        'Flank Security: Keep Tracking Winger OOP on both flanks and trigger 62m stamina refresh on lowest-stamina wide runner.'
+        'Flank Security: Keep Tracking Winger OOP on both flanks and trigger 62m stamina refresh on lowest-stamina wide runner.',
       );
     }
 
@@ -413,7 +387,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           </h3>
           {nextFixtureObj && (
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              {nextFixtureObj.dateDmy || nextFixtureObj.dateIso || '--'} · {nextFixtureObj.competition}
+              {nextFixtureObj.dateDmy || nextFixtureObj.dateIso || '--'} ·{' '}
+              {nextFixtureObj.competition}
             </p>
           )}
         </div>
@@ -433,8 +408,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <div className="text-2xs text-slate-500">Our Standing</div>
               <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                #{leagueStanding.position}/{leagueStanding.totalTeams} ·{' '}
-                {leagueStanding.points} pts
+                #{leagueStanding.position}/{leagueStanding.totalTeams} · {leagueStanding.points} pts
               </div>
             </div>
           )}
@@ -491,7 +465,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           </div>
           {xiWarnings.length === 0 ? (
             <p className="text-xs text-emerald-700 dark:text-emerald-400">
-              All 11 starters are uninjured, eligible for this match, and carry no durability or sharpness warnings.
+              All 11 starters are uninjured, eligible for this match, and carry no durability or
+              sharpness warnings.
             </p>
           ) : (
             <ul className="space-y-1.5 text-xs">
@@ -505,8 +480,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   }`}
                 >
                   <strong>{w.player}</strong>{' '}
-                  <span className="font-mono font-bold">[{w.badge}]</span> —{' '}
-                  {w.detail}
+                  <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
                 </li>
               ))}
             </ul>

@@ -14,28 +14,14 @@ import type { PlayerMetaEvaluation } from '../utils/metaScoreEngine';
 export type SemanticTone = 'critical' | 'warning' | 'positive' | 'info' | 'neutral';
 
 export type AvailabilityStatusKind =
-  | 'banned'
-  | 'cup-ban'
-  | 'injured'
-  | 'loan'
-  | 'trial'
-  | 'surplus'
-  | 'available';
+  'banned' | 'cup-ban' | 'injured' | 'loan' | 'trial' | 'surplus' | 'available';
 
 export type DurabilityTierKind = 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile';
 
 export type RenewalRiskKind = 'Expiring Soon' | 'Monitor' | 'Secure';
 
 export type LegacyColorTone =
-  | 'emerald'
-  | 'sky'
-  | 'amber'
-  | 'rose'
-  | 'slate'
-  | 'indigo'
-  | 'cyan'
-  | 'purple'
-  | 'orange';
+  'emerald' | 'sky' | 'amber' | 'rose' | 'slate' | 'indigo' | 'cyan' | 'purple' | 'orange';
 
 export interface StatusToneStyle {
   readonly badge: string;
@@ -46,32 +32,28 @@ export interface StatusToneStyle {
 
 export const STATUS_TONE_CLASSES: Readonly<Record<SemanticTone, StatusToneStyle>> = {
   critical: {
-    badge:
-      'bg-rose-500/15 border-rose-500/45 text-rose-800 dark:text-rose-300',
+    badge: 'bg-rose-500/15 border-rose-500/45 text-rose-800 dark:text-rose-300',
     interactiveBadge:
       'bg-rose-500/15 border-rose-500/45 text-rose-800 dark:text-rose-300 hover:bg-rose-500/25 hover:border-rose-400/60',
     text: 'text-rose-700 dark:text-rose-400',
     dot: 'bg-rose-500 dark:bg-rose-400',
   },
   warning: {
-    badge:
-      'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300',
+    badge: 'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300',
     interactiveBadge:
       'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 hover:border-amber-400/60',
     text: 'text-amber-700 dark:text-amber-300',
     dot: 'bg-amber-500 dark:bg-amber-400',
   },
   positive: {
-    badge:
-      'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300',
+    badge: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300',
     interactiveBadge:
       'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 hover:border-emerald-400/60',
     text: 'text-emerald-700 dark:text-emerald-400',
     dot: 'bg-emerald-500 dark:bg-emerald-400',
   },
   info: {
-    badge:
-      'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-300',
+    badge: 'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-300',
     interactiveBadge:
       'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-300 hover:bg-sky-500/25 hover:border-sky-400/60',
     text: 'text-sky-700 dark:text-sky-300',
@@ -226,7 +208,7 @@ export function mapLegacyColorToSemanticTone(color: LegacyColorTone): SemanticTo
  */
 export function partitionStatusPills(
   pills: readonly PrioritizedStatusPill[],
-  maxVisible: number
+  maxVisible: number,
 ): PartitionedStatusPills {
   const safeCap = Math.max(0, Math.floor(maxVisible));
   const sorted = pills
