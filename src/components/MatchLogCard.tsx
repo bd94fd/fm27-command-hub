@@ -87,7 +87,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             <span
               className={`font-semibold truncate max-w-[165px] sm:max-w-none ${
                 compBucket === 'league'
-                  ? 'text-emerald-800 dark:text-emerald-300'
+                  ? 'text-slate-700 dark:text-slate-300'
                   : compBucket === 'cup'
                     ? 'text-sky-700 dark:text-sky-300'
                     : 'text-amber-700 dark:text-amber-300'

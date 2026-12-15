@@ -1,0 +1,99 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Compact borderless / hairline-divided metric strip (R192).
+ * Replaces ad-hoc 4-card nested KPI boxes with a single scan-friendly row or
+ * recessed rail list without box-in-box borders.
+ */
+
+import React from 'react';
+
+export interface InlineMetricItem {
+  readonly id: string;
+  readonly label: React.ReactNode;
+  readonly value: React.ReactNode;
+  readonly sublabel?: React.ReactNode;
+  readonly valueClassName?: string;
+  readonly sublabelClassName?: string;
+}
+
+export interface InlineMetricStripProps {
+  items: readonly InlineMetricItem[];
+  layout?: 'horizontal' | 'stacked';
+  ariaLabel?: string;
+  className?: string;
+}
+
+export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
+  items,
+  layout = 'horizontal',
+  ariaLabel,
+  className = '',
+}) => {
+  if (items.length === 0) return null;
+
+  if (layout === 'stacked') {
+    return (
+      <dl
+        aria-label={ariaLabel}
+        className={`divide-y divide-slate-200/80 dark:divide-slate-800/80 ${className}`.trim()}
+      >
+        {items.map((item) => (
+          <div key={item.id} className="py-2 first:pt-0 last:pb-0 min-w-0">
+            <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {item.label}
+            </dt>
+            <dd
+              className={`mt-0.5 font-mono text-sm font-bold tabular-nums leading-tight break-words ${
+                item.valueClassName ?? 'text-slate-900 dark:text-white'
+              }`}
+            >
+              {item.value}
+            </dd>
+            {item.sublabel !== undefined && item.sublabel !== null && (
+              <div
+                className={`mt-0.5 text-micro leading-snug break-words ${
+                  item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {item.sublabel}
+              </div>
+            )}
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
+  return (
+    <dl
+      aria-label={ariaLabel}
+      className={`grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 py-1.5 border-y border-slate-200/80 dark:border-slate-800/80 ${className}`.trim()}
+    >
+      {items.map((item) => (
+        <div key={item.id} className="min-w-0">
+          <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+            {item.label}
+          </dt>
+          <dd
+            className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight truncate ${
+              item.valueClassName ?? 'text-slate-900 dark:text-white'
+            }`}
+          >
+            {item.value}
+          </dd>
+          {item.sublabel !== undefined && item.sublabel !== null && (
+            <div
+              className={`mt-0.5 text-2xs leading-snug truncate ${
+                item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {item.sublabel}
+            </div>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+};

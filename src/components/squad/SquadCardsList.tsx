@@ -27,6 +27,15 @@ import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
 import { renderColumnValue } from './squadBadges';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
+import { StatusPillOverflow } from '../StatusPillOverflow';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  getAvailabilityTone,
+  getStatusTextClass,
+  mapLegacyColorToSemanticTone,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
 
 interface SquadCardsListProps {
   visibleRows: EnrichedSquadRow[];
@@ -141,26 +150,90 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         const showValueFooter = !completeColumns.includes('value');
         const showExpiryFooter = !completeColumns.includes('expiry');
         const cardEval = cardEvalById.get(p);
-        const tonePill =
-          cardEval.tone === 'emerald'
-            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-            : cardEval.tone === 'sky'
-              ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-              : cardEval.tone === 'amber'
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                : cardEval.tone === 'rose'
-                  ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                  : 'bg-slate-800 border-slate-700 text-slate-300';
-        const toneText =
-          cardEval.tone === 'emerald'
-            ? 'text-emerald-400'
-            : cardEval.tone === 'sky'
-              ? 'text-sky-300'
-              : cardEval.tone === 'amber'
-                ? 'text-amber-300'
-                : cardEval.tone === 'rose'
-                  ? 'text-rose-400'
-                  : 'text-slate-300';
+        const verdictSemanticTone = mapLegacyColorToSemanticTone(cardEval.tone);
+        const toneText = getStatusTextClass(verdictSemanticTone);
+
+        const cardStatusPills: PrioritizedStatusPill[] = [];
+        if (row.isBanned) {
+          cardStatusPills.push({
+            id: 'banned',
+            label: `BANNED (${row.activeBanMatches}m)`,
+            ariaLabel: `Suspended for ${row.activeBanMatches} matches`,
+            title: row.activeBanTooltip || 'Suspended',
+            tone: getAvailabilityTone('banned'),
+            priority: STATUS_PRIORITY.availabilityCritical,
+          });
+        } else if (row.hasOtherCompBan) {
+          cardStatusPills.push({
+            id: 'cup-ban',
+            label: `CUP BAN (${row.activeBanMatches}m)`,
+            ariaLabel: row.activeBanTooltip || 'Other-competition ban only — eligible next match',
+            title: row.activeBanTooltip || 'Other-competition ban only — eligible next match',
+            tone: getAvailabilityTone('cup-ban'),
+            priority: STATUS_PRIORITY.availabilityWarning,
+          });
+        }
+        if (row.isInjured) {
+          cardStatusPills.push({
+            id: 'injured',
+            label: 'INJURED',
+            ariaLabel: 'Currently injured',
+            tone: getAvailabilityTone('injured'),
+            priority: STATUS_PRIORITY.availabilityCritical + 1,
+          });
+        }
+        cardStatusPills.push({
+          id: 'verdict',
+          label: cardEval.verdictLabel,
+          ariaLabel: cardEval.verdictLabel,
+          tone: verdictSemanticTone,
+          priority: STATUS_PRIORITY.verdictOrFit,
+        });
+        if (isSurplus) {
+          cardStatusPills.push({
+            id: 'surplus',
+            label: 'SURPLUS',
+            ariaLabel: 'Surplus to requirements',
+            tone: getAvailabilityTone('surplus'),
+            priority: STATUS_PRIORITY.verdictOrFit + 1,
+          });
+        }
+        if (p.onLoan) {
+          cardStatusPills.push({
+            id: 'loan',
+            label: 'LOAN',
+            ariaLabel: 'On loan',
+            tone: getAvailabilityTone('loan'),
+            priority: STATUS_PRIORITY.availabilityInfo,
+          });
+        }
+        if (p.onTrial) {
+          cardStatusPills.push({
+            id: 'trial',
+            label: 'TRIAL',
+            ariaLabel: 'On trial',
+            tone: getAvailabilityTone('trial'),
+            priority: STATUS_PRIORITY.availabilityInfo + 1,
+          });
+        }
+        if (row.optYears > 0) {
+          cardStatusPills.push({
+            id: 'opt-years',
+            label: `+${row.optYears}y Opt`,
+            ariaLabel: `Club contract extension option of ${row.optYears} year${row.optYears === 1 ? '' : 's'}`,
+            tone: 'info',
+            priority: STATUS_PRIORITY.secondaryMeta,
+          });
+        }
+        if (cardEval.promiseTag) {
+          cardStatusPills.push({
+            id: 'promise',
+            label: cardEval.promiseTag,
+            ariaLabel: `Active promise: ${cardEval.promiseTag}`,
+            tone: 'warning',
+            priority: STATUS_PRIORITY.secondaryMeta + 1,
+          });
+        }
 
         return (
           <div
@@ -170,7 +243,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
             <button
               type="button"
               onClick={() => onSelectPlayer?.(p)}
-              className="w-full min-h-[44px] text-left p-3 sm:p-3.5 cursor-pointer"
+              className="w-full min-h-[44px] text-left px-3 pt-3 pb-1.5 sm:px-3.5 sm:pt-3.5 sm:pb-1.5 cursor-pointer"
             >
               {/* Top line: Shirt #, Name, Pos, Age, Stars */}
               <div className="flex items-start justify-between gap-2">
@@ -200,75 +273,31 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                 </div>
               </div>
 
-              {/* Line 2: Roles + Single Clear Verdict Badge + Status Pills */}
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-micro">
-                <span
-                  className={`rounded-md border px-1.5 py-0.5 text-2xs font-bold shrink-0 ${tonePill}`}
-                >
-                  {cardEval.verdictLabel}
-                </span>
-                {(p.ipRole || p.oopRole) && (
-                  <span className="text-slate-500 dark:text-slate-400 truncate max-w-full">
-                    {p.ipRole}
-                    {p.oopRole ? ` / ${p.oopRole}` : ''}
-                  </span>
-                )}
-                {row.isBanned && (
-                  <span
-                    title={row.activeBanTooltip || 'Suspended'}
-                    className="rounded-md bg-rose-500/20 border border-rose-500/45 px-1.5 py-0.5 text-2xs font-bold text-rose-300"
-                  >
-                    BANNED ({row.activeBanMatches}m)
-                  </span>
-                )}
-                {!row.isBanned && row.hasOtherCompBan && (
-                  <span
-                    title={row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
-                    className="rounded-md bg-amber-500/15 border border-amber-500/45 px-1.5 py-0.5 text-2xs font-bold text-amber-300"
-                  >
-                    CUP BAN ({row.activeBanMatches}m)
-                  </span>
-                )}
-                {row.isInjured && (
-                  <span className="rounded-md bg-amber-500/20 border border-amber-500/45 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
-                    INJURED
-                  </span>
-                )}
-                {isSurplus && (
-                  <span className="rounded-md bg-rose-500/15 border border-rose-500/40 px-1.5 py-0.5 text-2xs font-bold text-rose-300">
-                    SURPLUS
-                  </span>
-                )}
-                {p.onLoan && (
-                  <span className="rounded-md bg-indigo-500/20 border border-indigo-500/45 px-1.5 py-0.5 text-2xs font-semibold text-indigo-300">
-                    LOAN
-                  </span>
-                )}
-                {p.onTrial && (
-                  <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1.5 py-0.5 text-2xs font-semibold text-cyan-300">
-                    TRIAL
-                  </span>
-                )}
-                {row.optYears > 0 && (
-                  <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1.5 py-0.5 text-2xs font-semibold text-sky-300">
-                    +{row.optYears}y Opt
-                  </span>
-                )}
-                {cardEval.promiseTag && (
-                  <span className="font-mono text-2xs text-amber-300 shrink-0">
-                    {cardEval.promiseTag}
-                  </span>
-                )}
-              </div>
+              {(p.ipRole || p.oopRole) && (
+                <div className="mt-1 text-micro text-slate-500 dark:text-slate-400 truncate max-w-full">
+                  {p.ipRole}
+                  {p.oopRole ? ` / ${p.oopRole}` : ''}
+                </div>
+              )}
+            </button>
+
+            {/* Line 2: Priority-capped status pills (max 2 visible + "+N more" overflow) */}
+            <div className="px-3 pb-2 sm:px-3.5 sm:pb-2.5 space-y-1.5">
+              <StatusPillOverflow
+                pills={cardStatusPills}
+                maxVisible={STATUS_PILL_CAPS.card}
+                popoverAriaLabel={`${p.name} status tags`}
+                size="xs"
+              />
 
               {row.cleanNote && (
-                <div className="hidden sm:block mt-1 text-micro text-slate-400 truncate">
+                <div className="hidden sm:block text-micro text-slate-400 truncate">
                   {row.cleanNote}
                 </div>
               )}
 
               {/* Full rationale stays visible on sm+ desktop */}
-              <div className="hidden sm:flex mt-2 items-start justify-between gap-2 text-micro pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
+              <div className="hidden sm:flex items-start justify-between gap-2 text-micro pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
                 <span className="truncate text-slate-600 dark:text-slate-300 leading-snug">
                   <strong className={toneText}>{cardEval.verdictLabel}</strong>
                   <span className="text-slate-500"> · </span>
@@ -277,6 +306,13 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                   </span>
                 </span>
               </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectPlayer?.(p)}
+              className="w-full text-left px-3 pb-3 sm:px-3.5 sm:pb-3.5 cursor-pointer"
+            >
 
 
               {/* Desktop 4-KPI Preset Metric Grid (sm+) */}

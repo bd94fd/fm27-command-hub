@@ -1172,27 +1172,29 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   return (
     <div
+      data-surface="elevated"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingFile(true);
       }}
       onDragLeave={() => setIsDraggingFile(false)}
       onDrop={handleDropFiles}
-      className={`rounded-2xl border bg-white dark:bg-slate-900 overflow-hidden transition-colors ${
+      className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
         mobileHubView === 'chat'
           ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-auto md:min-h-0 md:block'
           : ''
       } ${
         isDraggingFile
           ? 'border-emerald-500 ring-2 ring-emerald-500/30'
-          : 'border-slate-200 dark:border-slate-800'
+          : ''
       }`}
     >
       {/* DESKTOP HUB SUB-TAB BAR (md+ only; mobile uses MobileClubHome / MobileSectionBanner) */}
       <div
         role="tablist"
         aria-label="Hub sections"
-        className="hidden md:flex items-center gap-1 px-4 pt-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"
+        data-surface="strip"
+        className="hidden md:flex items-center gap-1 px-4 pt-2.5 surface-strip"
       >
         {HUB_PANELS.map((panelId, index) => {
           const viewId = HUB_PANEL_TO_VIEW[panelId];

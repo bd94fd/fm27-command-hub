@@ -73,6 +73,7 @@ import { coerceSquadViewMode } from './squad/squadTableConfig';
 import { SquadListView } from './squad/SquadListView';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { SquadSubViewSkeleton } from './WorkspaceSkeletons';
+import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
 const SquadAnalyticsView = lazy(() =>
   import('./squad/SquadAnalyticsView').then((m) => ({
@@ -520,11 +521,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const sectionTitle =
     clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
 
-  return (
-    <div className="space-y-2.5 sm:space-y-4">
-      <div className="p-2.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
-    {/* Compact Header + 4-Tab Bar (Content First: sub-tabs sit at top on mobile) */}
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+  const shellHeader = (
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
       {isMobileSm && (
         <SectionHeading level={1} scale="page" className="sr-only sm:hidden">
           {sectionTitle}
@@ -539,7 +537,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
           {sectionTitle}
         </SectionHeading>
         <div className="flex shrink-0 items-center gap-1">
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-emerald-800 dark:text-emerald-300">
+          <span className="rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-slate-700 dark:text-slate-200">
             {firstTeamCount} 1st Team
           </span>
           <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-slate-600 dark:text-slate-300">
@@ -562,7 +560,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         ]}
       />
     </div>
+  );
 
+  return (
+    <div className="space-y-2.5 sm:space-y-3">
+      <WorkspaceViewShell
+        header={shellHeader}
+        contentClassName="p-2.5 sm:p-4"
+      >
         <div {...getTabPanelProps('squad-views', viewMode)}>
         {players.length === 0 ? (
         <div className="py-6">
@@ -701,7 +706,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
           />
         )}
         </div>
-      </div>
+      </WorkspaceViewShell>
       {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
       <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
     </div>

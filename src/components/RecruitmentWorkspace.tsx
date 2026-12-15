@@ -47,6 +47,7 @@ import {
   loadPersistedClubDnaWeights,
 } from '../utils/clubDnaEngine';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
+import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
@@ -669,42 +670,52 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     ]
   );
 
-  return (
-    <div className="space-y-4">
-      {/* Header & Club Financial Health Banner */}
-      <RecruitmentHeader
-        clubName={clubName}
-        saveDate={saveDate}
-        youthReservesCount={youthReservesCount}
-        includeYouthInAudit={includeYouthInAudit}
-        setIncludeYouthInAudit={setIncludeYouthInAudit}
-        firstTeamPlayers={firstTeamPlayers}
-        players={players}
-        transferWindows={transferWindows}
-        activeTransferOffers={activeTransferOffers}
-        financialRunway={financialRunway}
-        audit={audit}
-        registrationCheck={registrationCheck}
-        competitionRules={competitionRules}
-        thinPositions={thinPositions}
-        successionGapPositions={successionGapPositions}
-        view={view}
-        setView={(nextView) => {
-          if (nextView === 'shortlist') {
-            setShortlistInitialFilter('ALL');
-          }
-          setView(nextView);
-        }}
-        scopedPlayerAdvice={scopedPlayerAdvice}
-        expiringPlayerCount={contractCentre.playerCount}
-        expiringStaffCount={contractCentre.staffCount}
-        scoutedTargets={scoutedTargets}
-        trackedTargets={trackedTargets}
-        tabIdPrefix="transfers-views"
-        onOpenKnowledgeBase={onOpenKnowledgeBase}
-      />
+  const headerSharedProps = {
+    clubName,
+    saveDate,
+    youthReservesCount,
+    includeYouthInAudit,
+    setIncludeYouthInAudit,
+    firstTeamPlayers,
+    players,
+    transferWindows,
+    activeTransferOffers,
+    financialRunway,
+    audit,
+    registrationCheck,
+    competitionRules,
+    thinPositions,
+    successionGapPositions,
+    view,
+    setView: (nextView: AuditView) => {
+      if (nextView === 'shortlist') {
+        setShortlistInitialFilter('ALL');
+      }
+      setView(nextView);
+    },
+    scopedPlayerAdvice,
+    expiringPlayerCount: contractCentre.playerCount,
+    expiringStaffCount: contractCentre.staffCount,
+    scoutedTargets,
+    trackedTargets,
+    tabIdPrefix: 'transfers-views',
+    onOpenKnowledgeBase,
+  } as const;
 
-      <div {...getTabPanelProps('transfers-views', view)}>
+  return (
+    <div className="space-y-3">
+      <WorkspaceViewShell
+        header={<RecruitmentHeader {...headerSharedProps} layoutMode="header" />}
+        rail={
+          players.length > 0 ? (
+            <RecruitmentHeader {...headerSharedProps} layoutMode="rail" />
+          ) : undefined
+        }
+        railLabel="Club Strategy and Finances"
+        railClassName="hidden lg:block"
+        contentClassName={players.length === 0 ? 'p-4' : view === 'decisions' ? '' : 'p-3 sm:p-4'}
+      >
+        <div {...getTabPanelProps('transfers-views', view)}>
       {players.length === 0 ? (
         <EmptyStatePanel
           copy={EMPTY_STATES.recruitment}
@@ -801,7 +812,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
           )}
         </>
       )}
-      </div>
+        </div>
+      </WorkspaceViewShell>
 
       <CompareTargetModal
         activeComparison={activeComparison}

@@ -61,8 +61,9 @@ export function ClubBaselineStrip({
     <div className="hidden desktop-shell:block">
       <section
         aria-label="Club context"
+        data-surface="recessed"
         title="Live save data · FM27 Patch 27.1.0"
-        className="min-h-[44px] px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-between gap-4 text-xs"
+        className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-center justify-between gap-4 text-xs"
       >
         <div className="flex items-center gap-3.5 text-slate-600 dark:text-slate-400 overflow-x-auto min-w-0">
           <div className="flex items-center gap-2 shrink-0">

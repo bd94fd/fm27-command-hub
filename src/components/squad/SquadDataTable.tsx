@@ -10,6 +10,7 @@ import {
 import { renderColumnValue } from './squadBadges';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 import { DataTable, type DataTableColumn } from '../DataTable';
+import { getAvailabilityTone, getStatusBadgeClass } from '../../design/statusTokens';
 import { shouldActivateRowFromKey } from '../../utils/keyboardRowActivation';
 
 interface SquadDataTableProps {
@@ -115,34 +116,57 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               </span>
               {row.isBanned && (
                 <span
+                  aria-label={`Suspended for ${row.activeBanMatches} matches`}
                   title={row.activeBanTooltip || 'Suspended'}
-                  className="rounded-md bg-rose-500/20 border border-rose-500/50 px-1 py-0.2 type-meta font-bold uppercase text-rose-300"
+                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
+                    getAvailabilityTone('banned')
+                  )}`}
                 >
                   BAN {row.activeBanMatches}m
                 </span>
               )}
               {!row.isBanned && row.hasOtherCompBan && (
                 <span
+                  aria-label={
+                    row.activeBanTooltip || 'Other-competition ban only — eligible next match'
+                  }
                   title={
                     row.activeBanTooltip || 'Other-competition ban only — eligible next match'
                   }
-                  className="rounded-md bg-amber-500/15 border border-amber-500/45 px-1 py-0.2 type-meta font-bold uppercase text-amber-300"
+                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
+                    getAvailabilityTone('cup-ban')
+                  )}`}
                 >
                   CUP BAN {row.activeBanMatches}m
                 </span>
               )}
               {row.isInjured && (
-                <span className="rounded-md bg-amber-500/20 border border-amber-500/50 px-1 py-0.2 type-meta font-bold uppercase text-amber-300">
+                <span
+                  aria-label="Currently injured"
+                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
+                    getAvailabilityTone('injured')
+                  )}`}
+                >
                   INJ
                 </span>
               )}
               {p.onLoan && (
-                <span className="rounded-md bg-indigo-500/20 border border-indigo-500/45 px-1 py-0.2 type-meta font-bold uppercase text-indigo-300">
+                <span
+                  aria-label="On loan"
+                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
+                    getAvailabilityTone('loan')
+                  )}`}
+                >
                   LOAN
                 </span>
               )}
               {p.onTrial && (
-                <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1 py-0.2 type-meta font-bold uppercase text-cyan-300">
+                <span
+                  aria-label="On trial"
+                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
+                    getAvailabilityTone('trial')
+                  )}`}
+                >
                   TRIAL
                 </span>
               )}
@@ -215,7 +239,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
         {(scrollState.canScrollLeft || scrollState.canScrollRight) && (
           <span
             data-testid="squad-table-scroll-cue"
-            className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-950/40 px-2 py-0.5 text-2xs font-semibold text-emerald-300"
+            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-2xs font-semibold text-slate-600 dark:text-slate-300"
           >
             {scrollHintLabel}
           </span>
