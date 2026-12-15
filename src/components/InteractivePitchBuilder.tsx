@@ -726,7 +726,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setPitchLens('roles');
                     }
                   }}
-                  className={`min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -972,14 +972,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <button
               type="button"
               onClick={handleApplyBestXiToCustom}
-              className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
             >
               Apply Best XI to Custom
             </button>
             <button
               type="button"
               onClick={handleReturnToCustomXi}
-              className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
             >
               Return to Custom XI
             </button>
@@ -1001,7 +1001,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <button
               type="button"
               onClick={handleUndoResetSlots}
-              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
             >
               <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span>Undo</span>
@@ -1010,7 +1010,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               type="button"
               aria-label="Dismiss reset notice"
               onClick={() => setUndoResetDraft(null)}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
             >
               <X aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
@@ -1033,7 +1033,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <button
                   key={lens.id}
                   {...pitchLensTablist.getTabProps(lens.id, index)}
-                  className={`min-h-[44px] sm:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'

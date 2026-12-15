@@ -266,7 +266,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 key={s}
                 type="button"
                 onClick={() => setSelectedSeason(s)}
-                className={`min-h-[44px] sm:min-h-[30px] px-2.5 rounded-md border font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeSeason === s
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -278,7 +278,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
             <button
               type="button"
               onClick={() => setSelectedSeason('ALL')}
-              className={`min-h-[44px] sm:min-h-[30px] px-2.5 rounded-md border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 activeSeason === 'ALL'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -297,7 +297,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setScope(tab.id)}
-                className={`min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeScope === tab.id
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -394,14 +394,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                   onClick={() =>
                     setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length))
                   }
-                  className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-lg text-micro font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                  className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg text-micro font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                 >
                   Show 30 More
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisibleRowLimit(rankedRows.length)}
-                  className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-lg text-micro font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                  className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg text-micro font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                 >
                   Show All ({rankedRows.length})
                 </button>
@@ -572,7 +572,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         onClick={() => {
                           if (selectedIndex > 0) setSelectedId(plotMatches[selectedIndex - 1].id);
                         }}
-                        className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -585,7 +585,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                             setSelectedId(plotMatches[selectedIndex + 1].id);
                           }
                         }}
-                        className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>

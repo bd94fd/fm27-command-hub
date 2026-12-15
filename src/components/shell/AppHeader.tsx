@@ -42,6 +42,7 @@ interface AppHeaderProps {
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
   isExportingBackup?: boolean;
+  isImportingBackup?: boolean;
   isClearingMemory?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
@@ -78,6 +79,7 @@ export function AppHeader({
   backgroundSync,
   confirmResetPending,
   isExportingBackup = false,
+  isImportingBackup = false,
   isClearingMemory = false,
   quickFmInputRef,
   backupInputRef,
@@ -344,12 +346,29 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={() => backupInputRef.current?.click()}
-                aria-label="Restore previous campaign from a JSON backup file"
-                title="Restore previous campaign from a JSON backup file"
-                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                disabled={isImportingBackup}
+                aria-busy={isImportingBackup || undefined}
+                aria-label={
+                  isImportingBackup
+                    ? 'Restoring campaign backup…'
+                    : 'Restore previous campaign from a JSON backup file'
+                }
+                title={
+                  isImportingBackup
+                    ? 'Restoring campaign backup…'
+                    : 'Restore previous campaign from a JSON backup file'
+                }
+                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
-                <span>Restore</span>
+                {isImportingBackup ? (
+                  <Loader2
+                    className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                )}
+                <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
               </button>
             ) : (
               <div className="relative hidden desktop-shell:block">
@@ -443,12 +462,29 @@ export function AppHeader({
                         setOverflowOpen(false);
                         backupInputRef.current?.click();
                       }}
-                      aria-label="Restore previous campaign from a JSON backup file"
-                      title="Restore previous campaign from a JSON backup file"
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                      disabled={isImportingBackup}
+                      aria-busy={isImportingBackup || undefined}
+                      aria-label={
+                        isImportingBackup
+                          ? 'Restoring campaign backup…'
+                          : 'Restore previous campaign from a JSON backup file'
+                      }
+                      title={
+                        isImportingBackup
+                          ? 'Restoring campaign backup…'
+                          : 'Restore previous campaign from a JSON backup file'
+                      }
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
-                      <span>Restore</span>
+                      {isImportingBackup ? (
+                        <Loader2
+                          className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 animate-spin shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
+                      )}
+                      <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
                     </button>
 
                     <div

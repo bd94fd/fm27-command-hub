@@ -322,7 +322,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
-  const isMobileViewport = useIsMobileViewport('md');
+  const isMobileViewport = useIsMobileViewport('compact');
   const [mobileSection, setMobileSection] = useState<'matches' | 'trends'>('matches');
   const shouldMountTrends = !isMobileViewport || mobileSection === 'trends';
   useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, setMobileSection);
@@ -617,7 +617,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         <div
           role="group"
           aria-label="Matches view mode"
-          className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
+          className="desktop-shell:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
         >
           <ToggleButton
             pressed={mobileSection === 'matches'}
@@ -749,7 +749,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             key={opt.id}
                             pressed={chronicleScope === opt.id}
                             onClick={() => setChronicleScope(opt.id)}
-                            className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md transition cursor-pointer ${
+                            className={`inline-flex items-center justify-center min-h-[36px] desktop-shell:min-h-[26px] px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
@@ -791,9 +791,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         )}
         <div
           data-surface="elevated"
-          className={`${mobileSection === 'matches' ? 'block' : 'hidden md:block'} p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
+          className={`${mobileSection === 'matches' ? 'block' : 'hidden desktop-shell:block'} p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
         >
-          <div className="hidden md:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
+          <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
             <div className="min-w-0">
               <SectionHeading
                 level={2}
@@ -840,8 +840,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
           {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
           {matches.length > 0 && (
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center md:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
-              <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
+              <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
                 <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Calendar className="w-3.5 h-3.5" /> Season:
                 </span>
@@ -850,7 +850,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={s}
                     pressed={activeSeason === s}
                     onClick={() => setSelectedSeason(s)}
-                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === s
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -864,7 +864,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   <ToggleButton
                     pressed={activeSeason === 'ALL'}
                     onClick={() => setSelectedSeason('ALL')}
-                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === 'ALL'
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -877,12 +877,12 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
               <span
                 aria-hidden="true"
-                className="md:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
               >
                 |
               </span>
 
-              <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
+              <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
                 <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Filter className="w-3.5 h-3.5" /> Comp:
                 </span>
@@ -903,7 +903,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={c.id}
                     pressed={activeCompFilter === c.id}
                     onClick={() => setCompFilter(c.id)}
-                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeCompFilter === c.id
                         ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -977,7 +977,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                               nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
                             )
                           }
-                          className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
                         >
                           Show {nextStep} More
                         </button>
@@ -985,7 +985,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                           <button
                             type="button"
                             onClick={() => setVisibleMatchLimit(filteredMatches.length)}
-                            className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                           >
                             Show All ({filteredMatches.length})
                           </button>

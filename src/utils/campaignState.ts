@@ -173,6 +173,7 @@ export function restorePersistedCampaign(
 export function campaignFromBackup(
   imported: FmHubPersistedState,
   current: CampaignState,
+  restoredTrackedTargets?: RecruitmentTarget[],
 ): CampaignState {
   const nextShape = imported.activeShape || current.activeShape;
   const importedByShape: PersistedCustomSlotsByShape =
@@ -194,7 +195,7 @@ export function campaignFromBackup(
     staff: imported.staff || [],
     recruitmentCases: imported.recruitmentCases || [],
     shortlists: imported.shortlists || [],
-    trackedTargets: current.trackedTargets,
+    trackedTargets: restoredTrackedTargets ?? current.trackedTargets,
     saveDate: imported.saveDate,
     nextFixture: imported.nextFixture,
     leagueStandingSub: imported.leagueStandingSub,

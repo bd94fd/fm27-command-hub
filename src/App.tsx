@@ -35,7 +35,7 @@ import { useShareSummary } from './hooks/useShareSummary';
 import { useFmSaveImport } from './hooks/useFmSaveImport';
 import { useCampaignState } from './hooks/useCampaignState';
 import { useRecruitmentState } from './hooks/useRecruitmentState';
-import { useBackupTransfer } from './hooks/useBackupTransfer';
+import { getBackupImportErrorMessage, useBackupTransfer } from './hooks/useBackupTransfer';
 import { useSquadDeltaUpdates } from './hooks/useSquadDeltaUpdates';
 import type { CalibrationLabTab } from './components/Fm27BinaryCalibrationLab';
 import {
@@ -110,6 +110,7 @@ export default function App() {
     selectedStaff,
     setSelectedStaff,
     anyOverlayOpen,
+    closeAll,
   } = useOverlayState();
   overlaysOpenRef.current = anyOverlayOpen;
   const campaignOwner = useCampaignState();
@@ -199,27 +200,6 @@ export default function App() {
     getLatestJourneyReportAsync,
     clearJourneyReport,
   } = useAnalystHandoff({ latestJourneyPromiseRef: journeyPromiseRef });
-
-  const { applyDecodedSave, preSyncBaselineRef } = useFmSaveImport({
-    players,
-    matches,
-    saveDate,
-    hydratedFmSave,
-    setPlayers,
-    setStaff,
-    setMatches,
-    setSaveDate,
-    setNextFixture,
-    setLeagueStandingSub,
-    setWageSpend,
-    setBalance,
-    setHydratedFmSave,
-    setSnapshotResetNonce,
-    setLatestJourneyReport,
-    setBackgroundSyncStatus,
-    showGlobalToast,
-    journeyPromiseRef,
-  });
 
   // Everything that reports progress posts to the feedback bus, so a toast can be
   // raised from a deep component without threading a callback through every layer.
@@ -446,6 +426,34 @@ export default function App() {
     },
   });
 
+  const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
+    players,
+    staff,
+    matches,
+    saveDate,
+    nextFixture,
+    leagueStandingSub,
+    wageSpend,
+    balance,
+    hydratedFmSave,
+    setPlayers,
+    setStaff,
+    setMatches,
+    setSaveDate,
+    setNextFixture,
+    setLeagueStandingSub,
+    setWageSpend,
+    setBalance,
+    setHydratedFmSave,
+    setSnapshotResetNonce,
+    setLatestJourneyReport,
+    setBackgroundSyncStatus,
+    showGlobalToast,
+    pauseAutosave: persistence.pauseAutosave,
+    resumeAutosave: persistence.resumeAutosave,
+    journeyPromiseRef,
+  });
+
   const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
     useCampaignSummaries({
       players,
@@ -470,16 +478,66 @@ export default function App() {
     showToast: showGlobalToast,
   });
 
-  const { isExporting, exportBackup, importBackup } = useBackupTransfer({
+  const {
+    isExporting,
+    isImporting,
+    pendingRestore,
+    exportBackup,
+    importBackup,
+    confirmPendingRestore,
+    cancelPendingRestore,
+  } = useBackupTransfer({
     snapshot: snapshotToPersist,
+    clubName,
+    trackedTargetsCount: trackedTargets.length,
+    pauseAutosave: persistence.pauseAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
+    resumeAutosave: persistence.resumeAutosave,
     onExported: () => showGlobalToast('Campaign JSON backup exported'),
-    onImport: (imported) => {
-      restoreBackup(imported);
-      setIsRestoredFromMemory(true);
-      showGlobalToast(`Restored campaign snapshot (${imported.players.length} players)`);
+    onImport: (result) => {
+      closeAll();
+      restoreBackup(result.state, result.trackedScoutTargets);
+      setSnapshotResetNonce((nonce) => nonce + 1);
+      clearJourneyReport();
+
+      if (result.saveHistory.length >= 2) {
+        const restoredHistory = result.saveHistory;
+        const restoredMatches = result.state.matches;
+        void Promise.all([
+          import('./utils/saveJourneyTimeline'),
+          import('./services/saveCache'),
+        ]).then(([{ selectJourneyPair }, { buildDeepJourneyReport }]) => {
+          const pair = selectJourneyPair(restoredHistory);
+          if (!pair) return;
+          const report = buildDeepJourneyReport(
+            pair.previous,
+            pair.latest,
+            pair.sameClub,
+            restoredMatches,
+          );
+          if (report) {
+            setLatestJourneyReport(report);
+          }
+        });
+      }
+
+      if (result.persisted) {
+        setIsRestoredFromMemory(true);
+        setStorageWarningOpen(false);
+        showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
+      } else {
+        setIsRestoredFromMemory(false);
+        setStorageWarningOpen(true);
+        emitFeedback({
+          text: getBackupImportErrorMessage('storage_write_failed'),
+          tone: 'error',
+        });
+      }
     },
-    onImportFailed: () => emitFeedback({ text: 'Invalid FM27 backup file format.', tone: 'error' }),
+    onImportFailed: (reason) =>
+      emitFeedback({ text: getBackupImportErrorMessage(reason), tone: 'error' }),
   });
+  overlaysOpenRef.current = anyOverlayOpen || Boolean(pendingRestore);
   const handleExportBackup = useCallback(() => {
     trackFeatureOpen('backup_export');
     exportBackup();
@@ -510,9 +568,6 @@ export default function App() {
       } | null,
     ) => {
       setBackgroundSyncStatus(status);
-      if (status === null) {
-        preSyncBaselineRef.current = null;
-      }
     },
     [],
   );
@@ -607,6 +662,7 @@ export default function App() {
             backgroundSync={backgroundSyncStatus}
             confirmResetPending={confirmResetPending}
             isExportingBackup={isExporting}
+            isImportingBackup={isImporting}
             isClearingMemory={isClearing}
             quickFmInputRef={quickFmFileInputRef}
             backupInputRef={backupFileInputRef}
@@ -718,6 +774,7 @@ export default function App() {
             onApplyPlayerUpdates={handleApplyPlayerUpdates}
             onBulkMergePlayers={handleBulkMergePlayers}
             onApplyDecodedFmSave={handleApplyDecodedFmSave}
+            onRollbackInterimSave={rollbackInterimSave}
             onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
             onChangeShape={setActiveShape}
             onChangeCustomSlots={setCustomSlots}
@@ -797,6 +854,13 @@ export default function App() {
             onScrollToTop={handleScrollToTop}
             onExportBackup={handleExportBackup}
             onRequestRestore={() => backupFileInputRef.current?.click()}
+            isExportingBackup={isExporting}
+            isImportingBackup={isImporting}
+            pendingBackupRestore={pendingRestore}
+            onConfirmBackupRestore={() => {
+              void confirmPendingRestore();
+            }}
+            onCancelBackupRestore={cancelPendingRestore}
             onClearMemory={requestClear}
             onOpenOwnHub={handleOpenOwnHub}
             onDismissToast={(id) =>

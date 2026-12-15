@@ -80,14 +80,14 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className={`w-full min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-9 sm:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`w-full min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-9 desktop-shell:pr-7 py-1 text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           />
           {search && (
             <button
               type="button"
               aria-label="Clear search"
               onClick={() => onSearchChange('')}
-              className="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+              className="absolute right-0.5 desktop-shell:right-1 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] desktop-shell:min-w-[26px] desktop-shell:min-h-[26px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
             >
               <X aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
@@ -100,7 +100,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
             aria-label={sortAriaLabel}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -117,7 +117,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                 : 'descending — switch to ascending'
             }`}
             title={sortDir === 'asc' ? 'Ascending (tap to reverse)' : 'Descending (tap to reverse)'}
-            className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-h-[40px] min-w-[40px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortDir === 'asc' ? (
               <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
@@ -144,7 +144,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onChipChange(chip.id)}
-                className={`shrink-0 whitespace-nowrap min-h-[38px] sm:min-h-[32px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
+                className={`shrink-0 whitespace-nowrap min-h-[38px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
                   isActive
                     ? ACTIVE_CHIP_CLS[tone]
                     : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'

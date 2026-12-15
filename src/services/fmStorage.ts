@@ -905,18 +905,39 @@ async function readSaveHistoryForBackup(): Promise<SaveHistoryPoint[]> {
   }
 }
 
-async function restoreBackupExtras(raw: unknown): Promise<void> {
-  if (!raw || typeof raw !== 'object') return;
-  const obj = raw as Record<string, unknown>;
+export type BackupImportErrorCode =
+  'file_read_error' | 'empty_file' | 'invalid_json' | 'invalid_schema' | 'storage_write_failed';
 
-  const tracked = normalizeTrackedScoutTargets(obj.trackedScoutTargets);
-  if (tracked) saveTrackedScoutTargets(tracked);
+export interface ParsedFmStateBackup {
+  state: FmHubPersistedState;
+  trackedScoutTargets: RecruitmentTarget[];
+  saveHistory: SaveHistoryPoint[];
+  exportedAt?: string;
+}
 
-  const history = normalizeSaveHistoryPoints(obj.saveHistory);
-  if (history.length === 0) return;
+export type ParseFmStateBackupResult =
+  | { ok: true; backup: ParsedFmStateBackup }
+  | { ok: false; error: 'empty_file' | 'invalid_json' | 'invalid_schema' };
+
+export interface CommitFmStateBackupResult {
+  ok: boolean;
+  state: FmHubPersistedState;
+  trackedScoutTargets: RecruitmentTarget[];
+  saveHistory: SaveHistoryPoint[];
+  persisted: boolean;
+  error?: 'storage_write_failed';
+}
+
+async function persistBackupExtras(
+  trackedScoutTargets: RecruitmentTarget[],
+  saveHistory: SaveHistoryPoint[],
+): Promise<void> {
+  saveTrackedScoutTargets(trackedScoutTargets);
+
+  if (saveHistory.length === 0) return;
   try {
     const { putSaveHistoryPointsBatch } = await import('./saveCache');
-    await putSaveHistoryPointsBatch(history);
+    await putSaveHistoryPointsBatch(saveHistory);
   } catch (err) {
     console.warn('Failed to restore save history from backup:', err);
   }
@@ -969,22 +990,85 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
 }
 
 /**
+ * Purely parse, validate, and migrate a portable JSON backup without mutating
+ * localStorage, IndexedDB, or React state.
+ */
+export function parseFmStateBackupJson(jsonString: string): ParseFmStateBackupResult {
+  if (!jsonString.trim()) {
+    return { ok: false, error: 'empty_file' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonString);
+  } catch {
+    return { ok: false, error: 'invalid_json' };
+  }
+
+  const migrated = migratePersistedState(parsed);
+  if (!migrated) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+
+  const obj =
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  const trackedScoutTargets = normalizeTrackedScoutTargets(obj.trackedScoutTargets) ?? [];
+  const saveHistory = normalizeSaveHistoryPoints(obj.saveHistory);
+  const exportedAt = typeof obj.exportedAt === 'string' ? obj.exportedAt : undefined;
+
+  return {
+    ok: true,
+    backup: {
+      state: migrated,
+      trackedScoutTargets,
+      saveHistory,
+      exportedAt,
+    },
+  };
+}
+
+/**
+ * Commit a previously parsed backup to browser storage and return the hydrated
+ * payload plus whether persistence succeeded.
+ */
+export async function commitFmStateBackup(
+  backup: ParsedFmStateBackup,
+): Promise<CommitFmStateBackupResult> {
+  const persisted = await savePersistedFmState(backup.state);
+  await persistBackupExtras(backup.trackedScoutTargets, backup.saveHistory);
+
+  if (!persisted) {
+    return {
+      ok: false,
+      state: backup.state,
+      trackedScoutTargets: backup.trackedScoutTargets,
+      saveHistory: backup.saveHistory,
+      persisted: false,
+      error: 'storage_write_failed',
+    };
+  }
+
+  return {
+    ok: true,
+    state: backup.state,
+    trackedScoutTargets: backup.trackedScoutTargets,
+    saveHistory: backup.saveHistory,
+    persisted: true,
+  };
+}
+
+/**
  * Import and validate a portable JSON backup.
  */
 export async function importFmStateBackupJson(
   jsonString: string,
 ): Promise<FmHubPersistedState | null> {
-  try {
-    const parsed = JSON.parse(jsonString);
-    const migrated = migratePersistedState(parsed);
-    if (!migrated) {
-      throw new Error('Invalid FM27 backup schema');
-    }
-    await savePersistedFmState(migrated);
-    await restoreBackupExtras(parsed);
-    return migrated;
-  } catch (err) {
-    console.error('Failed to import FM27 state backup:', err);
+  const parsed = parseFmStateBackupJson(jsonString);
+  if (!parsed.ok) {
     return null;
   }
+  const committed = await commitFmStateBackup(parsed.backup);
+  return committed.state;
 }

@@ -13,6 +13,7 @@ import {
   resolveSaveImportStageCopy,
 } from './playerCopyCatalog.ts';
 import { FmUploadProgressCard } from '../components/FmUploadProgressCard.tsx';
+import { InlineAiErrorBanner } from '../components/InlineAiErrorBanner.tsx';
 import { ClubBaselineStrip } from '../components/shell/ClubBaselineStrip.tsx';
 import { LiveFmSaveProofCard } from '../components/LiveFmSaveProofCard.tsx';
 import { Fm27BinaryCalibrationLab } from '../components/Fm27BinaryCalibrationLab.tsx';
@@ -298,4 +299,114 @@ test('R185: audited secondary modals and archives use plain football-management 
 
   assert.doesNotMatch(matchArchive, /Gemini 3\.5 Tactical Analyst/);
   assert.match(matchArchive, /'Tactical Analyst'/);
+});
+
+test('R214: resolveSaveImportErrorCopy maps HTTP statuses, missing uploadId, timeouts, network errors, worker errors, and stack traces to plain guidance while keeping technicalDetail', () => {
+  const http500 = resolveSaveImportErrorCopy('Failed to initialize server upload (HTTP 500).');
+  assert.equal(http500.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+  assert.equal(http500.technicalDetail, 'Failed to initialize server upload (HTTP 500).');
+  assert.doesNotMatch(http500.message, /\bHTTP\s*500\b/i);
+
+  const missingUploadId = resolveSaveImportErrorCopy('Server did not return an uploadId.');
+  assert.equal(missingUploadId.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+  assert.equal(missingUploadId.technicalDetail, 'Server did not return an uploadId.');
+  assert.doesNotMatch(missingUploadId.message, /uploadId/i);
+
+  const missingJobId = resolveSaveImportErrorCopy('Server did not return a decode jobId.');
+  assert.equal(missingJobId.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+  assert.equal(missingJobId.technicalDetail, 'Server did not return a decode jobId.');
+
+  const networkFail = resolveSaveImportErrorCopy('TypeError: Failed to fetch');
+  assert.equal(networkFail.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+  assert.equal(networkFail.technicalDetail, 'TypeError: Failed to fetch');
+
+  const http504 = resolveSaveImportErrorCopy('Server decoder unavailable (HTTP 504).');
+  assert.equal(http504.message, SAVE_IMPORT_ERROR_COPY.server_timeout);
+  assert.equal(http504.technicalDetail, 'Server decoder unavailable (HTTP 504).');
+
+  const timedOut = resolveSaveImportErrorCopy(
+    'ERR_CONNECTION_TIMED_OUT: Save reader worker at wss://reader.fm27hub.internal failed to respond within 15000ms.',
+  );
+  assert.equal(timedOut.message, SAVE_IMPORT_ERROR_COPY.server_timeout);
+  assert.match(timedOut.technicalDetail ?? '', /ERR_CONNECTION_TIMED_OUT/);
+  assert.doesNotMatch(timedOut.message, /worker|wss:\/\/|ERR_CONNECTION/i);
+
+  const http507 = resolveSaveImportErrorCopy('Server decoder unavailable (HTTP 507).');
+  assert.equal(http507.message, SAVE_IMPORT_ERROR_COPY.out_of_memory);
+  assert.equal(http507.technicalDetail, 'Server decoder unavailable (HTTP 507).');
+
+  const workerFail = resolveSaveImportErrorCopy('fm-save-worker.js failed to load');
+  assert.equal(workerFail.message, SAVE_IMPORT_ERROR_COPY.worker_init_failed);
+  assert.equal(workerFail.technicalDetail, 'fm-save-worker.js failed to load');
+
+  const stackTrace = resolveSaveImportErrorCopy(
+    'Unexpected failure\n    at decodeSave (fmSaveReader.ts:612)',
+  );
+  assert.equal(stackTrace.message, SAVE_IMPORT_ERROR_COPY.unknown_error);
+  assert.match(stackTrace.technicalDetail ?? '', /decodeSave/);
+});
+
+test('R214: InlineAiErrorBanner renders plain guidance, recovery buttons, and collapsed Technical details without leaking raw diagnostics', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(InlineAiErrorBanner, {
+      message: SAVE_IMPORT_ERROR_COPY.server_unreachable,
+      technicalDetail: 'Failed to initialize server upload (HTTP 500).',
+      retryLabel: 'Retry import',
+      onRetry: () => {},
+      secondaryAction: React.createElement(
+        'button',
+        { type: 'button', className: 'min-h-[44px] sm:min-h-[36px]' },
+        'Decode on this device',
+      ),
+      onDismiss: () => {},
+    }),
+  );
+
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Retry import/);
+  assert.match(html, /Decode on this device/);
+  assert.match(html, /Technical details/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(
+    html,
+    /HTTP 500/,
+    'Raw HTTP status must stay hidden while Technical details is collapsed',
+  );
+});
+
+test('R214: FmUploadProgressCard renders device-aware fallback wording for desktop vs mobile browsers', () => {
+  const baseStage = {
+    stage: 'read' as const,
+    step: 'Uploading save',
+    label: 'Uploading save to server…',
+    canFallbackToLocal: true,
+  };
+
+  const desktopHtml = renderToStaticMarkup(
+    React.createElement(FmUploadProgressCard, {
+      stage: baseStage,
+      elapsedSec: 5,
+      clubCoreReady: false,
+      wakeLockActive: false,
+      isMobileDevice: false,
+      onDecodeOnPhone: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.match(desktopHtml, /Decode on this device/);
+  assert.doesNotMatch(desktopHtml, /Decode on phone instead/);
+
+  const mobileHtml = renderToStaticMarkup(
+    React.createElement(FmUploadProgressCard, {
+      stage: baseStage,
+      elapsedSec: 5,
+      clubCoreReady: false,
+      wakeLockActive: false,
+      isMobileDevice: true,
+      onDecodeOnPhone: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.match(mobileHtml, /Decode on phone instead/);
+  assert.doesNotMatch(mobileHtml, /Decode on this device/);
 });
