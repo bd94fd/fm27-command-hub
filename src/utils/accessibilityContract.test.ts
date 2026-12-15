@@ -83,3 +83,53 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
     /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/
   );
 });
+
+test('WCAG 2.2: portalled popovers share focus management, narrow aria-modal, and aligned dialog semantics', () => {
+  const metricPopover = read('src/components/MetricInfoPopover.tsx');
+  assert.match(metricPopover, /usePopoverDialog\(/);
+  assert.match(metricPopover, /isNarrow/);
+  assert.match(metricPopover, /tabIndex=\{-1\}/);
+  assert.match(metricPopover, /aria-modal="true"/);
+  assert.match(metricPopover, /aria-haspopup="dialog"/);
+
+  const levelPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
+  assert.match(levelPicker, /usePopoverDialog\(/);
+  assert.match(levelPicker, /isNarrow/);
+  assert.match(levelPicker, /tabIndex=\{-1\}/);
+  assert.match(levelPicker, /aria-modal="true"/);
+  assert.match(levelPicker, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(levelPicker, /aria-haspopup="listbox"/);
+
+  const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
+  assert.match(metaBadge, /usePopoverDialog\(/);
+  assert.match(metaBadge, /tabIndex=\{-1\}/);
+  assert.match(metaBadge, /<MobileSheetFrame/);
+});
+
+test('WCAG 2.2: Fm27BinaryCalibrationLab wires useModalDialog, trapTabKey, and tabIndex={-1}', () => {
+  const lab = read('src/components/Fm27BinaryCalibrationLab.tsx');
+  assert.match(lab, /useModalDialog\(\{\s*isOpen,\s*onClose,\s*surfaceRef,\s*rootRef\s*\}\)/);
+  assert.match(lab, /ref=\{rootRef\}/);
+  assert.match(lab, /ref=\{surfaceRef\}/);
+  assert.match(lab, /tabIndex=\{-1\}/);
+  assert.match(lab, /trapTabKey\(e,\s*surfaceRef\.current,\s*document\.activeElement\)/);
+});
+
+test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics and SquadDataTable exposes aria-sort', () => {
+  const palette = read('src/components/CommandPaletteModal.tsx');
+  assert.match(palette, /role="combobox"/);
+  assert.match(palette, /aria-expanded=\{filteredItems\.length > 0\}/);
+  assert.match(palette, /aria-controls="command-palette-listbox"/);
+  assert.match(palette, /aria-autocomplete="list"/);
+  assert.match(palette, /aria-activedescendant=\{activeOptionId\}/);
+  assert.match(palette, /id="command-palette-listbox"/);
+  assert.match(palette, /role="listbox"/);
+  assert.match(palette, /role="option"/);
+  assert.match(palette, /aria-selected=\{isSelected\}/);
+
+  const table = read('src/components/squad/SquadDataTable.tsx');
+  const ariaSortMatches = table.match(/aria-sort=/g) ?? [];
+  assert.equal(ariaSortMatches.length, 2, 'Both pinned Player th and dynamic sortable th must declare aria-sort');
+  const hiddenArrowMatches = table.match(/<span aria-hidden="true" className="text-emerald-400">/g) ?? [];
+  assert.equal(hiddenArrowMatches.length, 2, 'Both sort arrow spans must be hidden from assistive tech');
+});

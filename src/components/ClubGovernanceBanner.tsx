@@ -146,7 +146,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 Not exposed in this FM27 save
               </div>
               <div className="text-2xs text-slate-500">
-                Strict auto-extract mode (no manual override)
+                Not available in this save file
               </div>
             </>
           )}
@@ -177,7 +177,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 Not exposed in this FM27 save
               </div>
               <div className="text-2xs text-slate-500">
-                Strict auto-extract mode (no manual override)
+                Not available in this save file
               </div>
             </>
           )}

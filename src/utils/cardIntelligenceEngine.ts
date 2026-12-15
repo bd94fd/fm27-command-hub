@@ -171,6 +171,19 @@ export function computePositionPercentilePizza(
 }
 
 /**
+ * Computes the median weekly wage of eligible senior squad players (non-trial, first-team slot, wage > 0),
+ * falling back to 350 when no eligible senior wages exist.
+ */
+export function computeMedianSeniorSquadWage(allPlayers: PlayerRecord[]): number {
+  const seniorWages = allPlayers
+    .filter((p) => !p.onTrial && (p.teamSlot === undefined || p.teamSlot === 0) && p.wagePw > 0)
+    .map((p) => p.wagePw);
+  return seniorWages.length > 0
+    ? seniorWages.sort((a, b) => a - b)[Math.floor(seniorWages.length / 2)]
+    : 350;
+}
+
+/**
  * Unified inline + modal intelligence for any Squad Player card/row.
  */
 export function evaluateSquadPlayerCard(
@@ -182,6 +195,8 @@ export function evaluateSquadPlayerCard(
     activeTactic?: LastMatchTacticBlueprint | null;
     transferVerdict?: TransferActionVerdict | null;
     clubDnaWeights?: Parameters<typeof evaluatePlayerClubDna>[2];
+    includePizza?: boolean;
+    medianSquadWage?: number;
   }
 ): CardIntelligenceSummary {
   const dna = evaluatePlayerClubDna(
@@ -190,13 +205,18 @@ export function evaluateSquadPlayerCard(
     options?.clubDnaWeights,
     options?.divisionBenchmarks ?? null
   );
-  const pizzaSlices = computePositionPercentilePizza(
-    player,
-    allPlayers,
-    options?.divisionBenchmarks ?? null
-  );
+  const includePizza = options?.includePizza ?? true;
+  const pizzaSlices = includePizza
+    ? computePositionPercentilePizza(
+        player,
+        allPlayers,
+        options?.divisionBenchmarks ?? null
+      )
+    : [];
 
-  const sortedSlices = [...pizzaSlices].sort((a, b) => b.percentile - a.percentile);
+  const sortedSlices = includePizza
+    ? [...pizzaSlices].sort((a, b) => b.percentile - a.percentile)
+    : [];
   const bestSlice = sortedSlices[0];
   const weakSlice = sortedSlices[sortedSlices.length - 1];
 
@@ -238,14 +258,12 @@ export function evaluateSquadPlayerCard(
   // Value efficiency vs division/squad median wage
   const group = getPosGroup(player.position);
   const divWage = options?.divisionBenchmarks?.byPositionGroup?.[group]?.medianWeeklyWage ?? 0;
-  const seniorWages = allPlayers
-    .filter((p) => !p.onTrial && (p.teamSlot === undefined || p.teamSlot === 0) && p.wagePw > 0)
-    .map((p) => p.wagePw);
-  const medianSquadWage =
-    seniorWages.length > 0
-      ? seniorWages.sort((a, b) => a - b)[Math.floor(seniorWages.length / 2)]
-      : 350;
-  const refWage = divWage > 0 ? divWage : medianSquadWage;
+  const refWage =
+    divWage > 0
+      ? divWage
+      : options?.medianSquadWage !== undefined
+        ? options.medianSquadWage
+        : computeMedianSeniorSquadWage(allPlayers);
 
   const valueTag =
     player.onTrial
