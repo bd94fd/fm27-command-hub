@@ -1,9 +1,11 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import express from 'express';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
@@ -16,6 +18,7 @@ import {
   detectServerPythonFmsave,
   resetPythonProbeStateForTests,
   warmServerPythonRuntime,
+  type PythonProbeExecutor,
 } from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
@@ -1171,8 +1174,21 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       { mode: 0o755 },
     );
 
+    const execFileAsync = promisify(execFile);
+    const probeExec: PythonProbeExecutor = async (bin, args, options) => {
+      if (bin !== process.env.FMSAVE_PYTHON) {
+        throw new Error(`Test probe rejected host fallback candidate: ${bin}`);
+      }
+      return execFileAsync(bin, args, options);
+    };
+
     const decodeApp = express();
-    decodeApp.use('/api', createFmDecodeRouter());
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        detectRuntime: () => detectServerPythonFmsave(false, probeExec),
+      }),
+    );
     const decodeSrv = await startTestServer(decodeApp);
 
     try {
