@@ -522,3 +522,174 @@ export function formatLeagueHomeAwaySplit(
   );
   return parts.length > 0 ? parts.join(' | ') : null;
 }
+
+export const UNTAGGED_FORMATION = 'Untagged';
+
+export type MatchVenueFilter = 'all' | 'H' | 'A';
+export type MatchFormationFilter = 'all' | string;
+
+export interface MatchSplitRecord extends CompetitionBucketRecord {
+  winPct: number;
+  ppg: number;
+  xgForPerMatch: number | null;
+  xgAgainstPerMatch: number | null;
+  xgDiffPerMatch: number | null;
+}
+
+export interface VenueSplitRow extends MatchSplitRecord {
+  venue: 'H' | 'A';
+  label: 'Home' | 'Away';
+}
+
+export interface FormationSplitRow extends MatchSplitRecord {
+  formation: string;
+  isUntagged: boolean;
+}
+
+export function normalizeMatchFormation(formation?: string | null): string | undefined {
+  const trimmed = (formation ?? '').trim();
+  if (!trimmed || trimmed.toLowerCase() === UNTAGGED_FORMATION.toLowerCase()) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+export function buildMatchSplitRecord(matches: MatchLogEntry[]): MatchSplitRecord {
+  const base = buildBucketRecord(matches);
+  const winPct = base.played > 0 ? Math.round((base.won / base.played) * 100) : 0;
+  const ppg = base.played > 0 ? Number((base.points / base.played).toFixed(2)) : 0;
+  const hasXg = base.xgMatchesCount > 0 && base.xgFor !== null && base.xgAgainst !== null;
+  const xgForPerMatch = hasXg ? Number((base.xgFor! / base.xgMatchesCount).toFixed(2)) : null;
+  const xgAgainstPerMatch = hasXg
+    ? Number((base.xgAgainst! / base.xgMatchesCount).toFixed(2))
+    : null;
+  const xgDiffPerMatch =
+    xgForPerMatch !== null && xgAgainstPerMatch !== null
+      ? Number((xgForPerMatch - xgAgainstPerMatch).toFixed(2))
+      : null;
+
+  return {
+    ...base,
+    winPct,
+    ppg,
+    xgForPerMatch,
+    xgAgainstPerMatch,
+    xgDiffPerMatch,
+  };
+}
+
+export function buildVenueSplits(matches: MatchLogEntry[]): VenueSplitRow[] {
+  const homeMatches: MatchLogEntry[] = [];
+  const awayMatches: MatchLogEntry[] = [];
+  for (const m of matches) {
+    if (m.venue === 'H') homeMatches.push(m);
+    else awayMatches.push(m);
+  }
+  return [
+    { venue: 'H', label: 'Home', ...buildMatchSplitRecord(homeMatches) },
+    { venue: 'A', label: 'Away', ...buildMatchSplitRecord(awayMatches) },
+  ];
+}
+
+export function buildFormationSplits(matches: MatchLogEntry[]): FormationSplitRow[] {
+  const groups = new Map<string, MatchLogEntry[]>();
+  const untagged: MatchLogEntry[] = [];
+
+  for (const m of matches) {
+    const normalized = normalizeMatchFormation(m.formation);
+    if (!normalized) {
+      untagged.push(m);
+      continue;
+    }
+    const list = groups.get(normalized);
+    if (list) list.push(m);
+    else groups.set(normalized, [m]);
+  }
+
+  const taggedRows: FormationSplitRow[] = Array.from(groups.entries())
+    .map(([formation, group]) => ({
+      formation,
+      isUntagged: false,
+      ...buildMatchSplitRecord(group),
+    }))
+    .sort((a, b) => {
+      if (b.played !== a.played) return b.played - a.played;
+      if (b.ppg !== a.ppg) return b.ppg - a.ppg;
+      return a.formation.localeCompare(b.formation);
+    });
+
+  if (untagged.length > 0) {
+    taggedRows.push({
+      formation: UNTAGGED_FORMATION,
+      isUntagged: true,
+      ...buildMatchSplitRecord(untagged),
+    });
+  }
+
+  return taggedRows;
+}
+
+export function extractMatchFormations(matches: MatchLogEntry[]): {
+  formations: string[];
+  hasUntagged: boolean;
+} {
+  const splits = buildFormationSplits(matches);
+  const formations: string[] = [];
+  let hasUntagged = false;
+  for (const row of splits) {
+    if (row.isUntagged) hasUntagged = true;
+    else formations.push(row.formation);
+  }
+  return { formations, hasUntagged };
+}
+
+export function matchesVenueFilter(
+  match: Pick<MatchLogEntry, 'venue'>,
+  filter: MatchVenueFilter,
+): boolean {
+  if (filter === 'all') return true;
+  return match.venue === filter;
+}
+
+export function matchesFormationFilter(
+  match: Pick<MatchLogEntry, 'formation'>,
+  filter: MatchFormationFilter,
+): boolean {
+  if (filter === 'all') return true;
+  const normalized = normalizeMatchFormation(match.formation);
+  if (filter === UNTAGGED_FORMATION) return !normalized;
+  return normalized === filter;
+}
+
+export function updateMatchInList(
+  matches: MatchLogEntry[],
+  updated: MatchLogEntry,
+): MatchLogEntry[] {
+  return matches.map((m) => (m.id === updated.id ? updated : m));
+}
+
+export function removeMatchFromList(
+  matches: MatchLogEntry[],
+  matchId: string,
+): { next: MatchLogEntry[]; removed: MatchLogEntry | null; index: number } {
+  const index = matches.findIndex((m) => m.id === matchId);
+  if (index === -1) {
+    return { next: matches, removed: null, index: -1 };
+  }
+  const removed = matches[index];
+  return {
+    next: [...matches.slice(0, index), ...matches.slice(index + 1)],
+    removed,
+    index,
+  };
+}
+
+export function restoreMatchAtIndex(
+  matches: MatchLogEntry[],
+  entry: MatchLogEntry,
+  index: number,
+): MatchLogEntry[] {
+  if (matches.some((m) => m.id === entry.id)) return matches;
+  const safeIndex = Math.max(0, Math.min(index, matches.length));
+  return [...matches.slice(0, safeIndex), entry, ...matches.slice(safeIndex)];
+}
