@@ -15,8 +15,6 @@ import {
   CURRENT_SCHEMA_VERSION,
   migratePersistedState,
   validateStateSchema,
-  exportBackupJson,
-  importBackupJson,
 } from './fmStorage';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
@@ -311,21 +309,20 @@ test('fmStorage v2 migrates v1 state and persists customSlots, activeShape, appl
     ],
   });
 
-  const exported = await exportBackupJson();
+  const exported = await exportFmStateBackupJson();
   assert.ok(exported);
   mockLocalStorage.clear();
 
-  const imported = await importBackupJson(exported);
-  assert.equal(imported.ok, true);
-  assert.equal(imported.errors.length, 0);
-  assert.equal(imported.state?.schemaVersion, 2);
-  assert.equal(imported.state?.activeShape, '4-2-3-1 DM AM Wide');
-  assert.equal(imported.state?.customSlots?.length, 1);
-  assert.equal(imported.state?.applyToAnalystOnly, true);
-  assert.equal(imported.state?.archivedSaveSnapshots?.length, 1);
+  const imported = await importFmStateBackupJson(exported);
+  assert.ok(imported);
+  assert.equal(imported.schemaVersion, 2);
+  assert.equal(imported.activeShape, '4-2-3-1 DM AM Wide');
+  assert.equal(imported.customSlots?.length, 1);
+  assert.equal(imported.applyToAnalystOnly, true);
+  assert.equal(imported.archivedSaveSnapshots?.length, 1);
 });
 
-test('fmStorage validateStateSchema and importBackupJson reject malformed payloads cleanly', async () => {
+test('fmStorage validateStateSchema and importFmStateBackupJson reject malformed payloads cleanly', async () => {
   const invalidShape = validateStateSchema({
     players: [],
     matches: [],
@@ -341,13 +338,70 @@ test('fmStorage validateStateSchema and importBackupJson reject malformed payloa
   });
   assert.equal(invalidSlots.valid, false);
 
-  const badJson = await importBackupJson('{not valid json');
-  assert.equal(badJson.ok, false);
-  assert.equal(badJson.state, null);
-  assert.ok(badJson.errors.length > 0);
+  const badJson = await importFmStateBackupJson('{not valid json');
+  assert.equal(badJson, null);
 });
 
-test('fmStorage falls back to 150 targets in localStorage on quota error while awaiting IndexedDB', async () => {
+test('fmStorage falls back to 150 targets in localStorage on quota error when IndexedDB is unavailable', async () => {
+  mockLocalStorage.clear();
+  const originalSetItem = mockLocalStorage.setItem;
+  let setAttempts = 0;
+  mockLocalStorage.setItem = (key: string, val: string) => {
+    setAttempts += 1;
+    if (setAttempts === 1) {
+      throw new Error('QuotaExceededError');
+    }
+    return originalSetItem(key, val);
+  };
+
+  try {
+    const manyTargets: RecruitmentTarget[] = Array.from({ length: 220 }, (_, i) => ({
+      uid: 1000 + i,
+      name: `Target ${i}`,
+      age: 21,
+      nationality: 'Belgium',
+      primaryPosition: 'MC',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 400,
+      attributes: { passing: 13 },
+    }));
+
+    const ok = await savePersistedFmState({
+      saveDate: '18/09/2027',
+      nextFixture: 'Dessel Sport',
+      leagueStandingSub: '#3',
+      wageSpend: '£9.7K',
+      balance: '£-710K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: {
+        saveDateLabel: '18/09/2027',
+        nextFixtureLabel: 'Dessel Sport',
+        leagueStandingLabel: '#3',
+        wageComplianceLabel: '£9.7K',
+        balanceLabel: '£-710K',
+        updatedSquad: [samplePlayer],
+        updatedMatches: [sampleMatch],
+        recruitmentTargets: manyTargets,
+      } as never,
+    });
+
+    assert.equal(ok, true);
+    assert.equal(setAttempts, 2);
+
+    const loaded = loadPersistedFmState();
+    assert.equal(loaded?.hydratedFmSave?.recruitmentTargets?.length, 150);
+    assert.equal(loaded?.localStorageCompacted, true);
+
+    await clearPersistedFmState();
+    assert.equal(loadPersistedFmState(), null);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
+});
+
+test('fmStorage writes a single compact shell to localStorage and full targets to IndexedDB when IndexedDB is available', async () => {
   mockLocalStorage.clear();
   const win = (globalThis as unknown as {
     window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
@@ -357,9 +411,6 @@ test('fmStorage falls back to 150 targets in localStorage on quota error while a
   let setAttempts = 0;
   mockLocalStorage.setItem = (key: string, val: string) => {
     setAttempts += 1;
-    if (setAttempts === 1) {
-      throw new Error('QuotaExceededError');
-    }
     return originalSetItem(key, val);
   };
 
@@ -437,11 +488,13 @@ test('fmStorage falls back to 150 targets in localStorage on quota error while a
     });
 
     assert.equal(ok, true);
+    assert.equal(setAttempts, 1);
     assert.equal(idbPutCompleted, true);
     assert.equal(storedTargetCountInIdb, 220);
 
     const loaded = loadPersistedFmState();
-    assert.equal(loaded?.hydratedFmSave?.recruitmentTargets?.length, 150);
+    assert.equal(loaded?.hydratedFmSave, null);
+    assert.equal(loaded?.localStorageCompacted, true);
 
     await clearPersistedFmState();
     assert.equal(idbDeleteCompleted, true);

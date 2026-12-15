@@ -11,18 +11,13 @@ import {
 import {
   ClubGovernanceState,
   LastMatchTacticBlueprint,
-  Pass0ExtractionPayload,
   RecruitmentTarget,
 } from '../types/fmSave';
-import {
-  calculateFinancialRunway,
-  HydratedSaveState,
-} from './fmSaveHydrator';
+import { HydratedSaveState } from './fmSaveHydrator';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { buildShortlistAnalystBlock } from './shortlistAnalystContext';
 import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
-import { formatContractClauseSummary } from './recruitmentHelpers';
 import {
   buildPlayVsInstructionsReport,
   buildThreeTierSquadDepth,
@@ -70,7 +65,6 @@ import {
   formatAgentContractDiscussionsSummary,
   formatBoardRequestsSummary,
   formatCaptaincySummary,
-  formatClubFacilitiesSummary,
   formatPendingContractRenewalsSummary,
   formatPlayerPressingSummary,
   formatPlayerTrainingPlanBadge,
@@ -165,72 +159,6 @@ export function formatCompactPositionRatings(player: PlayerRecord): string {
     return `PosFam[${topTwo.map(([k, v]) => `${k}:${v}`).join(',')}]`;
   }
   return `PosFam[${notable.slice(0, 6).map(([k, v]) => `${k}:${v}`).join(',')}]`;
-}
-
-export function buildTacticalAnalystContext(data: Pass0ExtractionPayload): string {
-  const runway = calculateFinancialRunway(data.monthlyFinances);
-
-  const vacanciesList =
-    (data.jobVacancies || [])
-      .map((v, index) => normalizeJobVacancy(v, index))
-      .map((v) => `${v.role || 'Staff'} at ${v.club || 'Unknown'}`)
-      .join(', ') || 'None';
-
-  const sponsorshipRows = buildSponsorshipPanelRows(
-    filterUsableSponsorshipDeals(data.sponsorships) ?? []
-  );
-  const sponsorshipLine =
-    sponsorshipRows.length > 0
-      ? `\nSponsorship Deals: ${sponsorshipRows
-          .map(
-            (row) =>
-              `${row.name} (${row.type}) ${
-                row.annualValueLabel === '--' ? 'amount --' : `${row.annualValueLabel}/yr`
-              }${row.datesReordered ? ' [dates reordered]' : ''}`
-          )
-          .join(' | ')}`
-      : '';
-
-  const suspensionBlock =
-    data.activeSuspensions && data.activeSuspensions.length > 0
-      ? `\nACTIVE SUSPENSIONS (CHECK COMPETITION SCOPE BEFORE EXCLUDING):\n${data.activeSuspensions
-          .map(
-            (b) =>
-              `- ${b.playerName}: BANNED (${b.matchesRemaining}m · ${b.competitionName} [${b.scope}] · ${b.reason})`
-          )
-          .join('\n')}`
-      : '';
-
-  const squadOverview = data.squad
-    .map((p) => {
-      const extStr =
-        p.contractDetails?.optionalExtensionYears && p.contractDetails.optionalExtensionYears > 0
-          ? `, ClubOpt=+${p.contractDetails.optionalExtensionYears}y`
-          : '';
-      const otherClauses = p.contractDetails?.otherClauses || [];
-      const clauseStr =
-        otherClauses.length > 0
-          ? `, Clauses=[${otherClauses.slice(0, 3).map(formatContractClauseSummary).join('; ')}]`
-          : '';
-      const banStr =
-        p.activeSuspensions && p.activeSuspensions.length > 0
-          ? `, BANNED(${p.activeSuspensions[0].matchesRemaining}m ${p.activeSuspensions[0].scope})`
-          : '';
-      return `- ${p.name} (${p.primaryPosition}, ${formatAge(p.age)}y${extStr}${clauseStr}${banStr}): Badges=[${p.scoutBadges.join(', ')}], Traits=[${p.traits.join(', ')}]`;
-    })
-    .join('\n');
-
-  return `
-=== TACTICAL ANALYST SYSTEM CONTEXT ===
-Club UID: ${data.clubUid}
-Financial Runway Status: ${runway.status} (${runway.runwayMonths} months remaining, Burn Rate: £${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)
-Facilities: ${formatClubFacilitiesSummary(data.facilities)}
-Job Centre Vacancies (feed may include filled roles): ${vacanciesList}${sponsorshipLine}${suspensionBlock}
-
-SQUAD LIST & QUALITATIVE PROFILES:
-${squadOverview}
-=======================================
-`.trim();
 }
 
 export type AnalystReasoningMode = 'deep_high' | 'max_xhigh' | 'fast_lite';
