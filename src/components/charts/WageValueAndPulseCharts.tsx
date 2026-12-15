@@ -74,7 +74,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Wage Value-for-Money
           </h3>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             Impact per £100/wk (players with real wages only) — tap to inspect
           </p>
         </div>
@@ -114,7 +114,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             No paid squad wages decoded yet
           </p>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             Players with missing or £0 wages are excluded so value scores stay honest.
           </p>
         </div>
@@ -200,14 +200,14 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          <h3 className="type-section-title text-slate-900 dark:text-white">
             Matchday xG Pulse
           </h3>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             Last {pulse.length} competitive fixtures (League &amp; Cup only) — tap a bar
           </p>
         </div>
-        <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+        <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
           +xG above · -xG below
         </span>
       </div>

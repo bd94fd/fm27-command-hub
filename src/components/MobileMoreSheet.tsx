@@ -322,7 +322,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         <div className="px-4 pb-3 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base font-bold text-white truncate">More</h2>
-            <p className="text-micro text-slate-400 truncate">
+            <p className="type-body text-slate-400 truncate">
               {hasLoadedSave
                 ? `${clubName}${saveDate && saveDate !== '--' ? ` · ${saveDate}` : ''}`
                 : 'Awaiting .fm Save'}
@@ -347,7 +347,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         >
           {/* 1. Tidy 3×3 Quick-Jump Grid matching the matchday-first strip */}
           <section aria-label="Club sections" className="space-y-1.5">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-0.5">
+            <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400 px-0.5">
               Jump To
             </h3>
             <div className="grid grid-cols-3 gap-1.5">
@@ -413,7 +413,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
           {/* 2. Compact 2-Column App & Reference Tools */}
           <section aria-label="App and data tools" className="space-y-1.5">
-            <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400 px-0.5">
+            <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400 px-0.5">
               Tools &amp; Data
             </h3>
             <div className="grid grid-cols-2 gap-1.5">
@@ -600,7 +600,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
             {storageDetailsOpen && (
               <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
-                <p className="text-micro text-slate-300 leading-snug">
+                <p className="type-body text-slate-300 leading-snug">
                   {cacheSummary.subline}
                 </p>
                 <div className="grid grid-cols-2 gap-2 text-micro">
@@ -617,7 +617,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </div>
                   </div>
                 </div>
-                <p className="text-micro text-slate-400 leading-snug">
+                <p className="type-body text-slate-400 leading-snug">
                   {cacheSummary.offlineNote}
                 </p>
 
@@ -658,7 +658,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   </button>
                   <p
                     id="usage-signals-note"
-                    className="text-2xs text-slate-400 leading-snug"
+                    className="type-body text-slate-400 leading-snug"
                   >
                     Only section and feature names, an app version and a time. Never
                     save files, club or player names, prompts or a device ID.

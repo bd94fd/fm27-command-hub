@@ -135,7 +135,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
               {renderSlot(row.development, 'Development', 'No U22')}
             </div>
 
-            <p className="text-micro text-slate-600 dark:text-slate-400">
+            <p className="type-body text-slate-600 dark:text-slate-400">
               {row.explanation}
             </p>
           </div>

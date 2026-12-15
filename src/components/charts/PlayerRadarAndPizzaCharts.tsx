@@ -152,7 +152,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                 y={ly + 12}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className="fill-emerald-400 text-3xs font-mono tabular-nums"
+                className="fill-emerald-400 type-meta font-mono tabular-nums"
               >
                 {pVal}
                 {comparePlayer
@@ -537,7 +537,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
                 y={ly - 4}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className={`text-3xs font-semibold ${
+                className={`type-meta font-semibold ${
                   isSelected || isRoleKey ? 'fill-white font-bold' : 'fill-slate-300'
                 }`}
               >
@@ -548,7 +548,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
                 y={ly + 6}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className="fill-emerald-300 text-3xs font-mono tabular-nums"
+                className="fill-emerald-300 type-meta font-mono tabular-nums"
               >
                 {rawVal} ({pct}p)
               </text>
@@ -593,7 +593,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
               <span className="h-2.5 w-2.5 rounded-md border border-white bg-slate-700" /> White rim = Key for Role
             </span>
           </div>
-          <p className="text-2xs text-slate-500 text-center max-w-xs">
+          <p className="type-body text-slate-500 text-center max-w-xs">
             Tap any slice to inspect. E.g. <span className="font-mono text-slate-300">85p</span> means higher than 85% of {useSquadBaseline ? 'your squad' : 'the division baseline'}.
           </p>
         </>
@@ -840,7 +840,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
                 y={ly - 4}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className={`text-3xs font-semibold ${
+                className={`type-meta font-semibold ${
                   isSelected ? 'fill-white' : 'fill-slate-300'
                 }`}
               >
@@ -851,7 +851,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
                 y={ly + 7}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className="fill-emerald-300 text-3xs font-mono tabular-nums"
+                className="fill-emerald-300 type-meta font-mono tabular-nums"
               >
                 {slice.value} ({slice.percentile}p)
               </text>

@@ -34,19 +34,67 @@ test('the desktop tab strip meets the 24px minimum target size', () => {
   assert.doesNotMatch(header, /md:min-h-0 flex items-center text-base/, 'the old 28px brand link is gone');
 });
 
-test('filled emerald pills keep readable text in both themes', () => {
+test('filled emerald and amber CTAs keep readable WCAG AA contrast in both themes', () => {
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.tsx') && read(full).includes('bg-emerald-600 text-white')) {
-        offenders.push(full);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx')) continue;
+      const src = read(full);
+      // Inspect quoted className strings and ternary class branches
+      const literals = src.matchAll(/(?:className\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\}))|'([^']*)'/g);
+      for (const m of literals) {
+        const cls = m[1] ?? m[2] ?? m[3] ?? '';
+        // Solid bg-emerald-600 or bg-amber-600 (excluding translucent tints like bg-emerald-600/15 and hover: variants)
+        const hasSolidLowContrastBg =
+          /(?:^|\s)(?:focus:)?bg-(?:emerald|amber)-600(?:\s|$)/.test(cls);
+        const hasWhiteText = /(?:^|\s)(?:focus:)?text-white(?:\s|$)/.test(cls);
+        const hasDarkTextOverride =
+          /(?:^|\s)dark:(?:focus:)?text-slate-950(?:\s|$)/.test(cls);
+        if (hasSolidLowContrastBg && hasWhiteText && !hasDarkTextOverride) {
+          offenders.push(`${full}: ${cls.trim().slice(0, 120)}`);
+        }
       }
     }
   };
   walk('src');
-  assert.deepEqual(offenders, [], 'white on emerald-600 is 3.65:1; use emerald-700 or dark text');
+  assert.deepEqual(
+    offenders,
+    [],
+    'solid emerald-600 / amber-600 with white text fails WCAG AA (3.65:1); use emerald-700/amber-700 + dark:bg-emerald-500/dark:bg-amber-400 dark:text-slate-950'
+  );
+});
+
+test('dark-mode muted slate text and placeholders stay at slate-400 or brighter', () => {
+  const offenders: string[] = [];
+  const forbidden = /\b(?:dark:text-slate-[56]00|placeholder:text-slate-[56]00)\b/;
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx')) continue;
+      const lines = read(full).split('\n');
+      lines.forEach((line, idx) => {
+        const match = line.match(forbidden);
+        if (match) {
+          offenders.push(`${full}:${idx + 1} (${match[0]})`);
+        }
+      });
+    }
+  };
+  walk('src');
+  assert.deepEqual(
+    offenders,
+    [],
+    'dark:text-slate-500/600 and placeholder:text-slate-500/600 fail WCAG AA on dark slate surfaces; use slate-400'
+  );
 });
 
 test('the empty-state hint is not the muted grey that failed the contrast check', () => {

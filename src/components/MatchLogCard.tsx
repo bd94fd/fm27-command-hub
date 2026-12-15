@@ -106,7 +106,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </span>
             {xgDelta !== null && (
               <>
-                <span aria-hidden="true" className="text-micro text-slate-400 dark:text-slate-600">
+                <span aria-hidden="true" className="text-micro text-slate-400 dark:text-slate-400">
                   ·
                 </span>
                 <span
@@ -306,7 +306,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   type="button"
                   disabled={isLoadingAi}
                   onClick={onRequestAiDebrief}
-                  className="min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-3 py-1.5 text-xs sm:text-micro font-semibold text-white transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer whitespace-nowrap"
                 >
                   {isLoadingAi ? 'Analyzing…' : 'Deep AI Debrief'}
                 </button>

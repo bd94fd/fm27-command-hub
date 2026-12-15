@@ -458,7 +458,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
                   {wins}W-{draws}D-{losses}L
                 </span>
-                <span className="text-slate-400 dark:text-slate-500 shrink-0">·</span>
+                <span className="text-slate-400 dark:text-slate-400 shrink-0">·</span>
                 <span className="truncate text-slate-700 dark:text-slate-300">
                   {ppg.toFixed(2)} PPG · {activeScopeLabel}
                 </span>
@@ -469,18 +469,18 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           <div className={showMobileSummary ? 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3' : 'hidden md:block space-y-2 sm:space-y-3'}>
             <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div>
-                <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span>Match Analytics</span>
-                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="type-section-title text-white">Match Analytics</h2>
+                  <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-300">
                     {activeScopeLabel}
                   </span>
                 </div>
-                <p className="hidden sm:block text-micro text-slate-400 mt-0.5">
+                <p className="hidden sm:block type-body text-slate-400 mt-1">
                   Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and match log together.
                 </p>
               </div>
               {liveLeagueRecord && (
-                <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 sm:px-2.5 sm:py-1 text-2xs sm:text-micro font-mono text-emerald-300 font-semibold">
+                <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-mono text-emerald-300 font-semibold">
                   {liveLeagueRecord}
                 </span>
               )}
@@ -530,18 +530,18 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     isActive ? card.activeCls : card.idleCls
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 text-2xs font-bold uppercase tracking-wider">
+                  <div className="flex items-center justify-between gap-1 type-label">
                     <span className={`truncate ${card.accent}`}>{card.label}</span>
-                    <span className="font-mono text-slate-300 shrink-0">{card.rec.played}</span>
+                    <span className="font-mono text-sm font-bold text-slate-200 shrink-0">{card.rec.played}</span>
                   </div>
                   {card.rec.played === 0 ? (
-                    <div className="mt-1 text-micro text-slate-400">0 GP</div>
+                    <div className="mt-1 text-xs text-slate-400">0 GP</div>
                   ) : (
-                    <div className="mt-0.5 sm:mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-2xs sm:text-micro">
+                    <div className="mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-xs sm:text-sm">
                       <span className="text-white font-semibold">
                         {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:{card.rec.goalsAgainst})
                       </span>
-                      <span className="text-2xs text-slate-400">
+                      <span className="type-meta text-slate-300">
                         {card.rec.xgDiff !== null
                           ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
                           : 'No xG'}
@@ -556,46 +556,46 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           {/* 4-Card Synced KPI Strip */}
           {filteredMatches.length > 0 && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-                <div className="text-2xs uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+                <div className="type-label text-slate-400">
                   Record &amp; Pace
                 </div>
-                <div className="mt-0.5 font-mono tabular-nums font-bold text-white">
+                <div className="mt-1 type-kpi-value text-white">
                   {wins}W-{draws}D-{losses}L
                 </div>
-                <div className="text-2xs font-mono text-emerald-300">
+                <div className="mt-1 type-meta font-mono text-emerald-300">
                   {ppg.toFixed(2)} PPG · {winPct}% Win
                 </div>
-                <div className="text-2xs font-mono text-slate-400">
+                <div className="type-meta font-mono text-slate-400">
                   Scope: {ppgScopeLabel}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-                <div className="text-2xs uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+                <div className="type-label text-slate-400">
                   Goals &amp; Shutouts
                 </div>
-                <div className="mt-0.5 font-mono tabular-nums font-bold text-white">
+                <div className="mt-1 type-kpi-value text-white">
                   {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                  <span className="text-micro font-normal text-slate-400">
+                  <span className="text-sm font-semibold text-slate-400">
                     ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
                     {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
                   </span>
                 </div>
-                <div className="text-2xs font-mono text-sky-300">
+                <div className="mt-1 type-meta font-mono text-sky-300">
                   {filteredXgStats.cleanSheets} Clean Sheet{filteredXgStats.cleanSheets === 1 ? '' : 's'}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-                <div className="text-2xs uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+                <div className="type-label text-slate-400">
                   xG &amp; Finishing
                 </div>
                 {filteredXgStats.count > 0 ? (
                   <>
-                    <div className="mt-0.5 font-mono tabular-nums font-bold text-white">
+                    <div className="mt-1 type-kpi-value text-white">
                       {filteredXgStats.totalXgFor.toFixed(2)} – {filteredXgStats.totalXgAgainst.toFixed(2)}
                     </div>
                     <div
-                      className={`text-2xs font-mono ${
+                      className={`mt-1 type-meta font-mono ${
                         filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0
                           ? 'text-emerald-300'
                           : 'text-rose-300'
@@ -608,15 +608,15 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     </div>
                   </>
                 ) : (
-                  <div className="mt-1 text-micro text-slate-400">No xG tracked</div>
+                  <div className="mt-1 type-meta text-slate-400">No xG tracked</div>
                 )}
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-                <div className="text-2xs uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+                <div className="type-label text-slate-400">
                   Home vs Away
                 </div>
-                <div className="mt-0.5 font-mono tabular-nums text-micro text-white">
-                  H: <strong>{filteredXgStats.homeRecord}</strong>
+                <div className="mt-1 type-kpi-value text-white">
+                  H: {filteredXgStats.homeRecord}
                 </div>
                 <div className="font-mono tabular-nums text-micro text-slate-300">
                   A: <strong>{filteredXgStats.awayRecord}</strong>

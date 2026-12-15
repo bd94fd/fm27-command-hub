@@ -89,7 +89,7 @@ export function EngineTab({
           </div>
         )}
         {roleProfile.watchOut && (
-          <p className="text-micro text-amber-200/90 leading-snug">
+          <p className="type-body text-amber-200/90 leading-snug">
             {roleProfile.watchOut}
           </p>
         )}
@@ -100,7 +100,7 @@ export function EngineTab({
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 sm:p-4 space-y-1 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <span className="text-2xs uppercase tracking-wider text-slate-400">Physical</span>
-            <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-3xs sm:text-2xs font-semibold text-emerald-300">
+            <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 type-meta font-semibold text-emerald-300">
               {analysis.physical.tier}
             </span>
           </div>
@@ -137,7 +137,7 @@ export function EngineTab({
           <div className="flex flex-wrap items-center justify-between gap-1">
             <span className="text-2xs uppercase tracking-wider text-slate-400">Durability</span>
             <span
-              className={`rounded-md border px-1.5 py-0.5 text-3xs sm:text-2xs font-semibold ${durabilityBadgeClass(
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${durabilityBadgeClass(
                 analysis.physical.durability.tier
               )}`}
             >

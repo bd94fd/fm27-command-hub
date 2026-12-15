@@ -71,7 +71,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
             {report.headline}
           </p>
           {report.financeLine && (
-            <p className="text-micro text-slate-500 dark:text-slate-400">
+            <p className="type-body text-slate-500 dark:text-slate-400">
               {report.financeLine}
             </p>
           )}
@@ -142,7 +142,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
               <div className="font-mono text-micro text-emerald-300">
                 {award.statHighlight}
               </div>
-              <p className="text-micro text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
                 {award.rationale}
               </p>
             </div>

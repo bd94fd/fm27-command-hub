@@ -123,7 +123,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {entry.cupBanOnly && (
-                    <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 text-3xs text-amber-300">
+                    <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 type-pitch-chip text-amber-300">
                       CUP
                     </span>
                   )}

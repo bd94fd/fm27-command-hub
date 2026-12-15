@@ -104,7 +104,7 @@ export function OverviewTab({
       <p className="text-sm text-slate-200 leading-relaxed">
         {analysis.scoutingVerdict}
       </p>
-      <p className="text-micro text-slate-400">
+      <p className="type-body text-slate-400">
         Stars ({player.ability.toFixed(1)}★ / {player.potential.toFixed(1)}★) are measured relative to your current squad.
       </p>
     </div>
@@ -171,7 +171,7 @@ export function OverviewTab({
                     {up.tierLabel}
                   </span>
                 </div>
-                <p className="text-micro text-slate-300 leading-snug">
+                <p className="type-body text-slate-300 leading-snug">
                   {up.whyUpgradeOrHold}
                 </p>
               </div>
@@ -220,8 +220,8 @@ export function OverviewTab({
             <div className="text-2xs uppercase tracking-wider text-sky-400 font-semibold">
               Active Tactic &amp; Promise Alignment
             </div>
-            <p className="text-micro text-slate-200">{cardIntel.tacticalFitNote}</p>
-            <p className="text-micro text-amber-300">
+            <p className="type-body text-slate-200">{cardIntel.tacticalFitNote}</p>
+            <p className="type-body text-amber-300">
               {cardIntel.promiseTag || 'Playing-time promise currently aligned with minutes'}
             </p>
           </div>
@@ -246,7 +246,7 @@ export function OverviewTab({
                     {s.value}/20
                   </span>
                 </div>
-                <p className="text-micro text-slate-400">{s.summary}</p>
+                <p className="type-body text-slate-400">{s.summary}</p>
               </div>
             ))}
           </div>
@@ -272,7 +272,7 @@ export function OverviewTab({
                     {w.value}/20
                   </span>
                 </div>
-                <p className="text-micro text-slate-400">{w.summary}</p>
+                <p className="type-body text-slate-400">{w.summary}</p>
               </div>
             ))}
           </div>
@@ -366,7 +366,7 @@ export function OverviewTab({
         <div className="text-xs font-semibold text-white">
           {analysis.physical.durability.headline}
         </div>
-        <p className="text-micro text-slate-400 leading-relaxed">
+        <p className="type-body text-slate-400 leading-relaxed">
           {analysis.physical.durability.advice}
         </p>
       </div>
@@ -395,7 +395,7 @@ export function OverviewTab({
             </div>
           ) : null;
         })()}
-        <p className="text-micro text-slate-400 leading-relaxed">
+        <p className="type-body text-slate-400 leading-relaxed">
           {analysis.development.note}
         </p>
       </div>

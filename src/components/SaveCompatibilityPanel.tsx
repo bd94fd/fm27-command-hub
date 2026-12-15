@@ -112,7 +112,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
       </div>
 
       <p
-        className={`flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-micro ${
+        className={`flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 type-body ${
           compatibility.needsAttention
             ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200'
             : 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
@@ -157,9 +157,9 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                   layout {row.layoutBase ?? '--'}
                 </span>
               </div>
-              <p className="text-micro text-slate-400">{row.note}</p>
+              <p className="type-body text-slate-400">{row.note}</p>
               {row.fieldsChanged.length > 0 && (
-                <p className="text-micro text-slate-400">
+                <p className="type-body text-slate-400">
                   Changed: {row.fieldsChanged.join(' · ')}
                 </p>
               )}
@@ -178,7 +178,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                 Unsupported
               </span>
             </div>
-            <p className="text-micro text-slate-400">
+            <p className="type-body text-slate-400">
               The Hub does not trust FM27 fields. Import a supported 27.0 or 27.1
               save.
             </p>

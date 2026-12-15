@@ -130,7 +130,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         Currently in {b.inActiveGroup} — remove from group
                       </div>
                     )}
-                    <p className="text-micro text-slate-300">{b.reason}</p>
+                    <p className="type-body text-slate-300">{b.reason}</p>
                   </div>
                 ))}
               </div>
@@ -170,7 +170,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     <div className="text-micro text-slate-400">
                       {g.members.join(', ')}
                     </div>
-                    <p className="text-micro text-slate-300">{g.note}</p>
+                    <p className="type-body text-slate-300">{g.note}</p>
                   </div>
                 ))}
               </div>
@@ -229,7 +229,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         ))}
                       </div>
                     </div>
-                    <p className="text-micro text-slate-400">{g.rationale}</p>
+                    <p className="type-body text-slate-400">{g.rationale}</p>
                   </div>
                 ))}
               </div>
@@ -259,7 +259,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         {y.suggestedGroupLabel}
                       </span>
                     </div>
-                    <p className="text-micro text-slate-300">{y.reason}</p>
+                    <p className="type-body text-slate-300">{y.reason}</p>
                   </div>
                 ))}
               </div>

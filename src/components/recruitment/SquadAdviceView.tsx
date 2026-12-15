@@ -203,14 +203,14 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               {/* Compact 1-line mobile stat strip (wage, contract, mins, value) */}
               <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
                 <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw)}</span>
-                <span className="text-slate-600">·</span>
+                <span className="text-slate-400">·</span>
                 <span className={contractUrgencyCls}>
                   Exp {formatContractExpiry(p.expires)}
                   {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
                 </span>
-                <span className="text-slate-600">·</span>
+                <span className="text-slate-400">·</span>
                 <span>{p.apps || 0}g/{p.minutes}m</span>
-                <span className="text-slate-600">·</span>
+                <span className="text-slate-400">·</span>
                 <span className="text-emerald-300">{marketValueText}</span>
               </div>
 
@@ -336,7 +336,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         {best.budget.feeLabel}
                       </span>
                     </div>
-                    <p className="text-micro text-slate-300 leading-snug">
+                    <p className="type-body text-slate-300 leading-snug">
                       {best.whyUpgradeOrHold}
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

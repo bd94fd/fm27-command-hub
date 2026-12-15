@@ -87,7 +87,7 @@ const MetaExplainer: React.FC<{
             {current.toFixed(1)} now
             {potential > current ? `, up to ${potential.toFixed(1)} at full potential` : ''}
           </h3>
-          <p className="text-micro text-slate-400 mt-0.5">
+          <p className="type-body text-slate-400 mt-0.5">
             Tier {meta.tier}
             {meta.isGoalkeeper ? ' · goalkeeper weights' : ' · outfield weights'}
           </p>
@@ -105,15 +105,15 @@ const MetaExplainer: React.FC<{
       </div>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-300">
+        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
           What the score measures
         </h4>
-        <p className="mt-1 text-micro leading-snug text-slate-300">
+        <p className="mt-1 type-body leading-snug text-slate-300">
           A single 1 to 20 score for how much a player adds in the match
           engine. We weight the attributes that FM-Arena match testing rates as
           most influential, then average the result.
         </p>
-        <p className="mt-1.5 text-micro leading-snug text-slate-400">
+        <p className="mt-1.5 type-body leading-snug text-slate-400">
           Outfield weights lead with pace (20.5), acceleration (20.4), jumping
           reach (11.6), dribbling (9.8) and balance (5.3). Keepers lead with
           reflexes (12.8), agility (8.0), acceleration (4.7), pace (3.5) and
@@ -131,7 +131,7 @@ const MetaExplainer: React.FC<{
             ))}
           </ul>
         )}
-        <p className="mt-1.5 text-micro leading-snug text-slate-400">
+        <p className="mt-1.5 type-body leading-snug text-slate-400">
           Pot is the ceiling if the player reaches full potential. We take the
           gap between current and potential ability stars, multiply by 1.15, and
           scale it by age: full uplift to 21, 65% to 24, then 25%. The result
@@ -140,7 +140,7 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-300">
+        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
           How it differs from other scores
         </h4>
         <dl className="mt-1 space-y-1.5 text-micro leading-snug">
@@ -165,7 +165,7 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-300">
+        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
           Tier legend
         </h4>
         <ul className="mt-1 space-y-1 text-micro">
@@ -184,7 +184,7 @@ const MetaExplainer: React.FC<{
             );
           })}
         </ul>
-        <p className="mt-1.5 text-micro leading-snug text-slate-500">
+        <p className="mt-1.5 type-body leading-snug text-slate-500">
           The weights follow public FM-Arena testing, so treat them as a guide
           rather than official Sports Interactive data. Meta and Pot stay the
           same whatever tactic you pick. Best Fit % and stars do not.

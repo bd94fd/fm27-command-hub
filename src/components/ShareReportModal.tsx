@@ -196,7 +196,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       header={
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-slate-100">Share &amp; export</h2>
-          <p className="text-micro text-slate-400">
+          <p className="type-body text-slate-400">
             Pick a report below — CSV, PNG and Print all export that report.
           </p>
         </div>
@@ -204,7 +204,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     >
       <div className="space-y-4">
         <section className="space-y-2" aria-label="Choose a report">
-          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
             1. Choose report
           </h3>
           <div
@@ -231,11 +231,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               );
             })}
           </div>
-          <p className="text-micro text-slate-400">{REPORT_HINTS[kind]}</p>
+          <p className="type-body text-slate-400">{REPORT_HINTS[kind]}</p>
         </section>
 
         <section className="space-y-2" aria-label="Export actions">
-          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
             2. Export {REPORT_LABELS[kind]}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -289,7 +289,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         </section>
 
         <section className="space-y-2" aria-label="Report card preview">
-          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
             {cardModel.title} preview
           </h3>
           <div className="flex items-start gap-3">
@@ -317,7 +317,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         </section>
 
         <section className="space-y-2" aria-label="What the shared link contains">
-          <h3 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
             What the club summary link shows
           </h3>
           <ul className="space-y-1 text-micro text-slate-300 list-disc pl-4">
@@ -325,7 +325,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p className="text-micro text-slate-400">
+          <p className="type-body text-slate-400">
             The link carries this summary inside the address, so it works without a server.
             Anyone you send it to sees a read-only page and nothing is written to their save or
             yours.
@@ -359,7 +359,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           )}
         </section>
 
-        <p className="flex items-start gap-2 text-micro text-slate-400 border-t border-slate-800 pt-3">
+        <p className="flex items-start gap-2 type-body text-slate-400 border-t border-slate-800 pt-3">
           <FileText className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-500" />
           <span>
             Exports are made on this device from the save you loaded. Nothing is uploaded, and no

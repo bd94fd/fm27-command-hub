@@ -1378,7 +1378,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   title={activePreFlightValidation.fields.boardPromises.detail}
                   className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-micro font-medium text-slate-500 dark:text-slate-400"
                 >
-                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0" />
                   Board Promises · None active
                 </span>
               )}
@@ -1449,7 +1449,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <div className="font-bold text-amber-200 leading-snug">
                   Sync Status Warning · {activePreFlightValidation.warningTitle}
                 </div>
-                <p className="text-micro text-amber-100/90 leading-relaxed">
+                <p className="type-body text-amber-100/90 leading-relaxed">
                   {activePreFlightValidation.warningMessage}
                 </p>
               </div>
@@ -2035,7 +2035,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <h3 className="text-xs font-bold text-slate-900 dark:text-white">
                   FM27 Binary Calibration Lab
                 </h3>
-                <p className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
+                <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
                   Optional advanced inspector for raw tactic role bytes, team instructions, and save diffs.
                 </p>
               </div>

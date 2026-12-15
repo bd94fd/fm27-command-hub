@@ -34,7 +34,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
             </h3>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             {leaderboard.headline}
           </p>
         </div>

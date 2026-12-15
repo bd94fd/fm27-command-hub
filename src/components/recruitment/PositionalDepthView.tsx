@@ -199,7 +199,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 </span>
                               </span>
                               <span
-                                className={`shrink-0 rounded-md px-1.5 py-0.5 text-3xs font-bold ${
+                                className={`shrink-0 rounded-md px-1.5 py-0.5 type-meta font-bold ${
                                   m.isActionable
                                     ? 'bg-emerald-500/20 text-emerald-300'
                                     : 'bg-amber-500/20 text-amber-300'
@@ -260,12 +260,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {formatWeeklyWage(p.wagePw)}
                               </span>
                               {isTeenStarter && (
-                                <span className="rounded-md bg-emerald-500/20 px-1 text-3xs font-bold text-emerald-300">
+                                <span className="rounded-md bg-emerald-500/20 px-1 type-meta font-bold text-emerald-300">
                                   Young Starter
                                 </span>
                               )}
                               {isSurplus && (
-                                <span className="rounded-md bg-rose-500/20 px-1 text-3xs font-bold text-rose-300">
+                                <span className="rounded-md bg-rose-500/20 px-1 type-meta font-bold text-rose-300">
                                   Surplus
                                 </span>
                               )}
@@ -308,7 +308,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
                               <span
-                                className={`rounded-md px-1.5 py-0.2 text-3xs font-bold ${
+                                className={`rounded-md px-1.5 py-0.2 type-meta font-bold ${
                                   isStarterQual
                                     ? 'bg-emerald-500/20 text-emerald-300'
                                     : 'bg-teal-500/20 text-teal-200'
@@ -316,7 +316,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               >
                                 {isStarterQual ? 'Starter Level' : 'Rotation Ready'}
                               </span>
-                              <span className="text-3xs font-mono text-slate-400">
+                              <span className="type-meta font-mono text-slate-400">
                                 {formatWeeklyWage(p.wagePw)}
                               </span>
                             </div>
@@ -385,7 +385,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
                               <span
-                                className={`rounded-md px-1.5 py-0.2 text-3xs font-semibold ${
+                                className={`rounded-md px-1.5 py-0.2 type-meta font-semibold ${
                                   isDeveloping
                                     ? 'bg-sky-500/15 text-sky-300'
                                     : 'bg-slate-800 text-slate-400'
@@ -394,7 +394,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {isDeveloping ? 'Developing U21' : 'Raw Academy'}
                               </span>
                               {isHighCeiling && (
-                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.2 text-3xs font-semibold text-amber-300">
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.2 type-meta font-semibold text-amber-300">
                                   High Ceiling
                                 </span>
                               )}

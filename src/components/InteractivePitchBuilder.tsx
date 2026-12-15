@@ -737,7 +737,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 onClick={() => setLineupMode('bteam')}
                 className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'bteam'
-                    ? 'bg-amber-600 text-white'
+                    ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -1011,7 +1011,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         : 'bg-slate-950/85 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
                   }`}
                 >
-                  <div className="text-3xs sm:text-2xs font-mono font-bold leading-tight whitespace-nowrap truncate">
+                  <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate">
                     {slot.label}
                     {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
                   </div>
@@ -1023,7 +1023,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   <div className="sm:hidden flex justify-center">
                     <span
                       aria-label={lensBadge.ariaLabel}
-                      className={`inline-block rounded-md px-1 py-px text-3xs font-mono font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
+                      className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
                         lensBadge.tone,
                         isSelected
                       )}`}
@@ -1031,7 +1031,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       {lensBadge.text}
                     </span>
                   </div>
-                  <div className="hidden sm:block text-3xs leading-tight opacity-85 truncate">
+                  <div className="hidden sm:block type-pitch-chip leading-tight opacity-85 truncate">
                     {pitchLens === 'roles'
                       ? formatCompactPitchRole(rawNodeRole)
                       : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
@@ -1113,10 +1113,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       isActiveLane ? 'ring-2 ring-white/80' : ''
                     }`}
                   >
-                    <div className="text-3xs sm:text-2xs font-bold truncate">
+                    <div className="type-pitch-chip sm:text-2xs font-bold truncate">
                       {lane.lane}
                     </div>
-                    <div className="text-3xs sm:text-2xs font-mono">
+                    <div className="type-pitch-chip sm:text-2xs">
                       {lane.status} ({lane.coverageCount})
                     </div>
                   </button>
@@ -1173,7 +1173,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     Tap any player or lane above for details
                   </span>
                 </div>
-                <p className="text-micro leading-relaxed text-slate-300">
+                <p className="type-body leading-relaxed text-slate-300">
                   <strong className="text-white">Rest Defence</strong> is the shape your
                   team stays in <em>while you have the ball</em> so you don&apos;t get
                   caught on the counter-attack the instant you lose possession. Your{' '}
@@ -1424,7 +1424,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>{alert.title}</span>
                     </div>
-                    <p className="mt-0.5 text-micro opacity-90">
+                    <p className="mt-0.5 type-body opacity-90">
                       {alert.detail}
                     </p>
                   </div>

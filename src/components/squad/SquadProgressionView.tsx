@@ -408,7 +408,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400">
                   Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical Score)
                 </h3>
-                <p className="text-micro text-slate-500 dark:text-slate-400">
+                <p className="type-body text-slate-500 dark:text-slate-400">
                   Brand-new player UIDs since {progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.
                 </p>
               </div>

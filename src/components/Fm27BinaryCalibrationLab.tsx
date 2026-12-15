@@ -659,7 +659,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               </div>
                             </td>
                             {showTechnicalDetails && (
-                              <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
+                              <td className="py-2.5 px-3 align-top font-mono text-xs tabular-nums">
                                 <div className="text-slate-200">{ipCore || 'No bits'}</div>
                                 <div
                                   className={
@@ -697,7 +697,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               </select>
                             </td>
                             {showTechnicalDetails && (
-                              <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
+                              <td className="py-2.5 px-3 align-top font-mono text-xs tabular-nums">
                                 <div className="text-slate-200">{oopCore || 'No bits'}</div>
                                 <div
                                   className={
@@ -820,7 +820,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             <span className="text-slate-400">
                               TI[{String(b.index).padStart(2, '0')}]
                             </span>
-                            <span className={isNonZero ? 'text-white font-semibold' : 'text-slate-600'}>
+                            <span className={isNonZero ? 'text-white font-semibold' : 'text-slate-400'}>
                               {b.hex}
                             </span>
                           </div>
@@ -938,7 +938,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 tiBindLabel
                               )
                             }
-                            className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 px-3 font-semibold text-white whitespace-nowrap"
+                            className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3 font-semibold text-white dark:text-slate-950 whitespace-nowrap"
                           >
                             Save Rule
                           </button>
@@ -1110,7 +1110,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     type="button"
                     onClick={() => diffFileInputRef.current?.click()}
                     disabled={Boolean(diffLoadingMsg)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3.5 text-xs font-semibold text-white dark:text-slate-950 transition-colors whitespace-nowrap"
                   >
                     <Upload className="h-3.5 w-3.5" /> Load Comparison .fm Save
                   </button>
@@ -1167,7 +1167,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     Load a second <span className="font-mono">.fm</span> save above (or upload two
                     saves in your Career Journey) to run a binary diff.
                   </p>
-                  <p className="text-micro text-slate-500">
+                  <p className="type-body text-slate-500">
                     Tip: Change one IP/OOP role or one Team Instruction in FM27, save to a test slot,
                     and drop it here—your active career stays untouched.
                   </p>
@@ -1387,16 +1387,16 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <tbody className="divide-y divide-slate-800/80">
                             {diffReport.governanceByteDiffs.slice(0, 25).map((g, i) => (
                               <tr key={`${g.section}-${g.anchorLabel}-${g.relOffset}-${i}`}>
-                                <td className="py-2 px-3 font-mono text-micro text-slate-200">
+                                <td className="py-2 px-3 font-mono text-xs text-slate-200">
                                   {g.section}.{g.anchorLabel}
                                 </td>
-                                <td className="py-2 px-3 font-mono text-micro tabular-nums text-slate-400">
+                                <td className="py-2 px-3 font-mono text-xs tabular-nums text-slate-400">
                                   +{g.relOffset}
                                 </td>
-                                <td className="py-2 px-3 font-mono text-micro tabular-nums text-slate-200">
+                                <td className="py-2 px-3 font-mono text-xs tabular-nums text-slate-200">
                                   {g.beforeU8} → {g.afterU8} ({g.delta >= 0 ? `+${g.delta}` : g.delta})
                                 </td>
-                                <td className="py-2 px-3 text-micro text-slate-400">
+                                <td className="py-2 px-3 text-xs text-slate-400">
                                   {g.plausibleRatingCandidate
                                     ? 'Rating 0–100 candidate'
                                     : g.plausibleGradeCandidate
