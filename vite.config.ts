@@ -453,7 +453,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -551,7 +551,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/](?:analystMarkdown|listboxKeyboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

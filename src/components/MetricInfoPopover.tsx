@@ -7,15 +7,16 @@
  * or sits behind z-50 detail sheets.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
+import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
+import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 import {
   getMetricExplainer,
   type MetricExplainerId,
 } from '../utils/metricExplainers';
-import { usePopoverDialog } from '../hooks/usePopoverDialog';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -29,60 +30,28 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
   className = '',
 }) => {
   const entry = getMetricExplainer(metricId);
-  const [open, setOpen] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const baseId = useId();
+  const dialogId = `${baseId}-dialog`;
+  const headingId = `${baseId}-heading`;
 
-  const close = useCallback(() => {
-    setOpen(false);
-  }, []);
-
-  const updatePosition = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    const narrow = window.innerWidth < 640;
-    setIsNarrow(narrow);
-    if (narrow) {
-      setCoords(null);
-      return;
-    }
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.min(POPOVER_MAX_WIDTH, window.innerWidth - 16);
-    const left = Math.min(Math.max(8, rect.left - 8), window.innerWidth - width - 8);
-    const preferBelow = rect.bottom + 180 <= window.innerHeight;
-    const top = preferBelow
-      ? rect.bottom + 6
-      : Math.max(8, rect.top - 160);
-    setCoords({ top, left });
-  }, []);
+  const {
+    open,
+    isNarrow,
+    coords,
+    triggerRef,
+    panelRef,
+    closePopover,
+    togglePopover,
+  } = useAnchoredPopover({
+    maxWidth: POPOVER_MAX_WIDTH,
+    align: 'left',
+    estimatedHeight: 180,
+  });
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (open) {
-      close();
-      return;
-    }
-    updatePosition();
-    setOpen(true);
+    togglePopover();
   };
-
-  usePopoverDialog({
-    isOpen: open,
-    isNarrow,
-    onClose: close,
-    triggerRef,
-    panelRef,
-  });
-
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
-    window.addEventListener('resize', updatePosition);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-    };
-  }, [open, updatePosition]);
 
   return (
     <>
@@ -93,6 +62,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
         aria-label={`Explain ${entry.title}`}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-controls={open ? dialogId : undefined}
         title={`What is ${entry.title}?`}
         className={`inline-flex items-center justify-center rounded-full min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] -my-2 -mx-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
       >
@@ -102,67 +72,57 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
       {open && typeof document !== 'undefined'
         ? createPortal(
             isNarrow ? (
-              <div
-                className="fixed inset-0 z-[80] flex flex-col justify-end"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  close();
-                }}
+              <MobileSheetFrame
+                isOpen
+                id={dialogId}
+                onClose={() => closePopover()}
+                ariaLabel={`About ${entry.title}`}
+                ariaLabelledBy={headingId}
+                closeAriaLabel={`Close ${entry.title} explanation`}
+                zIndexClass="z-[80]"
+                maxWidthClass="sm:max-w-md"
+                bodyClassName="p-4 space-y-2 text-left"
+                header={
+                  <h4
+                    id={headingId}
+                    className="text-sm font-bold text-white leading-snug"
+                  >
+                    {entry.title}
+                  </h4>
+                }
               >
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-slate-950/75"
-                />
-                <div
-                  ref={panelRef}
-                  role="dialog"
-                  aria-modal="true"
-                  tabIndex={-1}
-                  aria-label={`About ${entry.title}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl space-y-2 overscroll-contain focus:outline-none"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-sm font-bold text-white leading-snug">
-                      {entry.title}
-                    </h4>
-                    <IconButton
-                      onClick={close}
-                      aria-label={`Close ${entry.title} explanation`}
-                      className="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
-                    >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </IconButton>
-                  </div>
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    {entry.short}
-                  </p>
-                  <p className="text-micro text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
-                    {entry.howToRead}
-                  </p>
-                </div>
-              </div>
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  {entry.short}
+                </p>
+                <p className="text-micro text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
+                  {entry.howToRead}
+                </p>
+              </MobileSheetFrame>
             ) : coords ? (
               <div
                 ref={panelRef}
+                id={dialogId}
                 role="dialog"
+                aria-labelledby={headingId}
                 tabIndex={-1}
-                aria-label={`About ${entry.title}`}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                   position: 'fixed',
                   top: coords.top,
                   left: coords.left,
-                  width: POPOVER_MAX_WIDTH,
+                  width: coords.width,
                 }}
                 className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-xs font-bold text-white leading-snug">
+                  <h4
+                    id={headingId}
+                    className="text-xs font-bold text-white leading-snug"
+                  >
                     {entry.title}
                   </h4>
                   <IconButton
-                    onClick={close}
+                    onClick={() => closePopover({ restoreFocus: true })}
                     aria-label={`Close ${entry.title} explanation`}
                     className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >

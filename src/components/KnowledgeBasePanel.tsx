@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -29,6 +29,7 @@ import {
 } from '../utils/metricExplainers';
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
+import { LabeledInput, LabeledTextarea } from './form/FormField';
 
 interface KnowledgeBasePanelProps {
   isOpen: boolean;
@@ -68,6 +69,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     'All' | KnowledgeCategory
   >('All');
   const [verifyInput, setVerifyInput] = useState('');
+  const accuracyCheckerHeadingId = useId();
 
   useEffect(() => {
     if (isOpen) {
@@ -213,10 +215,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               {/* Search & Category Filter */}
               <div className="space-y-2.5">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  />
+                  <LabeledInput
+                    label="Search FM27 mechanics"
+                    srOnlyLabel
                     type="text"
-                    aria-label="Search FM27 mechanics"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.0, corners, SCR, fatigue)…"
@@ -242,13 +248,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Fact-Checker Box */}
               <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-indigo-300">
-                  <ShieldCheck className="h-4 w-4" />
+                <div
+                  id={accuracyCheckerHeadingId}
+                  className="flex items-center gap-2 text-xs font-bold text-indigo-300"
+                >
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4" />
                   FM27 Accuracy Checker (Verify any tactic or AI reply)
                 </div>
-                <textarea
+                <LabeledTextarea
+                  label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
+                  labelledById={accuracyCheckerHeadingId}
                   rows={2}
-                  aria-label="FM27 Accuracy Checker input"
                   value={verifyInput}
                   onChange={(e) => setVerifyInput(e.target.value)}
                   placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
@@ -394,10 +404,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               {/* Role Encyclopedia Filters */}
               <div className="space-y-2.5">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  />
+                  <LabeledInput
+                    label="Search FM27 IP/OOP roles or key attributes"
+                    srOnlyLabel
                     type="text"
-                    aria-label="Search FM27 roles or key attributes"
                     value={roleSearch}
                     onChange={(e) => setRoleSearch(e.target.value)}
                     placeholder={`Search ${FM27_ROLE_CATALOG.length} FM27 IP/OOP roles or key attributes (e.g. Tracking Winger, Pressing, Pace)…`}
