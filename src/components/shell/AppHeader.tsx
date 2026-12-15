@@ -519,7 +519,7 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`min-w-0 inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-micro sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-w-0 inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'

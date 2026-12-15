@@ -201,6 +201,16 @@ function runStaticTypographyCheck(index, total) {
         }
       }
 
+      if (!pitchFiles.has(entry.name)) {
+        const controlTagRx = /<(th|dt|label|button)\b([^>]*?)>/gs;
+        while ((match = controlTagRx.exec(src)) !== null) {
+          if (/\b(?:(?:sm|md|lg|xl):)?text-(?:3xs|2xs|micro)\b/.test(match[2])) {
+            const lineNo = src.slice(0, match.index).split('\n').length;
+            offenders.push(`${rel}:${lineNo}: <${match[1]}> uses sub-12px typography token`);
+          }
+        }
+      }
+
       if (svgChartFiles.has(entry.name)) {
         const fontRx = /fontSize=\{\s*([0-9]+(?:\.[0-9]+)?)\s*\}/g;
         let fm;
@@ -224,7 +234,7 @@ function runStaticTypographyCheck(index, total) {
     process.exit(1);
   }
   console.log(
-    `[${index}/${total}] ok   static typography audit (${elapsed}s) — 0 non-pitch text-3xs, 0 sub-12px headings/p/td`,
+    `[${index}/${total}] ok   static typography audit (${elapsed}s) — 0 non-pitch text-3xs, 0 sub-12px headings/p/td and non-pitch th/dt/label/button`,
   );
 }
 

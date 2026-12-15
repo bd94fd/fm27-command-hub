@@ -65,10 +65,7 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ id, label, hint, children }) => (
   <div className="min-w-0">
-    <label
-      htmlFor={id}
-      className="block text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-    >
+    <label htmlFor={id} className="block type-label text-slate-500 dark:text-slate-400">
       {label}
     </label>
     <div className="mt-1">{children}</div>

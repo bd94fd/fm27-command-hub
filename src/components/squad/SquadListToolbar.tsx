@@ -277,7 +277,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               {...presetTablist.getTabProps(preset.id, index)}
               data-active-chip={isActive ? 'true' : undefined}
               title={preset.description}
-              className={`min-h-[34px] sm:min-h-[30px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[34px] sm:min-h-[30px] px-2.5 py-1 type-meta font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                   : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'

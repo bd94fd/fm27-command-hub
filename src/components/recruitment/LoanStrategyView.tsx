@@ -78,20 +78,16 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-micro font-mono">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 type-meta font-mono">
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="text-2xs uppercase tracking-wider text-slate-400">
-              League Starter Floor
-            </div>
+            <div className="type-label text-slate-400">League Starter Floor</div>
             <div className="mt-0.5 font-bold text-white">
               {tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ · Attrs ≥{' '}
               {leagueLevelCalibration.starterAttrBaseline}/20
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="text-2xs uppercase tracking-wider text-slate-400">
-              Incoming Loan Needs
-            </div>
+            <div className="type-label text-slate-400">Incoming Loan Needs</div>
             <div className="mt-0.5 font-bold text-sky-300">
               {loanAdvice.incomingLoanPriorities.length > 0
                 ? loanAdvice.incomingLoanPriorities.map((i) => i.bucketCode).join(', ')
@@ -99,16 +95,14 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="text-2xs uppercase tracking-wider text-slate-400">Dev Loans Out</div>
+            <div className="type-label text-slate-400">Dev Loans Out</div>
             <div className="mt-0.5 font-bold text-emerald-300">
               {loanAdvice.developmentLoansOut.length} Prospect
               {loanAdvice.developmentLoansOut.length === 1 ? '' : 's'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="text-2xs uppercase tracking-wider text-slate-400">
-              Wage-Relief Options
-            </div>
+            <div className="type-label text-slate-400">Wage-Relief Options</div>
             <div className="mt-0.5 font-bold text-amber-300">
               {loanAdvice.wageReliefLoanFallbacks.length} Senior
               {loanAdvice.wageReliefLoanFallbacks.length === 1 ? '' : 's'}
@@ -116,7 +110,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-micro text-slate-300">
+        <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 type-meta text-slate-300">
           <strong className="text-indigo-300">Rules &amp; Window Fit:</strong>{' '}
           {loanAdvice.leagueLoanRulesNote}
         </div>
@@ -137,7 +131,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             <ArrowDownLeft className="h-4 w-4 text-sky-400" />
             Incoming Loan Strategy ({leagueLevelCalibration.competitionName})
           </h3>
-          <span className="text-micro font-mono text-slate-400">
+          <span className="type-meta font-mono text-slate-400">
             Target parent clubs 1–2 tiers above {leagueLevelCalibration.competitionName}
           </span>
         </div>

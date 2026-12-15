@@ -119,7 +119,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="target-min inline-flex items-center gap-1 px-2 py-1 text-micro font-semibold text-rose-400 hover:text-rose-300 cursor-pointer ml-auto"
+                className="target-min inline-flex items-center gap-1 px-2 py-1 type-meta font-semibold text-rose-400 hover:text-rose-300 cursor-pointer ml-auto"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset

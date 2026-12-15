@@ -60,7 +60,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
       } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
     >
       <div className="max-w-2xl mx-auto space-y-3 text-center">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-micro font-semibold text-emerald-300">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 type-meta font-semibold text-emerald-300">
           <Sparkles className="w-3.5 h-3.5" />
           Football Manager 27 · Patch 27.1.0 ready
         </div>
@@ -122,14 +122,14 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 key={step.id}
                 className="flex gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
               >
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-micro font-bold text-emerald-300">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 type-meta font-bold text-emerald-300">
                   {index + 1}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-bold text-slate-100 leading-snug">
                     {step.title}
                   </span>
-                  <span className="mt-0.5 block text-micro leading-snug text-slate-400">
+                  <span className="mt-0.5 block type-meta leading-snug text-slate-400">
                     {step.body}
                   </span>
                 </span>
@@ -145,7 +145,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         >
           <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
             <span>Import &amp; privacy options</span>
-            <span className="flex items-center gap-2 min-w-0 text-micro font-medium text-slate-400">
+            <span className="flex items-center gap-2 min-w-0 type-meta font-medium text-slate-400">
               <span className="truncate">{activeDecodeSummary}</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </span>
@@ -216,7 +216,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                   Fast Sync
                 </span>
-                <span className="mt-0.5 block text-micro leading-relaxed text-slate-400">
+                <span className="mt-0.5 block type-body leading-relaxed text-slate-400">
                   {FAST_SYNC_HELP}
                 </span>
               </span>
@@ -229,7 +229,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
               After it loads, start with
             </SectionHeading>
-            <span className="text-micro font-medium text-slate-400">Unlocks after import</span>
+            <span className="type-meta font-medium text-slate-400">Unlocks after import</span>
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {FIRST_TASKS.map((task) => (
@@ -242,7 +242,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   <span className="block text-xs font-semibold text-slate-300 leading-snug">
                     {task.label}
                   </span>
-                  <span className="mt-0.5 block text-micro leading-snug text-slate-400">
+                  <span className="mt-0.5 block type-meta leading-snug text-slate-400">
                     {task.hint}
                   </span>
                 </span>

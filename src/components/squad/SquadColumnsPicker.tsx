@@ -41,7 +41,7 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
               <button
                 type="button"
                 onClick={handleResetPresetColumns}
-                className="target-min inline-flex items-center gap-1 px-2 py-1 text-micro font-semibold text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
+                className="target-min inline-flex items-center gap-1 px-2 py-1 type-meta font-semibold text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset Preset

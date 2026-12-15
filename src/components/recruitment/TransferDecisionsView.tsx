@@ -239,7 +239,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                   <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                     {queue.title}
                   </div>
-                  <div className="text-2xs text-slate-600 dark:text-slate-400 truncate">
+                  <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
                     {queue.subtitle}
                   </div>
                 </div>

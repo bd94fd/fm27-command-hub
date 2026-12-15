@@ -41,9 +41,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
       >
         {items.map((item) => (
           <div key={item.id} className="py-2 first:pt-0 last:pb-0 min-w-0">
-            <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {item.label}
-            </dt>
+            <dt className="type-label text-slate-500 dark:text-slate-400">{item.label}</dt>
             <dd
               className={`mt-0.5 font-mono text-sm font-bold tabular-nums leading-tight break-words ${
                 item.valueClassName ?? 'text-slate-900 dark:text-white'
@@ -53,7 +51,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
             </dd>
             {item.sublabel !== undefined && item.sublabel !== null && (
               <div
-                className={`mt-0.5 text-micro leading-snug break-words ${
+                className={`mt-0.5 type-meta leading-snug break-words ${
                   item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
                 }`}
               >
@@ -73,9 +71,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
     >
       {items.map((item) => (
         <div key={item.id} className="min-w-0">
-          <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-            {item.label}
-          </dt>
+          <dt className="type-label text-slate-500 dark:text-slate-400 truncate">{item.label}</dt>
           <dd
             className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight truncate ${
               item.valueClassName ?? 'text-slate-900 dark:text-white'
@@ -85,7 +81,7 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           </dd>
           {item.sublabel !== undefined && item.sublabel !== null && (
             <div
-              className={`mt-0.5 text-2xs leading-snug truncate ${
+              className={`mt-0.5 type-meta leading-snug truncate ${
                 item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
               }`}
             >

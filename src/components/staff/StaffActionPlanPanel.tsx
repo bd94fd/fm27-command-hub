@@ -122,7 +122,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                 <button
                   type="button"
                   onClick={onOpenMatrix}
-                  className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-2.5 text-micro font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-2.5 type-meta font-semibold text-sky-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 >
                   Open Matrix
                 </button>

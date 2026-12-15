@@ -117,7 +117,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
               {shirtNumber !== null && (
-                <span className="font-mono text-micro font-bold text-slate-500 dark:text-slate-400">
+                <span className="font-mono type-meta font-bold text-slate-500 dark:text-slate-400">
                   #{shirtNumber}
                 </span>
               )}
@@ -126,7 +126,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               </span>
               {p.isCaptain && (
                 <span
-                  className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 text-2xs font-bold uppercase text-amber-700 dark:text-amber-300 shrink-0"
+                  className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 type-label text-amber-700 dark:text-amber-300 shrink-0"
                   title="Club Captain"
                 >
                   C
@@ -134,17 +134,17 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               )}
               {p.isViceCaptain && !p.isCaptain && (
                 <span
-                  className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 text-2xs font-bold uppercase text-sky-700 dark:text-sky-300 shrink-0"
+                  className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 type-label text-sky-700 dark:text-sky-300 shrink-0"
                   title="Vice-Captain"
                 >
                   VC
                 </span>
               )}
-              <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:text-slate-200">
+              <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-700 dark:text-slate-200">
                 {p.position}
               </span>
               {p.age > 0 && (
-                <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
                   {formatAge(p.age)}y
                 </span>
               )}
@@ -159,7 +159,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
 
           {/* Line 2: IP/OOP role (inside tap button) */}
           {(p.ipRole || p.oopRole) && (
-            <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+            <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
               {p.ipRole}
               {p.oopRole ? ` / ${p.oopRole}` : ''}
             </div>
@@ -167,7 +167,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
         </button>
 
         {/* Priority-capped status pills (max 2 visible + "+N more" overflow popover) */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta">
           <StatusPillOverflow
             pills={statusPills}
             maxVisible={STATUS_PILL_CAPS.card}
@@ -181,7 +181,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
           <button
             type="button"
             onClick={() => onSelect(p)}
-            className="flex-1 min-w-0 min-h-[44px] text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-micro cursor-pointer"
+            className="flex-1 min-w-0 min-h-[44px] text-left flex flex-wrap items-center gap-x-2 gap-y-1 type-meta cursor-pointer"
           >
             {activeSortBadge && (
               <span
@@ -189,7 +189,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
                   'neutral',
                 )}`}
               >
-                <span className="text-2xs uppercase text-slate-500 dark:text-slate-400 font-semibold">
+                <span className="type-label text-slate-500 dark:text-slate-400">
                   {activeSortBadge.label}
                 </span>
                 <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">
@@ -198,7 +198,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               </span>
             )}
             {metricSummary ?? (
-              <span className="font-mono text-2xs text-slate-600 dark:text-slate-300 tabular-nums truncate">
+              <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums truncate">
                 {formatWeeklyWage(p.wagePw, currencySymbol)} · {seasonSummary}
               </span>
             )}
@@ -210,7 +210,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               onClick={() => onCompare(p)}
               aria-label={`VS — Compare ${p.name}`}
               title={`Compare ${p.name} head-to-head`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 type-meta font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ArrowLeftRight aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span>VS</span>

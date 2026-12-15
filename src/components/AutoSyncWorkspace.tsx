@@ -1375,7 +1375,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     type="button"
                     onClick={handleCopyFullChat}
                     title="Copy the entire Analyst conversation to your clipboard"
-                    className="min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                    className="min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
                   >
                     {copiedId === 'full-chat' ? (
                       <>
@@ -1394,14 +1394,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={handleConfirmClearChat}
-                        className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-bold text-rose-200 bg-rose-500/20 border border-rose-500/50 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                        className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-bold text-rose-200 bg-rose-500/20 border border-rose-500/50 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                       >
                         Confirm Clear
                       </button>
                       <button
                         type="button"
                         onClick={disarmClearChat}
-                        className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                       >
                         Cancel
                       </button>
@@ -1410,7 +1410,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={armClearChat}
-                      className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                      className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                     >
                       Clear Chat
                     </button>
@@ -1443,7 +1443,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <label
                 htmlFor="chat-multi-file-upload"
-                className="min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 text-xs sm:text-micro font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer transition whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 type-meta font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer transition whitespace-nowrap"
               >
                 <Upload className="w-3 h-3 shrink-0" />
                 <span>Re-import .fm Save</span>
@@ -1517,7 +1517,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 {activePreFlightValidation.needsReimport && (
                   <label
                     htmlFor="chat-multi-file-upload"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs font-bold text-amber-200 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 rounded-md cursor-pointer transition"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 type-meta font-bold text-amber-200 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 rounded-md cursor-pointer transition"
                   >
                     <Upload className="w-3 h-3" />
                     Re-import .fm Save

@@ -707,7 +707,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     {momentumSummary.verdictDetail}
                   </p>
                   {momentumSummary.matchesWithXg > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300">
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
                         Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
                         {momentumSummary.finishingDelta >= 0 ? '+' : ''}
@@ -770,14 +770,14 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             <span className="font-mono font-semibold text-slate-900 dark:text-white">
                               {s.seasonLabel}
                             </span>
-                            <span className="font-mono tabular-nums text-micro text-slate-400">
+                            <span className="font-mono tabular-nums type-meta text-slate-400">
                               ({s.played} GP)
                             </span>
                             <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
                               {`${s.wins}W-${s.draws}D-${s.losses}L · ${s.goalsFor}:${s.goalsAgainst}`}
                             </span>
                           </div>
-                          <div className="text-micro text-slate-500 dark:text-slate-400 break-words">
+                          <div className="type-meta text-slate-500 dark:text-slate-400 break-words">
                             {`${s.cleanSheets} CS · ${s.longestUnbeatenRun} unbeaten${s.biggestWin ? ` · Best: ${s.biggestWin}` : ''}`}
                           </div>
                         </div>
@@ -842,7 +842,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           {matches.length > 0 && (
             <div className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center md:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
               <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Calendar className="w-3.5 h-3.5" /> Season:
                 </span>
                 {seasons.map((s) => (
@@ -883,7 +883,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               </span>
 
               <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Filter className="w-3.5 h-3.5" /> Comp:
                 </span>
                 {(
@@ -909,7 +909,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
-                    {c.label} <span className="font-mono text-2xs opacity-75">({c.count})</span>
+                    {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
                   </ToggleButton>
                 ))}
               </div>
@@ -966,7 +966,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   const nextStep = Math.min(MATCH_ROW_PAGE_SIZE, remaining);
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                      <span className="text-micro text-slate-500 dark:text-slate-400">
+                      <span className="type-meta text-slate-500 dark:text-slate-400">
                         Showing {visibleMatches.length} of {filteredMatches.length} matches
                       </span>
                       <div className="flex items-center gap-2">

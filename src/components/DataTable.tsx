@@ -56,7 +56,7 @@ export function DataTable<T>({
   rowAriaHasPopup,
   containerClassName = 'overflow-x-auto overflow-y-auto max-h-[70vh]',
   tableClassName = 'w-full text-left text-xs border-collapse',
-  theadClassName = 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs text-micro uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800',
+  theadClassName = 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800',
   tbodyClassName = 'divide-y divide-slate-200 dark:divide-slate-800/80',
   scrollContainerRef,
   onScroll,
