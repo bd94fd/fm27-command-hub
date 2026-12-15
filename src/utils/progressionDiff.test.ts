@@ -15,6 +15,7 @@ import {
   FM27_PROGRESSION_ARCHIVE_KEY,
   loadProgressionArchive,
   MAX_PROGRESSION_SNAPSHOTS,
+  saveProgressionArchive,
   StorageLike,
 } from './progressionDiff';
 
@@ -342,6 +343,69 @@ test('clearProgressionArchive returns false when storage is unavailable or remov
     },
   };
   assert.equal(clearProgressionArchive(throwingStore), false);
+});
+
+test('loadProgressionArchive caches parsed payload per storage and invalidates on direct mutation, save, or clear', () => {
+  const store = createMemoryStorage();
+  const snap1 = buildProgressionSnapshot(
+    '2026-09-01',
+    'KVV Zelzate',
+    [makePlayer(7001, 'Cache Test Player', 20, { pace: 13 })],
+    '2026-09-01T00:00:00Z'
+  );
+  const snap2 = buildProgressionSnapshot(
+    '2026-10-01',
+    'KVV Zelzate',
+    [makePlayer(7001, 'Cache Test Player', 20, { pace: 14 })],
+    '2026-10-01T00:00:00Z'
+  );
+
+  // Write directly to storage to simulate an existing persisted archive before first load
+  store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1]));
+
+  const originalParse = JSON.parse;
+  let parseCount = 0;
+  JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+    parseCount += 1;
+    return originalParse(...args);
+  }) as typeof JSON.parse;
+
+  try {
+    // First load parses once; second load with unchanged raw payload hits WeakMap cache
+    const first = loadProgressionArchive(store);
+    const second = loadProgressionArchive(store);
+    assert.equal(parseCount, 1, 'Expected JSON.parse to run once for unchanged storage');
+    assert.equal(first.length, 1);
+    assert.equal(first[0].saveDate, '2026-09-01');
+    assert.equal(Object.is(first, second), true);
+
+    // Direct storage mutation bypasses stale cache by validating raw string
+    store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
+    const afterDirectMutation = loadProgressionArchive(store);
+    assert.equal(parseCount, 2, 'Expected JSON.parse to re-run after direct storage mutation');
+    assert.equal(afterDirectMutation.length, 2);
+    assert.equal(afterDirectMutation[1].saveDate, '2026-10-01');
+
+    // saveProgressionArchive updates the cache so subsequent load skips JSON.parse
+    const saveResult = saveProgressionArchive([snap2], store);
+    assert.equal(saveResult.saved, true);
+    const afterSave = loadProgressionArchive(store);
+    assert.equal(
+      parseCount,
+      2,
+      'Expected loadProgressionArchive to hit cache populated by saveProgressionArchive'
+    );
+    assert.equal(afterSave.length, 1);
+    assert.equal(afterSave[0].saveDate, '2026-10-01');
+
+    // clearProgressionArchive invalidates cache and returns empty array
+    assert.equal(clearProgressionArchive(store), true);
+    const afterClear = loadProgressionArchive(store);
+    assert.equal(afterClear.length, 0);
+    assert.equal(parseCount, 2);
+  } finally {
+    JSON.parse = originalParse;
+  }
 });
 
 

@@ -10,6 +10,7 @@ import {
 } from './AppMainContent';
 import { RecruitmentWorkspace } from '../RecruitmentWorkspace';
 import { SquadAnalyticsTable } from '../SquadAnalyticsTable';
+import { EngineTab } from '../player-detail/EngineTab';
 import type { PlayerRecord } from '../../types/fm27';
 import type {
   ClubGovernanceState,
@@ -17,6 +18,11 @@ import type {
 } from '../../types/fmSave';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
+import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
+import {
+  buildProgressionSnapshot,
+  FM27_PROGRESSION_ARCHIVE_KEY,
+} from '../../utils/progressionDiff';
 
 interface MemoHookRecord {
   kind: 'memo';
@@ -858,7 +864,7 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
   );
 });
 
-test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAudit does not recompute on unrelated shell re-renders', () => {
+test('AppMainContent memoizes SquadAnalyticsTable props and gates hidden-view memos on default table mount', () => {
   const hydrated = makeMinimalHydratedSave();
   const baseProps = makeAppMainProps({
     activeTab: 'squad',
@@ -876,19 +882,54 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
       (el) => 'mentoringGroups' in el.props && 'upcomingFixtures' in el.props
     ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
 
-  // Render 1
+  const findSubTabBarOnChange = (tree: unknown) => {
+    const shellElProps = findElementProps(tree, (el) => 'header' in el.props);
+    const subTabBarProps = findElementProps(
+      shellElProps?.header,
+      (el) => el.props.idPrefix === 'squad-views'
+    );
+    return subTabBarProps?.onChange as ((mode: string) => void) | undefined;
+  };
+
+  // Render 1 (default desktop table view + position sort): hidden-view audit must be skipped
   const squadProps1 = extractSquadProps(shellHarness.render(baseProps));
   assert.ok(squadProps1, 'expected SquadAnalyticsTable props in rendered tree');
   assert.equal(Object.isFrozen(squadProps1.mentoringGroups), true);
   assert.equal(Object.isFrozen(squadProps1.upcomingFixtures), true);
+  const defaultTree = squadHarness.render(squadProps1);
+
+  assert.equal(
+    squadHarness.findMemo(isTransferAuditResult),
+    undefined,
+    'default desktop table mount must skip buildSquadTransferAudit'
+  );
+  const extraScoreMemoDefault = squadHarness.findMemo(
+    (value) =>
+      Boolean(value) &&
+      typeof value === 'object' &&
+      'roleFitById' in (value as Record<string, unknown>) &&
+      'metaScoreById' in (value as Record<string, unknown>)
+  );
+  assert.ok(extraScoreMemoDefault, 'expected extraScoreMaps memo');
+  const defaultMaps = extraScoreMemoDefault.value as {
+    roleFitById: Map<string, number>;
+    metaScoreById: Map<string, number>;
+  };
+  assert.equal(defaultMaps.roleFitById.size, 0);
+  assert.equal(defaultMaps.metaScoreById.size, 0);
+
+  // Switch to analytics view -> buildSquadTransferAudit activates
+  const setViewMode = findSubTabBarOnChange(defaultTree);
+  assert.ok(setViewMode, 'expected MobileSubTabBar onChange handler');
+  setViewMode('analytics');
   squadHarness.render(squadProps1);
 
   const auditMemo1 = squadHarness.findMemo(isTransferAuditResult);
   assert.ok(
     auditMemo1,
-    'expected buildSquadTransferAudit useMemo in SquadAnalyticsTable'
+    'expected buildSquadTransferAudit useMemo once analytics view is active'
   );
-  assert.equal(auditMemo1.computeCount, 1);
+  const analyticsComputeCount = auditMemo1.computeCount;
 
   // Render 2: unrelated shell props change (keyboard, mobile details, swipe, prompt, nonce)
   const squadProps2 = extractSquadProps(
@@ -916,7 +957,7 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
   const auditMemo2 = squadHarness.findMemo(isTransferAuditResult);
   assert.equal(
     auditMemo2?.computeCount,
-    1,
+    analyticsComputeCount,
     'buildSquadTransferAudit should not recompute when unrelated shell props change'
   );
 
@@ -937,9 +978,275 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
   const auditMemo3 = squadHarness.findMemo(isTransferAuditResult);
   assert.equal(
     auditMemo3?.computeCount,
-    2,
+    analyticsComputeCount + 1,
     'buildSquadTransferAudit should recompute when a finance source field changes'
   );
+});
+
+function withMockLocalStorage<T>(
+  mockStorage: {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+  },
+  fn: () => T
+): T {
+  const g = globalThis as Record<string, unknown>;
+  const hasWindow = typeof window !== 'undefined' && window !== null;
+  const winRecord = hasWindow ? (window as unknown as Record<string, unknown>) : null;
+  const originalGlobalStorage = g.localStorage;
+  const originalWindowStorage = winRecord ? winRecord.localStorage : undefined;
+
+  g.localStorage = mockStorage;
+  if (winRecord) {
+    winRecord.localStorage = mockStorage;
+  }
+
+  try {
+    return fn();
+  } finally {
+    if (originalGlobalStorage === undefined) {
+      delete g.localStorage;
+    } else {
+      g.localStorage = originalGlobalStorage;
+    }
+    if (winRecord) {
+      if (originalWindowStorage === undefined) {
+        delete winRecord.localStorage;
+      } else {
+        winRecord.localStorage = originalWindowStorage;
+      }
+    }
+  }
+}
+
+test('SquadAnalyticsTable gates progression archive, transfer audit, and sort score maps until requested', () => {
+  const storageMap = new Map<string, string>();
+  let progressionReads = 0;
+  const mockStorage = {
+    getItem(key: string): string | null {
+      if (key === FM27_PROGRESSION_ARCHIVE_KEY) {
+        progressionReads += 1;
+      }
+      return storageMap.has(key) ? (storageMap.get(key) as string) : null;
+    },
+    setItem(key: string, value: string): void {
+      storageMap.set(key, value);
+    },
+    removeItem(key: string): void {
+      storageMap.delete(key);
+    },
+  };
+
+  const p1 = { ...makePlayer('p-1', 'Jan Peeters', 'MC'), uid: 101 };
+  const p2 = { ...makePlayer('p-2', 'Tom De Smet', 'DC'), uid: 102 };
+  const snap1 = buildProgressionSnapshot('2026-09-01', 'RFC Liege', [p1, p2], '2026-09-01T00:00:00Z');
+  const snap2 = buildProgressionSnapshot(
+    '2026-12-01',
+    'RFC Liege',
+    [
+      { ...p1, attributes: { ...p1.attributes, passing: 16 } },
+      p2,
+    ],
+    '2026-12-01T00:00:00Z'
+  );
+  storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
+
+  withMockLocalStorage(mockStorage, () => {
+    const squadHarness = createComponentHarness(
+      (props: ComponentProps<typeof SquadAnalyticsTable>) =>
+        SquadAnalyticsTable(props)
+    );
+    const props: ComponentProps<typeof SquadAnalyticsTable> = {
+      players: [p1, p2],
+      clubName: 'RFC Liege',
+      saveDate: '01/12/2026',
+    };
+
+    const findSubTabBarOnChange = (tree: unknown) => {
+      const shellElProps = findElementProps(tree, (el) => 'header' in el.props);
+      const subTabBarProps = findElementProps(
+        shellElProps?.header,
+        (el) => el.props.idPrefix === 'squad-views'
+      );
+      return subTabBarProps?.onChange as ((mode: string) => void) | undefined;
+    };
+
+    // 1. Default desktop table mount skips progression archive & transfer audit
+    const tree1 = squadHarness.render(props);
+    assert.equal(progressionReads, 0, 'default table mount must not load progression archive');
+    assert.equal(squadHarness.findMemo(isTransferAuditResult), undefined);
+
+    const listProps1 = findElementProps(
+      tree1,
+      (el) => 'setDisplayMode' in el.props && 'handleSortSelect' in el.props
+    );
+    assert.ok(listProps1);
+    assert.equal((listProps1.transferVerdictById as Map<string, unknown>).size, 0);
+
+    // 2. Sorting by roleFit computes only roleFitById; sorting by metaScore computes only metaScoreById
+    (listProps1.handleSortSelect as (key: string) => void)('roleFit');
+    squadHarness.render(props);
+    const roleFitMaps = squadHarness.findMemo(
+      (value) =>
+        Boolean(value) &&
+        typeof value === 'object' &&
+        'roleFitById' in (value as Record<string, unknown>)
+    )?.value as { roleFitById: Map<string, number>; metaScoreById: Map<string, number> };
+    assert.equal(roleFitMaps.roleFitById.size, 2);
+    assert.equal(roleFitMaps.metaScoreById.size, 0);
+
+    (listProps1.handleSortSelect as (key: string) => void)('metaScore');
+    squadHarness.render(props);
+    const metaMaps = squadHarness.findMemo(
+      (value) =>
+        Boolean(value) &&
+        typeof value === 'object' &&
+        'roleFitById' in (value as Record<string, unknown>)
+    )?.value as { roleFitById: Map<string, number>; metaScoreById: Map<string, number> };
+    assert.equal(metaMaps.roleFitById.size, 0);
+    assert.equal(metaMaps.metaScoreById.size, 2);
+
+    // 3. Switching displayMode to cards activates squadTransferAudit & transferVerdictById
+    (listProps1.setDisplayMode as (mode: string) => void)('cards');
+    const cardsTree = squadHarness.render(props);
+    assert.ok(squadHarness.findMemo(isTransferAuditResult));
+    const cardsListProps = findElementProps(
+      cardsTree,
+      (el) => 'transferVerdictById' in el.props
+    );
+    assert.ok(cardsListProps);
+    assert.ok((cardsListProps.transferVerdictById as Map<string, unknown>).size > 0);
+    assert.equal(progressionReads, 0, 'cards mode must still skip progression archive');
+
+    // 4. Switching viewMode to progression loads archive & computes progressionDiff
+    const setViewMode = findSubTabBarOnChange(cardsTree);
+    assert.ok(setViewMode);
+    setViewMode('progression');
+    const progTree = squadHarness.render(props);
+    assert.equal(progressionReads, 1, 'progression view must load progression archive');
+    const progViewProps = findElementProps(
+      progTree,
+      (el) => 'progressionArchive' in el.props && 'progressionDiff' in el.props
+    );
+    assert.ok(progViewProps);
+    assert.equal((progViewProps.progressionArchive as unknown[]).length, 2);
+    assert.ok(progViewProps.progressionDiff !== null);
+  });
+});
+
+test('EngineTab memoizes progression series by player.uid across comparePlayerId and showMoreVisuals re-renders', () => {
+  const originalParse = JSON.parse;
+  const storageMap = new Map<string, string>();
+  let parseCount = 0;
+
+  const p1 = { ...makePlayer('p-1', 'Jan Peeters', 'CM'), uid: 401 };
+  const p2 = { ...makePlayer('p-2', 'Tom De Smet', 'CB'), uid: 402 };
+  const snap1 = buildProgressionSnapshot('2026-09-01', 'RFC Liege', [p1, p2], '2026-09-01T00:00:00Z');
+  const snap2 = buildProgressionSnapshot(
+    '2026-12-01',
+    'RFC Liege',
+    [
+      { ...p1, attributes: { ...p1.attributes, pace: 15 } },
+      { ...p2, attributes: { ...p2.attributes, tackling: 15 } },
+    ],
+    '2026-12-01T00:00:00Z'
+  );
+  storageMap.set(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([snap1, snap2]));
+
+  const mockStorage = {
+    getItem: (key: string) => (storageMap.has(key) ? (storageMap.get(key) as string) : null),
+    setItem: (key: string, value: string) => storageMap.set(key, value),
+    removeItem: (key: string) => storageMap.delete(key),
+  };
+
+  JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+    parseCount += 1;
+    return originalParse(...args);
+  }) as typeof JSON.parse;
+
+  try {
+    withMockLocalStorage(mockStorage, () => {
+      const engineHarness = createComponentHarness(
+        (props: ComponentProps<typeof EngineTab>) => EngineTab(props)
+      );
+      const analysis1 = analyzePlayerCard(p1, [p1, p2]);
+      const baseEngineProps: ComponentProps<typeof EngineTab> = {
+        player: p1,
+        analysis: analysis1,
+        squadPlayers: [p1, p2],
+        divisionBenchmarks: null,
+        effectiveIpRole: 'Central Midfielder',
+        effectiveOopRole: 'Central Midfielder',
+        highlightedPrimaryKeys: new Set(['passing', 'pace']),
+        compareCandidates: [p2],
+        comparePlayerId: '__NONE__',
+        onComparePlayerChange: NOOP,
+        resolvedComparePlayer: null,
+      };
+
+      const tree1 = engineHarness.render(baseEngineProps);
+      const spark1 = findElementProps(
+        tree1,
+        (el) => 'points' in el.props && 'playerName' in el.props
+      );
+      assert.ok(spark1);
+      assert.equal((spark1.points as unknown[]).length, 2);
+      assert.equal(parseCount, 1);
+
+      // Re-render with different comparePlayerId
+      const tree2 = engineHarness.render({
+        ...baseEngineProps,
+        comparePlayerId: p2.id,
+        resolvedComparePlayer: p2,
+      });
+      const spark2 = findElementProps(
+        tree2,
+        (el) => 'points' in el.props && 'playerName' in el.props
+      );
+      assert.ok(spark2);
+      assert.equal(Object.is(spark1.points, spark2.points), true);
+      assert.equal(parseCount, 1, 'changing comparePlayerId must not re-parse archive');
+
+      // Toggle showMoreVisuals button
+      const toggleBtn = findElementProps(
+        tree2,
+        (el) => typeof el.props['aria-expanded'] === 'boolean' && typeof el.props.onClick === 'function'
+      );
+      assert.ok(toggleBtn);
+      (toggleBtn.onClick as () => void)();
+      const tree3 = engineHarness.render({
+        ...baseEngineProps,
+        comparePlayerId: p2.id,
+        resolvedComparePlayer: p2,
+      });
+      const spark3 = findElementProps(
+        tree3,
+        (el) => 'points' in el.props && 'playerName' in el.props
+      );
+      assert.ok(spark3);
+      assert.equal(Object.is(spark1.points, spark3.points), true);
+      assert.equal(parseCount, 1, 'toggling showMoreVisuals must not re-parse archive');
+
+      // Switching to another player.uid recomputes progression series while hitting WeakMap cache
+      const analysis2 = analyzePlayerCard(p2, [p1, p2]);
+      const tree4 = engineHarness.render({
+        ...baseEngineProps,
+        player: p2,
+        analysis: analysis2,
+      });
+      const spark4 = findElementProps(
+        tree4,
+        (el) => 'points' in el.props && 'playerName' in el.props
+      );
+      assert.ok(spark4);
+      assert.equal(Object.is(spark1.points, spark4.points), false);
+      assert.equal((spark4.points as unknown[]).length, 2);
+      assert.equal(parseCount, 1, 'switching player should hit WeakMap archive cache without JSON.parse');
+    });
+  } finally {
+    JSON.parse = originalParse;
+  }
 });
 
 test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAudit and evaluateInGameShortlist do not recompute on unrelated shell re-renders', () => {
