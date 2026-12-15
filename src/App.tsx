@@ -52,6 +52,7 @@ import {
   trackFeatureOpen,
   trackSectionView,
 } from './utils/usageSignals';
+import { captureEvent } from './utils/telemetry';
 import {
   isDeveloperDiagnosticsEnabled,
   setDeveloperDiagnosticsEnabled as writeDeveloperDiagnosticsEnabled,
@@ -522,6 +523,7 @@ export default function App() {
     cancelPendingRestore: persistence.cancelPendingRestore,
     resumeAutosave: persistence.resumeAutosave,
     onCleared: () => {
+      captureEvent('all_data_cleared');
       clearCampaign();
       clearJourneyReport();
       setIsRestoredFromMemory(false);
@@ -548,8 +550,14 @@ export default function App() {
     pauseAutosave: persistence.pauseAutosave,
     cancelPendingRestore: persistence.cancelPendingRestore,
     resumeAutosave: persistence.resumeAutosave,
-    onExported: () => showGlobalToast('Campaign JSON backup exported'),
+    onExported: () => {
+      captureEvent('campaign_backup_exported');
+      showGlobalToast('Campaign JSON backup exported');
+    },
     onImport: (result) => {
+      captureEvent('campaign_backup_restored', {
+        player_count: result.state.players.length,
+      });
       closeAll();
       restoreBackup(result.state, result.trackedScoutTargets);
       setSnapshotResetNonce((nonce) => nonce + 1);
@@ -607,6 +615,7 @@ export default function App() {
   );
 
   const handleAddMatch = (newMatch: MatchLogEntry) => {
+    captureEvent('match_logged', { source: newMatch.source ?? 'MANUAL' });
     setMatches((prev) => [newMatch, ...prev]);
     if (newMatch.date) {
       setSaveDate(newMatch.date);

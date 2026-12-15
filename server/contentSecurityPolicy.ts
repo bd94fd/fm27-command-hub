@@ -22,7 +22,12 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
     enabled: true,
     directives: {
       'default-src': ["'self'"],
-      'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net/pyodide/'],
+      'script-src': [
+        "'self'",
+        "'wasm-unsafe-eval'",
+        'https://cdn.jsdelivr.net/pyodide/',
+        'https://eu-assets.i.posthog.com',
+      ],
       'worker-src': ["'self'", 'blob:'],
       'child-src': ["'self'", 'blob:'],
       'connect-src': [
@@ -31,6 +36,9 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
         'https://pypi.org',
         'https://files.pythonhosted.org',
         'https://*.sentry.io',
+        // PostHog (EU cloud): event ingestion + lazy-loaded recorder/surveys assets.
+        'https://eu.i.posthog.com',
+        'https://eu-assets.i.posthog.com',
       ],
       // React inline styles and the theme switcher write style attributes.
       'style-src': ["'self'", "'unsafe-inline'"],

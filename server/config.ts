@@ -96,7 +96,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const rawHubToken = (env.HUB_ACCESS_TOKEN || '').trim();
   const rawPosthogKey = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim();
   const rawPosthogHost = (env.POSTHOG_HOST || env.VITE_POSTHOG_HOST || '').trim();
-  const posthogAiPrivacyMode = (env.POSTHOG_AI_PRIVACY_MODE || '').trim().toLowerCase() === 'true';
+  // Privacy hardening: always redact prompt/completion content for Gemini AI Observability.
+  const posthogAiPrivacyMode = true;
   const rawSentryDsn = (env.SENTRY_DSN || '').trim();
   const rawSentryEnvironment = (env.SENTRY_ENVIRONMENT || '').trim() || nodeEnv;
   const rawSentryRelease = (env.SENTRY_RELEASE || '').trim();

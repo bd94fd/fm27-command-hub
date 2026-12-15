@@ -10,16 +10,16 @@ import {
 import { DEFAULT_POSTHOG_HOST, loadServerConfig } from './config.ts';
 import { GeminiService } from './geminiService.ts';
 
-test('loadServerConfig loads optional PostHog AI observability settings with safe defaults', () => {
+test('loadServerConfig loads optional PostHog AI observability settings with privacyMode enforced', () => {
   const unset = loadServerConfig({});
   assert.equal(unset.posthogApiKey, null);
   assert.equal(unset.posthogHost, DEFAULT_POSTHOG_HOST);
-  assert.equal(unset.posthogAiPrivacyMode, false);
+  assert.equal(unset.posthogAiPrivacyMode, true);
 
   const explicit = loadServerConfig({
     POSTHOG_API_KEY: '  phc_server_key  ',
     POSTHOG_HOST: ' https://eu.i.posthog.com ',
-    POSTHOG_AI_PRIVACY_MODE: 'true',
+    POSTHOG_AI_PRIVACY_MODE: 'false',
     VITE_POSTHOG_KEY: 'phc_client_key',
   });
   assert.equal(explicit.posthogApiKey, 'phc_server_key');
@@ -32,14 +32,14 @@ test('loadServerConfig loads optional PostHog AI observability settings with saf
   });
   assert.equal(fallback.posthogApiKey, 'phc_shared_key');
   assert.equal(fallback.posthogHost, 'https://eu.i.posthog.com');
-  assert.equal(fallback.posthogAiPrivacyMode, false);
+  assert.equal(fallback.posthogAiPrivacyMode, true);
 });
 
-test('buildPostHogMonitoringArgs populates trace, route, reasoning mode, failover, and privacy flags', () => {
+test('buildPostHogMonitoringArgs populates trace, session, route, reasoning mode, failover, and enforces privacyMode', () => {
   const minimal = buildPostHogMonitoringArgs(undefined, false);
   assert.deepEqual(minimal, {
     posthogDistinctId: DEFAULT_AI_DISTINCT_ID,
-    posthogPrivacyMode: false,
+    posthogPrivacyMode: true,
     posthogProperties: { app: 'fm27-command-hub' },
   });
 
@@ -47,11 +47,12 @@ test('buildPostHogMonitoringArgs populates trace, route, reasoning mode, failove
     {
       route: ' /api/fm27/tactical-chat ',
       traceId: ' req-123 ',
+      sessionId: ' session-456 ',
       distinctId: ' manager-1 ',
       reasoningMode: 'deep_high',
       isFailover: true,
     },
-    true,
+    false,
   );
   assert.deepEqual(full, {
     posthogDistinctId: 'manager-1',
@@ -60,6 +61,7 @@ test('buildPostHogMonitoringArgs populates trace, route, reasoning mode, failove
     posthogProperties: {
       app: 'fm27-command-hub',
       route: '/api/fm27/tactical-chat',
+      $ai_session_id: 'session-456',
       reasoning_mode: 'deep_high',
       is_failover: true,
     },
@@ -106,8 +108,8 @@ test('createAiObservabilityRuntime is a strict no-op when apiKey is unset', asyn
   assert.equal('posthogTraceId' in receivedParams[0], false);
 });
 
-test('createAiObservabilityRuntime wraps Gemini with PostHog monitoring, preserves list(), and flushes cleanly', async () => {
-  const posthogCreations: Array<{ apiKey: string; host: string }> = [];
+test('createAiObservabilityRuntime wraps Gemini with PostHog monitoring, enforces privacyMode, preserves list(), and flushes cleanly', async () => {
+  const posthogCreations: Array<{ apiKey: string; host: string; privacyMode?: boolean }> = [];
   const observedCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
   let shutdownCalls = 0;
   let listCalls = 0;
@@ -116,11 +118,11 @@ test('createAiObservabilityRuntime wraps Gemini with PostHog monitoring, preserv
     {
       apiKey: 'phc_test_key',
       host: 'https://eu.i.posthog.com',
-      privacyMode: true,
+      privacyMode: false,
     },
     {
-      createPostHogClient: (apiKey, host) => {
-        posthogCreations.push({ apiKey, host });
+      createPostHogClient: (apiKey, host, options) => {
+        posthogCreations.push({ apiKey, host, privacyMode: options?.privacyMode });
         return {
           shutdown: async () => {
             shutdownCalls += 1;
@@ -159,6 +161,7 @@ test('createAiObservabilityRuntime wraps Gemini with PostHog monitoring, preserv
   assert.deepEqual(posthogCreations[0], {
     apiKey: 'phc_test_key',
     host: 'https://eu.i.posthog.com',
+    privacyMode: true,
   });
 
   await clientA.models.generateContent(
@@ -268,12 +271,23 @@ test('GeminiService forwards trace context to PostHog observability and flushes 
 
   assert.equal(observedCalls.length, 1);
   assert.equal(observedCalls[0].posthogTraceId, 'req-debrief-42');
-  assert.deepEqual(observedCalls[0].posthogProperties, {
-    app: 'fm27-command-hub',
-    route: '/api/fm27/match-debrief',
-    reasoning_mode: 'fast_lite',
-    is_failover: false,
-  });
+  assert.equal(observedCalls[0].posthogPrivacyMode, true);
+  assert.equal(typeof observedCalls[0].posthogProperties?.$ai_session_id, 'string');
+  assert.ok(String(observedCalls[0].posthogProperties?.$ai_session_id).length > 0);
+  assert.equal(observedCalls[0].posthogProperties?.app, 'fm27-command-hub');
+  assert.equal(observedCalls[0].posthogProperties?.route, '/api/fm27/match-debrief');
+  assert.equal(observedCalls[0].posthogProperties?.reasoning_mode, 'fast_lite');
+  assert.equal(observedCalls[0].posthogProperties?.is_failover, false);
+
+  // Mints a fallback traceId when caller does not supply one, while reusing the same $ai_session_id
+  await service.generateContent({ contents: 'Second turn' }, { reasoningMode: 'fast_lite' });
+  assert.equal(observedCalls.length, 2);
+  assert.equal(typeof observedCalls[1].posthogTraceId, 'string');
+  assert.ok(String(observedCalls[1].posthogTraceId).length > 0);
+  assert.equal(
+    observedCalls[1].posthogProperties?.$ai_session_id,
+    observedCalls[0].posthogProperties?.$ai_session_id,
+  );
 
   await service.shutdown();
   assert.equal(shutdownCalled, true);

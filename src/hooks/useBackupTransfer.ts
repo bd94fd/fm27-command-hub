@@ -15,6 +15,7 @@ import {
   type ParsedFmStateBackup,
 } from '../services/fmStorage';
 import { emitFeedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
 export type { BackupImportErrorCode, CommitFmStateBackupResult, ParsedFmStateBackup };
@@ -437,7 +438,10 @@ export function useBackupTransfer({
           });
         },
         onImport: (result) => handleImported(result),
-        onImportFailed: (reason) => handleFailed(reason),
+        onImportFailed: (reason) => {
+          captureEvent('campaign_backup_restore_failed');
+          handleFailed(reason);
+        },
       });
     });
   }, []);
@@ -468,6 +472,7 @@ export function useBackupTransfer({
         );
       } catch (err) {
         console.warn('Failed to confirm FM27 backup restore:', err);
+        captureEvent('campaign_backup_restore_failed');
         handleFailed('storage_write_failed');
       }
     });

@@ -13,6 +13,7 @@ export const DEFAULT_AI_DISTINCT_ID = 'fm27-command-hub-server';
 export interface AiTraceContext {
   route?: string;
   traceId?: string;
+  sessionId?: string;
   distinctId?: string;
   reasoningMode?: string;
   isFailover?: boolean;
@@ -53,8 +54,17 @@ export interface AiObservabilityConfig {
   privacyMode?: boolean;
 }
 
+export interface PostHogClientCreateOptions {
+  host: string;
+  privacyMode: boolean;
+}
+
 export interface AiObservabilityDeps {
-  createPostHogClient?: (apiKey: string, host: string) => PostHogClientLike;
+  createPostHogClient?: (
+    apiKey: string,
+    host: string,
+    options?: PostHogClientCreateOptions,
+  ) => PostHogClientLike;
   createPostHogGeminiClient?: (
     options: GoogleGenAIOptions & { posthog: PostHogClientLike },
   ) => PostHogGeminiClientLike;
@@ -80,7 +90,7 @@ function normalizeNonEmpty(value: string | null | undefined): string | null {
 
 export function buildPostHogMonitoringArgs(
   trace: AiTraceContext | undefined,
-  privacyMode: boolean,
+  _privacyMode = true,
 ): PostHogMonitoringArgs {
   const properties: Record<string, string | boolean> = {
     app: 'fm27-command-hub',
@@ -88,6 +98,10 @@ export function buildPostHogMonitoringArgs(
   const route = normalizeNonEmpty(trace?.route);
   if (route) {
     properties.route = route;
+  }
+  const sessionId = normalizeNonEmpty(trace?.sessionId);
+  if (sessionId) {
+    properties.$ai_session_id = sessionId;
   }
   const reasoningMode = normalizeNonEmpty(trace?.reasoningMode);
   if (reasoningMode) {
@@ -103,7 +117,7 @@ export function buildPostHogMonitoringArgs(
   return {
     posthogDistinctId: distinctId,
     ...(traceId ? { posthogTraceId: traceId } : {}),
-    posthogPrivacyMode: privacyMode,
+    posthogPrivacyMode: true,
     posthogProperties: properties,
   };
 }
@@ -114,7 +128,9 @@ export function createAiObservabilityRuntime(
 ): AiObservabilityRuntime {
   const apiKey = normalizeNonEmpty(config.apiKey);
   const host = normalizeNonEmpty(config.host) ?? DEFAULT_POSTHOG_HOST;
-  const privacyMode = Boolean(config.privacyMode);
+  // Privacy hardening: always keep privacyMode enabled so FM save data,
+  // prompts, screenshots, and completions are never sent to PostHog.
+  const privacyMode = true;
 
   const createPlainClient =
     deps.createPlainGeminiClient ??
@@ -141,9 +157,10 @@ export function createAiObservabilityRuntime(
 
   const createPostHog =
     deps.createPostHogClient ??
-    ((key: string, phHost: string): PostHogClientLike =>
+    ((key: string, phHost: string, options?: PostHogClientCreateOptions): PostHogClientLike =>
       new PostHog(key, {
-        host: phHost,
+        host: options?.host ?? phHost,
+        privacyMode: options?.privacyMode ?? true,
       }));
 
   const createObservedGemini =
@@ -159,7 +176,7 @@ export function createAiObservabilityRuntime(
 
   const getOrCreatePostHogClient = (): PostHogClientLike => {
     if (!posthogClient) {
-      posthogClient = createPostHog(apiKey, host);
+      posthogClient = createPostHog(apiKey, host, { host, privacyMode });
     }
     return posthogClient;
   };

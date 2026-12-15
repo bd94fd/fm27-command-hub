@@ -27,6 +27,7 @@ import {
   startSaveLoadBenchmark,
 } from '../utils/saveLoadBenchmark';
 import { trackFeatureOpen } from '../utils/usageSignals';
+import { captureEvent } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
 import type {
@@ -390,6 +391,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           trackFeatureOpen('save_import', {
             transport: routeTarget === 'server' ? 'server' : 'phone',
           });
+          captureEvent('fm_save_imported', {
+            transport: routeTarget === 'server' ? 'server' : 'phone',
+            warning_count: nonFatalWarnings.length,
+          });
           onBackgroundSyncStatusChange?.(null);
 
           // Wait for snapshot persistence & Save-to-Save Journey diff BEFORE dispatching to Analyst
@@ -430,6 +435,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             onRollbackInterimSave?.('cancel');
             return;
           }
+          captureEvent('fm_save_import_failed', {
+            transport: routeTarget === 'server' ? 'server' : 'phone',
+          });
           onRollbackInterimSave?.('error');
           const rawMessage = err instanceof Error ? err.message : '';
           const resolved = resolveSaveImportErrorCopy(rawMessage);

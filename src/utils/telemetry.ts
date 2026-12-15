@@ -9,6 +9,8 @@
  * zero network calls.
  */
 
+import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from './usageSignals';
+
 export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 
 export interface TelemetryConfig {
@@ -38,10 +40,20 @@ export interface PostHogInitOptions {
   capture_pageleave: boolean;
   enable_heatmaps: boolean;
   disable_session_recording: boolean;
+  capture_exceptions: {
+    capture_unhandled_errors: boolean;
+    capture_unhandled_rejections: boolean;
+    capture_console_errors: boolean;
+  };
 }
 
 export interface PostHogClientLike {
   init: (apiKey: string, options?: PostHogInitOptions) => unknown;
+  capture?: (event: string, properties?: Record<string, unknown>) => unknown;
+  opt_out_capturing?: () => unknown;
+  opt_in_capturing?: () => unknown;
+  startSessionRecording?: () => unknown;
+  stopSessionRecording?: () => unknown;
 }
 
 export interface TelemetryLoaders {
@@ -56,6 +68,64 @@ export interface TelemetryInitResult {
 
 let sentryInitialized = false;
 let posthogInitialized = false;
+let posthogInitializing = false;
+let posthogClient: PostHogClientLike | null = null;
+let pendingPostHogInit: {
+  config: TelemetryConfig;
+  loadPostHog: () => Promise<PostHogClientLike>;
+} | null = null;
+let unsubscribePreferenceListener: (() => void) | null = null;
+
+function syncPostHogPrivacyPreference(): void {
+  const allowed = isUsageSignalsEnabled();
+  if (!allowed) {
+    if (posthogClient) {
+      try {
+        posthogClient.opt_out_capturing?.();
+        posthogClient.stopSessionRecording?.();
+      } catch {
+        // Opt-out sync must never interrupt the user's preference change.
+      }
+    }
+    return;
+  }
+
+  if (posthogInitialized && posthogClient) {
+    try {
+      posthogClient.opt_in_capturing?.();
+      posthogClient.startSessionRecording?.();
+    } catch {
+      // Opt-in sync must never interrupt the user's preference change.
+    }
+    return;
+  }
+
+  if (pendingPostHogInit) {
+    const { config, loadPostHog } = pendingPostHogInit;
+    void initPostHogIfConfigured(config, loadPostHog);
+  }
+}
+
+function ensurePreferenceSubscription(): void {
+  if (unsubscribePreferenceListener) return;
+  unsubscribePreferenceListener = subscribeUsageSignalsPreference(() => {
+    syncPostHogPrivacyPreference();
+  });
+}
+
+/**
+ * Capture a product-analytics event. A silent no-op until PostHog has been
+ * configured and initialised, and while the user is opted out via the app's
+ * privacy toggle or browser DNT/GPC signals.
+ */
+export function captureEvent(event: string, properties?: Record<string, unknown>): void {
+  if (!posthogInitialized || !posthogClient?.capture || !isUsageSignalsEnabled()) return;
+  try {
+    posthogClient.capture(event, properties);
+  } catch {
+    // Analytics must never interrupt the user's action.
+  }
+}
 
 export function normalizeEnvValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -96,9 +166,19 @@ async function initPostHogIfConfigured(
   loadPostHog?: () => Promise<PostHogClientLike>,
 ): Promise<boolean> {
   const key = normalizeEnvValue(config.posthogKey);
-  if (!key || posthogInitialized || !loadPostHog) return false;
+  if (!key || posthogInitialized || posthogInitializing || !loadPostHog) return false;
+  ensurePreferenceSubscription();
+  if (!isUsageSignalsEnabled()) {
+    pendingPostHogInit = { config, loadPostHog };
+    return false;
+  }
+  posthogInitializing = true;
   try {
     const posthog = await loadPostHog();
+    if (!isUsageSignalsEnabled()) {
+      pendingPostHogInit = { config, loadPostHog };
+      return false;
+    }
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
     posthog.init(key, {
       api_host: apiHost,
@@ -107,11 +187,21 @@ async function initPostHogIfConfigured(
       capture_pageleave: true,
       enable_heatmaps: true,
       disable_session_recording: false,
+      // Error tracking: autocapture uncaught errors and unhandled promise rejections.
+      capture_exceptions: {
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+        capture_console_errors: false,
+      },
     });
+    posthogClient = posthog;
     posthogInitialized = true;
+    pendingPostHogInit = null;
     return true;
   } catch {
     return false;
+  } finally {
+    posthogInitializing = false;
   }
 }
 
@@ -175,4 +265,9 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
 export function resetTelemetryStateForTests(): void {
   sentryInitialized = false;
   posthogInitialized = false;
+  posthogInitializing = false;
+  posthogClient = null;
+  pendingPostHogInit = null;
+  unsubscribePreferenceListener?.();
+  unsubscribePreferenceListener = null;
 }
