@@ -208,10 +208,10 @@ async function acquireUploadFileHandle(
   if (!entry.fileHandleOpening) {
     entry.fileHandleOpening = fs.promises
       .open(entry.filePath, 'r+')
-      .then((fh) => {
+      .then(async (fh) => {
         entry.fileHandleOpening = null;
         if (entry.closing) {
-          void fh.close().catch(() => {});
+          await fh.close().catch(() => {});
           return fh;
         }
         entry.fileHandle = fh;
@@ -1233,32 +1233,58 @@ export function createFmDecodeRouter(options?: {
       return res.status(500).json({ error: 'Invalid server temporary storage path.' });
     }
 
+    const currentMs = now();
+    const supportsParallelChunks = expectedTotalBytes !== undefined;
+    const entry: PendingUploadEntry = {
+      filePath,
+      fileHandle: null,
+      fileHandleOpening: null,
+      inFlightWrites: 0,
+      closing: false,
+      closePromise: null,
+      writeDrainResolvers: [],
+      bytesReceived: 0,
+      expectedTotalBytes,
+      receivedChunks: supportsParallelChunks ? new Map<number, number>() : undefined,
+      coveredRanges: [],
+      clientIp,
+      createdAt: currentMs,
+      lastActivityAt: currentMs,
+    };
+
+    const openPromise = fs.promises.open(filePath, 'w+', 0o600).then(
+      async (fh) => {
+        entry.fileHandleOpening = null;
+        if (entry.closing) {
+          await fh.close().catch(() => {});
+          return fh;
+        }
+        entry.fileHandle = fh;
+        return fh;
+      },
+      (err) => {
+        entry.fileHandleOpening = null;
+        throw err;
+      },
+    );
+    entry.fileHandleOpening = openPromise;
+    pendingUploads.set(uploadId, entry);
+
     try {
-      const fh = await fs.promises.open(filePath, 'w+', 0o600);
-      const currentMs = now();
-      const supportsParallelChunks = expectedTotalBytes !== undefined;
-      pendingUploads.set(uploadId, {
-        filePath,
-        fileHandle: fh,
-        fileHandleOpening: null,
-        inFlightWrites: 0,
-        closing: false,
-        closePromise: null,
-        writeDrainResolvers: [],
-        bytesReceived: 0,
-        expectedTotalBytes,
-        receivedChunks: supportsParallelChunks ? new Map<number, number>() : undefined,
-        coveredRanges: [],
-        clientIp,
-        createdAt: currentMs,
-        lastActivityAt: currentMs,
-      });
+      await openPromise;
+      if (entry.closing || pendingUploads.get(uploadId) !== entry) {
+        await disposePendingUpload(uploadId, entry, true);
+        return res.status(503).json({
+          error: 'Upload session was closed during initialization. Please retry.',
+        });
+      }
       return res.json({
         uploadId,
         supportsParallelChunks,
         holdTtlMs: PENDING_UPLOAD_TTL_MS,
       });
     } catch (err: unknown) {
+      await disposePendingUpload(uploadId, entry, true);
       logDecodeRouteError({
         method: req.method,
         path: '/api/fm27/decode-save/init',
