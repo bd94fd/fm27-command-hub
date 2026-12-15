@@ -46,7 +46,7 @@ export function MobileSummaryBar({
       onClick={onToggle}
       aria-expanded={expanded}
       aria-label={ariaLabel}
-      className={`md:hidden w-full min-h-[38px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`md:hidden w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       <span className="flex items-center gap-1.5 min-w-0 truncate">
         {summaryContent}

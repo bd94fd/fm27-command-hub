@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Unified single-row sub-tab bar (R135 Manager's Desk design system).
- * Enforces consistent emerald active styling, 38px+ touch targets,
- * auto-centring active chips on mobile, and clean light/dark surfaces.
+ * Enforces consistent emerald active styling, 44px+ mobile touch targets
+ * (compact 36px on md+), auto-centring active chips on mobile, and clean light/dark surfaces.
  */
 
 import React, { useRef } from 'react';
@@ -73,7 +73,7 @@ export function MobileSubTabBar<T extends string = string>({
             data-active-chip={isActive ? 'true' : undefined}
             className={`${
               layout === 'grid3' ? 'min-w-0 px-2' : 'shrink-0 px-3'
-            } inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            } inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                 : 'bg-white dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'

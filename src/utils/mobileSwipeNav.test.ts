@@ -195,8 +195,8 @@ test('R118: classifyHorizontalSwipe enforces edge-back guard, distance, dominanc
   );
 });
 
-test('R118: computeScrollHeaderHidden hides on scroll-down, reveals on scroll-up, top, overlay, or keyboard', () => {
-  // At top of page -> always visible
+test('R118 + R189: computeScrollHeaderHidden hides on scroll-down or open keyboard, and reveals on scroll-up, top, or overlay', () => {
+  // At top of page -> always visible when keyboard is closed
   assert.equal(
     computeScrollHeaderHidden({
       scrollY: 20,
@@ -244,7 +244,7 @@ test('R118: computeScrollHeaderHidden hides on scroll-down, reveals on scroll-up
     false
   );
 
-  // Overlay or keyboard open -> force visible
+  // Overlay open -> force visible even if keyboard is open
   assert.equal(
     computeScrollHeaderHidden({
       scrollY: 400,
@@ -257,13 +257,35 @@ test('R118: computeScrollHeaderHidden hides on scroll-down, reveals on scroll-up
   );
   assert.equal(
     computeScrollHeaderHidden({
-      scrollY: 400,
-      prevScrollY: 300,
-      currentlyHidden: true,
-      isOverlayOpen: false,
+      scrollY: 0,
+      prevScrollY: 0,
+      currentlyHidden: false,
+      isOverlayOpen: true,
       isKeyboardOpen: true,
     }),
     false
+  );
+
+  // Virtual keyboard open with no overlay -> hide header even at top of page
+  assert.equal(
+    computeScrollHeaderHidden({
+      scrollY: 0,
+      prevScrollY: 0,
+      currentlyHidden: false,
+      isOverlayOpen: false,
+      isKeyboardOpen: true,
+    }),
+    true
+  );
+  assert.equal(
+    computeScrollHeaderHidden({
+      scrollY: 400,
+      prevScrollY: 300,
+      currentlyHidden: false,
+      isOverlayOpen: false,
+      isKeyboardOpen: true,
+    }),
+    true
   );
 });
 

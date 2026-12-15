@@ -91,7 +91,7 @@ test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summar
   assert.match(subTabBar, /export function MobileSubTabBar/);
   assert.match(subTabBar, /role="tablist"/);
   assert.match(subTabBar, /aria-selected=/);
-  assert.match(subTabBar, /min-h-\[38px\]/);
+  assert.match(subTabBar, /min-h-\[44px\]/);
   assert.match(subTabBar, /bg-emerald-500\/20/);
   assert.match(subTabBar, /useAutoCenterActiveChip/);
 
@@ -100,12 +100,12 @@ test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summar
   assert.match(summaryBar, /ChevronDown/);
   assert.match(summaryBar, /ChevronUp/);
   assert.doesNotMatch(summaryBar, /[▼▲]/);
-  assert.match(summaryBar, /min-h-\[38px\]/);
+  assert.match(summaryBar, /min-h-\[44px\]/);
 
   assert.match(sectionBanner, /export function MobileSectionBanner/);
   assert.match(sectionBanner, /desktop-shell:hidden/);
   assert.match(sectionBanner, /ArrowLeft/);
-  assert.match(sectionBanner, /min-h-\[38px\]/);
+  assert.match(sectionBanner, /min-h-\[44px\]/);
 });
 
 test('R135: AppHeader renders 4-world strip + Ask button, Today renders live admin tiles, and secondary pages use MobileSectionBanner', async () => {

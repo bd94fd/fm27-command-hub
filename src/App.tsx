@@ -588,12 +588,12 @@ export default function App() {
   return (
     <CompareTrayProvider>
       <div
-        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
+        className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
         style={
           {
             '--app-header-offset': headerHidden
               ? '0px'
-              : 'calc(6.25rem + env(safe-area-inset-top, 0px))',
+              : 'calc(6.75rem + env(safe-area-inset-top, 0px))',
           } as React.CSSProperties & { '--app-header-offset': string }
         }
       >
