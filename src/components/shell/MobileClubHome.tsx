@@ -30,6 +30,7 @@ import {
   buildTodayAdminTiles,
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
+import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 
 export interface MobileClubHomeProps {
   clubName: string;
@@ -439,7 +440,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="truncate">Playbook &amp; KB</span>
+                <span className="whitespace-nowrap">{CANONICAL_LABELS.knowledgeBase}</span>
               </button>
               <button
                 type="button"

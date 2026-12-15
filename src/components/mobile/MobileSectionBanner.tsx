@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 
 export interface MobileSectionBannerProps {
   title: string;
@@ -20,7 +21,7 @@ export interface MobileSectionBannerProps {
 
 export function MobileSectionBanner({
   title,
-  backLabel = 'Today',
+  backLabel = CANONICAL_LABELS.hub,
   onBack,
   rightSlot,
   className = '',

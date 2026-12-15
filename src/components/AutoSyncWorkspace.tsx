@@ -22,6 +22,7 @@ import {
   VIEW_TO_HUB_PANEL,
   type HubPanel,
 } from '../utils/navigationUrl';
+import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
 import { FIRST_TASKS } from '../utils/onboardingCopy';
 import { IconButton } from './IconButton';
@@ -1651,7 +1652,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 ? 'Club Finances'
                 : mobileHubView === 'journey'
                   ? 'Season Journey'
-                  : 'Save Diagnostics'
+                  : CANONICAL_LABELS.diagnostics
             }
             onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
             className="border-0 bg-transparent dark:bg-transparent p-0"
@@ -2007,7 +2008,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Save Data Quality &amp; Compatibility
+                {CANONICAL_LABELS.diagnostics} &amp; Compatibility
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Import a `.fm` save file to inspect decoded coverage, patch compatibility, and layout health.

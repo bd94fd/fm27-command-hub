@@ -14,10 +14,11 @@ import { ANALYTICS_DECK_TABS } from './mobileAnalyticsSelectors';
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('R128 + R135: mobile top bar fits 4 everyday worlds without horizontal scroll and keeps Analyst + admin/diagnostics 1 tap away', () => {
+test('R128 + R185: mobile top bar fits 5 everyday tabs without horizontal scroll and keeps Analyst + admin/diagnostics 1 tap away', () => {
   assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
-    'home',
-    'matchday',
+    'hub',
+    'tactics',
+    'matches',
     'squad',
     'transfers',
   ]);
@@ -29,32 +30,34 @@ test('R128 + R135: mobile top bar fits 4 everyday worlds without horizontal scro
     'diagnostics',
   ]);
   assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.hubPanel, 'quality');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.label, 'Diagnostics');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
   const home = readSrc('src/components/shell/MobileClubHome.tsx');
   const more = readSrc('src/components/MobileMoreSheet.tsx');
 
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
-  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /grid grid-cols-5/);
   assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.doesNotMatch(header, /aria-label="Mobile sections"[\s\S]*overflow-x-auto/);
 
-  // Staff, Finances, Journey, and Save Diagnostics are 1 tap away from Today live tiles and Menu
+  // Staff, Finances, Journey, and Diagnostics are 1 tap away from Hub live tiles and Menu
   assert.match(home, /buildTodayAdminTiles/);
   assert.match(more, /MOBILE_SECTION_ORDER\.map/);
   assert.match(more, /diagnostics:/);
 
   // Active section mapping + primary swipe boundaries
-  assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matchday');
-  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
+  assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matches');
+  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'tactics');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
-  assert.equal(stepMobileSection('home', 'next'), 'matchday');
+  assert.equal(stepMobileSection('hub', 'next'), 'tactics');
+  assert.equal(stepMobileSection('tactics', 'next'), 'matches');
   assert.equal(stepMobileSection('analyst', 'next'), null);
   assert.equal(stepMobileSection('transfers', 'next'), null);
   assert.equal(stepMobileSection('diagnostics', 'prev'), null);
 });
 
-test('R128 + R135: AutoSyncWorkspace removes duplicate MobileHubTabs and uses MobileSectionBanner for Analyst, Finances, Journey, and Save Diagnostics', () => {
+test('R128 + R185: AutoSyncWorkspace removes duplicate MobileHubTabs and uses MobileSectionBanner for Analyst, Finances, Journey, and Diagnostics', () => {
   const autoSync = readSrc('src/components/AutoSyncWorkspace.tsx');
 
   assert.doesNotMatch(autoSync, /<MobileHubTabs\b/);
@@ -62,20 +65,21 @@ test('R128 + R135: AutoSyncWorkspace removes duplicate MobileHubTabs and uses Mo
   assert.match(autoSync, /MobileSectionBanner/);
   assert.match(autoSync, /Club Finances/);
   assert.match(autoSync, /Season Journey/);
-  assert.match(autoSync, /Save Diagnostics/);
+  assert.match(autoSync, /CANONICAL_LABELS\.diagnostics/);
 });
 
-test('R128: Matchday merges Matches and Tactics into 3 mobile sub-tabs, drops duplicate Match List in Trends, and toggles Touchline View exclusively', () => {
+test('R128 + R185: TacticalWarRoom renders the 3-tab bar directly on mobile and desktop without the Matchday wrapper, drops duplicate Match List in Trends, and toggles Touchline View exclusively', () => {
   const main = readSrc('src/components/shell/AppMainContent.tsx');
   const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
   const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
   const xgChart = readSrc('src/components/charts/MatchXgMomentumChart.tsx');
 
-  assert.match(main, /aria-label="Matchday views"/);
-  assert.match(main, /Prep &amp; Set Pieces/);
+  assert.doesNotMatch(main, /aria-label="Matchday views"/);
+  assert.doesNotMatch(main, /Prep &amp; Set Pieces/);
 
-  // Desktop 4-tab bar hidden on mobile so Matchday has zero duplicate sub-tabs
-  assert.match(warRoom, /hidden md:grid md:grid-cols-4/);
+  // TacticalWarRoom renders Pitch XI, Match Prep, and Set Pieces on both mobile and desktop
+  assert.match(warRoom, /grid grid-cols-3 md:grid-cols-4/);
+  assert.match(warRoom, /aria-label="Tactics views"/);
 
   // Touchline View replaces MatchPrepCard rather than stacking both
   assert.match(

@@ -42,8 +42,8 @@ test('the empty states speak the same language as the first-run screen', () => {
 });
 
 test('the empty state offers one honest action that leads to the import screen', () => {
-  assert.match(EMPTY_STATE_ACTION, /Hub/);
-  assert.match(EMPTY_STATE_ACTION_HINT, /Import \.fm Save File/);
+  assert.equal(EMPTY_STATE_ACTION, 'Open Hub to import');
+  assert.equal(EMPTY_STATE_ACTION_HINT, 'Choose Import .fm Save File in the Hub.');
 });
 
 test('every tab renders the shared panel instead of its own wording', () => {

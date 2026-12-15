@@ -23,10 +23,11 @@ import {
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('R135: 4-world primary mobile nav puts Analyst in secondary/header and renames Home to Today', () => {
+test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in secondary/header, and uses canonical Hub label', () => {
   assert.deepEqual(MOBILE_PRIMARY_SECTION_ORDER, [
-    'home',
-    'matchday',
+    'hub',
+    'tactics',
+    'matches',
     'squad',
     'transfers',
   ]);
@@ -37,15 +38,21 @@ test('R135: 4-world primary mobile nav puts Analyst in secondary/header and rena
     'journey',
     'diagnostics',
   ]);
-  assert.equal(MOBILE_SECTION_DESTINATIONS.home.label, 'Today');
-  assert.equal(MOBILE_SECTION_ORDER.length, 9);
-  assert.equal(isPrimaryMobileSectionId('home'), true);
+  assert.equal(MOBILE_SECTION_DESTINATIONS.hub.label, 'Hub');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.label, 'Tactics');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.matches.label, 'Matches');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.label, 'Diagnostics');
+  assert.equal(MOBILE_SECTION_ORDER.length, 10);
+  assert.equal(isPrimaryMobileSectionId('hub'), true);
+  assert.equal(isPrimaryMobileSectionId('tactics'), true);
   assert.equal(isPrimaryMobileSectionId('analyst'), false);
 
-  assert.equal(stepMobileSection('home', 'prev'), null);
-  assert.equal(stepMobileSection('home', 'next'), 'matchday');
-  assert.equal(stepMobileSection('matchday', 'prev'), 'home');
-  assert.equal(stepMobileSection('matchday', 'next'), 'squad');
+  assert.equal(stepMobileSection('hub', 'prev'), null);
+  assert.equal(stepMobileSection('hub', 'next'), 'tactics');
+  assert.equal(stepMobileSection('tactics', 'prev'), 'hub');
+  assert.equal(stepMobileSection('tactics', 'next'), 'matches');
+  assert.equal(stepMobileSection('matches', 'prev'), 'tactics');
+  assert.equal(stepMobileSection('matches', 'next'), 'squad');
   assert.equal(stepMobileSection('squad', 'next'), 'transfers');
   assert.equal(stepMobileSection('transfers', 'next'), null);
 
@@ -55,7 +62,8 @@ test('R135: 4-world primary mobile nav puts Analyst in secondary/header and rena
   }
 
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'analyst'), 'analyst');
-  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
+  assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'tactics');
+  assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matches');
 });
 
 test('R135: SquadViewMode includes training and Tactics panels omit playbook', () => {
@@ -149,11 +157,12 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(populatedTiles[1].headline, '1 staff');
   assert.equal(populatedTiles[2].headline, '1W-1D-0L');
   assert.match(populatedTiles[2].sublabel, /2\.00 PPG/);
+  assert.equal(populatedTiles[3].label, 'Diagnostics');
   assert.equal(populatedTiles[3].headline, '18/10/2027');
   assert.equal(populatedTiles[3].sublabel, 'FM 27.1.1');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
-  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /grid grid-cols-5/);
   assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.match(header, />\s*Ask\s*</);
 
