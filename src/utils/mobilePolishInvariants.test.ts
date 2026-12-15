@@ -83,6 +83,86 @@ test('Lazy-loaded Phase 2 modules use geometry-matched Suspense skeletons instea
   assert.match(skeletonsSrc, /motion-reduce:animate-none/);
 });
 
+test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all 8 overlays use OverlayBoundary', () => {
+  const walkSrc = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        out.push(...walkSrc(full));
+      } else if (
+        /\.(ts|tsx)$/.test(entry.name) &&
+        !entry.name.endsWith('.test.ts') &&
+        !entry.name.endsWith('.test.tsx')
+      ) {
+        out.push(full);
+      }
+    }
+    return out;
+  };
+
+  const offenders: string[] = [];
+  for (const file of walkSrc(path.join(ROOT, 'src'))) {
+    const content = fs.readFileSync(file, 'utf8');
+    if (/<Suspense[^>]*fallback=\{\s*null\s*\}/.test(content)) {
+      offenders.push(path.relative(ROOT, file));
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `Found forbidden <Suspense fallback={null}> in: ${offenders.join(', ')}`
+  );
+
+  const overlaysSrc = readSrc('src/components/shell/AppOverlays.tsx');
+  assert.doesNotMatch(overlaysSrc, /<Suspense\b/);
+  const requiredOverlays = [
+    'MobileMoreSheet',
+    'ShareReportModal',
+    'SharedReportView',
+    'PlayerDetailModal',
+    'StaffDetailModal',
+    'KnowledgeBasePanel',
+    'CommandPaletteModal',
+    'Fm27BinaryCalibrationLab',
+  ];
+  for (const overlayName of requiredOverlays) {
+    const wrappedPattern = new RegExp(
+      `<OverlayBoundary\\b[^>]*onClose=[^>]*>[\\s\\S]*?<${overlayName}\\b[\\s\\S]*?<\\/OverlayBoundary>`
+    );
+    assert.match(
+      overlaysSrc,
+      wrappedPattern,
+      `${overlayName} in AppOverlays.tsx must be wrapped in <OverlayBoundary onClose={...}>`
+    );
+  }
+
+  const diffPanelSrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
+  assert.match(diffPanelSrc, /if\s*\(\s*loading\s*\)\s*\{\s*return\s*<JourneyPanelSkeleton\s*\/>;\s*\}/);
+
+  const skeletonsSrc = readSrc('src/components/WorkspaceSkeletons.tsx');
+  for (const primitive of [
+    'OverlaySheetSkeleton',
+    'ChartStackSkeleton',
+    'WorkspaceCardSkeleton',
+    'InlineControlSkeleton',
+  ]) {
+    assert.match(
+      skeletonsSrc,
+      new RegExp(`export const ${primitive}\\b`),
+      `WorkspaceSkeletons.tsx must export ${primitive}`
+    );
+  }
+
+  const boundarySrc = readSrc('src/components/AppErrorBoundary.tsx');
+  assert.match(boundarySrc, /mode\?:\s*'inline'\s*\|\s*'overlay'/);
+  assert.match(boundarySrc, /onClose\?:\s*\(\)\s*=>\s*void/);
+  assert.match(boundarySrc, /role="dialog"/);
+  assert.match(boundarySrc, /aria-modal="true"/);
+  assert.match(boundarySrc, /e\.key\s*===\s*'Escape'/);
+  assert.match(boundarySrc, /min-h-\[44px\]/);
+});
+
 test('ChartRankedListToggle and PitchInspectStrip enforce >= 44px mobile hitboxes', () => {
   const toggleSrc = readSrc('src/components/ChartRankedListToggle.tsx');
   const stripSrc = readSrc('src/components/PitchInspectStrip.tsx');
@@ -90,4 +170,19 @@ test('ChartRankedListToggle and PitchInspectStrip enforce >= 44px mobile hitboxe
   assert.doesNotMatch(toggleSrc, /min-h-\[40px\]/);
   assert.match(stripSrc, /min-h-\[44px\]/);
   assert.doesNotMatch(stripSrc, /min-h-\[36px\]/);
+});
+
+test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px desktop hitboxes, and adoption across all three AI error surfaces', () => {
+  const bannerSrc = readSrc('src/components/InlineAiErrorBanner.tsx');
+  const workspaceSrc = readSrc('src/components/AutoSyncWorkspace.tsx');
+  const matchCardSrc = readSrc('src/components/MatchLogCard.tsx');
+  const journeySrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
+
+  assert.match(bannerSrc, /role="alert"/);
+  assert.match(bannerSrc, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
+  assert.match(bannerSrc, /min-h-\[44px\]\s+min-w-\[44px\]\s+sm:min-h-\[36px\]\s+sm:min-w-\[36px\]/);
+
+  assert.match(workspaceSrc, /<InlineAiErrorBanner/);
+  assert.match(matchCardSrc, /<InlineAiErrorBanner/);
+  assert.match(journeySrc, /<InlineAiErrorBanner/);
 });

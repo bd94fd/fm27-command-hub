@@ -84,22 +84,29 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
   );
 });
 
-test('WCAG 2.2: portalled popovers share focus management, narrow aria-modal, and aligned dialog semantics', () => {
-  const metricPopover = read('src/components/MetricInfoPopover.tsx');
-  assert.match(metricPopover, /usePopoverDialog\(/);
-  assert.match(metricPopover, /isNarrow/);
-  assert.match(metricPopover, /tabIndex=\{-1\}/);
-  assert.match(metricPopover, /aria-modal="true"/);
-  assert.match(metricPopover, /aria-haspopup="dialog"/);
+test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile and useAnchoredPopover on desktop', () => {
+  const picker = read('src/components/analyst/AnalystLevelPicker.tsx');
+  const popover = read('src/components/MetricInfoPopover.tsx');
 
-  const levelPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
-  assert.match(levelPicker, /usePopoverDialog\(/);
-  assert.match(levelPicker, /isNarrow/);
-  assert.match(levelPicker, /tabIndex=\{-1\}/);
-  assert.match(levelPicker, /aria-modal="true"/);
-  assert.match(levelPicker, /aria-haspopup="dialog"/);
-  assert.doesNotMatch(levelPicker, /aria-haspopup="listbox"/);
+  for (const src of [picker, popover]) {
+    assert.match(src, /<MobileSheetFrame/);
+    assert.match(src, /zIndexClass="z-\[80\]"/);
+    assert.match(src, /useAnchoredPopover\(/);
+    assert.match(src, /isNarrow/);
+    assert.match(src, /tabIndex=\{-1\}/);
+    assert.match(src, /aria-controls=\{open \? dialogId : undefined\}/);
+    assert.match(src, /aria-labelledby=\{headingId\}/);
+    assert.match(src, /ariaLabelledBy=\{headingId\}/);
+    assert.match(src, /aria-expanded=\{open\}/);
+    assert.match(src, /aria-haspopup="dialog"/);
+  }
 
+  assert.doesNotMatch(picker, /aria-haspopup="listbox"/);
+  assert.match(picker, /handleListboxKeyDown\(/);
+  assert.match(picker, /getOptionTabIndex\(/);
+});
+
+test('WCAG 2.2: MetaRatingBadge portalled popover shares focus management and MobileSheetFrame', () => {
   const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
   assert.match(metaBadge, /usePopoverDialog\(/);
   assert.match(metaBadge, /tabIndex=\{-1\}/);

@@ -7,16 +7,21 @@
  * Deep Analyst, and Max Synthesis do and roughly how long each takes.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock, Sparkles, X } from 'lucide-react';
+import { MobileSheetFrame } from '../MobileSheetFrame';
 import { IconButton } from '../IconButton';
+import { useAnchoredPopover } from '../../hooks/useAnchoredPopover';
+import {
+  getOptionTabIndex,
+  handleListboxKeyDown,
+} from '../../utils/listboxKeyboard';
 import {
   ANALYST_LEVEL_OPTIONS,
   getAnalystLevelOption,
   type AnalystLevelId,
 } from '../../utils/metricExplainers';
-import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 
 export interface AnalystLevelPickerProps {
   value: AnalystLevelId;
@@ -24,72 +29,81 @@ export interface AnalystLevelPickerProps {
 }
 
 const PICKER_WIDTH = 320;
+const SELECTED_OPTION_SELECTOR = '[role="option"][aria-selected="true"]';
 
 export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
   value,
   onChange,
 }) => {
   const active = getAnalystLevelOption(value);
-  const [open, setOpen] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const baseId = useId();
+  const dialogId = `${baseId}-dialog`;
+  const headingId = `${baseId}-heading`;
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const close = useCallback(() => {
-    setOpen(false);
-  }, []);
+  const selectedIndex = Math.max(
+    0,
+    ANALYST_LEVEL_OPTIONS.findIndex((opt) => opt.id === value)
+  );
+  const [focusedIndex, setFocusedIndex] = useState(selectedIndex);
 
-  const updatePosition = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    const narrow = window.innerWidth < 640;
-    setIsNarrow(narrow);
-    if (narrow) {
-      setCoords(null);
-      return;
-    }
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.min(PICKER_WIDTH, window.innerWidth - 16);
-    const left = Math.min(
-      Math.max(8, rect.right - width),
-      window.innerWidth - width - 8
-    );
-    setCoords({ top: rect.bottom + 6, left });
-  }, []);
-
-  usePopoverDialog({
-    isOpen: open,
+  const {
+    open,
     isNarrow,
-    onClose: close,
+    coords,
     triggerRef,
     panelRef,
+    closePopover,
+    togglePopover,
+  } = useAnchoredPopover({
+    maxWidth: PICKER_WIDTH,
+    align: 'right',
+    estimatedHeight: 280,
+    initialFocusSelector: SELECTED_OPTION_SELECTOR,
   });
 
   useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
-    window.addEventListener('resize', updatePosition);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-    };
-  }, [open, updatePosition]);
+    if (open) {
+      setFocusedIndex(selectedIndex);
+    }
+  }, [open, selectedIndex]);
 
   const handleSelect = (next: AnalystLevelId) => {
     onChange(next);
-    close();
+    closePopover({ restoreFocus: !isNarrow });
   };
 
   const optionsList = (
     <div role="listbox" aria-label="Choose Analyst reasoning level" className="space-y-1.5">
-      {ANALYST_LEVEL_OPTIONS.map((opt) => {
+      {ANALYST_LEVEL_OPTIONS.map((opt, index) => {
         const selected = opt.id === value;
         return (
           <button
             key={opt.id}
+            ref={(el) => {
+              optionRefs.current[index] = el;
+            }}
             type="button"
             role="option"
             aria-selected={selected}
+            tabIndex={getOptionTabIndex(index, focusedIndex)}
+            onFocus={() => setFocusedIndex(index)}
             onClick={() => handleSelect(opt.id)}
+            onKeyDown={(event) => {
+              handleListboxKeyDown({
+                event,
+                activeIndex: index,
+                count: ANALYST_LEVEL_OPTIONS.length,
+                onActiveIndexChange: setFocusedIndex,
+                onSelect: (nextIdx) => {
+                  const chosen = ANALYST_LEVEL_OPTIONS[nextIdx];
+                  if (chosen) handleSelect(chosen.id);
+                },
+                focusOption: (nextIdx) => {
+                  optionRefs.current[nextIdx]?.focus();
+                },
+              });
+            }}
             className={`w-full min-h-[44px] rounded-xl border p-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               selected
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-white'
@@ -132,14 +146,8 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
         aria-label={`Analyst Reasoning Depth: ${active.label} ${active.speedLabel}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => {
-          if (open) {
-            close();
-          } else {
-            updatePosition();
-            setOpen(true);
-          }
-        }}
+        aria-controls={open ? dialogId : undefined}
+        onClick={togglePopover}
         className="min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 text-xs md:text-micro font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span className="truncate">{active.label}</span>
@@ -152,64 +160,57 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
       {open && typeof document !== 'undefined'
         ? createPortal(
             isNarrow ? (
-              <div
-                className="fixed inset-0 z-[80] flex flex-col justify-end"
-                onClick={close}
-              >
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-slate-950/75"
-                />
-                <div
-                  ref={panelRef}
-                  role="dialog"
-                  aria-modal="true"
-                  tabIndex={-1}
-                  aria-label="Analyst reasoning level guide"
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 mx-3 mb-4 rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl space-y-3 focus:outline-none"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                        Analyst Reasoning Level
-                      </h3>
-                      <p className="text-micro text-slate-400 mt-0.5">
-                        Pick speed vs depth for your next question.
-                      </p>
-                    </div>
-                    <IconButton
-                      onClick={close}
-                      aria-label="Close Analyst level picker"
-                      className="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+              <MobileSheetFrame
+                isOpen
+                id={dialogId}
+                onClose={() => closePopover()}
+                ariaLabel="Analyst reasoning level guide"
+                ariaLabelledBy={headingId}
+                closeAriaLabel="Close Analyst level picker"
+                zIndexClass="z-[80]"
+                maxWidthClass="sm:max-w-md"
+                bodyClassName="p-4"
+                header={
+                  <div className="min-w-0">
+                    <h3
+                      id={headingId}
+                      className="text-sm font-bold text-white flex items-center gap-1.5"
                     >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </IconButton>
+                      <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      Analyst Reasoning Level
+                    </h3>
+                    <p className="text-micro text-slate-400 mt-0.5">
+                      Pick speed vs depth for your next question.
+                    </p>
                   </div>
-                  {optionsList}
-                </div>
-              </div>
+                }
+              >
+                {optionsList}
+              </MobileSheetFrame>
             ) : coords ? (
               <div
                 ref={panelRef}
+                id={dialogId}
                 role="dialog"
+                aria-labelledby={headingId}
                 tabIndex={-1}
-                aria-label="Analyst reasoning level guide"
                 style={{
                   position: 'fixed',
                   top: coords.top,
                   left: coords.left,
-                  width: PICKER_WIDTH,
+                  width: coords.width,
                 }}
                 className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl space-y-2 focus:outline-none"
               >
                 <div className="flex items-center justify-between gap-2 px-0.5">
-                  <span className="text-micro font-bold uppercase tracking-wider text-slate-300">
+                  <h3
+                    id={headingId}
+                    className="text-micro font-bold uppercase tracking-wider text-slate-300"
+                  >
                     Analyst Reasoning Level
-                  </span>
+                  </h3>
                   <IconButton
-                    onClick={close}
+                    onClick={() => closePopover({ restoreFocus: true })}
                     aria-label="Close Analyst level picker"
                     className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >

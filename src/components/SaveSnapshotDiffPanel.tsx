@@ -1,8 +1,9 @@
 import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
+import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
+import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
   Database,
@@ -17,6 +18,7 @@ import {
   UserMinus,
 } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
+import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
   buildDeepJourneyReport,
@@ -178,24 +180,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             journeySummary: journey.aiPayload,
           }),
         });
-        const rawText = await res.text();
-        const contentType = res.headers.get('content-type') || '';
-        if (!res.ok) {
-          let errMsg = `Journey briefing failed (${res.status})`;
-          if (contentType.includes('application/json')) {
-            try {
-              const parsed = JSON.parse(rawText);
-              errMsg = parsed.error || errMsg;
-            } catch {
-              // fallback
-            }
-          }
-          throw new Error(errMsg);
-        }
-        if (!contentType.includes('application/json')) {
-          throw new Error('Server returned non-JSON response for Journey Briefing.');
-        }
-        const parsed = JSON.parse(rawText) as {
+        const parsed = await parseJsonApiResponse<{
           briefing?: AiJourneyBriefingResult;
           headline?: string;
           journeyArc?: string;
@@ -206,7 +191,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           governanceAndPromisesAudit?: string;
           priorityNextActions?: string[];
           error?: string;
-        };
+        }>(res, 'Live AI Journey Briefing could not complete this request.');
         const resolved: AiJourneyBriefingResult | null =
           parsed.briefing ??
           (parsed.headline
@@ -234,9 +219,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
       } catch (err) {
         if (!silentOnFailure) {
-          setAiError(
-            err instanceof Error ? err.message : 'Unable to generate AI Journey Briefing.'
-          );
+          setAiError(formatAiErrorMessage(err, { surface: 'journey' }));
         }
       } finally {
         setAiLoading(false);
@@ -314,7 +297,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   };
 
   if (loading) {
-    return null;
+    return <JourneyPanelSkeleton />;
   }
 
   if (snapshots.length === 0) {
@@ -932,10 +915,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 </div>
 
                 {aiError && (
-                  <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{aiError}</span>
-                  </div>
+                  <InlineAiErrorBanner
+                    message={aiError}
+                    onRetry={() => void handleGenerateAiBriefing(true, false)}
+                    retryDisabled={aiLoading}
+                    onDismiss={() => setAiError(null)}
+                  />
                 )}
 
                 {aiBriefing && (

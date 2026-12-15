@@ -14,7 +14,7 @@ function makeOptions(
   return {
     cancelDecodeRef: { current: null },
     decodeTarget: 'server',
-    dispatchToAnalyst: async () => {},
+    dispatchToAnalyst: async () => ({ status: 'completed' }),
     fastSync: false,
     importScope: 'club_and_division',
     isDeviceOnline: true,
