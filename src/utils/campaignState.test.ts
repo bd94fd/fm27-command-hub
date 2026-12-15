@@ -238,6 +238,20 @@ test('the persisted snapshot carries the club name from the save and no tracked 
   assert.equal('trackedTargets' in written, false);
 });
 
+test('campaignFromBackup replaces trackedTargets when restored targets are provided, including clearing to empty', () => {
+  const oldTracked = [{ uid: 1, name: 'Old Target' }] as unknown as CampaignState['trackedTargets'];
+  const nextTracked = [
+    { uid: 2, name: 'New Target' },
+  ] as unknown as CampaignState['trackedTargets'];
+  const current = campaign({ trackedTargets: oldTracked });
+
+  const replaced = campaignFromBackup(snapshot(), current, nextTracked);
+  assert.deepEqual(replaced.trackedTargets, nextTracked);
+
+  const cleared = campaignFromBackup(snapshot(), current, []);
+  assert.deepEqual(cleared.trackedTargets, []);
+});
+
 test('a campaign with no save writes no club name', () => {
   const written = campaignPersistSnapshot(campaign({ hydratedFmSave: null }));
   assert.equal(written.clubName, undefined);

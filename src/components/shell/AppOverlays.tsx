@@ -29,7 +29,14 @@ import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
 import { isScoutTargetTracked } from '../../services/fmStorage';
+import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { BackgroundSyncStatus } from './backgroundSync';
+
+const BackupRestoreConfirmModal = lazy(() =>
+  import('../BackupRestoreConfirmModal').then((m) => ({
+    default: m.BackupRestoreConfirmModal,
+  })),
+);
 
 const MobileMoreSheet = lazy(() =>
   import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
@@ -112,6 +119,11 @@ export interface AppOverlaysProps {
   onScrollToTop: () => void;
   onExportBackup: () => void;
   onRequestRestore: () => void;
+  isExportingBackup?: boolean;
+  isImportingBackup?: boolean;
+  pendingBackupRestore?: PendingBackupRestore | null;
+  onConfirmBackupRestore?: () => void;
+  onCancelBackupRestore?: () => void;
   onClearMemory: () => void;
   onOpenOwnHub: () => void;
   onDismissToast: (id: number) => void;
@@ -179,6 +191,11 @@ export function AppOverlays(props: AppOverlaysProps) {
     onScrollToTop,
     onExportBackup,
     onRequestRestore,
+    isExportingBackup = false,
+    isImportingBackup = false,
+    pendingBackupRestore = null,
+    onConfirmBackupRestore,
+    onCancelBackupRestore,
     onClearMemory,
     onOpenOwnHub,
     onDismissToast,
@@ -249,6 +266,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onExportBackup={onExportBackup}
             onOpenShare={() => onSetShareOpen(true)}
             onRequestRestore={onRequestRestore}
+            isImportingBackup={isImportingBackup}
             confirmResetPending={confirmResetPending}
             onResetMemory={() => {
               void onClearMemory();
@@ -396,6 +414,25 @@ export function AppOverlays(props: AppOverlaysProps) {
             onToggleUsageSignals={onToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
             onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+          />
+        </OverlayBoundary>
+      )}
+
+      {pendingBackupRestore && onConfirmBackupRestore && onCancelBackupRestore && (
+        <OverlayBoundary
+          scopeLabel="Backup Restore Confirmation"
+          size="md"
+          onClose={() => {
+            if (!isImportingBackup) onCancelBackupRestore();
+          }}
+        >
+          <BackupRestoreConfirmModal
+            pending={pendingBackupRestore}
+            isRestoring={isImportingBackup}
+            isExporting={isExportingBackup}
+            onConfirm={onConfirmBackupRestore}
+            onExportFirst={onExportBackup}
+            onCancel={onCancelBackupRestore}
           />
         </OverlayBoundary>
       )}
