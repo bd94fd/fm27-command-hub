@@ -23,7 +23,12 @@ import {
   MATCH_DEBRIEF_SCHEMA,
   TACTICAL_CHAT_SCHEMA,
 } from '../schemas.ts';
-import { MAX_CLUB_NAME_CHARS, MAX_COMPACT_PAYLOAD_CHARS } from '../config.ts';
+import {
+  MAX_CLUB_NAME_CHARS,
+  MAX_COMPACT_PAYLOAD_CHARS,
+  MAX_HISTORY_TOTAL_CHARS,
+  MAX_HISTORY_TURN_CHARS,
+} from '../config.ts';
 import { createSecurityGuard } from '../middleware/securityGuard.ts';
 import { buildClientErrorEvent, buildServerErrorEvent, logServerError } from '../errorReporting.ts';
 import {
@@ -45,19 +50,68 @@ export interface Fm27RoutesOptions {
   securityGuard?: express.RequestHandler;
 }
 
+type PromptPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+type PromptTurn = { role: 'user' | 'model'; parts: PromptPart[] };
+
+function measurePromptPartsTextChars(parts: ReadonlyArray<PromptPart>): number {
+  let total = 0;
+  for (const part of parts) {
+    if ('text' in part) {
+      total += part.text.length;
+    }
+  }
+  return total;
+}
+
+function measurePromptContentsTextChars(
+  contents: ReadonlyArray<PromptTurn> | { parts: ReadonlyArray<PromptPart> },
+  extraText?: string,
+): number {
+  let total = typeof extraText === 'string' ? extraText.length : 0;
+  if ('parts' in contents) {
+    total += measurePromptPartsTextChars(contents.parts);
+  } else {
+    for (const turn of contents) {
+      total += measurePromptPartsTextChars(turn.parts);
+    }
+  }
+  return total;
+}
+
 export function createFm27Router(options: Fm27RoutesOptions = {}): express.Router {
   const router = express.Router();
   const gemini = options.geminiService ?? new GeminiService();
   const config = gemini.getConfig();
+  const maxAggregatePromptChars = config.maxAggregatePromptChars;
+  const imageJsonParser = express.json({ limit: '25mb' });
+  const standardAiJsonParser = express.json({ limit: '128kb' });
+  const clientErrorJsonParser = express.json({ limit: '128kb' });
+  const usageJsonParser = express.json({ limit: '32kb' });
   const guard =
     options.securityGuard ??
     createSecurityGuard({
       hubAccessToken: config.hubAccessToken,
       maxImageBytes: config.maxImageBytes,
       maxContextChars: config.maxContextChars,
+      maxAggregatePromptChars,
       rateLimitWindowMs: config.rateLimitWindowMs,
       rateLimitMaxRequests: config.rateLimitMaxRequests,
     });
+
+  const rejectIfPromptOverBudget = (
+    res: express.Response,
+    contents: ReadonlyArray<PromptTurn> | { parts: ReadonlyArray<PromptPart> },
+    extraText?: string,
+  ): boolean => {
+    const totalChars = measurePromptContentsTextChars(contents, extraText);
+    if (totalChars > maxAggregatePromptChars) {
+      res.status(413).json({
+        error: `Combined prompt text exceeds the ${maxAggregatePromptChars.toLocaleString('en-US')}-character limit.`,
+      });
+      return true;
+    }
+    return false;
+  };
 
   const logFailure = (
     req: express.Request,
@@ -119,7 +173,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     });
   });
 
-  router.post('/fm27/client-error', guard, (req, res) => {
+  router.post('/fm27/client-error', clientErrorJsonParser, guard, (req, res) => {
     const report = (req.body as { report?: unknown } | undefined)?.report;
     if (!report || typeof report !== 'object' || Array.isArray(report)) {
       return res.status(400).json({ error: 'A structured error report is required.' });
@@ -142,7 +196,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     return res.status(202).json({ ok: true, requestId: event.requestId });
   });
 
-  router.post('/fm27/usage', guard, (req, res) => {
+  router.post('/fm27/usage', usageJsonParser, guard, (req, res) => {
     const events = (req.body as { events?: unknown } | undefined)?.events;
     if (!Array.isArray(events) || events.length === 0 || events.length > 20) {
       return res.status(400).json({ error: 'Send between 1 and 20 usage events.' });
@@ -175,7 +229,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     return res.status(200).json(getUsageSummary());
   });
 
-  router.post('/fm27/analyze-screenshot', guard, async (req, res) => {
+  router.post('/fm27/analyze-screenshot', imageJsonParser, guard, async (req, res) => {
     try {
       const { imageBase64, mimeType, notes, nextEventNumber, clubName } = req.body as {
         imageBase64?: string;
@@ -210,6 +264,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         text: `Analyze this FM27 screen / match update for ${targetClub} (Event #${eventNum}). User notes: "${notes || 'Extract match statistics, xG, ratings, and a plain-English tactical audit.'}"`,
       });
 
+      if (rejectIfPromptOverBudget(res, { parts })) {
+        return;
+      }
+
       const response = await gemini.generateContent(
         {
           contents: { parts },
@@ -242,7 +300,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     }
   });
 
-  router.post('/fm27/tactical-chat', guard, async (req, res) => {
+  router.post('/fm27/tactical-chat', imageJsonParser, guard, async (req, res) => {
     try {
       const {
         message,
@@ -288,7 +346,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
       }> = [];
 
-      const normalizedHistory = normalizeTacticalChatHistory(history, 6);
+      const normalizedHistory = normalizeTacticalChatHistory(history, 6, {
+        maxTurnChars: MAX_HISTORY_TURN_CHARS,
+        maxTotalChars: MAX_HISTORY_TOTAL_CHARS,
+      });
       for (const item of normalizedHistory) {
         contents.push(item);
       }
@@ -328,6 +389,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         parts: currentTurnParts,
       });
 
+      if (rejectIfPromptOverBudget(res, contents, liveAppContext)) {
+        return;
+      }
+
       const response = await gemini.generateContent(
         {
           contents,
@@ -360,7 +425,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     }
   });
 
-  router.post('/fm27/match-debrief', guard, async (req, res) => {
+  router.post('/fm27/match-debrief', standardAiJsonParser, guard, async (req, res) => {
     try {
       const { clubName, matchSummary, activeShape, activeTacticSummary } = req.body as {
         clubName?: string;
@@ -387,18 +452,24 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         2,
       ).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
 
-      const response = await gemini.generateContent(
+      const debriefContents: PromptTurn[] = [
         {
-          contents: [
+          role: 'user',
+          parts: [
             {
-              role: 'user',
-              parts: [
-                {
-                  text: `Generate a structured FM27 Patch 27.1.0 Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
-                },
-              ],
+              text: `Generate a structured FM27 Patch 27.1.0 Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
             },
           ],
+        },
+      ];
+
+      if (rejectIfPromptOverBudget(res, debriefContents)) {
+        return;
+      }
+
+      const response = await gemini.generateContent(
+        {
+          contents: debriefContents,
           config: {
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
@@ -428,7 +499,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     }
   });
 
-  router.post('/fm27/journey-report', guard, async (req, res) => {
+  router.post('/fm27/journey-report', standardAiJsonParser, guard, async (req, res) => {
     try {
       const body = req.body as {
         clubName?: string;
@@ -457,18 +528,24 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
       const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
       const compactPayload = JSON.stringify(journeySummary).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
 
-      const response = await gemini.generateContent(
+      const journeyContents: PromptTurn[] = [
         {
-          contents: [
+          role: 'user',
+          parts: [
             {
-              role: 'user',
-              parts: [
-                {
-                  text: `Generate a structured FM27 Patch 27.1.0 Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
-                },
-              ],
+              text: `Generate a structured FM27 Patch 27.1.0 Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
             },
           ],
+        },
+      ];
+
+      if (rejectIfPromptOverBudget(res, journeyContents)) {
+        return;
+      }
+
+      const response = await gemini.generateContent(
+        {
+          contents: journeyContents,
           config: {
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
@@ -495,6 +572,45 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
       return respondFailure(req, res, error);
     }
   });
+
+  // Router-level JSON formatter for body-parser 413 / 400 errors (covers standalone mounts too)
+  router.use(
+    (
+      err: {
+        type?: string;
+        status?: number;
+        statusCode?: number;
+        name?: string;
+      },
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (res.headersSent) {
+        return next(err);
+      }
+      const requestId = res.locals.requestId as string | undefined;
+      if (
+        err &&
+        (err.type === 'entity.too.large' ||
+          err.status === 413 ||
+          err.statusCode === 413 ||
+          err.name === 'PayloadTooLargeError')
+      ) {
+        return res.status(413).json({
+          error: 'Request payload exceeds the maximum allowed size for this endpoint.',
+          ...(requestId ? { requestId } : {}),
+        });
+      }
+      if (err && err.type === 'entity.parse.failed') {
+        return res.status(400).json({
+          error: 'Malformed JSON request body. Please retry the request.',
+          ...(requestId ? { requestId } : {}),
+        });
+      }
+      return next(err);
+    },
+  );
 
   return router;
 }

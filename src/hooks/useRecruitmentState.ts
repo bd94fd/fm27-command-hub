@@ -9,7 +9,7 @@
 
 import { useCallback } from 'react';
 import { feedback } from '../utils/feedbackBus';
-import { toggleTrackedScoutTarget } from '../services/fmStorage';
+import { saveTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { buildScoutTargetFromPlayer } from '../utils/scoutTargetFromPlayer';
 import {
   addPlayerToShortlist as addPlayerToList,
@@ -48,6 +48,32 @@ export interface RecruitmentActions {
   removePlayerFromShortlist: (shortlistId: string, playerId: string) => void;
   toggleTrackTarget: (target: RecruitmentTarget) => boolean;
   toggleTrackPlayerFromModal: (player: PlayerRecord) => void;
+}
+
+export interface ShortlistUndoDeps {
+  saveTargets?: (targets: RecruitmentTarget[]) => boolean;
+  notifyError?: (text: string) => void;
+}
+
+/**
+ * Restores the prior shortlist in memory and persists it back to localStorage,
+ * surfacing an error toast if the browser rejects the write.
+ */
+export function undoShortlistRemoval(
+  previous: RecruitmentTarget[],
+  setTrackedTargets: (targets: RecruitmentTarget[]) => void,
+  deps: ShortlistUndoDeps = {}
+): boolean {
+  const {
+    saveTargets = saveTrackedScoutTargets,
+    notifyError = feedback.error,
+  } = deps;
+  setTrackedTargets(previous);
+  const saved = saveTargets(previous);
+  if (!saved) {
+    notifyError('Restored shortlist in memory, but could not save to browser storage.');
+  }
+  return saved;
 }
 
 export function useRecruitmentState(options: UseRecruitmentStateOptions): RecruitmentActions {
@@ -106,9 +132,9 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
       if (tracked) {
         feedback.success(`Added ${target.name} to Shortlist`);
       } else {
-        feedback.undo(`Removed ${target.name} from Shortlist`, () =>
-          setTrackedTargets(previous)
-        );
+        feedback.undo(`Removed ${target.name} from Shortlist`, () => {
+          undoShortlistRemoval(previous, setTrackedTargets);
+        });
       }
       return tracked;
     },

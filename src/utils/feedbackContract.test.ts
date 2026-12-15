@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { PwaStatusBanners } from '../components/PwaStatusBanners';
 import {
   __resetFeedbackBusForTests,
   emitFeedback,
@@ -272,4 +275,56 @@ test('runClearAllData clears caches on success and always resumes autosave even 
   } finally {
     console.warn = originalWarn;
   }
+});
+
+test('autosave persistence failure clears memory badge, shows dismissible storage warning banner with Export Backup, and recovers on save', () => {
+  const app = read('src/App.tsx');
+  assert.match(
+    app,
+    /onPersisted:\s*\(\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(true\)[\s\S]{0,120}setStorageWarningOpen\(false\)/
+  );
+  assert.match(
+    app,
+    /onPersistFailed:\s*\(reason\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(false\)[\s\S]{0,120}setStorageWarningOpen\(true\)[\s\S]{0,120}emitFeedback\(\{ text: reason, tone: 'error' \}\)/
+  );
+  assert.match(app, /showStorageWarning=\{storageWarningOpen\}/);
+  assert.match(app, /onExportBackup=\{handleExportBackup\}/);
+
+  const bannerHtml = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: true,
+      clubName: 'KVV Zelzate',
+      hasLoadedSave: true,
+      showStorageWarning: true,
+      onExportBackup: () => {},
+      onDismissStorageWarning: () => {},
+      showUpdateBanner: false,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    })
+  );
+  assert.match(bannerHtml, /role="alert"/);
+  assert.match(bannerHtml, /Autosave paused — browser storage is full/);
+  assert.match(bannerHtml, /Export Backup/);
+  assert.match(bannerHtml, /aria-label="Dismiss warning banner"/);
+});
+
+test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {
+  const backup = read('src/hooks/useBackupTransfer.ts');
+  assert.match(backup, /reader\.onerror\s*=/);
+  assert.match(backup, /if \(!text\.trim\(\)\)/);
+  assert.match(backup, /tone: 'error'/);
+
+  const recruitment = read('src/hooks/useRecruitmentState.ts');
+  assert.match(recruitment, /saveTrackedScoutTargets/);
+  assert.match(recruitment, /undoShortlistRemoval\(previous, setTrackedTargets\)/);
+
+  const clearAll = read('src/hooks/useClearAllData.ts');
+  assert.match(clearAll, /try\s*\{[\s\S]*?\}\s*catch[\s\S]*?finally\s*\{[\s\S]*?scheduleResume\(resumeAutosave\)/);
+  assert.match(clearAll, /notifyError\(/);
 });

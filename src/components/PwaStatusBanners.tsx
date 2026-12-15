@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
 
 interface PwaStatusBannersProps {
   isOnline: boolean;
@@ -12,6 +12,9 @@ interface PwaStatusBannersProps {
   /** In-game date of the save on this device, so offline data can be called stale. */
   saveDate?: string;
   hasLoadedSave: boolean;
+  showStorageWarning?: boolean;
+  onExportBackup?: () => void;
+  onDismissStorageWarning?: () => void;
   showUpdateBanner: boolean;
   onApplyUpdate: () => void;
   onDismissUpdate: () => void;
@@ -27,6 +30,9 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   clubName,
   saveDate,
   hasLoadedSave,
+  showStorageWarning = false,
+  onExportBackup,
+  onDismissStorageWarning,
   showUpdateBanner,
   onApplyUpdate,
   onDismissUpdate,
@@ -36,16 +42,62 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   onPromptInstall,
   onDismissInstall,
 }) => {
-  if (isOnline && !showUpdateBanner && !showInstallBanner) {
+  if (isOnline && !showStorageWarning && !showUpdateBanner && !showInstallBanner) {
     return null;
   }
 
-  const hasTopBanner = !isOnline || showUpdateBanner;
+  const hasTopBanner = !isOnline || showStorageWarning || showUpdateBanner;
 
   return (
     <>
       {hasTopBanner && (
         <div className="max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2">
+          {/* Storage Persistence Failure Banner */}
+          {showStorageWarning && (
+            <section
+              role="alert"
+              aria-live="assertive"
+              data-testid="storage-warning-banner"
+              className="w-full rounded-xl border border-rose-500/40 bg-rose-50 dark:bg-rose-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-rose-950/20"
+            >
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <AlertTriangle
+                  aria-hidden="true"
+                  className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0"
+                />
+                <div className="text-xs leading-snug min-w-0">
+                  <p className="font-semibold text-rose-950 dark:text-rose-100">
+                    Autosave paused — browser storage is full
+                  </p>
+                  <p className="text-rose-800 dark:text-rose-200/80 mt-0.5">
+                    Your latest edits are only in memory. Export a backup before closing this tab.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                {onExportBackup && (
+                  <button
+                    type="button"
+                    onClick={onExportBackup}
+                    className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                  >
+                    Export Backup
+                  </button>
+                )}
+                {onDismissStorageWarning && (
+                  <button
+                    type="button"
+                    aria-label="Dismiss warning banner"
+                    onClick={onDismissStorageWarning}
+                    className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300/80 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
           {/* Offline Banner */}
           {!isOnline && (
             <div
