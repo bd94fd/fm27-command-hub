@@ -52,6 +52,26 @@ describe('server/config', () => {
     } as NodeJS.ProcessEnv);
     assert.equal(prodCfg.port, 8080);
   });
+
+  it('parses TRUST_PROXY opt-in safely with false default', () => {
+    assert.equal(loadServerConfig({} as NodeJS.ProcessEnv).trustProxy, false);
+    assert.equal(loadServerConfig({ TRUST_PROXY: '   ' } as NodeJS.ProcessEnv).trustProxy, false);
+    assert.equal(loadServerConfig({ TRUST_PROXY: 'false' } as NodeJS.ProcessEnv).trustProxy, false);
+    assert.equal(loadServerConfig({ TRUST_PROXY: 'FALSE' } as NodeJS.ProcessEnv).trustProxy, false);
+    assert.equal(loadServerConfig({ TRUST_PROXY: '-1' } as NodeJS.ProcessEnv).trustProxy, false);
+    assert.equal(loadServerConfig({ TRUST_PROXY: 'true' } as NodeJS.ProcessEnv).trustProxy, true);
+    assert.equal(loadServerConfig({ TRUST_PROXY: '0' } as NodeJS.ProcessEnv).trustProxy, 0);
+    assert.equal(loadServerConfig({ TRUST_PROXY: '1' } as NodeJS.ProcessEnv).trustProxy, 1);
+    assert.equal(loadServerConfig({ TRUST_PROXY: '2' } as NodeJS.ProcessEnv).trustProxy, 2);
+    assert.equal(
+      loadServerConfig({ TRUST_PROXY: 'loopback' } as NodeJS.ProcessEnv).trustProxy,
+      'loopback',
+    );
+    assert.equal(
+      loadServerConfig({ TRUST_PROXY: 'loopback, 10.0.0.0/8' } as NodeJS.ProcessEnv).trustProxy,
+      'loopback, 10.0.0.0/8',
+    );
+  });
 });
 
 describe('server/geminiService', () => {

@@ -78,5 +78,78 @@ describe('server error reporting', () => {
     });
     assert.equal(event.error.message, 'A non-Error value was thrown. Payload omitted.');
     assert.equal(JSON.stringify(event).includes('secret'), false);
+    assert.equal(event.route, '/');
+    assert.equal(event.context, undefined);
+  });
+
+  it('handles non-Error and object throws with and without stacks on server events', () => {
+    const stringEvent = buildServerErrorEvent({
+      requestId: 'req-server-str',
+      path: '/api/fm27/tactical-chat#frag?token=abc',
+      error: 'Bearer super-secret-token-value',
+    });
+    assert.equal(stringEvent.path, '/api/fm27/tactical-chat');
+    assert.equal(stringEvent.error.name, 'Error');
+    assert.doesNotMatch(stringEvent.error.message, /super-secret-token-value/);
+    assert.equal(stringEvent.error.stack, undefined);
+
+    const objectWithStack = buildServerErrorEvent({
+      requestId: 'req-server-obj-stack',
+      path: '#only-hash',
+      error: {
+        name: 'DecodeError',
+        message: 'failed on auto_save.fm',
+        stack: 'DecodeError: boom\n  at /Users/bob/server.ts:42:1',
+      },
+    });
+    assert.equal(objectWithStack.path, '/');
+    assert.equal(objectWithStack.error.name, 'DecodeError');
+    assert.match(objectWithStack.error.message, /<save-file>/);
+    assert.match(objectWithStack.error.stack ?? '', /\/<user>\/server\.ts:42:1/);
+
+    const objectWithoutStack = buildServerErrorEvent({
+      requestId: 'req-server-obj-nostack',
+      error: { name: 'SoftError', message: 'no stack here' },
+    });
+    assert.equal(objectWithoutStack.path, '/');
+    assert.deepEqual(objectWithoutStack.error, {
+      name: 'SoftError',
+      message: 'no stack here',
+    });
+  });
+
+  it('omits client context when empty or invalid and strips hash fragments from routes', () => {
+    const unsafeContextEvent = buildClientErrorEvent(
+      {
+        scope: 'Transfers',
+        route: '/transfers#shortlist?player=John',
+        error: { name: 'TypeError', message: 'bad payload' },
+        context: {
+          players: [{ name: 'John Smith' }],
+          apiKey: 'secret',
+        },
+      },
+      { requestId: 'req-client-3', path: '/api/fm27/client-error#debug' },
+    );
+
+    assert.equal(unsafeContextEvent.path, '/api/fm27/client-error');
+    assert.equal(unsafeContextEvent.route, '/transfers');
+    assert.equal(unsafeContextEvent.context, undefined);
+
+    const invalidContextEvent = buildClientErrorEvent(
+      {
+        scope: 'Hub',
+        route: '?tab=hub',
+        error: 123,
+        context: ['not-an-object'],
+      },
+      { requestId: 'req-client-4' },
+    );
+    assert.equal(invalidContextEvent.route, '/');
+    assert.equal(invalidContextEvent.context, undefined);
+    assert.equal(
+      invalidContextEvent.error.message,
+      'A non-Error value was thrown. Payload omitted.',
+    );
   });
 });
