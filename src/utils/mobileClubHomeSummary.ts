@@ -267,7 +267,7 @@ export function buildMobileClubHomeSummary({
 }
 
 export interface TodayAdminTile {
-  id: 'finances' | 'staff' | 'journey' | 'diagnostics';
+  id: 'finances' | 'staff' | 'journey' | 'tactics';
   label: string;
   headline: string;
   sublabel: string;
@@ -282,12 +282,12 @@ export interface TodayAdminTilesInput {
   staff: StaffRecord[];
   matches: MatchLogEntry[];
   balance: string;
-  saveDate: string;
+  saveDate?: string;
 }
 
 /**
- * Builds the 4 live club-admin visual tiles for the Today mobile hub (R135):
- * Finances, Staff, Season Journey, and Save Diagnostics. Never invents data.
+ * Builds the 4 live club-admin visual tiles for the Today mobile hub (R135/R185):
+ * Finances, Staff, Season Journey, and Tactics. Never invents data.
  */
 export function buildTodayAdminTiles({
   hasSave,
@@ -295,7 +295,6 @@ export function buildTodayAdminTiles({
   staff,
   matches,
   balance,
-  saveDate,
 }: TodayAdminTilesInput): TodayAdminTile[] {
   if (!hasSave) {
     return [
@@ -326,13 +325,12 @@ export function buildTodayAdminTiles({
         hubPanel: 'journey',
       },
       {
-        id: 'diagnostics',
-        label: 'Save Diagnostics',
+        id: 'tactics',
+        label: 'Tactics',
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
-        tab: 'sync',
-        hubPanel: 'quality',
+        tab: 'tactics',
       },
     ];
   }
@@ -373,11 +371,9 @@ export function buildTodayAdminTiles({
     compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
   const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
 
-  // 4. Save Diagnostics tile
-  const buildLabel = hydrated?.decodedPayload?.meta?.build;
-  const diagHeadline =
-    saveDate && saveDate !== '--' ? saveDate : 'Save Loaded';
-  const diagSub = buildLabel ? `FM ${buildLabel}` : 'Data quality & lab';
+  // 4. Tactics tile
+  const tacticHeadline = hydrated?.tacticHeadlineLabel || 'Tactical Plan';
+  const tacticSub = hydrated?.tacticSubLabel || 'Formation, roles & prep';
 
   return [
     {
@@ -407,13 +403,12 @@ export function buildTodayAdminTiles({
       hubPanel: 'journey',
     },
     {
-      id: 'diagnostics',
-      label: 'Save Diagnostics',
-      headline: diagHeadline,
-      sublabel: diagSub,
-      tone: 'neutral',
-      tab: 'sync',
-      hubPanel: 'quality',
+      id: 'tactics',
+      label: 'Tactics',
+      headline: tacticHeadline,
+      sublabel: tacticSub,
+      tone: 'emerald',
+      tab: 'tactics',
     },
   ];
 }

@@ -38,7 +38,8 @@ interface ClubBaselineStripProps {
   liveGovernance: ClubGovernanceState | null;
   onToggleMobileDetails: () => void;
   onAskAnalystPrompt: (prompt: string) => void;
-  onOpenCalibrationLab: () => void;
+  developerDiagnosticsEnabled?: boolean;
+  onOpenCalibrationLab?: () => void;
 }
 
 /**
@@ -67,6 +68,7 @@ export function ClubBaselineStrip({
   liveGovernance,
   onToggleMobileDetails,
   onAskAnalystPrompt,
+  developerDiagnosticsEnabled = false,
   onOpenCalibrationLab,
 }: ClubBaselineStripProps) {
   const [showSaveDetails, setShowSaveDetails] = useState(false);
@@ -240,7 +242,7 @@ export function ClubBaselineStrip({
               </section>
 
               {/* Live .fm Save Verification Receipt & Club Governance Banner */}
-              {hydrated && (
+              {developerDiagnosticsEnabled && hydrated && (
                 <Suspense fallback={null}>
                   <LiveFmSaveProofCard hydrated={hydrated} />
                 </Suspense>
@@ -250,8 +252,11 @@ export function ClubBaselineStrip({
                   <ClubGovernanceBanner
                     governance={liveGovernance}
                     extractionManifest={hydrated?.decodedPayload?.extractionManifest ?? null}
+                    developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                     onAskAnalyst={onAskAnalystPrompt}
-                    onOpenCalibrationLab={onOpenCalibrationLab}
+                    onOpenCalibrationLab={
+                      developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
+                    }
                   />
                 </Suspense>
               )}
@@ -358,7 +363,7 @@ export function ClubBaselineStrip({
                     </span>
                   </div>
 
-                  {hydrated && (
+                  {developerDiagnosticsEnabled && hydrated && (
                     <Suspense fallback={null}>
                       <LiveFmSaveProofCard hydrated={hydrated} />
                     </Suspense>
@@ -368,8 +373,11 @@ export function ClubBaselineStrip({
                       <ClubGovernanceBanner
                         governance={liveGovernance}
                         extractionManifest={hydrated?.decodedPayload?.extractionManifest ?? null}
+                        developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                         onAskAnalyst={onAskAnalystPrompt}
-                        onOpenCalibrationLab={onOpenCalibrationLab}
+                        onOpenCalibrationLab={
+                          developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
+                        }
                       />
                     </Suspense>
                   )}

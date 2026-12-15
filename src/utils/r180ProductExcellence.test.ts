@@ -131,7 +131,7 @@ test('R180: user-facing copy replaces internal decoder and QA jargon across shel
   assert.match(proofCard, /Decoded save data \(loaded locally in your browser/);
 
   assert.doesNotMatch(governance, /Strict auto-extract mode/);
-  assert.match(governance, /Not available in this save file/);
+  assert.match(governance, /Not recorded in this save/);
 
   assert.doesNotMatch(autoSync, /Pre-Flight Payload Check/);
   assert.doesNotMatch(autoSync, /Core Fields Failed Extraction/);

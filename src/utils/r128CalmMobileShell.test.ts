@@ -26,9 +26,9 @@ test('R128 + R135: mobile top bar fits 4 everyday worlds without horizontal scro
     'staff',
     'finances',
     'journey',
-    'diagnostics',
+    'tactics',
   ]);
-  assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.hubPanel, 'quality');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.tab, 'tactics');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
   const home = readSrc('src/components/shell/MobileClubHome.tsx');
@@ -39,19 +39,19 @@ test('R128 + R135: mobile top bar fits 4 everyday worlds without horizontal scro
   assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.doesNotMatch(header, /aria-label="Mobile sections"[\s\S]*overflow-x-auto/);
 
-  // Staff, Finances, Journey, and Save Diagnostics are 1 tap away from Today live tiles and Menu
+  // Staff, Finances, Journey, and Tactics are 1 tap away from Today live tiles and Menu
   assert.match(home, /buildTodayAdminTiles/);
   assert.match(more, /MOBILE_SECTION_ORDER\.map/);
-  assert.match(more, /diagnostics:/);
+  assert.match(more, /tactics:/);
 
   // Active section mapping + primary swipe boundaries
   assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matchday');
   assert.equal(resolveActiveMobileSectionId(false, 'tactics', 'analyst'), 'matchday');
-  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
+  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'analyst');
   assert.equal(stepMobileSection('home', 'next'), 'matchday');
   assert.equal(stepMobileSection('analyst', 'next'), null);
   assert.equal(stepMobileSection('transfers', 'next'), null);
-  assert.equal(stepMobileSection('diagnostics', 'prev'), null);
+  assert.equal(stepMobileSection('tactics', 'prev'), null);
 });
 
 test('R128 + R135: AutoSyncWorkspace removes duplicate MobileHubTabs and uses MobileSectionBanner for Analyst, Finances, Journey, and Save Diagnostics', () => {
@@ -110,5 +110,8 @@ test('R128: Binary Calibration Lab moves out of Tactics and Governance into Save
   assert.doesNotMatch(governance, /Binary Inspector/);
   assert.match(autoSync, /FM27 Binary Calibration Lab/);
   assert.match(autoSync, /Open Binary Calibration Lab/);
-  assert.match(main, /<AutoSyncWorkspace[\s\S]*?onOpenCalibrationLab=\{onOpenCalibrationLab\}/);
+  assert.match(
+    main,
+    /<AutoSyncWorkspace[\s\S]*?onOpenCalibrationLab=\{gatedOpenCalibrationLab\}/
+  );
 });

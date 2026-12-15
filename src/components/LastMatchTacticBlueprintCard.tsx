@@ -36,6 +36,7 @@ interface LastMatchTacticBlueprintCardProps {
   defaultBlueprint?: LastMatchTacticBlueprint | null;
   players: PlayerRecord[];
   dictionaryVersion?: number;
+  developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
 }

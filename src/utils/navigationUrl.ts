@@ -77,6 +77,20 @@ export function defaultPanelForTab(tab: string): string | null {
 }
 
 /**
+ * Redirects `?tab=sync&panel=quality` deep links to `analyst` when Developer
+ * Mode is off, while preserving `quality` when Developer Mode is enabled.
+ */
+export function resolveHubPanelForDiagnostics(
+  panel: HubPanel,
+  developerDiagnosticsEnabled: boolean
+): HubPanel {
+  if (panel === 'quality' && !developerDiagnosticsEnabled) {
+    return 'analyst';
+  }
+  return panel;
+}
+
+/**
  * Reads `?tab=` and `?panel=`. Unknown values become null instead of being trusted, so a
  * hand-edited or stale URL cannot leave the app in a state it cannot render.
  */

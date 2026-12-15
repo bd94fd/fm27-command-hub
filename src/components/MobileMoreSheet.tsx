@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Compass,
   Database,
   Download,
@@ -20,6 +21,7 @@ import {
   Share,
   Share2,
   ShieldCheck,
+  Sliders,
   Smartphone,
   Trash2,
   Trophy,
@@ -65,6 +67,8 @@ interface MobileMoreSheetProps {
   hasBackupableData: boolean;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
+  developerDiagnosticsEnabled?: boolean;
+  onToggleDeveloperDiagnostics?: () => void;
   clubName: string;
   saveDate: string;
   isOnline: boolean;
@@ -100,7 +104,7 @@ const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
   staff: <UserCheck className="w-4 h-4 text-teal-400" />,
   finances: <Wallet className="w-4 h-4 text-emerald-300" />,
   journey: <Compass className="w-4 h-4 text-purple-400" />,
-  diagnostics: <ShieldCheck className="w-4 h-4 text-sky-300" />,
+  tactics: <ClipboardCheck className="w-4 h-4 text-emerald-400" />,
 };
 
 export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
@@ -121,6 +125,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   hasBackupableData,
   usageSignalsEnabled,
   onToggleUsageSignals,
+  developerDiagnosticsEnabled = false,
+  onToggleDeveloperDiagnostics,
   clubName,
   saveDate,
   isOnline,
@@ -350,7 +356,13 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   activeTab,
                   hubPanel
                 );
-                const isActive = activeSectionId === sectionId;
+                const isActive =
+                  sectionId === 'tactics'
+                    ? !mobileHomeOpen &&
+                      (activeTab === 'tactics' || activeTab === 'setpieces')
+                    : sectionId === 'matchday'
+                      ? !mobileHomeOpen && activeTab === 'matches'
+                      : activeSectionId === sectionId;
                 const count =
                   sectionId === 'squad' && playersCount > 0
                     ? playersCount
@@ -373,8 +385,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   onClose();
                 };
 
-                const gridLabel =
-                  sectionId === 'diagnostics' ? 'Diagnostics' : dest.label;
+                const gridLabel = dest.label;
 
                 return (
                   <button
@@ -663,6 +674,51 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     save files, club or player names, prompts or a device ID.
                   </p>
                 </div>
+
+                {onToggleDeveloperDiagnostics && (
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={developerDiagnosticsEnabled}
+                      aria-describedby="developer-diagnostics-note"
+                      onClick={onToggleDeveloperDiagnostics}
+                      className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sliders
+                          aria-hidden="true"
+                          className="w-4 h-4 text-sky-400 shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold text-white">
+                            Developer diagnostics
+                          </span>
+                          <span
+                            id="developer-diagnostics-note"
+                            className="block text-2xs text-slate-400"
+                          >
+                            Show save verification cards and calibration lab
+                          </span>
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                          developerDiagnosticsEnabled
+                            ? 'bg-emerald-500/80 border-emerald-400/70'
+                            : 'bg-slate-700 border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                            developerDiagnosticsEnabled ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>

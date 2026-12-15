@@ -73,6 +73,8 @@ export interface CommandPaletteModalProps {
   onOpenKnowledgeBase: () => void;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
+  developerDiagnosticsEnabled?: boolean;
+  onToggleDeveloperDiagnostics?: () => void;
   /** Most recent sections, newest first. Shown when nothing is typed. */
   recentViews?: RecentView[];
   onOpenRecentView?: (href: string) => void;
@@ -93,6 +95,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenKnowledgeBase,
   usageSignalsEnabled,
   onToggleUsageSignals,
+  developerDiagnosticsEnabled = false,
+  onToggleDeveloperDiagnostics,
   recentViews = [],
   onOpenRecentView,
 }) => {
@@ -270,6 +274,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onClose();
         },
       },
+      ...(onToggleDeveloperDiagnostics
+        ? [
+            {
+              id: 'settings-developer-diagnostics',
+              category: 'Settings' as const,
+              title: developerDiagnosticsEnabled
+                ? 'Developer diagnostics: On'
+                : 'Developer diagnostics: Off',
+              subtitle: developerDiagnosticsEnabled
+                ? 'Save verification cards, extraction coverage, and calibration lab are shown. Tap to turn off.'
+                : 'Show save verification cards, extraction coverage, and binary calibration lab.',
+              badge: 'Developer',
+              keywords: ['dev', 'debug', 'diagnostics', 'calibration', 'quality', 'proof'],
+              onSelect: () => {
+                onToggleDeveloperDiagnostics();
+                onClose();
+              },
+            },
+          ]
+        : []),
     ];
 
     (Object.keys(FORMATION_PRESETS) as FormationPresetKey[]).forEach((shape) => {
@@ -356,6 +380,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenKnowledgeBase,
     usageSignalsEnabled,
     onToggleUsageSignals,
+    developerDiagnosticsEnabled,
+    onToggleDeveloperDiagnostics,
     onClose,
   ]);
 
