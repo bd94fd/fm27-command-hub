@@ -93,6 +93,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   onClose,
   onDictionaryChanged,
 }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
+
   const [activeTab, setActiveTab] = useState<CalibrationLabTab>(initialTab);
   const [dict, setDict] = useState<Fm27BinaryDictionary>(() => loadFm27BinaryDictionary());
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
@@ -128,10 +132,6 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const [mergePreview, setMergePreview] = useState<DictionaryMergePreview | null>(null);
   const [overwriteConflicts, setOverwriteConflicts] = useState(false);
   const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-
-  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
 
   useEffect(() => {
     if (isOpen) {

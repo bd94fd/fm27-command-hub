@@ -510,6 +510,59 @@ export function resetPythonProbeStateForTests(): void {
   inFlightPythonProbe = null;
 }
 
+async function probeServerPythonFmsave(
+  probeExec: PythonProbeExecutor,
+): Promise<ServerPythonRuntime> {
+  const now = Date.now();
+  const candidates = Array.from(
+    new Set(
+      [
+        process.env.FMSAVE_PYTHON,
+        '/opt/fmsave-venv/bin/python3',
+        '/opt/fmsave-venv/bin/python',
+        path.join(process.cwd(), '.venv-fmsave', 'bin', 'python3'),
+        'python3',
+      ].filter((v): v is string => Boolean(v && v.trim())),
+    ),
+  );
+
+  for (const bin of candidates) {
+    try {
+      const { stdout } = await probeExec(
+        bin,
+        [
+          '-c',
+          'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
+        ],
+        { timeout: 20_000, maxBuffer: 64 * 1024, env: buildPythonSubprocessEnv() },
+      );
+      const parsed = JSON.parse((stdout || '').trim()) as {
+        py?: string;
+        fm?: string;
+      };
+      cachedPythonRuntime = {
+        available: true,
+        pythonBin: bin,
+        pythonVersion: parsed.py || null,
+        fmsaveVersion: parsed.fm || null,
+        checkedAtMs: now,
+      };
+      return cachedPythonRuntime;
+    } catch {
+      // Try next Python binary candidate
+    }
+  }
+
+  cachedPythonRuntime = {
+    available: false,
+    pythonBin: null,
+    pythonVersion: null,
+    fmsaveVersion: null,
+    checkedAtMs: now,
+  };
+  return cachedPythonRuntime;
+}
+
 export async function detectServerPythonFmsave(
   forceRefresh = false,
   probeExec: PythonProbeExecutor = execFileAsync,
@@ -521,68 +574,17 @@ export async function detectServerPythonFmsave(
   if (!forceRefresh && cachedPythonRuntime && now - cachedPythonRuntime.checkedAtMs < cacheTtlMs) {
     return cachedPythonRuntime;
   }
-  if (!forceRefresh && inFlightPythonProbe) {
+  if (inFlightPythonProbe) {
     return inFlightPythonProbe;
   }
 
-  const probePromise = (async (): Promise<ServerPythonRuntime> => {
-    const candidates = Array.from(
-      new Set(
-        [
-          process.env.FMSAVE_PYTHON,
-          '/opt/fmsave-venv/bin/python3',
-          '/opt/fmsave-venv/bin/python',
-          path.join(process.cwd(), '.venv-fmsave', 'bin', 'python3'),
-          'python3',
-        ].filter((v): v is string => Boolean(v && v.trim())),
-      ),
-    );
-
-    for (const bin of candidates) {
-      try {
-        const { stdout } = await probeExec(
-          bin,
-          [
-            '-c',
-            'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
-          ],
-          { timeout: 20_000, maxBuffer: 64 * 1024, env: buildPythonSubprocessEnv() },
-        );
-        const parsed = JSON.parse((stdout || '').trim()) as {
-          py?: string;
-          fm?: string;
-        };
-        cachedPythonRuntime = {
-          available: true,
-          pythonBin: bin,
-          pythonVersion: parsed.py || null,
-          fmsaveVersion: parsed.fm || null,
-          checkedAtMs: now,
-        };
-        return cachedPythonRuntime;
-      } catch {
-        // Try next Python binary candidate
-      }
-    }
-
-    cachedPythonRuntime = {
-      available: false,
-      pythonBin: null,
-      pythonVersion: null,
-      fmsaveVersion: null,
-      checkedAtMs: now,
-    };
-    return cachedPythonRuntime;
-  })();
-
-  inFlightPythonProbe = probePromise;
-  try {
-    return await probePromise;
-  } finally {
+  const probePromise = probeServerPythonFmsave(probeExec).finally(() => {
     if (inFlightPythonProbe === probePromise) {
       inFlightPythonProbe = null;
     }
-  }
+  });
+  inFlightPythonProbe = probePromise;
+  return probePromise;
 }
 
 /**

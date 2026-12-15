@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   backupFileName,
+  createGuardedAsyncRunner,
   runBackupExport,
   runBackupImportFile,
   type BackupFileReaderLike,
@@ -266,4 +267,44 @@ test('runBackupImportFile imports valid JSON and calls onImportFailed when parsi
   } finally {
     console.warn = originalWarn;
   }
+});
+
+test('createGuardedAsyncRunner toggles busy state, blocks concurrent re-entry, and resets on failure', async () => {
+  const busyStates: boolean[] = [];
+  const runGuarded = createGuardedAsyncRunner((busy) => busyStates.push(busy));
+
+  let releaseFirst!: () => void;
+  let startedCount = 0;
+
+  const firstRun = runGuarded(async () => {
+    startedCount += 1;
+    await new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    return 'done';
+  });
+
+  // Concurrent click while in-flight must be ignored without overlapping storage work.
+  const overlappingRun = runGuarded(async () => {
+    startedCount += 1;
+    return 'should-not-run';
+  });
+
+  assert.equal(await overlappingRun, undefined);
+  assert.equal(startedCount, 1);
+  assert.deepEqual(busyStates, [true]);
+
+  releaseFirst();
+  assert.equal(await firstRun, 'done');
+  assert.deepEqual(busyStates, [true, false]);
+
+  // Rejected tasks must still clear the busy flag so controls never get stuck disabled.
+  await assert.rejects(
+    () =>
+      runGuarded(async () => {
+        throw new Error('Storage boom');
+      }),
+    /Storage boom/
+  );
+  assert.deepEqual(busyStates, [true, false, true, false]);
 });

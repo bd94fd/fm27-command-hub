@@ -8,7 +8,15 @@ import {
   getLastErrorReport,
   rememberLastErrorReport,
 } from './errorReport.ts';
-import { redactForLog, redactSensitiveText } from './errorRedaction.ts';
+import {
+  normalizeErrorDetails,
+  redactForLog,
+  redactSensitiveText,
+  SAFE_ERROR_CONTEXT_KEYS,
+  sanitizeErrorContext,
+  sanitizeErrorPath,
+  sanitizeErrorText,
+} from './errorRedaction.ts';
 import { resetUsageSignalStateForTests, trackSectionView } from './usageSignals.ts';
 
 describe('error report redaction', () => {
@@ -150,6 +158,101 @@ describe('error report redaction', () => {
         delete (globalThis as Record<string, unknown>).navigator;
       }
     }
+  });
+
+  it('exposes the shared 18-key allow-list and sanitization helpers', () => {
+    assert.equal(SAFE_ERROR_CONTEXT_KEYS.size, 18);
+    assert.equal(sanitizeErrorText(12345), '');
+    assert.equal(sanitizeErrorText('a'.repeat(50), 10).length, 10);
+    assert.equal(sanitizeErrorPath('/squad?player=John#section', 200, ''), '/squad');
+    assert.equal(sanitizeErrorPath('#only-hash', 200, ''), '');
+    assert.equal(sanitizeErrorPath('?only-query', 240, '/'), '/');
+    assert.equal(sanitizeErrorPath(undefined, 240, '/'), '/');
+    assert.equal(sanitizeErrorPath('/segment-'.repeat(30), 200, '').length, 200);
+    assert.equal(sanitizeErrorPath('/segment-'.repeat(35), 240, '/').length, 240);
+  });
+
+  it('normalizes non-Error throws and object throws with and without stacks', () => {
+    const stringErr = normalizeErrorDetails('token=secret-token-value');
+    assert.equal(stringErr.name, 'Error');
+    assert.doesNotMatch(stringErr.message, /secret-token-value/);
+    assert.equal(stringErr.stack, undefined);
+
+    const emptyStringErr = normalizeErrorDetails('');
+    assert.deepEqual(emptyStringErr, { name: 'Error', message: 'No error message.' });
+
+    const numberErr = normalizeErrorDetails(42);
+    assert.deepEqual(numberErr, {
+      name: 'Error',
+      message: 'A non-Error value was thrown. Payload omitted.',
+    });
+
+    const objectWithStack = normalizeErrorDetails({
+      name: 'CustomError',
+      message: 'failed on auto_save.fm',
+      stack: 'CustomError: failed\n  at /home/alice/app.ts:10:2',
+    });
+    assert.equal(objectWithStack.name, 'CustomError');
+    assert.match(objectWithStack.message, /<save-file>/);
+    assert.match(objectWithStack.stack ?? '', /\/<user>\/app\.ts:10:2/);
+
+    const objectWithoutStack = normalizeErrorDetails({
+      name: 'PlainObjectError',
+      message: 'plain failure',
+    });
+    assert.deepEqual(objectWithoutStack, {
+      name: 'PlainObjectError',
+      message: 'plain failure',
+    });
+
+    const emptyObject = normalizeErrorDetails({});
+    assert.deepEqual(emptyObject, {
+      name: 'Error',
+      message: 'A non-Error value was thrown. Payload omitted.',
+    });
+  });
+
+  it('returns an empty object for empty or invalid client contexts and strips route hashes', () => {
+    assert.deepEqual(sanitizeErrorContext(null), {});
+    assert.deepEqual(sanitizeErrorContext(undefined), {});
+    assert.deepEqual(sanitizeErrorContext(['scope']), {});
+    assert.deepEqual(
+      sanitizeErrorContext({
+        players: ['secret'],
+        status: Number.NaN,
+        durationMs: Number.POSITIVE_INFINITY,
+      }),
+      {}
+    );
+    assert.deepEqual(
+      sanitizeErrorContext({
+        status: 200,
+        mode: null,
+        component: true,
+        stage: 'load',
+      }),
+      { status: 200, mode: null, component: true, stage: 'load' }
+    );
+
+    const report = buildErrorReport({
+      error: { message: 'boom' },
+      scope: 'Hub',
+      route: '/tactics#corners?player=John',
+      context: { players: [{ name: 'John Smith' }] },
+    });
+    assert.equal(report.route, '/tactics');
+    assert.deepEqual(report.context, {});
+
+    const emptyRouteReport = buildErrorReport({
+      error: 99,
+      scope: 'Hub',
+      route: '#hash-only',
+    });
+    assert.equal(emptyRouteReport.route, '');
+    assert.equal(
+      emptyRouteReport.error.message,
+      'A non-Error value was thrown. Payload omitted.'
+    );
   });
 
   it('returns false when copying an error report fails or clipboard is unavailable', async () => {

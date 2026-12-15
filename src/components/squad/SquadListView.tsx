@@ -28,6 +28,7 @@ import { SquadStatsNotice } from './SquadStatsNotice';
 import { SquadCardsList } from './SquadCardsList';
 import { SquadDataTable } from './SquadDataTable';
 import { SquadListFooter } from './SquadListFooter';
+import { getTabPanelProps } from '../../hooks/useRovingTablist';
 
 interface SquadListViewProps {
   youthReservesCount: number;
@@ -159,6 +160,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         displayMode={displayMode}
         setDisplayMode={setDisplayMode}
         setDisplayManuallySet={setDisplayManuallySet}
+        presetTabIdPrefix="squad-view-presets"
       />
 
       <SquadFilterDrawer
@@ -196,6 +198,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         statsNoticeMode={statsNoticeMode}
       />
 
+      <div {...getTabPanelProps('squad-view-presets', activePresetId)} className="space-y-2.5">
       {filteredRows.length === 0 ? (
     <div className="py-10 text-center space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
       <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -241,6 +244,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         visibleRows={visibleRows}
         setVisibleRowLimit={setVisibleRowLimit}
       />
+      </div>
     </div>
   );
 };
