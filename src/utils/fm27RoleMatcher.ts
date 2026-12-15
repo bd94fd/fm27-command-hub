@@ -239,6 +239,117 @@ export const FM27_ROLE_ATTR_MAP: Record<string, keyof PlayerRecord['attributes']
   strength: 'strength',
 };
 
+type CompiledPriorityTuple = readonly [
+  keyof PlayerRecord['attributes'] | undefined,
+  number,
+];
+
+interface CompiledRolePriorities {
+  readonly entries: readonly CompiledPriorityTuple[];
+  readonly totalWeight: number;
+}
+
+function compileRolePriorities(role: Fm27RoleItem): CompiledRolePriorities {
+  const priorities = role.priorities;
+  if (!priorities) {
+    return { entries: [], totalWeight: 0 };
+  }
+  const entries: CompiledPriorityTuple[] = [];
+  let totalWeight = 0;
+  for (const snakeKey in priorities) {
+    if (!Object.prototype.hasOwnProperty.call(priorities, snakeKey)) continue;
+    const w = priorities[snakeKey] === 'primary' ? 2.0 : 1.0;
+    entries.push([FM27_ROLE_ATTR_MAP[snakeKey], w]);
+    totalWeight += w;
+  }
+  return { entries, totalWeight };
+}
+
+const COMPILED_ROLE_PRIORITIES = new Map<Fm27RoleItem, CompiledRolePriorities>(
+  FM27_ROLES.map((role) => [role, compileRolePriorities(role)])
+);
+
+const KEYS_EMPTY: readonly string[] = [];
+const KEYS_GK: readonly string[] = ['GK'];
+const KEYS_DC: readonly string[] = ['DC', 'CB'];
+const KEYS_FB_L: readonly string[] = ['DL', 'WBL'];
+const KEYS_FB_R: readonly string[] = ['DR', 'WBR'];
+const KEYS_FB_ANY: readonly string[] = ['DL', 'DR'];
+const KEYS_WB_ANY: readonly string[] = ['DL', 'DR', 'WBL', 'WBR'];
+const KEYS_DM: readonly string[] = ['DM'];
+const KEYS_MC: readonly string[] = ['MC', 'CM'];
+const KEYS_WM_L: readonly string[] = ['ML', 'AML'];
+const KEYS_WM_R: readonly string[] = ['MR', 'AMR'];
+const KEYS_WM_ANY: readonly string[] = ['ML', 'MR'];
+const KEYS_AMC: readonly string[] = ['AMC', 'AM'];
+const KEYS_WING_L: readonly string[] = ['AML', 'ML'];
+const KEYS_WING_R: readonly string[] = ['AMR', 'MR'];
+const KEYS_WING_ANY: readonly string[] = ['AML', 'AMR', 'ML', 'MR'];
+const KEYS_ST: readonly string[] = ['ST', 'STC', 'CF'];
+
+interface PositionGroupRatingSpec {
+  readonly keys: readonly string[];
+  readonly returnNullIfMissing: boolean;
+}
+
+function getPositionGroupRatingSpec(
+  positionGroup: string,
+  flank?: 'L' | 'C' | 'R'
+): PositionGroupRatingSpec {
+  const grp = (positionGroup || '').toUpperCase();
+  if (grp === 'GK' || grp.includes('GOALKEEPER')) {
+    return { keys: KEYS_GK, returnNullIfMissing: false };
+  }
+  if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
+    return { keys: KEYS_DC, returnNullIfMissing: false };
+  }
+  if (grp === 'DL/DR' || (grp.includes('FULL-BACK') && !grp.includes('WING-BACK'))) {
+    const keys = flank === 'L' ? KEYS_FB_L : flank === 'R' ? KEYS_FB_R : KEYS_FB_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'WBL/WBR' || grp.includes('WING-BACK')) {
+    const keys = flank === 'L' ? KEYS_FB_L : flank === 'R' ? KEYS_FB_R : KEYS_WB_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELDER')) {
+    return { keys: KEYS_DM, returnNullIfMissing: false };
+  }
+  if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELDER')) {
+    return { keys: KEYS_MC, returnNullIfMissing: false };
+  }
+  if (grp === 'ML/MR' || (grp.includes('WIDE MIDFIELDER') && !grp.includes('WINGER'))) {
+    const keys = flank === 'L' ? KEYS_WM_L : flank === 'R' ? KEYS_WM_R : KEYS_WM_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELDER')) {
+    return { keys: KEYS_AMC, returnNullIfMissing: false };
+  }
+  if (grp === 'AML/AMR' || grp.includes('WINGER')) {
+    const keys = flank === 'L' ? KEYS_WING_L : flank === 'R' ? KEYS_WING_R : KEYS_WING_ANY;
+    return { keys, returnNullIfMissing: false };
+  }
+  if (grp === 'ST' || grp === 'STC' || grp.includes('STRIKER') || grp.includes('FORWARD')) {
+    return { keys: KEYS_ST, returnNullIfMissing: true };
+  }
+  return { keys: KEYS_EMPTY, returnNullIfMissing: false };
+}
+
+export function indexPositionRatingsUpper(
+  ratings: Record<string, number> | null | undefined
+): ReadonlyMap<string, number> | null {
+  if (!ratings) return null;
+  let upperMap: Map<string, number> | null = null;
+  for (const k in ratings) {
+    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+    const v = ratings[k];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      if (upperMap === null) upperMap = new Map<string, number>();
+      upperMap.set(k.toUpperCase(), v);
+    }
+  }
+  return upperMap;
+}
+
 export function doesPlayerMatchRolePositionGroup(
   position: string,
   secondaryPositions: string[] | undefined,
@@ -307,67 +418,53 @@ export function doesPlayerMatchRolePositionGroup(
 export function getRolePositionFamiliarity(
   player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
   positionGroup: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
+  indexedRatings?: ReadonlyMap<string, number> | null
 ): number | null {
-  const ratings = player.positionRatings;
-  if (!ratings) return null;
-  const numericEntries = Object.entries(ratings).filter(
-    ([, v]) => typeof v === 'number' && Number.isFinite(v)
-  );
-  if (numericEntries.length === 0) return null;
-
-  const upperMap = new Map<string, number>();
-  for (const [k, v] of numericEntries) {
-    upperMap.set(k.toUpperCase(), v);
-  }
-
-  const maxOf = (keys: string[]): number | null => {
+  if (indexedRatings !== undefined) {
+    if (indexedRatings === null || indexedRatings.size === 0) return null;
+    const { keys, returnNullIfMissing } = getPositionGroupRatingSpec(positionGroup, flank);
     let best: number | null = null;
-    for (const k of keys) {
-      const val = upperMap.get(k);
+    for (let i = 0; i < keys.length; i++) {
+      const val = indexedRatings.get(keys[i]);
       if (typeof val === 'number' && (best === null || val > best)) {
         best = val;
       }
     }
-    return best;
-  };
-
-  const grp = (positionGroup || '').toUpperCase();
-  let val: number | null = null;
-  if (grp === 'GK' || grp.includes('GOALKEEPER')) {
-    val = maxOf(['GK']);
-  } else if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
-    val = maxOf(['DC', 'CB']);
-  } else if (grp === 'DL/DR' || (grp.includes('FULL-BACK') && !grp.includes('WING-BACK'))) {
-    if (flank === 'L') val = maxOf(['DL', 'WBL']);
-    else if (flank === 'R') val = maxOf(['DR', 'WBR']);
-    else val = maxOf(['DL', 'DR']);
-  } else if (grp === 'WBL/WBR' || grp.includes('WING-BACK')) {
-    if (flank === 'L') val = maxOf(['DL', 'WBL']);
-    else if (flank === 'R') val = maxOf(['DR', 'WBR']);
-    else val = maxOf(['DL', 'DR', 'WBL', 'WBR']);
-  } else if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELDER')) {
-    val = maxOf(['DM']);
-  } else if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELDER')) {
-    val = maxOf(['MC', 'CM']);
-  } else if (grp === 'ML/MR' || (grp.includes('WIDE MIDFIELDER') && !grp.includes('WINGER'))) {
-    if (flank === 'L') val = maxOf(['ML', 'AML']);
-    else if (flank === 'R') val = maxOf(['MR', 'AMR']);
-    else val = maxOf(['ML', 'MR']);
-  } else if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELDER')) {
-    val = maxOf(['AMC', 'AM']);
-  } else if (grp === 'AML/AMR' || grp.includes('WINGER')) {
-    if (flank === 'L') val = maxOf(['AML', 'ML']);
-    else if (flank === 'R') val = maxOf(['AMR', 'MR']);
-    else val = maxOf(['AML', 'AMR', 'ML', 'MR']);
-  } else if (grp === 'ST' || grp === 'STC' || grp.includes('STRIKER') || grp.includes('FORWARD')) {
-    val = maxOf(['ST', 'STC', 'CF']);
-    // If an older cached save omitted ST/STC from positionRatings altogether, fall back
-    // to the player's position text instead of erroneously scoring strikers as 1/20.
-    if (val === null) return null;
+    if (returnNullIfMissing && best === null) return null;
+    return best ?? 1;
   }
 
-  return val ?? 1;
+  const ratings = player.positionRatings;
+  if (!ratings) return null;
+
+  const { keys, returnNullIfMissing } = getPositionGroupRatingSpec(positionGroup, flank);
+  let hasFinite = false;
+  let best: number | null = null;
+
+  for (const k in ratings) {
+    if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+    const v = ratings[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    hasFinite = true;
+    if (keys.length > 0) {
+      const upperK = k.toUpperCase();
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i] === upperK) {
+          if (best === null || v > best) {
+            best = v;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  if (!hasFinite) return null;
+  // If an older cached save omitted ST/STC from positionRatings altogether, fall back
+  // to the player's position text instead of erroneously scoring strikers as 1/20.
+  if (returnNullIfMissing && best === null) return null;
+  return best ?? 1;
 }
 
 /**
@@ -378,21 +475,23 @@ export function getRolePositionFamiliarity(
 export function scorePlayerForFm27Role(
   player: PlayerRecord,
   role: Fm27RoleItem,
-  slotContext?: { positionGroup?: string; flank?: 'L' | 'C' | 'R' }
+  slotContext?: {
+    positionGroup?: string;
+    flank?: 'L' | 'C' | 'R';
+    indexedPositionRatings?: ReadonlyMap<string, number> | null;
+  }
 ): number {
   const attrs = player.attributes;
-  const entries = Object.entries(role.priorities || {});
+  const compiled = COMPILED_ROLE_PRIORITIES.get(role) ?? compileRolePriorities(role);
+  const { entries, totalWeight } = compiled;
   if (entries.length === 0) return 50;
 
   let weightedSum = 0;
-  let totalWeight = 0;
-  for (const [snakeKey, tier] of entries) {
-    const camelKey = FM27_ROLE_ATTR_MAP[snakeKey];
-    const rawVal = camelKey ? attrs[camelKey] : undefined;
+  for (let i = 0; i < entries.length; i++) {
+    const [camelKey, w] = entries[i];
+    const rawVal = camelKey !== undefined ? attrs[camelKey] : undefined;
     const val = typeof rawVal === 'number' && rawVal > 0 ? Math.min(20, Math.max(1, rawVal)) : 9;
-    const w = tier === 'primary' ? 2.0 : 1.0;
     weightedSum += (val / 20) * 100 * w;
-    totalWeight += w;
   }
 
   let baseScore = totalWeight > 0 ? weightedSum / totalWeight : 50;
@@ -404,7 +503,8 @@ export function scorePlayerForFm27Role(
   const familiarity = getRolePositionFamiliarity(
     player,
     effectivePosGroup,
-    effectiveFlank
+    effectiveFlank,
+    slotContext?.indexedPositionRatings
   );
 
   if (isGkRole !== isGkPlayer) {

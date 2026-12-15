@@ -10,10 +10,11 @@ import {
   Fm27RoleItem,
   getRolePositionFamiliarity,
   IN_POSSESSION_ROLES,
+  indexPositionRatingsUpper,
   OUT_OF_POSSESSION_ROLES,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
-import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
 export type FormationPresetKey =
   | '4-3-3 DM Wide'
@@ -232,51 +233,61 @@ export function findOopRole(name: string, fallbackPositionGroup?: string): Fm27R
   return OUT_OF_POSSESSION_ROLES[0];
 }
 
+const FLANK_KEYS_FB_L: readonly string[] = ['DL', 'WBL'];
+const FLANK_KEYS_FB_R: readonly string[] = ['DR', 'WBR'];
+const FLANK_KEYS_WING_L: readonly string[] = ['AML', 'ML'];
+const FLANK_KEYS_WING_R: readonly string[] = ['AMR', 'MR'];
+
+function maxOfUpperMap(
+  upper: ReadonlyMap<string, number>,
+  keys: readonly string[]
+): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < keys.length; i++) {
+    const val = upper.get(keys[i]);
+    if (typeof val === 'number' && Number.isFinite(val) && (best === null || val > best)) {
+      best = val;
+    }
+  }
+  return best;
+}
+
 function getFlankAwareFamiliarity(
   player: PlayerRecord,
   positionGroup: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
+  indexedRatings?: ReadonlyMap<string, number> | null
 ): number | null {
-  const ratings = player.positionRatings;
+  const upper =
+    indexedRatings !== undefined
+      ? indexedRatings
+      : indexPositionRatingsUpper(player.positionRatings);
   const grp = (positionGroup || '').toUpperCase();
 
-  if (ratings && Object.values(ratings).some((v) => typeof v === 'number' && Number.isFinite(v))) {
-    const upper = new Map<string, number>();
-    for (const [k, v] of Object.entries(ratings)) {
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        upper.set(k.toUpperCase(), v);
-      }
-    }
-    const maxOf = (keys: string[]): number | null => {
-      const vals = keys
-        .map((k) => upper.get(k))
-        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-      return vals.length > 0 ? Math.max(...vals) : null;
-    };
-
+  if (upper !== null && upper.size > 0) {
     if (grp.includes('FULL-BACK') || grp.includes('WING-BACK')) {
       if (flank === 'L') {
-        const res = maxOf(['DL', 'WBL']);
+        const res = maxOfUpperMap(upper, FLANK_KEYS_FB_L);
         if (res !== null) return res;
       }
       if (flank === 'R') {
-        const res = maxOf(['DR', 'WBR']);
+        const res = maxOfUpperMap(upper, FLANK_KEYS_FB_R);
         if (res !== null) return res;
       }
     }
     if (grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
       if (flank === 'L') {
-        const res = maxOf(['AML', 'ML']);
+        const res = maxOfUpperMap(upper, FLANK_KEYS_WING_L);
         if (res !== null) return res;
       }
       if (flank === 'R') {
-        const res = maxOf(['AMR', 'MR']);
+        const res = maxOfUpperMap(upper, FLANK_KEYS_WING_R);
         if (res !== null) return res;
       }
     }
   }
 
-  return getRolePositionFamiliarity(player, positionGroup);
+  return getRolePositionFamiliarity(player, positionGroup, undefined, upper);
 }
 
 function doesPlayerMatchFlankText(
@@ -315,9 +326,10 @@ function doesPlayerMatchFlankText(
 function isNaturalForPositionGroup(
   player: PlayerRecord,
   positionGroup: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
+  indexedRatings?: ReadonlyMap<string, number> | null
 ): boolean {
-  const fam = getFlankAwareFamiliarity(player, positionGroup, flank);
+  const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
   if (fam !== null) return fam >= 15;
   return doesPlayerMatchFlankText(player, positionGroup, flank);
 }
@@ -428,20 +440,75 @@ function isSurplusPlayer(player: PlayerRecord): boolean {
   );
 }
 
-export function evaluatePlayerForSlot(
+interface IndexedPlayerMeta {
+  readonly upperRatings: ReadonlyMap<string, number> | null;
+  readonly isGk: boolean;
+  readonly isSurplus: boolean;
+}
+
+interface ResolvedSlotTemplate extends FormationSlotTemplate {
+  readonly ipRole: string;
+  readonly oopRole: string;
+  readonly ipRoleItem: Fm27RoleItem;
+  readonly oopRoleItem: Fm27RoleItem;
+  readonly scoreCache: Map<PlayerRecord, SlotScore>;
+  readonly naturalCache: Map<PlayerRecord, boolean>;
+  readonly competentCache: Map<PlayerRecord, boolean>;
+}
+
+interface SolveContext {
+  readonly playerMeta: Map<PlayerRecord, IndexedPlayerMeta>;
+}
+
+function buildIndexedPlayerMeta(player: PlayerRecord): IndexedPlayerMeta {
+  const ratings = player.positionRatings;
+  let upperRatings: Map<string, number> | null = null;
+  let hasPopulatedRating = false;
+  let gkRating: number | null = null;
+
+  if (ratings) {
+    for (const k in ratings) {
+      if (!Object.prototype.hasOwnProperty.call(ratings, k)) continue;
+      const v = ratings[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      if (upperRatings === null) upperRatings = new Map<string, number>();
+      const upperKey = k.toUpperCase();
+      upperRatings.set(upperKey, v);
+      if (v > 1) {
+        hasPopulatedRating = true;
+      }
+      if (upperKey.trim() === 'GK') {
+        gkRating = gkRating === null ? v : Math.max(gkRating, v);
+      }
+    }
+  }
+
+  const isGk = hasPopulatedRating
+    ? gkRating !== null && gkRating >= 15
+    : isGoalkeeperPosition(player.position);
+
+  return {
+    upperRatings,
+    isGk,
+    isSurplus: isSurplusPlayer(player),
+  };
+}
+
+function evaluatePlayerForSlotCore(
   player: PlayerRecord,
   positionGroup: string,
-  ipRoleName: string,
-  oopRoleName: string,
-  flank?: 'L' | 'C' | 'R'
+  ipRole: Fm27RoleItem,
+  oopRole: Fm27RoleItem,
+  flank: 'L' | 'C' | 'R' | undefined,
+  indexedRatings: ReadonlyMap<string, number> | null,
+  surplus: boolean
 ): SlotScore {
-  const ipRole = findIpRole(ipRoleName, positionGroup);
-  const oopRole = findOopRole(oopRoleName, positionGroup);
-  const slotContext = { positionGroup, flank };
+  const slotContext = { positionGroup, flank, indexedPositionRatings: indexedRatings };
   const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext);
   const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext);
-  const fam = getFlankAwareFamiliarity(player, positionGroup, flank);
-  const isNaturalPosition = isNaturalForPositionGroup(player, positionGroup, flank);
+  const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
+  const isNaturalPosition =
+    fam !== null ? fam >= 15 : doesPlayerMatchFlankText(player, positionGroup, flank);
   const rawCombined = Math.round(ipFitPct * 0.55 + oopFitPct * 0.45);
   const combinedFitPct = isNaturalPosition
     ? rawCombined
@@ -462,7 +529,7 @@ export function evaluatePlayerForSlot(
       : isNaturalPosition
         ? 4
         : -20;
-  const surplusPenalty = isSurplusPlayer(player) ? -22 : 0;
+  const surplusPenalty = surplus ? -22 : 0;
   const selectionScore = Math.round(
     combinedFitPct * 0.58 + abilityNorm * 0.42 + exactNaturalBonus + surplusPenalty
   );
@@ -470,20 +537,132 @@ export function evaluatePlayerForSlot(
   return { ipFitPct, oopFitPct, combinedFitPct, selectionScore, isNaturalPosition };
 }
 
+export function evaluatePlayerForSlot(
+  player: PlayerRecord,
+  positionGroup: string,
+  ipRoleName: string,
+  oopRoleName: string,
+  flank?: 'L' | 'C' | 'R'
+): SlotScore {
+  const ipRole = findIpRole(ipRoleName, positionGroup);
+  const oopRole = findOopRole(oopRoleName, positionGroup);
+  const upperRatings = indexPositionRatingsUpper(player.positionRatings);
+  return evaluatePlayerForSlotCore(
+    player,
+    positionGroup,
+    ipRole,
+    oopRole,
+    flank,
+    upperRatings,
+    isSurplusPlayer(player)
+  );
+}
+
 function solveSingleLineup(
   eligiblePlayers: PlayerRecord[],
-  templates: Array<FormationSlotTemplate & { ipRole: string; oopRole: string }>,
+  templates: ResolvedSlotTemplate[],
   suspensionLookup: {
     byUid: Map<number, ActiveSuspensionRecord>;
     byNameLower: Map<string, ActiveSuspensionRecord>;
     nextCompetitionName?: string | null;
-  }
+  },
+  ctx: SolveContext
 ): SolvedSlot[] {
   const usedIds = new Set<string>();
   const assigned = new Map<string, PlayerRecord | null>();
 
-  const gkPool = eligiblePlayers.filter(isGoalkeeperPlayer);
-  const outfieldPool = eligiblePlayers.filter((p) => !isGoalkeeperPlayer(p));
+  const getMeta = (p: PlayerRecord): IndexedPlayerMeta => {
+    let meta = ctx.playerMeta.get(p);
+    if (!meta) {
+      meta = buildIndexedPlayerMeta(p);
+      ctx.playerMeta.set(p, meta);
+    }
+    return meta;
+  };
+
+  const getNaturalForSlot = (
+    p: PlayerRecord,
+    slot: ResolvedSlotTemplate
+  ): boolean => {
+    const cached = slot.naturalCache.get(p);
+    if (cached !== undefined) return cached;
+    const isNat = isNaturalForPositionGroup(
+      p,
+      slot.positionGroup,
+      slot.flank,
+      getMeta(p).upperRatings
+    );
+    slot.naturalCache.set(p, isNat);
+    return isNat;
+  };
+
+  const getSlotScore = (
+    p: PlayerRecord,
+    slot: ResolvedSlotTemplate
+  ): SlotScore => {
+    const cached = slot.scoreCache.get(p);
+    if (cached !== undefined) return cached;
+    const meta = getMeta(p);
+    const score = evaluatePlayerForSlotCore(
+      p,
+      slot.positionGroup,
+      slot.ipRoleItem,
+      slot.oopRoleItem,
+      slot.flank,
+      meta.upperRatings,
+      meta.isSurplus
+    );
+    slot.scoreCache.set(p, score);
+    if (!slot.naturalCache.has(p)) {
+      slot.naturalCache.set(p, score.isNaturalPosition);
+    }
+    return score;
+  };
+
+  const getCompetentForSlot = (
+    p: PlayerRecord,
+    slot: ResolvedSlotTemplate
+  ): boolean => {
+    const cached = slot.competentCache.get(p);
+    if (cached !== undefined) return cached;
+    let competent = getNaturalForSlot(p, slot);
+    if (!competent) {
+      const fam = getRolePositionFamiliarity(
+        p,
+        slot.positionGroup,
+        undefined,
+        getMeta(p).upperRatings
+      );
+      competent = fam !== null && fam >= 10;
+    }
+    slot.competentCache.set(p, competent);
+    return competent;
+  };
+
+  const gkPool: PlayerRecord[] = [];
+  const outfieldPool: PlayerRecord[] = [];
+  for (let i = 0; i < eligiblePlayers.length; i++) {
+    const p = eligiblePlayers[i];
+    if (getMeta(p).isGk) {
+      gkPool.push(p);
+    } else {
+      outfieldPool.push(p);
+    }
+  }
+
+  // Precompute natural candidate counts per slot once so the sort comparator runs in O(1)
+  const naturalCountBySlotId = new Map<string, number>();
+  for (let i = 0; i < templates.length; i++) {
+    const tpl = templates[i];
+    if (tpl.positionGroup === 'Goalkeeper') continue;
+    let count = 0;
+    for (let j = 0; j < outfieldPool.length; j++) {
+      if (getNaturalForSlot(outfieldPool[j], tpl)) {
+        count++;
+      }
+    }
+    naturalCountBySlotId.set(tpl.slotId, count);
+  }
 
   // Order slots by scarcity: GK first, then slots with fewest natural candidates
   const orderedTemplates = [...templates].sort((a, b) => {
@@ -491,12 +670,8 @@ function solveSingleLineup(
     const bIsGk = b.positionGroup === 'Goalkeeper';
     if (aIsGk !== bIsGk) return aIsGk ? -1 : 1;
 
-    const aNatCount = outfieldPool.filter((p) =>
-      isNaturalForPositionGroup(p, a.positionGroup, a.flank)
-    ).length;
-    const bNatCount = outfieldPool.filter((p) =>
-      isNaturalForPositionGroup(p, b.positionGroup, b.flank)
-    ).length;
+    const aNatCount = naturalCountBySlotId.get(a.slotId) ?? 0;
+    const bNatCount = naturalCountBySlotId.get(b.slotId) ?? 0;
     if (aNatCount !== bNatCount) return aNatCount - bNatCount;
     return a.slotId.localeCompare(b.slotId);
   });
@@ -519,13 +694,18 @@ function solveSingleLineup(
       // Tier 3: adjacent defensive/midfield cover (never put a pure striker/winger at CB/DM/FB when defenders/DMs exist)
       const availableOutfield = outfieldPool.filter((p) => !usedIds.has(p.id));
       const naturalOutfield = availableOutfield.filter((p) =>
-        isNaturalForPositionGroup(p, slot.positionGroup, slot.flank)
+        getNaturalForSlot(p, slot)
       );
       if (naturalOutfield.length > 0) {
         candidates = naturalOutfield;
       } else {
         const competentOutfield = availableOutfield.filter((p) => {
-          const fam = getRolePositionFamiliarity(p, slot.positionGroup);
+          const fam = getRolePositionFamiliarity(
+            p,
+            slot.positionGroup,
+            undefined,
+            getMeta(p).upperRatings
+          );
           return fam !== null && fam >= 10;
         });
         if (competentOutfield.length > 0) {
@@ -546,9 +726,12 @@ function solveSingleLineup(
                         ? ['Attacking Midfielder', 'Striker', 'Full-Back / Wing-Back']
                         : ['Attacking Midfielder', 'Wide Midfielder / Winger'];
 
-          const adjacentOutfield = availableOutfield.filter((p) =>
-            adjacentGroups.some((grp) => isNaturalForPositionGroup(p, grp))
-          );
+          const adjacentOutfield = availableOutfield.filter((p) => {
+            const upper = getMeta(p).upperRatings;
+            return adjacentGroups.some((grp) =>
+              isNaturalForPositionGroup(p, grp, undefined, upper)
+            );
+          });
 
           candidates =
             adjacentOutfield.length > 0
@@ -566,20 +749,14 @@ function solveSingleLineup(
     }
 
     // Surplus & Promoted Youth Law: never start/pick a Surplus player when active cover exists in the same tier
-    const nonSurplusCandidates = candidates.filter((p) => !isSurplusPlayer(p));
+    const nonSurplusCandidates = candidates.filter((p) => !getMeta(p).isSurplus);
     const effectiveCandidates =
       nonSurplusCandidates.length > 0 ? nonSurplusCandidates : candidates;
 
     const ranked = effectiveCandidates
       .map((player) => ({
         player,
-        score: evaluatePlayerForSlot(
-          player,
-          slot.positionGroup,
-          slot.ipRole,
-          slot.oopRole,
-          slot.flank
-        ),
+        score: getSlotScore(player, slot),
       }))
       .sort((a, b) => {
         if (a.score.isNaturalPosition !== b.score.isNaturalPosition) {
@@ -607,14 +784,6 @@ function solveSingleLineup(
 
   // Pairwise swap improvement pass for outfield slots (never degrading natural or competent position count)
   const outfieldTemplates = templates.filter((t) => t.positionGroup !== 'Goalkeeper');
-  const isCompetentForSlot = (
-    p: PlayerRecord,
-    slot: FormationSlotTemplate
-  ): boolean => {
-    if (isNaturalForPositionGroup(p, slot.positionGroup, slot.flank)) return true;
-    const fam = getRolePositionFamiliarity(p, slot.positionGroup);
-    return fam !== null && fam >= 10;
-  };
   let improved = true;
   let guard = 0;
   while (improved && guard < 20) {
@@ -628,10 +797,10 @@ function solveSingleLineup(
         const pB = assigned.get(sB.slotId);
         if (!pA || !pB) continue;
 
-        const curA = evaluatePlayerForSlot(pA, sA.positionGroup, sA.ipRole, sA.oopRole, sA.flank);
-        const curB = evaluatePlayerForSlot(pB, sB.positionGroup, sB.ipRole, sB.oopRole, sB.flank);
-        const swpA = evaluatePlayerForSlot(pB, sA.positionGroup, sA.ipRole, sA.oopRole, sA.flank);
-        const swpB = evaluatePlayerForSlot(pA, sB.positionGroup, sB.ipRole, sB.oopRole, sB.flank);
+        const curA = getSlotScore(pA, sA);
+        const curB = getSlotScore(pB, sB);
+        const swpA = getSlotScore(pB, sA);
+        const swpB = getSlotScore(pA, sB);
 
         const currentNaturalCount =
           (curA.isNaturalPosition ? 1 : 0) + (curB.isNaturalPosition ? 1 : 0);
@@ -643,9 +812,9 @@ function solveSingleLineup(
         }
 
         const currentCompetentCount =
-          (isCompetentForSlot(pA, sA) ? 1 : 0) + (isCompetentForSlot(pB, sB) ? 1 : 0);
+          (getCompetentForSlot(pA, sA) ? 1 : 0) + (getCompetentForSlot(pB, sB) ? 1 : 0);
         const swappedCompetentCount =
-          (isCompetentForSlot(pB, sA) ? 1 : 0) + (isCompetentForSlot(pA, sB) ? 1 : 0);
+          (getCompetentForSlot(pB, sA) ? 1 : 0) + (getCompetentForSlot(pA, sB) ? 1 : 0);
 
         if (
           swappedNaturalCount === currentNaturalCount &&
@@ -692,13 +861,7 @@ function solveSingleLineup(
       };
     }
 
-    const score = evaluatePlayerForSlot(
-      player,
-      slot.positionGroup,
-      slot.ipRole,
-      slot.oopRole,
-      slot.flank
-    );
+    const score = getSlotScore(player, slot);
     const warnings: string[] = [];
     if (!score.isNaturalPosition) {
       warnings.push(`Out of natural position (${player.position} in ${slot.label})`);
@@ -706,7 +869,7 @@ function solveSingleLineup(
     if (player.status === 'Injured') {
       warnings.push('Player is currently injured');
     }
-    if (isSurplusPlayer(player)) {
+    if (getMeta(player).isSurplus) {
       warnings.push('Marked Surplus To Requirements (Transfer Listed)');
     }
     const ban = getPlayerSuspension(player, suspensionLookup);
@@ -765,12 +928,19 @@ export function solveBestXi(
     (options.customSlots || []).map((c) => [c.slotId, c])
   );
 
-  const templates = baseTemplates.map((tpl) => {
+  const templates: ResolvedSlotTemplate[] = baseTemplates.map((tpl) => {
     const custom = customMap.get(tpl.slotId);
+    const ipRole = custom?.ipRole || tpl.defaultIpRole;
+    const oopRole = custom?.oopRole || tpl.defaultOopRole;
     return {
       ...tpl,
-      ipRole: custom?.ipRole || tpl.defaultIpRole,
-      oopRole: custom?.oopRole || tpl.defaultOopRole,
+      ipRole,
+      oopRole,
+      ipRoleItem: findIpRole(ipRole, tpl.positionGroup),
+      oopRoleItem: findOopRole(oopRole, tpl.positionGroup),
+      scoreCache: new Map<PlayerRecord, SlotScore>(),
+      naturalCache: new Map<PlayerRecord, boolean>(),
+      competentCache: new Map<PlayerRecord, boolean>(),
     };
   });
 
@@ -810,13 +980,26 @@ export function solveBestXi(
     }
   }
 
-  const startingXI = solveSingleLineup(eligible, templates, suspensionLookup);
+  // Ephemeral per-call solve context shared across Starting XI and B-Team passes
+  const playerMeta = new Map<PlayerRecord, IndexedPlayerMeta>();
+  for (let i = 0; i < eligible.length; i++) {
+    const p = eligible[i];
+    playerMeta.set(p, buildIndexedPlayerMeta(p));
+  }
+  const solveContext: SolveContext = { playerMeta };
+
+  const startingXI = solveSingleLineup(eligible, templates, suspensionLookup, solveContext);
   const xiIds = new Set(
     startingXI.map((s) => s.player?.id).filter((id): id is string => Boolean(id))
   );
 
   const remainingForBTeam = eligible.filter((p) => !xiIds.has(p.id));
-  const rotatedBTeam = solveSingleLineup(remainingForBTeam, templates, suspensionLookup);
+  const rotatedBTeam = solveSingleLineup(
+    remainingForBTeam,
+    templates,
+    suspensionLookup,
+    solveContext
+  );
 
   const filledSlots = startingXI.filter((s) => s.player !== null);
   const averageFitPct =
