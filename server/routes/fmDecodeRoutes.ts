@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
+import { buildServerErrorEvent, logServerError } from '../errorReporting.ts';
 import { extractClientIp } from '../middleware/securityGuard.ts';
 
 const execFileAsync = promisify(execFile);
@@ -635,6 +636,31 @@ function sanitizeClubHint(raw: unknown): string {
     .slice(0, 100);
 }
 
+const GENERIC_SERVER_DECODE_ERROR =
+  'Server .fm decode failed. Please try again or use the local browser decoder.';
+
+function logDecodeRouteError(input: {
+  method?: string;
+  path: string;
+  status?: number;
+  error: unknown;
+  context?: Record<string, unknown>;
+}): void {
+  try {
+    logServerError(
+      buildServerErrorEvent({
+        method: input.method ?? 'POST',
+        path: input.path,
+        status: input.status ?? 500,
+        error: input.error,
+        context: input.context,
+      }),
+    );
+  } catch {
+    // Never allow diagnostic logging failures to disrupt error responses
+  }
+}
+
 function mapNativeDecoderError(rawMsg: string): string {
   if (/NotAFmSaveError/i.test(rawMsg)) {
     return 'This file is not a valid Football Manager (.fm) save file.';
@@ -645,7 +671,7 @@ function mapNativeDecoderError(rawMsg: string): string {
   if (/CorruptSaveError/i.test(rawMsg)) {
     return 'The .fm save appears incomplete or still being written by Football Manager. Save again or copy the file first.';
   }
-  return `Server .fm decode failed: ${rawMsg.slice(0, 400)}`;
+  return GENERIC_SERVER_DECODE_ERROR;
 }
 
 function startAsyncNativeFmDecodeJob(
@@ -769,8 +795,14 @@ function startAsyncNativeFmDecodeJob(
   } catch (err: unknown) {
     cleanupTempInputs();
     cleanupOutputFile();
+    logDecodeRouteError({
+      path: '/api/fm27/decode-save/finish',
+      status: 500,
+      error: err,
+      context: { stage: 'create_output_stream', jobId },
+    });
     job.status = 'error';
-    job.error = mapNativeDecoderError(err instanceof Error ? err.message : String(err));
+    job.error = GENERIC_SERVER_DECODE_ERROR;
     job.finishedAt = Date.now();
     job.updatedAt = job.finishedAt;
     return;
@@ -786,8 +818,14 @@ function startAsyncNativeFmDecodeJob(
   } catch (err: unknown) {
     cleanupTempInputs();
     cleanupOutputFile();
+    logDecodeRouteError({
+      path: '/api/fm27/decode-save/finish',
+      status: 500,
+      error: err,
+      context: { stage: 'spawn_decoder', jobId },
+    });
     job.status = 'error';
-    job.error = mapNativeDecoderError(err instanceof Error ? err.message : String(err));
+    job.error = GENERIC_SERVER_DECODE_ERROR;
     job.finishedAt = Date.now();
     job.updatedAt = job.finishedAt;
     return;
@@ -827,7 +865,7 @@ function startAsyncNativeFmDecodeJob(
     }
   };
 
-  const finalizeError = (errMessage: string) => {
+  const finalizeError = (publicErrorMessage: string, cause?: unknown, stage?: string) => {
     if (settled) return;
     settled = true;
     activeDecodeChildren.delete(child);
@@ -835,8 +873,16 @@ function startAsyncNativeFmDecodeJob(
     releaseJobBuffers();
     cleanupTempInputs();
     cleanupOutputFile();
+    if (cause !== undefined) {
+      logDecodeRouteError({
+        path: '/api/fm27/decode-save/job',
+        status: 500,
+        error: cause,
+        context: { stage: stage ?? 'decode_job', jobId },
+      });
+    }
     job.status = 'error';
-    job.error = mapNativeDecoderError(errMessage);
+    job.error = publicErrorMessage;
     job.finishedAt = Date.now();
     job.updatedAt = job.finishedAt;
   };
@@ -845,6 +891,8 @@ function startAsyncNativeFmDecodeJob(
     killChild();
     finalizeError(
       `Native server decode exceeded ${Math.round(SERVER_DECODE_TIMEOUT_MS / 1000)}s timeout.`,
+      new Error('Native server decode timeout'),
+      'decode_timeout',
     );
   }, SERVER_DECODE_TIMEOUT_MS);
 
@@ -860,7 +908,11 @@ function startAsyncNativeFmDecodeJob(
     stdoutBytes += chunk.length;
     if (stdoutBytes > SERVER_DECODE_MAX_STDOUT_BYTES) {
       killChild();
-      finalizeError('Decoded JSON output exceeded maximum allowed size.');
+      finalizeError(
+        'Decoded JSON output exceeded maximum allowed size.',
+        new Error('Decoded JSON output exceeded maximum allowed size'),
+        'decode_max_stdout',
+      );
       return;
     }
     if (outStream && !outStreamClosed && !outStreamError) {
@@ -970,7 +1022,7 @@ function startAsyncNativeFmDecodeJob(
   });
 
   child.on('error', (err) => {
-    finalizeError(err.message);
+    finalizeError(GENERIC_SERVER_DECODE_ERROR, err, 'decoder_process_error');
   });
 
   child.on('close', (code, signal) => {
@@ -1014,10 +1066,15 @@ function startAsyncNativeFmDecodeJob(
     if (code !== 0) {
       cleanupOutputFile();
       const combinedStderr = stderrHistory.join('\n').trim();
+      const rawFailure = combinedStderr || `Native fm-save-mapper exited with code ${code}`;
+      logDecodeRouteError({
+        path: '/api/fm27/decode-save/job',
+        status: 500,
+        error: new Error(rawFailure),
+        context: { stage: 'decoder_nonzero_exit', jobId, exitCode: code },
+      });
       job.status = 'error';
-      job.error = mapNativeDecoderError(
-        combinedStderr || `Native fm-save-mapper exited with code ${code}`,
-      );
+      job.error = mapNativeDecoderError(rawFailure);
       job.finishedAt = Date.now();
       job.updatedAt = job.finishedAt;
       return;
@@ -1056,18 +1113,28 @@ function startAsyncNativeFmDecodeJob(
           job.progress = 'Server Full Sync complete';
         } catch (parseErr: unknown) {
           cleanupOutputFile();
+          logDecodeRouteError({
+            path: '/api/fm27/decode-save/job',
+            status: 500,
+            error: parseErr,
+            context: { stage: 'validate_decoded_json', jobId },
+          });
           job.status = 'error';
-          job.error = `Failed to parse decoded save JSON: ${
-            parseErr instanceof Error ? parseErr.message : String(parseErr)
-          }`;
+          job.error =
+            'Failed to parse decoded save JSON. Please try again or use the local browser decoder.';
         }
       })
       .catch((streamErr: unknown) => {
         cleanupOutputFile();
+        logDecodeRouteError({
+          path: '/api/fm27/decode-save/job',
+          status: 500,
+          error: streamErr,
+          context: { stage: 'finalize_decoded_output', jobId },
+        });
         job.status = 'error';
-        job.error = `Failed to finalize decoded save output: ${
-          streamErr instanceof Error ? streamErr.message : String(streamErr)
-        }`;
+        job.error =
+          'Failed to finalize decoded save output. Please try again or use the local browser decoder.';
       })
       .finally(() => {
         job.finishedAt = Date.now();
@@ -1192,10 +1259,15 @@ export function createFmDecodeRouter(options?: {
         holdTtlMs: PENDING_UPLOAD_TTL_MS,
       });
     } catch (err: unknown) {
+      logDecodeRouteError({
+        method: req.method,
+        path: '/api/fm27/decode-save/init',
+        status: 500,
+        error: err,
+        context: { stage: 'init_upload' },
+      });
       return res.status(500).json({
-        error: `Failed to initialize save upload: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        error: 'Failed to initialize save upload. Please try again.',
       });
     }
   });
@@ -1346,8 +1418,15 @@ export function createFmDecodeRouter(options?: {
         entry.lastActivityAt = now();
         return res.json({ ok: true, bytesReceived: entry.bytesReceived });
       } catch (err: unknown) {
+        logDecodeRouteError({
+          method: req.method,
+          path: '/api/fm27/decode-save/chunk',
+          status: 500,
+          error: err,
+          context: { stage: 'write_chunk' },
+        });
         return res.status(500).json({
-          error: `Failed to write save chunk: ${err instanceof Error ? err.message : String(err)}`,
+          error: 'Failed to write save chunk. Please retry the upload.',
         });
       }
     },

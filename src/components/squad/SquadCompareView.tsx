@@ -5,6 +5,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { buildHeadToHeadComparison } from '../../utils/headToHeadComparison';
@@ -367,7 +368,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
               {/* ATTRIBUTES TABLE TAB (GK-aware, highlights meaningful >= 2 gaps) */}
               {activeTab === 'attributes' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0">
+                <ScrollableTableRegion
+                  label="Player attributes comparison"
+                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0"
+                >
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400">
@@ -445,7 +449,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       })}
                     </tbody>
                   </table>
-                </div>
+                </ScrollableTableRegion>
               )}
             </>
           )}

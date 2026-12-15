@@ -297,7 +297,7 @@ export function AppHeader({
             <span>FM27 KB</span>
           </button>
 
-          {hasData ? (
+          {hasData && (
             <>
               <button
                 type="button"
@@ -320,42 +320,44 @@ export function AppHeader({
                 <Download className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="hidden lg:inline">Backup</span>
               </button>
-
-              <button
-                type="button"
-                onClick={onResetMemory}
-                aria-label={
-                  confirmResetPending
-                    ? 'Confirm Reset?'
-                    : 'Reset: clear saved memory'
-                }
-                title={
-                  confirmResetPending
-                    ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                    : 'Clear saved memory and return to clean Awaiting Save state'
-                }
-                className={`hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                  confirmResetPending
-                    ? 'text-rose-200 bg-rose-950/80 border-rose-500/60 hover:bg-rose-900/80'
-                    : 'text-slate-400 hover:text-red-400 bg-slate-800/70 hover:bg-red-950/40 border-slate-700/80 hover:border-red-800/50'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className={confirmResetPending ? 'inline' : 'hidden lg:inline'}>
-                  {confirmResetPending ? 'Confirm Reset?' : 'Reset'}
-                </span>
-              </button>
             </>
-          ) : (
+          )}
+
+          <button
+            type="button"
+            onClick={() => backupInputRef.current?.click()}
+            aria-label="Restore previous campaign from a JSON backup file"
+            title="Restore previous campaign from a JSON backup file"
+            className="hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-blue-400" />
+            <span className={hasData ? 'hidden lg:inline' : ''}>Restore</span>
+          </button>
+
+          {hasData && (
             <button
               type="button"
-              onClick={() => backupInputRef.current?.click()}
-              aria-label="Restore previous campaign from a JSON backup file"
-              title="Restore previous campaign from a JSON backup file"
-              className="hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
+              onClick={onResetMemory}
+              aria-label={
+                confirmResetPending
+                  ? 'Confirm Reset?'
+                  : 'Reset: clear saved memory'
+              }
+              title={
+                confirmResetPending
+                  ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
+                  : 'Clear saved memory and return to clean Awaiting Save state'
+              }
+              className={`hidden md:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                confirmResetPending
+                  ? 'text-rose-200 bg-rose-950/80 border-rose-500/60 hover:bg-rose-900/80'
+                  : 'text-slate-400 hover:text-red-400 bg-slate-800/70 hover:bg-red-950/40 border-slate-700/80 hover:border-red-800/50'
+              }`}
             >
-              <Upload className="w-3.5 h-3.5 text-blue-400" />
-              <span>Restore</span>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className={confirmResetPending ? 'inline' : 'hidden lg:inline'}>
+                {confirmResetPending ? 'Confirm Reset?' : 'Reset'}
+              </span>
             </button>
           )}
         </div>
