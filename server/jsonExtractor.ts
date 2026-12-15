@@ -239,21 +239,33 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
+export const MAX_CHAT_HISTORY_TURN_CHARS = 4_000;
+export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
+
 /**
  * Normalizes multi-turn chat history into strict alternating `user -> model`
  * turns suitable for Gemini `generateContent`:
  * - Maps `'assistant'` to `'model'`, drops invalid/empty turns
- * - Merges consecutive same-role turns with `\n\n`
+ * - Merges consecutive same-role turns with `\n\n` and caps each turn to `maxTurnChars`
  * - Strips leading `'model'` turns
  * - Strips trailing unanswered `'user'` turns so appending the current user
  *   turn ALWAYS yields strict `user -> model -> ... -> user` alternation
  * - Caps output to at most `maxTurns` (preserving even-length completed pairs)
+ *   and at most `maxTotalChars` combined characters across all retained turns
  */
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
+  maxTurnChars = MAX_CHAT_HISTORY_TURN_CHARS,
+  maxTotalChars = MAX_CHAT_HISTORY_TOTAL_CHARS,
 ): NormalizedGeminiTurn[] {
-  if (!Array.isArray(history) || history.length === 0 || maxTurns < 2) {
+  if (
+    !Array.isArray(history) ||
+    history.length === 0 ||
+    maxTurns < 2 ||
+    maxTurnChars < 1 ||
+    maxTotalChars < 2
+  ) {
     return [];
   }
 
@@ -278,9 +290,16 @@ export function normalizeTacticalChatHistory(
 
     const prev = normalized[normalized.length - 1];
     if (prev && prev.role === role) {
-      prev.parts[0].text = `${prev.parts[0].text}\n\n${text}`;
+      if (prev.parts[0].text.length < maxTurnChars) {
+        const combined = `${prev.parts[0].text}\n\n${text}`;
+        prev.parts[0].text =
+          combined.length > maxTurnChars ? combined.slice(0, maxTurnChars) : combined;
+      }
     } else {
-      normalized.push({ role, parts: [{ text }] });
+      normalized.push({
+        role,
+        parts: [{ text: text.length > maxTurnChars ? text.slice(0, maxTurnChars) : text }],
+      });
     }
   }
 
@@ -296,16 +315,29 @@ export function normalizeTacticalChatHistory(
 
   // Cap to an even number of turns (<= maxTurns) so user->model pairing stays intact
   const maxPairsTurns = maxTurns - (maxTurns % 2);
-  if (normalized.length > maxPairsTurns) {
-    const sliced = normalized.slice(-maxPairsTurns);
-    while (sliced.length > 0 && sliced[0].role !== 'user') {
-      sliced.shift();
-    }
-    while (sliced.length > 0 && sliced[sliced.length - 1].role === 'user') {
-      sliced.pop();
-    }
-    return sliced;
+  const bounded = normalized.length > maxPairsTurns ? normalized.slice(-maxPairsTurns) : normalized;
+  while (bounded.length > 0 && bounded[0].role !== 'user') {
+    bounded.shift();
+  }
+  while (bounded.length > 0 && bounded[bounded.length - 1].role === 'user') {
+    bounded.pop();
   }
 
-  return normalized;
+  // Enforce combined character budget across retained turns while preserving recent user->model pairs
+  let totalChars = bounded.reduce((sum, turn) => sum + turn.parts[0].text.length, 0);
+  while (bounded.length > 2 && totalChars > maxTotalChars) {
+    const droppedUser = bounded.shift();
+    const droppedModel = bounded.shift();
+    totalChars -=
+      (droppedUser?.parts[0].text.length ?? 0) + (droppedModel?.parts[0].text.length ?? 0);
+  }
+
+  if (bounded.length === 2 && totalChars > maxTotalChars) {
+    const userBudget = Math.floor(maxTotalChars / 2);
+    const modelBudget = maxTotalChars - userBudget;
+    bounded[0].parts[0].text = bounded[0].parts[0].text.slice(0, userBudget);
+    bounded[1].parts[0].text = bounded[1].parts[0].text.slice(0, modelBudget);
+  }
+
+  return bounded;
 }
