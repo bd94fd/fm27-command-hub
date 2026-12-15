@@ -36,8 +36,8 @@ export interface CampaignStateOwner {
   snapshot: CampaignPersistSnapshot;
   /** A snapshot read back from storage: a field it does not carry keeps what is on screen. */
   restoreSnapshot: (saved: FmHubPersistedState) => void;
-  /** A backup file is a whole campaign, so it replaces the squad and the save outright. */
-  restoreBackup: (imported: FmHubPersistedState) => void;
+  /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
+  restoreBackup: (imported: FmHubPersistedState, trackedTargets?: RecruitmentTarget[]) => void;
   clearCampaign: () => void;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setMatches: Dispatch<SetStateAction<MatchLogEntry[]>>;
@@ -200,8 +200,8 @@ export function useCampaignState(): CampaignStateOwner {
   );
 
   const restoreBackup = useCallback(
-    (imported: FmHubPersistedState) => {
-      applyCampaign(campaignFromBackup(imported, campaignRef.current));
+    (imported: FmHubPersistedState, restoredTrackedTargets?: RecruitmentTarget[]) => {
+      applyCampaign(campaignFromBackup(imported, campaignRef.current, restoredTrackedTargets));
     },
     [applyCampaign],
   );

@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BACKUP_IMPORT_ERROR_MESSAGES,
   backupFileName,
+  buildBackupComparisonSummary,
+  commitBackupWithGuards,
   createGuardedAsyncRunner,
+  getBackupImportErrorMessage,
   runBackupExport,
   runBackupImportFile,
   type BackupFileReaderLike,
+  type BackupImportErrorCode,
+  type CommitFmStateBackupResult,
+  type ParsedFmStateBackup,
 } from './useBackupTransfer.ts';
 import type { PersistableSnapshot } from './useSavePersistence.ts';
 import type { FmHubPersistedState } from '../services/fmStorage.ts';
@@ -119,8 +126,8 @@ test('runBackupExport emits info toast when no save data exists and succeeds whe
   assert.equal(failedDownloadNotices[0]?.tone, 'error');
 });
 
-test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {
-  let failedCalls = 0;
+test('runBackupImportFile calls onImportFailed with file_read_error on FileReader.onerror', async () => {
+  const reasons: BackupImportErrorCode[] = [];
   let importedCalls = 0;
   const fakeReader: BackupFileReaderLike = {
     onload: null,
@@ -130,143 +137,274 @@ test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {
     },
   };
 
-  runBackupImportFile(
+  await runBackupImportFile(
     new Blob(['{}']),
     {
       onImport: () => {
         importedCalls += 1;
       },
-      onImportFailed: () => {
-        failedCalls += 1;
+      onImportFailed: (reason) => {
+        reasons.push(reason);
       },
     },
     { createReader: () => fakeReader },
   );
 
   assert.equal(importedCalls, 0);
-  assert.equal(failedCalls, 1);
+  assert.deepEqual(reasons, ['file_read_error']);
 });
 
-test('runBackupImportFile calls onImportFailed on empty or whitespace-only backup files', async () => {
+test('runBackupImportFile calls onImportFailed with empty_file on empty or whitespace-only backup files', async () => {
   for (const content of ['', '   \n\t  ']) {
-    let failedCalls = 0;
+    const reasons: BackupImportErrorCode[] = [];
     let importedCalls = 0;
-    let pendingLoad: Promise<void> | void = undefined;
     const fakeReader: BackupFileReaderLike = {
       onload: null,
       onerror: null,
       readAsText() {
-        pendingLoad = this.onload?.({ target: { result: content } });
+        this.onload?.({ target: { result: content } });
       },
     };
 
-    runBackupImportFile(
+    await runBackupImportFile(
       new Blob([content]),
       {
         onImport: () => {
           importedCalls += 1;
         },
-        onImportFailed: () => {
-          failedCalls += 1;
+        onImportFailed: (reason) => {
+          reasons.push(reason);
         },
       },
       { createReader: () => fakeReader },
     );
-    await pendingLoad;
 
     assert.equal(importedCalls, 0);
-    assert.equal(failedCalls, 1);
+    assert.deepEqual(reasons, ['empty_file']);
   }
 });
 
-test('runBackupImportFile imports valid JSON and calls onImportFailed when parsing fails or throws', async () => {
-  const importedPayloads: FmHubPersistedState[] = [];
-  let failedCalls = 0;
-  let pendingLoad: Promise<void> | void = undefined;
+test('runBackupImportFile commits immediately when no active campaign is loaded and emits typed errors for invalid JSON and schema', async () => {
+  const importedResults: CommitFmStateBackupResult[] = [];
+  const reasons: BackupImportErrorCode[] = [];
+  const guardEvents: string[] = [];
 
   const validState = {
     version: 1,
     lastSyncedAt: '2027-08-11T00:00:00Z',
     ...emptySnapshot(),
   } as FmHubPersistedState;
+  const parsedBackup: ParsedFmStateBackup = {
+    state: validState,
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
 
   const readerSuccess: BackupFileReaderLike = {
     onload: null,
     onerror: null,
     readAsText() {
-      pendingLoad = this.onload?.({ target: { result: '{"version":1}' } });
+      this.onload?.({ target: { result: '{"version":1}' } });
     },
   };
-  runBackupImportFile(
+  await runBackupImportFile(
     new Blob(['{"version":1}']),
     {
-      onImport: (state) => importedPayloads.push(state),
-      onImportFailed: () => {
-        failedCalls += 1;
+      hasActiveCampaign: false,
+      pauseAutosave: () => guardEvents.push('pause'),
+      cancelPendingRestore: () => guardEvents.push('cancel'),
+      resumeAutosave: () => guardEvents.push('resume'),
+      onImport: (result) => {
+        guardEvents.push('onImport');
+        importedResults.push(result);
       },
+      onImportFailed: (reason) => reasons.push(reason),
     },
     {
       createReader: () => readerSuccess,
-      importJson: async () => validState,
+      parseJson: () => ({ ok: true, backup: parsedBackup }),
+      commitBackup: async (backup) => {
+        guardEvents.push('commit');
+        return {
+          ok: true,
+          state: backup.state,
+          trackedScoutTargets: backup.trackedScoutTargets,
+          saveHistory: backup.saveHistory,
+          persisted: true,
+        };
+      },
+      scheduleResume: (fn) => fn(),
     },
   );
-  await pendingLoad;
-  assert.equal(importedPayloads.length, 1);
-  assert.equal(failedCalls, 0);
+  assert.equal(importedResults.length, 1);
+  assert.equal(importedResults[0].persisted, true);
+  assert.equal(reasons.length, 0);
+  assert.deepEqual(guardEvents, ['pause', 'cancel', 'commit', 'onImport', 'resume']);
 
-  const readerInvalid: BackupFileReaderLike = {
+  const readerBadJson: BackupFileReaderLike = {
     onload: null,
     onerror: null,
     readAsText() {
-      pendingLoad = this.onload?.({ target: { result: 'not-json' } });
+      this.onload?.({ target: { result: '{broken' } });
     },
   };
-  runBackupImportFile(
-    new Blob(['not-json']),
+  await runBackupImportFile(
+    new Blob(['{broken']),
     {
-      onImport: (state) => importedPayloads.push(state),
-      onImportFailed: () => {
-        failedCalls += 1;
-      },
+      onImport: (result) => importedResults.push(result),
+      onImportFailed: (reason) => reasons.push(reason),
     },
     {
-      createReader: () => readerInvalid,
-      importJson: async () => null,
+      createReader: () => readerBadJson,
+      parseJson: () => ({ ok: false, error: 'invalid_json' }),
     },
   );
-  await pendingLoad;
-  assert.equal(failedCalls, 1);
 
-  const originalWarn = console.warn;
-  console.warn = () => {};
-  try {
-    const readerThrows: BackupFileReaderLike = {
-      onload: null,
-      onerror: null,
-      readAsText() {
-        pendingLoad = this.onload?.({ target: { result: '{"corrupt":true}' } });
+  const readerBadSchema: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      this.onload?.({ target: { result: '{"players":"bad"}' } });
+    },
+  };
+  await runBackupImportFile(
+    new Blob(['{"players":"bad"}']),
+    {
+      onImport: (result) => importedResults.push(result),
+      onImportFailed: (reason) => reasons.push(reason),
+    },
+    {
+      createReader: () => readerBadSchema,
+      parseJson: () => ({ ok: false, error: 'invalid_schema' }),
+    },
+  );
+
+  assert.deepEqual(reasons, ['invalid_json', 'invalid_schema']);
+});
+
+test('runBackupImportFile defers commit to onNeedsConfirmation when an active campaign is loaded', async () => {
+  let commitCalls = 0;
+  let importCalls = 0;
+  const confirmations: ParsedFmStateBackup[] = [];
+
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  const reader: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      this.onload?.({ target: { result: '{"version":1}' } });
+    },
+  };
+
+  await runBackupImportFile(
+    new Blob(['{"version":1}']),
+    {
+      hasActiveCampaign: true,
+      onNeedsConfirmation: (backup) => {
+        confirmations.push(backup);
       },
-    };
-    runBackupImportFile(
-      new Blob(['{"corrupt":true}']),
-      {
-        onImport: (state) => importedPayloads.push(state),
-        onImportFailed: () => {
-          failedCalls += 1;
+      onImport: () => {
+        importCalls += 1;
+      },
+      onImportFailed: () => {
+        assert.fail('Should not fail on valid backup');
+      },
+    },
+    {
+      createReader: () => reader,
+      parseJson: () => ({ ok: true, backup: parsedBackup }),
+      commitBackup: async () => {
+        commitCalls += 1;
+        throw new Error('Must not commit before confirmation');
+      },
+    },
+  );
+
+  assert.equal(commitCalls, 0);
+  assert.equal(importCalls, 0);
+  assert.equal(confirmations.length, 1);
+  assert.equal(confirmations[0], parsedBackup);
+});
+
+test('commitBackupWithGuards always resumes autosave even when commitBackup throws', async () => {
+  const events: string[] = [];
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  await assert.rejects(
+    () =>
+      commitBackupWithGuards(
+        parsedBackup,
+        {
+          pauseAutosave: () => events.push('pause'),
+          cancelPendingRestore: () => events.push('cancel'),
+          resumeAutosave: () => events.push('resume'),
         },
-      },
-      {
-        createReader: () => readerThrows,
-        importJson: async () => {
-          throw new Error('Corrupted JSON');
+        () => events.push('onImport'),
+        {
+          commitBackup: async () => {
+            events.push('commit');
+            throw new Error('Quota boom');
+          },
+          scheduleResume: (fn) => fn(),
         },
-      },
-    );
-    await pendingLoad;
-    assert.equal(failedCalls, 2);
-  } finally {
-    console.warn = originalWarn;
+      ),
+    /Quota boom/,
+  );
+
+  assert.deepEqual(events, ['pause', 'cancel', 'commit', 'resume']);
+});
+
+test('getBackupImportErrorMessage returns distinct plain-language messages for every typed error code', () => {
+  const codes: BackupImportErrorCode[] = [
+    'file_read_error',
+    'empty_file',
+    'invalid_json',
+    'invalid_schema',
+    'storage_write_failed',
+  ];
+  const messages = codes.map((code) => getBackupImportErrorMessage(code));
+  assert.equal(new Set(messages).size, codes.length);
+  for (const code of codes) {
+    assert.equal(getBackupImportErrorMessage(code), BACKUP_IMPORT_ERROR_MESSAGES[code]);
+    assert.ok(BACKUP_IMPORT_ERROR_MESSAGES[code].length > 10);
   }
+});
+
+test('buildBackupComparisonSummary normalizes club name and date fallbacks', () => {
+  const summary = buildBackupComparisonSummary({
+    clubName: '  ',
+    saveDate: '',
+    playerCount: 25,
+    matchCount: 12,
+    trackedTargetsCount: 4,
+    saveHistoryCount: 3,
+    fallbackClubName: 'Incoming Backup',
+  });
+  assert.deepEqual(summary, {
+    clubName: 'Incoming Backup',
+    saveDate: '--',
+    playerCount: 25,
+    matchCount: 12,
+    trackedTargetsCount: 4,
+    saveHistoryCount: 3,
+  });
 });
 
 test('createGuardedAsyncRunner toggles busy state, blocks concurrent re-entry, and resets on failure', async () => {

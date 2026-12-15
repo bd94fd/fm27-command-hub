@@ -15,6 +15,7 @@ import {
   Database,
   Download,
   Home,
+  Loader2,
   MessageSquare,
   RefreshCw,
   Share,
@@ -86,6 +87,7 @@ interface MobileMoreSheetProps {
   onExportBackup: () => void;
   onOpenShare: () => void;
   onRequestRestore: () => void;
+  isImportingBackup?: boolean;
   confirmResetPending: boolean;
   onResetMemory: () => void;
 }
@@ -144,6 +146,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onExportBackup,
   onOpenShare,
   onRequestRestore,
+  isImportingBackup = false,
   confirmResetPending,
   onResetMemory,
 }) => {
@@ -460,15 +463,24 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
               <button
                 type="button"
+                disabled={isImportingBackup}
+                aria-busy={isImportingBackup || undefined}
                 onClick={() => {
                   onClose();
                   onRequestRestore();
                 }}
-                className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Upload className="w-4 h-4 text-sky-400 shrink-0" />
+                {isImportingBackup ? (
+                  <Loader2
+                    className="w-4 h-4 text-sky-400 animate-spin shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Upload className="w-4 h-4 text-sky-400 shrink-0" />
+                )}
                 <span className="text-xs font-semibold leading-tight truncate">
-                  Restore from Backup
+                  {isImportingBackup ? 'Restoring…' : 'Restore from Backup'}
                 </span>
               </button>
 

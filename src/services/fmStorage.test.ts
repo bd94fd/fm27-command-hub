@@ -8,7 +8,10 @@ import {
   clearPersistedFmState,
   exportFmStateBackupJson,
   importFmStateBackupJson,
+  parseFmStateBackupJson,
+  commitFmStateBackup,
   loadTrackedScoutTargets,
+  saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
   removeTrackedScoutTarget,
   isScoutTargetTracked,
@@ -563,5 +566,116 @@ test('fmStorage handles IndexedDB transaction errors and aborts without unhandle
     assert.equal(loadPersistedFmState(), null);
   } finally {
     delete win.indexedDB;
+  }
+});
+
+test('parseFmStateBackupJson validates purely without mutating storage and returns typed errors', async () => {
+  mockLocalStorage.clear();
+  await savePersistedFmState({
+    saveDate: '14/10/2026',
+    nextFixture: 'Chelsea',
+    leagueStandingSub: '#1',
+    wageSpend: '£2.5M',
+    balance: '£55.0M',
+    clubName: 'Arsenal',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+  });
+  saveTrackedScoutTargets([
+    {
+      uid: 101,
+      name: 'Existing Target',
+    } as unknown as RecruitmentTarget,
+  ]);
+
+  assert.deepEqual(parseFmStateBackupJson('   '), { ok: false, error: 'empty_file' });
+  assert.deepEqual(parseFmStateBackupJson('{broken'), { ok: false, error: 'invalid_json' });
+  assert.deepEqual(parseFmStateBackupJson(JSON.stringify({ players: 'not-an-array' })), {
+    ok: false,
+    error: 'invalid_schema',
+  });
+
+  const incomingJson = JSON.stringify({
+    version: 1,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    lastSyncedAt: '2027-03-02T12:00:00.000Z',
+    saveDate: '02/03/2027',
+    nextFixture: 'Bayern Munich',
+    leagueStandingSub: '#1',
+    wageSpend: '£2.1M',
+    balance: '£64.0M',
+    clubName: 'Borussia Dortmund',
+    players: [samplePlayer],
+    matches: [],
+    hydratedFmSave: null,
+    trackedScoutTargets: [{ uid: 202, name: 'Incoming Target' }, { invalid: true }],
+    saveHistory: [
+      { cacheKey: 'k1', players: [] },
+      { cacheKey: 123, players: 'bad' },
+    ],
+  });
+
+  const parsed = parseFmStateBackupJson(incomingJson);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.backup.state.clubName, 'Borussia Dortmund');
+    assert.equal(parsed.backup.trackedScoutTargets.length, 1);
+    assert.equal(parsed.backup.trackedScoutTargets[0].name, 'Incoming Target');
+    assert.equal(parsed.backup.saveHistory.length, 1);
+    assert.equal(parsed.backup.saveHistory[0].cacheKey, 'k1');
+  }
+
+  // Storage must remain completely untouched until commitFmStateBackup is called
+  assert.equal(loadPersistedFmState()?.clubName, 'Arsenal');
+  assert.equal(loadTrackedScoutTargets()[0]?.name, 'Existing Target');
+});
+
+test('commitFmStateBackup reports persisted=true on success and persisted=false with storage_write_failed when storage throws', async () => {
+  mockLocalStorage.clear();
+  const parsed = parseFmStateBackupJson(
+    JSON.stringify({
+      version: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-03-02T12:00:00.000Z',
+      saveDate: '02/03/2027',
+      nextFixture: 'Bayern Munich',
+      leagueStandingSub: '#1',
+      wageSpend: '£2.1M',
+      balance: '£64.0M',
+      clubName: 'Borussia Dortmund',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: null,
+      trackedScoutTargets: [{ uid: 202, name: 'Dortmund Target' }],
+      saveHistory: [],
+    }),
+  );
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+
+  const okResult = await commitFmStateBackup(parsed.backup);
+  assert.equal(okResult.ok, true);
+  assert.equal(okResult.persisted, true);
+  assert.equal(okResult.error, undefined);
+  assert.equal(loadPersistedFmState()?.clubName, 'Borussia Dortmund');
+  assert.equal(loadTrackedScoutTargets()[0]?.name, 'Dortmund Target');
+
+  const originalSetItem = mockLocalStorage.setItem;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  mockLocalStorage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  try {
+    const failedResult = await commitFmStateBackup(parsed.backup);
+    assert.equal(failedResult.ok, false);
+    assert.equal(failedResult.persisted, false);
+    assert.equal(failedResult.error, 'storage_write_failed');
+    assert.equal(failedResult.state.clubName, 'Borussia Dortmund');
+    assert.equal(failedResult.trackedScoutTargets.length, 1);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+    console.warn = originalWarn;
   }
 });
