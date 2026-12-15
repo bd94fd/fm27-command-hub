@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildSquadPressingLeaderboard } from '../../utils/pressingAndPositionInsights';
 import { MetricInfoPopover } from '../MetricInfoPopover';
+import { MISSING_VALUE } from '../../utils/formatting';
 
 export interface PressingLeadersCardProps {
   players: PlayerRecord[];
@@ -62,7 +63,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
             const widthPct = Math.max(8, Math.min(100, Math.round((row.pressuresPer90 / maxPer90) * 100)));
             const fullPlayer = playerById.get(row.playerId);
             const pctBadge =
-              row.pressureSuccessPct !== null ? `${row.pressureSuccessPct}% won` : '—';
+              row.pressureSuccessPct !== null ? `${row.pressureSuccessPct}% won` : MISSING_VALUE;
             const barTone =
               row.pressureSuccessPct !== null && row.pressureSuccessPct >= 40
                 ? 'bg-emerald-500'

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   emitFeedback,
   subscribeFeedback,
@@ -11,6 +11,8 @@ import {
   type FeedbackTone,
 } from './utils/feedbackBus';
 import { CompareTrayProvider } from './context/CompareTrayContext';
+import { CurrencyProvider } from './context/CurrencyContext';
+import { resolveCurrencySymbol } from './utils/formatting';
 import { MatchLogEntry } from './types/fm27';
 import {
   parsePwaLaunchParams,
@@ -585,7 +587,19 @@ export default function App() {
   const handleBulkMergePlayers = bulkMergePlayers;
   const handleApplyPlayerUpdates = applyPlayerUpdates;
 
+  const currencySymbol = useMemo(
+    () =>
+      resolveCurrencySymbol(
+        balance,
+        wageSpend,
+        hydratedFmSave?.balanceLabel,
+        hydratedFmSave?.wageComplianceLabel
+      ),
+    [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel]
+  );
+
   return (
+    <CurrencyProvider currencySymbol={currencySymbol}>
     <CompareTrayProvider>
       <div
         className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
@@ -815,5 +829,6 @@ export default function App() {
       />
       </div>
     </CompareTrayProvider>
+    </CurrencyProvider>
   );
 }

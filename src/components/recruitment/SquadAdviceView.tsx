@@ -25,6 +25,7 @@ import {
 import { CompactListToolbar } from '../CompactListToolbar';
 import { verdictBadgeClass } from './recruitmentBadges';
 import type { PlayerAdviceItem } from './recruitmentTypes';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface SquadAdviceViewProps {
   scopedPlayerAdvice: PlayerAdviceItem[];
@@ -53,6 +54,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   onOpenShortlistTarget,
   onCompareShortlistTarget,
 }) => {
+  const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('sm');
   const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
@@ -136,7 +138,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
           const marketValueText =
             p.marketValueCapped || p.marketValueState === 'capped'
               ? 'Not for sale'
-              : formatCompactCurrency(p.marketValue);
+              : formatCompactCurrency(p.marketValue, currencySymbol);
           const contractUrgencyCls =
             item.monthsLeft !== null && item.monthsLeft <= 6
               ? 'text-rose-300'
@@ -207,7 +209,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               {isMobileViewport ? (
                 /* Compact 1-line mobile stat strip (wage, contract, mins, value) */
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
-                  <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw)}</span>
+                  <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw, currencySymbol)}</span>
                   <span className="text-slate-400">·</span>
                   <span className={contractUrgencyCls}>
                     Exp {formatContractExpiry(p.expires)}
@@ -226,7 +228,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       Wage
                     </div>
                     <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                      {formatWeeklyWage(p.wagePw)}
+                      {formatWeeklyWage(p.wagePw, currencySymbol)}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">

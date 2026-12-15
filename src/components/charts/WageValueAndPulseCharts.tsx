@@ -16,7 +16,8 @@ import {
   buildWageValueRows,
   type WageValueTier,
 } from '../../utils/mobileAnalyticsSelectors';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
+import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
 
 interface WageValueChartProps {
   players: readonly PlayerRecord[];
@@ -48,6 +49,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
   players,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [view, setView] = useState<'best' | 'heavy'>('best');
   const wageTablist = useRovingTablist<'best' | 'heavy'>({
     items: ['best', 'heavy'],
@@ -76,7 +78,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
             Wage Value-for-Money
           </h3>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Impact per £100/wk (players with real wages only) — tap to inspect
+            Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) — tap to inspect
           </p>
         </div>
 
@@ -116,7 +118,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
             No paid squad wages decoded yet
           </p>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Players with missing or £0 wages are excluded so value scores stay honest.
+            Players with missing or {formatExactMoney(0, currencySymbol)} wages are excluded so value scores stay honest.
           </p>
         </div>
       ) : (
@@ -149,9 +151,11 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
 
                 <div className="flex items-center justify-between gap-2 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                   <span>
-                    {row.impactLabel} · {formatWeeklyWage(row.wagePw)}
+                    {row.impactLabel} · {formatWeeklyWage(row.wagePw, currencySymbol)}
                   </span>
-                  <span className="font-bold">{row.valueScore.toFixed(2)} / £100</span>
+                  <span className="font-bold">
+                    {row.valueScore.toFixed(2)} / {formatExactMoney(100, currencySymbol)}
+                  </span>
                 </div>
 
                 <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">

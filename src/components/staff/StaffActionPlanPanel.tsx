@@ -13,6 +13,7 @@ import type { StaffRecord } from '../../types/fm27';
 import type { StaffActionPlan } from '../../utils/staffActionPlan';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { formatStars } from '../../utils/staffRatings';
+import { useCurrency } from '../../context/CurrencyContext';
 
 export interface StaffActionPlanPanelProps {
   plan: StaffActionPlan;
@@ -27,6 +28,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
   onOpenMatrix,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(
     () => typeof window === 'undefined' || window.innerWidth >= 768
   );
@@ -232,7 +234,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       <span className="text-slate-400">· {item.member.role}</span>
                     </span>
                     <span className="shrink-0 font-mono text-micro text-slate-300 tabular-nums">
-                      {formatWeeklyWage(item.wagePw)} · {formatStars(item.stars)}
+                      {formatWeeklyWage(item.wagePw, currencySymbol)} · {formatStars(item.stars)}
                     </span>
                   </button>
                 ))}

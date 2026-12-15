@@ -38,6 +38,7 @@ import { ContractExpiryCentre } from './ContractExpiryCentre';
 import { ContractHorizonView } from './ContractHorizonView';
 import { LoanStrategyView } from './LoanStrategyView';
 import { PositionalDepthView } from './PositionalDepthView';
+import { useCurrency } from '../../context/CurrencyContext';
 
 export interface TransferDecisionsViewProps {
   decisions: TransferDecisionsSummary;
@@ -92,6 +93,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onAskAnalyst,
   loanWatch = null,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() => ({
     expiring: decisions.defaultOpenQueue === 'expiring',
     move_on: decisions.defaultOpenQueue === 'move_on',
@@ -144,7 +146,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
       title: 'Move On & Wage Relief',
       subtitle:
         decisions.moveOnItems.length > 0
-          ? `Projected relief: ${formatWeeklyWage(decisions.moveOnWeeklySavings)}`
+          ? `Projected relief: ${formatWeeklyWage(decisions.moveOnWeeklySavings, currencySymbol)}`
           : 'No surplus or move-on recommendations right now',
       count: decisions.moveOnItems.length,
       tone: decisions.moveOnItems.length > 0 ? 'amber' : 'slate',

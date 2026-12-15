@@ -9,6 +9,7 @@ import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionIn
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormTrend } from '../../types/fmSave';
 import { LabeledSelect } from '../form/FormField';
+import { MISSING_VALUE } from '../../utils/formatting';
 
 export type MobileAttrGroup = 'all' | 'primary' | 'mental' | 'physical';
 
@@ -64,7 +65,7 @@ function AttributeRow({
         {item.label}
       </span>
       <span className={`font-mono ${attrColorClass(item.value)}`}>
-        {item.value !== null ? item.value : '—'}
+        {item.value !== null ? item.value : MISSING_VALUE}
       </span>
     </div>
   );

@@ -268,7 +268,7 @@ async function main() {
     });
   }
 
-  const totalSteps = 9 + browserSteps.length;
+  const totalSteps = 10 + browserSteps.length;
   let step = 0;
 
   runSyncStep(++step, totalSteps, 'python py_compile', 'python3', ['-m', 'py_compile', ...pyFiles]);
@@ -290,6 +290,9 @@ async function main() {
     lastNonEmptyLine(out),
   );
   runStaticTypographyCheck(++step, totalSteps);
+  runSyncStep(++step, totalSteps, 'check:formatting', 'npm', ['run', 'check:formatting'], (out) =>
+    lastNonEmptyLine(out),
+  );
   runSyncStep(
     ++step,
     totalSteps,

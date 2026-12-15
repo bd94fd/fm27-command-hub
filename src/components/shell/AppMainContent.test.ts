@@ -569,6 +569,7 @@ test('buildClubFinancialInput matches prior output for hydrated, null, and missi
     wageBudgetWeekly: 14000,
     transferBudgetRemaining: 180000,
     monthlyBurnRate: -12000,
+    currencySymbol: '€',
   });
 
   // Exact nullability behavior when hydratedFmSave is null (undefined !== null -> null-filled object)
@@ -578,6 +579,7 @@ test('buildClubFinancialInput matches prior output for hydrated, null, and missi
     wageBudgetWeekly: null,
     transferBudgetRemaining: null,
     monthlyBurnRate: null,
+    currencySymbol: '£',
   });
 
   // Returns null when both decodedPayload.finances is missing and canonicalBalanceNum is null
@@ -605,6 +607,7 @@ test('buildClubFinancialInput matches prior output for hydrated, null, and missi
     wageBudgetWeekly: null,
     transferBudgetRemaining: null,
     monthlyBurnRate: null,
+    currencySymbol: '€',
   });
 });
 

@@ -8,6 +8,8 @@ import {
   formatContractExpiry,
   formatWeeklyWage,
 } from '../../utils/squadViewHelpers';
+import { MISSING_VALUE } from '../../utils/formatting';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface ContractHorizonViewProps {
   contractHorizonSummary: ContractHorizonSummary;
@@ -22,6 +24,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
   setContractHorizonTier,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const longerTermCount =
     contractHorizonSummary.watch18m.length +
     contractHorizonSummary.secure18mPlus.length;
@@ -156,7 +159,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                     Expires
                   </div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums truncate">
-                    {formatContractExpiry(p.expires)} ({item.monthsLeft ?? '--'}m)
+                    {formatContractExpiry(p.expires)} ({item.monthsLeft ?? MISSING_VALUE}m)
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
@@ -164,7 +167,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                     Wage
                   </div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                    {formatWeeklyWage(p.wagePw)}
+                    {formatWeeklyWage(p.wagePw, currencySymbol)}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
@@ -180,7 +183,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                     Personality
                   </div>
                   <div className="mt-0.5 text-xs font-semibold text-slate-200 truncate">
-                    {p.personality || '—'}
+                    {p.personality || MISSING_VALUE}
                   </div>
                 </div>
               </div>

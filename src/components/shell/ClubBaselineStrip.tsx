@@ -8,6 +8,8 @@ import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { useCurrency } from '../../context/CurrencyContext';
+import { MISSING_VALUE } from '../../utils/formatting';
 import { SectionHeading } from '../ui/SectionHeading';
 
 export interface ClubBaselineStripProps {
@@ -45,6 +47,7 @@ export function ClubBaselineStrip({
   onOpenDataAndSave,
 }: ClubBaselineStripProps) {
   const isCompactShell = useIsMobileViewport('compact');
+  const { currencyBadge } = useCurrency();
   if (!hasSave) return null;
 
   const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
@@ -54,7 +57,7 @@ export function ClubBaselineStrip({
     hydrated?.leagueStandingLabel ||
     (summary.played > 0 ? leagueStandingSub : null) ||
     (hasManualMatches ? null : hydrated?.leagueRecordLabel) ||
-    '--';
+    MISSING_VALUE;
   const isDataAndSaveActive = activeTab === 'sync' && hubPanel === 'quality';
 
   return (
@@ -123,11 +126,19 @@ export function ClubBaselineStrip({
             |
           </span>
 
-          <div className="shrink-0 tabular-nums">
-            <span>Wages: </span>
-            <strong className="font-medium text-slate-800 dark:text-slate-200">
-              {wageSpend}
-            </strong>
+          <div className="shrink-0 tabular-nums flex items-center gap-2">
+            <span>
+              <span>Wages: </span>
+              <strong className="font-medium text-slate-800 dark:text-slate-200">
+                {wageSpend}
+              </strong>
+            </span>
+            <span
+              className="rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/70 px-1.5 py-0.5 font-mono text-2xs font-medium tracking-wide text-slate-600 dark:text-slate-400"
+              title="Active save currency"
+            >
+              {currencyBadge}
+            </span>
           </div>
         </div>
 

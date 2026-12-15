@@ -95,6 +95,8 @@ import {
 import { CompareTargetModal } from './recruitment/CompareTargetModal';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { MISSING_VALUE } from '../utils/formatting';
 import type { AuditView } from './recruitment/recruitmentTypes';
 import { coerceAuditView } from './recruitment/recruitmentTypes';
 import {
@@ -147,8 +149,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   saveDate,
   loansOut = null,
   fastSync = false,
-  wageSpend = '--',
-  balance = '--',
+  wageSpend = MISSING_VALUE,
+  balance = MISSING_VALUE,
   clubName,
   finances,
   leagueContext = null,
@@ -167,6 +169,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onAddCase,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [view, setView] = useState<AuditView>(() =>
     coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView'))
   );
@@ -621,9 +624,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     const summaryLines = shortlistAudit.items.slice(0, 10).map((item) => {
       const t = item.target;
       const inc = item.targetIncumbent
-        ? `${item.targetIncumbent.name} (${item.targetIncumbent.ability.toFixed(1)}★, ${formatWeeklyWage(item.targetIncumbent.wagePw)})`
+        ? `${item.targetIncumbent.name} (${item.targetIncumbent.ability.toFixed(1)}★, ${formatWeeklyWage(item.targetIncumbent.wagePw, currencySymbol)})`
         : 'Open Gap';
-      return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${t.currentClub || 'Free Agent'}) | ${item.tierLabel} | ${item.bestIpRole}/${item.bestOopRole} (${item.ipRoleFitPct}%) | ${item.budget.feeLabel} · ${formatWeeklyWage(item.budget.expectedWagePw)} | ${item.character.personalityLabel} | vs ${inc}`;
+      return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${t.currentClub || 'Free Agent'}) | ${item.tierLabel} | ${item.bestIpRole}/${item.bestOopRole} (${item.ipRoleFitPct}%) | ${item.budget.feeLabel} · ${formatWeeklyWage(item.budget.expectedWagePw, currencySymbol)} | ${item.character.personalityLabel} | vs ${inc}`;
     });
     const prompt = `Review my In-Game FM27 Shortlist (${shortlistAudit.items.length} players, ${shortlistAudit.actionableCount} passing our Strict Club Budget Gate). Rank the top moves to sign or loan first — covering Direct First-Team Upgrades, Immediate Gap Fillers, and Future U23 Successors — and tell me who to remove from my shortlist:\n${summaryLines.join('\n')}`;
     onAskAnalyst(prompt);

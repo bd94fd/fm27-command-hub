@@ -1,4 +1,5 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
+import { MISSING_VALUE } from './displayValue';
 import {
   formatClubMoney,
   formatSignedClubMoney,
@@ -65,8 +66,19 @@ export function parseSignedMoneyValue(label?: string | null): number | null {
   return isNeg ? -val : val;
 }
 
+function scaleWageNumber(raw: string, unit?: string): number | null {
+  const base = Number(raw.replace(/,/g, ''));
+  if (!Number.isFinite(base)) return null;
+  const suffix = (unit || '').toUpperCase();
+  if (suffix === 'B') return Math.round(base * 1_000_000_000);
+  if (suffix === 'M') return Math.round(base * 1_000_000);
+  if (suffix === 'K') return Math.round(base * 1_000);
+  return base;
+}
+
 /**
- * Parses weekly wage spend labels like "£10,257 / £10,203 p/w (-£54 p/w)".
+ * Parses weekly wage spend labels like "£10,257 / £10,203/wk (-£54/wk)",
+ * legacy "£10,257 / £10,203 p/w (-£54 p/w)", or compact "€248K/wk".
  */
 export function parseWageSpendTriple(label?: string | null): {
   payroll: number | null;
@@ -74,21 +86,18 @@ export function parseWageSpendTriple(label?: string | null): {
 } {
   if (!label) return { payroll: null, budget: null };
   const pairMatch = label.match(
-    /[£€$]?\s*([\d,]+)\s*\/\s*[£€$]?\s*([\d,]+)/
+    /[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?\s*\/\s*[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?/i
   );
   if (pairMatch) {
-    const payroll = Number(pairMatch[1].replace(/,/g, ''));
-    const budget = Number(pairMatch[2].replace(/,/g, ''));
     return {
-      payroll: Number.isFinite(payroll) ? payroll : null,
-      budget: Number.isFinite(budget) ? budget : null,
+      payroll: scaleWageNumber(pairMatch[1], pairMatch[2]),
+      budget: scaleWageNumber(pairMatch[3], pairMatch[4]),
     };
   }
-  const singleMatch = label.match(/[£€$]\s*([\d,]+)/);
+  const singleMatch = label.match(/[£€$]\s*([\d,]+(?:\.\d+)?)\s*([KMB])?/i);
   if (singleMatch) {
-    const payroll = Number(singleMatch[1].replace(/,/g, ''));
     return {
-      payroll: Number.isFinite(payroll) ? payroll : null,
+      payroll: scaleWageNumber(singleMatch[1], singleMatch[2]),
       budget: null,
     };
   }
@@ -210,14 +219,14 @@ export function formatWageComplianceSummary(
     const diff = Math.round(wageBudgetWeekly - wagePayrollWeekly);
     const diffStr =
       diff >= 0
-        ? `+${currencySymbol}${diff.toLocaleString()} p/w`
-        : `-${currencySymbol}${Math.abs(diff).toLocaleString()} p/w`;
-    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()} / ${currencySymbol}${Math.round(wageBudgetWeekly).toLocaleString()} p/w (${diffStr})`;
+        ? `+${currencySymbol}${diff.toLocaleString()}/wk`
+        : `-${currencySymbol}${Math.abs(diff).toLocaleString()}/wk`;
+    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()} / ${currencySymbol}${Math.round(wageBudgetWeekly).toLocaleString()}/wk (${diffStr})`;
   }
   if (typeof wagePayrollWeekly === 'number' && Number.isFinite(wagePayrollWeekly)) {
-    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()} p/w`;
+    return `${currencySymbol}${Math.round(wagePayrollWeekly).toLocaleString()}/wk`;
   }
-  return '--';
+  return MISSING_VALUE;
 }
 
 export function resolveCanonicalClubFinances(
@@ -303,7 +312,8 @@ export interface SquadWageSubtotal {
  * This helper must never be rendered under a total-club-payroll label.
  */
 export function computeSquadWageSubtotal(
-  wages: ReadonlyArray<number | null | undefined> | null | undefined
+  wages: ReadonlyArray<number | null | undefined> | null | undefined,
+  currencySymbol = '£'
 ): SquadWageSubtotal {
   const list = wages ?? [];
   let knownWeekly = 0;
@@ -317,10 +327,10 @@ export function computeSquadWageSubtotal(
   }
   const label =
     list.length === 0
-      ? '--'
+      ? MISSING_VALUE
       : missingWageCount > 0
-        ? `£${knownWeekly.toLocaleString()}/wk known (${missingWageCount} of ${list.length} with no weekly wage — youth/amateur/loan)`
-        : `£${knownWeekly.toLocaleString()}/wk`;
+        ? `${currencySymbol}${knownWeekly.toLocaleString()}/wk known (${missingWageCount} of ${list.length} with no weekly wage — youth/amateur/loan)`
+        : `${currencySymbol}${knownWeekly.toLocaleString()}/wk`;
   return { count: list.length, knownWeekly, missingWageCount, label };
 }
 
@@ -881,7 +891,7 @@ export function buildClubFinancesPanel(
         : null;
 
   const staffPayroll = computeWeeklyStaffPayroll(input.staff ?? []);
-  const squadWages = computeSquadWageSubtotal(input.playerWages ?? []);
+  const squadWages = computeSquadWageSubtotal(input.playerWages ?? [], currencySymbol);
   const combinedKnownWeeklyPayroll =
     canonical.wagePayrollWeekly !== null && staffPayroll.knownWeekly > 0
       ? Math.round(canonical.wagePayrollWeekly + staffPayroll.knownWeekly)

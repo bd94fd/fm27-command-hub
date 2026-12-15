@@ -3,9 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { formatDynamicCurrency } from '../charts/chartScaleHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
 import { DataTable } from '../DataTable';
-import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatContractExpiry } from '../../utils/squadViewHelpers';
+import {
+  MISSING_VALUE,
+  formatAnnualMoney,
+  formatExactMoney,
+  formatMarketValue,
+  formatWeeklyWage,
+} from '../../utils/formatting';
 import {
   formatContractClauseSummary,
   getPlaybookContractNotes,
@@ -20,6 +27,7 @@ export interface ContractTabProps {
 }
 
 export function ContractTab({ player, analysis }: ContractTabProps) {
+  const { currencySymbol } = useCurrency();
   const seasonHistory = player.seasonHistory || [];
   return (
   <div className="space-y-4">
@@ -81,7 +89,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               <span className="font-mono text-emerald-300 font-semibold text-right shrink-0 tabular-nums">
                 {player.rating !== null && player.rating > 0
                   ? player.rating.toFixed(2)
-                  : '—'}
+                  : MISSING_VALUE}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
@@ -99,16 +107,16 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-slate-400">Drb / Prog.P / Int (/90):</span>
               <span className="font-mono text-slate-200 text-right shrink-0 tabular-nums">
-                {player.drbPer90 > 0 ? player.drbPer90.toFixed(2) : '—'} /{' '}
-                {player.prPassesPer90 > 0 ? player.prPassesPer90.toFixed(2) : '—'} /{' '}
-                {player.intPer90 > 0 ? player.intPer90.toFixed(2) : '—'}
+                {player.drbPer90 > 0 ? player.drbPer90.toFixed(2) : MISSING_VALUE} /{' '}
+                {player.prPassesPer90 > 0 ? player.prPassesPer90.toFixed(2) : MISSING_VALUE} /{' '}
+                {player.intPer90 > 0 ? player.intPer90.toFixed(2) : MISSING_VALUE}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-slate-400">Tackling / Aerial %:</span>
               <span className="font-mono text-slate-200 text-right shrink-0 tabular-nums">
-                {player.tckPct > 0 ? `${player.tckPct}%` : '—'} /{' '}
-                {player.hdrPct > 0 ? `${player.hdrPct}%` : '—'}
+                {player.tckPct > 0 ? `${player.tckPct}%` : MISSING_VALUE} /{' '}
+                {player.hdrPct > 0 ? `${player.hdrPct}%` : MISSING_VALUE}
               </span>
             </div>
             {(analysis.seasonProduction.finishingNote ||
@@ -139,16 +147,14 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-slate-400">Contract Promise:</span>
           <span className="font-semibold text-indigo-300 text-right">
-            {analysis.contractStanding.promisedPlayingTime || 'Not recorded'}
+            {analysis.contractStanding.promisedPlayingTime || MISSING_VALUE}
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-slate-400">Weekly / Annual:</span>
           <span className="font-mono text-slate-200 text-right tabular-nums">
-            {formatWeeklyWage(player.wagePw)} (
-            {Number.isFinite(analysis.contractStanding.annualWage)
-              ? `£${analysis.contractStanding.annualWage.toLocaleString()}/yr`
-              : '--'})
+            {formatWeeklyWage(player.wagePw, currencySymbol)} (
+            {formatAnnualMoney(analysis.contractStanding.annualWage, currencySymbol)})
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
@@ -165,13 +171,13 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-slate-400">Parent Club:</span>
               <span className="font-semibold text-sky-300 text-right">
-                {player.loanDetails.parentClub || 'Unknown'}
+                {player.loanDetails.parentClub || MISSING_VALUE}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-slate-400">Loan Ends:</span>
               <span className="font-mono text-sky-300 text-right tabular-nums">
-                {player.loanDetails.loanEnd || '--'}
+                {player.loanDetails.loanEnd || MISSING_VALUE}
                 {typeof player.loanDetails.loanMonthsLeft === 'number'
                   ? ` (${player.loanDetails.loanMonthsLeft}m left)`
                   : ''}
@@ -182,7 +188,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               <span className="font-mono text-slate-200 text-right tabular-nums">
                 {typeof player.loanDetails.wageSharePct === 'number'
                   ? `${Math.round(player.loanDetails.wageSharePct)}%`
-                  : 'Unknown'}
+                  : MISSING_VALUE}
               </span>
             </div>
           </>
@@ -191,11 +197,12 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-slate-400">Market Value:</span>
             <span className="font-mono text-emerald-300 text-right tabular-nums">
-              {player.marketValueCapped || player.marketValueState === 'capped'
-                ? 'Not for sale (£300m cap)'
-                : player.marketValue > 0
-                  ? formatDynamicCurrency(player.marketValue, 'marketValue')
-                  : '£0'}
+              {formatMarketValue(player.marketValue, {
+                capped: Boolean(
+                  player.marketValueCapped || player.marketValueState === 'capped'
+                ),
+                currencySymbol,
+              })}
             </span>
           </div>
         )}
@@ -257,7 +264,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               <div className="mt-0.5 font-mono font-semibold text-slate-100">
                 {player.contractDetails?.optionalExtensionYears
                   ? `+${player.contractDetails.optionalExtensionYears} year${player.contractDetails.optionalExtensionYears === 1 ? '' : 's'} (Club Option)`
-                  : 'None recorded'}
+                  : MISSING_VALUE}
               </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
@@ -268,7 +275,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                 <div className="mt-0.5 space-y-0.5">
                   {partitioned.releaseClauses.map((rc, idx) => (
                     <div key={`${rc.type}-${idx}`} className="font-mono text-amber-300">
-                      {rc.type}: £{rc.amount.toLocaleString()}
+                      {rc.type}: {formatExactMoney(rc.amount, currencySymbol)}
                     </div>
                   ))}
                 </div>
@@ -283,27 +290,27 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               <div className="mt-0.5 space-y-0.5 font-mono text-slate-200">
                 {partitioned.bonuses.appearanceFee ? (
                   <div>
-                    Appearance Fee: £{partitioned.bonuses.appearanceFee.toLocaleString()}
+                    Appearance Fee: {formatExactMoney(partitioned.bonuses.appearanceFee, currencySymbol)}
                   </div>
                 ) : null}
                 {partitioned.bonuses.goalBonus ? (
                   <div>
-                    Goal Bonus: £{partitioned.bonuses.goalBonus.toLocaleString()}
+                    Goal Bonus: {formatExactMoney(partitioned.bonuses.goalBonus, currencySymbol)}
                   </div>
                 ) : null}
                 {partitioned.bonuses.assistBonus ? (
                   <div>
-                    Assist Bonus: £{partitioned.bonuses.assistBonus.toLocaleString()}
+                    Assist Bonus: {formatExactMoney(partitioned.bonuses.assistBonus, currencySymbol)}
                   </div>
                 ) : null}
                 {partitioned.bonuses.cleanSheetBonus ? (
                   <div>
-                    Clean Sheet Bonus: £{partitioned.bonuses.cleanSheetBonus.toLocaleString()}
+                    Clean Sheet Bonus: {formatExactMoney(partitioned.bonuses.cleanSheetBonus, currencySymbol)}
                   </div>
                 ) : null}
                 {partitioned.bonuses.unusedSubFee ? (
                   <div className="text-amber-300">
-                    Unused Sub Fee: £{partitioned.bonuses.unusedSubFee.toLocaleString()}
+                    Unused Sub Fee: {formatExactMoney(partitioned.bonuses.unusedSubFee, currencySymbol)}
                   </div>
                 ) : null}
                 {typeof partitioned.loanWageContributionPct === 'number' ? (

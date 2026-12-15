@@ -10,6 +10,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { MessageSquareQuote, Trash2 } from 'lucide-react';
+import { useCurrency } from '../../context/CurrencyContext';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
   AgentQuoteDealType,
@@ -33,6 +34,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
   onSave,
   onClear,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [interest, setInterest] = useState<AgentQuoteInterest>('interested');
   const [dealType, setDealType] = useState<AgentQuoteDealType>('loan_1yr');
   const [wageInput, setWageInput] = useState<string>('');
@@ -174,7 +176,9 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-1 text-xs text-slate-300">
             <span className="font-semibold">
-              {dealType === 'loan_1yr' ? 'Our Weekly Wage Share (£/wk)' : 'Quoted Wage Demand (£/wk)'}
+              {dealType === 'loan_1yr'
+                ? `Our Weekly Wage Share (${currencySymbol}/wk)`
+                : `Quoted Wage Demand (${currencySymbol}/wk)`}
             </span>
             <input
               type="text"
@@ -189,7 +193,9 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
           {dealType !== 'free' && (
             <label className="space-y-1 text-xs text-slate-300">
               <span className="font-semibold">
-                {dealType === 'loan_1yr' ? 'Monthly Loan Fee (£, 0 if none)' : 'Quoted Asking Fee (£)'}
+                {dealType === 'loan_1yr'
+                  ? `Monthly Loan Fee (${currencySymbol}, 0 if none)`
+                  : `Quoted Asking Fee (${currencySymbol})`}
               </span>
               <input
                 type="text"

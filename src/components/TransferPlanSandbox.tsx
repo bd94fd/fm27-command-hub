@@ -11,6 +11,7 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { formatClubMoney } from '../utils/clubFinances';
 import { formatWeeklyWage, getPositionGroup } from '../utils/squadViewHelpers';
+import { useCurrency } from '../context/CurrencyContext';
 import {
   PLAN_MOVE_LABELS,
   PLAN_POSITION_LABELS,
@@ -95,6 +96,7 @@ const inputClass =
  * nothing here can rewrite the decoded save.
  */
 export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad, finance }) => {
+  const { currencySymbol } = useCurrency();
   const [moves, setMoves] = useState<PlanMove[]>(() => loadPlanMoves());
   const [kind, setKind] = useState<PlanMoveKind>('sign');
   const [name, setName] = useState('');
@@ -276,7 +278,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <Field
             id="plan-player"
             label="Squad member"
-            hint={selectedPlayer ? `Currently ${formatWeeklyWage(selectedPlayer.wagePw)}` : undefined}
+            hint={selectedPlayer ? `Currently ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}` : undefined}
           >
             <select
               id="plan-player"
@@ -288,7 +290,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               <option value="">Choose a player…</option>
               {controllableSquad.map((player) => (
                 <option key={player.id} value={player.id}>
-                  {player.name} — {player.position} — {formatWeeklyWage(player.wagePw)}
+                  {player.name} — {player.position} — {formatWeeklyWage(player.wagePw, currencySymbol)}
                 </option>
               ))}
             </select>
@@ -301,7 +303,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             label={kind === 'wage' ? 'New weekly wage' : 'Weekly wage offered'}
             hint={
               kind === 'wage' && selectedPlayer
-                ? `Was ${formatWeeklyWage(selectedPlayer.wagePw)}`
+                ? `Was ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}`
                 : 'Per week, the way the squad screens show it.'
             }
           >
@@ -372,7 +374,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                   <div className="mt-0.5 text-micro text-slate-500 dark:text-slate-400 break-words">
                     {row.wageDeltaWeekly === 0
                       ? 'no wage change'
-                      : `${row.wageDeltaWeekly > 0 ? '+' : '-'}${formatWeeklyWage(Math.abs(row.wageDeltaWeekly))}`}
+                      : `${row.wageDeltaWeekly > 0 ? '+' : '-'}${formatWeeklyWage(Math.abs(row.wageDeltaWeekly), currencySymbol)}`}
                     {row.feeIn > 0 && ` · ${money(row.feeIn)} in`}
                     {row.feeOut > 0 && ` · ${money(row.feeOut)} out`}
                     {row.status === 'stale' && ' · player left the save'}
@@ -397,8 +399,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <div className="grid grid-cols-2 gap-2.5">
             <Stat
               label="Squad contracts"
-              value={`${formatWeeklyWage(impact.squadWageAfter)}`}
-              hint={`was ${formatWeeklyWage(impact.squadWageBefore)}`}
+              value={`${formatWeeklyWage(impact.squadWageAfter, currencySymbol)}`}
+              hint={`was ${formatWeeklyWage(impact.squadWageBefore, currencySymbol)}`}
               tone={
                 impact.wageDeltaWeekly > 0
                   ? 'text-rose-600 dark:text-rose-300'

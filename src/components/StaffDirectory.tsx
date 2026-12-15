@@ -22,6 +22,8 @@ import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { StaffRecord } from '../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
+import { MISSING_VALUE } from '../utils/formatting';
+import { useCurrency } from '../context/CurrencyContext';
 import { JobVacancyEntry } from '../types/fmSave';
 import { normalizeJobVacancy } from '../utils/jobVacancies';
 import { StaffOrgChartView } from './staff/StaffOrgChartView';
@@ -115,6 +117,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onSelectStaff,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('md');
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] =
@@ -328,7 +331,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         align: 'right',
         numeric: true,
         cellClassName: 'text-slate-300 whitespace-nowrap',
-        render: (s) => formatWeeklyWage(s.wagePw),
+        render: (s) => formatWeeklyWage(s.wagePw, currencySymbol),
       },
       {
         id: 'expiry',
@@ -352,7 +355,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         },
       },
     ],
-    [saveDate]
+    [saveDate, currencySymbol]
   );
 
   return (
@@ -487,7 +490,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                           </span>
                           {headline.stars === null ? (
                             <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
-                              --
+                              {MISSING_VALUE}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0">
@@ -509,7 +512,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           <span className="truncate">
-                            {formatWeeklyWage(s.wagePw)} · Exp {formatContractExpiry(s.expires)}
+                            {formatWeeklyWage(s.wagePw, currencySymbol)} · Exp {formatContractExpiry(s.expires)}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
                             {actionPlan.overloadedCoachNames.has(s.name) && (

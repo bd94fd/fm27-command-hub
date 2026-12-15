@@ -28,6 +28,7 @@ import {
 } from '../utils/matchScopeHelpers';
 import { MatchLogCard } from './MatchLogCard';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
+import { MISSING_VALUE } from '../utils/formatting';
 
 const MatchXgMomentumChart = lazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
@@ -99,7 +100,7 @@ export function buildDeterministicPostMatchDebrief(
       ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
       : `Scoreline: ${m.score}${aetTag}`,
     cupNote,
-    m.shotsFor && m.shotsFor !== '—' ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || '—'}` : null,
+    m.shotsFor && m.shotsFor !== '—' ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || MISSING_VALUE}` : null,
     poss !== null ? `Possession: ${poss}%` : null,
     passPct !== null ? `Pass Completion: ${passPct}%` : null,
   ]

@@ -16,6 +16,7 @@ import {
   type PitchZoneSummary,
 } from '../../utils/mobileAnalyticsSelectors';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface PitchZoneHeatmapProps {
   players: readonly PlayerRecord[];
@@ -52,6 +53,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({
   players,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const zones = useMemo(() => buildPitchZoneHeatmap(players), [players]);
   const zoneByCode = useMemo(() => {
     const map = new Map<PitchZoneCode, PitchZoneSummary>();
@@ -185,7 +187,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({
                         {p.name}
                       </div>
                       <div className="text-micro font-mono text-slate-500 dark:text-slate-400 truncate">
-                        {p.position} · {formatAge(p.age)}y · {formatWeeklyWage(p.wagePw)}
+                        {p.position} · {formatAge(p.age)}y · {formatWeeklyWage(p.wagePw, currencySymbol)}
                       </div>
                     </div>
                     <span className="font-mono text-xs font-bold text-amber-500 shrink-0 tabular-nums">

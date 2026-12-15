@@ -32,7 +32,14 @@ import {
   SaveHistoryPoint,
 } from '../services/saveCache';
 import { clearProgressionArchive } from '../utils/progressionDiff';
-import { formatAge, formatWeeklyWage } from '../utils/squadViewHelpers';
+import { formatAge } from '../utils/squadViewHelpers';
+import {
+  MISSING_VALUE,
+  formatExactMoney,
+  formatExactWeeklyWage,
+  formatWeeklyWage,
+} from '../utils/formatting';
+import { useCurrency } from '../context/CurrencyContext';
 import {
   deriveFootballSeasonLabel,
   formatSignedCurrency,
@@ -58,6 +65,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   onJourneyReportChange,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [fromKey, setFromKey] = useState<string>('');
@@ -351,7 +359,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
     const formatVal = (v: number) => {
       if (timelineMetric === 'avgAbility') return `${v.toFixed(2)}★`;
-      if (timelineMetric === 'totalWagePw') return `£${Math.round(v).toLocaleString()}`;
+      if (timelineMetric === 'totalWagePw') return formatExactMoney(v, currencySymbol);
       if (timelineMetric === 'xgDiff') return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
       return `#${Math.round(v)}`;
     };
@@ -384,7 +392,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       timelineMetric === 'avgAbility'
         ? 'Mean Current Ability (★) across tracked squad'
         : timelineMetric === 'totalWagePw'
-          ? 'Basic weekly playing-squad contracts (£/wk — excludes staff & club commitments)'
+          ? `Basic weekly playing-squad contracts (${currencySymbol}/wk — excludes staff & club commitments)`
           : timelineMetric === 'xgDiff'
             ? 'Competitive xG Differential (League + Cup ONLY — excludes friendlies)'
             : 'League table standing (higher line = better table rank)';
@@ -674,7 +682,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
-                      £{diff.kpiDeltas.toTotalWagePw.toLocaleString()}
+                      {formatExactMoney(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
                     </span>
                     <span
                       className={
@@ -689,12 +697,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
                     diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
                       <div className="mt-0.5 text-2xs font-mono text-slate-400 tabular-nums truncate">
-                        Player Wage Bill: £{diff.kpiDeltas.toClubWagePayrollWeekly.toLocaleString()}
+                        Player Wage Bill: {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
                         {typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
                         diff.kpiDeltas.toWageBudgetWeekly > 0
-                          ? ` / £${diff.kpiDeltas.toWageBudgetWeekly.toLocaleString()}`
-                          : ''}{' '}
-                        p/w
+                          ? ` / ${formatExactMoney(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
+                          : ''}
+                        /wk
                       </div>
                     )}
                   {typeof diff.kpiDeltas.toWageMissingCount === 'number' &&
@@ -711,7 +719,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     Balance / Table
                   </div>
                   <div className="mt-1 text-xs font-mono text-white truncate tabular-nums">
-                    {diff.kpiDeltas.toBalance || '--'}
+                    {diff.kpiDeltas.toBalance || MISSING_VALUE}
                     {diff.kpiDeltas.toLeaguePosition != null && (
                       <span className="text-sky-400 ml-1.5">
                         #{diff.kpiDeltas.toLeaguePosition}
@@ -1267,8 +1275,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                   c.wageDeltaPw > 0 ? 'text-amber-300' : 'text-emerald-400'
                                 }
                               >
-                                £{c.previousWagePw.toLocaleString()} → £
-                                {c.currentWagePw.toLocaleString()}/wk
+                                {formatExactMoney(c.previousWagePw, currencySymbol)} →{' '}
+                                {formatExactWeeklyWage(c.currentWagePw, currencySymbol)}
                               </span>
                             )}
                           </div>
@@ -1316,7 +1324,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             </span>
                           </div>
                           <span className="font-mono text-slate-400 tabular-nums">
-                            {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw)}
+                            {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw, currencySymbol)}
                           </span>
                         </div>
                       ))

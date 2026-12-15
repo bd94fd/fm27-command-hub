@@ -23,6 +23,7 @@ import {
   type PrioritizedStatusPill,
 } from '../../design/statusTokens';
 import { StatusPillOverflow } from '../StatusPillOverflow';
+import { useCurrency } from '../../context/CurrencyContext';
 
 export interface MobilePlayerCardProps {
   player: PlayerRecord;
@@ -67,6 +68,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
   onSelect,
   onCompare,
 }) => {
+  const { currencySymbol } = useCurrency();
   const signals = buildPlayerCardSignals(
     {
       player: p,
@@ -199,7 +201,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             )}
             {metricSummary ?? (
               <span className="font-mono text-2xs text-slate-600 dark:text-slate-300 tabular-nums truncate">
-                {formatWeeklyWage(p.wagePw)} · {seasonSummary}
+                {formatWeeklyWage(p.wagePw, currencySymbol)} · {seasonSummary}
               </span>
             )}
           </button>

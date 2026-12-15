@@ -4,6 +4,7 @@ import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
+import { MISSING_VALUE } from '../utils/formatting';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type { PlayerCardAnalysis } from '../utils/playerCardAnalysis';
 import type { CardIntelligenceSummary } from '../utils/cardIntelligenceEngine';
@@ -125,7 +126,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
   const ratingText =
     hasPlayed && player.rating !== null && player.rating > 0
       ? player.rating.toFixed(2)
-      : '—';
+      : MISSING_VALUE;
   const pressingText = formatPlayerPressingSummary(player);
   const seasonSub = hasPlayed
     ? `${player.apps} apps · ${player.goals}G ${player.assists}A${pressingText ? ` · Pr ${pressingText}` : ''}`
@@ -160,10 +161,10 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
         badge={<MetricInfoPopover metricId="role_fit_vs_stars" />}
         value={
           <>
-            {bestIpPct !== null ? `${bestIpPct}%` : '—'}
+            {bestIpPct !== null ? `${bestIpPct}%` : MISSING_VALUE}
             <span className="text-xs font-normal text-slate-400"> / </span>
             <span className="text-sky-300">
-              {bestOopPct !== null ? `${bestOopPct}%` : '—'}
+              {bestOopPct !== null ? `${bestOopPct}%` : MISSING_VALUE}
             </span>
           </>
         }
@@ -189,7 +190,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
           <>
             {analysis.physical.durability.stamina}
             <span className="text-xs font-normal text-slate-400"> / </span>
-            {analysis.physical.durability.naturalFitness ?? '—'}
+            {analysis.physical.durability.naturalFitness ?? MISSING_VALUE}
           </>
         }
         valueClassName="text-slate-100"

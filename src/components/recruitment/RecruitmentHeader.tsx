@@ -11,7 +11,12 @@ import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
 import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
 import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { SectionHeading } from '../ui/SectionHeading';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import {
+  MISSING_VALUE,
+  formatExactWeeklyWage,
+} from '../../utils/formatting';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
@@ -91,6 +96,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   onOpenKnowledgeBase,
   layoutMode = 'full',
 }) => {
+  const { currencySymbol } = useCurrency();
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
   const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
@@ -125,7 +131,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       label: 'Renew / Youth Protection',
       value: hasPlayers
         ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
-        : '--',
+        : MISSING_VALUE,
       valueClassName: 'text-emerald-400',
       sublabel: hasPlayers
         ? `${audit.countsByVerdict['Protect Youth Asset']} U21 protected · ${audit.expiringWithin12mCount} players ≤12m`
@@ -134,10 +140,12 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     {
       id: 'projected-savings',
       label: 'Projected Savings (Unbanked)',
-      value: hasPlayers ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk` : '--',
+      value: hasPlayers
+        ? formatExactWeeklyWage(audit.projectedWeeklySavings, currencySymbol)
+        : MISSING_VALUE,
       valueClassName: 'text-amber-300',
       sublabel: hasPlayers
-        ? `Banked: £${audit.actualBankedWeeklySavings.toLocaleString()}/wk · ${
+        ? `Banked: ${formatExactWeeklyWage(audit.actualBankedWeeklySavings, currencySymbol)} · ${
             audit.countsByVerdict['Sell / Transfer List'] +
             audit.countsByVerdict['Replace Before Selling']
           } sell · ${audit.countsByVerdict['Let Expire']} exit`
@@ -152,7 +160,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           : successionGapPositions.length > 0
             ? `U23: ${successionGapPositions.map((b) => b.code).join(', ')}`
             : 'Balanced'
-        : '--',
+        : MISSING_VALUE,
       valueClassName: 'text-sky-300',
       sublabel: hasPlayers
         ? `${audit.squadTierCounts.senior} Senior · ${audit.squadTierCounts.youthReserve} U21/Res${

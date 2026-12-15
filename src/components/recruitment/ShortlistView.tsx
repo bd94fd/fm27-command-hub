@@ -1,4 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useCurrency } from '../../context/CurrencyContext';
+import {
+  MISSING_VALUE,
+  formatExactMoney,
+  formatExactWeeklyWage,
+} from '../../utils/formatting';
 import {
   Bookmark,
   BookmarkCheck,
@@ -82,6 +88,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   handleToggleCompareTray,
   compareTrayTargets,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(initialFilter);
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
@@ -245,12 +252,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             const relevantAttributes = getPositionRelevantAttributes(target);
             const wageLabel =
               item.budget.expectedWagePw > 0
-                ? `£${item.budget.expectedWagePw.toLocaleString()}/wk${
+                ? `${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
                     item.budget.netWeeklyWageDelta !== null
-                      ? ` (${item.budget.netWeeklyWageDelta <= 0 ? '' : '+'}£${item.budget.netWeeklyWageDelta})`
+                      ? ` (${item.budget.netWeeklyWageDelta > 0 ? '+' : ''}${formatExactMoney(item.budget.netWeeklyWageDelta, currencySymbol)})`
                       : ''
                   }`
-                : '--';
+                : MISSING_VALUE;
 
             const quote = agentQuotes[String(target.uid)] ?? null;
             const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
