@@ -626,27 +626,11 @@ export function evaluateInGameShortlist(
 
   const bucketPlayersIndex = buildBucketPlayersIndex(audit);
 
-  // Cache position-independent squad metrics (DNA, dual-phase roles, character) by p.id
-  // so evaluateDualPhaseRoles(p, 1) runs at most once per squad player regardless of posRef.
+  // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
   const squadBaseCache = new Map<
     string,
     { dna: number; ipFit: number; oopFit: number; charMod: number }
   >();
-  const getSquadPlayerBase = (p: PlayerRecord) => {
-    const cached = squadBaseCache.get(p.id);
-    if (cached) return cached;
-    const dna = evaluatePlayerClubDna(p.position, p.attributes, clubDnaWeights, divisionBenchmarks)
-      .overallDnaScore;
-    const dual = evaluateDualPhaseRoles(p, 1);
-    const ipFit = dual.bestInPossession?.fit ?? 55;
-    const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
-    const charMod = scorePlayerCharacterSimple(p);
-    const base = { dna, ipFit, oopFit, charMod };
-    squadBaseCache.set(p.id, base);
-    return base;
-  };
-
-  // Pre-score squad players per posRef so 100 shortlist comparisons stay sub-10ms
   const squadScoreCache = new Map<
     string,
     { score: number; dna: number; ipFit: number; oopFit: number }
@@ -655,7 +639,22 @@ export function evaluateInGameShortlist(
     const key = `${p.id}::${posRef}`;
     const cached = squadScoreCache.get(key);
     if (cached) return cached;
-    const base = getSquadPlayerBase(p);
+
+    let base = squadBaseCache.get(p.id);
+    if (!base) {
+      const dna = evaluatePlayerClubDna(
+        p.position,
+        p.attributes,
+        clubDnaWeights,
+        divisionBenchmarks
+      ).overallDnaScore;
+      const dual = evaluateDualPhaseRoles(p, 1);
+      const ipFit = dual.bestInPossession?.fit ?? 55;
+      const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
+      const charMod = scorePlayerCharacterSimple(p);
+      base = { dna, ipFit, oopFit, charMod };
+      squadBaseCache.set(p.id, base);
+    }
     const score = computeHolisticFootballScore(
       p,
       posRef,

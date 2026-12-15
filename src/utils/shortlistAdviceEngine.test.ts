@@ -497,3 +497,73 @@ test('Shortlist Engine benchmark: evaluates 25-player squad against 120 shortlis
     `Expected 120-target shortlist evaluation to complete under 500ms, took ${elapsedMs.toFixed(2)}ms`
   );
 });
+
+test('evaluateInGameShortlist preserves exact parity across multiple posRefs in the same bucket and runs fast on large shortlists', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk1', name: 'GK Starter', position: 'GK' }),
+    makeSquadPlayer({ id: 'cb1', name: 'CB One', position: 'DC' }),
+    makeSquadPlayer({ id: 'cb2', name: 'CB Two', position: 'DC' }),
+    makeSquadPlayer({ id: 'w1', name: 'Left Winger', position: 'AML', wagePw: 550 }),
+    makeSquadPlayer({ id: 'w2', name: 'Right Winger', position: 'AMR', wagePw: 550 }),
+    makeSquadPlayer({ id: 'cm1', name: 'Mid One', position: 'MC', wagePw: 600 }),
+    makeSquadPlayer({ id: 'cm2', name: 'Mid Two', position: 'MC', wagePw: 600 }),
+    makeSquadPlayer({ id: 'st1', name: 'Striker One', position: 'STC', wagePw: 700 }),
+  ];
+
+  const audit = buildSquadTransferAudit(squad, '01/07/2027', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 5_000,
+    wageBudgetWeekly: 8_000,
+    transferBudgetRemaining: 250_000,
+  });
+
+  // Multiple posRef variants (AML, AMR, ML, MR) all map to bucket 'W' and compare against w1/w2
+  const positions = ['AML', 'AMR', 'ML', 'MR', 'MC', 'DC', 'STC'];
+  const targets: RecruitmentTarget[] = Array.from({ length: 42 }, (_, i) =>
+    makeShortlistTarget({
+      uid: 5000 + i,
+      name: `Shortlist Target ${i}`,
+      primaryPosition: positions[i % positions.length],
+      age: 20 + (i % 9),
+      isFreeAgent: i % 2 === 0,
+      demandedWageEur: 350 + (i % 5) * 100,
+      attributes: {
+        pace: 12 + (i % 5),
+        acceleration: 12 + (i % 4),
+        passing: 11 + (i % 5),
+        finishing: 11 + (i % 5),
+        dribbling: 12 + (i % 5),
+        offTheBall: 12 + (i % 4),
+        tackling: 10 + (i % 5),
+        marking: 10 + (i % 5),
+        positioning: 11 + (i % 4),
+        determination: 13 + (i % 4),
+      },
+    })
+  );
+
+  const start = performance.now();
+  const batchResult = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 250_000,
+  });
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(batchResult.items.length, targets.length);
+  assert.ok(elapsedMs < 500, `Expected 42-target shortlist evaluation in <500ms, took ${elapsedMs.toFixed(1)}ms`);
+
+  // Verify exact parity between batched multi-posRef evaluation and isolated single-target evaluation
+  for (const sampleIdx of [0, 1, 2, 3, 4]) {
+    const single = evaluateInGameShortlist({
+      shortlistTargets: [targets[sampleIdx]],
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 250_000,
+    });
+    const batchItem = batchResult.items.find((item) => item.target.uid === targets[sampleIdx].uid);
+    assert.ok(batchItem);
+    assert.deepEqual(batchItem, single.items[0]);
+  }
+});
