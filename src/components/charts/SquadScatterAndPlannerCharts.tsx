@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import type { PlayerRecord } from "../../types/fm27";
+import { getTabPanelProps } from "../../hooks/useRovingTablist";
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from "../../types/fmSave";
 import type { PositionalSigningNeed } from "../../utils/transferAudit";
 import {
@@ -93,6 +94,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 }) => {
   const isMobile = useCompactChartViewport();
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
+  const viewTogglePrefix = useId();
   const [preset, setPreset] = useState<ScatterPresetKey>('transitionEngine');
   const [posGroup, setPosGroup] = useState<PositionGroupFilter>('ALL');
   const [hovered, setHovered] = useState<PlayerRecord | null>(null);
@@ -223,6 +225,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
         </div>
 
         <ChartRankedListToggle
+          idPrefix={viewTogglePrefix}
           mode={viewMode}
           onChange={setViewMode}
           ariaLabel="Switch squad scatter explorer between chart and ranked list"
@@ -268,7 +271,10 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       </div>
 
       {viewMode === 'list' ? (
-        <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5">
+        <div
+          {...getTabPanelProps(viewTogglePrefix, 'list')}
+          className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5"
+        >
           {rankedRows.map(({ rank, player: p, xVal, yVal, quadrantLabel, quadrantTone }) => (
             <button
               key={p.id}
@@ -315,7 +321,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           ))}
         </div>
       ) : (
-        <>
+        <div {...getTabPanelProps(viewTogglePrefix, 'chart')} className="space-y-3">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
@@ -471,7 +477,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               Tap any dot to inspect player details &amp; quadrant verdict, or switch to Ranked List.
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

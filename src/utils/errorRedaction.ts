@@ -187,6 +187,11 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
     '/<user>'
   );
 
+  text = text.replace(
+    /(^|[\s"'(=:,[{])\/(?:app|opt|tmp|var)\/[^\s"'),;\]}]+/g,
+    '$1<server-path>'
+  );
+
   text = text.replace(/\b[A-Za-z0-9+/]{200,}={0,2}\b/g, '[redacted-blob]');
 
   return text.slice(0, boundedMaxLength);
@@ -223,7 +228,7 @@ export function redactForLog(value: unknown, depth = 0): unknown {
   return String(value);
 }
 
-export const SAFE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+export const SAFE_ERROR_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   'scope',
   'route',
   'tab',
@@ -244,37 +249,47 @@ export const SAFE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   'mode',
 ]);
 
-export interface NormalizedErrorDetails {
+export type SafeErrorContextValue = string | number | boolean | null;
+
+export interface SanitizedErrorDetails {
   name: string;
   message: string;
   stack?: string;
 }
 
-export function safeText(value: unknown, maxLength = 1200): string {
+export function sanitizeErrorText(value: unknown, maxLength = 1200): string {
   if (typeof value !== 'string') return '';
   return redactSensitiveText(value, maxLength);
 }
 
-export function normalizeErrorDetails(error: unknown): NormalizedErrorDetails {
+export function sanitizeErrorPath(
+  value: unknown,
+  maxLength = 200,
+  fallback = ''
+): string {
+  return sanitizeErrorText(value, maxLength).split(/[?#]/)[0] || fallback;
+}
+
+export function normalizeErrorDetails(error: unknown): SanitizedErrorDetails {
   if (error instanceof Error) {
     return {
-      name: safeText(error.name, 80) || 'Error',
-      message: safeText(error.message, 1200) || 'No error message.',
+      name: sanitizeErrorText(error.name, 80) || 'Error',
+      message: sanitizeErrorText(error.message, 1200) || 'No error message.',
       ...(error.stack ? { stack: redactSensitiveText(error.stack, 6000) } : {}),
     };
   }
   if (typeof error === 'string') {
     return {
       name: 'Error',
-      message: safeText(error, 1200) || 'No error message.',
+      message: sanitizeErrorText(error, 1200) || 'No error message.',
     };
   }
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
     return {
-      name: safeText(record.name, 80) || 'Error',
+      name: sanitizeErrorText(record.name, 80) || 'Error',
       message:
-        safeText(record.message, 1200) ||
+        sanitizeErrorText(record.message, 1200) ||
         'A non-Error value was thrown. Payload omitted.',
       ...(typeof record.stack === 'string'
         ? { stack: redactSensitiveText(record.stack, 6000) }
@@ -289,17 +304,17 @@ export function normalizeErrorDetails(error: unknown): NormalizedErrorDetails {
 
 export function sanitizeErrorContext(
   value: unknown
-): Record<string, string | number | boolean | null> {
+): Record<string, SafeErrorContextValue> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const output: Record<string, string | number | boolean | null> = {};
+  const output: Record<string, SafeErrorContextValue> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (!SAFE_CONTEXT_KEYS.has(key.toLowerCase())) continue;
+    if (!SAFE_ERROR_CONTEXT_KEYS.has(key.toLowerCase())) continue;
     if (entry === null || typeof entry === 'boolean') {
       output[key] = entry;
     } else if (typeof entry === 'number' && Number.isFinite(entry)) {
       output[key] = entry;
     } else if (typeof entry === 'string') {
-      output[key] = safeText(entry, 200);
+      output[key] = sanitizeErrorText(entry, 200);
     }
   }
   return output;

@@ -62,8 +62,6 @@ import {
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
-import { useModalDialog } from '../hooks/useModalDialog';
-import { trapTabKey } from '../utils/focusTrap';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
