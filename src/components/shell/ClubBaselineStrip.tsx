@@ -120,8 +120,8 @@ export function ClubBaselineStrip({
                 </div>
                 <div>
                   {hydrated
-                    ? `Manager: ${managerName} · Decoded locally via fmsave ${hydrated?.decodedPayload?.meta?.fmsaveVersion}`
-                    : 'Status: Zero Mock Baseline · Verified Patch 27.1.0 KB Ready'}
+                    ? `Manager: ${managerName} · Live save data · FM27 Patch 27.1.0`
+                    : 'Ready for .fm save · FM27 Patch 27.1.0'}
                 </div>
               </div>
             </div>

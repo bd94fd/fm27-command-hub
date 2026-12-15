@@ -18,6 +18,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
+import { IconButton } from './IconButton';
 import {
   Upload,
   Sparkles,
@@ -91,7 +92,10 @@ import {
   shouldPrewarmLocalDecoder,
   type DecodeTarget,
 } from '../utils/decodeTarget';
-import { shouldShowPreFlightWarningBanner } from '../utils/analystFeedHelpers';
+import {
+  shouldRunPreFlightAnalystValidation,
+  shouldShowPreFlightWarningBanner,
+} from '../utils/analystFeedHelpers';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
@@ -182,6 +186,8 @@ export type PlayerAutoUpdate = ExtendedPlayerAutoUpdate;
 
 
 interface AutoSyncWorkspaceProps {
+  isActive?: boolean;
+  isMobileHomeOpen?: boolean;
   matches: MatchLogEntry[];
   players: PlayerRecord[];
   staff?: StaffRecord[];
@@ -237,6 +243,8 @@ interface AutoSyncWorkspaceProps {
 }
 
 export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
+  isActive = true,
+  isMobileHomeOpen = false,
   matches,
   players,
   staff = [],
@@ -466,7 +474,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setLivePreFlightValidation(null);
       return;
     }
-    if (!isDesktopViewport && mobileHubView !== 'chat') {
+    if (
+      !shouldRunPreFlightAnalystValidation({
+        hasLoadedSave,
+        isActive,
+        isDesktopViewport,
+        isMobileHomeOpen,
+        mobileHubView,
+      })
+    ) {
       return;
     }
     let cancelled = false;
@@ -514,6 +530,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     };
   }, [
     hasLoadedSave,
+    isActive,
+    isMobileHomeOpen,
     isDesktopViewport,
     mobileHubView,
     clubName,
@@ -783,24 +801,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const handleCopyText = async (id: string, text: string) => {
     if (!text.trim()) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
+    const { copyTextToClipboard } = await import('../utils/reportDelivery');
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       setCopiedId(id);
       window.setTimeout(() => {
         setCopiedId((curr) => (curr === id ? null : curr));
       }, 1800);
-    } catch {
+    } else {
       setChatError('Could not copy to clipboard in this browser.');
     }
   };
@@ -1327,14 +1335,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       : 'text-amber-300'
                   }`}
                 >
-                  Pre-Flight Payload Check:{' '}
+                  Save Data Check:{' '}
                   {(() => {
                     const coreFieldCount = Object.values(
                       activePreFlightValidation.fields
                     ).filter((f) => !f.informational).length;
                     return activePreFlightValidation.valid
-                      ? `All ${coreFieldCount} Core Fields Mapped`
-                      : `${activePreFlightValidation.missingFields.length}/${coreFieldCount} Core Fields Failed Extraction`;
+                      ? `All ${coreFieldCount} core club details loaded`
+                      : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
                   })()}
                 </span>
                 {activePreFlightValidation.needsReimport && (
@@ -1587,33 +1595,31 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             {attachedFmFiles.map((fmFile) => (
               <div
                 key={fmFile.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 rounded-md"
+                className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 rounded-md"
               >
                 <span>{fmFile.badgeLabel}</span>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`Remove ${fmFile.name}`}
                   onClick={() => handleRemoveFmFile(fmFile.id)}
-                  className="hover:text-white cursor-pointer"
+                  className="-my-0.5 -mr-0.5 rounded-md hover:text-white hover:bg-emerald-500/20 transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {uploadedImages.map((img, index) => (
               <div
                 key={index}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-md"
+                className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-md"
               >
                 <span>{img.name}</span>
-                <button
-                  type="button"
+                <IconButton
                   aria-label={`Remove ${img.name}`}
                   onClick={() => handleRemoveImage(index)}
-                  className="hover:text-white cursor-pointer"
+                  className="-my-0.5 -mr-0.5 rounded-md hover:text-white hover:bg-emerald-500/20 transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
           </div>

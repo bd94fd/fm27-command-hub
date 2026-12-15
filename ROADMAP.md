@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R182 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R183 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -44,5 +44,6 @@ Archived roadmaps:
 - **R179** — Done. Closed out Wave 34 (`R176`–`R179`) and tagged `v1.0.0` on `main` to publish the first official GitHub Release via `.github/workflows/release.yml`.
 - **R180** — Done. Neutralized spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`, including after leading ASCII whitespace) in both `csvCell` (`src/utils/reportExport.ts`) and `escapeCsvCell` (`src/utils/fmfShortlistExporter.ts`) while preserving signed `number` values and RFC 4180 tab/delimiter quoting, locked with unit tests in `src/utils/reportExport.test.ts` and `src/utils/fmfShortlistExporter.test.ts`.
 - **R181** — Done. Deferred division benchmarks from Stage 3 `step_3_3_secondary_ops()` to Stage 4 `step_league_table()` after `_evict_finished_span_phase_cache()` (`?v=49`) so `game_db` and `span` remain mutually exclusive in RAM during Full Sync (`club_and_division`), eliminating duplicate league table extraction and restoring deferred `competition_rules` resolution; locked in `tests/python/test_mapper_data_correctness.py`.
-- **R182** — Done. Made Express `trust proxy` opt-in via `TRUST_PROXY` (defaulting to `false` in `server/config.ts`, set to `"1"` in `render.yaml`, documented in `README.md`), removed raw `x-forwarded-for` fallback from `extractClientIp` in `server/middleware/securityGuard.ts`, and verified real `createApp` rate-limiting behavior with `TRUST_PROXY` unset and `TRUST_PROXY=1`.
+- **R182** — Done. Hardened AI request input boundaries: enforced strict per-field character caps on AI request fields (`clubName`, `message`, `activeShape`, `history`, and `match-debrief` `compactPayload`) in `server/config.ts`, `server/middleware/securityGuard.ts`, `server/jsonExtractor.ts`, and `server/routes/fm27Routes.ts`, and expanded CSV formula-injection regression tests across squad, staff, match, and finance exports.
+- **R183** — Done. Made Express `trust proxy` opt-in via `TRUST_PROXY` (defaulting to `false` in `server/config.ts`, set to `"1"` in `render.yaml`, documented in `README.md`), removed raw `x-forwarded-for` fallback from `extractClientIp` in `server/middleware/securityGuard.ts`, and verified real `createApp` rate-limiting behavior with `TRUST_PROXY` unset and `TRUST_PROXY=1`.
 - **Next up:** None — roadmap complete (`0` open items).
