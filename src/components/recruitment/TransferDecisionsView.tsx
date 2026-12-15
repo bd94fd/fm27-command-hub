@@ -58,7 +58,7 @@ export interface TransferDecisionsViewProps {
   onSelectPlayerById: (id: string) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onOpenShortlistTarget: (target: RecruitmentTarget) => void;
-  onJumpToLoanTargets: () => void;
+  onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
   loanWatch?: LoanWatchSummary | null;
 }

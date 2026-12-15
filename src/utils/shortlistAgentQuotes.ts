@@ -31,6 +31,135 @@ export interface ShortlistAgentQuote {
 
 export type ShortlistAgentQuoteMap = Record<string, ShortlistAgentQuote>;
 
+export interface AgentQuoteMoneyParseResult {
+  ok: boolean;
+  value: number | null;
+  error: string | null;
+  wasRounded: boolean;
+}
+
+export interface AgentQuoteDraftInput {
+  dealType: AgentQuoteDealType;
+  wageInput: string;
+  feeInput: string;
+}
+
+export interface AgentQuoteDraftValidation {
+  isValid: boolean;
+  quotedWagePw: number | null;
+  quotedFee: number | null;
+  wageError: string | null;
+  feeError: string | null;
+  wageWasRounded: boolean;
+  feeWasRounded: boolean;
+}
+
+const VALID_MONEY_TOKEN_RX = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+
+/**
+ * Pure parser for FM27 Agent quote currency inputs.
+ * Accepts optional leading `£`/`€`/`$`, thousands commas, decimal values, and
+ * `k`/`m` shorthand (e.g. `£1,250`, `50k` -> `50000`, `1.5m` -> `1500000`).
+ * Explicitly rounds valid decimal amounts instead of concatenating digits,
+ * and rejects negative or malformed text with a clear field-level message.
+ */
+export function parseAgentQuoteMoneyInput(raw: string): AgentQuoteMoneyParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: null, error: null, wasRounded: false };
+  }
+
+  // Detect negative values before or after a currency symbol (e.g. `-200`, `-£50`, `£-200`)
+  if (/^-\s*[£€$]/.test(trimmed) || /^[£€$]\s*-/.test(trimmed) || trimmed.startsWith('-')) {
+    return {
+      ok: false,
+      value: null,
+      error: 'Amount cannot be negative.',
+      wasRounded: false,
+    };
+  }
+
+  // Strip a single optional leading currency symbol and surrounding spaces
+  const withoutSymbol = trimmed.replace(/^[£€$]\s*/, '');
+  if (!withoutSymbol) {
+    return {
+      ok: false,
+      value: null,
+      error: 'Enter a whole number or shorthand like 1.2k.',
+      wasRounded: false,
+    };
+  }
+
+  // Optional trailing shorthand multiplier (`k` / `m`, case-insensitive)
+  const suffixMatch = withoutSymbol.match(/^(.*?)\s*([km])$/i);
+  const numberPart = suffixMatch ? suffixMatch[1].trim() : withoutSymbol;
+  const suffix = suffixMatch ? suffixMatch[2].toLowerCase() : null;
+
+  if (!numberPart || !VALID_MONEY_TOKEN_RX.test(numberPart)) {
+    return {
+      ok: false,
+      value: null,
+      error: 'Enter a whole number or shorthand like 1.2k.',
+      wasRounded: false,
+    };
+  }
+
+  const baseNumber = Number(numberPart.replace(/,/g, ''));
+  const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
+  const scaled = baseNumber * multiplier;
+
+  if (!Number.isFinite(scaled) || scaled < 0) {
+    return {
+      ok: false,
+      value: null,
+      error: 'Enter a valid non-negative amount.',
+      wasRounded: false,
+    };
+  }
+
+  const rounded = Math.round(scaled);
+  if (!Number.isSafeInteger(rounded)) {
+    return {
+      ok: false,
+      value: null,
+      error: 'Amount is too large.',
+      wasRounded: false,
+    };
+  }
+
+  const wasRounded = Math.abs(scaled - rounded) > 1e-9;
+  return {
+    ok: true,
+    value: rounded,
+    error: null,
+    wasRounded,
+  };
+}
+
+/**
+ * Validates the wage and fee draft fields for `AgentQuoteEditorModal`.
+ * For `free` deals, `quotedFee` is locked to `0` regardless of hidden fee input.
+ */
+export function validateAgentQuoteDraft(
+  draft: AgentQuoteDraftInput
+): AgentQuoteDraftValidation {
+  const wage = parseAgentQuoteMoneyInput(draft.wageInput);
+  const fee: AgentQuoteMoneyParseResult =
+    draft.dealType === 'free'
+      ? { ok: true, value: 0, error: null, wasRounded: false }
+      : parseAgentQuoteMoneyInput(draft.feeInput);
+
+  return {
+    isValid: wage.ok && fee.ok,
+    quotedWagePw: wage.value,
+    quotedFee: fee.value,
+    wageError: wage.error,
+    feeError: fee.error,
+    wageWasRounded: wage.wasRounded,
+    feeWasRounded: fee.wasRounded,
+  };
+}
+
 const VALID_INTEREST = new Set<AgentQuoteInterest>([
   'interested',
   'unsure',

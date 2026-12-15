@@ -1,0 +1,90 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Reusable filtered empty-state panel for Recruitment lists (R195).
+ * Displays a clear headline, optional guidance, active filter badges, and a
+ * >=44px one-click `Reset filters` button so managers never hit dead-end lists.
+ */
+
+import React from 'react';
+import { FilterX, RotateCcw } from 'lucide-react';
+
+export interface FilteredEmptyStateBadge {
+  label: string;
+  tone?: 'sky' | 'emerald' | 'amber' | 'slate';
+}
+
+export interface FilteredEmptyStateProps {
+  title: string;
+  description?: string;
+  activeFilters: readonly FilteredEmptyStateBadge[];
+  onReset: () => void;
+  resetLabel?: string;
+}
+
+const BADGE_TONE_CLASSES: Record<
+  NonNullable<FilteredEmptyStateBadge['tone']>,
+  string
+> = {
+  sky: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
+  emerald:
+    'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  amber: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200',
+  slate:
+    'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200',
+};
+
+export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
+  title,
+  description,
+  activeFilters,
+  onReset,
+  resetLabel = 'Reset filters',
+}) => (
+  <div
+    role="status"
+    data-testid="filtered-empty-state"
+    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 py-10 px-5 flex flex-col items-center justify-center text-center"
+  >
+    <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-center mb-3">
+      <FilterX
+        aria-hidden="true"
+        className="h-5 w-5 text-slate-500 dark:text-slate-400"
+      />
+    </div>
+    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+      {title}
+    </h3>
+    {description && (
+      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md leading-relaxed">
+        {description}
+      </p>
+    )}
+    {activeFilters.length > 0 && (
+      <div
+        className="flex flex-wrap items-center justify-center gap-1.5 mt-3"
+        aria-label="Active filters"
+      >
+        {activeFilters.map((badge, index) => (
+          <span
+            key={`${badge.label}-${index}`}
+            className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${
+              BADGE_TONE_CLASSES[badge.tone ?? 'slate']
+            }`}
+          >
+            {badge.label}
+          </span>
+        ))}
+      </div>
+    )}
+    <button
+      type="button"
+      onClick={onReset}
+      className="mt-4 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+    >
+      <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <span>{resetLabel}</span>
+    </button>
+  </div>
+);

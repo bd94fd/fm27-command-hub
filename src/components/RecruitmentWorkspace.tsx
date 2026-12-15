@@ -97,8 +97,10 @@ import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { MISSING_VALUE } from '../utils/formatting';
-import type { AuditView } from './recruitment/recruitmentTypes';
+import type { AuditView, ShortlistDrilldownState } from './recruitment/recruitmentTypes';
 import { coerceAuditView } from './recruitment/recruitmentTypes';
+
+export type { ShortlistDrilldownState };
 import {
   browserViewStorage,
   readViewPreference,
@@ -182,7 +184,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
   }, [view]);
-  const [shortlistInitialFilter, setShortlistInitialFilter] = useState<'ALL' | 'LOAN'>('ALL');
+  const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>({
+    tier: 'ALL',
+    position: 'ALL',
+    requestId: 0,
+  });
   const [includeYouthInAudit, setIncludeYouthInAudit] = useState<boolean>(false);
   const [verdictFilter, setVerdictFilter] = useState<
     'ALL' | TransferActionVerdict
@@ -692,13 +698,18 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     view,
     setView: (nextView: AuditView) => {
       if (nextView === 'shortlist') {
-        setShortlistInitialFilter('ALL');
+        setShortlistDrilldown((prev) => ({
+          tier: 'ALL',
+          position: 'ALL',
+          requestId: prev.requestId + 1,
+        }));
       }
       setView(nextView);
     },
     scopedPlayerAdvice,
     expiringPlayerCount: contractCentre.playerCount,
     expiringStaffCount: contractCentre.staffCount,
+    decisionsCount: decisionsSummary.totalActionableCount,
     scoutedTargets,
     trackedTargets,
     tabIdPrefix: 'transfers-views',
@@ -747,8 +758,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
               onSelectPlayerById={handleSelectPlayerById}
               onSelectPlayer={onSelectPlayer}
               onOpenShortlistTarget={handleOpenTargetCard}
-              onJumpToLoanTargets={() => {
-                setShortlistInitialFilter('LOAN');
+              onJumpToLoanTargets={(bucketCode?: string) => {
+                const normalizedPos =
+                  bucketCode && bucketCode.trim() ? bucketCode.trim() : 'ALL';
+                setShortlistDrilldown((prev) => ({
+                  tier: 'LOAN',
+                  position: normalizedPos,
+                  requestId: prev.requestId + 1,
+                }));
                 setView('shortlist');
               }}
               onAskAnalyst={onAskAnalyst}
@@ -769,10 +786,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
               }
             >
               <ShortlistView
-                key={`sl-${shortlistInitialFilter}`}
                 shortlistAudit={shortlistAudit}
                 trackedTargets={trackedTargets}
-                initialFilter={shortlistInitialFilter}
+                drilldown={shortlistDrilldown}
                 agentQuotes={agentQuotes}
                 onLogAgentQuote={setQuoteTarget}
                 onAskAnalyst={onAskAnalyst}

@@ -2,6 +2,13 @@ import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { TargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+import type { ShortlistFilterKey } from '../../utils/shortlistFilterEngine';
+
+export interface ShortlistDrilldownState {
+  tier: ShortlistFilterKey;
+  position: string;
+  requestId: number;
+}
 
 export type SquadAudit = SquadTransferAuditSummary;
 export type PlayerAdviceItem = SquadAudit['playerAdvice'][number];
