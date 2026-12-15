@@ -224,7 +224,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
 async function startServer() {
   const config = loadServerConfig();
-  const app = await createApp({ config, serveFrontend: true });
+  const geminiService = new GeminiService({ config });
+  const app = await createApp({ config, geminiService, serveFrontend: true });
 
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`FM27 Command Hub running on http://localhost:${config.port}`);
@@ -243,7 +244,10 @@ async function startServer() {
     forceTimer.unref();
 
     server.close(() => {
-      void cleanupAllPendingUploadsAndJobs().finally(() => {
+      void Promise.allSettled([
+        cleanupAllPendingUploadsAndJobs(),
+        geminiService.shutdown(),
+      ]).finally(() => {
         process.exit(0);
       });
     });

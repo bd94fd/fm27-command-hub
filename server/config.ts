@@ -17,10 +17,14 @@ export interface ServerConfig {
   rateLimitWindowMs: number;
   rateLimitMaxRequests: number;
   trustProxy: TrustProxySetting;
+  posthogApiKey?: string | null;
+  posthogHost?: string;
+  posthogAiPrivacyMode?: boolean;
 }
 
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const PREFERRED_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'] as const;
+export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 export const DEFAULT_AI_TIMEOUT_MS = 45_000;
 export const DEEP_AI_TIMEOUT_MS = 60_000;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -69,7 +73,8 @@ export function parseTrustProxy(rawValue: string | undefined): TrustProxySetting
 
 /**
  * Loads strictly server-side configuration.
- * Never falls back to VITE_GEMINI_API_KEY or any client-exposed env var.
+ * Never falls back to VITE_GEMINI_API_KEY or any client-exposed secret env var.
+ * Public PostHog project ingest keys (POSTHOG_API_KEY / VITE_POSTHOG_KEY) are optional.
  */
 export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const nodeEnv = (env.NODE_ENV || 'development').trim();
@@ -85,6 +90,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const rawModelOverride = (env.GEMINI_MODEL || '').trim();
   const rawFastModelOverride = (env.GEMINI_FAST_MODEL || '').trim();
   const rawHubToken = (env.HUB_ACCESS_TOKEN || '').trim();
+  const rawPosthogKey = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim();
+  const rawPosthogHost = (env.POSTHOG_HOST || env.VITE_POSTHOG_HOST || '').trim();
+  const posthogAiPrivacyMode = (env.POSTHOG_AI_PRIVACY_MODE || '').trim().toLowerCase() === 'true';
 
   return {
     port,
@@ -103,5 +111,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS) || DEFAULT_RATE_LIMIT_MAX_REQUESTS,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
+    posthogApiKey: rawPosthogKey || null,
+    posthogHost: rawPosthogHost || DEFAULT_POSTHOG_HOST,
+    posthogAiPrivacyMode,
   };
 }
