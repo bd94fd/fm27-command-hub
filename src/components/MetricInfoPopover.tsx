@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
+import { IconButton } from './IconButton';
 import {
   getMetricExplainer,
   type MetricExplainerId,
@@ -125,14 +126,13 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                     <h4 className="text-sm font-bold text-white leading-snug">
                       {entry.title}
                     </h4>
-                    <button
-                      type="button"
+                    <IconButton
                       onClick={close}
                       aria-label={`Close ${entry.title} explanation`}
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                    </IconButton>
                   </div>
                   <p className="text-xs text-slate-200 leading-relaxed">
                     {entry.short}
@@ -161,14 +161,13 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   <h4 className="text-xs font-bold text-white leading-snug">
                     {entry.title}
                   </h4>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={close}
                     aria-label={`Close ${entry.title} explanation`}
-                    className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
                 </div>
                 <p className="text-micro text-slate-200 leading-relaxed">
                   {entry.short}
