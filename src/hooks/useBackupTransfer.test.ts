@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   backupFileName,
-  executeBackupExport,
-  executeBackupImport,
+  runBackupExport,
+  runBackupImportFile,
   type BackupFileReaderLike,
 } from './useBackupTransfer.ts';
 import type { PersistableSnapshot } from './useSavePersistence.ts';
 import type { FmHubPersistedState } from '../services/fmStorage.ts';
-import type { FeedbackMessage } from '../utils/feedbackBus.ts';
 
 const emptySnapshot = (): PersistableSnapshot => ({
   saveDate: '11/08/2027',
@@ -33,230 +32,238 @@ test('a save with no date yet still produces a valid file name', () => {
   assert.equal(backupFileName('--'), 'fm27-hub-backup---.json');
 });
 
-test('importBackup surfaces FileReader.onerror via onImportFailed', () => {
-  let importedCount = 0;
-  let failedCount = 0;
-  const reader: BackupFileReaderLike = {
-    onload: null,
-    onerror: null,
-    error: new Error('Disk read failed'),
-    readAsText() {
-      this.onerror?.();
-    },
-  };
-
-  executeBackupImport(
-    new Blob(['{}'], { type: 'application/json' }),
-    {
-      onImport: () => {
-        importedCount += 1;
-      },
-      onImportFailed: () => {
-        failedCount += 1;
-      },
-    },
-    { createFileReader: () => reader }
-  );
-
-  assert.equal(importedCount, 0);
-  assert.equal(failedCount, 1);
-});
-
-test('importBackup calls onImportFailed for empty or whitespace-only backup files', async () => {
-  for (const content of ['', '   \n\t  ']) {
-    let importedCount = 0;
-    let failedCount = 0;
-    let importCalled = false;
-    const reader: BackupFileReaderLike = {
-      onload: null,
-      onerror: null,
-      readAsText() {
-        void this.onload?.({ target: { result: content } });
-      },
-    };
-
-    executeBackupImport(
-      new Blob([content], { type: 'application/json' }),
-      {
-        onImport: () => {
-          importedCount += 1;
-        },
-        onImportFailed: () => {
-          failedCount += 1;
-        },
+test('runBackupExport surfaces errors via error feedback instead of failing silently', async () => {
+  const notices: Array<{ text: string; tone?: string }> = [];
+  let exportedCount = 0;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const ok = await runBackupExport(
+      emptySnapshot(),
+      () => {
+        exportedCount += 1;
       },
       {
-        createFileReader: () => reader,
-        importBackupJson: async () => {
-          importCalled = true;
-          return null;
+        exportStoredJson: async () => {
+          throw new Error('IndexedDB unavailable');
+        },
+        notifyFeedback: (input) => {
+          notices.push(input);
+          return { id: 1, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
         },
       }
     );
-
-    assert.equal(importedCount, 0);
-    assert.equal(failedCount, 1);
-    assert.equal(importCalled, false);
+    assert.equal(ok, false);
+    assert.equal(exportedCount, 0);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].tone, 'error');
+    assert.match(notices[0].text, /Could not export campaign backup/i);
+  } finally {
+    console.warn = originalWarn;
   }
 });
 
-test('importBackup handles valid imports, null results, and thrown errors', async () => {
-  const validState = {
-    version: 1,
-    lastSyncedAt: '2027-08-11T00:00:00.000Z',
-    ...emptySnapshot(),
-  } as FmHubPersistedState;
+test('runBackupExport emits info toast when no save data exists and succeeds when JSON is present', async () => {
+  const notices: Array<{ text: string; tone?: string }> = [];
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  let exportedCount = 0;
 
-  const runCase = async (
-    importBackupJson: (text: string) => Promise<FmHubPersistedState | null>
-  ) => {
-    const imported: FmHubPersistedState[] = [];
-    let failedCount = 0;
-    let onloadPromise: Promise<void> | undefined;
-    const reader: BackupFileReaderLike = {
+  const emptyResult = await runBackupExport(emptySnapshot(), () => {}, {
+    exportStoredJson: async () => null,
+    notifyFeedback: (input) => {
+      notices.push(input);
+      return { id: 1, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+    },
+  });
+  assert.equal(emptyResult, false);
+  assert.equal(notices[0]?.tone, 'info');
+
+  const okResult = await runBackupExport(
+    emptySnapshot(),
+    () => {
+      exportedCount += 1;
+    },
+    {
+      exportStoredJson: async () => '{"version":1}',
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+      notifyFeedback: (input) => {
+        notices.push(input);
+        return { id: 2, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+      },
+    }
+  );
+  assert.equal(okResult, true);
+  assert.equal(exportedCount, 1);
+  assert.deepEqual(downloads, [
+    { json: '{"version":1}', fileName: 'fm27-hub-backup-11-08-2027.json' },
+  ]);
+
+  const failedDownloadNotices: Array<{ text: string; tone?: string }> = [];
+  const failedDownload = await runBackupExport(
+    emptySnapshot(),
+    () => {
+      exportedCount += 1;
+    },
+    {
+      exportStoredJson: async () => '{"version":1}',
+      downloadFile: async () => false,
+      notifyFeedback: (input) => {
+        failedDownloadNotices.push(input);
+        return { id: 3, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+      },
+    }
+  );
+  assert.equal(failedDownload, false);
+  assert.equal(exportedCount, 1);
+  assert.equal(failedDownloadNotices[0]?.tone, 'error');
+});
+
+test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {
+  let failedCalls = 0;
+  let importedCalls = 0;
+  const fakeReader: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      this.onerror?.(new Error('Disk read failed'));
+    },
+  };
+
+  runBackupImportFile(
+    new Blob(['{}']),
+    {
+      onImport: () => {
+        importedCalls += 1;
+      },
+      onImportFailed: () => {
+        failedCalls += 1;
+      },
+    },
+    { createReader: () => fakeReader }
+  );
+
+  assert.equal(importedCalls, 0);
+  assert.equal(failedCalls, 1);
+});
+
+test('runBackupImportFile calls onImportFailed on empty or whitespace-only backup files', async () => {
+  for (const content of ['', '   \n\t  ']) {
+    let failedCalls = 0;
+    let importedCalls = 0;
+    let pendingLoad: Promise<void> | void = undefined;
+    const fakeReader: BackupFileReaderLike = {
       onload: null,
       onerror: null,
       readAsText() {
-        onloadPromise = Promise.resolve(this.onload?.({ target: { result: '{"version":1}' } }));
+        pendingLoad = this.onload?.({ target: { result: content } });
       },
     };
 
-    executeBackupImport(
-      new Blob(['{"version":1}'], { type: 'application/json' }),
+    runBackupImportFile(
+      new Blob([content]),
       {
-        onImport: (state) => imported.push(state),
+        onImport: () => {
+          importedCalls += 1;
+        },
         onImportFailed: () => {
-          failedCount += 1;
+          failedCalls += 1;
         },
       },
-      { createFileReader: () => reader, importBackupJson }
+      { createReader: () => fakeReader }
     );
-    await onloadPromise;
-    return { imported, failedCount };
+    await pendingLoad;
+
+    assert.equal(importedCalls, 0);
+    assert.equal(failedCalls, 1);
+  }
+});
+
+test('runBackupImportFile imports valid JSON and calls onImportFailed when parsing fails or throws', async () => {
+  const importedPayloads: FmHubPersistedState[] = [];
+  let failedCalls = 0;
+  let pendingLoad: Promise<void> | void = undefined;
+
+  const validState = {
+    version: 1,
+    lastSyncedAt: '2027-08-11T00:00:00Z',
+    ...emptySnapshot(),
+  } as FmHubPersistedState;
+
+  const readerSuccess: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      pendingLoad = this.onload?.({ target: { result: '{"version":1}' } });
+    },
   };
-
-  const ok = await runCase(async () => validState);
-  assert.equal(ok.imported.length, 1);
-  assert.equal(ok.failedCount, 0);
-
-  const invalid = await runCase(async () => null);
-  assert.equal(invalid.imported.length, 0);
-  assert.equal(invalid.failedCount, 1);
-
-  const rejected = await runCase(async () => {
-    throw new Error('Corrupted JSON');
-  });
-  assert.equal(rejected.imported.length, 0);
-  assert.equal(rejected.failedCount, 1);
-});
-
-test('exportBackup reports errors via emitFeedback and does not invoke onExported', async () => {
-  const toasts: Array<{ text: string; tone?: string }> = [];
-  let exportedCount = 0;
-
-  await executeBackupExport(
-    emptySnapshot(),
-    () => {
-      exportedCount += 1;
+  runBackupImportFile(
+    new Blob(['{"version":1}']),
+    {
+      onImport: (state) => importedPayloads.push(state),
+      onImportFailed: () => {
+        failedCalls += 1;
+      },
     },
     {
-      exportStoredJson: async () => {
-        throw new Error('IndexedDB blocked');
-      },
-      notifyFeedback: (input) => {
-        toasts.push({ text: input.text, tone: input.tone });
-        return {
-          id: 1,
-          tone: input.tone ?? 'error',
-          text: input.text,
-          durationMs: 9000,
-        } as FeedbackMessage;
-      },
+      createReader: () => readerSuccess,
+      importJson: async () => validState,
     }
   );
+  await pendingLoad;
+  assert.equal(importedPayloads.length, 1);
+  assert.equal(failedCalls, 0);
 
-  assert.equal(exportedCount, 0);
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0]?.tone, 'error');
-  assert.match(toasts[0]?.text ?? '', /Could not export campaign backup/);
-});
-
-test('exportBackup catches download failures and reports them via emitFeedback', async () => {
-  const toasts: Array<{ text: string; tone?: string }> = [];
-  let exportedCount = 0;
-
-  await executeBackupExport(
-    emptySnapshot(),
-    () => {
-      exportedCount += 1;
+  const readerInvalid: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      pendingLoad = this.onload?.({ target: { result: 'not-json' } });
+    },
+  };
+  runBackupImportFile(
+    new Blob(['not-json']),
+    {
+      onImport: (state) => importedPayloads.push(state),
+      onImportFailed: () => {
+        failedCalls += 1;
+      },
     },
     {
-      exportStoredJson: async () => '{"version":1}',
-      triggerDownload: () => {
-        throw new Error('Blob URL failed');
-      },
-      notifyFeedback: (input) => {
-        toasts.push({ text: input.text, tone: input.tone });
-        return {
-          id: 1,
-          tone: input.tone ?? 'error',
-          text: input.text,
-          durationMs: 9000,
-        } as FeedbackMessage;
-      },
+      createReader: () => readerInvalid,
+      importJson: async () => null,
     }
   );
+  await pendingLoad;
+  assert.equal(failedCalls, 1);
 
-  assert.equal(exportedCount, 0);
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0]?.tone, 'error');
-});
-
-test('exportBackup emits info feedback when there is no save data to back up', async () => {
-  const toasts: Array<{ text: string; tone?: string }> = [];
-  let exportedCount = 0;
-
-  await executeBackupExport(
-    emptySnapshot(),
-    () => {
-      exportedCount += 1;
-    },
-    {
-      exportStoredJson: async () => null,
-      notifyFeedback: (input) => {
-        toasts.push({ text: input.text, tone: input.tone });
-        return {
-          id: 1,
-          tone: input.tone ?? 'info',
-          text: input.text,
-          durationMs: 6000,
-        } as FeedbackMessage;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const readerThrows: BackupFileReaderLike = {
+      onload: null,
+      onerror: null,
+      readAsText() {
+        pendingLoad = this.onload?.({ target: { result: '{"corrupt":true}' } });
       },
-    }
-  );
-
-  assert.equal(exportedCount, 0);
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0]?.tone, 'info');
-});
-
-test('exportBackup downloads the backup and invokes onExported on success', async () => {
-  const downloaded: Array<{ json: string; filename: string }> = [];
-  let exportedCount = 0;
-
-  await executeBackupExport(
-    emptySnapshot(),
-    () => {
-      exportedCount += 1;
-    },
-    {
-      exportStoredJson: async () => '{"version":1}',
-      triggerDownload: (json, filename) => downloaded.push({ json, filename }),
-    }
-  );
-
-  assert.equal(exportedCount, 1);
-  assert.deepEqual(downloaded, [
-    { json: '{"version":1}', filename: 'fm27-hub-backup-11-08-2027.json' },
-  ]);
+    };
+    runBackupImportFile(
+      new Blob(['{"corrupt":true}']),
+      {
+        onImport: (state) => importedPayloads.push(state),
+        onImportFailed: () => {
+          failedCalls += 1;
+        },
+      },
+      {
+        createReader: () => readerThrows,
+        importJson: async () => {
+          throw new Error('Corrupted JSON');
+        },
+      }
+    );
+    await pendingLoad;
+    assert.equal(failedCalls, 2);
+  } finally {
+    console.warn = originalWarn;
+  }
 });

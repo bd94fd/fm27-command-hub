@@ -441,13 +441,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {POSITION_GROUPS.map((grp) => (
                     <button
                       key={grp}
                       type="button"
                       onClick={() => setPosGroupFilter(grp)}
-                      className={`rounded-md px-2 py-0.5 text-2xs font-mono font-semibold border transition cursor-pointer ${
+                      className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 text-2xs font-mono font-semibold border transition cursor-pointer ${
                         posGroupFilter === grp
                           ? 'bg-slate-100 text-slate-900 border-white'
                           : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'

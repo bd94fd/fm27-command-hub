@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  executePersistAttempt,
+  DEFAULT_PERSIST_FAILED_REASON,
   hasPersistableContent,
+  persistSnapshotWithFeedback,
   type PersistableSnapshot,
 } from './useSavePersistence.ts';
 
@@ -55,129 +56,94 @@ test('a decoded save alone does not trigger the list-based autosave', () => {
   assert.equal(hasPersistableContent(decodedOnly), false);
 });
 
-test('executePersistAttempt calls onPersistFailed once per failure streak when save returns false', async () => {
+test('persistSnapshotWithFeedback surfaces didSave === false once per failure streak and resets after success', async () => {
+  const snapshot = { ...empty(), players: [{ name: 'Keeper' }] } as PersistableSnapshot;
   const failureNotifiedRef = { current: false };
-  const reasons: string[] = [];
-  let persistedCount = 0;
+  const persistedCalls: number[] = [];
+  const failureReasons: string[] = [];
 
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => false,
-    isCancelled: () => false,
+  const firstFail = await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => persistedCalls.push(1),
+    onPersistFailed: (reason) => failureReasons.push(reason),
     failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
-  });
-
-  // Second consecutive failure in the same streak should not spam the user.
-  await executePersistAttempt({
-    snapshot: empty(),
     saveFn: async () => false,
-    isCancelled: () => false,
-    failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
   });
+  assert.equal(firstFail, false);
+  assert.deepEqual(failureReasons, [DEFAULT_PERSIST_FAILED_REASON]);
+  assert.equal(persistedCalls.length, 0);
 
-  assert.equal(persistedCount, 0);
-  assert.equal(reasons.length, 1);
-  assert.match(reasons[0] ?? '', /Browser storage is full or unavailable/);
+  // Second consecutive failure is throttled
+  const secondFail = await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => persistedCalls.push(1),
+    onPersistFailed: (reason) => failureReasons.push(reason),
+    failureNotifiedRef,
+    saveFn: async () => false,
+  });
+  assert.equal(secondFail, false);
+  assert.equal(failureReasons.length, 1);
 
-  // A successful save resets the streak so a later failure notifies again.
-  await executePersistAttempt({
-    snapshot: empty(),
+  // Successful save resets the failure streak
+  const recovered = await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => persistedCalls.push(1),
+    onPersistFailed: (reason) => failureReasons.push(reason),
+    failureNotifiedRef,
     saveFn: async () => true,
-    isCancelled: () => false,
-    failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
   });
-
-  assert.equal(persistedCount, 1);
+  assert.equal(recovered, true);
+  assert.equal(persistedCalls.length, 1);
   assert.equal(failureNotifiedRef.current, false);
 
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => false,
-    isCancelled: () => false,
+  // Next failure notifies again
+  await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => persistedCalls.push(1),
+    onPersistFailed: (reason) => failureReasons.push(reason),
     failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
+    saveFn: async () => false,
   });
-
-  assert.equal(reasons.length, 2);
+  assert.equal(failureReasons.length, 2);
 });
 
-test('executePersistAttempt notifies once per streak when save rejects and uses error message', async () => {
+test('persistSnapshotWithFeedback surfaces rejected storage writes and ignores cancelled flushes', async () => {
+  const snapshot = { ...empty(), players: [{ name: 'Keeper' }] } as PersistableSnapshot;
   const failureNotifiedRef = { current: false };
-  const reasons: string[] = [];
+  const failureReasons: string[] = [];
 
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => {
-      throw new Error('QuotaExceededError');
-    },
-    isCancelled: () => false,
-    failureNotifiedRef,
-    onPersisted: () => {},
-    onPersistFailed: (reason) => reasons.push(reason),
-  });
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const failed = await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef,
+      saveFn: async () => {
+        throw new Error('QuotaExceededError');
+      },
+    });
+    assert.equal(failed, false);
+    assert.deepEqual(failureReasons, [DEFAULT_PERSIST_FAILED_REASON]);
 
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => {
-      throw new Error('Second error in streak');
-    },
-    isCancelled: () => false,
-    failureNotifiedRef,
-    onPersisted: () => {},
-    onPersistFailed: (reason) => reasons.push(reason),
-  });
+    // Second consecutive rejection is throttled
+    await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef,
+      saveFn: async () => {
+        throw new Error('Second error in streak');
+      },
+    });
+    assert.equal(failureReasons.length, 1);
 
-  assert.deepEqual(reasons, ['QuotaExceededError']);
-});
-
-test('executePersistAttempt falls back to default reason for non-Error rejections and ignores cancelled attempts', async () => {
-  const failureNotifiedRef = { current: false };
-  const reasons: string[] = [];
-  let persistedCount = 0;
-
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => false,
-    isCancelled: () => true,
-    failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
-  });
-
-  assert.equal(persistedCount, 0);
-  assert.equal(reasons.length, 0);
-  assert.equal(failureNotifiedRef.current, false);
-
-  await executePersistAttempt({
-    snapshot: empty(),
-    saveFn: async () => {
-      throw 'disk full';
-    },
-    isCancelled: () => false,
-    failureNotifiedRef,
-    onPersisted: () => {
-      persistedCount += 1;
-    },
-    onPersistFailed: (reason) => reasons.push(reason),
-  });
-
-  assert.equal(reasons.length, 1);
-  assert.match(reasons[0] ?? '', /Browser storage is full or unavailable/);
+    // Cancelled flush does not notify even on a fresh failure streak
+    const freshRef = { current: false };
+    await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef: freshRef,
+      isCancelled: () => true,
+      saveFn: async () => false,
+    });
+    assert.equal(failureReasons.length, 1);
+  } finally {
+    console.warn = originalWarn;
+  }
 });

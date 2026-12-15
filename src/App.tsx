@@ -407,11 +407,7 @@ export default function App() {
     onRestore: applyPersistedSnapshot,
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => setIsRestoredFromMemory(true),
-    onPersistFailed: (reason) =>
-      emitFeedback({
-        text: `Auto-save failed: ${reason}. Export a JSON backup to keep your changes safe.`,
-        tone: 'error',
-      }),
+    onPersistFailed: (reason) => emitFeedback({ text: reason, tone: 'error' }),
   });
 
   const {

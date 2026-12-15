@@ -12,7 +12,6 @@ import {
   type FmHubPersistedState,
 } from '../services/fmStorage';
 import { emitFeedback } from '../utils/feedbackBus';
-import type { SaveHistoryPoint } from '../services/saveCache';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
 export function backupFileName(saveDate: string): string {
@@ -31,112 +30,113 @@ export interface BackupTransfer {
   importBackup: (event: ChangeEvent<HTMLInputElement>) => void;
 }
 
-export interface BackupFileReaderLoadEventLike {
-  target: { result: string | ArrayBuffer | null } | null;
-}
-
-export interface BackupFileReaderLike {
-  onload: ((event: BackupFileReaderLoadEventLike) => void) | null;
-  onerror: (() => void) | null;
-  error?: unknown;
-  readAsText: (file: Blob) => void;
-}
-
 export interface BackupExportDeps {
   exportStoredJson?: () => Promise<string | null>;
-  loadSaveHistory?: () => Promise<SaveHistoryPoint[]>;
-  buildBackupJson?: typeof buildFmStateBackupJson;
-  loadScoutTargets?: typeof loadTrackedScoutTargets;
-  triggerDownload?: (json: string, filename: string) => unknown;
+  loadSaveHistory?: () => Promise<Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>>;
+  buildJson?: typeof buildFmStateBackupJson;
+  loadTrackedTargets?: typeof loadTrackedScoutTargets;
+  downloadFile?: (json: string, fileName: string) => unknown;
   notifyFeedback?: typeof emitFeedback;
 }
 
-export interface BackupImportDeps {
-  createFileReader?: () => BackupFileReaderLike;
-  importBackupJson?: typeof importFmStateBackupJson;
-}
-
-async function downloadJsonFile(json: string, filename: string): Promise<void> {
-  const { downloadTextFile } = await import('../utils/reportDelivery');
-  if (!downloadTextFile(filename, json, 'application/json')) {
-    throw new Error('Could not start backup file download');
-  }
-}
-
-export async function executeBackupExport(
+export async function runBackupExport(
   current: PersistableSnapshot,
   onExported: () => void,
   deps: BackupExportDeps = {}
-): Promise<void> {
-  const exportStoredJson = deps.exportStoredJson ?? exportFmStateBackupJson;
-  const loadSaveHistory =
-    deps.loadSaveHistory ??
-    (() =>
+): Promise<boolean> {
+  const {
+    exportStoredJson = exportFmStateBackupJson,
+    loadSaveHistory = () =>
       import('../services/saveCache')
         .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
-        .catch(() => []));
-  const buildBackupJson = deps.buildBackupJson ?? buildFmStateBackupJson;
-  const loadScoutTargets = deps.loadScoutTargets ?? loadTrackedScoutTargets;
-  const triggerDownload = deps.triggerDownload ?? downloadJsonFile;
-  const notifyFeedback = deps.notifyFeedback ?? emitFeedback;
+        .catch(() => []),
+    buildJson = buildFmStateBackupJson,
+    loadTrackedTargets = loadTrackedScoutTargets,
+    downloadFile = async (json: string, fileName: string) => {
+      const { downloadTextFile } = await import('../utils/reportDelivery');
+      return downloadTextFile(fileName, json, 'application/json');
+    },
+    notifyFeedback = emitFeedback,
+  } = deps;
 
   try {
     let json = await exportStoredJson();
     if (!json && hasPersistableContent(current)) {
       const saveHistory = await loadSaveHistory();
-      json = buildBackupJson(
+      json = buildJson(
         { version: 1, lastSyncedAt: new Date().toISOString(), ...current },
-        { trackedScoutTargets: loadScoutTargets(), saveHistory }
+        { trackedScoutTargets: loadTrackedTargets(), saveHistory }
       );
     }
     if (!json) {
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
-      return;
+      return false;
     }
-    await triggerDownload(json, backupFileName(current.saveDate));
+    const downloaded = await downloadFile(json, backupFileName(current.saveDate));
+    if (downloaded === false) {
+      notifyFeedback({
+        text: 'Could not export campaign backup. Please try again.',
+        tone: 'error',
+      });
+      return false;
+    }
     onExported();
+    return true;
   } catch (err) {
     console.warn('Failed to export FM27 backup:', err);
     notifyFeedback({
       text: 'Could not export campaign backup. Please try again.',
       tone: 'error',
     });
+    return false;
   }
 }
 
-export function executeBackupImport(
+export interface BackupFileReaderLike {
+  onload: ((event: { target: { result?: string | ArrayBuffer | null } | null }) => void | Promise<void>) | null;
+  onerror: ((event: unknown) => void) | null;
+  readAsText: (file: Blob) => void;
+}
+
+export interface BackupImportDeps {
+  createReader?: () => BackupFileReaderLike;
+  importJson?: typeof importFmStateBackupJson;
+}
+
+export function runBackupImportFile(
   file: Blob,
-  handlers: {
+  callbacks: {
     onImport: (imported: FmHubPersistedState) => void;
     onImportFailed: () => void;
   },
   deps: BackupImportDeps = {}
 ): void {
-  const createFileReader = deps.createFileReader ?? (() => new FileReader());
-  const importBackupJson = deps.importBackupJson ?? importFmStateBackupJson;
+  const {
+    createReader = () => new FileReader() as unknown as BackupFileReaderLike,
+    importJson = importFmStateBackupJson,
+  } = deps;
 
-  const reader = createFileReader();
+  const reader = createReader();
   reader.onerror = () => {
-    console.warn('Failed to read FM27 backup file:', reader.error);
-    handlers.onImportFailed();
+    callbacks.onImportFailed();
   };
-  reader.onload = async (loadEvent: BackupFileReaderLoadEventLike) => {
-    const rawResult = loadEvent.target?.result;
-    const text = typeof rawResult === 'string' ? rawResult : '';
+  reader.onload = async (loadEvent) => {
+    const raw = loadEvent.target?.result;
+    const text = typeof raw === 'string' ? raw : '';
     if (!text.trim()) {
-      handlers.onImportFailed();
+      callbacks.onImportFailed();
       return;
     }
     try {
-      const imported = await importBackupJson(text);
+      const imported = await importJson(text);
       if (imported) {
-        handlers.onImport(imported);
+        callbacks.onImport(imported);
       } else {
-        handlers.onImportFailed();
+        callbacks.onImportFailed();
       }
     } catch (err) {
       console.warn('Failed to import FM27 backup:', err);
-      handlers.onImportFailed();
+      callbacks.onImportFailed();
     }
   };
   reader.readAsText(file);
@@ -157,14 +157,14 @@ export function useBackupTransfer({
 
   const exportBackup = useCallback(async () => {
     const { snapshot: current, onExported: notify } = depsRef.current;
-    await executeBackupExport(current, notify);
+    await runBackupExport(current, notify);
   }, []);
 
   const importBackup = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    executeBackupImport(file, {
+    runBackupImportFile(file, {
       onImport: (imported) => depsRef.current.onImport(imported),
       onImportFailed: () => depsRef.current.onImportFailed(),
     });

@@ -7,6 +7,7 @@ import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
   isAssistantTurnCollapsed,
+  shouldRunPreFlightAnalystValidation,
   shouldShowPreFlightWarningBanner,
   shouldShowTurnFollowUps,
 } from './analystFeedHelpers';
@@ -198,5 +199,115 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
   assert.match(workspace, /const isFmImportInProgress = Boolean\(fmDecodeStage\)/);
   assert.match(workspace, /hasLoadedSave && !isFmImportInProgress/);
   assert.match(workspace, /shouldShowPreFlightWarningBanner\(/);
+});
+
+test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab visibility, and mobile sub-views', () => {
+  // No save loaded: never run
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: false,
+      isActive: true,
+      isDesktopViewport: true,
+      isMobileHomeOpen: false,
+      mobileHubView: 'chat',
+    }),
+    false
+  );
+
+  // Hidden tab on desktop or mobile: never run
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: false,
+      isDesktopViewport: true,
+      isMobileHomeOpen: false,
+      mobileHubView: 'chat',
+    }),
+    false
+  );
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: false,
+      isDesktopViewport: false,
+      isMobileHomeOpen: false,
+      mobileHubView: 'chat',
+    }),
+    false
+  );
+
+  // Active desktop tab: runs regardless of mobile-only home/sub-view state
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: true,
+      isDesktopViewport: true,
+      isMobileHomeOpen: false,
+      mobileHubView: 'chat',
+    }),
+    true
+  );
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: true,
+      isDesktopViewport: true,
+      isMobileHomeOpen: true,
+      mobileHubView: 'finances',
+    }),
+    true
+  );
+
+  // Active mobile tab with mobile home overlay open: suppressed
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: true,
+      isDesktopViewport: false,
+      isMobileHomeOpen: true,
+      mobileHubView: 'chat',
+    }),
+    false
+  );
+
+  // Active mobile tab on non-chat sub-views: suppressed
+  for (const mobileHubView of ['finances', 'journey', 'data'] as const) {
+    assert.equal(
+      shouldRunPreFlightAnalystValidation({
+        hasLoadedSave: true,
+        isActive: true,
+        isDesktopViewport: false,
+        isMobileHomeOpen: false,
+        mobileHubView,
+      }),
+      false
+    );
+  }
+
+  // Active mobile tab on chat sub-view with mobile home closed: runs
+  assert.equal(
+    shouldRunPreFlightAnalystValidation({
+      hasLoadedSave: true,
+      isActive: true,
+      isDesktopViewport: false,
+      isMobileHomeOpen: false,
+      mobileHubView: 'chat',
+    }),
+    true
+  );
+
+  // Source-wiring guard: AppMainContent passes visibility props and AutoSyncWorkspace calls the predicate
+  const root = process.cwd();
+  const mainContent = fs.readFileSync(
+    path.join(root, 'src/components/shell/AppMainContent.tsx'),
+    'utf8'
+  );
+  const workspace = fs.readFileSync(
+    path.join(root, 'src/components/AutoSyncWorkspace.tsx'),
+    'utf8'
+  );
+  assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isActive=\{activeTab === 'sync'\}/);
+  assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isMobileHomeOpen=\{mobileHomeOpen\}/);
+  assert.match(workspace, /shouldRunPreFlightAnalystValidation\(/);
 });
 
