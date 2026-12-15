@@ -109,6 +109,7 @@ test('buildLocalCacheStatusSummary respects Awaiting .fm Save empty state (zero 
   assert.equal(emptySummary.headline, 'Awaiting .fm Save');
   assert.equal(emptySummary.hasLocalData, false);
   assert.equal(emptySummary.savesLabel, '0 cached .fm saves');
+  assert.equal(emptySummary.compactSummary, '0 saves · On device');
   assert.equal(emptySummary.snapshotsLabel, '0 journey snapshots');
   assert.match(emptySummary.offlineNote, /cached for offline use/i);
 });
@@ -136,6 +137,7 @@ test('buildLocalCacheStatusSummary reports loaded club, cache counts, and offlin
   assert.equal(loadedOffline.headline, 'KVV Zelzate · 14/02/2027');
   assert.equal(loadedOffline.hasLocalData, true);
   assert.equal(loadedOffline.savesLabel, '1 cached .fm save');
+  assert.equal(loadedOffline.compactSummary, '1 save · 12 MB');
   assert.equal(loadedOffline.snapshotsLabel, '5 journey snapshots');
   assert.equal(loadedOffline.storageLabel, '12 MB used of 2.00 GB');
   assert.match(loadedOffline.subline, /28 players · 24 matches · 11 staff/);

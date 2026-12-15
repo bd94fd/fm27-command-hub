@@ -109,6 +109,7 @@ export interface LocalCacheStatusSummary {
   subline: string;
   storageLabel: string;
   savesLabel: string;
+  compactSummary: string;
   snapshotsLabel: string;
   offlineNote: string;
   hasLocalData: boolean;
@@ -162,8 +163,10 @@ export function buildLocalCacheStatusSummary(
   let storageLabel = cacheStats.indexedDbAvailable
     ? 'Saved on device'
     : 'Browser storage limited';
+  let compactStorage = cacheStats.indexedDbAvailable ? 'On device' : 'Limited';
   if (typeof storageUsageBytes === 'number' && Number.isFinite(storageUsageBytes)) {
     const usedText = formatCacheBytes(storageUsageBytes);
+    compactStorage = usedText;
     if (
       typeof storageQuotaBytes === 'number' &&
       Number.isFinite(storageQuotaBytes) &&
@@ -174,6 +177,12 @@ export function buildLocalCacheStatusSummary(
       storageLabel = `${usedText} stored on device`;
     }
   }
+
+  const compactSaves =
+    cacheStats.cachedSavesCount === 1
+      ? '1 save'
+      : `${cacheStats.cachedSavesCount} saves`;
+  const compactSummary = `${compactSaves} · ${compactStorage}`;
 
   const offlineNote = isOnline
     ? hasLoadedSave
@@ -188,6 +197,7 @@ export function buildLocalCacheStatusSummary(
     subline,
     storageLabel,
     savesLabel,
+    compactSummary,
     snapshotsLabel,
     offlineNote,
     hasLocalData,

@@ -270,6 +270,12 @@ export const SAVE_HYDRATED_MARKER_EXPR = `(() => {
 
 /** Where each section lives in the mobile bar and the desktop rail. */
 export const TAB_TARGETS = {
+  Hub: {
+    nav: 'Hub',
+    mobileHeaderAria: 'Ask AI Analyst',
+    mobileNav: 'Ask',
+    tab: 'sync',
+  },
   'Hub & Analyst': {
     nav: 'Hub',
     mobileHeaderAria: 'Ask AI Analyst',
@@ -277,18 +283,21 @@ export const TAB_TARGETS = {
     tab: 'sync',
   },
   Squad: { nav: 'Squad', mobileNav: 'Squad', tab: 'squad' },
+  Tactics: {
+    nav: 'Tactics',
+    mobileNav: 'Tactics',
+    tab: 'tactics',
+  },
   'Tactics & Corners': {
     nav: 'Tactics',
-    mobileNav: 'Matchday',
-    mobileSubTab: 'Tactics',
+    mobileNav: 'Tactics',
     tab: 'tactics',
   },
   Transfers: { nav: 'Transfers', mobileNav: 'Transfers', tab: 'recruitment' },
   Matches: {
     nav: 'Matches',
-    sheet: 'Matchday',
-    mobileNav: 'Matchday',
-    mobileSubTab: 'Matches',
+    sheet: 'Matches',
+    mobileNav: 'Matches',
     tab: 'matches',
   },
   Staff: { nav: 'Staff', sheet: 'Staff', mobileNav: 'Staff', tab: 'staff' },

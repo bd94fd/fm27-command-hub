@@ -21,7 +21,7 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
   assert.match(header, /aria-controls="mobile-more-sheet"/);
   assert.match(header, /aria-label="Mobile sections"/);
   assert.match(home, /Ask Analyst/);
-  assert.match(home, /Playbook &amp; KB/);
+  assert.match(home, /CANONICAL_LABELS\.knowledgeBase/);
   assert.match(home, /Share &amp; Export/);
   assert.match(home, /buildTodayAdminTiles/);
 });
@@ -65,7 +65,7 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   assert.match(feed, /max-h-\[62dvh\]/);
 });
 
-test('Wave 19 (R118), Wave 22 (R128) & Wave 24 (R135): mobile header uses 4-world non-scrolling strip with auto-hide on scroll, and two-level swipe is wired', () => {
+test('Wave 19 (R118), Wave 22 (R128) & R185: mobile header uses 5-tab non-scrolling strip with auto-hide on scroll, and two-level swipe is wired', () => {
   const header = readSrc('src/components/shell/AppHeader.tsx');
   const app = readSrc('src/App.tsx');
   const main = readSrc('src/components/shell/AppMainContent.tsx');
@@ -76,7 +76,7 @@ test('Wave 19 (R118), Wave 22 (R128) & Wave 24 (R135): mobile header uses 4-worl
   const staff = readSrc('src/components/StaffDirectory.tsx');
 
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
-  assert.match(header, /grid grid-cols-4/);
+  assert.match(header, /grid grid-cols-5/);
   assert.match(header, /data-mobile-header-hidden/);
   assert.match(app, /useAutoHideMobileHeader/);
   assert.match(app, /useMobilePageSwipe/);

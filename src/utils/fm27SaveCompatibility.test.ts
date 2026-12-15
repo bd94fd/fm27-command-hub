@@ -175,14 +175,14 @@ test('Analyst context carries the same compatibility answer', () => {
   assert.match(context, /Import continues with the inherited layout/);
 });
 
-test('Save Diagnostics shows the compatibility panel without adding an extra nav tab', () => {
+test('Diagnostics shows the compatibility panel without adding an extra nav tab', () => {
   const source = readFileSync(
     new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
     'utf8'
   );
   assert.match(source, /resolveSaveCompatibility\(hydratedFmSave\?\.decodedPayload\?\.meta\)/);
   assert.match(source, /<SaveCompatibilityPanel compatibility=\{saveCompatibility\} \/>/);
-  assert.ok(source.includes('Save Diagnostics'));
+  assert.match(source, /CANONICAL_LABELS\.diagnostics/);
   assert.doesNotMatch(source, /id: 'compatibility' as const, label:/);
 });
 
