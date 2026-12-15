@@ -56,10 +56,7 @@ const ScenarioField: React.FC<{
   formattedValue: string;
 }> = ({ id, label, hint, value, onChange, currencySymbol, formattedValue }) => (
   <div className="min-w-0">
-    <label
-      htmlFor={id}
-      className="block text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-    >
+    <label htmlFor={id} className="block type-label text-slate-500 dark:text-slate-400">
       {label}
     </label>
     <div className="mt-1 flex items-stretch">

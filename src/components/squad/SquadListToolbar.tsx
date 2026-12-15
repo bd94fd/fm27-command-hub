@@ -1,6 +1,16 @@
 import React, { useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { ArrowDown, ArrowUp, Columns3, Filter, LayoutList, Search, Table2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Columns3,
+  Download,
+  Filter,
+  LayoutList,
+  Search,
+  Table2,
+  X,
+} from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   SQUAD_VIEW_PRESETS,
@@ -37,6 +47,8 @@ interface SquadListToolbarProps {
   setDisplayMode: Dispatch<SetStateAction<ListDisplayMode>>;
   setDisplayManuallySet: Dispatch<SetStateAction<boolean>>;
   presetTabIdPrefix?: string;
+  onExportCsv?: () => void;
+  filteredCount?: number;
 }
 
 export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
@@ -63,6 +75,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   setDisplayMode,
   setDisplayManuallySet,
   presetTabIdPrefix = 'squad-view-presets',
+  onExportCsv,
+  filteredCount = 0,
 }) => {
   const presetStripRef = useRef<HTMLDivElement | null>(null);
 
@@ -225,6 +239,19 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           )}
         </button>
 
+        {onExportCsv && (
+          <button
+            type="button"
+            onClick={onExportCsv}
+            disabled={filteredCount === 0}
+            aria-label={`Export ${filteredCount} filtered squad rows to CSV`}
+            className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-700 dark:text-slate-200 transition cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Export CSV</span>
+          </button>
+        )}
+
         <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0 lg:ml-auto">
           <button
             type="button"
@@ -277,7 +304,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               {...presetTablist.getTabProps(preset.id, index)}
               data-active-chip={isActive ? 'true' : undefined}
               title={preset.description}
-              className={`min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 type-meta font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                   : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'

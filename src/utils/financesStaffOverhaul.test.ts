@@ -150,9 +150,9 @@ test('muted informational labels were bumped off text-slate-500', () => {
   );
 
   const diff = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
-  assert.match(diff, /text-2xs text-slate-400/);
-  assert.match(diff, /text-micro text-slate-400 py-0\.5/);
-  assert.match(diff, /text-2xs text-slate-400 pt-0\.5/);
+  assert.match(diff, /type-meta text-slate-400/);
+  assert.match(diff, /type-meta text-slate-400 py-0\.5/);
+  assert.match(diff, /type-meta text-slate-400 pt-0\.5/);
 
   const archive = readSrc('src/components/MatchLogArchive.tsx');
   assert.match(archive, /className="mt-1 (?:text-xs|type-meta) text-slate-400"/);
@@ -164,21 +164,18 @@ test('Staff and Finances functional labels stay at 11px or above', () => {
   const toolbar = readSrc('src/components/CompactListToolbar.tsx');
   assert.doesNotMatch(staff, /text-\[9px\]|text-3xs/);
   assert.doesNotMatch(staff, /text-2xs|text-2xs/);
-  assert.doesNotMatch(kpiTile, /text-\[9px\]|text-3xs|text-2xs/);
+  assert.doesNotMatch(kpiTile, /text-\[9px\]|text-3xs|text-2xs|text-micro/);
   assert.match(staff, /CompactListToolbar/);
   assert.match(staff, /<KpiTile\b/);
   assert.match(toolbar, /placeholder:text-slate-400/);
-  assert.match(
-    kpiTile,
-    /text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight/,
-  );
+  assert.match(kpiTile, /type-label text-slate-500 dark:text-slate-400 leading-tight/);
   assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 
   const hub =
     readSrc('src/components/AutoSyncWorkspace.tsx') +
     readSrc('src/components/analyst/HubFinancesPanel.tsx');
   assert.match(hub, /<KpiTile\b/);
-  assert.match(kpiTile, /text-micro leading-snug break-words/);
+  assert.match(kpiTile, /type-meta leading-snug break-words/);
 });
 
 test('audited controls expose focus-visible rings instead of bare focus:outline-none', () => {

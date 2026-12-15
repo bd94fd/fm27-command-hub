@@ -22,6 +22,11 @@ interface SquadDataTableProps {
   handleHeaderSortClick: (nextKey: SquadSortKey) => void;
   visibleRows: EnrichedSquadRow[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onToggleSelectAll?: (ids: readonly string[]) => void;
+  allSelected?: boolean;
+  someSelected?: boolean;
 }
 
 export const SquadDataTable: React.FC<SquadDataTableProps> = ({
@@ -32,13 +37,27 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
   handleHeaderSortClick,
   visibleRows,
   onSelectPlayer,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
+  allSelected = false,
+  someSelected = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   const [scrollState, setScrollState] = useState({
     canScrollLeft: false,
     canScrollRight: false,
   });
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected && !allSelected;
+    }
+  }, [someSelected, allSelected]);
+
+  const visibleRowIds = useMemo(() => visibleRows.map((row) => row.player.id), [visibleRows]);
 
   const updateScrollCue = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -77,10 +96,12 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
   const showRolesSubline = !activeColumns.includes('roles');
 
   const columns = useMemo<DataTableColumn<EnrichedSquadRow>[]>(() => {
+    const hasSelection = Boolean(onToggleSelect);
     const playerColumn: DataTableColumn<EnrichedSquadRow> = {
       id: 'player',
       align: 'left',
       stickyLeft: true,
+      stickyLeftClassName: hasSelection ? 'left-11' : 'left-0',
       ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',
       headerClassName: `pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
       header: (
@@ -104,7 +125,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           <>
             <div className="flex items-center gap-1.5 flex-wrap">
               {row.shirtNumber !== null && (
-                <span className="font-mono text-2xs text-slate-400">#{row.shirtNumber}</span>
+                <span className="font-mono type-meta text-slate-400">#{row.shirtNumber}</span>
               )}
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {p.name}
@@ -166,13 +187,13 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               <CompareTrayToggle player={p} iconOnly className="ml-auto" />
             </div>
             {showRolesSubline && (p.ipRole || p.oopRole) && (
-              <div className="text-micro leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5">
+              <div className="type-meta leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5">
                 {p.ipRole}
                 {p.oopRole ? ` / ${p.oopRole}` : ''}
               </div>
             )}
             {row.cleanNote && (
-              <div className="text-2xs leading-snug text-slate-400 truncate">{row.cleanNote}</div>
+              <div className="type-meta leading-snug text-slate-400 truncate">{row.cleanNote}</div>
             )}
           </>
         );
@@ -218,27 +239,78 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
       };
     });
 
-    return [playerColumn, ...dynamicColumns];
+    const selectColumn: DataTableColumn<EnrichedSquadRow> | null = onToggleSelect
+      ? {
+          id: 'select',
+          align: 'left',
+          stickyLeft: true,
+          stickyLeftClassName: 'left-0',
+          headerClassName: 'w-11 min-w-[44px] max-w-[44px] !px-0 !py-0 text-center',
+          header: (
+            <label
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] cursor-pointer"
+            >
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allSelected}
+                onChange={() => onToggleSelectAll?.(visibleRowIds)}
+                aria-label="Select all visible squad players"
+                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+              />
+            </label>
+          ),
+          cellClassName:
+            'w-11 min-w-[44px] max-w-[44px] !px-0 !py-0 text-center bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800',
+          render: (row) => {
+            const checked = Boolean(selectedIds?.has(row.player.id));
+            return (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => onToggleSelect(row.player.id)}
+                  aria-label={`Select ${row.player.name}`}
+                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                />
+              </label>
+            );
+          },
+        }
+      : null;
+
+    return selectColumn
+      ? [selectColumn, playerColumn, ...dynamicColumns]
+      : [playerColumn, ...dynamicColumns];
   }, [
     activeColumns,
+    allSelected,
     currencySymbol,
     handleHeaderSortClick,
+    onToggleSelect,
+    onToggleSelectAll,
+    selectedIds,
     showRolesSubline,
     sortBy,
     sortDir,
     stickyShadowCls,
+    visibleRowIds,
   ]);
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 text-2xs font-mono text-slate-400 px-0.5">
+      <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-400 px-0.5">
         <span className="truncate">
           {activePreset.label} ({activeColumns.length} cols)
         </span>
         {(scrollState.canScrollLeft || scrollState.canScrollRight) && (
           <span
             data-testid="squad-table-scroll-cue"
-            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-2xs font-semibold text-slate-600 dark:text-slate-300"
+            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
           >
             {scrollHintLabel}
           </span>
@@ -265,7 +337,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           onScroll={updateScrollCue}
           containerClassName="overflow-x-auto overflow-y-auto max-h-[75vh]"
           tableClassName="w-full text-left border-collapse"
-          theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs text-micro font-semibold text-slate-600 dark:text-slate-400"
+          theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400"
           tbodyClassName="divide-y divide-slate-200 dark:divide-slate-800 text-xs"
           rowTabIndex={onSelectPlayer ? 0 : undefined}
           rowAriaHasPopup={onSelectPlayer ? 'dialog' : undefined}

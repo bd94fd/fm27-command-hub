@@ -53,7 +53,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
   }
 
   const pillSizeCls =
-    size === 'sm' ? 'px-2 py-0.5 text-xs font-semibold' : 'px-1.5 py-0.5 text-2xs font-bold';
+    size === 'sm' ? 'px-2 py-0.5 text-xs font-semibold' : 'px-1.5 py-0.5 type-meta font-bold';
 
   const overflowContent = (
     <div className="space-y-2">
@@ -77,14 +77,14 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
           >
             <span
               aria-label={pill.ariaLabel}
-              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-bold whitespace-nowrap ${getStatusBadgeClass(
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 type-meta font-bold whitespace-nowrap ${getStatusBadgeClass(
                 pill.tone,
               )}`}
             >
               {pill.label}
             </span>
             {pill.ariaLabel && pill.ariaLabel !== pill.label && (
-              <span className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              <span className="type-meta text-slate-500 dark:text-slate-400 truncate">
                 {pill.ariaLabel}
               </span>
             )}
@@ -125,7 +125,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
               togglePopover();
             }}
             className={`inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
-              size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 text-2xs'
+              size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
             }`}
           >
             +{overflow.length} more
@@ -149,7 +149,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                   className="z-[75] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2 focus:outline-none"
                 >
                   <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
-                    <span className="text-2xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="type-label text-slate-500 dark:text-slate-400">
                       {popoverAriaLabel}
                     </span>
                     <button

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { undoShortlistRemoval } from './useRecruitmentState.ts';
+import type React from 'react';
+import {
+  addPlayersToShortlistWithFeedback,
+  deleteCaseWithUndo,
+  deleteShortlistWithUndo,
+  removePlayerFromShortlistWithUndo,
+  removePlayersFromShortlistWithUndo,
+  setTargetsTrackedBulkWithUndo,
+  undoShortlistRemoval,
+} from './useRecruitmentState.ts';
+import type { RecruitmentCase, ShortlistRecord } from '../types/fm27.ts';
 import { loadTrackedScoutTargets, saveTrackedScoutTargets } from '../services/fmStorage.ts';
 import {
   __resetFeedbackBusForTests,
@@ -106,6 +116,267 @@ test('undoShortlistRemoval restores in memory and emits an error toast when loca
     assert.equal(received.length, 1);
     assert.equal(received[0]?.tone, 'error');
     assert.match(received[0]?.text ?? '', /could not save to browser storage/i);
+  } finally {
+    off();
+  }
+});
+
+function makeCase(id: string, playerName: string): RecruitmentCase {
+  return {
+    id,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    playerId: `p-${id}`,
+    playerName,
+    position: 'CM',
+    age: 22,
+    currentClub: 'Bristol Rovers',
+    targetIpRole: 'DLP',
+    targetOopRole: 'Press',
+    interest: 'Interested',
+    stage: 'Shortlisted',
+    estimatedFee: '£250K',
+    estimatedWagePw: 1200,
+    expiresOn: '2028-06-30',
+    notes: '',
+  };
+}
+
+function makeShortlistRecord(id: string, name: string, playerIds: string[]): ShortlistRecord {
+  return {
+    id,
+    name,
+    description: 'Notes',
+    playerIds,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+test('deleteCaseWithUndo removes case, emits 10s info undo toast, and restores exact prior snapshot', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    const previous = [makeCase('c1', 'Callum Vance'), makeCase('c2', 'Milo Navarro')];
+    let state = previous;
+    const next = deleteCaseWithUndo(previous, 'c1', (cases) => {
+      state = cases;
+    });
+
+    assert.deepEqual(
+      next.map((c) => c.id),
+      ['c2'],
+    );
+    assert.deepEqual(state, next);
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.tone, 'info');
+    assert.equal(received[0]?.durationMs, 10_000);
+    assert.ok(received[0]?.action);
+
+    received[0]!.action!.run();
+    assert.deepEqual(state, previous);
+
+    // Non-existent case ID is a no-op with no toast
+    const noOp = deleteCaseWithUndo(previous, 'missing', (cases) => {
+      state = cases;
+    });
+    assert.equal(noOp.length, 2);
+    assert.equal(received.length, 1);
+  } finally {
+    off();
+  }
+});
+
+test('deleteShortlistWithUndo removes list, emits 10s undo toast, and restores exact prior snapshot', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    const previous = [
+      makeShortlistRecord('sl-1', 'Winter Targets', ['101', '202']),
+      makeShortlistRecord('sl-2', 'Free Agents', ['303']),
+    ];
+    let state = previous;
+    const next = deleteShortlistWithUndo(previous, 'sl-1', (lists) => {
+      state = lists;
+    });
+
+    assert.deepEqual(
+      next.map((l) => l.id),
+      ['sl-2'],
+    );
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.tone, 'info');
+    assert.equal(received[0]?.durationMs, 10_000);
+    assert.match(received[0]?.text ?? '', /Winter Targets/);
+
+    received[0]!.action!.run();
+    assert.deepEqual(state, previous);
+
+    // Missing shortlist ID does not emit toast
+    deleteShortlistWithUndo(previous, 'unknown', (lists) => {
+      state = lists;
+    });
+    assert.equal(received.length, 1);
+  } finally {
+    off();
+  }
+});
+
+test('removePlayerFromShortlistWithUndo and removePlayersFromShortlistWithUndo restore exact snapshot on Undo', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    const previous = [makeShortlistRecord('sl-1', 'Priority CMs', ['101', '202', '303'])];
+    let state = previous;
+
+    // Single removal
+    removePlayerFromShortlistWithUndo(previous, 'sl-1', '202', (lists) => {
+      state = lists;
+    });
+    assert.deepEqual(state[0].playerIds, ['101', '303']);
+    assert.equal(received[0]?.tone, 'info');
+    assert.equal(received[0]?.durationMs, 10_000);
+    received[0]!.action!.run();
+    assert.deepEqual(state, previous);
+
+    // No-op when player is absent
+    const same = removePlayerFromShortlistWithUndo(previous, 'sl-1', '999', (lists) => {
+      state = lists;
+    });
+    assert.equal(same, previous);
+    assert.equal(received.length, 1);
+
+    // Bulk removal
+    removePlayersFromShortlistWithUndo(previous, 'sl-1', ['101', '303'], (lists) => {
+      state = lists;
+    });
+    assert.deepEqual(state[0].playerIds, ['202']);
+    assert.equal(received.length, 2);
+    assert.match(received[1]?.text ?? '', /Removed 2 players from "Priority CMs"/);
+    assert.equal(received[1]?.durationMs, 10_000);
+    received[1]!.action!.run();
+    assert.deepEqual(state, previous);
+
+    // Bulk no-op when empty or none match
+    assert.equal(
+      removePlayersFromShortlistWithUndo(previous, 'sl-1', [], (lists) => {
+        state = lists;
+      }),
+      previous,
+    );
+    assert.equal(
+      removePlayersFromShortlistWithUndo(previous, 'sl-1', ['999'], (lists) => {
+        state = lists;
+      }),
+      previous,
+    );
+    assert.equal(received.length, 2);
+  } finally {
+    off();
+  }
+});
+
+test('setTargetsTrackedBulkWithUndo pins/unpins targets, persists, and restores on Undo', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    withFakeLocalStorage(() => {
+      const t1 = makeTarget('Joris De Vries', 101);
+      const t2 = makeTarget('Milan Peeters', 202);
+      const t3 = makeTarget('No UID Player', 0);
+
+      let state: RecruitmentTarget[] = [];
+      // Pin 2 targets
+      setTargetsTrackedBulkWithUndo(state, [t1, t2, t1], true, (next) => {
+        state = next;
+      });
+      assert.equal(state.length, 2);
+      assert.equal(received[0]?.tone, 'success');
+      assert.match(received[0]?.text ?? '', /Pinned 2 targets/);
+
+      // Pinning already-pinned targets is a no-op
+      const unchanged = setTargetsTrackedBulkWithUndo(state, [t1], true, (next) => {
+        state = next;
+      });
+      assert.equal(unchanged, state);
+      assert.equal(received.length, 1);
+
+      // Unpin 2 targets with undo
+      const beforeUnpin = state;
+      setTargetsTrackedBulkWithUndo(beforeUnpin, [t1, t2], false, (next) => {
+        state = next;
+      });
+      assert.equal(state.length, 0);
+      assert.equal(received[1]?.tone, 'info');
+      assert.equal(received[1]?.durationMs, 10_000);
+      assert.match(received[1]?.text ?? '', /Unpinned 2 targets/);
+
+      // Undo restores both targets in memory and localStorage
+      received[1]!.action!.run();
+      assert.deepEqual(state, beforeUnpin);
+      assert.equal(loadTrackedScoutTargets().length, 2);
+
+      // Storage rejection surfaces error toast
+      setTargetsTrackedBulkWithUndo(
+        [t3],
+        [t3],
+        false,
+        (next) => {
+          state = next;
+        },
+        { saveTargets: () => false },
+      );
+      assert.ok(received.some((m) => m.tone === 'error'));
+
+      // Empty input is a no-op
+      assert.equal(
+        setTargetsTrackedBulkWithUndo(beforeUnpin, [], true, (next) => {
+          state = next;
+        }),
+        beforeUnpin,
+      );
+    });
+  } finally {
+    off();
+  }
+});
+
+test('addPlayersToShortlistWithFeedback deduplicates playerIds when computing toast count (R222)', () => {
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => received.push(m));
+  try {
+    let state: ShortlistRecord[] = [makeShortlistRecord('sl-1', 'Priority CMs', ['101'])];
+    const setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>> = (updater) => {
+      state = typeof updater === 'function' ? updater(state) : updater;
+    };
+
+    // Duplicate new IDs ('202', '202', '303', '303') + existing ('101') + empty ('') -> 2 unique new players
+    const added = addPlayersToShortlistWithFeedback(
+      state,
+      'sl-1',
+      ['101', '202', '202', '303', '303', ''],
+      setShortlists,
+    );
+    assert.equal(added, 2);
+    assert.deepEqual(state[0].playerIds, ['101', '202', '303']);
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.tone, 'success');
+    assert.match(received[0]?.text ?? '', /Added 2 players to "Priority CMs"/);
+
+    // Adding only already-present IDs emits info toast
+    const addedAgain = addPlayersToShortlistWithFeedback(
+      state,
+      'sl-1',
+      ['101', '202', '202'],
+      setShortlists,
+    );
+    assert.equal(addedAgain, 0);
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.tone, 'info');
+    assert.match(received[1]?.text ?? '', /already in "Priority CMs"/);
   } finally {
     off();
   }

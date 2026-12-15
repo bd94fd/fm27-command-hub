@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PlayerRecord } from '../types/fm27';
+import { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } from './dualPhaseRoleEngine';
 import {
   MISSING_VALUE,
   SQUAD_COLUMNS,
@@ -19,13 +20,18 @@ import {
   formatShortContractExpiry,
   formatWeeklyWage,
   getSquadPositionOrder,
+  hasActiveNumericRange,
   hasPlayerMatchStats,
   isFirstTeamPlayer,
   isPlaceholderValue,
   isSquadMissingMatchStats,
 } from './squadViewHelpers';
 
-function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+function makePlayer(
+  overrides: Partial<Omit<PlayerRecord, 'attributes'>> & {
+    attributes?: Partial<PlayerRecord['attributes']>;
+  } = {},
+): PlayerRecord {
   return {
     id: overrides.id || 'p-1',
     number: overrides.number ?? 10,
@@ -385,4 +391,317 @@ test('age and nationality render an explicit gap, never 20/22/35/FM/Unknown', ()
   }
   assert.equal(formatNation('Belgium'), 'Belgium');
   assert.equal(formatNation(' Côte d’Ivoire '), 'Côte d’Ivoire');
+});
+
+test('R221: numeric range boundaries filter Age, Wage, Rating, Ability, and Potential inclusively and exclude null/missing values', () => {
+  const players = [
+    makePlayer({
+      id: 'young-star',
+      name: 'Young Star',
+      age: 20,
+      wagePw: 25000,
+      rating: 7.4,
+      ability: 3.5,
+      potential: 5.0,
+    }),
+    makePlayer({
+      id: 'prime-mid',
+      name: 'Prime Mid',
+      age: 23,
+      wagePw: 50000,
+      rating: 7.0,
+      ability: 4.0,
+      potential: 4.5,
+    }),
+    makePlayer({
+      id: 'veteran',
+      name: 'Veteran',
+      age: 31,
+      wagePw: 95000,
+      rating: 6.7,
+      ability: 4.5,
+      potential: 4.5,
+    }),
+    makePlayer({
+      id: 'unrated-trialist',
+      name: 'Unrated Trialist',
+      age: 22,
+      wagePw: 0,
+      rating: null,
+      ability: 0,
+      potential: 0,
+    }),
+  ];
+  const rows = buildEnrichedSquadRows(players);
+
+  const baseOpts = {
+    unit: 'ALL' as const,
+    search: '',
+    posGroup: 'ALL' as const,
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL' as const,
+    sortKey: 'age' as const,
+    sortDir: 'asc' as const,
+  };
+
+  // Inclusive Age boundary [20, 23] + Wage max 50000 excludes veteran (age 31, wage 95k) and unrated-trialist (wagePw 0 -> null)
+  const ageAndWage = filterAndSortSquadRows(rows, {
+    ...baseOpts,
+    ranges: {
+      age: { min: 20, max: 23 },
+      wage: { max: 50000 },
+    },
+  });
+  assert.deepEqual(
+    ageAndWage.map((r) => r.player.id),
+    ['young-star', 'prime-mid'],
+  );
+
+  // Average rating >= 7.0 excludes veteran (6.7) and unrated-trialist (null)
+  const rated = filterAndSortSquadRows(rows, {
+    ...baseOpts,
+    ranges: {
+      rating: { min: 7.0 },
+    },
+  });
+  assert.deepEqual(
+    rated.map((r) => r.player.id),
+    ['young-star', 'prime-mid'],
+  );
+
+  // Ability Stars [3.5, 4.0] + Potential Stars >= 4.5
+  const stars = filterAndSortSquadRows(rows, {
+    ...baseOpts,
+    ranges: {
+      ability: { min: 3.5, max: 4.0 },
+      potential: { min: 4.5 },
+    },
+  });
+  assert.deepEqual(
+    stars.map((r) => r.player.id),
+    ['young-star', 'prime-mid'],
+  );
+
+  // Potential Stars >= 5.0 narrows to young-star only
+  const elitePot = filterAndSortSquadRows(rows, {
+    ...baseOpts,
+    ranges: {
+      potential: { min: 5.0 },
+    },
+  });
+  assert.deepEqual(
+    elitePot.map((r) => r.player.id),
+    ['young-star'],
+  );
+
+  assert.equal(hasActiveNumericRange(undefined), false);
+  assert.equal(hasActiveNumericRange({ min: null, max: null }), false);
+  assert.equal(hasActiveNumericRange({ min: 18 }), true);
+  assert.equal(hasActiveNumericRange({ max: 24 }), true);
+});
+
+test('R221: multi-attribute AND rules filter players using readSquadSortNumericValue and exclude missing attributes', () => {
+  const players = [
+    makePlayer({
+      id: 'fast-passer',
+      name: 'Fast Passer',
+      attributes: { pace: 16, passing: 15, finishing: 12 },
+    }),
+    makePlayer({
+      id: 'fast-only',
+      name: 'Fast Only',
+      attributes: { pace: 17, passing: 11, finishing: 14 },
+    }),
+    makePlayer({
+      id: 'passer-only',
+      name: 'Passer Only',
+      attributes: { pace: 12, passing: 16, finishing: 10 },
+    }),
+    makePlayer({
+      id: 'missing-attr',
+      name: 'Missing Attr',
+      attributes: { pace: 16, passing: 0 },
+    }),
+  ];
+  const rows = buildEnrichedSquadRows(players);
+
+  const matched = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'name',
+    sortDir: 'asc',
+    attributeRules: [
+      { id: 'r1', key: 'attr_pace', min: 15, max: null },
+      { id: 'r2', key: 'attr_passing', min: 14, max: 18 },
+    ],
+  });
+  assert.deepEqual(
+    matched.map((r) => r.player.id),
+    ['fast-passer'],
+  );
+
+  // Max-only attribute bound
+  const maxPace = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'name',
+    sortDir: 'asc',
+    attributeRules: [{ id: 'r3', key: 'attr_pace', min: null, max: 13 }],
+  });
+  assert.deepEqual(
+    maxPace.map((r) => r.player.id),
+    ['passer-only'],
+  );
+});
+
+test('R221: IP/OOP role filters support both assigned role matching and lazy Role Fit % threshold matching', () => {
+  const players = [
+    makePlayer({
+      id: 'if-winger',
+      name: 'Kofi Mensah',
+      position: 'AML',
+      ipRole: 'Inside Forward',
+      oopRole: 'Tracking Winger',
+      attributes: {
+        pace: 17,
+        acceleration: 17,
+        dribbling: 16,
+        finishing: 16,
+        firstTouch: 16,
+        offTheBall: 16,
+        technique: 16,
+        passing: 15,
+        agility: 16,
+        composure: 15,
+        decisions: 15,
+        workRate: 16,
+        stamina: 16,
+        positioning: 15,
+        tackling: 14,
+        anticipation: 15,
+        teamwork: 16,
+      },
+    }),
+    makePlayer({
+      id: 'ap-mid',
+      name: 'Diego Morales',
+      position: 'MC',
+      ipRole: 'Advanced Playmaker',
+      oopRole: 'Pressing Central Midfielder',
+      attributes: {
+        pace: 10,
+        acceleration: 10,
+        dribbling: 11,
+        finishing: 9,
+        firstTouch: 12,
+        offTheBall: 11,
+        technique: 12,
+        passing: 12,
+        agility: 10,
+        composure: 11,
+        decisions: 11,
+        workRate: 10,
+        stamina: 10,
+        positioning: 10,
+        tackling: 9,
+        anticipation: 10,
+        teamwork: 10,
+      },
+    }),
+  ];
+  const rows = buildEnrichedSquadRows(players);
+
+  // Assigned IP + OOP role matching
+  const assignedMatch = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    ipRole: 'Inside Forward',
+    oopRole: 'Tracking Winger',
+    roleMatchMode: 'assigned',
+    sortKey: 'name',
+    sortDir: 'asc',
+  });
+  assert.deepEqual(
+    assignedMatch.map((r) => r.player.id),
+    ['if-winger'],
+  );
+
+  // Role Fit % threshold matching using canonical FM27_TOUCHLINE_ROLES + scoreTouchlineRole
+  const insideForwardDef = FM27_TOUCHLINE_ROLES.find(
+    (r) => r.phase === 'in' && r.name === 'Inside Forward',
+  );
+  const trackingWingerDef = FM27_TOUCHLINE_ROLES.find(
+    (r) => r.phase === 'out' && r.name === 'Tracking Winger',
+  );
+  assert.ok(insideForwardDef, 'Inside Forward must exist in canonical FM27_TOUCHLINE_ROLES');
+  assert.ok(trackingWingerDef, 'Tracking Winger must exist in canonical FM27_TOUCHLINE_ROLES');
+
+  const ipRoleFitById = new Map<string, number>();
+  const oopRoleFitById = new Map<string, number>();
+  for (const p of players) {
+    const ipScore = scoreTouchlineRole(insideForwardDef, p);
+    if (ipScore) ipRoleFitById.set(p.id, ipScore.fit);
+    const oopScore = scoreTouchlineRole(trackingWingerDef, p);
+    if (oopScore) oopRoleFitById.set(p.id, oopScore.fit);
+  }
+
+  const fitMatch = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    ipRole: 'Inside Forward',
+    oopRole: 'Tracking Winger',
+    roleMatchMode: 'fit',
+    roleFitMinPct: 75,
+    ipRoleFitById,
+    oopRoleFitById,
+    sortKey: 'name',
+    sortDir: 'asc',
+  });
+  assert.deepEqual(
+    fitMatch.map((r) => r.player.id),
+    ['if-winger'],
+  );
+});
+
+test('R221: countActiveSecondaryFilters counts numeric ranges, IP/OOP roles, and active attribute rules', () => {
+  assert.equal(
+    countActiveSecondaryFilters({
+      posGroup: 'MID',
+      status: 'ALL',
+      expiryYear: 'ALL',
+      availability: 'ALL',
+      ranges: {
+        age: { max: 23 },
+        wage: { max: 50000 },
+        rating: { min: null, max: null },
+        ability: { min: 3.5 },
+        potential: { min: 4.0, max: 5.0 },
+      },
+      ipRole: 'Inside Forward',
+      oopRole: 'Tracking Winger',
+      attributeRules: [
+        { id: 'a1', key: 'attr_pace', min: 15, max: null },
+        { id: 'a2', key: 'attr_passing', min: 14, max: null },
+        { id: 'a3', key: 'attr_finishing', min: null, max: null },
+      ],
+    }),
+    9,
+  );
 });

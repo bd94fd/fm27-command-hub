@@ -567,7 +567,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             <button
               type="button"
               onClick={handleCopyPatchDiagnosticReport}
-              className="min-h-[26px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 text-micro font-medium text-sky-100 hover:border-sky-400/60 hover:bg-sky-500/20"
+              className="min-h-[26px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 type-meta font-medium text-sky-100 hover:border-sky-400/60 hover:bg-sky-500/20"
             >
               <Copy className="h-3 w-3" /> Copy Patch Diagnostic Report
             </button>

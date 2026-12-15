@@ -99,7 +99,13 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.match(onboardingCard, /FIRST_TASKS\.map/);
   assert.doesNotMatch(onboardingCard, /onNavigate/);
   assert.match(onboardingCard, /<summary[\s\S]{0,200}Where is my save file\?/);
+  assert.match(onboardingCard, /<summary[\s\S]{0,200}How to export a squad view \(Ctrl\+P\)/);
   assert.match(onboardingCard, /<summary[\s\S]{0,200}Import &amp; privacy options/);
+  assert.match(onboardingCard, /Import \.fm Save or Squad View/);
+  assert.match(ONBOARDING_INTRO, /\.fm/);
+  assert.match(ONBOARDING_INTRO, /\.html/);
+  assert.match(ONBOARDING_INTRO, /\.rtf/);
+  assert.match(ONBOARDING_INTRO, /\.csv/);
   assert.match(hub, /FIRST_TASKS\.map/);
   assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
   assert.match(hub, /mobileHubView === 'finances'/);

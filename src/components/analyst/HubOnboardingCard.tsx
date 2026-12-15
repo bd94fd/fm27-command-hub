@@ -7,8 +7,11 @@ import {
   ONBOARDING_INTRO,
   ONBOARDING_STEPS,
   ONBOARDING_TITLE,
+  ONBOARDING_UPLOAD_HELPER,
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
+  SQUAD_VIEW_EXPORT_STEPS,
+  SQUAD_VIEW_EXPORT_TIP,
 } from '../../utils/onboardingCopy';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
@@ -60,7 +63,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
       } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
     >
       <div className="max-w-2xl mx-auto space-y-3 text-center">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-micro font-semibold text-emerald-300">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 type-meta font-semibold text-emerald-300">
           <Sparkles className="w-3.5 h-3.5" />
           Football Manager 27 · Patch 27.1.0 ready
         </div>
@@ -74,19 +77,22 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onWelcomeImportClick}
-          className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Import .fm Save File</span>
-        </button>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={onWelcomeImportClick}
+            className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Import .fm Save or Squad View</span>
+          </button>
+          <p className="type-meta text-slate-400">{ONBOARDING_UPLOAD_HELPER}</p>
+        </div>
         <input
           ref={welcomeFileInputRef}
           id="welcome-fm-upload"
           name="welcomeFmSave"
-          aria-label="Import .fm save file"
+          aria-label="Import .fm save file or squad view export"
           type="file"
           accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
           multiple
@@ -94,23 +100,40 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           className="hidden"
         />
 
-        <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
-          <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
-            <span>Where is my save file?</span>
-            <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
-            <ul className="space-y-1.5">
-              {SAVE_FILE_LOCATIONS.map((location) => (
-                <li key={location.platform}>
-                  <span className="font-semibold text-slate-300">{location.platform}:</span>{' '}
-                  <span className="font-mono break-words">{location.path}</span>
-                </li>
-              ))}
-            </ul>
-            <p>{SAVE_FILE_FALLBACK}</p>
-          </div>
-        </details>
+        <div className="space-y-2">
+          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+              <span>Where is my save file?</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+              <ul className="space-y-1.5">
+                {SAVE_FILE_LOCATIONS.map((location) => (
+                  <li key={location.platform}>
+                    <span className="font-semibold text-slate-300">{location.platform}:</span>{' '}
+                    <span className="font-mono break-words">{location.path}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>{SAVE_FILE_FALLBACK}</p>
+            </div>
+          </details>
+
+          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+              <span>How to export a squad view (Ctrl+P)</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+              <ol className="list-decimal pl-4 space-y-1.5">
+                {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+            </div>
+          </details>
+        </div>
 
         <div className="space-y-1.5 text-left">
           <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
@@ -122,14 +145,14 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 key={step.id}
                 className="flex gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
               >
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-micro font-bold text-emerald-300">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 type-meta font-bold text-emerald-300">
                   {index + 1}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-bold text-slate-100 leading-snug">
                     {step.title}
                   </span>
-                  <span className="mt-0.5 block text-micro leading-snug text-slate-400">
+                  <span className="mt-0.5 block type-meta leading-snug text-slate-400">
                     {step.body}
                   </span>
                 </span>
@@ -145,7 +168,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         >
           <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
             <span>Import &amp; privacy options</span>
-            <span className="flex items-center gap-2 min-w-0 text-micro font-medium text-slate-400">
+            <span className="flex items-center gap-2 min-w-0 type-meta font-medium text-slate-400">
               <span className="truncate">{activeDecodeSummary}</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </span>
@@ -216,7 +239,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                   Fast Sync
                 </span>
-                <span className="mt-0.5 block text-micro leading-relaxed text-slate-400">
+                <span className="mt-0.5 block type-body leading-relaxed text-slate-400">
                   {FAST_SYNC_HELP}
                 </span>
               </span>
@@ -229,7 +252,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
               After it loads, start with
             </SectionHeading>
-            <span className="text-micro font-medium text-slate-400">Unlocks after import</span>
+            <span className="type-meta font-medium text-slate-400">Unlocks after import</span>
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {FIRST_TASKS.map((task) => (
@@ -242,7 +265,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   <span className="block text-xs font-semibold text-slate-300 leading-snug">
                     {task.label}
                   </span>
-                  <span className="mt-0.5 block text-micro leading-snug text-slate-400">
+                  <span className="mt-0.5 block type-meta leading-snug text-slate-400">
                     {task.hint}
                   </span>
                 </span>

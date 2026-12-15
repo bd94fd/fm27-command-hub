@@ -292,6 +292,81 @@ export function buildReportCsv(kind: ReportKind, context: ReportContext): string
   return withBom(toCsv(buildReportRows(kind, context)));
 }
 
+export interface ShortlistCsvRowInput {
+  name: string;
+  position: string;
+  age: number | null;
+  nationality: string;
+  currentClub: string;
+  tierLabel: string;
+  bestIpRole: string;
+  ipRoleFitPct: number | null;
+  personality: string;
+  feeLabel: string;
+  expectedWagePw: number | null;
+  contractLabel: string;
+  headline: string;
+}
+
+/**
+ * Builds visible-stat-only shortlist CSV rows.
+ * Never includes raw CA, raw PA, or hidden attributes.
+ */
+export function buildShortlistCsvRows(
+  items: ReadonlyArray<ShortlistCsvRowInput>,
+): Array<Array<string | number>> {
+  const header = [
+    'Name',
+    'Position',
+    'Age',
+    'Nation',
+    'Club',
+    'Verdict',
+    'Best IP Role',
+    'Role Fit %',
+    'Personality',
+    'Deal / Fee',
+    'Wage/wk',
+    'Contract',
+    'Headline',
+  ];
+  const rows = items.map((item) => [
+    item.name,
+    item.position,
+    num(item.age),
+    item.nationality,
+    item.currentClub,
+    item.tierLabel,
+    item.bestIpRole,
+    item.ipRoleFitPct !== null && Number.isFinite(item.ipRoleFitPct)
+      ? `${Math.round(item.ipRoleFitPct)}%`
+      : MISSING,
+    item.personality,
+    item.feeLabel,
+    wageCell(item.expectedWagePw),
+    item.contractLabel,
+    item.headline,
+  ]);
+  return [header, ...rows] as Array<Array<string | number>>;
+}
+
+export function buildShortlistCsv(items: ReadonlyArray<ShortlistCsvRowInput>): string {
+  return withBom(toCsv(buildShortlistCsvRows(items)));
+}
+
+export function buildFilteredSquadCsv(players: ReadonlyArray<PlayerRecord>): string {
+  return withBom(toCsv(buildSquadRows(players)));
+}
+
+export function buildSluggedCsvFileName(prefix: string, label?: string): string {
+  const cleanPrefix = prefix.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'fm27-export';
+  const cleanLabel = (label ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return cleanLabel ? `${cleanPrefix}-${cleanLabel}.csv` : `${cleanPrefix}.csv`;
+}
+
 function reportFileStem(context: ReportContext): string {
   const club = context.clubName.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'fm27';
   const date = context.saveDate.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'save';

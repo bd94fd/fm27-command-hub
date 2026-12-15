@@ -15,16 +15,25 @@ import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
 import { buildMatchMomentumSummary, buildSeasonChronicle } from '../utils/seasonInsights';
 import {
+  buildFormationSplits,
+  buildVenueSplits,
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
+  extractMatchFormations,
   formatCompetitionFilterLabel,
   getCupOutcomeNote,
   MatchCompetitionFilter,
   matchesEntryCompetitionFilter,
+  matchesFormationFilter,
+  matchesVenueFilter,
+  MatchFormationFilter,
+  MatchVenueFilter,
   parseScoreGoals,
   summarizeMatchesByScope,
+  UNTAGGED_FORMATION,
 } from '../utils/matchScopeHelpers';
 import { MatchLogCard } from './MatchLogCard';
+import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
 
@@ -156,6 +165,8 @@ interface MatchLogArchiveProps {
   activeShape?: string;
   activeTacticSummary?: string | null;
   onRequestImport?: () => void;
+  onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
+  onDeleteMatch?: (matchId: string) => void;
 }
 
 export function getFootballSeasonLabel(dateStr: string): string {
@@ -171,6 +182,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   activeShape = '4-3-3 DM Wide',
   activeTacticSummary = null,
   onRequestImport,
+  onUpdateMatch,
+  onDeleteMatch,
 }) => {
   const seasons = useMemo(() => {
     const set = new Set<string>();
@@ -198,6 +211,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     }
   }, [selectedSeason]);
   const [compFilter, setCompFilter] = useState<MatchCompetitionFilter | null>(null);
+  const [venueFilter, setVenueFilter] = useState<MatchVenueFilter>('all');
+  const [formationFilter, setFormationFilter] = useState<MatchFormationFilter>('all');
   const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(null);
   const [aiDebriefByMatchId, setAiDebriefByMatchId] = useState<
     Record<string, PostMatchDebriefData>
@@ -314,11 +329,54 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const activeCompFilter: MatchCompetitionFilter =
     compFilter ?? (seasonBucketCounts.competitive > 0 ? 'competitive' : 'all');
 
-  const filteredMatches = useMemo(() => {
+  const seasonAndCompMatches = useMemo(() => {
     return seasonScopedMatches.filter((m) =>
       matchesEntryCompetitionFilter(m, activeCompFilter, seasonScopedMatches),
     );
   }, [seasonScopedMatches, activeCompFilter]);
+
+  const venueSplits = useMemo(() => buildVenueSplits(seasonAndCompMatches), [seasonAndCompMatches]);
+
+  const formationSplits = useMemo(
+    () => buildFormationSplits(seasonAndCompMatches),
+    [seasonAndCompMatches],
+  );
+
+  const { formations: availableFormations, hasUntagged: hasUntaggedMatches } = useMemo(
+    () => extractMatchFormations(seasonAndCompMatches),
+    [seasonAndCompMatches],
+  );
+
+  const allFormationSuggestions = useMemo(() => {
+    const base = extractMatchFormations(matches).formations;
+    if (activeShape && !base.includes(activeShape)) {
+      return [activeShape, ...base];
+    }
+    return base;
+  }, [matches, activeShape]);
+
+  const effectiveFormationFilter: MatchFormationFilter = useMemo(() => {
+    if (formationFilter === 'all') return 'all';
+    if (formationFilter === UNTAGGED_FORMATION) {
+      return hasUntaggedMatches ? UNTAGGED_FORMATION : 'all';
+    }
+    return availableFormations.includes(formationFilter) ? formationFilter : 'all';
+  }, [formationFilter, availableFormations, hasUntaggedMatches]);
+
+  const filteredMatches = useMemo(() => {
+    return seasonAndCompMatches.filter(
+      (m) =>
+        matchesVenueFilter(m, venueFilter) && matchesFormationFilter(m, effectiveFormationFilter),
+    );
+  }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter]);
+
+  const handleToggleVenueFilter = (venue: 'H' | 'A') => {
+    setVenueFilter((curr) => (curr === venue ? 'all' : venue));
+  };
+
+  const handleToggleFormationFilter = (formation: string) => {
+    setFormationFilter((curr) => (curr === formation ? 'all' : formation));
+  };
 
   // A long career holds hundreds of matches. Rendering every card at once puts
   // thousands of nodes in the DOM and blocks the main thread on a phone.
@@ -332,7 +390,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const [visibleMatchLimit, setVisibleMatchLimit] = useState(MATCH_ROW_PAGE_SIZE);
   useEffect(() => {
     setVisibleMatchLimit(MATCH_ROW_PAGE_SIZE);
-  }, [activeSeason, activeCompFilter]);
+  }, [activeSeason, activeCompFilter, venueFilter, effectiveFormationFilter]);
   const visibleMatches = useMemo(
     () => takeLeadingWindow(filteredMatches, visibleMatchLimit),
     [filteredMatches, visibleMatchLimit],
@@ -423,8 +481,19 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const activeScopeLabel = useMemo(() => {
     const compLabel = formatCompetitionFilterLabel(activeCompFilter);
     const seasonPart = activeSeason === 'ALL' ? 'All Seasons' : activeSeason;
-    return `${seasonPart} · ${compLabel} (${filteredMatches.length} GP)`;
-  }, [activeSeason, activeCompFilter, filteredMatches.length]);
+    const extras: string[] = [];
+    if (venueFilter === 'H') extras.push('Home');
+    else if (venueFilter === 'A') extras.push('Away');
+    if (effectiveFormationFilter !== 'all') extras.push(effectiveFormationFilter);
+    const suffix = extras.length > 0 ? ` · ${extras.join(' · ')}` : '';
+    return `${seasonPart} · ${compLabel}${suffix} (${filteredMatches.length} GP)`;
+  }, [
+    activeSeason,
+    activeCompFilter,
+    venueFilter,
+    effectiveFormationFilter,
+    filteredMatches.length,
+  ]);
 
   const leagueOnlyCountInSeason = seasonBucketCounts.league;
 
@@ -609,6 +678,18 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 />
               </KpiStrip>
             )}
+
+            {/* Venue & Formation Breakdown Panel */}
+            {seasonAndCompMatches.length > 0 && (
+              <MatchSplitsBreakdown
+                venueSplits={venueSplits}
+                formationSplits={formationSplits}
+                activeVenueFilter={venueFilter}
+                activeFormationFilter={effectiveFormationFilter}
+                onToggleVenueFilter={handleToggleVenueFilter}
+                onToggleFormationFilter={handleToggleFormationFilter}
+              />
+            )}
           </div>
         </div>
       )}
@@ -707,7 +788,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     {momentumSummary.verdictDetail}
                   </p>
                   {momentumSummary.matchesWithXg > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300">
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
                         Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
                         {momentumSummary.finishingDelta >= 0 ? '+' : ''}
@@ -770,14 +851,14 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             <span className="font-mono font-semibold text-slate-900 dark:text-white">
                               {s.seasonLabel}
                             </span>
-                            <span className="font-mono tabular-nums text-micro text-slate-400">
+                            <span className="font-mono tabular-nums type-meta text-slate-400">
                               ({s.played} GP)
                             </span>
                             <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
                               {`${s.wins}W-${s.draws}D-${s.losses}L · ${s.goalsFor}:${s.goalsAgainst}`}
                             </span>
                           </div>
-                          <div className="text-micro text-slate-500 dark:text-slate-400 break-words">
+                          <div className="type-meta text-slate-500 dark:text-slate-400 break-words">
                             {`${s.cleanSheets} CS · ${s.longestUnbeatenRun} unbeaten${s.biggestWin ? ` · Best: ${s.biggestWin}` : ''}`}
                           </div>
                         </div>
@@ -842,7 +923,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           {matches.length > 0 && (
             <div className="flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
               <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Calendar className="w-3.5 h-3.5" /> Season:
                 </span>
                 {seasons.map((s) => (
@@ -883,7 +964,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               </span>
 
               <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                   <Filter className="w-3.5 h-3.5" /> Comp:
                 </span>
                 {(
@@ -909,10 +990,104 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
-                    {c.label} <span className="font-mono text-2xs opacity-75">({c.count})</span>
+                    {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
                   </ToggleButton>
                 ))}
               </div>
+
+              <span
+                aria-hidden="true"
+                className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+              >
+                |
+              </span>
+
+              <div
+                className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                data-purpose="venue-filter"
+              >
+                <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  Venue:
+                </span>
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'H', label: 'Home' },
+                    { id: 'A', label: 'Away' },
+                  ] as const
+                ).map((v) => (
+                  <ToggleButton
+                    key={v.id}
+                    pressed={venueFilter === v.id}
+                    onClick={() => setVenueFilter(v.id)}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      venueFilter === v.id
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {v.label}
+                  </ToggleButton>
+                ))}
+              </div>
+
+              {(availableFormations.length > 0 || hasUntaggedMatches) && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="desktop-shell:hidden text-slate-300 dark:text-slate-700 shrink-0"
+                  >
+                    |
+                  </span>
+
+                  <div
+                    className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                    data-purpose="formation-filter"
+                  >
+                    <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                      Formation:
+                    </span>
+                    <ToggleButton
+                      pressed={effectiveFormationFilter === 'all'}
+                      onClick={() => setFormationFilter('all')}
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        effectiveFormationFilter === 'all'
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                          : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      All
+                    </ToggleButton>
+                    {availableFormations.map((formation) => (
+                      <ToggleButton
+                        key={formation}
+                        pressed={effectiveFormationFilter === formation}
+                        onClick={() => setFormationFilter(formation)}
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                          effectiveFormationFilter === formation
+                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                            : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {formation}
+                      </ToggleButton>
+                    ))}
+                    {hasUntaggedMatches && (
+                      <ToggleButton
+                        pressed={effectiveFormationFilter === UNTAGGED_FORMATION}
+                        onClick={() => setFormationFilter(UNTAGGED_FORMATION)}
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                          effectiveFormationFilter === UNTAGGED_FORMATION
+                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                            : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {UNTAGGED_FORMATION}
+                      </ToggleButton>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -957,6 +1132,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     aiError={aiDebriefErrorByMatchId[m.id]}
                     onRequestAiDebrief={() => handleRequestAiDebrief(m)}
                     onDismissAiError={() => handleDismissAiDebriefError(m.id)}
+                    onUpdateMatch={onUpdateMatch}
+                    onDeleteMatch={onDeleteMatch}
+                    formationSuggestions={allFormationSuggestions}
                   />
                 );
               })}
@@ -966,7 +1144,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   const nextStep = Math.min(MATCH_ROW_PAGE_SIZE, remaining);
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                      <span className="text-micro text-slate-500 dark:text-slate-400">
+                      <span className="type-meta text-slate-500 dark:text-slate-400">
                         Showing {visibleMatches.length} of {filteredMatches.length} matches
                       </span>
                       <div className="flex items-center gap-2">

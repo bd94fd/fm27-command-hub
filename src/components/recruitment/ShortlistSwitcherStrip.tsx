@@ -1,0 +1,165 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Compact custom shortlist switcher strip with inline New List creation form
+ * and per-list delete control. Keeps sibling buttons flat (zero nested
+ * interactive elements).
+ */
+
+import React, { useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import type { ShortlistRecord } from '../../types/fm27';
+
+export const IN_GAME_SHORTLIST_ID = '__in_game__';
+
+export interface ShortlistSwitcherStripProps {
+  inGameCount: number;
+  shortlists: readonly ShortlistRecord[];
+  activeListId: string;
+  onSelectList: (listId: string) => void;
+  onCreateShortlist?: (name: string, description: string) => void;
+  onDeleteShortlist?: (id: string) => void;
+}
+
+export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
+  inGameCount,
+  shortlists,
+  activeListId,
+  onSelectList,
+  onCreateShortlist,
+  onDeleteShortlist,
+}) => {
+  const [isCreating, setIsCreating] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedName = draftName.trim();
+    if (!trimmedName || !onCreateShortlist) return;
+    onCreateShortlist(trimmedName, draftNote.trim());
+    setDraftName('');
+    setDraftNote('');
+    setIsCreating(false);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div
+        role="region"
+        aria-label="Shortlist switcher"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+      >
+        <button
+          type="button"
+          aria-pressed={activeListId === IN_GAME_SHORTLIST_ID}
+          onClick={() => onSelectList(IN_GAME_SHORTLIST_ID)}
+          className={`min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+            activeListId === IN_GAME_SHORTLIST_ID
+              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+              : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+          }`}
+        >
+          <span>In-Game Shortlist ({inGameCount})</span>
+        </button>
+
+        {shortlists.map((list) => {
+          const isActive = activeListId === list.id;
+          return (
+            <div
+              key={list.id}
+              className={`inline-flex items-center rounded-full border shrink-0 transition ${
+                isActive
+                  ? 'bg-emerald-500/15 border-emerald-500/45'
+                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onSelectList(list.id)}
+                className={`min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 pl-3.5 pr-2 py-1.5 rounded-l-full text-xs font-medium cursor-pointer whitespace-nowrap ${
+                  isActive ? 'text-emerald-300 font-semibold' : 'text-slate-200 hover:text-white'
+                }`}
+              >
+                <span className="max-w-[160px] truncate">{list.name}</span>
+                <span className="font-mono text-slate-400">({list.playerIds.length})</span>
+              </button>
+              {onDeleteShortlist && (
+                <button
+                  type="button"
+                  aria-label={`Delete ${list.name}`}
+                  title={`Delete ${list.name}`}
+                  onClick={() => onDeleteShortlist(list.id)}
+                  className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center rounded-r-full text-slate-400 hover:text-rose-300 hover:bg-slate-800/70 transition cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {onCreateShortlist && (
+          <button
+            type="button"
+            aria-expanded={isCreating}
+            onClick={() => setIsCreating((prev) => !prev)}
+            className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>New List</span>
+          </button>
+        )}
+      </div>
+
+      {isCreating && onCreateShortlist && (
+        <form
+          onSubmit={handleSubmit}
+          aria-label="Create custom shortlist"
+          className="rounded-xl border border-emerald-500/35 bg-slate-900/70 p-3 flex flex-wrap items-center gap-2"
+        >
+          <input
+            type="text"
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            placeholder="List name (e.g. Summer Window Targets)"
+            aria-label="Custom shortlist name"
+            required
+            className="flex-1 min-w-[180px] min-h-[44px] md:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <input
+            type="text"
+            value={draftNote}
+            onChange={(e) => setDraftNote(e.target.value)}
+            placeholder="Optional note (e.g. Left-footed wingbacks <= €5M)"
+            aria-label="Custom shortlist note"
+            className="flex-1 min-w-[180px] min-h-[44px] md:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="submit"
+              disabled={!draftName.trim()}
+              className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
+            >
+              Create List
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreating(false);
+                setDraftName('');
+                setDraftNote('');
+              }}
+              aria-label="Cancel creating shortlist"
+              className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+};

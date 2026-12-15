@@ -329,10 +329,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           </p>
           {shareUrl && (
             <div className="space-y-1.5">
-              <label
-                htmlFor="share-link-url"
-                className="block text-micro font-semibold uppercase tracking-wider text-slate-400"
-              >
+              <label htmlFor="share-link-url" className="block type-label text-slate-400">
                 Your link
               </label>
               <div className="flex gap-2">
