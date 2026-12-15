@@ -1,6 +1,6 @@
 """FM27 Command Hub — Pass 0 Deep .fm Save Extractor (Groups 1–4).
 
-Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.14.4
+Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.18.5
 inside a browser Web Worker or via CLI.
 - Mounts save directly with zero-copy WORKERFS (no memory copying).
 - Holds ONE shared game_db section borrow across Steps 2-3 (including Group 4
@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=49"
+MAPPER_CACHE_BUSTER = "?v=50"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -243,16 +243,12 @@ def _staff_contract_fields(s_obj: Any) -> tuple[int | None, str | None]:
 
 
 def _resolve_staff_secondary_job(s_obj: Any) -> str | None:
-    """FM27 secondary job on the current contract (fmsave 0.14.4+)."""
-    if _fmsave_version_tuple() < (0, 14, 4):
-        return None
+    """FM27 secondary job on the current contract."""
     return _label(getattr(s_obj, "secondary_job", None))
 
 
 def _resolve_staff_job_ratings(s_obj: Any) -> dict[str, int | None] | None:
-    """FM27 Preferred Jobs ratings (fmsave 0.14.4+); None when the save carries none."""
-    if _fmsave_version_tuple() < (0, 14, 4):
-        return None
+    """FM27 Preferred Jobs ratings; None when the save carries none."""
     raw_ratings = getattr(s_obj, "job_ratings", None)
     if raw_ratings is None:
         return None
@@ -783,32 +779,6 @@ def _safe_call(fn: Any, label: str = "section", default: Any = ()):
             return default
         _record_warning(f"Section '{label}' unavailable ({type(exc).__name__})")
         return default
-
-
-def _fmsave_version_tuple() -> tuple[int, ...]:
-    raw = str(getattr(fmsave, "__version__", "0.0.0") or "0.0.0")
-    parts: list[int] = []
-    for tok in re.findall(r"\d+", raw)[:3]:
-        parts.append(int(tok))
-    while len(parts) < 3:
-        parts.append(0)
-    return tuple(parts)
-
-
-def _is_fm27_27_1_unsupported_stats_build(save: Any) -> bool:
-    """Detect FM27 27.1.x builds ONLY on older fmsave (< 0.14.3) where upstream fmsave
-    raised unbypassable ReaderCheckError on player_season_stats / team_match_stats.
-    fmsave 0.14.3+ decodes both tables cleanly on FM27 27.1.0."""
-    if _fmsave_version_tuple() >= (0, 14, 3):
-        return False
-    if save is None:
-        return False
-    info = getattr(save, "info", None)
-    if info is None:
-        return False
-    game_str = str(getattr(info, "game", "") or "").lower()
-    build_str = str(getattr(info, "build", "") or "").lower()
-    return ("27" in game_str or build_str.startswith("27.")) and build_str.startswith("27.1")
 
 
 def _extract_nation_row_key(n: Any) -> int | None:
@@ -5161,6 +5131,8 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             _next_header_after,
             _person_block_window,
             _read_ability_block,
+            _read_job_ratings,
+            _read_scouting_knowledge,
             _row_roles,
             find_staff_layouts,
             locate_contracted_header,
@@ -5168,19 +5140,6 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             locate_listed_header,
             read_staff_lists,
         )
-        try:
-            from fmsave.readers.staff import _read_job_ratings
-        except ImportError:  # fmsave < 0.14.4
-            _read_job_ratings = None  # type: ignore[assignment]
-        _job_ratings_arity = (
-            len(inspect.signature(_read_job_ratings).parameters)
-            if _read_job_ratings is not None
-            else 0
-        )
-        try:
-            from fmsave.readers.staff import _read_scouting_knowledge
-        except ImportError:  # fmsave < 0.18.0
-            _read_scouting_knowledge = None  # type: ignore[assignment]
 
         save_info = ctx.info
         clock = save_info.game_date
@@ -5242,12 +5201,6 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             records_by_person: dict[int, list[tuple[int, Any]]] = {}
             header_by_person: dict[int, int] = {}
             offer_marker_offset = staff_layout.offer_marker_offset
-            contract_fields_end = max(
-                layouts.contracts.wage_offset + _UINT32.size,
-                layouts.contracts.selector_offset
-                + (offer_marker_offset or 0)
-                + len(layouts.contracts.tag),
-            )
 
             if gap >= 0:
                 contract_pat = re.compile(
@@ -5395,7 +5348,6 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
             row_persons = {person_id for _c_uid, person_id in rows_by_club_and_person}
             objects: dict[int, Any] = {}
             hdr_reader = _header_reader(staff_layout)
-            person_object_fields = {f.name for f in _dc_fields(_PersonObject)}
             for person_id in sorted(row_persons):
                 header = header_by_person[person_id]
                 header_values = _header_values(game_db, header, hdr_reader, staff_layout)
@@ -5427,41 +5379,28 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
                 person = person_decoder.decode(game_db, window_start, window_end)
                 if person is None and is_human_manager and human_floor is not None:
                     person = person_decoder.decode(game_db, window_start, window_end, human_floor)
-                object_kwargs: dict[str, Any] = {
-                    "header": header,
-                    "uid": uid,
-                    "unique_id": unique_id,
-                    "is_human_manager": is_human_manager,
-                    "person": person,
-                    "block": block,
-                }
-                # fmsave 0.14.4+ grew `end` (secondary-job bound), `job_ratings`, and (0.18.0) `scouting_knowledge`.
-                if "end" in person_object_fields:
-                    object_kwargs["end"] = min(
-                        closing_offset or len(game_db), next_header or len(game_db)
-                    )
-                if "job_ratings" in person_object_fields:
-                    if is_human_manager or _read_job_ratings is None:
-                        object_kwargs["job_ratings"] = None
-                    elif _job_ratings_arity >= 5:
-                        object_kwargs["job_ratings"] = _read_job_ratings(
+                objects[person_id] = _PersonObject(
+                    header=header,
+                    uid=uid,
+                    unique_id=unique_id,
+                    is_human_manager=is_human_manager,
+                    person=person,
+                    block=block,
+                    end=min(closing_offset or len(game_db), next_header or len(game_db)),
+                    job_ratings=(
+                        None
+                        if is_human_manager
+                        else _read_job_ratings(
                             game_db,
                             header,
                             tag_offset,
                             person_decoder.last_block_start,
                             layouts,
                         )
-                    else:
-                        object_kwargs["job_ratings"] = _read_job_ratings(
-                            game_db,
-                            header if tag_offset is None else tag_offset + contract_fields_end,
-                            person_decoder.last_block_start,
-                            layouts,
-                        )
-                if "scouting_knowledge" in person_object_fields:
-                    object_kwargs["scouting_knowledge"] = (
+                    ),
+                    scouting_knowledge=(
                         None
-                        if block is None or closing_offset is None or person is None or _read_scouting_knowledge is None
+                        if block is None or closing_offset is None or person is None
                         else _read_scouting_knowledge(
                             game_db,
                             header,
@@ -5469,27 +5408,22 @@ def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | Non
                             block,
                             staff_layout,
                         )
-                    )
-                objects[person_id] = _PersonObject(**object_kwargs)
+                    ),
+                )
 
             rows_by_club_and_person = {
                 k: v for k, v in rows_by_club_and_person.items() if k[1] in objects
             }
             roles = _row_roles(game_db, rows_by_club_and_person, no_contract_roles, layouts)
-            # fmsave 0.14.4 needs the game_db, contract decoder and staff layout to read
-            # wages, contract ends and secondary jobs; 0.14.3 took four arguments.
-            if len(inspect.signature(_build_rows).parameters) >= 7:
-                rows = _build_rows(
-                    rows_by_club_and_person,
-                    objects,
-                    ci,
-                    roles,
-                    game_db,
-                    contract_decoder,
-                    staff_layout,
-                )
-            else:
-                rows = _build_rows(rows_by_club_and_person, objects, ci, roles)
+            rows = _build_rows(
+                rows_by_club_and_person,
+                objects,
+                ci,
+                roles,
+                game_db,
+                contract_decoder,
+                staff_layout,
+            )
             return list(rows)
     except Exception as exc:
         _record_fast_fallback("staff", exc)
@@ -8781,22 +8715,6 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if not loans_out_uids and len(league_matched_uids) >= len(squad_uids):
                 break
 
-    if _is_fm27_27_1_unsupported_stats_build(save):
-        _STATE["squad_pindex_map"] = {}
-        _record_warning(
-            "player_season_stats: fast-path skipped on FM27 27.1 build (upstream fmsave layout check); using recent match stats fallback"
-        )
-        _STATE["step_timings_ms"]["step_4_1_season_stats"] = 0
-        return json.dumps({
-            "skipped": True,
-            "fastPathSkipped": True,
-            "matched": 0,
-            "squadCount": len(squad_uids),
-            "elapsedSec": 0.0,
-            "elapsedMs": 0,
-            "timedOut": False,
-        })
-
     try:
         fast_rows = _extract_club_season_stats_fast(save)
         if fast_rows is not None:
@@ -9516,35 +9434,27 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
     tms_by_key: dict[str, dict[str, Any]] = {}
     if not use_fast and club_uid is not None and save is not None:
         tms_rows: list[Any] = []
-        primary_iter = None
-        fallback_table = None
-        used_scoped = False
-        if _is_fm27_27_1_unsupported_stats_build(save):
-            _record_warning(
-                "team_match_stats: fast-path skipped on FM27 27.1 build (upstream fmsave layout check)"
-            )
-        else:
-            tms_t0 = time.monotonic()
+        tms_t0 = time.monotonic()
 
-            def _scan_tms(stream: Any) -> None:
-                seen = 0
-                for row in stream:
-                    seen += 1
-                    if (seen & 255) == 0 and (time.monotonic() - tms_t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
-                        _STATE["warnings"].append(
-                            f"team_match_stats: {PLAYER_MATCH_STATS_BUDGET_SEC:.0f}s budget reached ({len(tms_rows)} rows)"
-                        )
-                        break
-                    t_uid = getattr(row, "club_uid", None) or getattr(row, "team_id", None)
-                    if t_uid == club_uid:
-                        tms_rows.append(row)
+        def _scan_tms(stream: Any) -> None:
+            seen = 0
+            for row in stream:
+                seen += 1
+                if (seen & 255) == 0 and (time.monotonic() - tms_t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
+                    _STATE["warnings"].append(
+                        f"team_match_stats: {PLAYER_MATCH_STATS_BUDGET_SEC:.0f}s budget reached ({len(tms_rows)} rows)"
+                    )
+                    break
+                t_uid = getattr(row, "club_uid", None) or getattr(row, "team_id", None)
+                if t_uid == club_uid:
+                    tms_rows.append(row)
 
-            primary_iter, fallback_table, used_scoped = _open_table_stream(
-                save,
-                "team_match_stats",
-                club_uid=club_uid,
-                try_where_club=True,
-            )
+        primary_iter, fallback_table, used_scoped = _open_table_stream(
+            save,
+            "team_match_stats",
+            club_uid=club_uid,
+            try_where_club=True,
+        )
         if primary_iter is not None:
             try:
                 _scan_tms(primary_iter)
@@ -9935,14 +9845,6 @@ def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) ->
             return []
         match = find_layout(MatchReportLayout, MATCH_REPORTS_SECTION, schema, info.build)
         layout = match.layout
-        # fmsave 0.18.3+ replaced the regex seed_pattern with raw bytes seed_run (layout.anchor_run).
-        squads_params = list(inspect.signature(_squads).parameters.keys())
-        uses_seed_run = len(squads_params) >= 3 and squads_params[2] == "seed_run"
-        seed_arg: Any = (
-            layout.anchor_run
-            if uses_seed_run
-            else re.compile(b"(?=" + re.escape(layout.anchor_run) + b")")
-        )
         check_borrowed = not match.exact or not info.known_build
 
         scan_t0 = time.monotonic()
@@ -9989,7 +9891,7 @@ def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) ->
                         (cand for prefix, cand in layout.record_variants if report.startswith(prefix)),
                         layout,
                     )
-                    squads = _squads(report, record_layout, seed_arg)
+                    squads = _squads(report, record_layout, layout.anchor_run)
                     if squads is None:
                         continue
                     if getattr(squads, "trailing_walk", False):
@@ -10066,12 +9968,6 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
     save = _STATE["save"]
     club_uid = _STATE["club_uid"]
     first_team_id = _STATE.get("first_team_id")
-    if _is_fm27_27_1_unsupported_stats_build(save):
-        _record_warning(
-            "team_match_stats: fast-path skipped on FM27 27.1 build (older fmsave)"
-        )
-        _STATE["step_timings_ms"]["step_4_team_match_stats"] = 0
-        return json.dumps({"skipped": True, "fastPathSkipped": True, "teamMatchStatsCount": 0, "elapsedMs": 0})
 
     team_match_stats: list[dict[str, Any]] = []
     tms_by_key: dict[str, dict[str, Any]] = {}

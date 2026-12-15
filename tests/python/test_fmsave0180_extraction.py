@@ -22,7 +22,7 @@ def _install_stub_fmsave() -> None:
     except Exception:
         pass
     mod = types.ModuleType("fmsave")
-    mod.__version__ = "0.18.0"
+    mod.__version__ = "0.18.5"
     mod.open = lambda *_a, **_kw: None  # type: ignore[attr-defined]
     sys.modules["fmsave"] = mod
 
@@ -173,9 +173,8 @@ class TestFmsave0180Extraction(unittest.TestCase):
         self.assertEqual(offers[0]["playingWagePercent"], 50)
         self.assertEqual(offers[0]["unusedWagePercent"], 100)
 
-    def test_team_match_stats_fast_supports_seed_run_bytes_and_legacy_regex(self) -> None:
+    def test_team_match_stats_fast_passes_anchor_run_bytes_directly(self) -> None:
         import contextlib
-        import re
         from unittest import mock
 
         captured_seed_args: list[object] = []
@@ -219,12 +218,8 @@ class TestFmsave0180Extraction(unittest.TestCase):
             mod.index_entries = lambda *_args, **_kwargs: [(0, 4)]
             return mod
 
-        def squads_new(report, layout, seed_run):
+        def squads_fn(report, layout, seed_run):
             captured_seed_args.append(seed_run)
-            return None
-
-        def squads_old(report, layout, seed_pattern):
-            captured_seed_args.append(seed_pattern)
             return None
 
         fake_layouts = types.ModuleType("fmsave._layouts")
@@ -237,20 +232,17 @@ class TestFmsave0180Extraction(unittest.TestCase):
         fake_models = types.ModuleType("fmsave.models.team_match_stats")
         fake_models.TeamMatchStats = object
 
-        for squads_fn in (squads_new, squads_old):
-            modules = {
-                "fmsave._layouts": fake_layouts,
-                "fmsave._save": fake_save,
-                "fmsave.models.team_match_stats": fake_models,
-                "fmsave.readers.team_match_stats": make_fake_tms_module(squads_fn),
-            }
-            with mock.patch.dict(sys.modules, modules):
-                result = mapper._extract_club_team_match_stats_fast(save, 100)
-                self.assertEqual(result, [])
+        modules = {
+            "fmsave._layouts": fake_layouts,
+            "fmsave._save": fake_save,
+            "fmsave.models.team_match_stats": fake_models,
+            "fmsave.readers.team_match_stats": make_fake_tms_module(squads_fn),
+        }
+        with mock.patch.dict(sys.modules, modules):
+            result = mapper._extract_club_team_match_stats_fast(save, 100)
+            self.assertEqual(result, [])
 
-        self.assertEqual(len(captured_seed_args), 2)
-        self.assertEqual(captured_seed_args[0], b"\x01\x02\x03")
-        self.assertIsInstance(captured_seed_args[1], re.Pattern)
+        self.assertEqual(captured_seed_args, [b"\x01\x02\x03"])
 
     def test_populate_deferred_player_promises_populates_governance(self) -> None:
         mapper._STATE["governance"] = {"clubPromises": [], "binaryProbedFields": []}

@@ -564,14 +564,7 @@ class ScoutSave:
 targets = mod._scan_recruitment_targets_group4(ScoutSave(), club_uid=999, game_date=None, wage_budget_weekly=5000)
 top_target = targets[0]
 
-# Fix 5: FM27 27.1 fast-path skip + 10s browser / 35s native history budgets
-class Fm27Save:
-    info = types.SimpleNamespace(game="FM27", build="27.1.0")
-fm27_skip = mod._is_fm27_27_1_unsupported_stats_build(Fm27Save())
-class Fm26Save:
-    info = types.SimpleNamespace(game="FM26", build="26.4.0")
-fm26_skip = mod._is_fm27_27_1_unsupported_stats_build(Fm26Save())
-
+# Fix 5: 10s browser / 35s native history budgets
 print(json.dumps({
     "natResults": nat_results,
     "contractDetails": cd,
@@ -580,8 +573,6 @@ print(json.dumps({
     "topTargetPosRatings": top_target.get("positionRatings"),
     "topTargetTraits": top_target.get("traits"),
     "hasRawCaPa": ("ca" in top_target or "pa" in top_target),
-    "fm27Skip": fm27_skip,
-    "fm26Skip": fm26_skip,
     "browserHistoryBudget": mod.SEASON_HISTORY_BUDGET_SEC,
     "nativeHistoryBudget": mod.NATIVE_SEASON_HISTORY_BUDGET_SEC,
 }))
@@ -625,8 +616,6 @@ print(json.dumps({
   assert.equal(res.hasRawCaPa, false);
 
   // Fix 5 Python assertions
-  assert.equal(res.fm27Skip, true);
-  assert.equal(res.fm26Skip, false);
   assert.ok(res.browserHistoryBudget >= 10);
   assert.equal(res.nativeHistoryBudget, 45);
 });
@@ -731,7 +720,7 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=49/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=50/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'
