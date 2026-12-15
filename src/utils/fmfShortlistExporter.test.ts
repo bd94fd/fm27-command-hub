@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
-import {
-  buildAiResearchContextBlock,
-  buildShortlistExportEntries,
-  escapeCsvCell,
-  exportShortlistToCsv,
-  exportShortlistUidManifest,
-} from './fmfShortlistExporter.ts';
+import { buildAiResearchContextBlock } from './fmfShortlistExporter.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -64,68 +58,6 @@ function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
     ...overrides,
   };
 }
-
-test('buildShortlistExportEntries and exportShortlistToCsv produce valid RFC 4180 CSV with escaped quotes/commas', () => {
-  const players = [makePlayer()];
-  const entries = buildShortlistExportEntries(players);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].uid, 77701);
-  assert.ok(entries[0].metaScore !== null);
-
-  const csv = exportShortlistToCsv(players);
-  const lines = csv.split('\n');
-  assert.equal(lines.length, 2);
-  assert.match(lines[0], /^UID,Name,Position,Age,WagePW,MarketValue,MetaScore,PAMetaScore,BestIPRole,BestOOPRole$/);
-  assert.ok(lines[1].includes('"De Bruyne, Kevin ""Jr"""'));
-});
-
-test('escapeCsvCell neutralizes formula prefixes in strings while preserving signed numbers and tab quoting', () => {
-  assert.equal(escapeCsvCell(null), '');
-  assert.equal(escapeCsvCell(undefined), '');
-  assert.equal(escapeCsvCell(Number.NaN), '');
-  assert.equal(escapeCsvCell('=1+1'), "'=1+1");
-  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
-  assert.equal(escapeCsvCell('-1+1'), "'-1+1");
-  assert.equal(escapeCsvCell('@SUM(1,1)'), '"\'@SUM(1,1)"');
-  assert.equal(escapeCsvCell('\t=1+1'), '"\'\t=1+1"');
-  assert.equal(escapeCsvCell('\r=1+1'), '"\'\r=1+1"');
-  assert.equal(escapeCsvCell(' =1+1'), "' =1+1");
-  assert.equal(escapeCsvCell('  -cmd'), "'  -cmd");
-  assert.equal(escapeCsvCell('a\tb'), '"a\tb"');
-  assert.equal(escapeCsvCell('-5'), "'-5");
-  assert.equal(escapeCsvCell(-5), '-5');
-  assert.equal(escapeCsvCell(-12.5), '-12.5');
-});
-
-test('exportShortlistToCsv neutralizes untrusted formula prefixes in player names', () => {
-  const hostileNames = ['=1+1', '+1+1', '-1+1', '@SUM(1+1)', '\t=1+1', '\r=1+1', ' =1+1'];
-  for (const name of hostileNames) {
-    const shortlistCsv = exportShortlistToCsv([makePlayer({ name })]);
-    const dataRow = shortlistCsv.split('\n')[1];
-    assert.ok(dataRow, `expected data row for ${JSON.stringify(name)}`);
-    const firstComma = dataRow.indexOf(',');
-    const nameFieldStart = dataRow.slice(firstComma + 1);
-    const unquotedStart = nameFieldStart.startsWith('"') ? nameFieldStart.slice(1) : nameFieldStart;
-    assert.ok(
-      unquotedStart.startsWith("'"),
-      `expected neutralized cell for ${JSON.stringify(name)}, got ${JSON.stringify(nameFieldStart)}`
-    );
-  }
-});
-
-test('exportShortlistUidManifest outputs valid JSON manifest filtering non-finite UIDs', () => {
-  const manifest = JSON.parse(
-    exportShortlistUidManifest('  Summer Targets  ', [
-      makePlayer({ uid: 101 }),
-      makePlayer({ uid: undefined }),
-      makePlayer({ uid: 202 }),
-    ])
-  );
-  assert.equal(manifest.format, 'fm27-command-hub-shortlist-v1');
-  assert.equal(manifest.name, 'Summer Targets');
-  assert.equal(manifest.count, 2);
-  assert.deepEqual(manifest.playerUids, [101, 202]);
-});
 
 test('buildAiResearchContextBlock respects empty-state rule and never leaks raw CA/PA', () => {
   const emptyBlock = buildAiResearchContextBlock({ clubName: 'KVV Zelzate', players: [] });

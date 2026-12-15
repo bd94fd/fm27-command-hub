@@ -9,6 +9,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { PlayerMatchRating } from '../types/fmSave';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 
 export interface PressingLeaderRow {
   playerId: string;
@@ -46,10 +47,6 @@ function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
-function isGoalkeeperPosition(position: string): boolean {
-  return position.trim().toUpperCase().startsWith('GK');
-}
-
 /**
  * Ranks active outfield squad players by real fmsave 0.16.0 pressing intensity (`pressuresPer90`).
  * Excludes goalkeepers, loaned-out players, and anyone without decoded pressing counts.
@@ -62,7 +59,7 @@ export function buildSquadPressingLeaderboard(
 
   for (const p of players) {
     if (p.onLoan) continue;
-    if (isGoalkeeperPosition(p.position || '')) continue;
+    if (isGoalkeeperPlayer(p)) continue;
     const attempted = p.pressuresAttempted;
     const per90 = p.pressuresPer90;
     if (

@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=49"
+MAPPER_CACHE_BUSTER = "?v=50"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -7795,24 +7795,6 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
     })
 
 
-def step_3_3_club_ops(fast_sync: bool | None = None) -> str:
-    """Backwards-compatible Step 3/6 club ops wrapper calling each individual single-table step."""
-    use_fast = _STATE.get("fast_sync", False) if fast_sync is None else bool(fast_sync)
-    tm = json.loads(step_3_3_tactics_and_mentoring())
-    inj = json.loads(step_3_3_injuries(use_fast))
-    step_3_3_facilities(use_fast)
-    step_3_3_competition_rules(use_fast)
-    step_3_3_transfer_windows(use_fast)
-    sec = json.loads(step_3_3_secondary_ops(use_fast))
-    return json.dumps({
-        "injuries": inj.get("injuries", 0),
-        "tactics": tm.get("tactics", 0),
-        "mentoring": tm.get("mentoring", 0),
-        "skippedSecondary": use_fast,
-        "hasDivisionBenchmarks": sec.get("hasDivisionBenchmarks", False),
-    })
-
-
 def _prefetch_fixture_gamedb_indexes(save: Any) -> None:
     """Capture lightweight stage_index, competition_index, stadium_index, and match_summary_scores
     while game_db is STILL warm in RAM so Stage 4 step_fixtures NEVER re-decompresses game_db."""
@@ -7885,23 +7867,6 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
         "skipped": False,
         "recruitmentTargets": len(recruitment_targets),
         "elapsedMs": elapsed_ms,
-    })
-
-
-def step_club_extras_and_release_gamedb(fast_sync: bool | None = None) -> str:
-    """Backwards-compatible Step 3/6 wrapper executing all budget-capped sub-steps sequentially."""
-    s1 = json.loads(step_3_1_finances())
-    s2 = json.loads(step_3_2_staff())
-    s3 = json.loads(step_3_3_club_ops(fast_sync))
-    s4 = json.loads(step_3_4_market_scan_and_release_gamedb(fast_sync))
-    return json.dumps({
-        "injuries": s3.get("injuries", 0),
-        "tactics": s3.get("tactics", 0),
-        "mentoring": s3.get("mentoring", 0),
-        "staff": s2.get("staff", 0),
-        "monthlyFinances": s1.get("monthlyFinances", 0),
-        "recruitmentTargets": s4.get("recruitmentTargets", 0),
-        "hasDivisionBenchmarks": s3.get("hasDivisionBenchmarks", False),
     })
 
 
@@ -9486,21 +9451,6 @@ def step_4_4_contracts_and_suspensions(fast_sync: bool | None = None) -> str:
     })
 
 
-def step_season_stats() -> str:
-    """Backwards-compatible Step 4/6 wrapper executing all 4 budget-capped sub-steps sequentially."""
-    s1 = json.loads(step_4_1_season_stats())
-    s2 = json.loads(step_4_2_player_match_stats())
-    s3 = json.loads(step_4_3_season_history())
-    s4 = json.loads(step_4_4_contracts_and_suspensions())
-    return json.dumps({
-        "matchedStats": s1.get("matchedStats", 0),
-        "formPlayers": s2.get("formPlayers", 0),
-        "historyPlayers": s3.get("historyPlayers", 0),
-        "contractsEnriched": s4.get("contractsEnriched", 0),
-        "suspensionsCount": s4.get("suspensionsCount", 0),
-    })
-
-
 def step_fixtures(fast_sync: bool | None = None) -> str:
     """Step 5/6 (1/2): Played results, upcoming fixtures, and (Full Sync) club-scoped
     team_match_stats (xG, shots, shots on target, possession)."""
@@ -10923,257 +10873,6 @@ def _finalize_payload_dict() -> dict[str, Any]:
 def step_finalize() -> str:
     """Finalize extraction, release game_db & save handle, and return complete payload JSON."""
     return json.dumps(_finalize_payload_dict())
-
-
-def step_league_table_and_finish() -> str:
-    """Backwards-compatible wrapper running league table extraction followed by finalization."""
-    step_league_table()
-    return step_finalize()
-
-
-def extract_pass_0_data(save_instance: Any, target_club_uid: int | None = None) -> str:
-    """Standalone Pass 0 Groups 1–4 extractor over an already-opened fmsave handle.
-    Streams all massive tables lazily (never calls list(...) on global tables), strictly
-    emits zero raw CA/PA or raw hidden numbers, and obeys the 8.0s / 60 target budget."""
-    start_time = time.monotonic()
-    extraction_warnings: list[str] = []
-    p_iter, _, _ = _open_table_stream(
-        save_instance, "players", club_uid=target_club_uid, try_where_club=True
-    )
-    user_club_uid = target_club_uid
-    squad_raw_players: list[Any] = []
-    squad_players: list[dict[str, Any]] = []
-    squad_uids: set[int] = set()
-
-    def _coalesce_uid(obj: Any, primary: str, fallback: str, default: Any = None) -> Any:
-        val = _get_attr(obj, primary, None)
-        if val is not None:
-            return val
-        val = _get_attr(obj, fallback, None)
-        return val if val is not None else default
-
-    if p_iter is not None:
-        for p in p_iter:
-            c_uid = _coalesce_uid(p, "club_uid", "team_id", None)
-            if user_club_uid is None and c_uid is not None:
-                user_club_uid = c_uid
-            if c_uid != user_club_uid:
-                continue
-            squad_raw_players.append(p)
-            p_uid = _int(_coalesce_uid(p, "uid", "id", 0), 0)
-            if p_uid is None:
-                p_uid = 0
-            squad_uids.add(p_uid)
-            attrs = getattr(p, "attributes", None)
-            pers = getattr(p, "personality", None)
-            squad_players.append({
-                "uid": p_uid,
-                "name": _get_attr(p, "name", "Unknown Player"),
-                "age": _int(_get_attr(p, "age", 18), 18) or 18,
-                "nationality": _get_attr(p, "nationality", None) or _get_attr(p, "nation_name", "Unknown"),
-                "primaryPosition": _get_attr(p, "position", None) or (list(getattr(p, "natural_positions", None) or ["ST"])[0]),
-                "secondaryPositions": list(_get_attr(p, "secondary_positions", None) or getattr(p, "accomplished_positions", None) or []),
-                "attributes": _extract_52_attributes(p, attrs),
-                "traits": _extract_traits(p),
-                "scoutBadges": _extract_reliability_badges(p, pers),
-                "wageEur": _int(_get_attr(p, "wage", 0), 0) or 0,
-                "contractExpiryMonths": _int(_get_attr(p, "contract_expiry_months", 12), 12) or 12,
-            })
-
-    pass0_game_date = _get_attr(save_instance, "game_date", None)
-    pass0_season_start = (
-        date(pass0_game_date.year if pass0_game_date.month >= 7 else pass0_game_date.year - 1, 7, 1)
-        if isinstance(pass0_game_date, date)
-        else None
-    )
-    _PASS0_NON_COMP = (
-        "friendly",
-        "non-comp",
-        "non_comp",
-        "non_competitive",
-        "calendar_year",
-        "reserve",
-        "u21",
-        "u19",
-        "u18",
-        "youth",
-        "international",
-    )
-
-    player_match_stats: dict[int, list[dict[str, Any]]] = {}
-    pms_iter, _, _ = _open_table_stream(
-        save_instance, "player_match_stats", club_uid=user_club_uid, squad_uids=squad_uids, try_where_club=True
-    )
-    if pms_iter is not None:
-        pms_t0 = time.monotonic()
-        for idx, stat in enumerate(pms_iter):
-            if (idx & 255) == 0 and (time.monotonic() - pms_t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
-                extraction_warnings.append("player_match_stats: budget reached")
-                break
-            p_uid = _int(_get_attr(stat, "player_uid", 0), 0) or 0
-            if p_uid not in squad_uids:
-                continue
-            stat_date = _get_attr(stat, "date", None)
-            if pass0_season_start is not None and isinstance(stat_date, date) and stat_date < pass0_season_start:
-                continue
-            kind_str = str(_get_attr(stat, "kind", "") or "").lower()
-            comp_str = str(_get_attr(stat, "competition_name", "") or "").lower()
-            if (
-                not _get_attr(stat, "is_competitive", True)
-                or any(tok in kind_str for tok in _PASS0_NON_COMP)
-                or any(tok in comp_str for tok in _PASS0_NON_COMP)
-            ):
-                continue
-            player_match_stats.setdefault(p_uid, []).append({
-                "date": _iso(stat_date) or "",
-                "rating": _float(_get_attr(stat, "rating", 6.0), 6.0) or 6.0,
-                "goals": _int(_get_attr(stat, "goals", 0), 0) or 0,
-                "assists": _int(_get_attr(stat, "assists", 0), 0) or 0,
-            })
-    for p_uid in player_match_stats:
-        player_match_stats[p_uid] = player_match_stats[p_uid][-5:]
-
-    team_match_stats = []
-    tms_iter, _, _ = _open_table_stream(
-        save_instance, "team_match_stats", club_uid=user_club_uid, try_where_club=True
-    )
-    if tms_iter is not None:
-        for t_stat in tms_iter:
-            t_uid = _coalesce_uid(t_stat, "club_uid", "team_id", None)
-            if t_uid == user_club_uid:
-                team_match_stats.append({
-                    "matchId": str(_get_attr(t_stat, "match_id", "")),
-                    "opponent": _get_attr(t_stat, "opponent_name", "Opponent"),
-                    "isHome": bool(_get_attr(t_stat, "is_home", True)),
-                    "goalsFor": _int(_get_attr(t_stat, "goals_for", 0), 0) or 0,
-                    "goalsAgainst": _int(_get_attr(t_stat, "goals_against", 0), 0) or 0,
-                    "xgFor": _float(_get_attr(t_stat, "xg_for", 0.0), 0.0),
-                    "xgAgainst": _float(_get_attr(t_stat, "xg_against", 0.0), 0.0),
-                    "shots": _int(_get_attr(t_stat, "shots", 0), 0),
-                    "shotsOnTarget": _int(_get_attr(t_stat, "shots_on_target", 0), 0),
-                    "possession": _float(_get_attr(t_stat, "possession", 50.0), 50.0),
-                })
-
-    season_history: dict[int, list[dict[str, Any]]] = {}
-    psh_iter, _, _ = _open_table_stream(
-        save_instance, "player_season_history", club_uid=user_club_uid, squad_uids=squad_uids, try_where_club=False
-    )
-    if psh_iter is not None:
-        psh_t0 = time.monotonic()
-        for idx, h in enumerate(psh_iter):
-            if (idx & 255) == 0 and (time.monotonic() - psh_t0) >= SEASON_HISTORY_BUDGET_SEC:
-                extraction_warnings.append("player_season_history: budget reached")
-                break
-            p_uid = _int(_get_attr(h, "player_uid", 0), 0) or 0
-            if p_uid not in squad_uids:
-                continue
-            h_kind = _normalize_stat_kind(_get_attr(h, "kind", ""))
-            if any(tok in h_kind for tok in _PASS0_NON_COMP):
-                continue
-            season_history.setdefault(p_uid, []).append({
-                "season": str(_get_attr(h, "season", "2026/27")),
-                "club": str(_get_attr(h, "club_name", "Club")),
-                "apps": _int(_get_attr(h, "apps", 0), 0) or 0,
-                "goals": _int(_get_attr(h, "goals", 0), 0) or 0,
-                "assists": _int(_get_attr(h, "assists", 0), 0) or 0,
-                "avgRating": _float(_get_attr(h, "avg_rating", 6.0), 6.0) or 6.0,
-            })
-
-    club_staff = []
-    staff_iter, _, _ = _open_table_stream(
-        save_instance, "staff", club_uid=user_club_uid, try_where_club=True
-    )
-    if staff_iter is not None:
-        for s in staff_iter:
-            c_uid = _coalesce_uid(s, "club_uid", "team_id", None)
-            if c_uid == user_club_uid:
-                s_attrs = getattr(s, "attributes", None)
-                if s_attrs is not None and callable(getattr(s_attrs, "to_display_scale", None)):
-                    try:
-                        scaled = s_attrs.to_display_scale()
-                        if scaled is not None:
-                            s_attrs = scaled
-                    except Exception:
-                        pass
-                club_staff.append({
-                    "uid": _int(_get_attr(s, "uid", 0), 0) or 0,
-                    "name": _get_attr(s, "name", "Staff Member"),
-                    "role": _label(_get_attr(s, "role", "Coach")) or "Coach",
-                    "coachingDefending": _clamp_attr(_first_attr(s_attrs, ("defending", "coaching_defending")) if s_attrs else _get_attr(s, "coaching_defending", 10), 10),
-                    "coachingAttacking": _clamp_attr(_first_attr(s_attrs, ("attacking", "coaching_attacking")) if s_attrs else _get_attr(s, "coaching_attacking", 10), 10),
-                    "coachingTactical": _clamp_attr(_first_attr(s_attrs, ("tactical", "coaching_tactical")) if s_attrs else _get_attr(s, "coaching_tactical", 10), 10),
-                    "judgingAbility": _clamp_attr(_first_attr(s_attrs, ("judging_player_ability", "judging_ability")) if s_attrs else _get_attr(s, "judging_ability", 10), 10),
-                    "judgingPotential": _clamp_attr(_first_attr(s_attrs, ("judging_player_potential", "judging_potential")) if s_attrs else _get_attr(s, "judging_potential", 10), 10),
-                })
-
-    fin_iter, _, _ = _open_table_stream(
-        save_instance, "finances", club_uid=user_club_uid, try_where_club=True
-    )
-    finances_history = []
-    if fin_iter is not None:
-        fin_t0 = time.monotonic()
-        for f_idx, f in enumerate(fin_iter):
-            if (f_idx & 63) == 0 and (time.monotonic() - fin_t0) >= FINANCES_BUDGET_SEC:
-                break
-            c_uid = _coalesce_uid(f, "club_uid", "team_id", None)
-            if c_uid is not None and c_uid != user_club_uid:
-                continue
-            finances_history.append(f)
-    monthly_finances = []
-    for f in finances_history[-12:]:
-        net_val = _float(_get_attr(f, "net", None), None)
-        if net_val is None:
-            net_val = _float(_get_attr(f, "net_cashflow", 0.0), 0.0) or 0.0
-        row: dict[str, Any] = {
-            "month": _iso(_get_attr(f, "month", "Jan")) or "Jan",
-            "balance": _float(_get_attr(f, "balance", 0.0), 0.0) or 0.0,
-            "wageSpend": _float(
-                _get_attr(f, "wage_payroll_weekly", None) or _get_attr(f, "wage_spend", 0.0),
-                0.0,
-            ) or 0.0,
-            "netCashflow": round(net_val, 2),
-        }
-        for attr_name, key_name in (
-            ("total_income", "totalIncome"),
-            ("total_expenditure", "totalExpenditure"),
-            ("income_excluding_transfers", "incomeExTransfers"),
-            ("expenditure_excluding_transfers", "expenditureExTransfers"),
-            ("net_transfers", "netTransfers"),
-            ("wage_bill", "monthlyWageBill"),
-        ):
-            val = _float(_get_attr(f, attr_name, None), None)
-            if val is not None:
-                row[key_name] = round(val, 2)
-        monthly_finances.append(row)
-
-    recruitment_targets = _extract_manager_shortlist(save_instance, user_club_uid, None)
-
-    player_name_map = {int(p["uid"]): str(p["name"]) for p in squad_players}
-    active_suspensions, _ = _extract_structured_suspensions(
-        save_instance, user_club_uid, squad_uids, player_name_map, {}, raw_players=squad_raw_players
-    )
-    comp_rules = _extract_typed_competition_rules(save_instance, user_club_uid, None, {})
-
-    return json.dumps(deep_scrub_ca_pa({
-        "clubUid": user_club_uid,
-        "squad": squad_players,
-        "activeSuspensions": active_suspensions,
-        "playerMatchStats": player_match_stats,
-        "teamMatchStats": team_match_stats,
-        "playerSeasonHistory": season_history,
-        "staff": club_staff,
-        "monthlyFinances": monthly_finances,
-        "facilities": _to_json_safe(_safe_call(lambda: save_instance.facilities(), "facilities", {"training": "Average", "youth": "Average"})),
-        "sponsorships": _to_json_safe(_safe_call(lambda: save_instance.sponsorships(), "sponsorships", [])),
-        "transferWindows": _to_json_safe(_safe_call(lambda: save_instance.transfer_windows(), "transfer_windows", {"isOpen": False})),
-        "competitionRules": comp_rules,
-        "selections": _to_json_safe(_safe_call(lambda: save_instance.selections(), "selections", {})),
-        "setPieces": _to_json_safe(_safe_call(lambda: save_instance.set_pieces(), "set_pieces", {})),
-        "training": _to_json_safe(_safe_call(lambda: save_instance.training(), "training", {})),
-        "jobVacancies": _to_json_safe(_safe_call(lambda: save_instance.job_vacancies(), "job_vacancies", [])),
-        "recruitmentTargets": recruitment_targets,
-        "extractionWarnings": extraction_warnings,
-    }))
 
 
 def extract_fm_save_payload(

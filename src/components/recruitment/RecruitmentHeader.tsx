@@ -93,9 +93,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   useEffect(() => {
     setShowMobileStrategy(false);
   }, [view]);
+  const sectionTitle = 'Transfers & Audit';
 
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
+      {!showMobileStrategy && <h2 className="sr-only md:hidden">{sectionTitle}</h2>}
       {/* Mobile-only 1-line tap-to-expand summary bar (sits below sub-tabs on phones) */}
       {hasPlayers && (
         <MobileSummaryBar
@@ -137,7 +139,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           <div>
             <h2 className="text-sm sm:text-lg font-bold text-white flex items-center gap-1.5 sm:gap-2">
               <Briefcase className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
-              <span className="sm:hidden">Transfers &amp; Audit</span>
+              <span className="sm:hidden">{sectionTitle}</span>
               <span className="hidden sm:inline">
                 {clubName && clubName !== '--'
                   ? `${clubName} · Transfers, Contracts & Squad Audit`
