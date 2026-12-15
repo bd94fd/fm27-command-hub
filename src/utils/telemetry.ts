@@ -24,6 +24,7 @@ export interface SentryInitOptions {
   environment?: string;
   release?: string;
   sendDefaultPii?: boolean;
+  tracesSampleRate?: number;
 }
 
 export interface SentryModuleLike {
@@ -62,6 +63,10 @@ export function normalizeEnvValue(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export function resolveSentryTracesSampleRate(environment?: string): number {
+  return environment === 'production' ? 0.1 : 1.0;
+}
+
 async function initSentryIfConfigured(
   config: TelemetryConfig,
   loadSentry?: () => Promise<SentryModuleLike>,
@@ -76,6 +81,7 @@ async function initSentryIfConfigured(
       dsn,
       ...(environment ? { environment } : {}),
       ...(release ? { release } : {}),
+      tracesSampleRate: resolveSentryTracesSampleRate(environment),
       sendDefaultPii: false,
     });
     sentryInitialized = true;
@@ -146,8 +152,14 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   const loaders: TelemetryLoaders = {};
   if (hasEnv && import.meta.env.VITE_SENTRY_DSN) {
     loaders.loadSentry = async () => {
-      const { init } = await import('@sentry/react');
-      return { init };
+      const { init, browserTracingIntegration } = await import('@sentry/react');
+      return {
+        init: (options) =>
+          init({
+            ...options,
+            integrations: [browserTracingIntegration()],
+          }),
+      };
     };
   }
   if (hasEnv && import.meta.env.VITE_POSTHOG_KEY) {

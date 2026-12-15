@@ -1,0 +1,87 @@
+import * as Sentry from '@sentry/node';
+import type express from 'express';
+
+export interface ServerSentryConfig {
+  dsn?: string | null;
+  environment?: string;
+  release?: string | null;
+  tracesSampleRate?: number;
+}
+
+export interface ServerSentryModuleLike {
+  init: (options: {
+    dsn: string;
+    environment?: string;
+    release?: string;
+    tracesSampleRate: number;
+    sendDefaultPii: boolean;
+  }) => unknown;
+  setupExpressErrorHandler: (app: express.Express) => unknown;
+  captureException: (error: unknown) => unknown;
+  flush: (timeoutMs?: number) => Promise<boolean>;
+}
+
+export interface ServerSentryRuntime {
+  readonly enabled: boolean;
+  setupExpressErrorHandler: (app: express.Express) => void;
+  captureException: (error: unknown) => void;
+  flush: (timeoutMs?: number) => Promise<void>;
+}
+
+function normalizeNonEmpty(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function createServerSentryRuntime(
+  config: ServerSentryConfig = {},
+  sentryModule: ServerSentryModuleLike = Sentry,
+): ServerSentryRuntime {
+  const dsn = normalizeNonEmpty(config.dsn);
+  if (!dsn) {
+    return {
+      enabled: false,
+      setupExpressErrorHandler: () => {},
+      captureException: () => {},
+      flush: async () => {},
+    };
+  }
+
+  const environment = normalizeNonEmpty(config.environment) ?? 'production';
+  const release = normalizeNonEmpty(config.release);
+  const tracesSampleRate =
+    typeof config.tracesSampleRate === 'number' &&
+    Number.isFinite(config.tracesSampleRate) &&
+    config.tracesSampleRate >= 0 &&
+    config.tracesSampleRate <= 1
+      ? config.tracesSampleRate
+      : environment === 'production'
+        ? 0.1
+        : 1.0;
+
+  sentryModule.init({
+    dsn,
+    environment,
+    ...(release ? { release } : {}),
+    tracesSampleRate,
+    sendDefaultPii: false,
+  });
+
+  return {
+    enabled: true,
+    setupExpressErrorHandler: (app: express.Express) => {
+      sentryModule.setupExpressErrorHandler(app);
+    },
+    captureException: (error: unknown) => {
+      sentryModule.captureException(error);
+    },
+    flush: async (timeoutMs = 2000) => {
+      try {
+        await sentryModule.flush(timeoutMs);
+      } catch {
+        // Never block server shutdown if Sentry flush cannot reach the network
+      }
+    },
+  };
+}

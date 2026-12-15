@@ -84,6 +84,7 @@ test('initTelemetry initializes Sentry only when VITE_SENTRY_DSN is set', async 
       dsn: 'https://public@o123.ingest.sentry.io/456',
       environment: 'production',
       release: '1.0.0',
+      tracesSampleRate: 0.1,
       sendDefaultPii: false,
     },
   ]);
