@@ -68,6 +68,8 @@ export function buildSwappedCustomSlots({
     targetActive?.player?.id ??
     (targetExisting?.playerId !== undefined ? targetExisting.playerId : null);
 
+  if (!sourcePlayerId || !targetPlayerId) return null;
+
   const nextSource: PersistedCustomSlot = {
     slotId: sourceSlotId,
     ipRole: sourceExisting?.ipRole ?? sourceActive?.ipRole ?? sourceTpl.defaultIpRole,

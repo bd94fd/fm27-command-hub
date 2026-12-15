@@ -353,3 +353,38 @@ test('syncActiveTacticPreset and campaignPersistSnapshot keep active preset in s
   assert.equal(persisted.customTacticPresets?.[0].shape, '4-4-2');
   assert.deepEqual(persisted.customTacticPresets?.[0].slots, customSlots);
 });
+
+test('restorePersistedCampaign preserves current activeTacticPresetId when saved presets omit it', () => {
+  const opening = initialCampaignState();
+  const current = campaign({
+    customTacticPresets: opening.customTacticPresets,
+    activeTacticPresetId: 'away',
+  });
+  const savedPresets = opening.customTacticPresets.map((preset) =>
+    preset.id === 'away' ? { ...preset, name: 'Away Counter' } : preset,
+  );
+
+  const restored = restorePersistedCampaign(
+    current,
+    snapshot({
+      customTacticPresets: savedPresets,
+      activeTacticPresetId: undefined,
+    }),
+  );
+
+  assert.equal(restored.activeTacticPresetId, 'away');
+  assert.equal(
+    restored.customTacticPresets.find((preset) => preset.id === 'away')?.name,
+    'Away Counter',
+  );
+
+  const withoutSavedPresets = restorePersistedCampaign(
+    current,
+    snapshot({
+      customTacticPresets: undefined,
+      activeTacticPresetId: undefined,
+    }),
+  );
+  assert.equal(withoutSavedPresets.customTacticPresets, current.customTacticPresets);
+  assert.equal(withoutSavedPresets.activeTacticPresetId, 'away');
+});

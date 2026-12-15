@@ -5,6 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PlayerRecord } from '../types/fm27';
 import type { DeepTacticRecord } from '../types/fmSave';
 import { solveBestXi } from './bestXiSolver';
@@ -168,4 +170,76 @@ test('buildTacticsReportData returns 11 IP/OOP slots, Rest-Defence score, and ze
     assert.equal('ca' in slot, false);
     assert.equal('pa' in slot, false);
   }
+});
+
+test('buildSwappedCustomSlots returns null when either source or target slot is empty', () => {
+  const solved = solveBestXi(sampleSquad, { shape: '4-3-3 DM Wide' }).startingXI;
+  const withEmptySt = solved.map((slot) =>
+    slot.slotId === 'ST' ? { ...slot, player: null } : slot,
+  );
+
+  assert.equal(
+    buildSwappedCustomSlots({
+      activeShape: '4-3-3 DM Wide',
+      activeSlots: withEmptySt,
+      customSlots: [],
+      sourceSlotId: 'ST',
+      targetSlotId: 'GK',
+    }),
+    null,
+  );
+
+  assert.equal(
+    buildSwappedCustomSlots({
+      activeShape: '4-3-3 DM Wide',
+      activeSlots: withEmptySt,
+      customSlots: [],
+      sourceSlotId: 'GK',
+      targetSlotId: 'ST',
+    }),
+    null,
+  );
+});
+
+test('InteractivePitchBuilder guards undo drafts by presetId, exits preview mode on preset select, and maintains light-mode contrast', () => {
+  const src = readFileSync(
+    join(process.cwd(), 'src/components/InteractivePitchBuilder.tsx'),
+    'utf8',
+  );
+
+  assert.match(
+    src,
+    /\},\s*\[activeShape,\s*activeTacticPresetId,\s*selectedSavedTacticIndex\]\);/,
+    'expected undo/swap/drag cleanup effect to reset on activeShape, activeTacticPresetId, and selectedSavedTacticIndex',
+  );
+  assert.match(
+    src,
+    /undoSwapDraft\.presetId !== activeTacticPresetId/,
+    'expected handleUndoSwap to guard against cross-preset undo',
+  );
+  assert.match(
+    src,
+    /undoResetDraft\.presetId !== activeTacticPresetId/,
+    'expected handleUndoResetSlots to guard against cross-preset undo',
+  );
+  assert.match(
+    src,
+    /onSelectTacticPreset\(preset\.id\);\s*if \(lineupMode === 'best' \|\| lineupMode === 'bteam'\)/,
+    'expected selecting a named preset to exit best/bteam preview mode',
+  );
+  assert.match(
+    src,
+    /const handleApplyBestXiToCustom = \(\) => \{[\s\S]*?setUndoSwapDraft\(null\);/,
+    'expected handleApplyBestXiToCustom to clear undoSwapDraft',
+  );
+  assert.match(
+    src,
+    /const handleResetSlots = \(\) => \{[\s\S]*?setUndoSwapDraft\(null\);/,
+    'expected handleResetSlots to clear undoSwapDraft',
+  );
+  assert.match(
+    src,
+    /aria-label="Save preset name"[\s\S]*?text-emerald-700 dark:text-emerald-300/,
+    'expected preset rename submit button to use light-mode emerald contrast',
+  );
 });

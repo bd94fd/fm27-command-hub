@@ -345,10 +345,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const [undoResetDraft, setUndoResetDraft] = useState<{
     shape: FormationPresetKey;
+    presetId: string;
     slots: PersistedCustomSlot[];
   } | null>(null);
   const [undoSwapDraft, setUndoSwapDraft] = useState<{
     shape: FormationPresetKey;
+    presetId: string;
     slots: PersistedCustomSlot[];
     summary: string;
   } | null>(null);
@@ -379,7 +381,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     setSwapSourceSlotId(null);
     setDragSourceSlotId(null);
     setDragOverSlotId(null);
-  }, [activeShape]);
+  }, [activeShape, activeTacticPresetId, selectedSavedTacticIndex]);
   useEffect(() => {
     if (!swapMode && !swapSourceSlotId) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -686,6 +688,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     setUndoResetDraft(null);
     setUndoSwapDraft({
       shape: activeShape,
+      presetId: activeTacticPresetId,
       slots: customSlots.map((s) => ({ ...s })),
       summary,
     });
@@ -701,7 +704,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   };
 
   const handleUndoSwap = () => {
-    if (!undoSwapDraft || undoSwapDraft.shape !== activeShape) return;
+    if (
+      !undoSwapDraft ||
+      undoSwapDraft.shape !== activeShape ||
+      undoSwapDraft.presetId !== activeTacticPresetId
+    ) {
+      return;
+    }
     onChangeCustomSlots(undoSwapDraft.slots);
     setUndoSwapDraft(null);
   };
@@ -718,6 +727,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       playerId: slot.player?.id ?? null,
     }));
     setUndoResetDraft(null);
+    setUndoSwapDraft(null);
     onChangeCustomSlots(applied);
     setLineupMode(savedTacticLineup ? 'save' : 'custom');
   };
@@ -730,13 +740,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     if (customSlots.length === 0) return;
     setUndoResetDraft({
       shape: activeShape,
+      presetId: activeTacticPresetId,
       slots: customSlots,
     });
+    setUndoSwapDraft(null);
     onChangeCustomSlots([]);
   };
 
   const handleUndoResetSlots = () => {
-    if (!undoResetDraft || undoResetDraft.shape !== activeShape) return;
+    if (
+      !undoResetDraft ||
+      undoResetDraft.shape !== activeShape ||
+      undoResetDraft.presetId !== activeTacticPresetId
+    ) {
+      return;
+    }
     onChangeCustomSlots(undoResetDraft.slots);
     setUndoResetDraft(null);
   };
@@ -922,6 +940,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     aria-pressed={isActive}
                     onClick={() => {
                       onSelectTacticPreset(preset.id);
+                      if (lineupMode === 'best' || lineupMode === 'bteam') {
+                        setLineupMode(savedTacticLineup ? 'save' : 'custom');
+                      }
                       setRenamingPresetId(null);
                     }}
                     className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer ${
@@ -958,7 +979,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <button
                       type="submit"
                       aria-label="Save preset name"
-                      className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
                     >
                       <Check aria-hidden="true" className="w-3.5 h-3.5" />
                     </button>
@@ -1255,65 +1276,69 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       )}
 
       {/* 1-Click Undo Banner after explicit Reset Slots */}
-      {undoResetDraft && undoResetDraft.shape === activeShape && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35"
-        >
-          <p className="text-xs text-amber-800 dark:text-amber-200">
-            Cleared {undoResetDraft.slots.length} custom{' '}
-            {undoResetDraft.slots.length === 1 ? 'slot' : 'slots'} for {undoResetDraft.shape}.
-          </p>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleUndoResetSlots}
-              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
-            >
-              <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>Undo</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss reset notice"
-              onClick={() => setUndoResetDraft(null)}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
-            >
-              <X aria-hidden="true" className="w-3.5 h-3.5" />
-            </button>
+      {undoResetDraft &&
+        undoResetDraft.shape === activeShape &&
+        undoResetDraft.presetId === activeTacticPresetId && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35"
+          >
+            <p className="text-xs text-amber-800 dark:text-amber-200">
+              Cleared {undoResetDraft.slots.length} custom{' '}
+              {undoResetDraft.slots.length === 1 ? 'slot' : 'slots'} for {undoResetDraft.shape}.
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleUndoResetSlots}
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
+              >
+                <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Undo</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss reset notice"
+                onClick={() => setUndoResetDraft(null)}
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
+              >
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* 1-Click Undo Banner after Atomic Pitch Swap */}
-      {undoSwapDraft && undoSwapDraft.shape === activeShape && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/35"
-        >
-          <p className="text-xs text-emerald-800 dark:text-emerald-200">
-            Swapped <strong>{undoSwapDraft.summary}</strong> (IP/OOP slot roles preserved).
-          </p>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleUndoSwap}
-              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
-            >
-              <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>Undo Swap</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss swap notice"
-              onClick={() => setUndoSwapDraft(null)}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
-            >
-              <X aria-hidden="true" className="w-3.5 h-3.5" />
-            </button>
+      {undoSwapDraft &&
+        undoSwapDraft.shape === activeShape &&
+        undoSwapDraft.presetId === activeTacticPresetId && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/35"
+          >
+            <p className="text-xs text-emerald-800 dark:text-emerald-200">
+              Swapped <strong>{undoSwapDraft.summary}</strong> (IP/OOP slot roles preserved).
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleUndoSwap}
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
+              >
+                <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Undo Swap</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss swap notice"
+                onClick={() => setUndoSwapDraft(null)}
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
+              >
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

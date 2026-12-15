@@ -282,18 +282,13 @@ export function restorePersistedCampaign(
     Array.isArray(saved.customTacticPresets) && saved.customTacticPresets.length > 0;
   const nextPresets = hasSavedPresets
     ? normalizeCustomTacticPresets(saved.customTacticPresets, nextShape, nextCustomSlots)
-    : syncActiveTacticPreset(
-        current.customTacticPresets,
-        current.activeTacticPresetId,
-        nextShape,
-        nextCustomSlots,
-      );
+    : current.customTacticPresets;
   const nextActivePresetId = hasSavedPresets
-    ? resolveActiveTacticPresetId(nextPresets, saved.activeTacticPresetId)
-    : resolveActiveTacticPresetId(
+    ? resolveActiveTacticPresetId(
         nextPresets,
         saved.activeTacticPresetId ?? current.activeTacticPresetId,
-      );
+      )
+    : current.activeTacticPresetId;
 
   return {
     players: Array.isArray(saved.players) ? saved.players : current.players,
@@ -311,8 +306,8 @@ export function restorePersistedCampaign(
     activeShape: nextShape,
     customSlots: nextCustomSlots,
     customSlotsByShape: nextCustomSlotsByShape,
-    customTacticPresets: hasSavedPresets ? nextPresets : current.customTacticPresets,
-    activeTacticPresetId: hasSavedPresets ? nextActivePresetId : current.activeTacticPresetId,
+    customTacticPresets: nextPresets,
+    activeTacticPresetId: nextActivePresetId,
     importedTrainingSchedule:
       saved.importedTrainingSchedule !== undefined
         ? (saved.importedTrainingSchedule ?? null)
