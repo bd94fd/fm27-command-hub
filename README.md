@@ -31,6 +31,9 @@ A production-ready Football Manager 27 web application unifying:
 | `FMSAVE_PYTHON` | No | Optional path to Python binary with `fmsave` installed (auto-detects `/opt/fmsave-venv/bin/python3` or `python3`). |
 | `TRUST_PROXY` | No | Optional Express `trust proxy` setting (defaults to `false`). Set to `1` behind a single reverse proxy (Render, Cloud Run), or pass a non-negative hop count / subnet value. |
 | `PORT` | No | HTTP server port (default `3000`; `8080` in Render/Docker). |
+| `VITE_SENTRY_DSN` | No | Optional public Sentry DSN for client-side error tracking (`@sentry/react` is dynamically imported only when set). |
+| `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for usage analytics, session replay, and autocapture/heatmaps (`posthog-js` is dynamically imported only when set). |
+| `VITE_POSTHOG_HOST` | No | Optional PostHog ingestion host (defaults to `https://us.i.posthog.com` when `VITE_POSTHOG_KEY` is set). |
 
 ---
 
