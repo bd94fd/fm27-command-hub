@@ -331,6 +331,54 @@ test('buildReportCsv neutralizes formula injection in player, staff, match, and 
   assert.ok(financesCsv.includes('Sponsorship,"\'\rCrSponsor",'));
 });
 
+test('CSV exports neutralize formula-prefixed player, staff, match, and sponsor names', () => {
+  const hostileContext: ReportContext = {
+    clubName: 'KVV Zelzate',
+    saveDate: '11/08/2027',
+    players: [makePlayer({ id: 'h1', name: '=HYPERLINK("http://evil","Click")', position: 'ST' })],
+    staff: [
+      {
+        ...staff[0],
+        name: '+1+1 Coach',
+      },
+    ],
+    matches: [
+      {
+        ...matches[0],
+        opponent: '-2+3 United',
+        potm: '@SUM(A1)',
+      },
+    ],
+    finances: {
+      ...finances,
+      sponsorships: [
+        {
+          ...finances.sponsorships[0],
+          name: '\t=Sponsor',
+        },
+        {
+          ...finances.sponsorships[0],
+          name: '\r=Backer',
+        },
+      ],
+    },
+  };
+
+  const squadCsv = buildReportCsv('squad', hostileContext);
+  assert.ok(squadCsv.includes(`"'=HYPERLINK(""http://evil"",""Click"")"`));
+
+  const staffCsv = buildReportCsv('staff', hostileContext);
+  assert.ok(staffCsv.includes("'+1+1 Coach"));
+
+  const matchesCsv = buildReportCsv('matches', hostileContext);
+  assert.ok(matchesCsv.includes("'-2+3 United"));
+  assert.ok(matchesCsv.includes("'@SUM(A1)"));
+
+  const financesCsv = buildReportCsv('finances', hostileContext);
+  assert.ok(financesCsv.includes(`"'\t=Sponsor"`));
+  assert.ok(financesCsv.includes(`"'\r=Backer"`));
+});
+
 test('toCsv uses CRLF line endings and one row per line', () => {
   const csv = toCsv([
     ['a', 'b'],

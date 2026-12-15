@@ -326,24 +326,49 @@ export async function savePersistedFmState(
 
   const fullPayload = buildPayload();
 
+  // Enqueue full-fidelity IndexedDB persistence immediately before writing the
+  // synchronous localStorage shell so both share `syncedAt` and IDB writes start
+  // without waiting on multi-megabyte localStorage serialization.
+  const idbWritePromise = enqueueIndexedDbStateWrite(fullPayload);
+
+  let hasIndexedDb = false;
+  try {
+    hasIndexedDb = Boolean('indexedDB' in window && window.indexedDB);
+  } catch {
+    hasIndexedDb = false;
+  }
+
   let localSaved = false;
   if (window.localStorage) {
-    const localTiers: Array<() => FmHubPersistedState> = [
-      () => fullPayload,
-      () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
-      () =>
-        buildPayload({
-          maxTargets: 40,
-          slimDecoded: true,
-          localStorageCompacted: true,
-        }),
-      () =>
-        buildPayload({
-          maxTargets: 0,
-          dropHydrated: true,
-          localStorageCompacted: true,
-        }),
-    ];
+    // When IndexedDB is available and a decoded save is attached, write a single
+    // compact shell to localStorage (skipping the three multi-MB retry tiers) so
+    // cold start paints immediately and upgrades from IndexedDB via recency check.
+    const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
+    const localTiers: Array<() => FmHubPersistedState> = useCompactShellOnly
+      ? [
+          () =>
+            buildPayload({
+              maxTargets: 0,
+              dropHydrated: true,
+              localStorageCompacted: true,
+            }),
+        ]
+      : [
+          () => fullPayload,
+          () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
+          () =>
+            buildPayload({
+              maxTargets: 40,
+              slimDecoded: true,
+              localStorageCompacted: true,
+            }),
+          () =>
+            buildPayload({
+              maxTargets: 0,
+              dropHydrated: true,
+              localStorageCompacted: true,
+            }),
+        ];
     let lastLocalErr: unknown = null;
     for (const makeTierPayload of localTiers) {
       try {
@@ -364,7 +389,7 @@ export async function savePersistedFmState(
 
   let idbSaved = false;
   try {
-    idbSaved = await enqueueIndexedDbStateWrite(fullPayload);
+    idbSaved = await idbWritePromise;
   } catch (err) {
     console.warn('Failed to save FM27 state to IndexedDB:', err);
   }
@@ -744,10 +769,8 @@ async function restoreBackupExtras(raw: unknown): Promise<void> {
   const history = normalizeSaveHistoryPoints(obj.saveHistory);
   if (history.length === 0) return;
   try {
-    const { putSaveHistoryPoint } = await import('./saveCache');
-    for (const point of history) {
-      await putSaveHistoryPoint(point);
-    }
+    const { putSaveHistoryPointsBatch } = await import('./saveCache');
+    await putSaveHistoryPointsBatch(history);
   } catch (err) {
     console.warn('Failed to restore save history from backup:', err);
   }

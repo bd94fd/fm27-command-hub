@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Layers, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { IconButton } from '../IconButton';
 import type { PatchCompatibilitySectionStatus } from '../../types/fmSave';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import {
@@ -234,6 +235,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         {/* Paste JSON Box + Merge Preview */}
         <div className="space-y-2">
           <textarea
+            aria-label="Import FM27 Binary Dictionary JSON"
             value={importJsonText}
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}
@@ -297,8 +299,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-slate-400"> → </span>
                   <span className="text-white font-medium">{r.roleName}</span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'roleMappings', r.key),
@@ -306,10 +307,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${r.key}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {Object.values(dict.teamInstructionMappings).map((ti) => (
@@ -324,8 +325,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-slate-400"> → </span>
                   <span className="text-white font-medium">{ti.label}</span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key),
@@ -333,10 +333,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${ti.key}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {Object.values(dict.governanceOffsetRules).map((gr) => (
@@ -353,8 +353,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     {gr.targetField} ({gr.encoding})
                   </span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id),
@@ -362,10 +361,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${gr.id}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
           </div>

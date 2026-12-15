@@ -21,6 +21,9 @@ export const DEFAULT_AI_TIMEOUT_MS = 45_000;
 export const DEEP_AI_TIMEOUT_MS = 60_000;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_CONTEXT_CHARS = 18_000; // Matches 15.5k liveAppContext + headroom so Squad Profiles & Journey are never truncated
+export const MAX_CLUB_NAME_CHARS = 200;
+export const MAX_MESSAGE_CHARS = 8_000;
+export const MAX_ACTIVE_SHAPE_CHARS = 100;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 60;
 
