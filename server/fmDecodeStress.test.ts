@@ -868,4 +868,74 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       await abortSrv.close();
     }
   });
+
+  it('enforces per-IP upload slot cap atomically across a concurrent burst of 30 /decode-save/init requests', async () => {
+    const dummyMapperPath = path.join(os.tmpdir(), `fm27-stress-burst-${crypto.randomUUID()}.py`);
+    tempScripts.push(dummyMapperPath);
+    await fs.promises.writeFile(dummyMapperPath, 'import sys\nsys.stdout.write("{}")\n', 'utf8');
+
+    const srv = await startDecodeServer(dummyMapperPath);
+    try {
+      const tmpDir = path.resolve(os.tmpdir());
+      const saveFileRe = /^fm27-save-[0-9a-f-]{36}\.fm$/i;
+      const beforeFiles = new Set(
+        (await fs.promises.readdir(tmpDir)).filter((name) => saveFileRe.test(name)),
+      );
+
+      const requests = Array.from({ length: 30 }, () =>
+        fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 16 }),
+        }).then(async (res) => ({
+          status: res.status,
+          body: (await res.json().catch(() => null)) as { uploadId?: string } | null,
+        })),
+      );
+      const results = await Promise.all(requests);
+
+      const okResponses = results.filter((r) => r.status === 200);
+      const rateLimitedResponses = results.filter((r) => r.status === 429);
+
+      assert.ok(
+        okResponses.length <= 2,
+        `expected at most 2 HTTP 200 responses, got ${okResponses.length}`,
+      );
+      assert.equal(okResponses.length, 2, 'expected exactly 2 accepted uploads for the IP cap');
+      assert.ok(
+        rateLimitedResponses.length >= 28,
+        `expected at least 28 HTTP 429 responses, got ${rateLimitedResponses.length}`,
+      );
+      assert.equal(
+        okResponses.length + rateLimitedResponses.length,
+        30,
+        'all 30 concurrent init responses should be either 200 or 429',
+      );
+
+      const afterFiles = (await fs.promises.readdir(tmpDir)).filter(
+        (name) => saveFileRe.test(name) && !beforeFiles.has(name),
+      );
+      assert.ok(
+        afterFiles.length <= 2,
+        `expected at most 2 temporary .fm files created, found ${afterFiles.length}`,
+      );
+      assert.equal(afterFiles.length, okResponses.length);
+
+      for (const r of okResponses) {
+        assert.ok(r.body?.uploadId, 'accepted init response must include uploadId');
+        const delRes = await fetch(
+          `${srv.baseUrl}/api/fm27/decode-save/upload/${r.body.uploadId}`,
+          { method: 'DELETE' },
+        );
+        assert.equal(delRes.status, 200);
+      }
+
+      const remainingFiles = (await fs.promises.readdir(tmpDir)).filter(
+        (name) => saveFileRe.test(name) && !beforeFiles.has(name),
+      );
+      assert.equal(remainingFiles.length, 0, 'all temporary .fm files must be unlinked on cleanup');
+    } finally {
+      await srv.close();
+    }
+  });
 });
