@@ -7,6 +7,7 @@ import type {
   AttachedFmFile,
 } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
+import { StatusBanner } from './StatusBanner';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, {
   Suspense,
@@ -1686,38 +1687,51 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {cacheHitNotice && (
         <div className="px-3.5 sm:px-5 pt-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <p className="min-w-0 flex-1 break-words leading-relaxed">{cacheHitNotice}</p>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {cacheHitFile && !fmDecodeStage && (
+          <StatusBanner
+            severity="success"
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
+            bodyClassName="flex items-center gap-2 min-w-0 flex-1"
+            actionsClassName="flex items-center gap-1.5 shrink-0"
+            icon={
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+            }
+            message={
+              <p className="min-w-0 flex-1 break-words leading-relaxed">{cacheHitNotice}</p>
+            }
+            actions={
+              <>
+                {cacheHitFile && !fmDecodeStage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fileToRefresh = cacheHitFile;
+                      setCacheHitNotice(null);
+                      setCacheHitFile(null);
+                      void processIncomingFiles([fileToRefresh], { forceRefresh: true });
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Re-decode fresh</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    const fileToRefresh = cacheHitFile;
                     setCacheHitNotice(null);
                     setCacheHitFile(null);
-                    void processIncomingFiles([fileToRefresh], { forceRefresh: true });
                   }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  aria-label="Dismiss cache notice"
                 >
-                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                  <span>Re-decode fresh</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setCacheHitNotice(null);
-                  setCacheHitFile(null);
-                }}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                aria-label="Dismiss cache notice"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+              </>
+            }
+          />
         </div>
       )}
 

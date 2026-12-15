@@ -17,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
+import { StatusBanner } from '../StatusBanner';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
 import type { PlayerRecord } from '../../types/fm27';
 import type { PersistedImportedTrainingSchedule } from '../../services/fmStorage';
@@ -235,11 +236,11 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           </div>
         </div>
 
-        {importError && (
-          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
-            {importError}
-          </div>
-        )}
+        <StatusBanner
+          severity="error"
+          message={importError}
+          className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+        />
 
         {/* Intensity & Fatigue Summary Bar */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2.5">
