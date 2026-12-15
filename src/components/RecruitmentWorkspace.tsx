@@ -279,50 +279,102 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     setDeepScoutTarget(target);
   };
 
+  const financesBalanceNum = finances?.balanceNum;
+  const financesWagePayrollWeekly = finances?.wagePayrollWeekly;
+  const financesWageBudgetWeekly = finances?.wageBudgetWeekly;
+  const financesTransferBudgetRemaining = finances?.transferBudgetRemaining;
+  const resolvedMonthlyBurnRate =
+    finances?.monthlyBurnRate ?? financialRunway?.monthlyBurnRate ?? null;
+
+  const normalizedFinances = useMemo<ClubFinancialInput>(
+    () => ({
+      balanceNum: financesBalanceNum,
+      wagePayrollWeekly: financesWagePayrollWeekly,
+      wageBudgetWeekly: financesWageBudgetWeekly,
+      transferBudgetRemaining: financesTransferBudgetRemaining,
+      balanceLabel: balance,
+      wageSpendLabel: wageSpend,
+      monthlyBurnRate: resolvedMonthlyBurnRate,
+    }),
+    [
+      financesBalanceNum,
+      financesWagePayrollWeekly,
+      financesWageBudgetWeekly,
+      financesTransferBudgetRemaining,
+      balance,
+      wageSpend,
+      resolvedMonthlyBurnRate,
+    ]
+  );
+
+  const leagueCompetitionName = leagueContext?.competitionName;
+  const leaguePosition = leagueContext?.leaguePosition;
+  const leagueTotalClubs = leagueContext?.totalClubs;
+  const leaguePoints = leagueContext?.points;
+  const leaguePlayed = leagueContext?.played;
+  const resolvedCompetitionRules =
+    leagueContext?.competitionRules ?? competitionRules ?? null;
+  const resolvedTransferWindowOpen =
+    leagueContext?.transferWindowOpen ??
+    (typeof transferWindows?.isOpen === 'boolean' ? transferWindows.isOpen : null);
+  const resolvedBoardObjectiveSummary =
+    leagueContext?.boardObjectiveSummary ??
+    governance?.boardObjectives?.[0]?.target ??
+    null;
+  const leagueMentoringGroups = leagueContext?.mentoringGroups;
+  const leagueCaptainNames = leagueContext?.captainNames;
+  const governanceCaptainName = governance?.captaincy?.captainName ?? null;
+  const governanceViceCaptainName = governance?.captaincy?.viceCaptainName ?? null;
+
+  const normalizedLeagueContext = useMemo<ClubLeagueContextInput>(
+    () => ({
+      competitionName: leagueCompetitionName,
+      leaguePosition,
+      totalClubs: leagueTotalClubs,
+      points: leaguePoints,
+      played: leaguePlayed,
+      competitionRules: resolvedCompetitionRules,
+      transferWindowOpen: resolvedTransferWindowOpen,
+      boardObjectiveSummary: resolvedBoardObjectiveSummary,
+      mentoringGroups: leagueMentoringGroups,
+      captainNames:
+        leagueCaptainNames ??
+        [governanceCaptainName, governanceViceCaptainName].filter(
+          (n): n is string => Boolean(n && n.trim())
+        ),
+    }),
+    [
+      leagueCompetitionName,
+      leaguePosition,
+      leagueTotalClubs,
+      leaguePoints,
+      leaguePlayed,
+      resolvedCompetitionRules,
+      resolvedTransferWindowOpen,
+      resolvedBoardObjectiveSummary,
+      leagueMentoringGroups,
+      leagueCaptainNames,
+      governanceCaptainName,
+      governanceViceCaptainName,
+    ]
+  );
+
   // Always audit the full club roster so Senior / Youth / Out-on-Loan splits and U21 successor paths stay unified.
   const audit = useMemo(
     () =>
       buildSquadTransferAudit(
         players,
         saveDate,
-        {
-          ...finances,
-          balanceLabel: balance,
-          wageSpendLabel: wageSpend,
-          monthlyBurnRate:
-            finances?.monthlyBurnRate ?? financialRunway?.monthlyBurnRate ?? null,
-        },
+        normalizedFinances,
         divisionBenchmarks,
-        {
-          ...leagueContext,
-          competitionRules: leagueContext?.competitionRules ?? competitionRules ?? null,
-          transferWindowOpen:
-            leagueContext?.transferWindowOpen ??
-            (typeof transferWindows?.isOpen === 'boolean' ? transferWindows.isOpen : null),
-          boardObjectiveSummary:
-            leagueContext?.boardObjectiveSummary ??
-            governance?.boardObjectives?.[0]?.target ??
-            null,
-          captainNames:
-            leagueContext?.captainNames ??
-            ([
-              governance?.captaincy?.captainName,
-              governance?.captaincy?.viceCaptainName,
-            ].filter((n): n is string => Boolean(n && n.trim())) || undefined),
-        }
+        normalizedLeagueContext
       ),
     [
       players,
       saveDate,
-      finances,
-      balance,
-      wageSpend,
-      financialRunway,
+      normalizedFinances,
       divisionBenchmarks,
-      leagueContext,
-      competitionRules,
-      transferWindows,
-      governance,
+      normalizedLeagueContext,
     ]
   );
 
@@ -554,7 +606,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         divisionBenchmarks,
         lastMatchTactic,
         clubDnaWeights,
-        transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
+        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
       }),
     [
       targetsWithQuotes,
@@ -563,7 +615,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       divisionBenchmarks,
       lastMatchTactic,
       clubDnaWeights,
-      finances?.transferBudgetRemaining,
+      normalizedFinances.transferBudgetRemaining,
     ]
   );
 
