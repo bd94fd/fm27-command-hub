@@ -253,7 +253,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               <select
                 value={posFilter}
                 onChange={(e) => setPosFilter(e.target.value)}
-                className="min-w-0 flex-1 sm:flex-none min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 aria-label="Filter shortlist by position"
               >
                 <option value="ALL">All Pos</option>
@@ -469,7 +469,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleToggleCompareTray(target)}
-                    className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                    className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       inCompareTray
                         ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                         : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -480,7 +480,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setCompareTarget(target)}
-                    className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
+                    className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
                   >
                     <GitCompare className="h-3 w-3 shrink-0" />
                     <span>Compare</span>
@@ -489,7 +489,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onLogAgentQuote(target)}
-                      className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                      className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                         quote
                           ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
                           : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -501,7 +501,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleToggleTrack(target)}
-                    className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                    className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                       isPinned
                         ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                         : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
@@ -578,7 +578,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCompareTarget(target)}
-                      className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                      className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
                     >
                       <GitCompare className="h-3 w-3 shrink-0" />
                       <span>VS Starter</span>
@@ -587,7 +587,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRelaxFilter(nm.relaxAction!)}
-                        className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
+                        className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
                       >
                         {nm.relaxAction.label}
                       </button>
@@ -617,7 +617,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
                     )
                   }
-                  className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                  className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                 >
                   Show {nextStep} More
                 </button>
@@ -625,7 +625,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setVisibleLimit(filteredItems.length)}
-                    className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                   >
                     Show All ({filteredItems.length})
                   </button>

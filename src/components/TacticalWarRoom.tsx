@@ -324,7 +324,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 setSubTab(tab.id);
                 onSubTabChange?.(tab.id);
               }}
-              className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 active
                   ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -339,7 +339,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           <button
             type="button"
             onClick={() => onOpenKnowledgeBase('__playbook__')}
-            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
+            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
           >
             <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span>{CANONICAL_LABELS.knowledgeBase}</span>
@@ -361,7 +361,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={!includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(false)}
-                  className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     !includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
@@ -372,7 +372,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(true)}
-                  className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
@@ -387,7 +387,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <ToggleButton
                 pressed={companionMode}
                 onClick={() => setCompanionMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 min-h-[36px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
                   companionMode
                     ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
                     : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
