@@ -5,23 +5,15 @@ import { DecodedFmSavePayload, WORKER_CACHE_BUSTER } from '../utils/fmSaveHydrat
 export const WORKER_INACTIVITY_TIMEOUT_MS = 150_000;
 export const WORKER_HARD_CEILING_MS = 480_000;
 
-export type FmSavePayloadUnion = DecodedFmSavePayload;
-
-export interface CheckpointSnapshot<T extends FmSavePayloadUnion = FmSavePayloadUnion> {
+export interface CheckpointSnapshot<T extends DecodedFmSavePayload = DecodedFmSavePayload> {
   stage: string;
   payload: T;
 }
 
-export function isValidSquadCheckpoint(payload: unknown): payload is FmSavePayloadUnion {
+export function isValidSquadCheckpoint(payload: unknown): payload is DecodedFmSavePayload {
   if (!payload || typeof payload !== 'object') return false;
-  const candidate = payload as { players?: unknown; squad?: unknown };
-  if (Array.isArray(candidate.players) && candidate.players.length > 0) {
-    return true;
-  }
-  if (Array.isArray(candidate.squad) && candidate.squad.length > 0) {
-    return true;
-  }
-  return false;
+  const candidate = payload as { players?: unknown };
+  return Array.isArray(candidate.players) && candidate.players.length > 0;
 }
 
 export function formatCheckpointStageLabel(stage: string): string {
@@ -64,7 +56,7 @@ export function buildCheckpointRecoveryWarning(
   return `Checkpoint recovery (${checkpointDesc}): "${stalledStageLabel}" failed at ${safeElapsed}s total — preserved decoded squad & earlier stages.`;
 }
 
-export function applyCheckpointRecoveryWarning<T extends FmSavePayloadUnion>(
+export function applyCheckpointRecoveryWarning<T extends DecodedFmSavePayload>(
   checkpointPayload: T,
   warning: string,
   totalElapsedMs?: number
@@ -201,7 +193,7 @@ export class FmSaveWorkerClient {
       onProgress?: (progress: WorkerProgressEvent) => void;
       onCheckpoint?: (checkpoint: CheckpointSnapshot) => void;
     }
-  ): Promise<FmSavePayloadUnion> {
+  ): Promise<DecodedFmSavePayload> {
     this.cancelActiveJob('New parse job initiated');
     // Terminate any previous completed worker so its Pyodide WASM heap is released before spawning a new one
     if (this.worker) {
@@ -217,7 +209,7 @@ export class FmSaveWorkerClient {
     this.isJobActive = true;
     this.worker = this.workerFactory(`/fm-save-worker.js${WORKER_CACHE_BUSTER}`);
 
-    return new Promise<FmSavePayloadUnion>((resolve, reject) => {
+    return new Promise<DecodedFmSavePayload>((resolve, reject) => {
       const startedAtMs = Date.now();
       let lastStageLabel = 'Initializing local .fm reader';
       let latestCheckpoint: CheckpointSnapshot | null = null;
@@ -418,7 +410,7 @@ export class FmSaveWorkerClient {
           this.clearWatchdogs();
           this.isJobActive = false;
           this.activeReject = null;
-          resolve((data.payload || data.data) as FmSavePayloadUnion);
+          resolve((data.payload || data.data) as DecodedFmSavePayload);
           return;
         }
 

@@ -147,36 +147,38 @@ test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {
 });
 
 test('runBackupImportFile calls onImportFailed on empty or whitespace-only backup files', async () => {
-  let failedCalls = 0;
-  let importedCalls = 0;
-  let pendingLoad: Promise<void> | void = undefined;
-  const fakeReader: BackupFileReaderLike = {
-    onload: null,
-    onerror: null,
-    readAsText() {
-      pendingLoad = this.onload?.({ target: { result: '   ' } });
-    },
-  };
-
-  runBackupImportFile(
-    new Blob(['   ']),
-    {
-      onImport: () => {
-        importedCalls += 1;
+  for (const content of ['', '   \n\t  ']) {
+    let failedCalls = 0;
+    let importedCalls = 0;
+    let pendingLoad: Promise<void> | void = undefined;
+    const fakeReader: BackupFileReaderLike = {
+      onload: null,
+      onerror: null,
+      readAsText() {
+        pendingLoad = this.onload?.({ target: { result: content } });
       },
-      onImportFailed: () => {
-        failedCalls += 1;
-      },
-    },
-    { createReader: () => fakeReader }
-  );
-  await pendingLoad;
+    };
 
-  assert.equal(importedCalls, 0);
-  assert.equal(failedCalls, 1);
+    runBackupImportFile(
+      new Blob([content]),
+      {
+        onImport: () => {
+          importedCalls += 1;
+        },
+        onImportFailed: () => {
+          failedCalls += 1;
+        },
+      },
+      { createReader: () => fakeReader }
+    );
+    await pendingLoad;
+
+    assert.equal(importedCalls, 0);
+    assert.equal(failedCalls, 1);
+  }
 });
 
-test('runBackupImportFile imports valid JSON and calls onImportFailed when parsing fails', async () => {
+test('runBackupImportFile imports valid JSON and calls onImportFailed when parsing fails or throws', async () => {
   const importedPayloads: FmHubPersistedState[] = [];
   let failedCalls = 0;
   let pendingLoad: Promise<void> | void = undefined;
@@ -233,4 +235,35 @@ test('runBackupImportFile imports valid JSON and calls onImportFailed when parsi
   );
   await pendingLoad;
   assert.equal(failedCalls, 1);
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const readerThrows: BackupFileReaderLike = {
+      onload: null,
+      onerror: null,
+      readAsText() {
+        pendingLoad = this.onload?.({ target: { result: '{"corrupt":true}' } });
+      },
+    };
+    runBackupImportFile(
+      new Blob(['{"corrupt":true}']),
+      {
+        onImport: (state) => importedPayloads.push(state),
+        onImportFailed: () => {
+          failedCalls += 1;
+        },
+      },
+      {
+        createReader: () => readerThrows,
+        importJson: async () => {
+          throw new Error('Corrupted JSON');
+        },
+      }
+    );
+    await pendingLoad;
+    assert.equal(failedCalls, 2);
+  } finally {
+    console.warn = originalWarn;
+  }
 });

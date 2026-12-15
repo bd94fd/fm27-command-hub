@@ -1,6 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
 import { RecruitmentTarget, clampAttributeValue } from '../types/fmSave';
-import { formatClubMoney } from './clubFinances';
 import {
   IN_POSSESSION_ROLES,
   doesPlayerMatchRolePositionGroup,
@@ -9,8 +8,6 @@ import {
 import { formatNation } from './squadViewHelpers';
 
 export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
-export type ScoutAgeBand = 'ALL' | 'U23' | '23-28' | '29+';
-export type ScoutContractFilter = 'ALL' | 'FREE' | 'LOAN' | 'EXPIRING';
 
 export interface TargetAttributeChip {
   label: string;
@@ -60,27 +57,6 @@ export interface TargetContractDisplay {
   primaryLabel: string;
   wageLabel: string | null;
   trialBadge: string | null;
-}
-
-export type MoneyballValueTier = 'Bargain' | 'Strong Value' | 'Fair' | 'Overpriced';
-
-export interface MoneyballValueRating {
-  score: number; // 0-100 zero-CA/PA value score
-  tier: MoneyballValueTier;
-  threeYearCostEur: number;
-  costLabel: string;
-  summary: string;
-}
-
-export interface EnrichedRecruitmentTarget {
-  target: RecruitmentTarget;
-  posGroup: Exclude<ScoutPositionGroup, 'ALL'>;
-  bestRole: TargetRoleFit;
-  archetype: PlaybookArchetypeMatch;
-  relevantAttributes: TargetAttributeChip[];
-  depth: TargetDepthEvaluation;
-  contractDisplay: TargetContractDisplay;
-  moneyball: MoneyballValueRating;
 }
 
 type PositionSlot = 'GK' | 'DC' | 'FB' | 'DM_MC' | 'AM_W' | 'ST';
@@ -988,163 +964,4 @@ export function formatTargetContractSummary(
     wageLabel,
     trialBadge: null,
   };
-}
-
-export function matchesAgeBand(age: number | null, band: ScoutAgeBand): boolean {
-  if (band === 'ALL') return true;
-  if (age === null) return false;
-  if (band === 'U23') return age <= 22;
-  if (band === '23-28') return age >= 23 && age <= 28;
-  return age >= 29;
-}
-
-/**
- * Computes a zero-CA/PA Moneyball Value Score (0-100) comparing FM27 role fit,
- * playbook archetype fit, and age curve against 3-year (or 1-season loan) wage commitment
- * calibrated to the current squad's median weekly wage.
- */
-export function computeMoneyballValueScore(params: {
-  target: RecruitmentTarget;
-  bestRoleFitPct: number;
-  archetypeScore: number;
-  squadPlayers: PlayerRecord[];
-}): MoneyballValueRating {
-  const { target, bestRoleFitPct, archetypeScore, squadPlayers } = params;
-  const weeklyWage = Math.max(0, target.demandedWageEur || 0);
-  const weeksMultiplier = target.isLoanCandidate ? 44 : 156;
-  const threeYearCostEur = Math.round(weeklyWage * weeksMultiplier);
-
-  const squadWages = squadPlayers
-    .map((p) => p.wagePw || 0)
-    .filter((w) => w > 0)
-    .sort((a, b) => a - b);
-  const medianSquadWage =
-    squadWages.length > 0
-      ? squadWages[Math.floor(squadWages.length / 2)]
-      : 1000;
-
-  // Age curve: U23 carries resale/growth upside, 23-28 peak, 29+ depreciating
-  const ageBonus =
-    target.age === null
-      ? 0
-      : target.age <= 22
-        ? 92
-        : target.age <= 26
-          ? 82
-          : target.age <= 29
-            ? 68
-            : 48;
-
-  const qualityScore =
-    bestRoleFitPct * 0.55 + archetypeScore * 0.25 + ageBonus * 0.2;
-
-  // Relative wage ratio vs squad median (free agents, loans, and Bosmans have £0 transfer fee)
-  const wageRatio = weeklyWage > 0 ? weeklyWage / Math.max(180, medianSquadWage) : 0.35;
-  const costPenalty = Math.max(0, (wageRatio - 1.0) * 22);
-  const contractTypeBonus = target.isFreeAgent
-    ? 6
-    : target.isLoanCandidate
-      ? 5
-      : target.contractExpiryMonths <= 6
-        ? 4
-        : 0;
-
-  const score = Math.max(
-    0,
-    Math.min(100, Math.round(qualityScore + contractTypeBonus - costPenalty))
-  );
-
-  const tier: MoneyballValueTier =
-    score >= 78
-      ? 'Bargain'
-      : score >= 65
-        ? 'Strong Value'
-        : score >= 50
-          ? 'Fair'
-          : 'Overpriced';
-
-  const periodSuffix = target.isLoanCandidate ? '/ 1y loan' : '/ 3y';
-  const costLabel =
-    threeYearCostEur > 0
-      ? `${formatClubMoney(threeYearCostEur)} ${periodSuffix}`
-      : target.isLoanCandidate
-        ? '0% Wage Loan'
-        : 'Trial / Low Wage';
-
-  const summary = `${tier} (${score}/100) · ${costLabel}`;
-  return { score, tier, threeYearCostEur, costLabel, summary };
-}
-
-export function enrichAndFilterScoutedTargets(params: {
-  targets: RecruitmentTarget[];
-  squadPlayers: PlayerRecord[];
-  posGroup: ScoutPositionGroup;
-  ageBand: ScoutAgeBand;
-  contractFilter: ScoutContractFilter;
-  genuineGapsOnly: boolean;
-  searchQuery: string;
-}): EnrichedRecruitmentTarget[] {
-  const {
-    targets,
-    squadPlayers,
-    posGroup,
-    ageBand,
-    contractFilter,
-    genuineGapsOnly,
-    searchQuery,
-  } = params;
-  const q = searchQuery.trim().toLowerCase();
-
-  const enriched: EnrichedRecruitmentTarget[] = targets.map((target) => {
-    const bestRole = computeTargetBestRoleFit(target);
-    const archetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
-    return {
-      target,
-      posGroup: getPositionGroup(target.primaryPosition),
-      bestRole,
-      archetype,
-      relevantAttributes: getPositionRelevantAttributes(target),
-      depth: evaluateTargetSquadDepth(target.primaryPosition, squadPlayers),
-      contractDisplay: formatTargetContractSummary(target),
-      moneyball: computeMoneyballValueScore({
-        target,
-        bestRoleFitPct: bestRole.fitPct,
-        archetypeScore: archetype.score,
-        squadPlayers,
-      }),
-    };
-  });
-
-  const filtered = enriched.filter((item) => {
-    if (posGroup !== 'ALL' && item.posGroup !== posGroup) return false;
-    if (!matchesAgeBand(item.target.age, ageBand)) return false;
-    if (contractFilter === 'FREE' && !item.target.isFreeAgent) return false;
-    if (contractFilter === 'LOAN' && !item.target.isLoanCandidate) return false;
-    if (
-      contractFilter === 'EXPIRING' &&
-      (item.target.isFreeAgent || item.target.isLoanCandidate)
-    ) {
-      return false;
-    }
-    if (genuineGapsOnly && !item.depth.isGenuineGap) return false;
-    if (q) {
-      const hay =
-        `${item.target.name} ${item.target.primaryPosition} ${item.target.nationality} ${item.target.currentClub || ''} ${item.bestRole.roleName} ${item.archetype.name} ${item.target.isLoanCandidate ? 'loan' : ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  // Default sort: Fills Genuine Gap first, then Role Fit % desc, then younger age first
-  filtered.sort((a, b) => {
-    if (a.depth.isGenuineGap !== b.depth.isGenuineGap) {
-      return a.depth.isGenuineGap ? -1 : 1;
-    }
-    if (b.bestRole.fitPct !== a.bestRole.fitPct) {
-      return b.bestRole.fitPct - a.bestRole.fitPct;
-    }
-    return (a.target.age ?? Number.POSITIVE_INFINITY) - (b.target.age ?? Number.POSITIVE_INFINITY);
-  });
-
-  return filtered;
 }

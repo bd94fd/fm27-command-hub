@@ -122,6 +122,17 @@ test('persistSnapshotWithFeedback surfaces rejected storage writes and ignores c
     assert.equal(failed, false);
     assert.deepEqual(failureReasons, [DEFAULT_PERSIST_FAILED_REASON]);
 
+    // Second consecutive rejection is throttled
+    await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef,
+      saveFn: async () => {
+        throw new Error('Second error in streak');
+      },
+    });
+    assert.equal(failureReasons.length, 1);
+
     // Cancelled flush does not notify even on a fresh failure streak
     const freshRef = { current: false };
     await persistSnapshotWithFeedback(snapshot, {
