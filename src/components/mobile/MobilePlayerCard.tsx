@@ -14,8 +14,15 @@ import type { PlayerRecord } from '../../types/fm27';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import {
   buildPlayerCardSignals,
-  type PlayerCardSignalTone,
 } from '../../utils/mobilePlayerCardSignals';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  getStatusBadgeClass,
+  mapLegacyColorToSemanticTone,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
+import { StatusPillOverflow } from '../StatusPillOverflow';
 
 export interface MobilePlayerCardProps {
   player: PlayerRecord;
@@ -34,21 +41,14 @@ export interface MobilePlayerCardProps {
   onCompare?: (player: PlayerRecord) => void;
 }
 
-const VERDICT_TONE_CLS: Record<MobilePlayerCardProps['verdictTone'], string> = {
-  emerald: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300',
-  sky: 'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-300',
-  amber: 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300',
-  rose: 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300',
-  slate: 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300',
-};
-
-const SIGNAL_TONE_CLS: Record<PlayerCardSignalTone, string> = {
-  rose: 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300',
-  amber: 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300',
-  emerald: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300',
-  sky: 'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-300',
-  indigo: 'bg-indigo-500/15 border-indigo-500/40 text-indigo-800 dark:text-indigo-300',
-  cyan: 'bg-cyan-500/15 border-cyan-500/40 text-cyan-800 dark:text-cyan-300',
+const getSignalPriority = (id: string): number => {
+  if (id === 'banned' || id === 'injured') return STATUS_PRIORITY.availabilityCritical;
+  if (id === 'cup-ban') return STATUS_PRIORITY.availabilityWarning;
+  if (id === 'contract-critical') return STATUS_PRIORITY.contractCritical;
+  if (id === 'contract-warning') return STATUS_PRIORITY.contractWarning;
+  if (id === 'surplus') return STATUS_PRIORITY.verdictOrFit;
+  if (id === 'loan' || id === 'trial') return STATUS_PRIORITY.availabilityInfo;
+  return STATUS_PRIORITY.secondaryMeta;
 };
 
 export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
@@ -67,15 +67,35 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
   onSelect,
   onCompare,
 }) => {
-  const signals = buildPlayerCardSignals({
-    player: p,
-    isBanned,
-    activeBanMatches,
-    hasOtherCompBan,
-    isInjured,
-    monthsLeft,
-    isSurplus,
-  });
+  const signals = buildPlayerCardSignals(
+    {
+      player: p,
+      isBanned,
+      activeBanMatches,
+      hasOtherCompBan,
+      isInjured,
+      monthsLeft,
+      isSurplus,
+    },
+    { maxSignals: Number.POSITIVE_INFINITY }
+  );
+
+  const statusPills: PrioritizedStatusPill[] = [
+    ...signals.map((sig) => ({
+      id: sig.id,
+      label: sig.shortLabel,
+      ariaLabel: sig.ariaLabel,
+      tone: mapLegacyColorToSemanticTone(sig.tone),
+      priority: getSignalPriority(sig.id),
+    })),
+    {
+      id: 'verdict',
+      label: verdictLabel,
+      ariaLabel: verdictLabel,
+      tone: mapLegacyColorToSemanticTone(verdictTone),
+      priority: STATUS_PRIORITY.verdictOrFit,
+    },
+  ];
 
   const numericApps = parseInt(String(p.apps || '0'), 10) || 0;
   const seasonSummary =
@@ -137,37 +157,24 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             </div>
           </div>
 
-          {/* Line 2: Single verdict badge + IP/OOP role + max-3 signal rail */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                className={`rounded-md border px-1.5 py-0.5 text-2xs font-bold shrink-0 ${VERDICT_TONE_CLS[verdictTone]}`}
-              >
-                {verdictLabel}
-              </span>
-              {(p.ipRole || p.oopRole) && (
-                <span className="text-slate-500 dark:text-slate-400 truncate">
-                  {p.ipRole}
-                  {p.oopRole ? ` / ${p.oopRole}` : ''}
-                </span>
-              )}
+          {/* Line 2: IP/OOP role (inside tap button) */}
+          {(p.ipRole || p.oopRole) && (
+            <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              {p.ipRole}
+              {p.oopRole ? ` / ${p.oopRole}` : ''}
             </div>
-            {signals.length > 0 && (
-              <div className="flex items-center gap-1 shrink-0">
-                {signals.map((sig) => (
-                  <span
-                    key={sig.id}
-                    aria-label={sig.ariaLabel}
-                    title={sig.ariaLabel}
-                    className={`rounded-md border px-1.5 py-0.5 text-2xs font-mono font-bold whitespace-nowrap ${SIGNAL_TONE_CLS[sig.tone]}`}
-                  >
-                    {sig.shortLabel}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
         </button>
+
+        {/* Priority-capped status pills (max 2 visible + "+N more" overflow popover) */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro">
+          <StatusPillOverflow
+            pills={statusPills}
+            maxVisible={STATUS_PILL_CAPS.card}
+            popoverAriaLabel={`${p.name} status tags`}
+            size="xs"
+          />
+        </div>
 
         {/* Line 3: Compact metrics (left) + 1-tap VS trigger (right) */}
         <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between gap-2">
@@ -177,11 +184,15 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             className="flex-1 min-w-0 min-h-[44px] text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-micro cursor-pointer"
           >
             {activeSortBadge && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 whitespace-nowrap">
-                <span className="text-2xs uppercase text-emerald-700 dark:text-emerald-300 font-semibold">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 whitespace-nowrap ${getStatusBadgeClass(
+                  'neutral'
+                )}`}
+              >
+                <span className="text-2xs uppercase text-slate-500 dark:text-slate-400 font-semibold">
                   {activeSortBadge.label}
                 </span>
-                <span className="text-xs font-mono font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
+                <span className="text-xs font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">
                   {activeSortBadge.value}
                 </span>
               </span>
@@ -199,7 +210,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               onClick={() => onCompare(p)}
               aria-label={`VS — Compare ${p.name}`}
               title={`Compare ${p.name} head-to-head`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ArrowLeftRight aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span>VS</span>

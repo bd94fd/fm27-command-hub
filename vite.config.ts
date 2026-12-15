@@ -452,7 +452,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|KpiTile|DataTable)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|KpiTile|DataTable|StatusPillOverflow)\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

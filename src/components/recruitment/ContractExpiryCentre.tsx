@@ -15,6 +15,7 @@ import {
   SortDirection,
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
+import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 
 interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
@@ -80,7 +81,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   return (
     <section
       aria-labelledby="contract-centre-heading"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 space-y-3"
+      className="space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -139,40 +140,35 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
       {summary.rows.length === 0 ? null : (
         <>
-          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-              <dt className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Wage at risk
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-bold text-amber-600 dark:text-amber-300 tabular-nums truncate">
-                {money(summary.weeklyWageAtRisk)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-              <dt className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Kept if renewed
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums truncate">
-                {money(summary.renewedWeeklyWage)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-              <dt className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Freed if sold or released
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-300 tabular-nums truncate">
-                {money(summary.soldWeeklyWage + summary.releasedWeeklyWage)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-              <dt className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Fees to recover
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-bold text-sky-600 dark:text-sky-300 tabular-nums truncate">
-                {formatCompactCurrency(summary.soldValue)}
-              </dd>
-            </div>
-          </dl>
+          <InlineMetricStrip
+            ariaLabel="Expiring contract wage summary"
+            items={[
+              {
+                id: 'wage-at-risk',
+                label: 'Wage at risk',
+                value: money(summary.weeklyWageAtRisk),
+                valueClassName: 'text-amber-600 dark:text-amber-300',
+              },
+              {
+                id: 'kept-renewed',
+                label: 'Kept if renewed',
+                value: money(summary.renewedWeeklyWage),
+                valueClassName: 'text-slate-800 dark:text-slate-100',
+              },
+              {
+                id: 'freed-sold',
+                label: 'Freed if sold or released',
+                value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage),
+                valueClassName: 'text-emerald-600 dark:text-emerald-300',
+              },
+              {
+                id: 'fees-recover',
+                label: 'Fees to recover',
+                value: formatCompactCurrency(summary.soldValue),
+                valueClassName: 'text-sky-600 dark:text-sky-300',
+              },
+            ]}
+          />
 
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {summary.undecidedCount === 0

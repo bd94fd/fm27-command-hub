@@ -18,6 +18,7 @@ import {
 } from '../../utils/metaScoreEngine';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
+import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
 
 const META_TIER_LEGEND: Array<{
   tier: PlayerMetaEvaluation['tier'];
@@ -290,8 +291,10 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
           if (!supportsHover() || pinned) return;
           close();
         }}
-        className={`rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 min-h-[36px] text-xs font-semibold text-emerald-300 inline-flex items-center justify-center gap-1 cursor-pointer hover:bg-emerald-500/25 hover:border-emerald-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${className}`}
-        title="Tap or hover to see how the Meta rating works"
+        className={`rounded-md border px-2 py-0.5 min-h-[36px] sm:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
+          getMetaTierTone(meta.tier)
+        )} ${className}`}
+        title={`Meta tier: ${meta.tier} — tap or hover to see how the Meta rating works`}
       >
         <span className="whitespace-nowrap">
           Meta {meta.metaScore.toFixed(1)}
@@ -310,7 +313,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
               tabIndex={-1}
               aria-label="About the Meta rating"
               style={{ position: 'fixed', top: position.top, left: position.left, width }}
-              className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-emerald-500/35 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
+              className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
             >
               <MetaExplainer
                 player={player}

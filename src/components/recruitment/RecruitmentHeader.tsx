@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
 import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
-import { KpiStrip, KpiTile } from '../KpiTile';
+import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { SectionHeading } from '../ui/SectionHeading';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
@@ -56,6 +56,12 @@ interface RecruitmentHeaderProps {
   trackedTargets: RecruitmentTarget[];
   tabIdPrefix?: string;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
+  /**
+   * 'header' renders the single-row shell header + sub-tabs + mobile summary drawer.
+   * 'rail' renders the recessed desktop Club Strategy & Finances rail (zero nested cards).
+   * 'full' (default) renders both together for backwards-compatible callers/tests.
+   */
+  layoutMode?: 'full' | 'header' | 'rail';
 }
 
 export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
@@ -83,6 +89,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   trackedTargets,
   tabIdPrefix = 'transfers-views',
   onOpenKnowledgeBase,
+  layoutMode = 'full',
 }) => {
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
@@ -101,6 +108,336 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   }, [view]);
   const sectionTitle = 'Transfers & Audit';
 
+  const kpiItems: InlineMetricItem[] = [
+    {
+      id: 'balance-wage',
+      label: 'Bank Balance & Wage Cap',
+      value: clubProfile.balanceLabel,
+      valueClassName: clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400',
+      sublabel:
+        projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0
+          ? `${clubProfile.wageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${projectedWageRoom.projectedWageRoomLabel}`
+          : clubProfile.wageComplianceLabel,
+      sublabelClassName: 'font-mono tabular-nums text-slate-300',
+    },
+    {
+      id: 'renew-youth',
+      label: 'Renew / Youth Protection',
+      value: hasPlayers
+        ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
+        : '--',
+      valueClassName: 'text-emerald-400',
+      sublabel: hasPlayers
+        ? `${audit.countsByVerdict['Protect Youth Asset']} U21 protected · ${audit.expiringWithin12mCount} players ≤12m`
+        : undefined,
+    },
+    {
+      id: 'projected-savings',
+      label: 'Projected Savings (Unbanked)',
+      value: hasPlayers ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk` : '--',
+      valueClassName: 'text-amber-300',
+      sublabel: hasPlayers
+        ? `Banked: £${audit.actualBankedWeeklySavings.toLocaleString()}/wk · ${
+            audit.countsByVerdict['Sell / Transfer List'] +
+            audit.countsByVerdict['Replace Before Selling']
+          } sell · ${audit.countsByVerdict['Let Expire']} exit`
+        : undefined,
+    },
+    {
+      id: 'depth-succession',
+      label: 'Senior Depth & Succession',
+      value: hasPlayers
+        ? thinPositions.length > 0
+          ? thinPositions.map((b) => b.code).join(', ')
+          : successionGapPositions.length > 0
+            ? `U23: ${successionGapPositions.map((b) => b.code).join(', ')}`
+            : 'Balanced'
+        : '--',
+      valueClassName: 'text-sky-300',
+      sublabel: hasPlayers
+        ? `${audit.squadTierCounts.senior} Senior · ${audit.squadTierCounts.youthReserve} U21/Res${
+            audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''
+          }${
+            (audit.squadTierCounts.onTrial ?? 0) > 0
+              ? ` · ${audit.squadTierCounts.onTrial} Trial`
+              : ''
+          }`
+        : undefined,
+    },
+  ];
+
+  const strategyAndMetricsBlock = (
+    <div className="space-y-3">
+      {layoutMode === 'rail' && (
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
+          <SectionHeading level={2} scale="eyebrow" className="text-slate-600 dark:text-slate-300">
+            Club Strategy &amp; Finances
+          </SectionHeading>
+          <span className="text-2xs font-mono text-slate-500 dark:text-slate-400">{saveDate}</span>
+        </div>
+      )}
+
+      {hasPlayers && clubProfile.strategyHeadline && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+            {clubProfile.isInDebt && (
+              <TrendingDown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+            )}
+            <span
+              className={
+                clubProfile.isInDebt
+                  ? 'text-rose-300'
+                  : clubProfile.isMateriallyOverWageBudget
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
+              }
+            >
+              {clubProfile.strategyHeadline}
+            </span>
+          </div>
+          <ul className="space-y-0.5 text-micro text-slate-600 dark:text-slate-300">
+            {clubProfile.strategyBullets.map((b, idx) => (
+              <li key={idx} className="flex items-start gap-1.5">
+                <span className="text-slate-500">•</span>
+                <span>{b}</span>
+              </li>
+            ))}
+            {audit.tierBenchmarks.divisionDeficits.map((def, idx) => (
+              <li key={`div-${idx}`} className="flex items-start gap-1.5 text-amber-300">
+                <span className="text-amber-400">•</span>
+                <span>Division Benchmark Gap: {def}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Status chips (window, bids, runway) inside rail */}
+      {(transferWindows || activeOffersSummary || financialRunway) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
+            <span
+              className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold ${
+                transferWindows.isOpen
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-800 text-slate-400 border-slate-700'
+              }`}
+            >
+              {formatTransferWindowCountdown(transferWindows)}
+            </span>
+          )}
+          {activeOffersSummary && (
+            <span
+              title={activeOffersSummary}
+              className="rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
+            >
+              Active Bids ({activeTransferOffers.length})
+            </span>
+          )}
+          {financialRunway && (
+            <span
+              className={`inline-flex rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold tabular-nums ${
+                financialRunway.status === 'Critical'
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                  : financialRunway.status === 'Warning'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+              }`}
+            >
+              Runway: {financialRunway.status} ({financialRunway.runwayMonths < 999 ? `${financialRunway.runwayMonths}m` : 'Pos'})
+            </span>
+          )}
+        </div>
+      )}
+
+      <InlineMetricStrip
+        ariaLabel="Club financial and squad depth summary"
+        layout={layoutMode === 'rail' ? 'stacked' : 'horizontal'}
+        items={kpiItems}
+      />
+
+      {competitionRules && registrationCheck && hasPlayers && (
+        <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+            <span className="uppercase tracking-wider text-2xs text-slate-500 dark:text-slate-400">
+              Registration · {competitionRules.competitionName || 'League'}
+            </span>
+            {competitionRules.maxSquadSize !== null && (
+              <span className="font-mono text-slate-700 dark:text-slate-200">
+                {registrationCheck.countableSenior} / {competitionRules.maxSquadSize} Senior
+                {competitionRules.u21Exempt ? ` (${registrationCheck.u21Count} U21)` : ''}
+              </span>
+            )}
+          </div>
+          {registrationCheck.overLimit && (
+            <p className="text-rose-700 dark:text-rose-300 text-xs font-bold">
+              OVER LIMIT — trim or loan senior squad before registration lock
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs font-mono text-slate-500 dark:text-slate-400">
+            {competitionRules.minHomegrownClub !== null && (
+              <span>Min HGC: {competitionRules.minHomegrownClub}</span>
+            )}
+            {competitionRules.minHomegrownNation !== null && (
+              <span>Min HGN: {competitionRules.minHomegrownNation}</span>
+            )}
+            {competitionRules.maxForeignPlayers !== null && (
+              <span>Max Foreign: {competitionRules.maxForeignPlayers}</span>
+            )}
+            {competitionRules.matchdaySubsLimit !== null && (
+              <span>Subs: {competitionRules.matchdaySubsLimit}</span>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  if (layoutMode === 'rail') {
+    return strategyAndMetricsBlock;
+  }
+
+  const subTabsBar = (
+    <MobileSubTabBar
+      idPrefix={tabIdPrefix}
+      className="pt-0.5"
+      ariaLabel="Transfers views"
+      activeId={view}
+      onChange={setView}
+      items={[
+        {
+          id: 'decisions',
+          label: `Decisions (${
+            expiringPlayerCount +
+            expiringStaffCount +
+            audit.countsByVerdict['Sell / Transfer List'] +
+            audit.countsByVerdict['Replace Before Selling'] +
+            audit.countsByVerdict['Let Expire'] +
+            audit.loanAdvice.incomingLoanPriorities.length +
+            audit.loanAdvice.developmentLoansOut.length +
+            audit.loanAdvice.activeLoansMonitor.length +
+            audit.actionableNeedsCount
+          })`,
+          icon: <CalendarClock className="h-3.5 w-3.5" />,
+        },
+        {
+          id: 'shortlist',
+          label: `Shortlist (${scoutedTargets.length}${trackedTargets.length > 0 ? ` · ${trackedTargets.length} ★` : ''})`,
+          icon: <Bookmark className="h-3.5 w-3.5" />,
+        },
+        {
+          id: 'audit',
+          label: `Squad Audit (${scopedPlayerAdvice.length})`,
+          icon: <Sparkles className="h-3.5 w-3.5" />,
+        },
+      ]}
+    />
+  );
+
+  if (layoutMode === 'header') {
+    return (
+      <div className="flex flex-col gap-2">
+        {isMobileMd && !showMobileStrategy && (
+          <SectionHeading level={1} scale="page" className="sr-only md:hidden">
+            {sectionTitle}
+          </SectionHeading>
+        )}
+
+        {/* Single-row unified desktop header: Title + Scope + Sub-tabs */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+          <div className="hidden md:flex items-center gap-2 min-w-0">
+            <SectionHeading
+              level={isMobileMd && !showMobileStrategy ? 2 : 1}
+              scale="page"
+              className="text-slate-900 dark:text-white flex items-center gap-2 truncate"
+            >
+              <Briefcase className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
+              <span className="truncate">
+                {clubName && clubName !== '--' ? `${clubName} · Transfers` : 'Transfers & Audit'}
+              </span>
+            </SectionHeading>
+
+            {youthReservesCount > 0 && (
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIncludeYouthInAudit(false)}
+                  className={`min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                    !includeYouthInAudit
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  First Team ({firstTeamPlayers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncludeYouthInAudit(true)}
+                  className={`min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                    includeYouthInAudit
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  All Squad ({players.length})
+                </button>
+              </div>
+            )}
+
+            {onOpenKnowledgeBase && (
+              <button
+                type="button"
+                onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
+                aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
+                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <span>FM27 Why</span>
+              </button>
+            )}
+          </div>
+
+          <div className="min-w-0 lg:shrink-0">{subTabsBar}</div>
+        </div>
+
+        {/* Mobile/tablet (< lg) collapsible 1-line summary bar */}
+        {hasPlayers && (
+          <div className="lg:hidden space-y-2">
+            <MobileSummaryBar
+              expanded={showMobileStrategy}
+              onToggle={() => setShowMobileStrategy((prev) => !prev)}
+              tone={
+                clubProfile.isInDebt
+                  ? 'rose'
+                  : clubProfile.isMateriallyOverWageBudget
+                    ? 'amber'
+                    : 'emerald'
+              }
+              summaryContent={
+                <>
+                  {clubProfile.isInDebt && (
+                    <TrendingDown className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                  )}
+                  <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
+                  <span className="text-slate-400 shrink-0">·</span>
+                  <span className="truncate">
+                    {audit.expiringWithin12mCount} players ≤12m
+                    {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
+                  </span>
+                </>
+              }
+            />
+            {showMobileStrategy && (
+              <div className="surface-recessed rounded-xl border p-3">
+                {strategyAndMetricsBlock}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
       {isMobileMd && !showMobileStrategy && (
@@ -108,7 +445,6 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           {sectionTitle}
         </SectionHeading>
       )}
-      {/* Mobile-only 1-line tap-to-expand summary bar (sits below sub-tabs on phones) */}
       {hasPlayers && (
         <MobileSummaryBar
           className="order-2"
@@ -137,7 +473,6 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         />
       )}
 
-      {/* Desktop header + Strategy + Registration + 4 KPIs (collapsed inside Summary drawer on mobile) */}
       <div
         className={
           showMobileStrategy
@@ -160,9 +495,6 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   : 'Transfers, Contracts & Squad Audit'}
               </span>
             </SectionHeading>
-            <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
-              Club-aware transfer &amp; contract strategy factoring in finances, financial runway, youth potential, personalities &amp; positional depth ({saveDate})
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {onOpenKnowledgeBase && (
@@ -202,241 +534,12 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 </button>
               </div>
             )}
-            {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
-              <span
-                className={`rounded-md border px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold ${
-                  transferWindows.isOpen
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-              >
-                {formatTransferWindowCountdown(transferWindows)}
-              </span>
-            )}
-            {activeOffersSummary && (
-              <span
-                title={activeOffersSummary}
-                className="rounded-md border px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
-              >
-                Active Bids ({activeTransferOffers.length})
-              </span>
-            )}
-            {financialRunway && (
-              <span
-                className={`hidden sm:inline-flex rounded-md border px-2 py-0.5 text-micro font-mono font-semibold tabular-nums ${
-                  financialRunway.status === 'Critical'
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-                    : financialRunway.status === 'Warning'
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                }`}
-              >
-                Runway: {financialRunway.status} ({financialRunway.runwayMonths < 999 ? `${financialRunway.runwayMonths}m` : 'Pos'} · Burn £{Math.round(financialRunway.monthlyBurnRate).toLocaleString()}/mo)
-              </span>
-            )}
           </div>
         </div>
-
-        {/* Club Size & Debt Strategy Banner + Registration Strip */}
-        <div className="space-y-3">
-          {hasPlayers && (
-            <div
-              className={`rounded-xl border p-3 space-y-1.5 ${
-                clubProfile.isInDebt
-                  ? 'border-rose-500/40 bg-rose-950/25'
-                  : clubProfile.isMateriallyOverWageBudget
-                    ? 'border-amber-500/40 bg-amber-950/20'
-                    : 'border-emerald-500/30 bg-emerald-950/20'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                {clubProfile.isInDebt && (
-                  <TrendingDown className="h-4 w-4 text-rose-400 shrink-0" />
-                )}
-                <span
-                  className={
-                    clubProfile.isInDebt
-                      ? 'text-rose-300'
-                      : clubProfile.isMateriallyOverWageBudget
-                        ? 'text-amber-300'
-                        : 'text-emerald-300'
-                  }
-                >
-                  {clubProfile.strategyHeadline}
-                </span>
-              </div>
-              <ul className="space-y-0.5 text-micro text-slate-300">
-                {clubProfile.strategyBullets.map((b, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-slate-500">•</span>
-                    <span>{b}</span>
-                  </li>
-                ))}
-                {audit.tierBenchmarks.divisionDeficits.map((def, idx) => (
-                  <li key={`div-${idx}`} className="flex items-start gap-1.5 text-amber-300">
-                    <span className="text-amber-400">•</span>
-                    <span>Division Benchmark Gap: {def}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Pass 1 Tier-1: Competition Registration Compliance Strip */}
-          {competitionRules && registrationCheck && hasPlayers && (
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
-                registrationCheck.overLimit
-                  ? 'border-rose-500/40 bg-rose-950/25 text-rose-200'
-                  : 'border-sky-500/30 bg-sky-950/20 text-sky-200'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-2 font-semibold">
-                <span className="uppercase tracking-wider text-2xs px-1.5 py-0.5 rounded-md bg-slate-900/70 border border-slate-700 text-slate-200">
-                  Registration Compliance · {competitionRules.competitionName || 'League'}
-                </span>
-                {competitionRules.maxSquadSize !== null && (
-                  <span className="font-mono">
-                    {registrationCheck.countableSenior} / {competitionRules.maxSquadSize} Senior Slots
-                    {competitionRules.u21Exempt
-                      ? ` (${registrationCheck.u21Count} U21 Exempt)`
-                      : ''}
-                  </span>
-                )}
-                {registrationCheck.overLimit && (
-                  <span className="text-rose-300 font-bold">
-                    OVER LIMIT — trim or loan senior squad before registration lock
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-micro font-mono text-slate-300">
-                {competitionRules.minHomegrownClub !== null && (
-                  <span>Min HGC: {competitionRules.minHomegrownClub}</span>
-                )}
-                {competitionRules.minHomegrownNation !== null && (
-                  <span>Min HGN: {competitionRules.minHomegrownNation}</span>
-                )}
-                {competitionRules.maxForeignPlayers !== null && (
-                  <span>Max Foreign: {competitionRules.maxForeignPlayers}</span>
-                )}
-                {competitionRules.matchdaySubsLimit !== null && (
-                  <span>Matchday Subs: {competitionRules.matchdaySubsLimit}</span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 4 Compact Financial & Action KPIs (2-up on mobile when expanded, 4-up on desktop) */}
-        <KpiStrip columns={4}>
-          <KpiTile
-            size="compact"
-            label="Bank Balance & Wage Cap"
-            value={clubProfile.balanceLabel}
-            valueClassName={clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400'}
-            sublabel={
-              projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0
-                ? `${clubProfile.wageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${projectedWageRoom.projectedWageRoomLabel}`
-                : clubProfile.wageComplianceLabel
-            }
-            sublabelClassName="font-mono tabular-nums text-slate-300"
-          />
-          <KpiTile
-            size="compact"
-            label="Renew / Youth Protection"
-            value={
-              hasPlayers
-                ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
-                : '--'
-            }
-            valueClassName="text-emerald-400"
-            sublabel={
-              hasPlayers
-                ? `${audit.countsByVerdict['Protect Youth Asset']} U21 protected · ${audit.expiringWithin12mCount} players ≤12m`
-                : undefined
-            }
-          />
-          <KpiTile
-            size="compact"
-            label="Projected Savings (Unbanked)"
-            value={
-              hasPlayers
-                ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk`
-                : '--'
-            }
-            valueClassName="text-amber-300"
-            sublabel={
-              hasPlayers
-                ? `Banked: £${audit.actualBankedWeeklySavings.toLocaleString()}/wk · ${
-                    audit.countsByVerdict['Sell / Transfer List'] +
-                    audit.countsByVerdict['Replace Before Selling']
-                  } sell · ${audit.countsByVerdict['Let Expire']} exit`
-                : undefined
-            }
-          />
-          <KpiTile
-            size="compact"
-            label="Senior Depth & Succession"
-            value={
-              hasPlayers
-                ? thinPositions.length > 0
-                  ? thinPositions.map((b) => b.code).join(', ')
-                  : successionGapPositions.length > 0
-                    ? `U23: ${successionGapPositions.map((b) => b.code).join(', ')}`
-                    : 'Balanced'
-                : '--'
-            }
-            valueClassName="text-sky-300"
-            sublabel={
-              hasPlayers
-                ? `${audit.squadTierCounts.senior} Senior · ${audit.squadTierCounts.youthReserve} U21/Res${
-                    audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''
-                  }${
-                    (audit.squadTierCounts.onTrial ?? 0) > 0
-                      ? ` · ${audit.squadTierCounts.onTrial} Trial`
-                      : ''
-                  }`
-                : undefined
-            }
-          />
-        </KpiStrip>
+        {strategyAndMetricsBlock}
       </div>
 
-      {/* Unified emerald single-row 3-view Transfers sub-tabs (first on mobile, bottom of header on md+ desktop) */}
-      <MobileSubTabBar
-        idPrefix={tabIdPrefix}
-        className="order-1 md:order-2 pt-0.5"
-        ariaLabel="Transfers views"
-        activeId={view}
-        onChange={setView}
-        items={[
-          {
-            id: 'decisions',
-            label: `Decisions (${
-              expiringPlayerCount +
-              expiringStaffCount +
-              audit.countsByVerdict['Sell / Transfer List'] +
-              audit.countsByVerdict['Replace Before Selling'] +
-              audit.countsByVerdict['Let Expire'] +
-              audit.loanAdvice.incomingLoanPriorities.length +
-              audit.loanAdvice.developmentLoansOut.length +
-              audit.loanAdvice.activeLoansMonitor.length +
-              audit.actionableNeedsCount
-            })`,
-            icon: <CalendarClock className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'shortlist',
-            label: `Shortlist (${scoutedTargets.length}${trackedTargets.length > 0 ? ` · ${trackedTargets.length} ★` : ''})`,
-            icon: <Bookmark className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'audit',
-            label: `Squad Audit (${scopedPlayerAdvice.length})`,
-            icon: <Sparkles className="h-3.5 w-3.5" />,
-          },
-        ]}
-      />
+      <div className="order-1 md:order-2">{subTabsBar}</div>
     </div>
   );
 };

@@ -6,29 +6,20 @@ import {
   formatWeeklyWage,
   MISSING_VALUE,
 } from '../../utils/squadViewHelpers';
+import {
+  getAvailabilityTone,
+  getDurabilityTone,
+  getRenewalRiskTone,
+  getStatusBadgeClass,
+  getStatusTextClass,
+} from '../../design/statusTokens';
 
 export function durabilityBadgeClass(tier: EnrichedSquadRow['durability']['tier']): string {
-  switch (tier) {
-    case 'Ironman':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35';
-    case 'Reliable':
-      return 'bg-sky-500/15 text-sky-300 border-sky-500/35';
-    case 'Manage Load':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-    case 'Fragile':
-      return 'bg-rose-500/15 text-rose-300 border-rose-500/35';
-  }
+  return getStatusBadgeClass(getDurabilityTone(tier));
 }
 
 export function renewalBadgeClass(risk: EnrichedSquadRow['contract']['renewalRisk']): string {
-  switch (risk) {
-    case 'Expiring Soon':
-      return 'bg-rose-500/15 text-rose-300 border-rose-500/35';
-    case 'Monitor':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-    case 'Secure':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35';
-  }
+  return getStatusBadgeClass(getRenewalRiskTone(risk));
 }
 
 export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): string {
@@ -106,8 +97,11 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
       if (row.isBanned) {
         return (
           <span
+            aria-label={`Suspended for ${row.activeBanMatches} matches`}
             title={row.activeBanTooltip || 'Suspended'}
-            className="inline-flex rounded-md bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-2xs font-bold text-rose-300"
+            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
+              getAvailabilityTone('banned')
+            )}`}
           >
             Banned ({row.activeBanMatches}m)
           </span>
@@ -116,8 +110,11 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
       if (row.hasOtherCompBan) {
         return (
           <span
+            aria-label={row.activeBanTooltip || 'Other-competition ban only — eligible for next match'}
             title={row.activeBanTooltip || 'Other-competition ban only — eligible for next match'}
-            className="inline-flex rounded-md bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 text-2xs font-bold text-amber-300 whitespace-nowrap"
+            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold whitespace-nowrap ${getStatusBadgeClass(
+              getAvailabilityTone('cup-ban')
+            )}`}
           >
             {row.otherCompBanLabel || 'Cup Ban'} ({row.activeBanMatches}m)
           </span>
@@ -125,26 +122,45 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
       }
       if (row.isInjured) {
         return (
-          <span className="inline-flex rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
+          <span
+            aria-label="Currently injured"
+            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
+              getAvailabilityTone('injured')
+            )}`}
+          >
             Injured
           </span>
         );
       }
       if (p.onLoan) {
         return (
-          <span className="inline-flex rounded-md bg-indigo-500/20 border border-indigo-500/40 px-1.5 py-0.5 text-2xs font-semibold text-indigo-300">
+          <span
+            aria-label="On loan"
+            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
+              getAvailabilityTone('loan')
+            )}`}
+          >
             On Loan
           </span>
         );
       }
       if (p.onTrial) {
         return (
-          <span className="inline-flex rounded-md bg-cyan-500/20 border border-cyan-500/40 px-1.5 py-0.5 text-2xs font-semibold text-cyan-300">
+          <span
+            aria-label="On trial"
+            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
+              getAvailabilityTone('trial')
+            )}`}
+          >
             On Trial
           </span>
         );
       }
-      return <span className="text-emerald-400 font-medium">Available</span>;
+      return (
+        <span className={`font-medium ${getStatusTextClass(getAvailabilityTone('available'))}`}>
+          Available
+        </span>
+      );
     case 'staminaFit':
       return (
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">

@@ -1,0 +1,138 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  STATUS_TONE_CLASSES,
+  getAvailabilityTone,
+  getDurabilityTone,
+  getMetaTierTone,
+  getRenewalRiskTone,
+  getStatusBadgeClass,
+  getStatusInteractiveBadgeClass,
+  getStatusTextClass,
+  getTransferVerdictTone,
+  mapLegacyColorToSemanticTone,
+  partitionStatusPills,
+  type PrioritizedStatusPill,
+  type SemanticTone,
+} from './statusTokens';
+
+const DISALLOWED_HUE_RE = /\b(?:purple|indigo|cyan|orange|violet|fuchsia|pink|teal)-/;
+
+describe('statusTokens (R192 semantic status registry)', () => {
+  it('restricts all 5 semantic tones to rose, amber, emerald, sky, and slate only', () => {
+    const tones: SemanticTone[] = ['critical', 'warning', 'positive', 'info', 'neutral'];
+    for (const tone of tones) {
+      const style = STATUS_TONE_CLASSES[tone];
+      assert.equal(getStatusBadgeClass(tone), style.badge);
+      assert.equal(getStatusInteractiveBadgeClass(tone), style.interactiveBadge);
+      assert.equal(getStatusTextClass(tone), style.text);
+      for (const value of [style.badge, style.interactiveBadge, style.text, style.dot]) {
+        assert.doesNotMatch(value, DISALLOWED_HUE_RE);
+      }
+    }
+    assert.match(getStatusBadgeClass('critical'), /rose-/);
+    assert.match(getStatusBadgeClass('warning'), /amber-/);
+    assert.match(getStatusBadgeClass('positive'), /emerald-/);
+    assert.match(getStatusBadgeClass('info'), /sky-/);
+    assert.match(getStatusBadgeClass('neutral'), /slate-/);
+  });
+
+  it('maps availability states consistently (Injured/Banned -> critical rose, Loan/Trial -> info sky)', () => {
+    assert.equal(getAvailabilityTone('banned'), 'critical');
+    assert.equal(getAvailabilityTone('injured'), 'critical');
+    assert.equal(getAvailabilityTone('surplus'), 'critical');
+    assert.equal(getAvailabilityTone('cup-ban'), 'warning');
+    assert.equal(getAvailabilityTone('loan'), 'info');
+    assert.equal(getAvailabilityTone('trial'), 'info');
+    assert.equal(getAvailabilityTone('available'), 'positive');
+  });
+
+  it('maps transfer verdicts onto the 4 semantic hues + neutral slate', () => {
+    assert.equal(getTransferVerdictTone('Sell / Transfer List'), 'critical');
+    assert.equal(getTransferVerdictTone('Replace Before Selling'), 'warning');
+    assert.equal(getTransferVerdictTone('Let Expire'), 'warning');
+    assert.equal(getTransferVerdictTone('Renew Now'), 'positive');
+    assert.equal(getTransferVerdictTone('Protect Youth Asset'), 'info');
+    assert.equal(getTransferVerdictTone('Loan Out'), 'info');
+    assert.equal(getTransferVerdictTone('Hold'), 'neutral');
+  });
+
+  it('maps durability tiers, renewal risks, meta tiers, and legacy hues deterministically', () => {
+    assert.equal(getDurabilityTone('Ironman'), 'positive');
+    assert.equal(getDurabilityTone('Reliable'), 'info');
+    assert.equal(getDurabilityTone('Manage Load'), 'warning');
+    assert.equal(getDurabilityTone('Fragile'), 'critical');
+
+    assert.equal(getRenewalRiskTone('Expiring Soon'), 'critical');
+    assert.equal(getRenewalRiskTone('Monitor'), 'warning');
+    assert.equal(getRenewalRiskTone('Secure'), 'positive');
+
+    assert.equal(getMetaTierTone('Elite'), 'positive');
+    assert.equal(getMetaTierTone('Strong'), 'info');
+    assert.equal(getMetaTierTone('Solid'), 'neutral');
+    assert.equal(getMetaTierTone('Unrated'), 'neutral');
+    assert.equal(getMetaTierTone('Below Par'), 'warning');
+
+    assert.equal(mapLegacyColorToSemanticTone('rose'), 'critical');
+    assert.equal(mapLegacyColorToSemanticTone('amber'), 'warning');
+    assert.equal(mapLegacyColorToSemanticTone('orange'), 'warning');
+    assert.equal(mapLegacyColorToSemanticTone('emerald'), 'positive');
+    assert.equal(mapLegacyColorToSemanticTone('sky'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('indigo'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('cyan'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('purple'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('slate'), 'neutral');
+  });
+
+  it('partitions pills by urgency priority and enforces card (2) and modal header (3) caps', () => {
+    assert.equal(STATUS_PILL_CAPS.card, 2);
+    assert.equal(STATUS_PILL_CAPS.modalHeader, 3);
+
+    const pills: PrioritizedStatusPill[] = [
+      { id: 'meta', label: 'Meta 74', ariaLabel: 'Meta 74', tone: 'neutral', priority: STATUS_PRIORITY.secondaryMeta },
+      { id: 'loan', label: 'On Loan', ariaLabel: 'On Loan', tone: 'info', priority: STATUS_PRIORITY.availabilityInfo },
+      { id: 'contract', label: 'Exp 2026', ariaLabel: 'Expiring 2026', tone: 'critical', priority: STATUS_PRIORITY.contractCritical },
+      { id: 'inj', label: 'Injured', ariaLabel: 'Injured', tone: 'critical', priority: STATUS_PRIORITY.availabilityCritical },
+      { id: 'verdict', label: 'Renew Now', ariaLabel: 'Renew Now', tone: 'positive', priority: STATUS_PRIORITY.verdictOrFit },
+    ];
+
+    const cardSplit = partitionStatusPills(pills, STATUS_PILL_CAPS.card);
+    assert.deepEqual(
+      cardSplit.visible.map((p) => p.id),
+      ['inj', 'contract']
+    );
+    assert.deepEqual(
+      cardSplit.overflow.map((p) => p.id),
+      ['verdict', 'loan', 'meta']
+    );
+
+    const modalSplit = partitionStatusPills(pills, STATUS_PILL_CAPS.modalHeader);
+    assert.deepEqual(
+      modalSplit.visible.map((p) => p.id),
+      ['inj', 'contract', 'verdict']
+    );
+    assert.deepEqual(
+      modalSplit.overflow.map((p) => p.id),
+      ['loan', 'meta']
+    );
+
+    const zeroSplit = partitionStatusPills(pills, -2);
+    assert.deepEqual(zeroSplit.visible, []);
+    assert.equal(zeroSplit.overflow.length, 5);
+  });
+
+  it('preserves input order when two pills share the same priority', () => {
+    const pills: PrioritizedStatusPill[] = [
+      { id: 'first', label: 'First', ariaLabel: 'First', tone: 'info', priority: 50 },
+      { id: 'second', label: 'Second', ariaLabel: 'Second', tone: 'info', priority: 50 },
+    ];
+    const split = partitionStatusPills(pills, 2);
+    assert.deepEqual(
+      split.visible.map((p) => p.id),
+      ['first', 'second']
+    );
+    assert.deepEqual(split.overflow, []);
+  });
+});

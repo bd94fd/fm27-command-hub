@@ -9,7 +9,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 
-export type PlayerCardSignalTone = 'rose' | 'amber' | 'emerald' | 'sky' | 'indigo' | 'cyan';
+export type PlayerCardSignalTone = 'rose' | 'amber' | 'emerald' | 'sky';
 
 export interface PlayerCardSignal {
   readonly id:
@@ -42,10 +42,10 @@ export interface PlayerCardSignalInput {
 export const MAX_MOBILE_CARD_SIGNALS = 3;
 
 /**
- * Computes up to 3 compact status/signal pills for MobilePlayerCard ordered by
- * manager urgency: Availability -> Trial / Contract -> Sharpness -> Form -> Status.
+ * Computes all applicable status/signal pills ordered by manager urgency:
+ * Availability -> Trial / Contract -> Sharpness -> Form -> Status.
  */
-export function buildPlayerCardSignals({
+export function buildAllPlayerCardSignals({
   player,
   isBanned = false,
   activeBanMatches = 0,
@@ -91,7 +91,7 @@ export function buildPlayerCardSignals({
       id: 'trial',
       shortLabel: 'Trial',
       ariaLabel: 'On trial — not permanently contracted',
-      tone: 'cyan',
+      tone: 'sky',
     });
   } else if (typeof monthsLeft === 'number' && Number.isFinite(monthsLeft)) {
     if (monthsLeft <= 6) {
@@ -147,7 +147,7 @@ export function buildPlayerCardSignals({
       id: 'loan',
       shortLabel: 'Loan',
       ariaLabel: 'On loan',
-      tone: 'indigo',
+      tone: 'sky',
     });
   } else if (isSurplus) {
     signals.push({
@@ -158,5 +158,17 @@ export function buildPlayerCardSignals({
     });
   }
 
-  return signals.slice(0, MAX_MOBILE_CARD_SIGNALS);
+  return signals;
+}
+
+/**
+ * Computes up to 3 compact status/signal pills for MobilePlayerCard ordered by
+ * manager urgency: Availability -> Trial / Contract -> Sharpness -> Form -> Status.
+ */
+export function buildPlayerCardSignals(
+  input: PlayerCardSignalInput,
+  options?: { maxSignals?: number }
+): PlayerCardSignal[] {
+  const limit = options?.maxSignals ?? MAX_MOBILE_CARD_SIGNALS;
+  return buildAllPlayerCardSignals(input).slice(0, limit);
 }

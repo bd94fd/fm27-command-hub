@@ -19,10 +19,7 @@ import {
 } from '../../utils/squadViewHelpers';
 import {
   SQUAD_SORT_CATEGORIES,
-  getDefaultSortKeyForCategory,
-  getSortCategoryForKey,
   getSortOptionsForCategory,
-  type SquadSortCategoryId,
 } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
@@ -80,12 +77,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   presetTabIdPrefix = 'squad-view-presets',
 }) => {
   const presetStripRef = useRef<HTMLDivElement | null>(null);
-  const sortCategoryStripRef = useRef<HTMLDivElement | null>(null);
-  const activeSortCategory: SquadSortCategoryId = getSortCategoryForKey(sortBy);
-  const categorySortOptions = getSortOptionsForCategory(activeSortCategory);
 
   useAutoCenterActiveChip(presetStripRef, activePresetId);
-  useAutoCenterActiveChip(sortCategoryStripRef, activeSortCategory);
 
   const presetTablist = useRovingTablist({
     items: SQUAD_VIEW_PRESETS.map((preset) => preset.id),
@@ -95,16 +88,11 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
     idPrefix: presetTabIdPrefix,
   });
 
-  const handleSortCategoryClick = (categoryId: SquadSortCategoryId) => {
-    if (categoryId === activeSortCategory) return;
-    handleSortSelect(getDefaultSortKeyForCategory(categoryId));
-  };
-
   return (
     <div className="space-y-1.5 sm:space-y-2">
-      {/* Row 1: Full-width Search (never truncates to "Search play") + Filters + Cards/Table toggle */}
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <div className="relative flex-1 min-w-0">
+      {/* Row 1: Unified desktop toolbar (Search + Unit + Grouped Sort + Filters + Columns + Display) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 sm:gap-2">
+        <div className="relative flex-1 min-w-[160px] lg:max-w-[240px]">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -124,6 +112,79 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+        </div>
+
+        {youthReservesCount > 0 && firstTeamCount > 0 && (
+          <>
+            {/* Compact Unit select on < sm phones to keep controls slim */}
+            <select
+              aria-label="Filter squad unit"
+              value={squadUnitFilter}
+              onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
+              className="sm:hidden min-h-[40px] max-w-[144px] px-2 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
+            >
+              <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
+              <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
+              <option value="ALL">All ({players.length})</option>
+            </select>
+
+            {/* Full 3-pill Unit switcher on sm+ */}
+            <div className="hidden sm:inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+              {(
+                [
+                  { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },
+                  { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})` },
+                  { id: 'ALL', label: `All (${players.length})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSquadUnitFilter(opt.id)}
+                  className={`min-h-[30px] px-2 py-1 text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
+                    squadUnitFilter === opt.id
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Grouped Metric Sort Select (replaces duplicate sort-category chip row) */}
+        <div className="inline-flex items-center flex-1 sm:flex-initial min-w-0">
+          <select
+            aria-label="Sort squad players"
+            value={sortBy}
+            onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
+            className="w-full sm:w-auto min-h-[40px] sm:min-h-[34px] min-w-0 px-2 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
+          >
+            {SQUAD_SORT_CATEGORIES.map((cat) => (
+              <optgroup key={cat.id} label={cat.label}>
+                {getSortOptionsForCategory(cat.id).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`}
+            title={sortDir === 'asc' ? 'Ascending (click to flip)' : 'Descending (click to flip)'}
+            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            className="min-h-[40px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+          >
+            {sortDir === 'asc' ? (
+              <ArrowUp className="w-3.5 h-3.5" />
+            ) : (
+              <ArrowDown className="w-3.5 h-3.5" />
+            )}
+          </button>
         </div>
 
         <button
@@ -153,7 +214,30 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           )}
         </button>
 
-        <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setColumnsOpen((v) => !v);
+            setFiltersOpen(false);
+          }}
+          aria-expanded={columnsOpen}
+          aria-label="Choose table columns"
+          className={`${
+            displayMode === 'cards' ? 'hidden sm:inline-flex' : 'inline-flex'
+          } min-h-[40px] min-w-[38px] sm:min-h-[34px] sm:min-w-0 items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
+            columnsOpen || hasCustomColumnsForPreset
+              ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300'
+              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <Columns3 className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline">Columns</span>
+          {hasCustomColumnsForPreset && (
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+          )}
+        </button>
+
+        <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0 lg:ml-auto">
           <button
             type="button"
             aria-label="Compact card view"
@@ -189,154 +273,32 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         </div>
       </div>
 
-      {/* Sort Category Chips (Core · Stats · Physical · Contracts · Attributes) — filters the metric picker below */}
+      {/* Row 2: Single View Preset Strip (sole preset strip; no duplicate sort-category chips) */}
       <div
-        ref={sortCategoryStripRef}
-        role="group"
-        aria-label="Sort metric category"
-        className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1"
+        ref={presetStripRef}
+        {...presetTablist.getTablistProps()}
+        className={`${
+          displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
+        } w-full flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
       >
-        {SQUAD_SORT_CATEGORIES.map((cat) => {
-          const isActive = cat.id === activeSortCategory;
+        {SQUAD_VIEW_PRESETS.map((preset, index) => {
+          const isActive = preset.id === activePresetId;
           return (
             <button
-              key={cat.id}
-              type="button"
-              aria-pressed={isActive}
+              key={preset.id}
+              {...presetTablist.getTabProps(preset.id, index)}
               data-active-chip={isActive ? 'true' : undefined}
-              onClick={() => handleSortCategoryClick(cat.id)}
-              className={`min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              title={preset.description}
+              className={`min-h-[34px] sm:min-h-[30px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
-                  ? 'bg-emerald-600/15 dark:bg-emerald-500/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                  ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                   : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {cat.label}
+              {preset.shortLabel}
             </button>
           );
         })}
-      </div>
-
-      {/* Row 2: Squad Unit + Category-Filtered Metric Sort + Table Columns */}
-      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
-        {youthReservesCount > 0 && firstTeamCount > 0 && (
-          <>
-            {/* Compact Unit select on < sm phones to keep controls slim */}
-            <select
-              aria-label="Filter squad unit"
-              value={squadUnitFilter}
-              onChange={(e) => setSquadUnitFilter(e.target.value as SquadUnitFilter)}
-              className="sm:hidden min-h-[38px] max-w-[148px] px-2 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shrink-0"
-            >
-              <option value="FIRST_TEAM">1st Team ({firstTeamCount})</option>
-              <option value="YOUTH_RESERVES">Youth ({youthReservesCount})</option>
-              <option value="ALL">All ({players.length})</option>
-            </select>
-
-            {/* Full 3-pill Unit switcher on sm+ */}
-            <div className="hidden sm:inline-flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
-              {(
-                [
-                  { id: 'FIRST_TEAM', label: `1st Team (${firstTeamCount})` },
-                  { id: 'YOUTH_RESERVES', label: `Youth (${youthReservesCount})` },
-                  { id: 'ALL', label: `All (${players.length})` },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSquadUnitFilter(opt.id)}
-                  className={`min-h-[32px] px-2 py-1 text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
-                    squadUnitFilter === opt.id
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        <div className="inline-flex items-center flex-1 sm:flex-initial min-w-0">
-          <select
-            aria-label="Sort squad players"
-            value={sortBy}
-            onChange={(e) => handleSortSelect(e.target.value as SquadSortKey)}
-            className="w-full sm:w-auto min-h-[38px] sm:min-h-[34px] min-w-0 px-2 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-l-lg"
-          >
-            {categorySortOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`}
-            title={sortDir === 'asc' ? 'Ascending (click to flip)' : 'Descending (click to flip)'}
-            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-lg hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
-          >
-            {sortDir === 'asc' ? (
-              <ArrowUp className="w-3.5 h-3.5" />
-            ) : (
-              <ArrowDown className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setColumnsOpen((v) => !v);
-            setFiltersOpen(false);
-          }}
-          aria-expanded={columnsOpen}
-          aria-label="Choose table columns"
-          className={`${
-            displayMode === 'cards' ? 'hidden sm:inline-flex' : 'inline-flex'
-          } min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-0 items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
-            columnsOpen || hasCustomColumnsForPreset
-              ? 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300'
-              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-          }`}
-        >
-          <Columns3 className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Columns</span>
-          {hasCustomColumnsForPreset && (
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
-          )}
-        </button>
-
-        {/* View Preset Tabs (table-only on mobile, inline on lg+ desktop) */}
-        <div
-          ref={presetStripRef}
-          {...presetTablist.getTablistProps()}
-          className={`${
-            displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
-          } w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
-        >
-          {SQUAD_VIEW_PRESETS.map((preset, index) => {
-            const isActive = preset.id === activePresetId;
-            return (
-              <button
-                key={preset.id}
-                {...presetTablist.getTabProps(preset.id, index)}
-                data-active-chip={isActive ? 'true' : undefined}
-                title={preset.description}
-                className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {preset.shortLabel}
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

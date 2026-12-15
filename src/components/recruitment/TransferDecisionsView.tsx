@@ -223,19 +223,19 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   ];
 
   return (
-    <div className="space-y-3" data-testid="transfer-decisions-view">
+    <div
+      className="divide-y divide-slate-200/80 dark:divide-slate-800/80"
+      data-testid="transfer-decisions-view"
+    >
       {queues.map((queue) => {
         const isOpen = openQueues[queue.id];
         return (
-          <section
-            key={queue.id}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
-          >
+          <section key={queue.id} className="overflow-hidden">
             <button
               type="button"
               onClick={() => toggleQueue(queue.id)}
               aria-expanded={isOpen}
-              className="w-full min-h-[52px] px-3.5 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {queue.icon}
@@ -263,7 +263,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             </button>
 
             {isOpen && (
-              <div className="border-t border-slate-200 dark:border-slate-800 p-3 sm:p-4">
+              <div className="border-t border-slate-200/70 dark:border-slate-800/70 px-3.5 py-3 sm:px-4 sm:py-3.5">
                 {queue.renderBody()}
               </div>
             )}

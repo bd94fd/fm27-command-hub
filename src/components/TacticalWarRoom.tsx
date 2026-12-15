@@ -34,6 +34,7 @@ import {
 } from '../utils/bestXiSolver';
 import { PersistedCustomSlot } from '../services/fmStorage';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
+import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
 const LastMatchTacticBlueprintCard = lazy(() =>
   import('./LastMatchTacticBlueprintCard').then((m) => ({
@@ -240,117 +241,120 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         ? 'Tactics: Set Pieces'
         : 'Tactics: Pitch XI';
 
+  const tacticsShellHeader = (
+    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
+      <div
+        ref={subTabNavRef}
+        role="tablist"
+        aria-label="Tactics views"
+        className="grid grid-cols-3 md:grid-cols-4 gap-1 sm:gap-1.5 min-w-0"
+      >
+        {(
+          [
+            { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
+            { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
+            { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-active-chip={active ? 'true' : undefined}
+              onClick={() => {
+                setSubTab(tab.id);
+                onSubTabChange?.(tab.id);
+              }}
+              className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                active
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+        {onOpenKnowledgeBase && (
+          <button
+            type="button"
+            onClick={() => onOpenKnowledgeBase('__playbook__')}
+            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
+          >
+            <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>{CANONICAL_LABELS.knowledgeBase}</span>
+          </button>
+        )}
+      </div>
+
+      {hasSquad && (
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 text-xs">
+          <div className="hidden xl:block text-slate-600 dark:text-slate-400 truncate">
+            <strong className="text-slate-900 dark:text-slate-100">{displayClub}:</strong>{' '}
+            {includeYouthInWarRoom || youthReservesCount === 0
+              ? `All ${players.length}`
+              : `First Team (${firstTeamPlayers.length})`}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
+            {youthReservesCount > 0 && (
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIncludeYouthInWarRoom(false)}
+                  className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                    !includeYouthInWarRoom
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  First Team ({firstTeamPlayers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncludeYouthInWarRoom(true)}
+                  className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                    includeYouthInWarRoom
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  All ({players.length})
+                </button>
+              </div>
+            )}
+
+            {subTab === 'prep' && (
+              <button
+                type="button"
+                aria-pressed={companionMode}
+                onClick={() => setCompanionMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                  companionMode
+                    ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
+                    : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-2.5 sm:space-y-4">
+    <div className="space-y-2.5 sm:space-y-3">
       <SectionHeading level={1} scale="page" className="sr-only">
         {tacticsSectionTitle}
       </SectionHeading>
-      {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 sm:p-3 space-y-2">
-        <div
-          ref={subTabNavRef}
-          role="tablist"
-          aria-label="Tactics views"
-          className="grid grid-cols-3 md:grid-cols-4 gap-1 sm:gap-1.5"
-        >
-          {(
-            [
-              { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
-              { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-              { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-active-chip={active ? 'true' : undefined}
-                onClick={() => {
-                  setSubTab(tab.id);
-                  onSubTabChange?.(tab.id);
-                }}
-                className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-1.5 sm:px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  active
-                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-          {onOpenKnowledgeBase && (
-            <button
-              type="button"
-              onClick={() => onOpenKnowledgeBase('__playbook__')}
-              className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-emerald-700 dark:text-emerald-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40"
-            >
-              <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>{CANONICAL_LABELS.knowledgeBase}</span>
-            </button>
-          )}
-        </div>
-
-        {hasSquad && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-              <div className="hidden sm:block text-slate-600 dark:text-slate-300">
-                <strong className="text-slate-900 dark:text-white">{displayClub}:</strong>{' '}
-                {includeYouthInWarRoom || youthReservesCount === 0
-                  ? `All ${players.length} players`
-                  : `First Team (${firstTeamPlayers.length})`}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                {youthReservesCount > 0 && (
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setIncludeYouthInWarRoom(false)}
-                      className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
-                        !includeYouthInWarRoom
-                          ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      First Team ({firstTeamPlayers.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIncludeYouthInWarRoom(true)}
-                      className={`min-h-[36px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center ${
-                        includeYouthInWarRoom
-                          ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      All ({players.length})
-                    </button>
-                  </div>
-                )}
-
-                {subTab === 'prep' && (
-                  <button
-                    type="button"
-                    aria-pressed={companionMode}
-                    onClick={() => setCompanionMode((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
-                      companionMode
-                        ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
-                        : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
-                    }`}
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-      </div>
+      <WorkspaceViewShell header={tacticsShellHeader} bareContent>
 
       {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
       <div className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}>
@@ -668,6 +672,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           />
         </LazyBoundary>
       )}
+      </WorkspaceViewShell>
     </div>
   );
 };

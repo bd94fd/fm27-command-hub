@@ -47,6 +47,44 @@
 @custom-variant desktop-shell (@media (min-width: 1024px) and (min-height: 501px), (min-width: 1024px) and (pointer: fine));
 
 /*
+ * Semantic surface elevation tokens (R192).
+ * Three distinct dark-mode elevation tiers replace nested bordered cards:
+ *   1. surface-recessed  — recessed page canvas / secondary summary rails
+ *   2. surface-elevated  — primary data surface (tables, pitch, expiring rows)
+ *   3. surface-strip     — borderless header / toolbar strip with hairline divider
+ */
+:root {
+  --surface-recessed: #f8fafc;
+  --surface-elevated: #ffffff;
+  --surface-strip: transparent;
+  --surface-border-subtle: rgba(203, 213, 225, 0.85);
+  --surface-border-elevated: rgba(226, 232, 240, 1);
+}
+
+.dark {
+  --surface-recessed: #070b14;
+  --surface-elevated: #0f172a;
+  --surface-strip: transparent;
+  --surface-border-subtle: rgba(30, 41, 59, 0.75);
+  --surface-border-elevated: rgba(30, 41, 59, 0.95);
+}
+
+@utility surface-recessed {
+  background-color: var(--surface-recessed);
+  border-color: var(--surface-border-subtle);
+}
+
+@utility surface-elevated {
+  background-color: var(--surface-elevated);
+  border-color: var(--surface-border-elevated);
+}
+
+@utility surface-strip {
+  background-color: var(--surface-strip);
+  border-bottom: 1px solid var(--surface-border-subtle);
+}
+
+/*
  * WCAG 2.2 SC 2.5.8 Target Size (Minimum) via Technique C42:
  * unconditional 24x24 CSS px (1.5rem) floor on desktop, stepping up to
  * 36x36 CSS px (2.25rem) on mobile (<1024px) and coarse-pointer touch devices.
