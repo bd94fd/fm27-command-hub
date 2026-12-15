@@ -201,27 +201,6 @@ export default function App() {
     clearJourneyReport,
   } = useAnalystHandoff({ latestJourneyPromiseRef: journeyPromiseRef });
 
-  const { applyDecodedSave, preSyncBaselineRef } = useFmSaveImport({
-    players,
-    matches,
-    saveDate,
-    hydratedFmSave,
-    setPlayers,
-    setStaff,
-    setMatches,
-    setSaveDate,
-    setNextFixture,
-    setLeagueStandingSub,
-    setWageSpend,
-    setBalance,
-    setHydratedFmSave,
-    setSnapshotResetNonce,
-    setLatestJourneyReport,
-    setBackgroundSyncStatus,
-    showGlobalToast,
-    journeyPromiseRef,
-  });
-
   // Everything that reports progress posts to the feedback bus, so a toast can be
   // raised from a deep component without threading a callback through every layer.
   useEffect(() => subscribeFeedback(setFeedbackMessage), []);
@@ -447,6 +426,34 @@ export default function App() {
     },
   });
 
+  const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
+    players,
+    staff,
+    matches,
+    saveDate,
+    nextFixture,
+    leagueStandingSub,
+    wageSpend,
+    balance,
+    hydratedFmSave,
+    setPlayers,
+    setStaff,
+    setMatches,
+    setSaveDate,
+    setNextFixture,
+    setLeagueStandingSub,
+    setWageSpend,
+    setBalance,
+    setHydratedFmSave,
+    setSnapshotResetNonce,
+    setLatestJourneyReport,
+    setBackgroundSyncStatus,
+    showGlobalToast,
+    pauseAutosave: persistence.pauseAutosave,
+    resumeAutosave: persistence.resumeAutosave,
+    journeyPromiseRef,
+  });
+
   const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
     useCampaignSummaries({
       players,
@@ -561,9 +568,6 @@ export default function App() {
       } | null,
     ) => {
       setBackgroundSyncStatus(status);
-      if (status === null) {
-        preSyncBaselineRef.current = null;
-      }
     },
     [],
   );
@@ -770,6 +774,7 @@ export default function App() {
             onApplyPlayerUpdates={handleApplyPlayerUpdates}
             onBulkMergePlayers={handleBulkMergePlayers}
             onApplyDecodedFmSave={handleApplyDecodedFmSave}
+            onRollbackInterimSave={rollbackInterimSave}
             onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
             onChangeShape={setActiveShape}
             onChangeCustomSlots={setCustomSlots}
