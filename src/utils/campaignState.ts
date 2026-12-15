@@ -4,7 +4,12 @@
  */
 
 import { EMPTY_CLUB_META, SQUAD_PLAYERS } from '../data/squadData';
-import type { PersistedCustomSlot, FmHubPersistedState } from '../services/fmStorage';
+import type {
+  PersistedCustomSlot,
+  PersistedCustomSlotsByShape,
+  PersistedImportedTrainingSchedule,
+  FmHubPersistedState,
+} from '../services/fmStorage';
 import type {
   MatchLogEntry,
   PlayerRecord,
@@ -37,11 +42,31 @@ export interface CampaignState {
   hydratedFmSave: HydratedSaveState | null;
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
+  customSlotsByShape: PersistedCustomSlotsByShape;
+  importedTrainingSchedule: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
 }
 
 export const DEFAULT_ACTIVE_SHAPE: FormationPresetKey = '4-3-3 DM Wide';
 const EMPTY_MATCH_LOGS: MatchLogEntry[] = [];
+
+/**
+ * Returns an updated per-formation slot map, omitting empty arrays so persisted
+ * payloads stay compact under localStorage quota compaction.
+ */
+export function setCustomSlotsForShape(
+  map: PersistedCustomSlotsByShape,
+  shape: FormationPresetKey,
+  slots: PersistedCustomSlot[]
+): PersistedCustomSlotsByShape {
+  const next: PersistedCustomSlotsByShape = { ...map };
+  if (slots.length > 0) {
+    next[shape] = slots;
+  } else {
+    delete next[shape];
+  }
+  return next;
+}
 
 /** The demo squad the Hub opens with before any save is imported. */
 export function initialCampaignState(): CampaignState {
@@ -60,6 +85,8 @@ export function initialCampaignState(): CampaignState {
     hydratedFmSave: null,
     activeShape: DEFAULT_ACTIVE_SHAPE,
     customSlots: [],
+    customSlotsByShape: {},
+    importedTrainingSchedule: null,
     applyToAnalystOnly: false,
   };
 }
@@ -83,6 +110,34 @@ export function restorePersistedCampaign(
   current: CampaignState,
   saved: FmHubPersistedState
 ): CampaignState {
+  const nextShape = saved.activeShape || current.activeShape;
+  const hasSavedByShape =
+    Boolean(saved.customSlotsByShape) &&
+    typeof saved.customSlotsByShape === 'object' &&
+    !Array.isArray(saved.customSlotsByShape);
+
+  let nextCustomSlots = current.customSlots;
+  let nextCustomSlotsByShape = current.customSlotsByShape;
+
+  if (hasSavedByShape && saved.customSlots) {
+    nextCustomSlots = saved.customSlots;
+    nextCustomSlotsByShape = setCustomSlotsForShape(
+      saved.customSlotsByShape as PersistedCustomSlotsByShape,
+      nextShape,
+      saved.customSlots
+    );
+  } else if (hasSavedByShape) {
+    nextCustomSlotsByShape = saved.customSlotsByShape as PersistedCustomSlotsByShape;
+    nextCustomSlots = nextCustomSlotsByShape[nextShape] ?? current.customSlots;
+  } else if (saved.customSlots) {
+    nextCustomSlots = saved.customSlots;
+    nextCustomSlotsByShape = setCustomSlotsForShape(
+      current.customSlotsByShape,
+      nextShape,
+      saved.customSlots
+    );
+  }
+
   return {
     players: Array.isArray(saved.players) ? saved.players : current.players,
     matches: Array.isArray(saved.matches) ? saved.matches : current.matches,
@@ -96,8 +151,13 @@ export function restorePersistedCampaign(
     wageSpend: saved.wageSpend || current.wageSpend,
     balance: saved.balance || current.balance,
     hydratedFmSave: saved.hydratedFmSave || current.hydratedFmSave,
-    activeShape: saved.activeShape || current.activeShape,
-    customSlots: saved.customSlots || current.customSlots,
+    activeShape: nextShape,
+    customSlots: nextCustomSlots,
+    customSlotsByShape: nextCustomSlotsByShape,
+    importedTrainingSchedule:
+      saved.importedTrainingSchedule !== undefined
+        ? saved.importedTrainingSchedule ?? null
+        : current.importedTrainingSchedule,
     applyToAnalystOnly:
       typeof saved.applyToAnalystOnly === 'boolean'
         ? saved.applyToAnalystOnly
@@ -114,6 +174,21 @@ export function campaignFromBackup(
   imported: FmHubPersistedState,
   current: CampaignState
 ): CampaignState {
+  const nextShape = imported.activeShape || current.activeShape;
+  const importedByShape: PersistedCustomSlotsByShape =
+    imported.customSlotsByShape &&
+    typeof imported.customSlotsByShape === 'object' &&
+    !Array.isArray(imported.customSlotsByShape)
+      ? { ...imported.customSlotsByShape }
+      : {};
+  const nextCustomSlots =
+    imported.customSlots ?? importedByShape[nextShape] ?? [];
+  const nextCustomSlotsByShape = setCustomSlotsForShape(
+    importedByShape,
+    nextShape,
+    nextCustomSlots
+  );
+
   return {
     players: imported.players,
     matches: imported.matches,
@@ -127,14 +202,21 @@ export function campaignFromBackup(
     wageSpend: imported.wageSpend,
     balance: imported.balance,
     hydratedFmSave: imported.hydratedFmSave,
-    activeShape: imported.activeShape || current.activeShape,
-    customSlots: imported.customSlots ?? [],
+    activeShape: nextShape,
+    customSlots: nextCustomSlots,
+    customSlotsByShape: nextCustomSlotsByShape,
+    importedTrainingSchedule: imported.importedTrainingSchedule ?? null,
     applyToAnalystOnly: Boolean(imported.applyToAnalystOnly),
   };
 }
 
 /** The shape written to localStorage, IndexedDB and the backup file. */
 export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTargets'>) {
+  const customSlotsByShape = setCustomSlotsForShape(
+    state.customSlotsByShape,
+    state.activeShape,
+    state.customSlots
+  );
   return {
     saveDate: state.saveDate,
     nextFixture: state.nextFixture,
@@ -150,6 +232,8 @@ export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTarge
     hydratedFmSave: state.hydratedFmSave,
     activeShape: state.activeShape,
     customSlots: state.customSlots,
+    customSlotsByShape,
+    importedTrainingSchedule: state.importedTrainingSchedule,
     applyToAnalystOnly: state.applyToAnalystOnly,
   };
 }

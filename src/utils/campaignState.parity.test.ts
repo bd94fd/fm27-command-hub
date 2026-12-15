@@ -35,7 +35,29 @@ function referenceRestore(current: CampaignState, saved: FmHubPersistedState): C
   if (saved.balance) next.balance = saved.balance;
   if (saved.hydratedFmSave) next.hydratedFmSave = saved.hydratedFmSave;
   if (saved.activeShape) next.activeShape = saved.activeShape;
-  if (saved.customSlots) next.customSlots = saved.customSlots;
+  const hasByShape =
+    Boolean(saved.customSlotsByShape) &&
+    typeof saved.customSlotsByShape === 'object' &&
+    !Array.isArray(saved.customSlotsByShape);
+  if (hasByShape && saved.customSlots) {
+    next.customSlots = saved.customSlots;
+    const map = { ...saved.customSlotsByShape };
+    if (saved.customSlots.length > 0) map[next.activeShape] = saved.customSlots;
+    else delete map[next.activeShape];
+    next.customSlotsByShape = map;
+  } else if (hasByShape) {
+    next.customSlotsByShape = saved.customSlotsByShape!;
+    next.customSlots = saved.customSlotsByShape![next.activeShape] ?? current.customSlots;
+  } else if (saved.customSlots) {
+    next.customSlots = saved.customSlots;
+    const map = { ...current.customSlotsByShape };
+    if (saved.customSlots.length > 0) map[next.activeShape] = saved.customSlots;
+    else delete map[next.activeShape];
+    next.customSlotsByShape = map;
+  }
+  if (saved.importedTrainingSchedule !== undefined) {
+    next.importedTrainingSchedule = saved.importedTrainingSchedule ?? null;
+  }
   if (typeof saved.applyToAnalystOnly === 'boolean') {
     next.applyToAnalystOnly = saved.applyToAnalystOnly;
   }
@@ -56,7 +78,20 @@ function referenceBackup(current: CampaignState, imported: FmHubPersistedState):
   next.balance = imported.balance;
   next.hydratedFmSave = imported.hydratedFmSave;
   if (imported.activeShape) next.activeShape = imported.activeShape;
-  next.customSlots = imported.customSlots ?? [];
+  const importedByShape =
+    imported.customSlotsByShape &&
+    typeof imported.customSlotsByShape === 'object' &&
+    !Array.isArray(imported.customSlotsByShape)
+      ? { ...imported.customSlotsByShape }
+      : {};
+  next.customSlots = imported.customSlots ?? importedByShape[next.activeShape] ?? [];
+  if (next.customSlots.length > 0) {
+    importedByShape[next.activeShape] = next.customSlots;
+  } else {
+    delete importedByShape[next.activeShape];
+  }
+  next.customSlotsByShape = importedByShape;
+  next.importedTrainingSchedule = imported.importedTrainingSchedule ?? null;
   next.applyToAnalystOnly = Boolean(imported.applyToAnalystOnly);
   return next;
 }
@@ -82,6 +117,10 @@ const current: CampaignState = {
   hydratedFmSave: save('Current FC'),
   activeShape: '4-3-3 DM Wide',
   customSlots: [{ slot: 'ST' }] as unknown as CampaignState['customSlots'],
+  customSlotsByShape: {
+    '4-3-3 DM Wide': [{ slot: 'ST' }] as unknown as CampaignState['customSlots'],
+  },
+  importedTrainingSchedule: null,
   applyToAnalystOnly: true,
 };
 

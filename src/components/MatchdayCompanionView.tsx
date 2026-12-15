@@ -32,6 +32,11 @@ export interface MatchdayCompanionViewProps {
   activeShape: FormationPresetKey;
   slots: SolvedSlot[];
   allPlayers: PlayerRecord[];
+  checkedItems?: Record<string, boolean>;
+  onToggleCheckItem?: (id: string) => void;
+  onResetChecklist?: () => void;
+  wakeLockEnabled?: boolean;
+  onWakeLockEnabledChange?: (enabled: boolean) => void;
 }
 
 export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
@@ -40,9 +45,16 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   activeShape,
   slots,
   allPlayers,
+  checkedItems: controlledCheckedItems,
+  onToggleCheckItem,
+  onResetChecklist,
+  wakeLockEnabled: controlledWakeLockEnabled,
+  onWakeLockEnabledChange,
 }) => {
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
-  const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(false);
+  const [localCheckedItems, setLocalCheckedItems] = useState<Record<string, boolean>>({});
+  const [localWakeLockEnabled, setLocalWakeLockEnabled] = useState<boolean>(false);
+  const checkedItems = controlledCheckedItems ?? localCheckedItems;
+  const wakeLockEnabled = controlledWakeLockEnabled ?? localWakeLockEnabled;
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const [wakeLockSupported] = useState<boolean>(() => {
     return (
@@ -91,17 +103,24 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   }, []);
 
   const handleToggleWakeLock = async () => {
-    if (wakeLockEnabled) {
-      setWakeLockEnabled(false);
+    const nextEnabled = !wakeLockEnabled;
+    if (controlledWakeLockEnabled === undefined) {
+      setLocalWakeLockEnabled(nextEnabled);
+    }
+    onWakeLockEnabledChange?.(nextEnabled);
+    if (!nextEnabled) {
       await releaseWakeLock();
       return;
     }
-    setWakeLockEnabled(true);
     await acquireWakeLock();
   };
 
   useEffect(() => {
-    if (!wakeLockEnabled) return;
+    if (!wakeLockEnabled) {
+      void releaseWakeLock();
+      return;
+    }
+    void acquireWakeLock();
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible' && wakeLockEnabled) {
         void acquireWakeLock();
@@ -111,7 +130,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [wakeLockEnabled, acquireWakeLock]);
+  }, [wakeLockEnabled, acquireWakeLock, releaseWakeLock]);
 
   useEffect(() => {
     return () => {
@@ -120,7 +139,11 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
   }, [releaseWakeLock]);
 
   const toggleCheck = (id: string) => {
-    setCheckedItems((prev) => ({ ...prev, [id]: !prev[id] }));
+    if (onToggleCheckItem) {
+      onToggleCheckItem(id);
+      return;
+    }
+    setLocalCheckedItems((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const restMatrix = useMemo(
@@ -301,7 +324,13 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
 
           <button
             type="button"
-            onClick={() => setCheckedItems({})}
+            onClick={() => {
+              if (onResetChecklist) {
+                onResetChecklist();
+                return;
+              }
+              setLocalCheckedItems({});
+            }}
             className="rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition cursor-pointer"
           >
             Reset Match Checklist

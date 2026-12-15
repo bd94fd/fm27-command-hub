@@ -16,6 +16,7 @@ import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import type { SaveHistoryPoint } from './saveCache';
 
 import { FormationPresetKey } from '../utils/bestXiSolver';
+import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
@@ -28,6 +29,15 @@ export interface PersistedCustomSlot {
   playerId?: string | null;
   ipRole: string;
   oopRole: string;
+}
+
+export type PersistedCustomSlotsByShape = Partial<
+  Record<FormationPresetKey, PersistedCustomSlot[]>
+>;
+
+export interface PersistedImportedTrainingSchedule {
+  days: WeeklyTrainingDay[];
+  sourceLabel: string;
 }
 
 export interface ArchivedSaveSnapshot {
@@ -58,6 +68,8 @@ export interface FmHubPersistedState {
   // Pass 2 (v2.1) additive tactical builder & snapshot archive fields
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
+  customSlotsByShape?: PersistedCustomSlotsByShape;
+  importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly?: boolean;
   archivedSaveSnapshots?: ArchivedSaveSnapshot[];
   /** Set true only when localStorage required quota compaction so full IndexedDB upgrades it on reload. */
@@ -91,6 +103,105 @@ const VALID_SHAPES = new Set<string>([
   '4-4-2',
   '3-4-2-1',
 ]);
+
+function isValidPersistedCustomSlot(slot: unknown): slot is PersistedCustomSlot {
+  return (
+    Boolean(slot) &&
+    typeof slot === 'object' &&
+    !Array.isArray(slot) &&
+    typeof (slot as PersistedCustomSlot).slotId === 'string' &&
+    typeof (slot as PersistedCustomSlot).ipRole === 'string' &&
+    typeof (slot as PersistedCustomSlot).oopRole === 'string'
+  );
+}
+
+function isValidTrainingSlot(slot: unknown): slot is WeeklyTrainingSlot {
+  return (
+    Boolean(slot) &&
+    typeof slot === 'object' &&
+    !Array.isArray(slot) &&
+    typeof (slot as WeeklyTrainingSlot).label === 'string' &&
+    typeof (slot as WeeklyTrainingSlot).category === 'string' &&
+    typeof (slot as WeeklyTrainingSlot).intensity === 'string'
+  );
+}
+
+function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
+  if (!day || typeof day !== 'object' || Array.isArray(day)) return false;
+  const candidate = day as Partial<WeeklyTrainingDay>;
+  return (
+    typeof candidate.dayIndex === 'number' &&
+    typeof candidate.dayShort === 'string' &&
+    typeof candidate.dayFull === 'string' &&
+    Array.isArray(candidate.slots) &&
+    candidate.slots.length === 3 &&
+    candidate.slots.every(isValidTrainingSlot)
+  );
+}
+
+export function normalizeCustomSlotsByShape(
+  raw: unknown
+): PersistedCustomSlotsByShape {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: PersistedCustomSlotsByShape = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!VALID_SHAPES.has(key) || !Array.isArray(value)) continue;
+    const cleaned = value.filter(isValidPersistedCustomSlot).map((slot) => ({
+      slotId: slot.slotId,
+      ipRole: slot.ipRole,
+      oopRole: slot.oopRole,
+      ...(slot.playerId !== undefined ? { playerId: slot.playerId } : {}),
+    }));
+    if (cleaned.length > 0) {
+      result[key as FormationPresetKey] = cleaned;
+    }
+  }
+  return result;
+}
+
+export function normalizeImportedTrainingSchedule(
+  raw: unknown
+): PersistedImportedTrainingSchedule | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const candidate = raw as Partial<PersistedImportedTrainingSchedule>;
+  if (typeof candidate.sourceLabel !== 'string' || !Array.isArray(candidate.days)) {
+    return null;
+  }
+  const validDays = candidate.days.filter(isValidTrainingDay).map((day) => ({
+    dayIndex: day.dayIndex,
+    dayShort: day.dayShort,
+    dayFull: day.dayFull,
+    ...(day.dateLabel ? { dateLabel: day.dateLabel } : {}),
+    ...(day.fixtureContext ? { fixtureContext: day.fixtureContext } : {}),
+    ...(day.directive ? { directive: day.directive } : {}),
+    slots: [
+      {
+        label: day.slots[0].label,
+        category: day.slots[0].category,
+        intensity: day.slots[0].intensity,
+      },
+      {
+        label: day.slots[1].label,
+        category: day.slots[1].category,
+        intensity: day.slots[1].intensity,
+      },
+      {
+        label: day.slots[2].label,
+        category: day.slots[2].category,
+        intensity: day.slots[2].intensity,
+      },
+    ] as [WeeklyTrainingSlot, WeeklyTrainingSlot, WeeklyTrainingSlot],
+  }));
+  if (validDays.length === 0) return null;
+  return {
+    sourceLabel: candidate.sourceLabel,
+    days: validDays,
+  };
+}
 
 /**
  * Validates raw persisted or imported JSON against the FM27 Command Hub v1/v2 schema.
@@ -127,16 +238,59 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
       errors.push('"customSlots" must be an array');
     } else {
       for (const slot of obj.customSlots) {
-        if (
-          !slot ||
-          typeof slot !== 'object' ||
-          typeof (slot as PersistedCustomSlot).slotId !== 'string' ||
-          typeof (slot as PersistedCustomSlot).ipRole !== 'string' ||
-          typeof (slot as PersistedCustomSlot).oopRole !== 'string'
-        ) {
+        if (!isValidPersistedCustomSlot(slot)) {
           errors.push('Each entry in "customSlots" must have string slotId, ipRole, and oopRole');
           break;
         }
+      }
+    }
+  }
+  if (obj.customSlotsByShape !== undefined) {
+    if (
+      !obj.customSlotsByShape ||
+      typeof obj.customSlotsByShape !== 'object' ||
+      Array.isArray(obj.customSlotsByShape)
+    ) {
+      errors.push('"customSlotsByShape" must be an object');
+    } else {
+      for (const [shapeKey, slots] of Object.entries(
+        obj.customSlotsByShape as Record<string, unknown>
+      )) {
+        if (!VALID_SHAPES.has(shapeKey)) {
+          errors.push(`Unsupported shape key in "customSlotsByShape": ${shapeKey}`);
+          break;
+        }
+        if (!Array.isArray(slots) || !slots.every(isValidPersistedCustomSlot)) {
+          errors.push(
+            `Each entry in "customSlotsByShape.${shapeKey}" must have string slotId, ipRole, and oopRole`
+          );
+          break;
+        }
+      }
+    }
+  }
+  if (
+    obj.importedTrainingSchedule !== undefined &&
+    obj.importedTrainingSchedule !== null
+  ) {
+    if (
+      typeof obj.importedTrainingSchedule !== 'object' ||
+      Array.isArray(obj.importedTrainingSchedule)
+    ) {
+      errors.push('"importedTrainingSchedule" must be an object or null');
+    } else {
+      const sched = obj.importedTrainingSchedule as Record<string, unknown>;
+      if (typeof sched.sourceLabel !== 'string') {
+        errors.push('"importedTrainingSchedule.sourceLabel" must be a string');
+      }
+      if (
+        !Array.isArray(sched.days) ||
+        sched.days.length === 0 ||
+        !sched.days.every(isValidTrainingDay)
+      ) {
+        errors.push(
+          '"importedTrainingSchedule.days" must be a non-empty array of valid 3-slot training days'
+        );
       }
     }
   }
@@ -170,15 +324,23 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
       ? parsed.activeShape
       : '4-3-3 DM Wide';
 
-  const customSlots: PersistedCustomSlot[] = Array.isArray(parsed.customSlots)
-    ? parsed.customSlots.filter(
-        (s): s is PersistedCustomSlot =>
-          Boolean(s) &&
-          typeof s.slotId === 'string' &&
-          typeof s.ipRole === 'string' &&
-          typeof s.oopRole === 'string'
-      )
+  const rawCustomSlots: PersistedCustomSlot[] = Array.isArray(parsed.customSlots)
+    ? parsed.customSlots.filter(isValidPersistedCustomSlot)
     : [];
+
+  const customSlotsByShape = normalizeCustomSlotsByShape(parsed.customSlotsByShape);
+  const customSlots: PersistedCustomSlot[] =
+    rawCustomSlots.length > 0
+      ? rawCustomSlots
+      : customSlotsByShape[activeShape] ?? [];
+
+  if (customSlots.length > 0) {
+    customSlotsByShape[activeShape] = customSlots;
+  }
+
+  const importedTrainingSchedule = normalizeImportedTrainingSchedule(
+    parsed.importedTrainingSchedule
+  );
 
   const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(
     parsed.archivedSaveSnapshots
@@ -215,6 +377,10 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     hydratedFmSave: parsed.hydratedFmSave ?? null,
     activeShape,
     customSlots,
+    ...(Object.keys(customSlotsByShape).length > 0
+      ? { customSlotsByShape }
+      : {}),
+    ...(importedTrainingSchedule ? { importedTrainingSchedule } : {}),
     applyToAnalystOnly: Boolean(parsed.applyToAnalystOnly),
     archivedSaveSnapshots,
     ...(parsed.localStorageCompacted ? { localStorageCompacted: true } : {}),
@@ -308,14 +474,38 @@ export async function savePersistedFmState(
             decodedPayload,
           };
     }
-    return {
+    const resolvedShape: FormationPresetKey = state.activeShape || '4-3-3 DM Wide';
+    const resolvedCustomSlots = Array.isArray(state.customSlots)
+      ? state.customSlots
+      : [];
+    const normalizedByShape = normalizeCustomSlotsByShape(state.customSlotsByShape);
+    if (resolvedCustomSlots.length > 0) {
+      normalizedByShape[resolvedShape] = resolvedCustomSlots;
+    } else {
+      delete normalizedByShape[resolvedShape];
+    }
+    const normalizedTraining = normalizeImportedTrainingSchedule(
+      state.importedTrainingSchedule
+    );
+
+    const baseState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = {
       ...state,
+    };
+    delete baseState.customSlotsByShape;
+    delete baseState.importedTrainingSchedule;
+
+    return {
+      ...baseState,
       hydratedFmSave: compactHydrated,
       version: 1,
       schemaVersion: CURRENT_SCHEMA_VERSION,
       lastSyncedAt: syncedAt,
-      activeShape: state.activeShape || '4-3-3 DM Wide',
-      customSlots: Array.isArray(state.customSlots) ? state.customSlots : [],
+      activeShape: resolvedShape,
+      customSlots: resolvedCustomSlots,
+      ...(Object.keys(normalizedByShape).length > 0
+        ? { customSlotsByShape: normalizedByShape }
+        : {}),
+      ...(normalizedTraining ? { importedTrainingSchedule: normalizedTraining } : {}),
       applyToAnalystOnly: Boolean(state.applyToAnalystOnly),
       archivedSaveSnapshots: Array.isArray(state.archivedSaveSnapshots)
         ? state.archivedSaveSnapshots
