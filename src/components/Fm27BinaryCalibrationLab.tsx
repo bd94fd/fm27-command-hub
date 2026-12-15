@@ -64,8 +64,6 @@ import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
-import { useModalDialog } from '../hooks/useModalDialog';
-import { trapTabKey } from '../utils/focusTrap';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -129,10 +127,6 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const [mergePreview, setMergePreview] = useState<DictionaryMergePreview | null>(null);
   const [overwriteConflicts, setOverwriteConflicts] = useState(false);
   const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-
-  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
 
   useEffect(() => {
     if (isOpen) {

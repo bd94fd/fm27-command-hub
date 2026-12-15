@@ -18,9 +18,11 @@ import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
   buildPythonSubprocessEnv,
+  cleanupAllPendingUploadsAndJobs,
   createFmDecodeRouter,
   detectServerPythonFmsave,
   resetPythonProbeStateForTests,
+  warmServerPythonRuntime,
 } from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
@@ -1071,6 +1073,197 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ prompt: 'test' }),
     });
     assert.equal(blockedRes.status, 401);
+  });
+
+  it('coalesces concurrent warmServerPythonRuntime, decode-status, and decode-save/init probes into one Python subprocess', async () => {
+    const prevFmsavePython = process.env.FMSAVE_PYTHON;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-probe-coalesce-'));
+    const spawnLog = path.join(tmpDir, 'spawns.log');
+    const stubPy = path.join(tmpDir, 'stub-python.sh');
+    fs.writeFileSync(
+      stubPy,
+      `#!/bin/sh
+echo "$$" >> "${spawnLog}"
+sleep 0.2
+printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
+`,
+      { mode: 0o755 },
+    );
+
+    const decodeApp = express();
+    decodeApp.use('/api', createFmDecodeRouter());
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      resetPythonProbeStateForTests();
+      process.env.FMSAVE_PYTHON = stubPy;
+
+      warmServerPythonRuntime();
+      // A second force-refresh warmup while the first probe is active must also coalesce
+      warmServerPythonRuntime();
+
+      const [statusRes1, statusRes2, initRes, statusRes3] = await Promise.all([
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 1024 }),
+        }),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+      ]);
+
+      assert.equal(statusRes1.status, 200);
+      assert.equal(statusRes2.status, 200);
+      assert.equal(statusRes3.status, 200);
+      assert.equal(initRes.status, 200);
+
+      const expectedStatus = {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      };
+      assert.deepEqual(await statusRes1.json(), expectedStatus);
+      assert.deepEqual(await statusRes2.json(), expectedStatus);
+      assert.deepEqual(await statusRes3.json(), expectedStatus);
+
+      const initBody = (await initRes.json()) as { uploadId?: string };
+      assert.ok(typeof initBody.uploadId === 'string' && initBody.uploadId.length > 0);
+
+      // Follow-up request within the 10-minute success TTL hits cache without spawning again
+      const cachedRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(cachedRes.status, 200);
+      assert.deepEqual(await cachedRes.json(), expectedStatus);
+
+      const spawns = fs.readFileSync(spawnLog, 'utf8').trim().split('\n').filter(Boolean);
+      assert.equal(spawns.length, 1);
+    } finally {
+      await cleanupAllPendingUploadsAndJobs();
+      await decodeSrv.close();
+      resetPythonProbeStateForTests();
+      if (prevFmsavePython === undefined) {
+        delete process.env.FMSAVE_PYTHON;
+      } else {
+        process.env.FMSAVE_PYTHON = prevFmsavePython;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('caches failed Python probes, clears inFlightPythonProbe on completion, and re-probes after TTL expiry', async () => {
+    const prevFmsavePython = process.env.FMSAVE_PYTHON;
+    const originalDateNow = Date.now;
+    let fakeNow = 1_700_000_000_000;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-probe-ttl-'));
+    const failLog = path.join(tmpDir, 'fail-spawns.log');
+    const okLog = path.join(tmpDir, 'ok-spawns.log');
+    const failingStub = path.join(tmpDir, 'stub-fail.sh');
+    const okStub = path.join(tmpDir, 'stub-ok.sh');
+
+    fs.writeFileSync(
+      failingStub,
+      `#!/bin/sh
+echo "$$" >> "${failLog}"
+sleep 0.15
+exit 1
+`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      okStub,
+      `#!/bin/sh
+echo "$$" >> "${okLog}"
+printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
+`,
+      { mode: 0o755 },
+    );
+
+    const decodeApp = express();
+    decodeApp.use('/api', createFmDecodeRouter());
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      Date.now = () => fakeNow;
+      resetPythonProbeStateForTests();
+      process.env.FMSAVE_PYTHON = failingStub;
+
+      // Concurrent callers during a failing probe coalesce to a single probe chain
+      const [failStatusRes, failInitRes] = await Promise.all([
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`),
+        fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 512 }),
+        }),
+      ]);
+
+      assert.equal(failStatusRes.status, 200);
+      assert.deepEqual(await failStatusRes.json(), {
+        serverDecodeAvailable: false,
+        pythonVersion: null,
+        fmsaveVersion: null,
+      });
+      assert.equal(failInitRes.status, 503);
+
+      // Within the 60s failure TTL, the cached negative result is reused without re-spawning
+      fakeNow += 30_000;
+      const cachedFailRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(cachedFailRes.status, 200);
+      assert.deepEqual(await cachedFailRes.json(), {
+        serverDecodeAvailable: false,
+        pythonVersion: null,
+        fmsaveVersion: null,
+      });
+
+      const failSpawnsBeforeExpiry = fs
+        .readFileSync(failLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      assert.equal(failSpawnsBeforeExpiry.length, 1);
+
+      // After failure TTL expires (> 60s), inFlightPythonProbe was cleared so a fresh probe runs
+      fakeNow += 31_000;
+      process.env.FMSAVE_PYTHON = okStub;
+      const recoveredRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(recoveredRes.status, 200);
+      assert.deepEqual(await recoveredRes.json(), {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      });
+
+      const okSpawnsAfterRecovery = fs
+        .readFileSync(okLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      assert.equal(okSpawnsAfterRecovery.length, 1);
+
+      // After success TTL expires (> 10 minutes), another fresh probe runs
+      fakeNow += 10 * 60_000 + 1;
+      const reprobedRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-status`);
+      assert.equal(reprobedRes.status, 200);
+      assert.deepEqual(await reprobedRes.json(), {
+        serverDecodeAvailable: true,
+        pythonVersion: '3.13.1',
+        fmsaveVersion: '0.18.5',
+      });
+
+      const okSpawnsAfterTtl = fs.readFileSync(okLog, 'utf8').trim().split('\n').filter(Boolean);
+      assert.equal(okSpawnsAfterTtl.length, 2);
+    } finally {
+      Date.now = originalDateNow;
+      await cleanupAllPendingUploadsAndJobs();
+      await decodeSrv.close();
+      resetPythonProbeStateForTests();
+      if (prevFmsavePython === undefined) {
+        delete process.env.FMSAVE_PYTHON;
+      } else {
+        process.env.FMSAVE_PYTHON = prevFmsavePython;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it('redacts raw Python tracebacks, server paths, and spawn errors from save decode job responses while keeping friendly decoder errors', async () => {
