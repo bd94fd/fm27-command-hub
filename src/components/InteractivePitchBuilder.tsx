@@ -461,18 +461,65 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   );
 
   const slotEditorRef = useRef<HTMLDivElement | null>(null);
+  const pitchCanvasRef = useRef<HTMLDivElement | null>(null);
   const [isCompactPitch, setIsCompactPitch] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
+  const [isNarrowMobilePitch, setIsNarrowMobilePitch] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 360 : false
+  );
+  const [pitchCanvasSize, setPitchCanvasSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 639px)');
-    const onChange = () => setIsCompactPitch(mq.matches);
+    const compactMq = window.matchMedia('(max-width: 639px)');
+    const narrowMq = window.matchMedia('(max-width: 359px)');
+    const onChange = () => {
+      setIsCompactPitch(compactMq.matches);
+      setIsNarrowMobilePitch(narrowMq.matches);
+    };
     onChange();
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
+    compactMq.addEventListener?.('change', onChange);
+    narrowMq.addEventListener?.('change', onChange);
+    return () => {
+      compactMq.removeEventListener?.('change', onChange);
+      narrowMq.removeEventListener?.('change', onChange);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!isCompactPitch) return;
+    const el = pitchCanvasRef.current;
+    if (!el) return;
+
+    const updateSize = (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return;
+      const roundedW = Math.round(width);
+      const roundedH = Math.round(height);
+      setPitchCanvasSize((prev) =>
+        prev && prev.width === roundedW && prev.height === roundedH
+          ? prev
+          : { width: roundedW, height: roundedH }
+      );
+    };
+
+    const rect = el.getBoundingClientRect();
+    updateSize(rect.width, rect.height);
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      updateSize(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isCompactPitch]);
+
+  const mobileNodeWidthPx = isNarrowMobilePitch ? 60 : 66;
 
   const mobilePitchCoords = useMemo(() => {
     const rawCoords = activeSlots.map((slot) => {
@@ -491,8 +538,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             : restNode?.restY ?? slot.y;
       return { slotId: slot.slotId, x, y };
     });
-    return resolveMobilePitchCoordinates(rawCoords);
-  }, [activeSlots, restNodeMap, pitchPhaseMode]);
+    return resolveMobilePitchCoordinates(rawCoords, {
+      pitchWidthPx: pitchCanvasSize?.width ?? (isNarrowMobilePitch ? 270 : 340),
+      pitchHeightPx: pitchCanvasSize?.height ?? 470,
+      nodeWidthPx: mobileNodeWidthPx,
+      nodeHeightPx: 56,
+      minGapPx: 4,
+    });
+  }, [
+    activeSlots,
+    restNodeMap,
+    pitchPhaseMode,
+    pitchCanvasSize,
+    isNarrowMobilePitch,
+    mobileNodeWidthPx,
+  ]);
 
   const benchEntries = useMemo(
     () =>
@@ -663,7 +723,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setPitchLens('roles');
                     }
                   }}
-                  className={`min-h-[40px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -680,7 +740,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             type="button"
             onClick={() => setShowMobileSetup((v) => !v)}
             aria-expanded={showMobileSetup}
-            className="md:hidden min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+            className="md:hidden min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
           >
             <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             <span>Setup</span>
@@ -711,7 +771,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <button
                   type="button"
                   onClick={() => setLineupMode('save')}
-                  className={`min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'save'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -723,7 +783,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={handleAutoPick}
-                className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'best'
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
@@ -735,7 +795,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={() => setLineupMode('bteam')}
-                className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'bteam'
                     ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
                     : 'text-slate-400 hover:text-slate-200'
@@ -756,7 +816,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 onChangeCustomSlots([]);
                 setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
               }}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+              className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
             >
               {PRESET_KEYS.map((key) => (
                 <option key={key} value={key}>
@@ -769,7 +829,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={() => setSharpnessFilter((v) => !v)}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                   sharpnessFilter
                     ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
                     : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
@@ -781,7 +841,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
             <label
               title="Test role or player changes with the AI Analyst without changing your saved club roles"
-              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
             >
               <input
                 type="checkbox"
@@ -795,7 +855,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <button
               type="button"
               onClick={() => setShowRestDefenseGuide((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-micro font-semibold text-emerald-300 transition cursor-pointer"
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-micro font-semibold text-emerald-300 transition cursor-pointer"
             >
               <HelpCircle className="w-3 h-3 shrink-0" />
               <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
@@ -876,7 +936,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <button
                   key={lens.id}
                   {...pitchLensTablist.getTabProps(lens.id, index)}
-                  className={`min-h-[40px] sm:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                  className={`min-h-[44px] sm:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -889,6 +949,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </div>
 
           <div
+            ref={pitchCanvasRef}
             {...pitchLensTablist.getPanelProps(pitchLens)}
             className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none"
           >
@@ -1003,7 +1064,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   }
                   onClick={() => setSelectedSlotId(slot.slotId)}
                   style={{ left: `${displayX}%`, top: `${displayY}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-1 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 w-[70px] min-h-[48px] sm:w-auto sm:min-h-0 sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-1 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
+                    isNarrowMobilePitch ? 'w-[60px]' : 'w-[66px]'
+                  } min-h-[48px] sm:w-auto sm:min-h-0 sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
                     isSelected
                       ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
                       : hasWarning
@@ -1291,7 +1354,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       playerId: e.target.value || null,
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">Auto-pick best fit</option>
                   {players.map((p) => {
@@ -1346,7 +1409,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ipRole: e.target.value,
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   {ipOptionsForSelected.map((r) => (
                     <option key={r.name} value={r.name}>
@@ -1372,7 +1435,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       oopRole: e.target.value,
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   {oopOptionsForSelected.map((r) => (
                     <option key={r.name} value={r.name}>

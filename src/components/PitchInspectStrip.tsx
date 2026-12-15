@@ -3,8 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { SlidersHorizontal, Shield, AlertTriangle, UserRound, Users } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import {
+  SlidersHorizontal,
+  Shield,
+  AlertTriangle,
+  UserRound,
+  Users,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import {
   computeDurabilityProfile,
   type SolvedSlot,
@@ -25,9 +33,10 @@ interface PitchInspectStripProps {
 
 /**
  * Docked Tap-to-Inspect IP/OOP strip positioned immediately below the pitch.
- * Lets Android/mobile users tap any compact pitch node and read the player's
- * full name, star rating, Durability, IP & OOP roles, plain-English Rest
- * Defence job, and jump straight to Player Card or Position Cover (R138).
+ * Renders a compact collapsible summary bar on mobile (< lg) so the Matchday
+ * Bench rail stays immediately reachable below the pitch, while expanding full
+ * durability, IP/OOP role cards, Rest Defence explanation, warnings, View Card,
+ * and Cover actions on tap (and staying expanded by default on lg+ desktop).
  */
 export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   slot,
@@ -37,11 +46,21 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   onOpenCover,
   onJumpToEditor,
 }) => {
+  const [isMobileExpanded, setIsMobileExpanded] = useState(false);
+  const detailsId = useId();
+
   if (!slot) return null;
 
   const player = slot.player;
   const dur = player ? computeDurabilityProfile(player) : null;
   const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
+
+  const fitToneClass =
+    slot.combinedFitPct >= 80
+      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+      : slot.combinedFitPct >= 65
+        ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+        : 'bg-amber-500/15 border-amber-500/40 text-amber-300';
 
   const restToneClass =
     restNode?.category === 'BASE_ANCHOR'
@@ -64,10 +83,63 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   return (
     <div
       data-testid="pitch-inspect-strip"
-      className="rounded-xl border border-emerald-500/35 bg-slate-950/85 p-3 space-y-2.5"
+      className={`rounded-xl border border-emerald-500/35 bg-slate-950/85 p-2.5 lg:p-3 ${
+        isMobileExpanded ? 'space-y-2.5' : 'space-y-0 lg:space-y-2.5'
+      }`}
     >
-      {/* Top Identity Row */}
-      <div className="flex items-start justify-between gap-2">
+      {/* Compact Mobile Summary Bar (< lg) */}
+      <div className="flex lg:hidden items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300 shrink-0">
+              {slot.label}
+            </span>
+            <span className="text-xs font-bold text-white truncate">
+              {player ? player.name : 'Unassigned Slot'}
+            </span>
+            {player && (
+              <span
+                className={`rounded-md px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums border shrink-0 ${fitToneClass}`}
+              >
+                {slot.combinedFitPct}% Fit
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-slate-400 truncate">
+            IP: {slot.ipRole} · OOP: {slot.oopRole}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMobileExpanded((prev) => !prev)}
+            aria-expanded={isMobileExpanded}
+            aria-controls={detailsId}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 min-h-[44px] text-xs font-semibold text-slate-200 transition cursor-pointer whitespace-nowrap"
+          >
+            <span>{isMobileExpanded ? 'Hide' : 'Details'}</span>
+            {isMobileExpanded ? (
+              <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+          {onJumpToEditor && (
+            <button
+              type="button"
+              onClick={onJumpToEditor}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-950/60 hover:bg-emerald-900/60 px-2.5 min-h-[44px] text-xs font-semibold text-emerald-300 transition cursor-pointer whitespace-nowrap"
+            >
+              <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Edit Role</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop Top Identity Row (lg+) */}
+      <div className="hidden lg:flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300">
@@ -108,107 +180,122 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
         <div className="flex flex-col items-end gap-1.5 shrink-0">
           {player && (
             <span
-              className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums border ${
-                slot.combinedFitPct >= 80
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                  : slot.combinedFitPct >= 65
-                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                    : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-              }`}
+              className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums border ${fitToneClass}`}
             >
               {slot.combinedFitPct}% Fit
             </span>
           )}
-          {onJumpToEditor && (
-            <button
-              type="button"
-              onClick={onJumpToEditor}
-              className="lg:hidden inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] text-xs font-semibold text-slate-200 transition cursor-pointer whitespace-nowrap"
+        </div>
+      </div>
+
+      {/* Collapsible Detail Body (collapsed on < lg by default, always expanded on lg+) */}
+      <div
+        id={detailsId}
+        className={`${isMobileExpanded ? 'block' : 'hidden lg:block'} space-y-2.5`}
+      >
+        {/* Mobile Expanded Durability & Star Rating Tags */}
+        {player && dur && (
+          <div className="lg:hidden flex flex-wrap items-center gap-1.5 text-micro pt-1 border-t border-slate-800/80">
+            <span className="font-mono text-micro font-bold text-amber-400 tabular-nums shrink-0">
+              {(player.ability || 0).toFixed(1)}★
+              <span className="text-slate-500 font-normal">
+                /{(player.potential || 0).toFixed(1)}★
+              </span>
+            </span>
+            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-2xs text-slate-300">
+              {player.position}
+            </span>
+            <span
+              className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${durToneClass}`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Edit Role</span>
-            </button>
-          )}
-        </div>
-      </div>
+              {dur.label} · Sta {dur.stamina} / NF {dur.naturalFitness}
+            </span>
+            {dur.sharpness !== null && (
+              <span className="font-mono text-2xs text-slate-400">
+                Sharp {dur.sharpness}%
+              </span>
+            )}
+          </div>
+        )}
 
-      {/* Dual-Phase IP & OOP Role Grid */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-emerald-400">
-            <span>In Possession</span>
-            {player && <span className="font-bold tabular-nums">{slot.ipFitPct}%</span>}
+        {/* Dual-Phase IP & OOP Role Grid */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5 min-w-0">
+            <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-emerald-400">
+              <span>In Possession</span>
+              {player && <span className="font-bold tabular-nums">{slot.ipFitPct}%</span>}
+            </div>
+            <div className="mt-0.5 text-xs font-semibold text-white leading-snug break-words">
+              {slot.ipRole}
+            </div>
           </div>
-          <div className="mt-0.5 text-xs font-semibold text-white leading-snug break-words">
-            {slot.ipRole}
+
+          <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5 min-w-0">
+            <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-sky-400">
+              <span>Out of Poss.</span>
+              {player && <span className="font-bold tabular-nums">{slot.oopFitPct}%</span>}
+            </div>
+            <div className="mt-0.5 text-xs font-semibold text-white leading-snug break-words">
+              {slot.oopRole}
+            </div>
           </div>
         </div>
 
-        <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-sky-400">
-            <span>Out of Poss.</span>
-            {player && <span className="font-bold tabular-nums">{slot.oopFitPct}%</span>}
+        {/* Plain-English Rest Defence Job */}
+        {restNode && (
+          <div className={`rounded-lg border px-2.5 py-1.5 text-micro leading-snug ${restToneClass}`}>
+            <div className="flex items-center gap-1.5 font-bold">
+              <Shield className="w-3 h-3 shrink-0" />
+              <span>
+                {restNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
+              </span>
+            </div>
+            <p className="mt-0.5 opacity-90">
+              {getRestDefenseRoleExplanation(restNode.categoryLabel, restNode.category)}
+            </p>
           </div>
-          <div className="mt-0.5 text-xs font-semibold text-white leading-snug break-words">
-            {slot.oopRole}
-          </div>
-        </div>
-      </div>
+        )}
 
-      {/* Plain-English Rest Defence Job */}
-      {restNode && (
-        <div className={`rounded-lg border px-2.5 py-1.5 text-micro leading-snug ${restToneClass}`}>
-          <div className="flex items-center gap-1.5 font-bold">
-            <Shield className="w-3 h-3 shrink-0" />
+        {/* Natural Position / Warning Callout */}
+        {hasWarning && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 text-micro text-amber-200 flex items-start gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
             <span>
-              {restNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
+              {slot.warnings.length > 0
+                ? slot.warnings.join(' · ')
+                : 'Out-of-position assignment — tap a natural sub from the bench rail below to strengthen this slot.'}
             </span>
           </div>
-          <p className="mt-0.5 opacity-90">
-            {getRestDefenseRoleExplanation(restNode.categoryLabel, restNode.category)}
-          </p>
-        </div>
-      )}
+        )}
 
-      {/* Natural Position / Warning Callout */}
-      {hasWarning && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 text-micro text-amber-200 flex items-start gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-          <span>
-            {slot.warnings.length > 0
-              ? slot.warnings.join(' · ')
-              : 'Out-of-position assignment — tap a natural sub from the bench rail below to strengthen this slot.'}
-          </span>
-        </div>
-      )}
-
-      {/* 1-Tap Drill-Down Actions (View Card & Position Cover) */}
-      {(onViewCard || onOpenCover) && (
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          {player && onViewCard && (
-            <button
-              type="button"
-              onClick={onViewCard}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
-            >
-              <UserRound aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>View Card</span>
-            </button>
-          )}
-          {onOpenCover && (
-            <button
-              type="button"
-              onClick={onOpenCover}
-              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer ${
-                !player || !onViewCard ? 'col-span-2' : ''
-              }`}
-            >
-              <Users aria-hidden="true" className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-              <span>Cover ({coverCount})</span>
-            </button>
-          )}
-        </div>
-      )}
+        {/* 1-Tap Drill-Down Actions (View Card & Position Cover) */}
+        {(onViewCard || onOpenCover) && (
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            {player && onViewCard && (
+              <button
+                type="button"
+                onClick={onViewCard}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
+              >
+                <UserRound aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>View Card</span>
+              </button>
+            )}
+            {onOpenCover && (
+              <button
+                type="button"
+                onClick={onOpenCover}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer ${
+                  !player || !onViewCard ? 'col-span-2' : ''
+                }`}
+              >
+                <Users aria-hidden="true" className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span>Cover ({coverCount})</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

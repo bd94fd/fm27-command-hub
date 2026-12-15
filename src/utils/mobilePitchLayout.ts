@@ -27,6 +27,11 @@ export interface MobilePitchLayoutOptions {
   minDx?: number;
   minDy?: number;
   iterations?: number;
+  pitchWidthPx?: number;
+  pitchHeightPx?: number;
+  nodeWidthPx?: number;
+  nodeHeightPx?: number;
+  minGapPx?: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -37,8 +42,20 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function ceil1(value: number): number {
+  return Math.ceil(value * 10) / 10;
+}
+
+function floor1(value: number): number {
+  return Math.floor(value * 10) / 10;
+}
+
+function isPositiveFinite(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 /**
- * Deterministic collision-avoidance solver for mobile pitch nodes (360px–639px).
+ * Deterministic collision-avoidance solver for mobile pitch nodes (< 640px).
  * Keeps every compact node comfortably inside the pitch bounds and ensures no
  * two player badges overlap horizontally or vertically in IP, OOP, or Rest Defence.
  */
@@ -46,13 +63,43 @@ export function resolveMobilePitchCoordinates(
   nodes: MobilePitchCoord[],
   options: MobilePitchLayoutOptions = {}
 ): Map<string, { x: number; y: number }> {
-  const minX = options.minX ?? 12;
-  const maxX = options.maxX ?? 88;
-  const minY = options.minY ?? 9;
-  const maxY = options.maxY ?? 91;
-  const minDx = options.minDx ?? 20;
-  const minDy = options.minDy ?? 13.5;
-  const iterations = options.iterations ?? 20;
+  const hasWidthPx = isPositiveFinite(options.pitchWidthPx);
+  const hasHeightPx = isPositiveFinite(options.pitchHeightPx);
+  const nodeWidthPx = isPositiveFinite(options.nodeWidthPx) ? options.nodeWidthPx : 66;
+  const nodeHeightPx = isPositiveFinite(options.nodeHeightPx) ? options.nodeHeightPx : 52;
+  const minGapPx =
+    typeof options.minGapPx === 'number' && Number.isFinite(options.minGapPx) && options.minGapPx >= 0
+      ? options.minGapPx
+      : 4;
+
+  const computedMinX = hasWidthPx
+    ? clamp(ceil1(((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100), 4, 45)
+    : 12;
+  const computedMaxX = hasWidthPx
+    ? clamp(floor1(100 - ((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100), 55, 96)
+    : 88;
+  const computedMinY = hasHeightPx
+    ? clamp(ceil1(((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100), 4, 45)
+    : 9;
+  const computedMaxY = hasHeightPx
+    ? clamp(floor1(100 - ((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100), 55, 96)
+    : 91;
+
+  // Add a 0.2% rounding safety margin when converting from pixels so round1() never re-introduces overlap
+  const computedMinDx = hasWidthPx
+    ? ((nodeWidthPx + minGapPx) / options.pitchWidthPx!) * 100 + 0.2
+    : 20;
+  const computedMinDy = hasHeightPx
+    ? ((nodeHeightPx + minGapPx) / options.pitchHeightPx!) * 100 + 0.2
+    : 13.5;
+
+  const minX = options.minX ?? computedMinX;
+  const maxX = options.maxX ?? computedMaxX;
+  const minY = options.minY ?? computedMinY;
+  const maxY = options.maxY ?? computedMaxY;
+  const minDx = options.minDx ?? computedMinDx;
+  const minDy = options.minDy ?? computedMinDy;
+  const iterations = options.iterations ?? (hasWidthPx || hasHeightPx ? 48 : 20);
 
   const working = nodes.map((n, index) => ({
     slotId: n.slotId,
@@ -78,17 +125,56 @@ export function resolveMobilePitchCoordinates(
           const overlapX = minDx - absDx;
           const overlapY = minDy - absDy;
 
-          // Push along whichever axis resolves the box overlap with less distortion
-          if (overlapX / minDx <= overlapY / minDy) {
+          const preferHorizontal =
+            overlapX / minDx <= overlapY / minDy && iter < Math.floor(iterations * 0.75);
+
+          if (preferHorizontal) {
             const dir = dx === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dx);
-            const shift = overlapX / 2 + 0.35;
-            a.x = clamp(a.x - dir * shift, minX, maxX);
-            b.x = clamp(b.x + dir * shift, minX, maxX);
+            const targetPush = overlapX + 0.35;
+            const halfPush = targetPush / 2;
+            const prevAx = a.x;
+            const prevBx = b.x;
+            const nextAx = clamp(prevAx - dir * halfPush, minX, maxX);
+            const nextBx = clamp(prevBx + dir * halfPush, minX, maxX);
+            const movedA = Math.abs(nextAx - prevAx);
+            const movedB = Math.abs(nextBx - prevBx);
+            const remaining = targetPush - (movedA + movedB);
+            a.x = nextAx;
+            b.x = nextBx;
+            if (remaining > 0.05) {
+              if (movedA < halfPush) {
+                b.x = clamp(b.x + dir * remaining, minX, maxX);
+              } else if (movedB < halfPush) {
+                a.x = clamp(a.x - dir * remaining, minX, maxX);
+              }
+            }
+            // If horizontal space is still saturated (e.g. >4 nodes on one line), nudge vertically too
+            if (Math.abs(b.x - a.x) < minDx - 0.1) {
+              const vDir = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
+              const vShift = overlapY / 2 + 0.35;
+              a.y = clamp(a.y - vDir * vShift, minY, maxY);
+              b.y = clamp(b.y + vDir * vShift, minY, maxY);
+            }
           } else {
             const dir = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
-            const shift = overlapY / 2 + 0.35;
-            a.y = clamp(a.y - dir * shift, minY, maxY);
-            b.y = clamp(b.y + dir * shift, minY, maxY);
+            const targetPush = overlapY + 0.35;
+            const halfPush = targetPush / 2;
+            const prevAy = a.y;
+            const prevBy = b.y;
+            const nextAy = clamp(prevAy - dir * halfPush, minY, maxY);
+            const nextBy = clamp(prevBy + dir * halfPush, minY, maxY);
+            const movedA = Math.abs(nextAy - prevAy);
+            const movedB = Math.abs(nextBy - prevBy);
+            const remaining = targetPush - (movedA + movedB);
+            a.y = nextAy;
+            b.y = nextBy;
+            if (remaining > 0.05) {
+              if (movedA < halfPush) {
+                b.y = clamp(b.y + dir * remaining, minY, maxY);
+              } else if (movedB < halfPush) {
+                a.y = clamp(a.y - dir * remaining, minY, maxY);
+              }
+            }
           }
         }
       }
