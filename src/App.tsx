@@ -28,7 +28,7 @@ import {
   stepMobileSection,
   type SwipeDirection,
 } from './utils/mobileSwipeNav';
-import type { HubPanel } from './utils/navigationUrl';
+import type { HubPanel, TacticsPanel } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
 import { useAnalystHandoff } from './hooks/useAnalystHandoff';
 import { useCampaignSummaries } from './hooks/useCampaignSummaries';
@@ -290,9 +290,9 @@ export default function App() {
   const handleTacticsSubTabChange = changeTacticsSubTab;
 
   // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
-  const handleSelectTab = (tab: ActiveTab) => {
+  const handleSelectTab = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
     setShowMoreSheet(false);
-    selectTab(tab);
+    selectTab(tab, panel);
   };
 
   const handleOpenMobileHome = () => {
@@ -300,7 +300,7 @@ export default function App() {
     openMobileHome();
   };
 
-  const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel) => {
+  const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
     setShowMoreSheet(false);
     selectTab(tab, panel);
   };
@@ -737,7 +737,7 @@ export default function App() {
           onRemoveFromShortlist={handleRemovePlayerFromShortlist}
         />
 
-      <footer className="hidden md:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
+      <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
         <span>
           FM27 Command Hub · Football Manager 27 (Patch 27.1.0 Verified Knowledge Base)
         </span>

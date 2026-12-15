@@ -1,6 +1,7 @@
 import { feedback } from '../utils/feedbackBus';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest } from '../hooks/useFmFileIngest';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import type {
   AnalystDispatchParams,
   AttachedFmFile,
@@ -448,25 +449,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const uploadControlRef = useRef<UploadController | null>(null);
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
-  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 768px)').matches
-      : true
-  );
+  const isDesktopViewport = !useIsMobileViewport('compact');
   const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(false);
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(min-width: 768px)');
-    const onChange = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
-    setIsDesktopViewport(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
 
   // Hydrate club-specific chat history when switching clubs or resetting memory
   useEffect(() => {

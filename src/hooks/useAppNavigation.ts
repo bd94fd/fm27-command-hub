@@ -60,9 +60,17 @@ export function resolveInitialSection(
 }
 
 /** `?tab=setpieces` is an old link to a panel inside Tactics, not a tab of its own. */
-export function resolveTabTarget(tab: ActiveTab, hubPanel: HubPanel): NavSection {
+export function resolveTabTarget(
+  tab: ActiveTab,
+  hubPanel: HubPanel,
+  tacticsPanel?: TacticsPanel
+): NavSection {
   if (tab === 'setpieces') return { tab: 'tactics', panel: 'setpieces' };
-  if (tab === 'tactics') return { tab: 'tactics', panel: 'pitch' };
+  if (tab === 'tactics') {
+    const resolvedPanel: TacticsPanel =
+      tacticsPanel && isValidPanel('tactics', tacticsPanel) ? tacticsPanel : 'pitch';
+    return { tab: 'tactics', panel: resolvedPanel };
+  }
   if (tab === 'sync') return { tab: 'sync', panel: hubPanel };
   return { tab, panel: defaultPanelForTab(tab) };
 }
@@ -77,7 +85,7 @@ export interface AppNavigation {
   navSection: NavSection;
   recentViews: RecentView[];
   setActiveTab: React.Dispatch<React.SetStateAction<ActiveTab>>;
-  selectTab: (tab: ActiveTab, overridePanel?: HubPanel) => void;
+  selectTab: (tab: ActiveTab, overridePanel?: HubPanel | TacticsPanel) => void;
   changeHubPanel: (panel: HubPanel) => void;
   changeTacticsSubTab: (panel: TacticsPanel) => void;
   openRecentView: (href: string) => void;
@@ -174,23 +182,30 @@ export function useAppNavigation(
   }, [activeTab, developerDiagnosticsEnabled, hubPanel, mobileHomeOpen, replaceSection]);
 
   const selectTab = useCallback(
-    (tab: ActiveTab, overridePanel?: HubPanel) => {
-      const requestedHubPanel = tab === 'sync' && overridePanel ? overridePanel : hubPanel;
+    (tab: ActiveTab, overridePanel?: HubPanel | TacticsPanel) => {
+      const requestedHubPanel: HubPanel =
+        tab === 'sync' && overridePanel && isValidPanel('sync', overridePanel)
+          ? (overridePanel as HubPanel)
+          : hubPanel;
       const nextHubPanel = resolveHubPanelForDiagnostics(
         requestedHubPanel,
         developerDiagnosticsEnabled
       );
-      if (tab === 'sync' && (overridePanel || nextHubPanel !== hubPanel)) {
+      if (tab === 'sync' && (requestedHubPanel !== hubPanel || nextHubPanel !== hubPanel)) {
         setHubPanelState(nextHubPanel);
       }
+      const nextTacticsPanel: TacticsPanel =
+        tab === 'tactics' && overridePanel && isValidPanel('tactics', overridePanel)
+          ? (overridePanel as TacticsPanel)
+          : 'pitch';
       const target: NavSection = {
-        ...resolveTabTarget(tab, nextHubPanel),
+        ...resolveTabTarget(tab, nextHubPanel, nextTacticsPanel),
         mobileHome: false,
       };
       if (tab === 'setpieces') {
         setTacticsSubTabState('setpieces');
       } else if (tab === 'tactics') {
-        setTacticsSubTabState('pitch');
+        setTacticsSubTabState(nextTacticsPanel);
       }
       setMobileHomeOpen(false);
       // A tab chosen while an overlay is open replaces that overlay's history entry

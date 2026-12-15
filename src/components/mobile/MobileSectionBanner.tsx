@@ -29,7 +29,7 @@ export function MobileSectionBanner({
   return (
     <div
       data-mobile-section-banner="true"
-      className={`md:hidden flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 ${className}`.trim()}
+      className={`desktop-shell:hidden flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 ${className}`.trim()}
     >
       <div className="flex items-center gap-2 min-w-0">
         <button

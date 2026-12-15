@@ -4,9 +4,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import {
+  COMPACT_TOUCH_MAX_HEIGHT,
+  DESKTOP_SHELL_MIN_WIDTH,
+  isCompactTouchViewport,
+} from '../utils/viewportBreakpoints';
 
 export const DEFAULT_KEYBOARD_THRESHOLD_PX = 140;
-export const MOBILE_VIEWPORT_MAX_WIDTH = 768;
+export const MOBILE_VIEWPORT_MAX_WIDTH = DESKTOP_SHELL_MIN_WIDTH;
 
 export interface EditableElementLike {
   tagName?: string;
@@ -47,8 +52,20 @@ export function isEditableInputElement(
   return false;
 }
 
-export function isMobileViewportWidth(width: number): boolean {
-  return Number.isFinite(width) && width > 0 && width < MOBILE_VIEWPORT_MAX_WIDTH;
+export function isMobileViewportWidth(
+  width: number,
+  height?: number,
+  isCoarsePointer?: boolean
+): boolean {
+  if (!Number.isFinite(width) || width <= 0) return false;
+  if (width < MOBILE_VIEWPORT_MAX_WIDTH) return true;
+  return Boolean(
+    isCoarsePointer &&
+      typeof height === 'number' &&
+      Number.isFinite(height) &&
+      height > 0 &&
+      height <= COMPACT_TOUCH_MAX_HEIGHT
+  );
 }
 
 export interface MobileKeyboardComputationInput {
@@ -57,6 +74,7 @@ export interface MobileKeyboardComputationInput {
   visualViewportHeight: number;
   baselineHeight: number;
   isEditableFocused: boolean;
+  isCoarsePointer?: boolean;
   thresholdPx?: number;
 }
 
@@ -78,10 +96,11 @@ export function computeMobileKeyboardState(
     visualViewportHeight,
     baselineHeight,
     isEditableFocused,
+    isCoarsePointer,
     thresholdPx = DEFAULT_KEYBOARD_THRESHOLD_PX,
   } = input;
 
-  if (!isMobileViewportWidth(viewportWidth)) {
+  if (!isMobileViewportWidth(viewportWidth, baselineHeight || innerHeight, isCoarsePointer)) {
     return { isKeyboardOpen: false, keyboardHeight: 0 };
   }
 
@@ -157,12 +176,14 @@ export function useMobileKeyboard(options?: {
         );
       }
 
+      const isCompactTouch = isCompactTouchViewport(window);
       const next = computeMobileKeyboardState({
         viewportWidth: width,
         innerHeight,
         visualViewportHeight: vvHeight,
         baselineHeight: baselineHeightRef.current,
         isEditableFocused: editableFocused,
+        isCoarsePointer: isCompactTouch,
         thresholdPx,
       });
 

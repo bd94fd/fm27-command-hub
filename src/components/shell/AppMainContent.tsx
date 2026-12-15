@@ -157,9 +157,9 @@ export interface AppMainContentProps {
   pendingAnalystPrompt: string | null;
   externalFmFile: File | null;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
-  onSelectTab: (tab: ActiveTab) => void;
+  onSelectTab: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
   onOpenHome: () => void;
-  onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
+  onOpenMobileSection: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
   onQuickSync: () => void;
   onOpenKnowledgeBase: (topicQuery?: string) => void;
   onOpenShare: () => void;
@@ -380,7 +380,7 @@ export function AppMainContent(props: AppMainContentProps) {
           isKeyboardOpen
             ? 'pb-3'
             : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
-        } md:pb-8 space-y-2.5 sm:space-y-5 ${swipeAnimClass}`}
+        } desktop-shell:pb-8 space-y-2.5 sm:space-y-5 ${swipeAnimClass}`}
       >
         {activeTab !== 'sync' && (
           <BackgroundSyncPill
@@ -432,7 +432,7 @@ export function AppMainContent(props: AppMainContentProps) {
         />
 
         {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
-        <div className={mobileHomeOpen ? 'hidden md:block space-y-2.5 sm:space-y-5' : 'space-y-2.5 sm:space-y-5'}>
+        <div className={mobileHomeOpen ? 'hidden desktop-shell:block space-y-2.5 sm:space-y-5' : 'space-y-2.5 sm:space-y-5'}>
         <div className={activeTab === 'sync' ? '' : 'hidden'}>
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>

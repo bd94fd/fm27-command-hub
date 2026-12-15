@@ -17,6 +17,11 @@ import {
   trapTabKey,
   type TabKeyEvent,
 } from '../utils/focusTrap';
+import {
+  isTopModalLayer,
+  pushModalLayer,
+  removeModalLayer,
+} from './useModalDialog';
 
 export interface PopoverElementLike {
   contains: (node: Node | null) => boolean;
@@ -109,6 +114,9 @@ export function attachPopoverFocusManagement({
 }: AttachPopoverFocusOptions): () => void {
   if (!win || !doc) return () => {};
 
+  const popoverLayerId = Symbol('popover-dialog');
+  pushModalLayer(popoverLayerId, () => getPanel() as unknown as HTMLElement | null);
+
   if (isNarrow) {
     acquireBodyScrollLock(doc.body ? { body: doc.body } : null);
   }
@@ -128,6 +136,7 @@ export function attachPopoverFocusManagement({
     focusInitial();
     if (typeof win.requestAnimationFrame === 'function') {
       rafHandle = win.requestAnimationFrame(() => {
+        if (!isTopModalLayer(popoverLayerId)) return;
         const panel = getPanel();
         if (panel && !panel.contains(doc.activeElement as Node | null)) {
           focusInitial();
@@ -137,6 +146,7 @@ export function attachPopoverFocusManagement({
   }
 
   const onKeyDown = (event: PopoverKeyEventLike) => {
+    if (!isTopModalLayer(popoverLayerId)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -163,6 +173,7 @@ export function attachPopoverFocusManagement({
   };
 
   const onFocusIn = (event: PopoverFocusEventLike) => {
+    if (!isTopModalLayer(popoverLayerId)) return;
     const panel = getPanel();
     const target = event.target as Node | null;
     if (!panel || !target) return;
@@ -186,6 +197,7 @@ export function attachPopoverFocusManagement({
     if (rafHandle !== null && typeof win.cancelAnimationFrame === 'function') {
       win.cancelAnimationFrame(rafHandle);
     }
+    removeModalLayer(popoverLayerId);
     if (isNarrow) {
       releaseBodyScrollLock(doc.body ? { body: doc.body } : null);
     }

@@ -21,15 +21,17 @@ test('isEditableInputElement distinguishes text controls from checkboxes, button
   assert.equal(isEditableInputElement(null), false);
 });
 
-test('isMobileViewportWidth triggers strictly below md breakpoint (768px)', () => {
+test('isMobileViewportWidth triggers strictly below desktop-shell breakpoint (1024px)', () => {
   assert.equal(isMobileViewportWidth(360), true);
   assert.equal(isMobileViewportWidth(412), true);
   assert.equal(isMobileViewportWidth(767), true);
-  assert.equal(isMobileViewportWidth(768), false);
+  assert.equal(isMobileViewportWidth(768), true);
+  assert.equal(isMobileViewportWidth(1023), true);
+  assert.equal(isMobileViewportWidth(1024), false);
   assert.equal(isMobileViewportWidth(1280), false);
 });
 
-test('computeMobileKeyboardState detects Android Chrome resizes-visual and resizes-content keyboards', () => {
+test('computeMobileKeyboardState detects Android Chrome resizes-visual, resizes-content, and landscape touch keyboards', () => {
   // Android Chrome resizes-visual: visualViewport shrinks while innerHeight stays tall
   const visualMode = computeMobileKeyboardState({
     viewportWidth: 390,
@@ -51,6 +53,29 @@ test('computeMobileKeyboardState detects Android Chrome resizes-visual and resiz
   });
   assert.equal(contentMode.isKeyboardOpen, true);
   assert.equal(contentMode.keyboardHeight, 340);
+
+  // Landscape phone (844x390) with keyboard open
+  const landscapePhone = computeMobileKeyboardState({
+    viewportWidth: 844,
+    innerHeight: 390,
+    visualViewportHeight: 200,
+    baselineHeight: 390,
+    isEditableFocused: true,
+    isCoarsePointer: true,
+  });
+  assert.equal(landscapePhone.isKeyboardOpen, true);
+  assert.equal(landscapePhone.keyboardHeight, 190);
+
+  // Wide coarse-pointer short viewport (1080x450) still tracks keyboard
+  const wideCoarseShort = computeMobileKeyboardState({
+    viewportWidth: 1080,
+    innerHeight: 450,
+    visualViewportHeight: 250,
+    baselineHeight: 450,
+    isEditableFocused: true,
+    isCoarsePointer: true,
+  });
+  assert.equal(wideCoarseShort.isKeyboardOpen, true);
 
   // Small browser address-bar shift without keyboard must not hide nav
   const urlBarShift = computeMobileKeyboardState({

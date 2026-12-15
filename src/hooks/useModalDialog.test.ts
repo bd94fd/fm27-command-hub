@@ -318,3 +318,62 @@ test('attachModalDialogHandlers respects disableEscape, focusout recovery, and u
   detach();
   assert.equal(doc.activeElement, anchor);
 });
+
+test('nested modal falls back to underlying topmost modal surface when opener unmounts, and out-of-order unmount cleans up', () => {
+  resetModalStackForTests();
+  resetBodyScrollLockForTests();
+  const { doc, win } = createFakeEnv();
+
+  const baseClose = makeFakeElement('base-close', doc);
+  const baseTrigger = makeFakeElement('ephemeral-nested-trigger', doc);
+  const baseSurface = makeFakeElement('base-surface', doc, {
+    tabIndex: -1,
+    children: [baseClose, baseTrigger],
+  });
+  const baseRoot = makeFakeElement('base-root', doc, {
+    tabIndex: -1,
+    children: [baseSurface],
+  });
+
+  const topClose = makeFakeElement('top-close', doc);
+  const topSurface = makeFakeElement('top-surface', doc, {
+    tabIndex: -1,
+    children: [topClose],
+  });
+  const topRoot = makeFakeElement('top-root', doc, {
+    tabIndex: -1,
+    children: [topSurface],
+  });
+
+  const detachBase = attachModalDialogHandlers({
+    layerId: Symbol('base'),
+    getSurface: () => baseSurface as unknown as HTMLElement,
+    getRoot: () => baseRoot as unknown as HTMLElement,
+    onClose: () => {},
+    isEscapeDisabled: () => false,
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  baseTrigger.focus();
+  const detachTop = attachModalDialogHandlers({
+    layerId: Symbol('top'),
+    getSurface: () => topSurface as unknown as HTMLElement,
+    getRoot: () => topRoot as unknown as HTMLElement,
+    onClose: () => {},
+    isEscapeDisabled: () => false,
+    doc: doc as unknown as Document,
+    win: win as unknown as Window,
+  });
+
+  // Unmount the trigger inside base modal before closing top modal
+  baseTrigger.mounted = false;
+  detachTop();
+
+  // Focus must fall back to the newly topmost modal surface (baseClose or baseSurface), not page anchor
+  assert.equal(baseSurface.contains(doc.activeElement), true);
+  assert.equal(getModalStackDepth(), 1);
+
+  detachBase();
+  assert.equal(getModalStackDepth(), 0);
+});

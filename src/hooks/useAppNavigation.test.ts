@@ -60,6 +60,18 @@ test('resolveTabTarget maps a tab to the section the address bar should show', (
     panel: 'setpieces',
   });
   assert.deepEqual(resolveTabTarget('tactics', 'analyst'), { tab: 'tactics', panel: 'pitch' });
+  assert.deepEqual(resolveTabTarget('tactics', 'analyst', 'prep'), {
+    tab: 'tactics',
+    panel: 'prep',
+  });
+  assert.deepEqual(resolveTabTarget('tactics', 'analyst', 'setpieces'), {
+    tab: 'tactics',
+    panel: 'setpieces',
+  });
+  assert.deepEqual(resolveTabTarget('tactics', 'analyst', 'finances' as unknown as 'pitch'), {
+    tab: 'tactics',
+    panel: 'pitch',
+  });
   assert.deepEqual(resolveTabTarget('sync', 'journey'), { tab: 'sync', panel: 'journey' });
   assert.deepEqual(resolveTabTarget('squad', 'journey'), { tab: 'squad', panel: null });
   assert.deepEqual(resolveTabTarget('staff', 'journey'), { tab: 'staff', panel: null });

@@ -51,7 +51,7 @@ export function ClubBaselineStrip({
   const isDataAndSaveActive = activeTab === 'sync' && hubPanel === 'quality';
 
   return (
-    <div className="hidden md:block">
+    <div className="hidden desktop-shell:block">
       <section
         aria-label="Club context"
         title="Live save data · FM27 Patch 27.1.0"

@@ -1,4 +1,6 @@
 import React, { useMemo } from 'react';
+import { WindowVirtualizer } from 'virtua';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
 import type {
   ClubGovernanceState,
@@ -40,19 +42,6 @@ interface SquadCardsListProps {
   sortBy?: SquadSortKey;
 }
 
-const FALLBACK_CARD_EVAL: CardIntelligenceSummary = {
-  verdictLabel: 'Solid Squad Option',
-  tone: 'slate',
-  inlineRationale: '',
-  topStrength: '',
-  primaryRisk: 'Balanced profile',
-  dnaFitPct: 0,
-  valueTag: 'Fair Market Wage',
-  promiseTag: null,
-  tacticalFitNote: '',
-  pizzaSlices: [],
-};
-
 export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   visibleRows,
   players,
@@ -66,29 +55,75 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   activePresetId = 'overview',
   sortBy = 'position',
 }) => {
+  const isMobileViewport = useIsMobileViewport('sm');
   const completeColumns = resolveCompleteCardColumns(
     cardMetricColumns,
     activePresetId
   );
 
   const cardEvalById = useMemo(() => {
+    const cache = new Map<string, CardIntelligenceSummary>();
     const medianSquadWage = computeMedianSeniorSquadWage(players);
-    const map = new Map<string, CardIntelligenceSummary>();
-    for (const player of players) {
-      map.set(
-        player.id,
-        evaluateSquadPlayerCard(player, players, {
+    return {
+      get(player: PlayerRecord): CardIntelligenceSummary {
+        const cached = cache.get(player.id);
+        if (cached) return cached;
+        const evaluated = evaluateSquadPlayerCard(player, players, {
           divisionBenchmarks,
           activeTactic: lastMatchTactic,
           governance,
           transferVerdict: transferVerdictById.get(player.id) ?? null,
           includePizza: false,
           medianSquadWage,
-        })
-      );
-    }
-    return map;
-  }, [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]);
+        });
+        cache.set(player.id, evaluated);
+        return evaluated;
+      },
+    };
+  }, [
+    players,
+    divisionBenchmarks,
+    lastMatchTactic,
+    governance,
+    transferVerdictById,
+  ]);
+
+  if (isMobileViewport) {
+    return (
+      <div className="min-w-0">
+        <WindowVirtualizer>
+          {visibleRows.map((row) => {
+            const p = row.player;
+            const isSurplus =
+              p.status === 'Surplus' ||
+              /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+            const cardEval = cardEvalById.get(p);
+            const activeSortBadge = formatActiveSortBadge(row, sortBy);
+
+            return (
+              <div key={p.id} className="pb-2.5">
+                <MobilePlayerCard
+                  player={p}
+                  shirtNumber={row.shirtNumber}
+                  verdictLabel={cardEval.verdictLabel}
+                  verdictTone={cardEval.tone}
+                  isBanned={row.isBanned}
+                  activeBanMatches={row.activeBanMatches}
+                  hasOtherCompBan={row.hasOtherCompBan}
+                  isInjured={row.isInjured}
+                  monthsLeft={p.contractExpiryMonths ?? null}
+                  isSurplus={isSurplus}
+                  activeSortBadge={activeSortBadge}
+                  onSelect={(player) => onSelectPlayer?.(player)}
+                  onCompare={onComparePlayer}
+                />
+              </div>
+            );
+          })}
+        </WindowVirtualizer>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -105,7 +140,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         const showGoalsFooter = !completeColumns.includes('goalsXg');
         const showValueFooter = !completeColumns.includes('value');
         const showExpiryFooter = !completeColumns.includes('expiry');
-        const cardEval = cardEvalById.get(p.id) ?? FALLBACK_CARD_EVAL;
+        const cardEval = cardEvalById.get(p);
         const tonePill =
           cardEval.tone === 'emerald'
             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
@@ -126,30 +161,11 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                 : cardEval.tone === 'rose'
                   ? 'text-rose-400'
                   : 'text-slate-300';
-        const activeSortBadge = formatActiveSortBadge(row, sortBy);
 
         return (
-          <React.Fragment key={p.id}>
-            <div className="sm:hidden">
-              <MobilePlayerCard
-                player={p}
-                shirtNumber={row.shirtNumber}
-                verdictLabel={cardEval.verdictLabel}
-                verdictTone={cardEval.tone}
-                isBanned={row.isBanned}
-                activeBanMatches={row.activeBanMatches}
-                hasOtherCompBan={row.hasOtherCompBan}
-                isInjured={row.isInjured}
-                monthsLeft={p.contractExpiryMonths ?? null}
-                isSurplus={isSurplus}
-                activeSortBadge={activeSortBadge}
-                onSelect={(player) => onSelectPlayer?.(player)}
-                onCompare={onComparePlayer}
-              />
-            </div>
-
           <div
-            className="hidden sm:block rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70 transition overflow-hidden"
+            key={p.id}
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70 transition overflow-hidden"
           >
             <button
               type="button"
@@ -322,11 +338,10 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                 </div>
               )}
             </button>
-            <div className="hidden sm:flex items-center justify-end px-3 pb-2 -mt-1">
+            <div className="flex items-center justify-end px-3 pb-2 -mt-1">
               <CompareTrayToggle player={p} />
             </div>
           </div>
-          </React.Fragment>
         );
       })}
     </div>

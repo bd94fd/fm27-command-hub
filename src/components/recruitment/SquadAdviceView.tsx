@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, GitCompare, Sparkles } from 'lucide-react';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -52,6 +53,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   onOpenShortlistTarget,
   onCompareShortlistTarget,
 }) => {
+  const isMobileViewport = useIsMobileViewport('sm');
   const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
@@ -166,9 +168,11 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                     </span>
                   </div>
-                  <div className="hidden sm:block text-micro text-emerald-400/80 mt-0.5">
-                    Tap for full Player Card →
-                  </div>
+                  {!isMobileViewport && (
+                    <div className="text-micro text-emerald-400/80 mt-0.5">
+                      Tap for full Player Card →
+                    </div>
+                  )}
                 </button>
 
                 <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
@@ -200,59 +204,61 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 </div>
               </div>
 
-              {/* Compact 1-line mobile stat strip (wage, contract, mins, value) */}
-              <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
-                <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw)}</span>
-                <span className="text-slate-400">·</span>
-                <span className={contractUrgencyCls}>
-                  Exp {formatContractExpiry(p.expires)}
-                  {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
-                </span>
-                <span className="text-slate-400">·</span>
-                <span>{p.apps || 0}g/{p.minutes}m</span>
-                <span className="text-slate-400">·</span>
-                <span className="text-emerald-300">{marketValueText}</span>
-              </div>
-
-              {/* Complete 4-KPI Block (desktop/tablet sm+) */}
-              <div className="hidden sm:grid sm:grid-cols-4 gap-1.5">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Wage
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                    {formatWeeklyWage(p.wagePw)}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Contract
-                  </div>
-                  <div className={`mt-0.5 font-mono text-xs font-bold tabular-nums truncate ${contractUrgencyCls}`}>
-                    {formatContractExpiry(p.expires)}
+              {isMobileViewport ? (
+                /* Compact 1-line mobile stat strip (wage, contract, mins, value) */
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                  <span className="font-semibold text-slate-100">{formatWeeklyWage(p.wagePw)}</span>
+                  <span className="text-slate-400">·</span>
+                  <span className={contractUrgencyCls}>
+                    Exp {formatContractExpiry(p.expires)}
                     {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span>{p.apps || 0}g/{p.minutes}m</span>
+                  <span className="text-slate-400">·</span>
+                  <span className="text-emerald-300">{marketValueText}</span>
+                </div>
+              ) : (
+                /* Complete 4-KPI Block (desktop/tablet sm+) */
+                <div className="grid grid-cols-4 gap-1.5">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Wage
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
+                      {formatWeeklyWage(p.wagePw)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Contract
+                    </div>
+                    <div className={`mt-0.5 font-mono text-xs font-bold tabular-nums truncate ${contractUrgencyCls}`}>
+                      {formatContractExpiry(p.expires)}
+                      {item.monthsLeft !== null ? ` (${Math.max(0, item.monthsLeft)}m)` : ''}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Season Mins
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
+                      {p.apps || 0} apps · {p.minutes}m
+                      {typeof p.rating === 'number' && p.rating > 0
+                        ? ` · ${p.rating.toFixed(2)}`
+                        : ''}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
+                    <div className="text-2xs uppercase tracking-wider text-slate-400">
+                      Market Value
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums truncate">
+                      {marketValueText}
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Season Mins
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
-                    {p.apps || 0} apps · {p.minutes}m
-                    {typeof p.rating === 'number' && p.rating > 0
-                      ? ` · ${p.rating.toFixed(2)}`
-                      : ''}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Market Value
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums truncate">
-                    {marketValueText}
-                  </div>
-                </div>
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-1">
                 <span

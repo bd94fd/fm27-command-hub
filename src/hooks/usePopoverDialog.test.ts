@@ -12,6 +12,13 @@ import {
   type PopoverWindowLike,
 } from './usePopoverDialog.ts';
 import { resetBodyScrollLockForTests } from '../utils/focusTrap.ts';
+import {
+  getModalStackDepth,
+  isTopModalLayer,
+  pushModalLayer,
+  removeModalLayer,
+  resetModalStackForTests,
+} from './useModalDialog.ts';
 
 interface FakeControl {
   name: string;
@@ -442,4 +449,45 @@ test('MetricInfoPopover, AnalystLevelPicker, and MetaRatingBadge wire shared pop
   assert.match(metaBadge, /usePopoverDialog\(\{/);
   assert.match(metaBadge, /aria-haspopup="dialog"/);
   assert.match(metaBadge, /role="dialog"\s+tabIndex=\{-1\}/);
+});
+
+test('portalled popover opened above an active modal sits atop modalStack and unwinds cleanly on close', () => {
+  resetModalStackForTests();
+  const baseModalId = Symbol('base-modal');
+  pushModalLayer(baseModalId);
+  assert.equal(isTopModalLayer(baseModalId), true);
+  assert.equal(getModalStackDepth(), 1);
+
+  const env = createFakeEnv(['close', 'info']);
+  let popoverClosed = 0;
+  const cleanup = attachPopoverFocusManagement({
+    isNarrow: false,
+    getPanel: () => env.panel,
+    getTrigger: () => env.trigger,
+    onClose: () => {
+      popoverClosed += 1;
+    },
+    win: env.win,
+    doc: env.doc,
+  });
+
+  // While popover is open, it sits above baseModalId so baseModalId is no longer topmost
+  assert.equal(getModalStackDepth(), 2);
+  assert.equal(isTopModalLayer(baseModalId), false);
+
+  env.flushRaf();
+  assert.equal(env.controls[0].focused, 1);
+
+  // Escape closes the popover
+  const esc = env.fireKeyDown('Escape');
+  assert.equal(esc.prevented, 1);
+  assert.equal(popoverClosed, 1);
+
+  // Cleanup pops the popover layer and makes baseModalId topmost again
+  cleanup();
+  assert.equal(getModalStackDepth(), 1);
+  assert.equal(isTopModalLayer(baseModalId), true);
+
+  removeModalLayer(baseModalId);
+  assert.equal(getModalStackDepth(), 0);
 });
