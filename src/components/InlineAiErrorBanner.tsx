@@ -78,7 +78,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 type="button"
                 aria-expanded={showTechnicalDetails}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 text-micro font-medium text-red-800/80 dark:text-red-300/80 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
+                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 type-meta font-medium text-red-800/80 dark:text-red-300/80 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
               >
                 <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
                 {showTechnicalDetails ? (
