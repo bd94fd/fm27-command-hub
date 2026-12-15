@@ -646,6 +646,62 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     );
   }
 
+  // Navigate to Hub (desktop) or Save Diagnostics / data view (mobile) to reach Calibration Lab.
+  if (profile.mobile) {
+    await client.evaluate(`(() => {
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.focus();
+        menuBtn.click();
+        return true;
+      }
+      const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+      const more = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More') : null;
+      if (!more) return false;
+      more.focus();
+      more.click();
+      return true;
+    })()`);
+    await sleep(600);
+    await client.evaluate(`(() => {
+      const sheet = document.getElementById('mobile-more-sheet') || document;
+      const button = [...sheet.querySelectorAll('button')].find((b) =>
+        b.getClientRects().length > 0 && /Diagnostics/i.test(b.textContent || '')
+      );
+      if (!button) return false;
+      button.focus();
+      button.click();
+      return true;
+    })()`);
+    await sleep(1000);
+  } else {
+    await client.evaluate(`(() => {
+      const nav = document.querySelector('nav[aria-label="Primary sections"]');
+      const button = nav ? [...nav.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Hub')) : null;
+      if (!button) return false;
+      button.focus();
+      button.click();
+      return true;
+    })()`);
+    await sleep(1000);
+  }
+
+  await checkDialog(
+    client,
+    'calibration lab',
+    `(() => {
+      const button = [...document.querySelectorAll('button')].find((b) =>
+        b.getClientRects().length > 0 && /Open Binary Calibration Lab/i.test(b.textContent || '')
+      );
+      if (!button) return false;
+      button.scrollIntoView({ block: 'center' });
+      button.focus();
+      button.click();
+      return true;
+    })()`,
+    check,
+  );
+
   console.log(`  ${profile.name} finished in ${Math.round((Date.now() - started) / 1000)}s`);
 }
 
