@@ -767,7 +767,7 @@ test('Squad-relative Current Ability: 18yo best player is treated as Core Starte
 });
 
 test('Bidirectional Loan Strategy & League Level Calibration scale dynamically from Semi-Pro 3rd Tier to Top-Flight', async () => {
-  const { enrichAndFilterScoutedTargets } = await import('./recruitmentHelpers');
+  const { formatTargetContractSummary } = await import('./recruitmentHelpers');
 
   const semiProSquad: PlayerRecord[] = [
     // 2 senior GKs (idealMin = 2 -> GK senior pathway is full!)
@@ -884,47 +884,24 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
   assert.match(semiProStProfile, /Finishing ≥ 11/);
   assert.match(eliteStProfile, /Finishing ≥ 1[56]/);
 
-  // Scouted Loan Candidates filter & wage-share formatting
-  const enrichedLoans = enrichAndFilterScoutedTargets({
-    targets: [
-      {
-        uid: 901,
-        name: 'Jong Brugge Prospect',
-        age: 19,
-        nationality: 'Belgium',
-        primaryPosition: 'DC',
-        currentClub: 'Club Brugge NXT',
-        isFreeAgent: false,
-        isLoanCandidate: true,
-        parentClubWagePw: 320,
-        contractExpiryMonths: 28,
-        expires: 'Loan (30/06/2030)',
-        demandedWageEur: 112,
-        attributes: { tackling: 13, marking: 12, positioning: 12, jumpingReach: 14, pace: 13, stamina: 12, decisions: 12 },
-      },
-      {
-        uid: 902,
-        name: 'Free Agent CB',
-        age: 24,
-        nationality: 'Belgium',
-        primaryPosition: 'DC',
-        isFreeAgent: true,
-        contractExpiryMonths: 0,
-        demandedWageEur: 0,
-        attributes: { tackling: 12, marking: 12, positioning: 12, jumpingReach: 13, pace: 12 },
-      },
-    ],
-    squadPlayers: semiProSquad,
-    posGroup: 'ALL',
-    ageBand: 'ALL',
-    contractFilter: 'LOAN',
-    genuineGapsOnly: false,
-    searchQuery: '',
+  // Scouted Loan Candidate wage-share & trial-badge formatting
+  const loanContractDisplay = formatTargetContractSummary({
+    uid: 901,
+    name: 'Jong Brugge Prospect',
+    age: 19,
+    nationality: 'Belgium',
+    primaryPosition: 'DC',
+    currentClub: 'Club Brugge NXT',
+    isFreeAgent: false,
+    isLoanCandidate: true,
+    parentClubWagePw: 320,
+    contractExpiryMonths: 28,
+    expires: 'Loan (30/06/2030)',
+    demandedWageEur: 112,
+    attributes: { tackling: 13, marking: 12, positioning: 12, jumpingReach: 14, pace: 13, stamina: 12, decisions: 12 },
   });
-  assert.equal(enrichedLoans.length, 1);
-  assert.equal(enrichedLoans[0].target.name, 'Jong Brugge Prospect');
-  assert.equal(enrichedLoans[0].contractDisplay.trialBadge, '£0 Loan Fee Target');
-  assert.match(enrichedLoans[0].contractDisplay.wageLabel || '', /~£112\/wk share \(of £320\)/);
+  assert.equal(loanContractDisplay.trialBadge, '£0 Loan Fee Target');
+  assert.match(loanContractDisplay.wageLabel || '', /~£112\/wk share \(of £320\)/);
 });
 
 

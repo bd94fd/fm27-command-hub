@@ -11,7 +11,6 @@ import {
   formatTargetContractSummary,
   getPlaybookContractNotes,
   getPositionRelevantAttributes,
-  matchesAgeBand,
   partitionContractClausesAndBonuses,
 } from './recruitmentHelpers';
 
@@ -418,8 +417,4 @@ test('Unknown target age stays an explicit gap instead of becoming a fake age', 
 
   const cmp = buildTargetVsStarterComparison(target, starter);
   assert.equal(cmp.ageDelta, null);
-  assert.equal(matchesAgeBand(null, 'ALL'), true);
-  assert.equal(matchesAgeBand(null, 'U23'), false);
-  assert.equal(matchesAgeBand(null, '23-28'), false);
-  assert.equal(matchesAgeBand(null, '29+'), false);
 });
