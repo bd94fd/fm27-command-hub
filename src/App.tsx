@@ -152,6 +152,7 @@ export default function App() {
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] =
     useState<boolean>(false);
+  const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
   const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
     isUsageSignalsEnabled()
   );
@@ -411,8 +412,15 @@ export default function App() {
     snapshot: snapshotToPersist,
     onRestore: applyPersistedSnapshot,
     onJourneyReport: setLatestJourneyReport,
-    onPersisted: () => setIsRestoredFromMemory(true),
-    onPersistFailed: (reason) => emitFeedback({ text: reason, tone: 'error' }),
+    onPersisted: () => {
+      setIsRestoredFromMemory(true);
+      setStorageWarningOpen(false);
+    },
+    onPersistFailed: (reason) => {
+      setIsRestoredFromMemory(false);
+      setStorageWarningOpen(true);
+      emitFeedback({ text: reason, tone: 'error' });
+    },
   });
 
   const {
@@ -437,6 +445,7 @@ export default function App() {
       clearCampaign();
       clearJourneyReport();
       setIsRestoredFromMemory(false);
+      setStorageWarningOpen(false);
       setSelectedPlayer(null);
       setSelectedStaff(null);
     },
@@ -590,12 +599,15 @@ export default function App() {
         onResetMemory={requestClear}
       />
 
-      {/* PWA Status Banners: Offline Notice, Safe Update Prompt, Android/iOS Install */}
+      {/* PWA Status Banners: Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
       <PwaStatusBanners
         isOnline={pwa.isOnline}
         clubName={clubName}
         saveDate={saveDate}
         hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+        showStorageWarning={storageWarningOpen}
+        onExportBackup={handleExportBackup}
+        onDismissStorageWarning={() => setStorageWarningOpen(false)}
         showUpdateBanner={pwa.showUpdateBanner}
         onApplyUpdate={pwa.applyUpdate}
         onDismissUpdate={pwa.dismissUpdateBanner}
