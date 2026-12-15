@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R188 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R189 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -51,4 +51,5 @@ Archived roadmaps:
 - **R186** — Done. Bounded pre-redaction input length (`maxLength + 1024`, capped at `16,384` chars) and replaced the two quadratic backtracking regexes (key-value secret assignment and email) in `src/utils/errorRedaction.ts` with linear-time patterns, preventing Node.js event-loop stalls on large repeated-punctuation payloads to `POST /api/fm27/client-error`, with regression tests in `src/utils/errorReport.test.ts`.
 - **R187** — Done. Enforced route-scoped JSON body limits (`128 KB` on `/api/fm27/match-debrief` and `/api/fm27/journey-report`, keeping `25 MB` only on base64 image routes `/api/fm27/analyze-screenshot` and `/api/fm27/tactical-chat`), explicit per-field character caps and aggregate prompt text budgets returning HTTP 413 in `securityGuard` and `fm27Routes`, and per-turn (`4,000`) plus aggregate (`16,000`) history caps in `normalizeTacticalChatHistory`.
 - **R188** — Done. Added hook error guardrails and dismissible storage failure warning banner: cleared `isRestoredFromMemory` and displayed a rose warning banner with an `"Export Backup"` CTA in `PwaStatusBanners` when autosave fails (clearing automatically on subsequent save success); persisted shortlist undo back to `localStorage` via `saveTrackedScoutTargets` with an error toast on write failure; wrapped `useClearAllData` in `try/catch/finally` so `resumeAutosave` always runs and errors report via `feedbackBus`; locked all four failure paths with unit and contract tests.
+- **R189** — Done. Restored aborted and failed AI Analyst drafts (prompt text, images, and attached `.fm`/export files without duplicating already-merged squad deltas) into the composer, added one-click Retry and Dismiss via a shared `InlineAiErrorBanner` across Analyst chat, Match Debrief cards, and Journey Briefing, added plain-language error mapping in `src/utils/apiResponse.ts`, and returned structured `{ code: 'AI_KEY_MISSING', error }` JSON from `server/routes/fm27Routes.ts` while keeping `GEMINI_API_KEY` details in server logs only.
 - **Next up:** None — roadmap complete (`0` open items).

@@ -12,6 +12,7 @@ export interface ApiResponseErrorOptions {
   retryable: boolean;
   isHtml?: boolean;
   reason?: string;
+  code?: string;
 }
 
 /** Typed API failure carrying the exact HTTP status so the UI can explain it. */
@@ -21,6 +22,7 @@ export class ApiResponseError extends Error {
   readonly retryable: boolean;
   readonly isHtml: boolean;
   readonly reason: string;
+  readonly code?: string;
 
   constructor(message: string, options: ApiResponseErrorOptions) {
     super(message);
@@ -30,6 +32,7 @@ export class ApiResponseError extends Error {
     this.retryable = options.retryable;
     this.isHtml = options.isHtml ?? false;
     this.reason = options.reason || message;
+    this.code = options.code;
   }
 }
 
@@ -134,6 +137,13 @@ export async function parseJsonApiResponse<T = Record<string, unknown>>(
       typeof (parsed as { error?: unknown }).error === 'string'
         ? shortenReason((parsed as { error: string }).error)
         : '';
+    const serverCode =
+      parsed &&
+      typeof parsed === 'object' &&
+      'code' in parsed &&
+      typeof (parsed as { code?: unknown }).code === 'string'
+        ? (parsed as { code: string }).code.trim() || undefined
+        : undefined;
 
     if (serverErr) {
       throw new ApiResponseError(`HTTP ${status}: ${serverErr}`, {
@@ -141,6 +151,7 @@ export async function parseJsonApiResponse<T = Record<string, unknown>>(
         kind: 'http',
         retryable,
         reason: serverErr,
+        code: serverCode,
       });
     }
 
@@ -190,6 +201,7 @@ export async function parseJsonApiResponse<T = Record<string, unknown>>(
       kind: 'http',
       retryable,
       reason: fallbackError,
+      code: serverCode,
     });
   }
 
@@ -210,6 +222,137 @@ export async function parseJsonApiResponse<T = Record<string, unknown>>(
   }
 
   return parsed as T;
+}
+
+export type AiErrorSurface = 'analyst' | 'match-debrief' | 'journey';
+
+const LEGACY_MISSING_KEY_RE =
+  /GEMINI_API_KEY|VITE_GEMINI_API_KEY|not configured|API key|env(?:ironment)?\s+variables?/i;
+
+const INTERNAL_ENV_VAR_RE =
+  /\b(?:GEMINI_API_KEY|VITE_GEMINI_API_KEY|HUB_ACCESS_TOKEN|process\.env(?:\.[A-Z0-9_]+)?)\b/gi;
+
+function extractErrorCode(err: unknown): string | undefined {
+  if (err instanceof ApiResponseError) return err.code;
+  if (err && typeof err === 'object' && 'code' in err) {
+    const rawCode = (err as { code?: unknown }).code;
+    if (typeof rawCode === 'string' && rawCode.trim()) return rawCode.trim();
+  }
+  return undefined;
+}
+
+function extractRawErrorMessage(err: unknown): string {
+  if (err instanceof ApiResponseError) return err.reason || err.message;
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && 'error' in err) {
+    const rawError = (err as { error?: unknown }).error;
+    if (typeof rawError === 'string') return rawError;
+  }
+  return typeof err === 'string' ? err : '';
+}
+
+/**
+ * Matches both structured `code === 'AI_KEY_MISSING'` payloads and legacy
+ * missing-key error strings so offline fallback detection remains compatible.
+ */
+export function isMissingAiKeyError(err: unknown): boolean {
+  if (extractErrorCode(err) === 'AI_KEY_MISSING') return true;
+  const raw = extractRawErrorMessage(err);
+  if (LEGACY_MISSING_KEY_RE.test(raw)) return true;
+  if (err instanceof ApiResponseError && LEGACY_MISSING_KEY_RE.test(err.message)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Maps missing-key, rate-limit, timeout, network, and server errors into
+ * plain-language user copy with zero internal variable names.
+ */
+export function formatAiErrorMessage(
+  err: unknown,
+  options: { surface?: AiErrorSurface; isOffline?: boolean } = {}
+): string {
+  const surface = options.surface ?? 'analyst';
+  const offline = options.isOffline ?? isDeviceOffline();
+  const raw = extractRawErrorMessage(err).trim();
+  const status =
+    err instanceof ApiResponseError
+      ? err.status
+      : err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : undefined;
+  const isNetwork =
+    (err instanceof ApiResponseError && (err.kind === 'network' || err.status <= 0)) ||
+    /failed to fetch|networkerror|load failed|network request failed/i.test(raw);
+
+  if (isNetwork) {
+    return offline
+      ? 'You appear to be offline. Reconnect to the internet and try again.'
+      : 'Could not reach the AI service. Check your connection and try again.';
+  }
+
+  if (isMissingAiKeyError(err)) {
+    if (surface === 'match-debrief') {
+      return 'Live AI Match Debriefs are unavailable on this server right now. You can review the Playbook audit below or try again later.';
+    }
+    if (surface === 'journey') {
+      return 'Live AI Journey Briefings are unavailable on this server right now. Try again later once live AI is configured.';
+    }
+    return 'Live AI Analyst is unavailable on this server right now.';
+  }
+
+  if (status === 404) {
+    if (surface === 'match-debrief') {
+      return 'Live AI Match Debriefs are unavailable on this preview host. You can still review the Playbook audit below.';
+    }
+    if (surface === 'journey') {
+      return 'Live AI Journey Briefings are unavailable on this preview host.';
+    }
+    return 'Live AI Analyst is unavailable on this preview host.';
+  }
+
+  if (
+    status === 429 ||
+    status === 503 ||
+    /rate limit|quota|too many requests|overloaded|service unavailable|\b429\b|\b503\b/i.test(raw)
+  ) {
+    return 'The AI service is busy right now. Wait a moment and try again.';
+  }
+
+  if (status === 504 || status === 408 || /timed out|timeout|\b504\b|\b408\b/i.test(raw)) {
+    return 'The AI request timed out before finishing. Try again in a moment.';
+  }
+
+  if (status === 413) {
+    return 'This request is too large to send. Remove large attachments or shorten the prompt and try again.';
+  }
+
+  if (
+    (err instanceof ApiResponseError && (err.isHtml || err.kind === 'non-json')) ||
+    status === 502
+  ) {
+    return 'The server returned an unexpected response. Wait a moment and try again.';
+  }
+
+  const sanitized = shortenReason(
+    raw
+      .replace(/^HTTP\s+\d{3}:\s*/i, '')
+      .replace(INTERNAL_ENV_VAR_RE, 'server configuration')
+      .replace(/\s*in your \.env file[^.]*\.?/gi, '')
+  );
+
+  if (sanitized && !/^network error:/i.test(sanitized)) {
+    return /[.!?]$/.test(sanitized) ? sanitized : `${sanitized}.`;
+  }
+
+  if (surface === 'match-debrief') {
+    return 'Live AI Match Debrief could not complete this request. Try again in a moment.';
+  }
+  if (surface === 'journey') {
+    return 'Live AI Journey Briefing could not complete this request. Try again in a moment.';
+  }
+  return 'Live AI Analyst could not complete this request.';
 }
 
 /**

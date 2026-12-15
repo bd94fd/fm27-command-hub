@@ -40,6 +40,11 @@ import {
 import { extractStructuredJsonObject, normalizeTacticalChatHistory } from '../jsonExtractor.ts';
 import { mergeAnalystCitations } from '../../src/utils/analystCitations.ts';
 
+const AI_KEY_MISSING_RESPONSE = {
+  code: 'AI_KEY_MISSING',
+  error: 'Live AI briefings are unavailable on this server right now.',
+} as const;
+
 export interface Fm27RoutesOptions {
   geminiService?: GeminiService;
   securityGuard?: express.RequestHandler;
@@ -236,10 +241,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
       if (!gemini.hasApiKey()) {
         logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json({
-          error:
-            'GEMINI_API_KEY is missing. Set GEMINI_API_KEY in your .env file or cloud environment variables.',
-        });
+        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
       }
 
       const eventNum = nextEventNumber || 1;
@@ -326,10 +328,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
       if (!gemini.hasApiKey()) {
         logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json({
-          error:
-            'GEMINI_API_KEY is missing. Set GEMINI_API_KEY in your .env file or cloud environment variables.',
-        });
+        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
       }
 
       const eventNum = nextEventNumber || 1;
@@ -437,9 +436,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
       if (!gemini.hasApiKey()) {
         logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json({
-          error: 'GEMINI_API_KEY is missing. Set GEMINI_API_KEY in your environment variables.',
-        });
+        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
       }
 
       const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
@@ -518,9 +515,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
       if (!gemini.hasApiKey()) {
         logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json({
-          error: 'GEMINI_API_KEY is missing. Set GEMINI_API_KEY in your environment variables.',
-        });
+        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
       }
 
       if (!journeySummary || typeof journeySummary !== 'object') {

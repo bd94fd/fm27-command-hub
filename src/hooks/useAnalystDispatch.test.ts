@@ -140,3 +140,158 @@ test('an empty prompt with nothing attached still writes a turn and never leaves
   assert.equal(sending[0], true);
   assert.equal(sending[sending.length - 1], false);
 });
+
+test('cancelling an in-flight turn returns aborted outcome and removes the pending user turn', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      signal?.addEventListener('abort', () => {
+        reject(new DOMException('Aborted', 'AbortError'));
+      });
+      queueMicrotask(() => analystAbortRef.current?.abort());
+    })) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, { analystAbortRef })
+    );
+    const outcome = await dispatch({
+      promptText: 'How do we counter a 3-5-2 wing-back system?',
+      imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'tactical-shape.png' }],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'aborted');
+    assert.deepEqual(captured, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('non-recoverable HTTP 400 error removes user turn, sets plain-language chatError, and returns failed outcome with preserved FM_EXPORT merge result', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const state = { chatError: null as string | null };
+  let mergeCallCount = 0;
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: 'Prompt rejected for test validation.' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        setChatError: (value) => {
+          state.chatError = typeof value === 'function' ? value(state.chatError) : value;
+        },
+        onBulkMergePlayers: () => {
+          mergeCallCount += 1;
+          return {
+            updatedSquad: [],
+            matchedCount: 1,
+            changedPlayers: [{ name: 'J. Smith', changes: ['Morale: Good -> Superb'] }],
+          };
+        },
+      })
+    );
+
+    const exportFile: AttachedFmFile = {
+      id: 'exp-1',
+      name: 'squad.html',
+      kind: 'FM_EXPORT',
+      badgeLabel: 'squad.html',
+      promptContext: 'export context',
+      parsedExport: {
+        parsedPlayers: [{ name: 'J. Smith' }],
+        detectedDate: '12/08/2027',
+        summary: '1 player',
+      } as unknown as NonNullable<AttachedFmFile['parsedExport']>,
+    };
+
+    const firstOutcome = await dispatch({
+      promptText: 'Audit my midfield rotation',
+      imagesToSend: [],
+      fmFilesToSend: [exportFile],
+    });
+
+    assert.equal(firstOutcome.status, 'failed');
+    assert.equal(mergeCallCount, 1);
+    assert.deepEqual(captured, []);
+    assert.ok(
+      state.chatError !== null && /Prompt rejected for test validation\./.test(state.chatError)
+    );
+    assert.ok(firstOutcome.fmFiles[0]?.initialMergeResult, 'merge result is preserved on restored attachment');
+
+    // Retrying with the restored attachment must not re-run onBulkMergePlayers.
+    const retryOutcome = await dispatch({
+      promptText: 'Audit my midfield rotation',
+      imagesToSend: [],
+      fmFilesToSend: firstOutcome.fmFiles,
+    });
+    assert.equal(retryOutcome.status, 'failed');
+    assert.equal(mergeCallCount, 1, 'retrying restored FM_EXPORT must not duplicate squad merge');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('structured AI_KEY_MISSING response triggers offline briefing fallback without exposing GEMINI_API_KEY', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const state = {
+    fallbackNotice: null as string | null,
+    chatError: null as string | null,
+  };
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        code: 'AI_KEY_MISSING',
+        error: 'Live AI briefings are unavailable on this server right now.',
+      }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    )) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        setChatFallbackNotice: (value) => {
+          state.fallbackNotice =
+            typeof value === 'function' ? value(state.fallbackNotice) : value;
+        },
+        setChatError: (value) => {
+          state.chatError = typeof value === 'function' ? value(state.chatError) : value;
+        },
+      })
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Who should start up front?',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'offline_fallback');
+    assert.equal(state.chatError, null);
+    assert.ok(
+      state.fallbackNotice !== null && !state.fallbackNotice.includes('GEMINI_API_KEY')
+    );
+    assert.equal(captured.length, 2, 'keeps user turn + offline assistant turn');
+    assert.equal(captured[1]?.role, 'assistant');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

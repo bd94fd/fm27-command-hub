@@ -1954,4 +1954,52 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       await decodeSrv.close();
     }
   });
+
+  it('returns structured AI_KEY_MISSING JSON with plain copy across all AI routes when GEMINI_API_KEY is unset while keeping operator server logs', async () => {
+    const config = loadServerConfig({} as NodeJS.ProcessEnv);
+    const gemini = new GeminiService({ config });
+    const app = express();
+    app.use(express.json({ limit: '1mb' }));
+    app.use('/api', createFm27Router({ geminiService: gemini }));
+    const srv = await startTestServer(app);
+
+    const loggedLines: string[] = [];
+    const originalConsoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      loggedLines.push(args.map((arg) => String(arg)).join(' '));
+    };
+
+    try {
+      const endpoints: Array<{ path: string; body: Record<string, unknown> }> = [
+        { path: '/api/fm27/analyze-screenshot', body: { notes: 'audit' } },
+        { path: '/api/fm27/tactical-chat', body: { message: 'hello' } },
+        { path: '/api/fm27/match-debrief', body: { clubName: 'Test FC', matchSummary: {} } },
+        { path: '/api/fm27/journey-report', body: { clubName: 'Test FC', journeySummary: {} } },
+      ];
+
+      for (const endpoint of endpoints) {
+        const res = await fetch(`${srv.baseUrl}${endpoint.path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(endpoint.body),
+        });
+        assert.equal(res.status, 500, `${endpoint.path} should return HTTP 500`);
+        const json = (await res.json()) as { code?: string; error?: string };
+        assert.equal(json.code, 'AI_KEY_MISSING', `${endpoint.path} should return AI_KEY_MISSING`);
+        assert.ok(typeof json.error === 'string' && json.error.length > 0);
+        assert.ok(
+          !json.error.includes('GEMINI_API_KEY'),
+          `${endpoint.path} must not expose GEMINI_API_KEY in user-facing JSON`,
+        );
+      }
+
+      assert.ok(
+        loggedLines.some((line) => line.includes('GEMINI_API_KEY is missing.')),
+        'server logs must continue recording GEMINI_API_KEY is missing. for operators',
+      );
+    } finally {
+      console.error = originalConsoleError;
+      await srv.close();
+    }
+  });
 });
