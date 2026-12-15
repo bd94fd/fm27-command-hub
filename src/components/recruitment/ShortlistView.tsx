@@ -207,7 +207,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               <select
                 value={posFilter}
                 onChange={(e) => setPosFilter(e.target.value)}
-                className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-w-0 flex-1 sm:flex-none min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 aria-label="Filter shortlist by position"
               >
                 <option value="ALL">All Pos</option>

@@ -75,12 +75,12 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
       )}
 
       {shortlists.length > 0 && (
-        <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none">
+        <div className="flex items-center gap-1.5 min-w-0 basis-full sm:basis-auto flex-1 sm:flex-none">
           <select
             aria-label="Select shortlist"
             value={selectedShortlistId || shortlists[0]?.id || ''}
             onChange={(e) => onSelectShortlistId(e.target.value)}
-            className="min-h-[44px] sm:min-h-[36px] min-w-0 flex-1 sm:flex-none sm:max-w-[160px] rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200"
+            className="min-h-[44px] sm:min-h-[36px] min-w-[140px] flex-1 sm:flex-none sm:max-w-[160px] rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200"
           >
             {shortlists.map((s) => (
               <option key={s.id} value={s.id}>

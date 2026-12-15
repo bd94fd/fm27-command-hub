@@ -95,13 +95,13 @@ export function CompactListToolbar<K extends string, F extends string = string>(
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 sm:shrink-0">
           {extraControl}
           <select
             aria-label={sortAriaLabel}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`flex-1 sm:flex-none sm:w-40 min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[40px] sm:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
