@@ -225,4 +225,190 @@ test('R103 shared selectors format match details, home/away splits, and decoded 
   assert.equal(buildDecodedTrainingSummary(null), null);
 });
 
+test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-season generic cups, group-stage cups, and unknown dates', () => {
+  const mixedMatches: MatchLogEntry[] = [
+    // 1 loss per season in Croky Cup -> stays cup in both seasons
+    makeMatch({ id: 'ck1', date: '10/10/2026', competition: 'Croky Cup', result: 'L' }),
+    makeMatch({ id: 'ck2', date: '10/10/2027', competition: 'Croky Cup', result: 'L' }),
+    // 2 losses in same season in FA Cup -> reclassified to friendly
+    makeMatch({ id: 'fa1', date: '12/11/2027', competition: 'FA Cup', result: 'L' }),
+    makeMatch({ id: 'fa2', date: '20/11/2027', competition: 'FA Cup', result: 'L' }),
+    // 3+ generic Domestic Cup matches all inside pre-season window (DMY + ISO) -> friendly
+    makeMatch({ id: 'ps1', date: '15/06/2027', competition: 'Domestic Cup', result: 'W' }),
+    makeMatch({ id: 'ps2', date: '2027-07-12', competition: 'Domestic Cup', result: 'W' }),
+    makeMatch({ id: 'ps3', date: '18/08/2027', competition: 'Domestic Cup', result: 'D' }),
+    // Generic Cup with 3 matches where 1 falls outside pre-season window -> stays cup
+    makeMatch({ id: 'gc1', date: '10/07/2027', competition: 'Cup', result: 'W' }),
+    makeMatch({ id: 'gc2', date: '20/07/2027', competition: 'Cup', result: 'W' }),
+    makeMatch({ id: 'gc3', date: '25/08/2027', competition: 'Cup', result: 'W' }),
+    // Named cup with 3 pre-season wins -> stays cup (not generic "Domestic Cup"/"Cup")
+    makeMatch({ id: 'nc1', date: '10/07/2027', competition: 'Super Cup', result: 'W' }),
+    makeMatch({ id: 'nc2', date: '17/07/2027', competition: 'Super Cup', result: 'W' }),
+    makeMatch({ id: 'nc3', date: '24/07/2027', competition: 'Super Cup', result: 'W' }),
+    // Group-stage cup with 2+ losses -> stays cup
+    makeMatch({ id: 'gs1', date: '17/09/2027', competition: 'UEFA Champions League', result: 'L' }),
+    makeMatch({ id: 'gs2', date: '01/10/2027', competition: 'UEFA Champions League', result: 'L' }),
+    // Unknown dates: 2 losses in same domestic cup -> friendly
+    makeMatch({ id: 'ud1', date: 'invalid', competition: 'League Cup', result: 'L' }),
+    makeMatch({ id: 'ud2', date: '', competition: 'League Cup', result: 'L' }),
+    // Unknown dates: 3 generic Cup wins -> stays cup (isPreSeasonCalendarWindow is false)
+    makeMatch({ id: 'ug1', date: 'bad-date', competition: 'Cup', result: 'W' }),
+    makeMatch({ id: 'ug2', date: 'bad-date', competition: 'Cup', result: 'W' }),
+    makeMatch({ id: 'ug3', date: 'bad-date', competition: 'Cup', result: 'W' }),
+    // Regular league match
+    makeMatch({ id: 'lg1', date: '22/08/2027', competition: 'Challenger Pro League', result: 'W' }),
+  ];
+
+  // Note: ps1 (15/06/2027) is in 2026/27, while ps2/ps3 are in 2027/28, so add a 3rd 2027/28 pre-season match
+  const preSeason2027 = [
+    makeMatch({ id: 'p1', date: '2027-07-05', competition: 'Domestic Cup', result: 'W' }),
+    makeMatch({ id: 'p2', date: '19/07/2027', competition: 'Domestic Cup', result: 'D' }),
+    makeMatch({ id: 'p3', date: '18/08/2027', competition: 'Domestic Cup', result: 'W' }),
+  ];
+
+  assert.equal(classifyMatchEntryBucket(mixedMatches[0], mixedMatches), 'cup');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[1], mixedMatches), 'cup');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[2], mixedMatches), 'friendly');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[3], mixedMatches), 'friendly');
+  // ps1 is alone in 2026/27 and ps2/ps3 are only 2 matches in 2027/28 -> stays cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[4], mixedMatches), 'cup');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[5], mixedMatches), 'cup');
+  // 3 generic Domestic Cup matches in same season all in pre-season window -> friendly
+  assert.equal(classifyMatchEntryBucket(preSeason2027[0], preSeason2027), 'friendly');
+  assert.equal(matchesEntryCompetitionFilter(preSeason2027[0], 'friendly', preSeason2027), true);
+  assert.equal(matchesEntryCompetitionFilter(preSeason2027[0], 'competitive', preSeason2027), false);
+  // Generic Cup with 1 match outside pre-season -> cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[7], mixedMatches), 'cup');
+  // Named Super Cup in pre-season -> cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[10], mixedMatches), 'cup');
+  // Group-stage UCL with 2 losses -> cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[13], mixedMatches), 'cup');
+  // Unknown dates: 2 losses in League Cup -> friendly; 3 generic Cup wins -> cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[15], mixedMatches), 'friendly');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[17], mixedMatches), 'cup');
+  // Match not present in contextMatches -> falls back to base bucket ('cup')
+  const absentCup = makeMatch({ id: 'abs1', date: '12/12/2027', competition: 'Belgian Cup', result: 'W' });
+  assert.equal(classifyMatchEntryBucket(absentCup, mixedMatches), 'cup');
+
+  const summary = summarizeMatchesByScope(preSeason2027, '2027/28');
+  assert.equal(summary.friendly.played, 3);
+  assert.equal(summary.cup.played, 0);
+  assert.equal(summary.competitive.played, 0);
+});
+
+test('R199: WeakMap cup index invalidates and rebuilds when contextMatches.length changes', () => {
+  const mutableContext: MatchLogEntry[] = [
+    makeMatch({ id: 'm1', date: '10/10/2027', competition: 'Croky Cup', result: 'W' }),
+    makeMatch({ id: 'm2', date: '24/10/2027', competition: 'Croky Cup', result: 'L' }),
+  ];
+
+  // Initial pass caches index at length 2 (1 loss -> cup)
+  assert.equal(classifyMatchEntryBucket(mutableContext[0], mutableContext), 'cup');
+
+  // Mutating length by pushing a 2nd loss must invalidate the cached index
+  mutableContext.push(
+    makeMatch({ id: 'm3', date: '07/11/2027', competition: 'Croky Cup', result: 'L' })
+  );
+  assert.equal(classifyMatchEntryBucket(mutableContext[0], mutableContext), 'friendly');
+
+  // Mutating length back down by popping the 2nd loss must rebuild again
+  mutableContext.pop();
+  assert.equal(classifyMatchEntryBucket(mutableContext[0], mutableContext), 'cup');
+});
+
+test('R199: WeakMap cup index scales linearly over 1,200 matches without quadratic rescanning', () => {
+  const totalMatches = 1200;
+  const matchesPerSeason = 60;
+  let nonCupDateReads = 0;
+  let groupStageDateReads = 0;
+  let domesticCupDateReads = 0;
+
+  const dataset: MatchLogEntry[] = [];
+  for (let i = 0; i < totalMatches; i += 1) {
+    const seasonIdx = Math.floor(i / matchesPerSeason);
+    const slot = i % matchesPerSeason;
+    const startYear = 2026 + seasonIdx;
+    let rawDate: string;
+    let competition: string;
+    let result: 'W' | 'D' | 'L';
+    let category: 'nonCup' | 'groupStage' | 'domesticCup';
+
+    if (slot < 4) {
+      rawDate = `${String(10 + slot * 4).padStart(2, '0')}/07/${startYear}`;
+      competition = 'Domestic Cup';
+      result = slot % 2 === 0 ? 'W' : 'D';
+      category = 'domesticCup';
+    } else if (slot < 10) {
+      const month = 9 + (slot - 4);
+      const yr = month <= 12 ? startYear : startYear + 1;
+      const m = month <= 12 ? month : month - 12;
+      rawDate = `15/${String(m).padStart(2, '0')}/${yr}`;
+      competition = 'Croky Cup';
+      result = slot === 9 ? 'L' : 'W';
+      category = 'domesticCup';
+    } else if (slot < 18) {
+      const month = 9 + Math.floor((slot - 10) / 2);
+      const yr = month <= 12 ? startYear : startYear + 1;
+      const m = month <= 12 ? month : month - 12;
+      rawDate = `${slot % 2 === 0 ? '05' : '22'}/${String(m).padStart(2, '0')}/${yr}`;
+      competition = 'UEFA Champions League';
+      result = slot % 3 === 0 ? 'L' : 'W';
+      category = 'groupStage';
+    } else {
+      const month = 8 + Math.floor((slot - 18) / 5);
+      const yr = month <= 12 ? startYear : startYear + 1;
+      const m = month <= 12 ? month : month - 12;
+      const day = 3 + ((slot - 18) % 5) * 5;
+      rawDate = `${String(day).padStart(2, '0')}/${String(m).padStart(2, '0')}/${yr}`;
+      competition = 'Challenger Pro League';
+      result = slot % 5 === 0 ? 'L' : 'W';
+      category = 'nonCup';
+    }
+
+    const entry = makeMatch({
+      id: `scale-${i}`,
+      eventNumber: i + 1,
+      date: rawDate,
+      competition,
+      result,
+    });
+    Object.defineProperty(entry, 'date', {
+      enumerable: true,
+      get() {
+        if (category === 'nonCup') nonCupDateReads += 1;
+        else if (category === 'groupStage') groupStageDateReads += 1;
+        else domesticCupDateReads += 1;
+        return rawDate;
+      },
+    });
+    dataset.push(entry);
+  }
+
+  // Run 6 full classification passes over 1,200 matches (20 seasons)
+  const summary = summarizeMatchesByScope(dataset, 'ALL');
+  assert.equal(summary.friendly.played, 20 * 4);
+  assert.equal(summary.cup.played, 20 * (6 + 8));
+  assert.equal(summary.league.played, 20 * 42);
+
+  for (let pass = 0; pass < 5; pass += 1) {
+    let cupCount = 0;
+    for (const m of dataset) {
+      if (classifyMatchEntryBucket(m, dataset) === 'cup') cupCount += 1;
+    }
+    assert.equal(cupCount, 20 * 14);
+  }
+
+  // Non-cup and group-stage entries never trigger date parsing during indexing or classification
+  assert.equal(nonCupDateReads, 0);
+  assert.equal(groupStageDateReads, 0);
+  // Domestic cup entries (200 total):
+  // - Index build: 1 read for season + 1 read for pre-season window on generic cups (80) = 280
+  // - 6 classification passes: 6 * 200 = 1,200
+  // Total = 1,480 reads vs >1,400,000 reads under O(C * N) scanning
+  assert.ok(
+    domesticCupDateReads <= 2000,
+    `expected linear date reads (<= 2000), got ${domesticCupDateReads}`
+  );
+});
+
 
