@@ -1,21 +1,38 @@
 # Linting, formatting and releases
 
-Last updated: 28 November 2026. Roadmap: R42.
+Last updated: 15 December 2026. Roadmap: R210.
 
 ## The local gate
 
-Run these before pushing. CI runs the same commands in the `verify` job.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate` directly alongside `npm run audit:security` and `npm run licenses:check`.
+
+`npm run verify:gate` runs all 11 non-browser checks in order:
 
 ```sh
-npm run lint          # TypeScript and oxlint
-npm run format:check  # Prettier on scripts, server, workflows and configs
+python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
+python -m unittest discover -s tests/python     # 2. Python unit tests (CI provisions Python 3.13 + fmsave==0.18.5)
+npm run lint                                    # 3. TypeScript and oxlint
+npm run format:check                            # 4. Prettier on scripts, server, workflows and configs
+# 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
+npm run check:formatting                        # 6. UI formatting contract check
+npm run test:coverage:quiet                     # 7. Unit tests and coverage floors
+npm run build                                   # 8. Production bundle
+npm run verify:bundle                           # 9. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
+npm run budget:check                            # 10. Bundle, first-load weight and memory budgets
+npm run verify:precache                         # 11. Service worker precache verification
+```
+
+For local CI parity on wheel-dependent Python tests, run:
+
+```sh
+/tmp/fmsave-venv/bin/python3 -m unittest discover -s tests/python -v
+```
+
+Security and licence checks (also run in CI and releases):
+
+```sh
 npm run audit:security # high or critical dependency advisories
 npm run licenses:check # production licence allow list
-npm test              # 1006 unit tests
-npm run test:coverage # coverage floors
-npm run build         # production bundle
-npm run budget:check  # bundle, first-load weight and memory budgets
-npm run verify:precache
 ```
 
 ## Linting
@@ -70,12 +87,29 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-`.github/workflows/release.yml` then:
+`.github/workflows/release.yml` enforces least-privilege permissions (`contents: read` at workflow level) and splits release publishing into two jobs:
 
-1. checks out the full history so the previous tag is visible,
-2. runs `npm run lint`, `npm run audit:security`, `npm run licenses:check`, `npm test`, `npm run build` and `npm run budget:check`,
-3. builds release notes from the commits since the previous `v*` tag,
-4. creates the GitHub release, or updates it if the tag is re-run.
+1. **`build-and-verify` (read-only):**
+   - checks out the full history so the previous tag is visible,
+   - provisions Node from `.nvmrc` (Node 26) and Python 3.13 with cached `fmsave==0.18.5`,
+   - runs `npm run audit:security`, `npm run licenses:check`, and `npm run verify:gate` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
+   - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
+   - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,
+   - uploads `RELEASE_NOTES.md`, the tarball, and `SHA256SUMS.txt` as a short-lived workflow artifact.
+2. **`publish-release` (`contents: write`, `id-token: write`, `attestations: write`, no checkout):**
+   - downloads the build artifacts,
+   - generates GitHub SLSA build provenance attestations for `fm27-command-hub-<tag>-dist.tar.gz` and `SHA256SUMS.txt` via `actions/attest-build-provenance`,
+   - creates the GitHub Release attaching both assets, or updates the release notes and replaces assets with `gh release upload --clobber` if the tag is re-run.
+
+### Verifying a published release
+
+Download `fm27-command-hub-<tag>-dist.tar.gz` and `SHA256SUMS.txt` from the GitHub Release page, then verify file integrity and SLSA build provenance:
+
+```sh
+sha256sum -c SHA256SUMS.txt
+gh attestation verify fm27-command-hub-<tag>-dist.tar.gz --repo bd94fd/fm27-command-hub
+gh attestation verify SHA256SUMS.txt --repo bd94fd/fm27-command-hub
+```
 
 Release notes are built by `src/utils/releaseNotes.ts` (tested directly) and
 `scripts/release-notes.mjs` (reads git). Commit subjects are grouped into
