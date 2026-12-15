@@ -7,6 +7,7 @@ import React from 'react';
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
+import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import {
   formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
@@ -24,6 +25,7 @@ interface MatchLogCardProps {
   isLoadingAi: boolean;
   aiError?: string;
   onRequestAiDebrief: () => void;
+  onDismissAiError?: () => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   isLoadingAi,
   aiError,
   onRequestAiDebrief,
+  onDismissAiError,
 }) => {
   const hasXg = typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number';
   const xgDelta = hasXg ? Number(((m.xGFor ?? 0) - (m.xGAgainst ?? 0)).toFixed(2)) : null;
@@ -312,9 +315,12 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           </div>
 
           {aiError && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-micro text-amber-900 dark:text-amber-200">
-              {aiError}
-            </div>
+            <InlineAiErrorBanner
+              message={aiError}
+              onRetry={onRequestAiDebrief}
+              retryDisabled={isLoadingAi}
+              onDismiss={onDismissAiError ?? (() => {})}
+            />
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">

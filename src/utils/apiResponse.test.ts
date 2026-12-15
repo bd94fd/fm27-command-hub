@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   ApiResponseError,
   describeApiFailure,
+  formatAiErrorMessage,
+  isMissingAiKeyError,
   OFFLINE_FAILURE_REASON,
   isRecoverableAnalystFailure,
   parseJsonApiResponse,
@@ -137,4 +139,115 @@ test('sanitizeReaderNote and sanitizeReaderNotes strip GitHub issue URLs and ded
   ]);
   assert.deepEqual(deduped, ['Partial tactic schema mismatch.', 'See for details.']);
   assert.deepEqual(sanitizeReaderNotes(null), []);
+});
+
+test('parseJsonApiResponse preserves structured error code on ApiResponseError', async () => {
+  const res = new Response(
+    JSON.stringify({
+      code: 'AI_KEY_MISSING',
+      error: 'Live AI briefings are unavailable on this server right now.',
+    }),
+    {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    }
+  );
+  await assert.rejects(
+    () => parseJsonApiResponse(res),
+    (err: unknown) => {
+      assert.ok(err instanceof ApiResponseError);
+      assert.equal(err.status, 500);
+      assert.equal(err.code, 'AI_KEY_MISSING');
+      assert.equal(isMissingAiKeyError(err), true);
+      return true;
+    }
+  );
+});
+
+test('isMissingAiKeyError matches both AI_KEY_MISSING code and legacy missing-key patterns', () => {
+  assert.equal(
+    isMissingAiKeyError(
+      new ApiResponseError('HTTP 500: unavailable', {
+        status: 500,
+        kind: 'http',
+        retryable: true,
+        code: 'AI_KEY_MISSING',
+      })
+    ),
+    true
+  );
+  assert.equal(isMissingAiKeyError({ code: 'AI_KEY_MISSING' }), true);
+  assert.equal(
+    isMissingAiKeyError(new Error('GEMINI_API_KEY is missing. Set GEMINI_API_KEY in .env')),
+    true
+  );
+  assert.equal(isMissingAiKeyError('API key not configured'), true);
+  assert.equal(isMissingAiKeyError(new Error('Random validation failure')), false);
+});
+
+test('formatAiErrorMessage converts missing-key, rate-limit, timeout, 404, 413, 502, and network errors into plain copy with zero env var names', () => {
+  const keyMissing = new ApiResponseError('HTTP 500: GEMINI_API_KEY is missing', {
+    status: 500,
+    kind: 'http',
+    retryable: true,
+    code: 'AI_KEY_MISSING',
+    reason: 'GEMINI_API_KEY is missing',
+  });
+  for (const surface of ['analyst', 'match-debrief', 'journey'] as const) {
+    const msg = formatAiErrorMessage(keyMissing, { surface });
+    assert.ok(!msg.includes('GEMINI_API_KEY'), `surface ${surface} leaked GEMINI_API_KEY`);
+    assert.match(msg, /unavailable on this server/i);
+  }
+
+  for (const surface of ['analyst', 'match-debrief', 'journey'] as const) {
+    const notFound = new ApiResponseError('HTTP 404: Not found', {
+      status: 404,
+      kind: 'http',
+      retryable: false,
+    });
+    assert.match(formatAiErrorMessage(notFound, { surface }), /preview host/i);
+  }
+
+  const rateLimited = new ApiResponseError('HTTP 429: Quota exceeded', {
+    status: 429,
+    kind: 'http',
+    retryable: true,
+  });
+  assert.match(formatAiErrorMessage(rateLimited), /busy right now/i);
+
+  const timeout = new ApiResponseError('HTTP 504: Gateway timeout', {
+    status: 504,
+    kind: 'http',
+    retryable: true,
+  });
+  assert.match(formatAiErrorMessage(timeout), /timed out/i);
+
+  const tooLarge = new ApiResponseError('HTTP 413: Payload too large', {
+    status: 413,
+    kind: 'http',
+    retryable: false,
+  });
+  assert.match(formatAiErrorMessage(tooLarge), /too large/i);
+
+  const htmlGateway = new ApiResponseError('HTTP 502: HTML page', {
+    status: 502,
+    kind: 'http',
+    retryable: true,
+    isHtml: true,
+  });
+  assert.match(formatAiErrorMessage(htmlGateway), /unexpected response/i);
+
+  const netErr = toApiResponseError(new TypeError('Failed to fetch'));
+  assert.match(formatAiErrorMessage(netErr, { isOffline: true }), /offline/i);
+  assert.match(formatAiErrorMessage(netErr, { isOffline: false }), /Check your connection/i);
+
+  const rawEnvLeak = new Error('HTTP 400: Missing HUB_ACCESS_TOKEN in your .env file.');
+  const sanitized = formatAiErrorMessage(rawEnvLeak);
+  assert.ok(!sanitized.includes('HUB_ACCESS_TOKEN'));
+  assert.ok(!sanitized.includes('.env'));
+  assert.ok(!sanitized.startsWith('HTTP 400'));
+
+  assert.match(formatAiErrorMessage(null, { surface: 'analyst' }), /Live AI Analyst could not complete/);
+  assert.match(formatAiErrorMessage(null, { surface: 'match-debrief' }), /Live AI Match Debrief could not complete/);
+  assert.match(formatAiErrorMessage(null, { surface: 'journey' }), /Live AI Journey Briefing could not complete/);
 });

@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useId } from 'react';
 import { scorePlayerForFm27Role, type Fm27RoleItem } from '../../utils/fm27RoleMatcher';
 import { attrColorClass, normalizeAttrKey, type AttrRowItem } from '../../utils/playerDetailFormat';
 import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionInsights';
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormTrend } from '../../types/fmSave';
+import { LabeledSelect } from '../form/FormField';
 
 export type MobileAttrGroup = 'all' | 'primary' | 'mental' | 'physical';
 
@@ -91,9 +91,6 @@ export function AttributesTab({
   onSelectIpRole,
   onSelectOopRole,
 }: AttributesTabProps) {
-  const ipRoleSelectId = useId();
-  const oopRoleSelectId = useId();
-
   const renderAttrRow = (item: AttrRowItem) => (
     <AttributeRow key={item.label} item={item} highlightedKeys={highlightedKeys} />
   );
@@ -212,54 +209,42 @@ export function AttributesTab({
 
       {/* IP / OOP role highlight selector with live Fit % */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-        <div className="min-w-0">
-          <label
-            htmlFor={ipRoleSelectId}
-            className="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1"
-          >
-            In-Possession (IP) Role Highlight
-          </label>
-          <select
-            id={ipRoleSelectId}
-            value={effectiveIpRole}
-            onChange={(e) => onSelectIpRole(e.target.value)}
-            className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
-          >
-            {scopedIpRoles.map((r) => {
-              const pct = scorePlayerForFm27Role(player, r);
-              const isAssigned = r.name === naturalDefaults.ipRole;
-              return (
-                <option key={`ip-${r.name}`} value={r.name}>
-                  {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-        <div className="min-w-0">
-          <label
-            htmlFor={oopRoleSelectId}
-            className="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1"
-          >
-            Out-of-Possession (OOP) Role Highlight
-          </label>
-          <select
-            id={oopRoleSelectId}
-            value={effectiveOopRole}
-            onChange={(e) => onSelectOopRole(e.target.value)}
-            className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
-          >
-            {scopedOopRoles.map((r) => {
-              const pct = scorePlayerForFm27Role(player, r);
-              const isAssigned = r.name === naturalDefaults.oopRole;
-              return (
-                <option key={`oop-${r.name}`} value={r.name}>
-                  {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
-                </option>
-              );
-            })}
-          </select>
-        </div>
+        <LabeledSelect
+          label="In-Possession (IP) Role Highlight"
+          containerClassName="min-w-0"
+          labelClassName="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1"
+          value={effectiveIpRole}
+          onChange={(e) => onSelectIpRole(e.target.value)}
+          className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
+        >
+          {scopedIpRoles.map((r) => {
+            const pct = scorePlayerForFm27Role(player, r);
+            const isAssigned = r.name === naturalDefaults.ipRole;
+            return (
+              <option key={`ip-${r.name}`} value={r.name}>
+                {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
+              </option>
+            );
+          })}
+        </LabeledSelect>
+        <LabeledSelect
+          label="Out-of-Possession (OOP) Role Highlight"
+          containerClassName="min-w-0"
+          labelClassName="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1"
+          value={effectiveOopRole}
+          onChange={(e) => onSelectOopRole(e.target.value)}
+          className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
+        >
+          {scopedOopRoles.map((r) => {
+            const pct = scorePlayerForFm27Role(player, r);
+            const isAssigned = r.name === naturalDefaults.oopRole;
+            return (
+              <option key={`oop-${r.name}`} value={r.name}>
+                {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
+              </option>
+            );
+          })}
+        </LabeledSelect>
       </div>
 
       {/* Mobile-only attribute pillar filter so Android users don't scroll 36 rows */}

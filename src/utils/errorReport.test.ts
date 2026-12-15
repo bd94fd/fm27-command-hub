@@ -129,6 +129,82 @@ describe('error report redaction', () => {
     );
   });
 
+  it('completes in linear time on large repeated punctuation inputs and preserves secret redaction', () => {
+    const repeatedDots = 'a.'.repeat(30000);
+    const startMs = performance.now();
+    const bounded = redactSensitiveText(repeatedDots, 6000);
+    const elapsedMs = performance.now() - startMs;
+
+    assert.equal(bounded.length, 6000);
+    assert.ok(
+      elapsedMs < 100,
+      `Expected linear-time redaction under 100ms, got ${elapsedMs.toFixed(1)}ms`
+    );
+
+    const payloadWithSecrets = [
+      'a.'.repeat(500),
+      'status=ok',
+      'api_key="super-secret-double-quoted"',
+      "private_key: 'super-secret-single-quoted'",
+      'access.token=unquoted-secret-value',
+      'Basic dXNlcjpwYXNzMTIzNA==',
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturevalue123456',
+      'support.user+fm@example.co.uk.',
+      '/Users/bob/Documents/career.fm',
+      'a.'.repeat(10000),
+    ].join(' ');
+
+    const secretStartMs = performance.now();
+    const redacted = redactSensitiveText(payloadWithSecrets, 6000);
+    const secretElapsedMs = performance.now() - secretStartMs;
+
+    assert.ok(
+      secretElapsedMs < 100,
+      `Expected linear-time redaction with secrets under 100ms, got ${secretElapsedMs.toFixed(1)}ms`
+    );
+    assert.match(redacted, /status=ok/);
+    assert.match(redacted, /api_key="\[redacted\]"/);
+    assert.match(redacted, /private_key='\[redacted\]'/);
+    assert.match(redacted, /access\.token=\[redacted\]/);
+    assert.match(redacted, /Basic \[redacted\]/);
+    assert.match(redacted, /\[redacted-jwt\]/);
+    assert.match(redacted, /\[redacted-email\]\./);
+    assert.doesNotMatch(redacted, /super-secret/);
+    assert.doesNotMatch(redacted, /unquoted-secret-value/);
+    assert.doesNotMatch(redacted, /dXNlcjpwYXNzMTIzNA==/);
+    assert.doesNotMatch(redacted, /support\.user\+fm@example\.co\.uk/);
+    assert.doesNotMatch(redacted, /\/Users\/bob/);
+    assert.doesNotMatch(redacted, /career\.fm/);
+  });
+
+  it('redacts secrets near the truncation boundary and handles edge maxLength values', () => {
+    const boundaryInput = `${'x'.repeat(190)} token=boundary-secret-value-123456`;
+    const redacted = redactSensitiveText(boundaryInput, 205);
+
+    assert.equal(redacted.length, 205);
+    assert.doesNotMatch(redacted, /boundary-secret/);
+    assert.match(redacted, /token=\[red/);
+
+    assert.equal(redactSensitiveText('token=secret-value', 0), '');
+    assert.equal(redactSensitiveText('token=secret-value', -10), '');
+    assert.match(
+      redactSensitiveText('token=secret-value', Number.POSITIVE_INFINITY),
+      /token=\[redacted\]/
+    );
+
+    // Exercise scanner edge cases: empty key before delimiter, trailing delimiter,
+    // short value (< 4 chars), and unclosed quote.
+    assert.equal(
+      redactSensitiveText(':orphan token=abc token="unclosed token=', 400),
+      ':orphan token=abc token="unclosed token='
+    );
+
+    const adversarialDelimiters = 'token.'.repeat(5000) + 'token='.repeat(5000);
+    const startMs = performance.now();
+    redactSensitiveText(adversarialDelimiters, 6000);
+    assert.ok(performance.now() - startMs < 100);
+  });
+
   it('copies formatted error reports via the shared clipboard helper', async () => {
     const report = buildErrorReport({
       error: new Error('clipboard test'),
