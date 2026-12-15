@@ -43,22 +43,37 @@ function renderHeader(hasData: boolean): string {
   );
 }
 
-test('R180: desktop AppHeader keeps Restore visible when hasData is false and alongside Backup when hasData is true', () => {
+test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses secondary utilities into an overflow menu when loaded, and emphasises Sync .fm in dark mode', () => {
   const emptyHtml = renderHeader(false);
   assert.match(emptyHtml, /Restore previous campaign from a JSON backup file/);
   assert.match(emptyHtml, />Restore</);
+  assert.doesNotMatch(emptyHtml, /aria-label="More actions"/);
   assert.doesNotMatch(emptyHtml, /Export campaign snapshot as JSON backup/);
+  assert.match(emptyHtml, /desktop-shell:dark:bg-emerald-400/);
+  assert.match(emptyHtml, /desktop-shell:dark:text-slate-950/);
+  assert.match(emptyHtml, /desktop-shell:dark:border-0/);
 
   const loadedHtml = renderHeader(true);
-  assert.match(loadedHtml, /Export campaign snapshot as JSON backup/);
-  assert.match(loadedHtml, />Backup</);
-  assert.match(loadedHtml, /Restore previous campaign from a JSON backup file/);
-  assert.match(loadedHtml, />Restore</);
-  assert.ok(
-    loadedHtml.indexOf('Export campaign snapshot as JSON backup') <
-      loadedHtml.indexOf('Restore previous campaign from a JSON backup file'),
-    'Restore should appear alongside Backup in the desktop action cluster'
+  assert.match(loadedHtml, /aria-label="More actions"/);
+  assert.match(loadedHtml, /aria-haspopup="menu"/);
+  assert.match(loadedHtml, /aria-expanded="false"/);
+  assert.doesNotMatch(
+    loadedHtml,
+    /Export campaign snapshot as JSON backup/,
+    'Secondary utilities should be collapsed inside the overflow menu while closed'
   );
+  assert.doesNotMatch(
+    loadedHtml,
+    /Restore previous campaign from a JSON backup file/,
+    'Restore should move into the desktop overflow menu when hasData is true'
+  );
+
+  const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
+  assert.match(headerSrc, /desktop-shell:shrink-0/);
+  assert.match(headerSrc, /gap-3 lg:gap-4/);
+  assert.match(headerSrc, /import\('\.\.\/\.\.\/hooks\/usePopoverDialog'\)/);
+  assert.match(headerSrc, /attachPopoverFocusManagement\(/);
+  assert.match(headerSrc, /if \(confirmResetPending\) \{\s*setOverflowOpen\(false\);/);
 });
 
 test('R185: ClubBaselineStrip renders compact single-row club context bar with Data & Save link across all desktop tabs without proof or governance cards', () => {

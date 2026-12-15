@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Download, Loader2, Menu, MessageSquare, RefreshCw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
@@ -90,6 +90,40 @@ export function AppHeader({
     hubPanel
   );
   const isSecondaryMobileSection = !isPrimaryMobileSectionId(activeMobileSectionId);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const overflowOpenRef = useRef(overflowOpen);
+  overflowOpenRef.current = overflowOpen;
+
+  useEffect(() => {
+    if (!hasData && overflowOpen) {
+      setOverflowOpen(false);
+    }
+  }, [hasData, overflowOpen]);
+
+  useEffect(() => {
+    if (!overflowOpen) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+
+    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
+      if (cancelled) return;
+      cleanup = attachPopoverFocusManagement({
+        isNarrow: false,
+        autoFocus: true,
+        getPanel: () => overflowMenuRef.current,
+        getTrigger: () => overflowTriggerRef.current,
+        onClose: () => setOverflowOpen(false),
+        shouldRestoreOnCleanup: () => !overflowOpenRef.current,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [overflowOpen]);
 
   const mobileNavItems = MOBILE_PRIMARY_SECTION_ORDER.map((id) => {
     const dest = MOBILE_SECTION_DESTINATIONS[id];
@@ -141,7 +175,7 @@ export function AppHeader({
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
         >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 desktop-shell:flex-initial">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 desktop-shell:flex-initial desktop-shell:shrink-0">
           <button
             type="button"
             onClick={onToggleMenu}
@@ -173,7 +207,7 @@ export function AppHeader({
         {/* Desktop Navigation Tabs (compact shell uses 5-tab bar + More sheet below) */}
         <nav
           aria-label="Primary sections"
-          className="hidden desktop-shell:flex items-center gap-4 lg:gap-5 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 overflow-x-auto"
+          className="hidden desktop-shell:flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-medium text-slate-600 dark:text-slate-400 min-w-0 overflow-x-auto no-scrollbar"
         >
           {[
             { id: 'sync' as const, label: TAB_LABELS.sync },
@@ -238,7 +272,7 @@ export function AppHeader({
                 ? backgroundSync.paused
                   ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
                   : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
-                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
+                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
             }`}
           >
             {backgroundSync ? (
@@ -298,98 +332,169 @@ export function AppHeader({
             <span>{CANONICAL_LABELS.knowledgeBase}</span>
           </button>
 
-          {hasData && (
-            <>
-              <button
-                type="button"
-                onClick={() => onOpenShare()}
-                aria-label="Share and export a clean report"
-                title="Share and export: CSV, PNG card, print or PDF, read-only link"
-                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="hidden lg:inline">Share</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onExportBackup}
-                disabled={isExportingBackup}
-                aria-busy={isExportingBackup || undefined}
-                aria-label={
-                  isExportingBackup
-                    ? 'Exporting campaign backup…'
-                    : 'Export campaign snapshot as JSON backup'
-                }
-                title={
-                  isExportingBackup
-                    ? 'Exporting campaign backup…'
-                    : 'Export campaign snapshot as JSON backup'
-                }
-                className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isExportingBackup ? (
-                  <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span className={isExportingBackup ? 'inline' : 'hidden lg:inline'}>
-                  {isExportingBackup ? 'Backing up…' : 'Backup'}
-                </span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => backupInputRef.current?.click()}
-            aria-label="Restore previous campaign from a JSON backup file"
-            title="Restore previous campaign from a JSON backup file"
-            className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-blue-400" />
-            <span className={hasData ? 'hidden lg:inline' : ''}>Restore</span>
-          </button>
-
-          {hasData && (
+          {!hasData ? (
             <button
               type="button"
-              onClick={onResetMemory}
-              disabled={isClearingMemory}
-              aria-busy={isClearingMemory || undefined}
-              aria-label={
-                isClearingMemory
-                  ? 'Clearing saved memory…'
-                  : confirmResetPending
-                    ? 'Confirm Reset?'
-                    : 'Reset: clear saved memory'
-              }
-              title={
-                isClearingMemory
-                  ? 'Clearing saved memory…'
-                  : confirmResetPending
-                    ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
-                    : 'Clear saved memory and return to clean Awaiting Save state'
-              }
-              className={`hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                confirmResetPending && !isClearingMemory
-                  ? 'text-rose-200 bg-rose-950/80 border-rose-500/60 hover:bg-rose-900/80'
-                  : 'text-slate-400 hover:text-red-400 bg-slate-800/70 hover:bg-red-950/40 border-slate-700/80 hover:border-red-800/50'
-              }`}
+              onClick={() => backupInputRef.current?.click()}
+              aria-label="Restore previous campaign from a JSON backup file"
+              title="Restore previous campaign from a JSON backup file"
+              className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              {isClearingMemory ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash2 className="w-3.5 h-3.5" />
-              )}
-              <span className={isClearingMemory || confirmResetPending ? 'inline' : 'hidden lg:inline'}>
-                {isClearingMemory
-                  ? 'Clearing…'
-                  : confirmResetPending
-                    ? 'Confirm Reset?'
-                    : 'Reset'}
-              </span>
+              <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+              <span>Restore</span>
             </button>
+          ) : (
+            <div className="relative hidden desktop-shell:block">
+              <button
+                ref={overflowTriggerRef}
+                type="button"
+                onClick={() => setOverflowOpen((prev) => !prev)}
+                aria-label="More actions"
+                title="More actions: Share, Backup, Restore, Reset"
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+                aria-controls={overflowOpen ? 'desktop-header-overflow-menu' : undefined}
+                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-lg border transition-colors cursor-pointer ${
+                  overflowOpen
+                    ? 'bg-slate-200 dark:bg-slate-700 border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  className="w-4 h-4"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <circle cx="5" cy="12" r="1.75" />
+                  <circle cx="12" cy="12" r="1.75" />
+                  <circle cx="19" cy="12" r="1.75" />
+                </svg>
+              </button>
+
+              {overflowOpen && (
+                <div
+                  ref={overflowMenuRef}
+                  id="desktop-header-overflow-menu"
+                  role="menu"
+                  aria-label="More header actions"
+                  tabIndex={-1}
+                  className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 py-1.5 z-50"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      onOpenShare();
+                    }}
+                    aria-label="Share and export a clean report"
+                    title="Share and export: CSV, PNG card, print or PDF, read-only link"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                    <span>Share</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      onExportBackup();
+                    }}
+                    disabled={isExportingBackup}
+                    aria-busy={isExportingBackup || undefined}
+                    aria-label={
+                      isExportingBackup
+                        ? 'Exporting campaign backup…'
+                        : 'Export campaign snapshot as JSON backup'
+                    }
+                    title={
+                      isExportingBackup
+                        ? 'Exporting campaign backup…'
+                        : 'Export campaign snapshot as JSON backup'
+                    }
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {isExportingBackup ? (
+                      <Loader2
+                        className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    )}
+                    <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOverflowOpen(false);
+                      backupInputRef.current?.click();
+                    }}
+                    aria-label="Restore previous campaign from a JSON backup file"
+                    title="Restore previous campaign from a JSON backup file"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
+                    <span>Restore</span>
+                  </button>
+
+                  <div
+                    role="separator"
+                    className="my-1 border-t border-slate-200 dark:border-slate-700/70"
+                  />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      if (confirmResetPending) {
+                        setOverflowOpen(false);
+                      }
+                      onResetMemory();
+                    }}
+                    disabled={isClearingMemory}
+                    aria-busy={isClearingMemory || undefined}
+                    aria-label={
+                      isClearingMemory
+                        ? 'Clearing saved memory…'
+                        : confirmResetPending
+                          ? 'Confirm Reset?'
+                          : 'Reset: clear saved memory'
+                    }
+                    title={
+                      isClearingMemory
+                        ? 'Clearing saved memory…'
+                        : confirmResetPending
+                          ? 'Click again to wipe saved memory and return to Awaiting .fm Save'
+                          : 'Clear saved memory and return to clean Awaiting Save state'
+                    }
+                    className={`w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                      confirmResetPending && !isClearingMemory
+                        ? 'text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/80 hover:bg-rose-100 dark:hover:bg-rose-900/80 font-semibold'
+                        : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
+                    }`}
+                  >
+                    {isClearingMemory ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {isClearingMemory
+                        ? 'Clearing…'
+                        : confirmResetPending
+                          ? 'Confirm Reset?'
+                          : 'Reset'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
         </div>
