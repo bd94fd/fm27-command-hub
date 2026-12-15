@@ -9,6 +9,7 @@ instead of on someone's 250 MB upload.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -300,34 +301,30 @@ class TestScoutBadgesAndDivisionBenchmarks(unittest.TestCase):
         self.assertEqual(mapper._extract_reliability_badges(player, None), [])
 
     def test_division_benchmarks_uses_fast_league_table_rival_clubs(self) -> None:
-        captured: dict[str, object] = {}
+        fast_lt_calls = 0
+        compute_calls = 0
         orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
         orig_compute = mapper._compute_division_benchmarks
         try:
-            fake_lt = SimpleNamespace(
-                competition_name="Eerste Nationale VV",
-                rows=[
-                    SimpleNamespace(club_uid=1001),
-                    SimpleNamespace(club_uid=1002),
-                    SimpleNamespace(club_uid=1003),
-                ],
-            )
-            mapper._extract_club_league_table_and_rules_fast = (
-                lambda save, cid: (fake_lt, None, None)
-            )
+            def fake_fast_lt(save, cid):
+                nonlocal fast_lt_calls
+                fast_lt_calls += 1
+                raise AssertionError(
+                    "Stage 3 must not call _extract_club_league_table_and_rules_fast while game_db_cm is open"
+                )
 
             def fake_compute(save, cid, div_uids, comp_name, scope):
-                captured["div_uids"] = set(div_uids)
-                captured["comp_name"] = comp_name
-                captured["scope"] = scope
+                nonlocal compute_calls
+                compute_calls += 1
                 return {"competitionName": comp_name, "clubCount": len(div_uids)}
 
+            mapper._extract_club_league_table_and_rules_fast = fake_fast_lt
             mapper._compute_division_benchmarks = fake_compute
             mapper._STATE.update(
                 {
                     "save": SimpleNamespace(clubs=lambda: []),
                     "club_uid": 1001,
-                    "club_div_id": None,
+                    "club_division_id": None,
                     "import_scope": "club_and_division",
                     "fast_sync": False,
                     "game_db_cm": object(),  # open game_db borrow in Stage 3
@@ -335,20 +332,267 @@ class TestScoutBadgesAndDivisionBenchmarks(unittest.TestCase):
                     "selections": {"items": []},
                     "set_pieces": {"routines": []},
                     "competition_rules": {},
-                    "comp_map": {},
-                    "players": [],
+                    "comp_name_by_id": {},
+                    "players_out": [],
+                    "defer_division_benchmarks": False,
+                    "division_benchmarks": None,
                 }
             )
-            mapper.step_3_3_secondary_ops(fast_sync=False)
+            result = json.loads(mapper.step_3_3_secondary_ops(fast_sync=False))
+            self.assertEqual(fast_lt_calls, 0)
+            self.assertEqual(compute_calls, 0)
+            self.assertTrue(mapper._STATE.get("defer_division_benchmarks"))
+            self.assertIsNone(mapper._STATE.get("division_benchmarks"))
+            self.assertFalse(result["hasDivisionBenchmarks"])
+        finally:
+            mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
+            mapper._compute_division_benchmarks = orig_compute
+            mapper._STATE["defer_division_benchmarks"] = False
+            mapper._STATE["game_db_cm"] = None
+
+    def test_stage_4_step_league_table_computes_deferred_division_benchmarks_after_span_eviction(
+        self,
+    ) -> None:
+        events: list[str] = []
+        captured: dict[str, object] = {}
+        fast_lt_calls = 0
+        orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
+        orig_compute = mapper._compute_division_benchmarks
+        orig_evict_span = mapper._evict_finished_span_phase_cache
+        orig_evict_player = mapper._evict_finished_player_phase_cache
+        try:
+            rows = [
+                SimpleNamespace(
+                    position=1,
+                    club_uid=1001,
+                    club_name="Club Alpha",
+                    team_id=101,
+                    played=10,
+                    won=7,
+                    drawn=2,
+                    lost=1,
+                    goals_for=20,
+                    goals_against=8,
+                    points=23,
+                    form="WWDWW",
+                    home=None,
+                    away=None,
+                ),
+                SimpleNamespace(
+                    position=2,
+                    club_uid=1002,
+                    club_name="Club Beta",
+                    team_id=102,
+                    played=10,
+                    won=6,
+                    drawn=2,
+                    lost=2,
+                    goals_for=18,
+                    goals_against=10,
+                    points=20,
+                    form="WLWDW",
+                    home=None,
+                    away=None,
+                ),
+                SimpleNamespace(
+                    position=3,
+                    club_uid=1003,
+                    club_name="Club Gamma",
+                    team_id=103,
+                    played=10,
+                    won=5,
+                    drawn=3,
+                    lost=2,
+                    goals_for=15,
+                    goals_against=11,
+                    points=18,
+                    form="DWWLD",
+                    home=None,
+                    away=None,
+                ),
+            ]
+            fake_lt = SimpleNamespace(
+                competition_id=50,
+                competition_name="Eerste Nationale VV",
+                club_count=3,
+                rows=rows,
+            )
+
+            def fake_fast_lt(save, cid):
+                nonlocal fast_lt_calls
+                fast_lt_calls += 1
+                events.append("fast_lt")
+                resolved_rules = None
+                if mapper._STATE.get("defer_competition_rules"):
+                    resolved_rules = {
+                        "competitionName": "Eerste Nationale VV",
+                        "promotionPlaces": 1,
+                        "playoffPlaces": 4,
+                        "relegationPlaces": 3,
+                        "rounds": 30,
+                    }
+                    mapper._STATE["defer_competition_rules"] = False
+                return fake_lt, rows[0], resolved_rules
+
+            def fake_evict_span(save):
+                events.append("evict_span")
+
+            def fake_compute(save, cid, div_uids, comp_name, scope):
+                events.append("compute_benchmarks")
+                captured["div_uids"] = set(div_uids)
+                captured["comp_name"] = comp_name
+                captured["scope"] = scope
+                return {"competitionName": comp_name, "clubCount": len(div_uids)}
+
+            def fake_evict_player(save):
+                events.append("evict_player")
+
+            mapper._extract_club_league_table_and_rules_fast = fake_fast_lt
+            mapper._evict_finished_span_phase_cache = fake_evict_span
+            mapper._compute_division_benchmarks = fake_compute
+            mapper._evict_finished_player_phase_cache = fake_evict_player
+
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(clubs=lambda: []),
+                    "club_uid": 1001,
+                    "club_division_id": None,
+                    "import_scope": "club_and_division",
+                    "fast_sync": False,
+                    "game_db_cm": None,
+                    "defer_competition_rules": True,
+                    "defer_division_benchmarks": True,
+                    "competition_rules": {},
+                    "division_benchmarks": None,
+                    "comp_name_by_id": {},
+                    "played_matches": [],
+                    "upcoming_fixtures": [],
+                }
+            )
+            mapper.step_league_table()
+
+            self.assertEqual(fast_lt_calls, 1)
+            self.assertEqual(
+                events,
+                ["fast_lt", "evict_span", "compute_benchmarks", "evict_player"],
+            )
             self.assertEqual(captured.get("div_uids"), {1001, 1002, 1003})
             self.assertEqual(captured.get("comp_name"), "Eerste Nationale VV")
+            self.assertEqual(captured.get("scope"), "club_and_division")
             self.assertEqual(
                 mapper._STATE.get("division_benchmarks"),
                 {"competitionName": "Eerste Nationale VV", "clubCount": 3},
             )
+            self.assertFalse(mapper._STATE.get("defer_division_benchmarks"))
+            self.assertFalse(mapper._STATE.get("defer_competition_rules"))
+            self.assertEqual(
+                mapper._STATE.get("competition_rules"),
+                {
+                    "competitionName": "Eerste Nationale VV",
+                    "promotionPlaces": 1,
+                    "playoffPlaces": 4,
+                    "relegationPlaces": 3,
+                    "rounds": 30,
+                },
+            )
         finally:
             mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
             mapper._compute_division_benchmarks = orig_compute
+            mapper._evict_finished_span_phase_cache = orig_evict_span
+            mapper._evict_finished_player_phase_cache = orig_evict_player
+            mapper._STATE["defer_division_benchmarks"] = False
+            mapper._STATE["defer_competition_rules"] = False
+
+    def test_stage_4_deferred_benchmarks_handles_missing_league_standing(self) -> None:
+        captured: dict[str, object] = {}
+        orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
+        orig_compute = mapper._compute_division_benchmarks
+        orig_evict_span = mapper._evict_finished_span_phase_cache
+        orig_evict_player = mapper._evict_finished_player_phase_cache
+        try:
+            def fake_fast_lt(save, cid):
+                mapper._STATE["league_table_fast_miss"] = True
+                return None, None, None
+
+            def fake_compute(save, cid, div_uids, comp_name, scope):
+                captured["div_uids"] = set(div_uids)
+                captured["comp_name"] = comp_name
+                return {"competitionName": comp_name, "clubCount": 1}
+
+            mapper._extract_club_league_table_and_rules_fast = fake_fast_lt
+            mapper._evict_finished_span_phase_cache = lambda save: None
+            mapper._compute_division_benchmarks = fake_compute
+            mapper._evict_finished_player_phase_cache = lambda save: None
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(clubs=lambda: []),
+                    "club_uid": 1001,
+                    "club_division_id": 77,
+                    "import_scope": "club_and_division",
+                    "fast_sync": False,
+                    "defer_division_benchmarks": True,
+                    "competition_rules": {},
+                    "division_benchmarks": None,
+                    "comp_name_by_id": {77: "Preseason Division"},
+                    "played_matches": [],
+                    "upcoming_fixtures": [],
+                }
+            )
+            mapper.step_league_table()
+
+            self.assertEqual(captured.get("div_uids"), set())
+            self.assertEqual(captured.get("comp_name"), "Preseason Division")
+            self.assertFalse(mapper._STATE.get("defer_division_benchmarks"))
+        finally:
+            mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
+            mapper._compute_division_benchmarks = orig_compute
+            mapper._evict_finished_span_phase_cache = orig_evict_span
+            mapper._evict_finished_player_phase_cache = orig_evict_player
+            mapper._STATE["defer_division_benchmarks"] = False
+
+    def test_stage_3_computes_benchmarks_immediately_when_clubs_expose_division_id(
+        self,
+    ) -> None:
+        captured: dict[str, object] = {}
+        orig_compute = mapper._compute_division_benchmarks
+        try:
+            def fake_compute(save, cid, div_uids, comp_name, scope):
+                captured["div_uids"] = set(div_uids)
+                captured["comp_name"] = comp_name
+                return {"competitionName": comp_name, "clubCount": len(div_uids)}
+
+            mapper._compute_division_benchmarks = fake_compute
+            fake_clubs = [
+                SimpleNamespace(uid=1001, division_id=50),
+                SimpleNamespace(uid=1002, division_id=50),
+                SimpleNamespace(uid=2001, division_id=99),
+            ]
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(clubs=lambda: fake_clubs),
+                    "club_uid": 1001,
+                    "club_division_id": 50,
+                    "import_scope": "club_and_division",
+                    "fast_sync": False,
+                    "game_db_cm": object(),
+                    "prefetched_sponsorships": [],
+                    "selections": {"items": []},
+                    "set_pieces": {"routines": []},
+                    "competition_rules": {},
+                    "comp_name_by_id": {50: "Premier League"},
+                    "players_out": [],
+                    "defer_division_benchmarks": False,
+                    "division_benchmarks": None,
+                }
+            )
+            mapper.step_3_3_secondary_ops(fast_sync=False)
+            self.assertFalse(mapper._STATE.get("defer_division_benchmarks"))
+            self.assertEqual(captured.get("div_uids"), {1001, 1002})
+            self.assertEqual(captured.get("comp_name"), "Premier League")
+        finally:
+            mapper._compute_division_benchmarks = orig_compute
+            mapper._STATE["game_db_cm"] = None
+            mapper._STATE["defer_division_benchmarks"] = False
 
 
 class TestContractClauses01410(unittest.TestCase):

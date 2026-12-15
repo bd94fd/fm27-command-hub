@@ -9,7 +9,12 @@ import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
-import { buildPythonSubprocessEnv, createFmDecodeRouter } from './routes/fmDecodeRoutes.ts';
+import {
+  buildPythonSubprocessEnv,
+  createFmDecodeRouter,
+  detectServerPythonFmsave,
+  resetPythonProbeStateForTests,
+} from './routes/fmDecodeRoutes.ts';
 import { resetUsageCountersForTests } from './usageSignals.ts';
 
 async function startTestServer(app: Awaited<ReturnType<typeof createApp>>) {
@@ -1160,6 +1165,189 @@ describe('server routes & JSON 404', () => {
     assert.doesNotMatch(spawnErrText, /ENOENT/);
   });
 
+  it('bounds oversized message, history, clubName, activeShape, and matchSummary payloads before reaching geminiService', async () => {
+    const capturedRequests: Array<{
+      contents?: unknown;
+      config?: { systemInstruction?: string };
+    }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (req: {
+            contents?: unknown;
+            config?: { systemInstruction?: string };
+          }) => {
+            capturedRequests.push(req);
+            return {
+              get text() {
+                return JSON.stringify({
+                  analysisMarkdown: 'Bounded OK',
+                  headlineVerdict: 'Bounded Debrief OK',
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // 1. Oversized tactical-chat payload (clubName, message, history)
+    const hugeClubName = 'C'.repeat(1_000);
+    const hugeMessage = 'M'.repeat(20_000);
+    const hugeHistory = [
+      { role: 'user', text: '1'.repeat(6_000) },
+      { role: 'assistant', text: '2'.repeat(6_000) },
+      { role: 'user', text: '3'.repeat(6_000) },
+      { role: 'assistant', text: '4'.repeat(6_000) },
+      { role: 'user', text: '5'.repeat(6_000) },
+      { role: 'assistant', text: '6'.repeat(6_000) },
+    ];
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: hugeClubName,
+        message: hugeMessage,
+        history: hugeHistory,
+      }),
+    });
+    assert.equal(chatRes.status, 200);
+    assert.equal(capturedRequests.length, 1);
+    const chatReq = capturedRequests[0];
+    const chatSystemPrompt = chatReq.config?.systemInstruction ?? '';
+    assert.ok(chatSystemPrompt.includes('C'.repeat(200)));
+    assert.ok(!chatSystemPrompt.includes('C'.repeat(201)));
+
+    const chatContents = chatReq.contents as Array<{
+      role: string;
+      parts: Array<{ text?: string }>;
+    }>;
+    // History turns precede the final current user turn
+    const historyTurns = chatContents.slice(0, -1);
+    assert.equal(historyTurns.length, 4);
+    let historyTotalChars = 0;
+    for (const turn of historyTurns) {
+      const len = turn.parts[0]?.text?.length ?? 0;
+      assert.ok(len <= 4_000, `history turn length ${len} exceeded 4000`);
+      historyTotalChars += len;
+    }
+    assert.ok(
+      historyTotalChars <= 16_000,
+      `total history length ${historyTotalChars} exceeded 16000`,
+    );
+
+    const finalTurnText = chatContents[chatContents.length - 1]?.parts[0]?.text ?? '';
+    assert.ok(finalTurnText.includes('M'.repeat(8_000)));
+    assert.ok(!finalTurnText.includes('M'.repeat(8_001)));
+
+    // 2. Oversized match-debrief payload (clubName, activeShape, matchSummary)
+    const hugeShape = 'S'.repeat(500);
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: hugeClubName,
+        activeShape: hugeShape,
+        matchSummary: {
+          opponent: 'KVK Ninove',
+          notes: 'X'.repeat(30_000),
+        },
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+    assert.equal(capturedRequests.length, 2);
+    const debriefReq = capturedRequests[1];
+    const debriefSystemPrompt = debriefReq.config?.systemInstruction ?? '';
+    assert.ok(debriefSystemPrompt.includes('C'.repeat(200)));
+    assert.ok(!debriefSystemPrompt.includes('C'.repeat(201)));
+
+    const debriefContents = debriefReq.contents as Array<{
+      parts: Array<{ text?: string }>;
+    }>;
+    const debriefPromptText = debriefContents[0]?.parts[0]?.text ?? '';
+    assert.ok(debriefPromptText.includes('S'.repeat(100)));
+    assert.ok(!debriefPromptText.includes('S'.repeat(101)));
+    const payloadPrefix = 'never invent roles the club does not use):\n';
+    const payloadIndex = debriefPromptText.indexOf(payloadPrefix);
+    assert.ok(payloadIndex >= 0);
+    const compactPayload = debriefPromptText.slice(payloadIndex + payloadPrefix.length);
+    assert.equal(compactPayload.length, 14_000);
+  });
+
+  it('coalesces concurrent detectServerPythonFmsave probes into a single execution', async () => {
+    resetPythonProbeStateForTests();
+    let execCalls = 0;
+    const mockExec = async () => {
+      execCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return { stdout: JSON.stringify({ py: '3.13.2', fm: '0.18.5' }) };
+    };
+
+    try {
+      const concurrent = await Promise.all([
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+        detectServerPythonFmsave(false, mockExec),
+      ]);
+
+      assert.equal(execCalls, 1, 'Concurrent cold-start probes should coalesce into one execution');
+      for (const runtime of concurrent) {
+        assert.equal(runtime.available, true);
+        assert.equal(runtime.fmsaveVersion, '0.18.5');
+        assert.strictEqual(runtime, concurrent[0]);
+      }
+
+      // Subsequent call within TTL hits cache without re-probing
+      const cached = await detectServerPythonFmsave(false, mockExec);
+      assert.equal(execCalls, 1);
+      assert.strictEqual(cached, concurrent[0]);
+
+      // forceRefresh starts a fresh probe
+      const refreshed = await detectServerPythonFmsave(true, mockExec);
+      assert.equal(execCalls, 2);
+      assert.equal(refreshed.available, true);
+
+      // Concurrent failing probes also coalesce and clear inFlightPythonProbe in finally
+      resetPythonProbeStateForTests();
+      let failProbeRuns = 0;
+      const seenBins = new Set<string>();
+      const failingExec = async (bin: string) => {
+        if (!seenBins.has(bin)) {
+          seenBins.add(bin);
+          if (seenBins.size === 1) failProbeRuns += 1;
+        } else {
+          failProbeRuns += 1;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        throw new Error('python not found');
+      };
+
+      const failedResults = await Promise.all([
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+        detectServerPythonFmsave(false, failingExec),
+      ]);
+      assert.equal(failProbeRuns, 1);
+      for (const runtime of failedResults) {
+        assert.equal(runtime.available, false);
+        assert.strictEqual(runtime, failedResults[0]);
+      }
+    } finally {
+      resetPythonProbeStateForTests();
+    }
+  });
+
   it('buildPythonSubprocessEnv keeps only allow-listed OS/Python keys and strips server secrets', () => {
     const env = buildPythonSubprocessEnv({
       PATH: '/usr/local/bin:/usr/bin',
@@ -1313,6 +1501,152 @@ describe('server routes & JSON 404', () => {
       else process.env.HUB_ACCESS_TOKEN = prevHub;
       await decodeSrv.close();
       await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('bounds upload quota by received bytes, enforces per-IP slot caps, and caps zero-byte TTL and total upload lifetime', async () => {
+    let fakeNow = 1_700_000_000_000;
+    const decodeApp = express();
+    decodeApp.set('trust proxy', 1);
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        now: () => fakeNow,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.5',
+          checkedAtMs: fakeNow,
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+    try {
+      // 1. Two 1 GB init calls from 198.51.100.10 (0 bytes uploaded) must NOT block another IP's 1 KB init
+      const init1Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init1Res.status, 200);
+      const init1Body = (await init1Res.json()) as { uploadId: string };
+
+      const init2Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init2Res.status, 200);
+      const init2Body = (await init2Res.json()) as { uploadId: string };
+
+      // 2. Third concurrent init from the same IP is rejected with HTTP 429 (per-IP cap = 2)
+      const init3SameIpRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(init3SameIpRes.status, 429);
+
+      // 3. Another IP's 1 KB init succeeds with HTTP 200 despite 2 GB of unuploaded reservations
+      const otherIpInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.20',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(otherIpInitRes.status, 200);
+      const otherIpInitBody = (await otherIpInitRes.json()) as { uploadId: string };
+
+      // 4. Polling status on a 0-byte upload does NOT refresh lastActivityAt -> holdRemainingMs shrinks
+      fakeNow += 1_000;
+      const zeroByteStatus1 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(zeroByteStatus1.status, 200);
+      const zeroByteBody1 = (await zeroByteStatus1.json()) as {
+        bytesReceived: number;
+        holdRemainingMs: number;
+        holdTtlMs: number;
+      };
+      assert.equal(zeroByteBody1.bytesReceived, 0);
+      assert.equal(zeroByteBody1.holdTtlMs, 60_000);
+      assert.equal(zeroByteBody1.holdRemainingMs, 59_000);
+      assert.ok(zeroByteBody1.holdRemainingMs < zeroByteBody1.holdTtlMs);
+
+      // Upload 4 bytes on the other IP's session so it has bytesReceived > 0
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': otherIpInitBody.uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('FM27'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      // 5. After 61s total, 0-byte uploads expire even though status was polled, freeing 198.51.100.10's slots
+      fakeNow += 60_000;
+      const expiredZeroByteRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes.status, 404);
+      const expiredZeroByteRes2 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init2Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes2.status, 404);
+
+      // 198.51.100.10 can now start a fresh upload after its expired 0-byte uploads were pruned
+      const reclaimedInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(reclaimedInitRes.status, 200);
+      const reclaimedBody = (await reclaimedInitRes.json()) as { uploadId: string };
+      await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${reclaimedBody.uploadId}`, {
+        method: 'DELETE',
+      });
+
+      // 6. Active upload (bytesReceived > 0) refreshes inactivity TTL on status poll,
+      //    but still expires once the 60-minute hard lifetime cap from createdAt is exceeded
+      for (let i = 0; i < 4; i++) {
+        fakeNow += 14 * 60 * 1000;
+        const activeStatusRes = await fetch(
+          `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+        );
+        assert.equal(activeStatusRes.status, 200);
+        const activeStatusBody = (await activeStatusRes.json()) as {
+          holdRemainingMs: number;
+          holdTtlMs: number;
+        };
+        assert.equal(activeStatusBody.holdTtlMs, 15 * 60 * 1000);
+        assert.ok(activeStatusBody.holdRemainingMs > 0);
+      }
+
+      // Advance past the 60-minute hard cap from createdAt (even though lastActivityAt was < 15m ago)
+      fakeNow += 5 * 60 * 1000;
+      const hardCapExpiredRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+      );
+      assert.equal(hardCapExpiredRes.status, 404);
+    } finally {
+      await decodeSrv.close();
     }
   });
 });

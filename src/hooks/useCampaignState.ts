@@ -167,7 +167,41 @@ export function useCampaignState(): CampaignStateOwner {
     applyCampaign(clearedCampaignState());
   }, [applyCampaign]);
 
-  const snapshot = useMemo(() => campaignPersistSnapshot(campaign), [campaign]);
+  const snapshot = useMemo(
+    () =>
+      campaignPersistSnapshot({
+        players,
+        matches,
+        staff,
+        recruitmentCases,
+        shortlists,
+        saveDate,
+        nextFixture,
+        leagueStandingSub,
+        wageSpend,
+        balance,
+        hydratedFmSave,
+        activeShape,
+        customSlots,
+        applyToAnalystOnly,
+      }),
+    [
+      players,
+      matches,
+      staff,
+      recruitmentCases,
+      shortlists,
+      saveDate,
+      nextFixture,
+      leagueStandingSub,
+      wageSpend,
+      balance,
+      hydratedFmSave,
+      activeShape,
+      customSlots,
+      applyToAnalystOnly,
+    ]
+  );
 
   return {
     campaign,

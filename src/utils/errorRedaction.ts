@@ -111,3 +111,85 @@ export function redactForLog(value: unknown, depth = 0): unknown {
   }
   return String(value);
 }
+
+export const SAFE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+  'scope',
+  'route',
+  'tab',
+  'operation',
+  'stage',
+  'status',
+  'statuscode',
+  'httpstatus',
+  'code',
+  'errorcode',
+  'component',
+  'filetype',
+  'savesizebucket',
+  'requestid',
+  'durationms',
+  'benchmarkid',
+  'transport',
+  'mode',
+]);
+
+export interface NormalizedErrorDetails {
+  name: string;
+  message: string;
+  stack?: string;
+}
+
+export function safeText(value: unknown, maxLength = 1200): string {
+  if (typeof value !== 'string') return '';
+  return redactSensitiveText(value, maxLength);
+}
+
+export function normalizeErrorDetails(error: unknown): NormalizedErrorDetails {
+  if (error instanceof Error) {
+    return {
+      name: safeText(error.name, 80) || 'Error',
+      message: safeText(error.message, 1200) || 'No error message.',
+      ...(error.stack ? { stack: redactSensitiveText(error.stack, 6000) } : {}),
+    };
+  }
+  if (typeof error === 'string') {
+    return {
+      name: 'Error',
+      message: safeText(error, 1200) || 'No error message.',
+    };
+  }
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    return {
+      name: safeText(record.name, 80) || 'Error',
+      message:
+        safeText(record.message, 1200) ||
+        'A non-Error value was thrown. Payload omitted.',
+      ...(typeof record.stack === 'string'
+        ? { stack: redactSensitiveText(record.stack, 6000) }
+        : {}),
+    };
+  }
+  return {
+    name: 'Error',
+    message: 'A non-Error value was thrown. Payload omitted.',
+  };
+}
+
+export function sanitizeErrorContext(
+  value: unknown
+): Record<string, string | number | boolean | null> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const output: Record<string, string | number | boolean | null> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!SAFE_CONTEXT_KEYS.has(key.toLowerCase())) continue;
+    if (entry === null || typeof entry === 'boolean') {
+      output[key] = entry;
+    } else if (typeof entry === 'number' && Number.isFinite(entry)) {
+      output[key] = entry;
+    } else if (typeof entry === 'string') {
+      output[key] = safeText(entry, 200);
+    }
+  }
+  return output;
+}
