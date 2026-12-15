@@ -15,6 +15,7 @@ import {
   parseContractDate as parseContractDateShared,
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
+import { classifyPositionGroup } from './positionGroup';
 
 export type TransferActionVerdict =
   | 'Renew Now'
@@ -422,14 +423,6 @@ function percentileValue(
   return sortedAsc[idx];
 }
 
-function positionGroupForTier(pos: string): 'GK' | 'DEF' | 'MID' | 'FWD' {
-  const p = (pos || '').toUpperCase();
-  if (p.includes('GK')) return 'GK';
-  if (p.includes('ST') || p.includes('CF')) return 'FWD';
-  if (/\b(DC|DL|DR|CB|WB)\b|D\s*\(/.test(p)) return 'DEF';
-  return 'MID';
-}
-
 /**
  * Pure tier-agnostic squad benchmark helper (scales smoothly from £350/wk non-league
  * squads up to Premier League payrolls without any hardcoded €40M / €100M floors).
@@ -486,7 +479,7 @@ export function computeDynamicSquadTierBenchmarks(
       const divGrp = divisionBenchmarks.byPositionGroup[grp];
       if (!divGrp || divGrp.sampleSize === 0) continue;
       const grpPlayers = players.filter(
-        (p) => positionGroupForTier(p.position) === grp
+        (p) => classifyPositionGroup(p.position) === grp
       );
       if (grpPlayers.length === 0) continue;
 

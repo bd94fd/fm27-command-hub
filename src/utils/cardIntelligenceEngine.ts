@@ -17,6 +17,7 @@ import {
   formatTargetContractSummary,
 } from './recruitmentHelpers';
 import { TransferActionVerdict } from './transferAudit';
+import { classifyPositionGroup } from './positionGroup';
 
 export interface PercentilePizzaSlice {
   key: string;
@@ -53,14 +54,6 @@ export interface ScoutCardIntelligenceSummary extends CardIntelligenceSummary {
   contractSummary: string;
   syntheticPlayerRecord: PlayerRecord;
   starterRecord: PlayerRecord | null;
-}
-
-function getPosGroup(pos: string): 'GK' | 'DEF' | 'MID' | 'FWD' {
-  const u = (pos || '').toUpperCase();
-  if (u.includes('GK')) return 'GK';
-  if (/\b(DC|DL|DR|CB|LB|RB|WBL|WBR|D\s*\()/.test(u)) return 'DEF';
-  if (/\b(ST|STC|AML|AMR|LW|RW|FWD)/.test(u)) return 'FWD';
-  return 'MID';
 }
 
 const PIZZA_SPECS: Record<
@@ -123,11 +116,13 @@ export function computePositionPercentilePizza(
   squadPool: PlayerRecord[],
   divisionBenchmarks?: DivisionBenchmarks | null
 ): PercentilePizzaSlice[] {
-  const group = getPosGroup(player.position);
+  const group = classifyPositionGroup(player.position, { wingersAsForward: true });
   const specs = PIZZA_SPECS[group];
   const divMedianAttrs = divisionBenchmarks?.byPositionGroup?.[group]?.medianAttributes;
 
-  const sameGroupPeers = squadPool.filter((p) => getPosGroup(p.position) === group);
+  const sameGroupPeers = squadPool.filter(
+    (p) => classifyPositionGroup(p.position, { wingersAsForward: true }) === group
+  );
   const peers = sameGroupPeers.length >= 3 ? sameGroupPeers : squadPool;
 
   return specs.map((spec) => {
@@ -256,7 +251,7 @@ export function evaluateSquadPlayerCard(
   }
 
   // Value efficiency vs division/squad median wage
-  const group = getPosGroup(player.position);
+  const group = classifyPositionGroup(player.position, { wingersAsForward: true });
   const divWage = options?.divisionBenchmarks?.byPositionGroup?.[group]?.medianWeeklyWage ?? 0;
   const refWage =
     divWage > 0

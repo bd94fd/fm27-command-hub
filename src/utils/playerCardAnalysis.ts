@@ -11,8 +11,8 @@ import {
 } from './fm27RoleMatcher';
 import {
   classifyPositionSlot,
-  getPositionGroup,
 } from './recruitmentHelpers';
+import { classifyPositionGroup } from './positionGroup';
 import { computeFm27EngineMetrics } from './fmSyncEngine';
 import {
   ClubDnaEvaluationResult,
@@ -859,14 +859,7 @@ export function analyzePlayerCard(
     .filter((x): x is { attrKey: string; label: string; value: number } => x !== null);
 
   // Calibrate strength & watchpoint floors to this club & division level (never hardcoded Premier League numbers)
-  const posGrp =
-    player.position.toUpperCase().includes('GK')
-      ? 'GK'
-      : /\b(ST|CF)\b/i.test(player.position)
-        ? 'FWD'
-        : /\b(DC|DL|DR|CB|WB)\b|D\s*\(/i.test(player.position)
-          ? 'DEF'
-          : 'MID';
+  const posGrp = classifyPositionGroup(player.position);
   const divMedMap = divisionBenchmarks?.byPositionGroup?.[posGrp]?.medianAttributes;
   const benchmarkValues: number[] = [];
   if (divMedMap) {
@@ -958,13 +951,12 @@ export function analyzePlayerCard(
         ? 'Low stamina means he is best planned as a 60-minute starter or impact sub.'
         : 'No major attribute liabilities for his role.';
 
-  const posGroup = getPositionGroup(player.position);
   const posWord =
-    posGroup === 'GK'
+    posGrp === 'GK'
       ? 'goalkeeper'
-      : posGroup === 'DEF'
+      : posGrp === 'DEF'
         ? 'defender'
-        : posGroup === 'FWD'
+        : posGrp === 'FWD'
           ? 'forward'
           : 'midfielder';
 
