@@ -378,21 +378,64 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     [players, progressionRefreshNonce]
   );
 
+  const hasFinances = finances !== null && finances !== undefined;
+  const financesBalanceNum = finances?.balanceNum;
+  const financesWagePayrollWeekly = finances?.wagePayrollWeekly;
+  const financesWageBudgetWeekly = finances?.wageBudgetWeekly;
+  const financesTransferBudgetRemaining = finances?.transferBudgetRemaining;
+  const financesBalanceLabel = finances?.balanceLabel;
+  const financesWageSpendLabel = finances?.wageSpendLabel;
+  const financesMonthlyBurnRate = finances?.monthlyBurnRate;
+
+  const normalizedFinances = useMemo<ClubFinancialInput | undefined>(
+    () =>
+      hasFinances
+        ? {
+            balanceNum: financesBalanceNum,
+            wagePayrollWeekly: financesWagePayrollWeekly,
+            wageBudgetWeekly: financesWageBudgetWeekly,
+            transferBudgetRemaining: financesTransferBudgetRemaining,
+            balanceLabel: financesBalanceLabel,
+            wageSpendLabel: financesWageSpendLabel,
+            monthlyBurnRate: financesMonthlyBurnRate,
+          }
+        : undefined,
+    [
+      hasFinances,
+      financesBalanceNum,
+      financesWagePayrollWeekly,
+      financesWageBudgetWeekly,
+      financesTransferBudgetRemaining,
+      financesBalanceLabel,
+      financesWageSpendLabel,
+      financesMonthlyBurnRate,
+    ]
+  );
+
+  const captainName = governance?.captaincy?.captainName ?? null;
+  const viceCaptainName = governance?.captaincy?.viceCaptainName ?? null;
+
   const squadTransferAudit = useMemo(
     () =>
       buildSquadTransferAudit(
         players,
         saveDate,
-        finances ?? undefined,
+        normalizedFinances,
         divisionBenchmarks,
         {
-          captainNames: [
-            governance?.captaincy?.captainName,
-            governance?.captaincy?.viceCaptainName,
-          ].filter((n): n is string => Boolean(n && n.trim())),
+          captainNames: [captainName, viceCaptainName].filter(
+            (n): n is string => Boolean(n && n.trim())
+          ),
         }
       ),
-    [players, saveDate, finances, divisionBenchmarks, governance?.captaincy]
+    [
+      players,
+      saveDate,
+      normalizedFinances,
+      divisionBenchmarks,
+      captainName,
+      viceCaptainName,
+    ]
   );
 
   const transferVerdictById = useMemo(

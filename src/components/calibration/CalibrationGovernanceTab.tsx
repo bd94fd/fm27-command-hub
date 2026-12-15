@@ -11,6 +11,7 @@ import {
   type Fm27BinaryDictionary,
 } from '../../utils/fm27BinaryDictionary';
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
   clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -383,7 +384,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               the archive section inventory.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto">
+            <ScrollableTableRegion
+              label="Archive section inventory"
+              className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto"
+            >
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
                   <tr>
@@ -406,7 +410,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           )}
         </div>
 

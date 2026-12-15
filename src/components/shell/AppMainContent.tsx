@@ -40,6 +40,60 @@ import type {
   ClubLeagueContextInput,
 } from '../../utils/transferAudit';
 
+export function buildClubFinancialInput(
+  hydratedFmSave: HydratedSaveState | null
+): ClubFinancialInput | null {
+  return hydratedFmSave?.decodedPayload?.finances ||
+    hydratedFmSave?.canonicalBalanceNum !== null
+    ? {
+        balanceNum:
+          hydratedFmSave?.canonicalBalanceNum ??
+          hydratedFmSave?.decodedPayload?.finances?.balance ??
+          null,
+        wagePayrollWeekly:
+          hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null,
+        wageBudgetWeekly:
+          hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
+        transferBudgetRemaining:
+          hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ??
+          null,
+        monthlyBurnRate:
+          hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+      }
+    : null;
+}
+
+export function buildRecruitmentLeagueContext(
+  hydratedFmSave: HydratedSaveState | null,
+  liveGovernance: ClubGovernanceState | null
+): ClubLeagueContextInput {
+  return {
+    competitionName:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
+      hydratedFmSave?.divisionBenchmarks?.competitionName ??
+      hydratedFmSave?.competitionRules?.competitionName ??
+      null,
+    leaguePosition:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
+    totalClubs:
+      hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
+      hydratedFmSave?.divisionBenchmarks?.clubCount ??
+      null,
+    points: hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null,
+    played: hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null,
+    competitionRules: hydratedFmSave?.competitionRules ?? null,
+    transferWindowOpen:
+      typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen ===
+      'boolean'
+        ? hydratedFmSave.decodedPayload.transferWindows.isOpen
+        : null,
+    boardObjectiveSummary:
+      (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]
+        ?.target ?? null,
+    mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
+  };
+}
+
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
 const AutoSyncWorkspace = lazy(() =>

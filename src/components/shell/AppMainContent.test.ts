@@ -2,11 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
-import { AppMainContent, type AppMainContentProps } from './AppMainContent.tsx';
-import { SquadAnalyticsTable } from '../SquadAnalyticsTable.tsx';
-import { RecruitmentWorkspace } from '../RecruitmentWorkspace.tsx';
+import {
+  AppMainContent,
+  buildClubFinancialInput,
+  buildRecruitmentLeagueContext,
+  type AppMainContentProps,
+} from './AppMainContent';
+import { RecruitmentWorkspace } from '../RecruitmentWorkspace';
+import { SquadAnalyticsTable } from '../SquadAnalyticsTable';
 import type { PlayerRecord } from '../../types/fm27';
+import type {
+  ClubGovernanceState,
+  RecruitmentTarget,
+} from '../../types/fmSave';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 
 interface MemoHookRecord {
   kind: 'memo';
@@ -66,6 +76,20 @@ function areDepsEqual(
   return true;
 }
 
+const DEFAULT_COMPARE_CONTEXT = {
+  targets: [],
+  isOpen: false,
+  setOpen: () => {},
+  isInTray: () => false,
+  toggle: () => 'added',
+  remove: () => {},
+  clear: () => {},
+  isSelected: () => false,
+  openCompare: () => {},
+  closeCompare: () => {},
+  isCompareOpen: false,
+};
+
 /**
  * Minimal stateful React 19 hook dispatcher for testing `useMemo` referential
  * stability across re-renders in Node without a DOM.
@@ -83,7 +107,9 @@ function createComponentHarness<P, R>(
     render(props: P): R {
       let cursor = 0;
       const dispatcher = {
-        useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        useState<T>(
+          initial: T | (() => T)
+        ): [T, (next: T | ((prev: T) => T)) => void] {
           const idx = cursor++;
           const existing = hooks[idx];
           if (!existing) {
@@ -102,7 +128,7 @@ function createComponentHarness<P, R>(
         },
         useMemo<T>(factory: () => T, deps?: readonly unknown[]): T {
           const idx = cursor++;
-          const nextDeps = deps ?? null;
+          const nextDeps = deps ? [...deps] : null;
           const existing = hooks[idx] as MemoHookRecord | undefined;
           if (existing && areDepsEqual(nextDeps, existing.deps)) {
             return existing.value as T;
@@ -118,7 +144,7 @@ function createComponentHarness<P, R>(
         },
         useCallback<T>(fn: T, deps?: readonly unknown[]): T {
           const idx = cursor++;
-          const nextDeps = deps ?? null;
+          const nextDeps = deps ? [...deps] : null;
           const existing = hooks[idx] as CallbackHookRecord | undefined;
           if (existing && areDepsEqual(nextDeps, existing.deps)) {
             return existing.fn as T;
@@ -128,11 +154,11 @@ function createComponentHarness<P, R>(
         },
         useEffect(_effect: () => void, deps?: readonly unknown[]): void {
           const idx = cursor++;
-          hooks[idx] = { kind: 'effect', deps: deps ?? null };
+          hooks[idx] = { kind: 'effect', deps: deps ? [...deps] : null };
         },
         useLayoutEffect(_effect: () => void, deps?: readonly unknown[]): void {
           const idx = cursor++;
-          hooks[idx] = { kind: 'effect', deps: deps ?? null };
+          hooks[idx] = { kind: 'effect', deps: deps ? [...deps] : null };
         },
         useRef<T>(initial: T): { current: T } {
           const idx = cursor++;
@@ -146,10 +172,10 @@ function createComponentHarness<P, R>(
         },
         useContext<T>(ctx: React.Context<T>): T {
           const current = (ctx as unknown as { _currentValue: T })._currentValue;
-          if (current === null && options?.contextFallback !== undefined) {
-            return options.contextFallback as T;
+          if (current !== null && current !== undefined) {
+            return current;
           }
-          return current;
+          return (options?.contextFallback ?? DEFAULT_COMPARE_CONTEXT) as T;
         },
         useId(): string {
           return 'test-id';
@@ -177,7 +203,7 @@ function createComponentHarness<P, R>(
 }
 
 function findElementProps(
-  node: ReactNode,
+  node: unknown,
   predicate: (el: ReactElement<Record<string, unknown>>) => boolean
 ): Record<string, unknown> | null {
   if (!node || typeof node !== 'object') return null;
@@ -210,69 +236,200 @@ function isShortlistAuditResult(value: unknown): boolean {
   return Array.isArray(obj.items) && typeof obj.actionableCount === 'number';
 }
 
-const SAMPLE_PLAYER: PlayerRecord = {
-  id: 'p-1',
-  uid: 1001,
-  number: 9,
-  name: 'Alex Striker',
-  position: 'ST',
-  apps: '10',
-  minutes: 860,
-  rating: 7.2,
-  goals: 6,
-  xG: 5.4,
-  xGPer90: 0.56,
-  assists: 2,
-  xA: 1.8,
-  xAPer90: 0.19,
-  drbPer90: 1.5,
-  prPassesPer90: 2.1,
-  hdrPct: 48,
-  intPer90: 0.4,
-  tckPct: 60,
-  personality: 'Driven',
-  age: 23,
-  ability: 3.5,
-  potential: 4.0,
-  expires: '30/06/2029',
-  nation: 'ENG',
-  wagePw: 12000,
-  status: 'Starter',
-  squadUnit: 'First Team',
-  ipRole: 'Channel Forward',
-  oopRole: 'Centre Forward',
-  notes: '',
-  attributes: {
-    pace: 15,
-    acceleration: 15,
-    stamina: 14,
-    strength: 13,
-    workRate: 14,
-    anticipation: 14,
-    decisions: 13,
-    positioning: 12,
-    passing: 12,
-    vision: 12,
-    finishing: 15,
-    dribbling: 14,
-    tackling: 7,
-    marking: 6,
-    crossing: 10,
-    firstTouch: 14,
-    composure: 14,
-    offTheBall: 15,
-    jumpingReach: 13,
-    agility: 14,
-    balance: 13,
-    concentration: 13,
-    determination: 16,
-    technique: 14,
-    heading: 13,
-    naturalFitness: 14,
-  },
-};
+function makePlayer(id: string, name: string, position: string): PlayerRecord {
+  return {
+    id,
+    name,
+    number: 8,
+    position,
+    apps: '15',
+    minutes: 1200,
+    rating: 7.05,
+    goals: 3,
+    xG: 2.1,
+    xGPer90: 0.16,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.11,
+    drbPer90: 1.2,
+    prPassesPer90: 4.5,
+    hdrPct: 55,
+    intPer90: 1.4,
+    tckPct: 72,
+    personality: 'Resolute',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2028',
+    contractExpiryMonths: 17,
+    nation: 'Belgium',
+    wagePw: 600,
+    status: 'Starter',
+    teamSlot: 0,
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 14,
+      jumpingReach: 11,
+      determination: 15,
+      passing: 14,
+      finishing: 11,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 14,
+      offTheBall: 12,
+      marking: 11,
+      positioning: 12,
+      anticipation: 13,
+      composure: 13,
+      concentration: 12,
+      crossing: 11,
+      dribbling: 12,
+      technique: 13,
+      vision: 13,
+      strength: 12,
+      agility: 12,
+      balance: 12,
+      naturalFitness: 13,
+      heading: 11,
+      teamwork: 14,
+      leadership: 12,
+      reflexes: 10,
+      handling: 10,
+      aerialReach: 10,
+      commandOfArea: 10,
+      oneOnOnes: 10,
+    },
+  };
+}
 
-function makeHydratedSave(overrides?: {
+function makeTarget(
+  uid: number,
+  name: string,
+  primaryPosition: string
+): RecruitmentTarget {
+  return {
+    uid,
+    name,
+    primaryPosition,
+    age: 21,
+    nationality: 'Belgium',
+    currentClub: 'Free Agent',
+    shortlistOrigin: 'in_game_shortlist',
+    personality: 'Professional',
+    preferredFoot: 'Right',
+    currentWagePw: 0,
+    transferValue: 0,
+    transferValueState: 'zero',
+    isFreeAgent: true,
+    isLoanCandidate: false,
+    contractExpiryMonths: 0,
+    expires: 'Free',
+    demandedWageEur: 320,
+    scoutBadges: ['Consistent Performer'],
+    traits: ['Plays One-Twos'],
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 14,
+      jumpingReach: 12,
+      determination: 15,
+      passing: 14,
+      finishing: 12,
+      tackling: 13,
+      firstTouch: 14,
+      decisions: 13,
+      workRate: 14,
+      offTheBall: 13,
+      marking: 12,
+      positioning: 13,
+      anticipation: 13,
+      composure: 13,
+      concentration: 13,
+      crossing: 12,
+      dribbling: 13,
+      technique: 14,
+      vision: 13,
+      strength: 12,
+      agility: 13,
+      balance: 13,
+      naturalFitness: 14,
+      heading: 11,
+      teamwork: 14,
+      leadership: 12,
+      reflexes: 10,
+      handling: 10,
+      aerialReach: 10,
+      commandOfArea: 10,
+      oneOnOnes: 10,
+    },
+  };
+}
+
+function makeHydratedSave(
+  overrides?: Partial<HydratedSaveState>
+): HydratedSaveState {
+  const base = {
+    canonicalBalanceNum: 950000,
+    balanceLabel: '€950k',
+    wageComplianceLabel: '€10.5k / €14.0k',
+    financialRunway: { monthlyBurnRate: -12000 },
+    recruitmentTargets: [makeTarget(101, 'Lucas Janssens', 'CM')],
+    competitionRules: {
+      competitionName: 'Rules Competition',
+      maxSquadSize: 25,
+      minHomegrownClub: 4,
+      minHomegrownNation: 8,
+      maxForeignPlayers: null,
+      matchdaySubsLimit: 5,
+      u21Exempt: true,
+    },
+    divisionBenchmarks: {
+      competitionName: 'Benchmark League',
+      clubCount: 18,
+    },
+    governance: {
+      boardObjectives: [{ target: 'Avoid relegation' }],
+      captaincy: {
+        captainName: 'Jan Peeters',
+        viceCaptainName: 'Tom De Smet',
+      },
+    },
+    lastMatchTactic: null,
+    squadPlanner: null,
+    loansOut: [],
+    fastSync: false,
+    decodedPayload: {
+      meta: { clubName: 'RFC Liege' },
+      finances: {
+        balance: 900000,
+        wagePayrollWeekly: 10500,
+        wageBudgetWeekly: 14000,
+        transferBudgetRemaining: 180000,
+      },
+      leagueStanding: {
+        competitionName: 'Challenger Pro League',
+        position: 4,
+        totalTeams: 16,
+        points: 34,
+        played: 18,
+      },
+      transferWindows: { isOpen: true },
+      mentoring: [{ name: 'Unit A', members: ['Jan Peeters'] }],
+      activeTransferOffers: [],
+      recruitmentTargets: [makeTarget(101, 'Lucas Janssens', 'CM')],
+      upcomingFixtures: [],
+      playedMatches: [],
+    },
+  };
+  return { ...base, ...overrides } as unknown as HydratedSaveState;
+}
+
+function makeMinimalHydratedSave(overrides?: {
   transferBudgetRemaining?: number;
   leaguePosition?: number;
 }): HydratedSaveState {
@@ -287,7 +444,7 @@ function makeHydratedSave(overrides?: {
     divisionBenchmarks: null,
     governance: {
       boardObjectives: [{ target: 'Top half finish' }],
-      captaincy: { captainName: 'Alex Striker', viceCaptainName: '' },
+      captaincy: { captainName: 'Jan Peeters', viceCaptainName: '' },
     },
     lastMatchTactic: null,
     squadPlanner: null,
@@ -315,50 +472,42 @@ function makeHydratedSave(overrides?: {
 
 const NOOP = () => {};
 
-function makeBaseShellProps(
-  activeTab: AppMainContentProps['activeTab'],
-  hydratedFmSave: HydratedSaveState | null
+function makeAppMainProps(
+  overrides: Partial<AppMainContentProps> = {}
 ): AppMainContentProps {
+  const players = [
+    makePlayer('p-1', 'Jan Peeters', 'CM'),
+    makePlayer('p-2', 'Tom De Smet', 'CB'),
+    makePlayer('p-3', 'Kobe Maes', 'GK'),
+  ];
   return {
-    activeTab,
+    activeTab: 'recruitment',
     mobileHomeOpen: false,
     isKeyboardOpen: false,
     backgroundSyncStatus: null,
-    hydratedFmSave,
+    hydratedFmSave: makeHydratedSave(),
     liveGovernance: null,
     liveLastMatchTactic: null,
-    clubName: 'Test FC',
-    managerName: 'Coach',
-    saveDate: '15/10/2027',
-    nextFixture: 'vs Rival FC',
-    leagueStandingSub: '4th · 22 pts',
-    balance: '€2.50M',
-    wageSpend: '€85,000/w',
-    playerBasicWeekly: 85_000,
-    summary: {
-      played: 10,
-      wins: 7,
-      draws: 1,
-      losses: 2,
-      points: 22,
-      goalsFor: 18,
-      goalsAgainst: 8,
-      goalDifference: 10,
-      pointsPerGame: 2.2,
-      cleanSheets: 4,
-      recentForm: [],
-    } as unknown as AppMainContentProps['summary'],
+    clubName: 'RFC Liege',
+    managerName: 'Manager',
+    saveDate: '15/01/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '4th · 34 pts',
+    balance: '€950k',
+    wageSpend: '€10.5k/w',
+    playerBasicWeekly: 10500,
+    summary: computeCompetitiveSummary([]),
     hasManualMatches: false,
     manualMatchCount: 0,
     isRestoredFromMemory: false,
     showMobileDetails: false,
-    players: [SAMPLE_PLAYER],
+    players,
     staff: [],
     matches: [],
     recruitmentCases: [],
     shortlists: [],
     trackedTargets: [],
-    activeShape: '4-3-3 DM Wide',
+    activeShape: '4-2-3-1' as AppMainContentProps['activeShape'],
     customSlots: [],
     applyToAnalystOnly: false,
     tacticsSubTab: 'pitch',
@@ -391,7 +540,9 @@ function makeBaseShellProps(
       added: 0,
       skipped: 0,
     })) as unknown as AppMainContentProps['onBulkMergePlayers'],
-    onApplyDecodedFmSave: (() => hydratedFmSave) as unknown as AppMainContentProps['onApplyDecodedFmSave'],
+    onApplyDecodedFmSave: (() =>
+      overrides.hydratedFmSave ??
+      null) as unknown as AppMainContentProps['onApplyDecodedFmSave'],
     onBackgroundSyncStatusChange: NOOP,
     onChangeShape: NOOP,
     onChangeCustomSlots: NOOP,
@@ -406,15 +557,314 @@ function makeBaseShellProps(
     onCreateShortlist: NOOP,
     onDeleteShortlist: NOOP,
     onRemoveFromShortlist: NOOP,
+    ...overrides,
   };
 }
 
-test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAudit does not recompute on unrelated shell re-renders', () => {
+test('buildClubFinancialInput matches prior output for hydrated, null, and missing-finances saves', () => {
   const hydrated = makeHydratedSave();
-  const baseProps = makeBaseShellProps('squad', hydrated);
+  assert.deepEqual(buildClubFinancialInput(hydrated), {
+    balanceNum: 950000,
+    wagePayrollWeekly: 10500,
+    wageBudgetWeekly: 14000,
+    transferBudgetRemaining: 180000,
+    monthlyBurnRate: -12000,
+  });
+
+  // Exact nullability behavior when hydratedFmSave is null (undefined !== null -> null-filled object)
+  assert.deepEqual(buildClubFinancialInput(null), {
+    balanceNum: null,
+    wagePayrollWeekly: null,
+    wageBudgetWeekly: null,
+    transferBudgetRemaining: null,
+    monthlyBurnRate: null,
+  });
+
+  // Returns null when both decodedPayload.finances is missing and canonicalBalanceNum is null
+  const missingBoth = makeHydratedSave({
+    canonicalBalanceNum: null,
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      finances: null,
+    },
+  });
+  assert.equal(buildClubFinancialInput(missingBoth), null);
+
+  // Returns object when finances is missing but canonicalBalanceNum is 0
+  const zeroBalanceOnly = makeHydratedSave({
+    canonicalBalanceNum: 0,
+    financialRunway: null,
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      finances: null,
+    },
+  });
+  assert.deepEqual(buildClubFinancialInput(zeroBalanceOnly), {
+    balanceNum: 0,
+    wagePayrollWeekly: null,
+    wageBudgetWeekly: null,
+    transferBudgetRemaining: null,
+    monthlyBurnRate: null,
+  });
+});
+
+test('buildRecruitmentLeagueContext matches prior output and applies liveGovernance overrides', () => {
+  const hydrated = makeHydratedSave();
+  const baseContext = buildRecruitmentLeagueContext(hydrated, null);
+  assert.deepEqual(baseContext, {
+    competitionName: 'Challenger Pro League',
+    leaguePosition: 4,
+    totalClubs: 16,
+    points: 34,
+    played: 18,
+    competitionRules: hydrated.competitionRules,
+    transferWindowOpen: true,
+    boardObjectiveSummary: 'Avoid relegation',
+    mentoringGroups: hydrated.decodedPayload.mentoring,
+  });
+
+  // liveGovernance overrides boardObjectives without a new hydratedFmSave reference
+  const liveGov = {
+    boardObjectives: [{ target: 'Qualify for promotion play-offs' }],
+  } as unknown as ClubGovernanceState;
+  const overridden = buildRecruitmentLeagueContext(hydrated, liveGov);
+  assert.equal(
+    overridden.boardObjectiveSummary,
+    'Qualify for promotion play-offs'
+  );
+
+  // Fallback chain when leagueStanding is absent
+  const withoutStanding = makeHydratedSave({
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      leagueStanding: null,
+      transferWindows: null,
+      mentoring: undefined,
+    } as unknown as HydratedSaveState['decodedPayload'],
+  });
+  const fallbackContext = buildRecruitmentLeagueContext(withoutStanding, null);
+  assert.equal(fallbackContext.competitionName, 'Benchmark League');
+  assert.equal(fallbackContext.totalClubs, 18);
+  assert.equal(fallbackContext.transferWindowOpen, null);
+  assert.equal(fallbackContext.mentoringGroups, null);
+
+  // Null save returns null-filled league context
+  assert.deepEqual(buildRecruitmentLeagueContext(null, null), {
+    competitionName: null,
+    leaguePosition: null,
+    totalClubs: null,
+    points: null,
+    played: null,
+    competitionRules: null,
+    transferWindowOpen: null,
+    boardObjectiveSummary: null,
+    mentoringGroups: null,
+  });
+});
+
+test('AppMainContent memoizes finances and leagueContext across unrelated shell re-renders and updates on liveGovernance changes', () => {
   const shellHarness = createComponentHarness(AppMainContent);
-  const squadHarness = createComponentHarness((props: ComponentProps<typeof SquadAnalyticsTable>) =>
-    SquadAnalyticsTable(props)
+  const hydratedFmSave = makeHydratedSave();
+
+  const firstTree = shellHarness.render(
+    makeAppMainProps({
+      activeTab: 'recruitment',
+      hydratedFmSave,
+      showMobileDetails: false,
+    })
+  );
+  const secondTree = shellHarness.render(
+    makeAppMainProps({
+      activeTab: 'recruitment',
+      hydratedFmSave,
+      showMobileDetails: true,
+    })
+  );
+
+  const firstRecProps = findElementProps(
+    firstTree,
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+  );
+  const secondRecProps = findElementProps(
+    secondTree,
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+  );
+  assert.ok(firstRecProps && secondRecProps);
+  assert.equal(
+    Object.is(firstRecProps.finances, secondRecProps.finances),
+    true,
+    'finances reference must stay stable across unrelated shell updates'
+  );
+  assert.equal(
+    Object.is(firstRecProps.leagueContext, secondRecProps.leagueContext),
+    true,
+    'leagueContext reference must stay stable across unrelated shell updates'
+  );
+
+  // Updating liveGovernance immediately updates leagueContext while keeping finances stable
+  const nextGovernance = {
+    boardObjectives: [{ target: 'Win the league' }],
+  } as unknown as ClubGovernanceState;
+  const thirdTree = shellHarness.render(
+    makeAppMainProps({
+      activeTab: 'recruitment',
+      hydratedFmSave,
+      liveGovernance: nextGovernance,
+      showMobileDetails: false,
+    })
+  );
+  const thirdRecProps = findElementProps(
+    thirdTree,
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+  );
+  assert.ok(thirdRecProps);
+  assert.equal(
+    Object.is(firstRecProps.finances, thirdRecProps.finances),
+    true,
+    'finances reference should not change when only liveGovernance changes'
+  );
+  assert.equal(
+    Object.is(firstRecProps.leagueContext, thirdRecProps.leagueContext),
+    false,
+    'leagueContext must recompute when liveGovernance changes'
+  );
+  assert.equal(
+    (thirdRecProps.leagueContext as { boardObjectiveSummary: string | null })
+      .boardObjectiveSummary,
+    'Win the league'
+  );
+});
+
+test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits across unchanged re-renders', () => {
+  const shellHarness = createComponentHarness(AppMainContent);
+  const recruitmentHarness = createComponentHarness(
+    (props: ComponentProps<typeof RecruitmentWorkspace>) =>
+      RecruitmentWorkspace(props)
+  );
+  const squadHarness = createComponentHarness(
+    (props: ComponentProps<typeof SquadAnalyticsTable>) =>
+      SquadAnalyticsTable(props)
+  );
+
+  const hydratedFmSave = makeHydratedSave();
+  const baseProps = makeAppMainProps({ hydratedFmSave });
+
+  // Recruitment tab: 3 shell re-renders with unchanged save inputs
+  const recShell1 = shellHarness.render({
+    ...baseProps,
+    activeTab: 'recruitment',
+    showMobileDetails: false,
+  });
+  const recProps1 = findElementProps(
+    recShell1,
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+  ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
+  assert.ok(recProps1);
+  const recTree1 = recruitmentHarness.render(recProps1);
+  const decisions1 = findElementProps(
+    recTree1,
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+  );
+  assert.ok(decisions1);
+
+  const recShell2 = shellHarness.render({
+    ...baseProps,
+    activeTab: 'recruitment',
+    showMobileDetails: true,
+  });
+  const recProps2 = findElementProps(
+    recShell2,
+    (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props
+  ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
+  assert.ok(recProps2);
+  const recTree2 = recruitmentHarness.render(recProps2);
+  const decisions2 = findElementProps(
+    recTree2,
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+  );
+  assert.ok(decisions2);
+
+  // Even when a caller passes fresh wrapper objects with identical field values, audit & shortlistAudit stay stable
+  const recTree3 = recruitmentHarness.render({
+    ...recProps2,
+    finances: recProps2.finances ? { ...recProps2.finances } : null,
+    leagueContext: recProps2.leagueContext
+      ? { ...recProps2.leagueContext }
+      : undefined,
+  });
+  const decisions3 = findElementProps(
+    recTree3,
+    (el) => 'audit' in el.props && 'shortlistByBucketCode' in el.props
+  );
+  assert.ok(decisions3);
+
+  assert.equal(Object.is(decisions1.audit, decisions2.audit), true);
+  assert.equal(Object.is(decisions1.audit, decisions3.audit), true);
+  assert.equal(
+    Object.is(decisions1.shortlistByBucketCode, decisions2.shortlistByBucketCode),
+    true
+  );
+  assert.equal(
+    Object.is(decisions1.shortlistByBucketCode, decisions3.shortlistByBucketCode),
+    true
+  );
+
+  // Squad tab: re-renders with unchanged save inputs and cloned finances/governance wrappers
+  const squadShell1 = shellHarness.render({
+    ...baseProps,
+    activeTab: 'squad',
+    showMobileDetails: false,
+  });
+  const squadProps1 = findElementProps(
+    squadShell1,
+    (el) => 'mentoringGroups' in el.props && 'finances' in el.props
+  ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
+  assert.ok(squadProps1);
+  const squadTree1 = squadHarness.render(squadProps1);
+  const list1 = findElementProps(
+    squadTree1,
+    (el) => 'transferVerdictById' in el.props
+  );
+  assert.ok(list1);
+
+  const squadTree2 = squadHarness.render({
+    ...squadProps1,
+    finances: squadProps1.finances ? { ...squadProps1.finances } : null,
+    governance: squadProps1.governance
+      ? {
+          ...squadProps1.governance,
+          captaincy: {
+            captainName: 'Jan Peeters',
+            captainUid: null,
+            viceCaptainName: 'Tom De Smet',
+            viceCaptainUid: null,
+          },
+        }
+      : null,
+  });
+  const list2 = findElementProps(
+    squadTree2,
+    (el) => 'transferVerdictById' in el.props
+  );
+  assert.ok(list2);
+
+  assert.equal(
+    Object.is(list1.transferVerdictById, list2.transferVerdictById),
+    true,
+    'transferVerdictById must remain stable across unchanged finances and captaincy values'
+  );
+});
+
+test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAudit does not recompute on unrelated shell re-renders', () => {
+  const hydrated = makeMinimalHydratedSave();
+  const baseProps = makeAppMainProps({
+    activeTab: 'squad',
+    hydratedFmSave: hydrated,
+  });
+  const shellHarness = createComponentHarness(AppMainContent);
+  const squadHarness = createComponentHarness(
+    (props: ComponentProps<typeof SquadAnalyticsTable>) =>
+      SquadAnalyticsTable(props)
   );
 
   const extractSquadProps = (tree: ReactNode) =>
@@ -431,7 +881,10 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
   squadHarness.render(squadProps1);
 
   const auditMemo1 = squadHarness.findMemo(isTransferAuditResult);
-  assert.ok(auditMemo1, 'expected buildSquadTransferAudit useMemo in SquadAnalyticsTable');
+  assert.ok(
+    auditMemo1,
+    'expected buildSquadTransferAudit useMemo in SquadAnalyticsTable'
+  );
   assert.equal(auditMemo1.computeCount, 1);
 
   // Render 2: unrelated shell props change (keyboard, mobile details, swipe, prompt, nonce)
@@ -447,8 +900,14 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
     })
   );
   assert.equal(Object.is(squadProps1.finances, squadProps2.finances), true);
-  assert.equal(Object.is(squadProps1.mentoringGroups, squadProps2.mentoringGroups), true);
-  assert.equal(Object.is(squadProps1.upcomingFixtures, squadProps2.upcomingFixtures), true);
+  assert.equal(
+    Object.is(squadProps1.mentoringGroups, squadProps2.mentoringGroups),
+    true
+  );
+  assert.equal(
+    Object.is(squadProps1.upcomingFixtures, squadProps2.upcomingFixtures),
+    true
+  );
 
   squadHarness.render(squadProps2);
   const auditMemo2 = squadHarness.findMemo(isTransferAuditResult);
@@ -459,7 +918,9 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
   );
 
   // Render 3: an actual finance field changes -> finances updates & audit recomputes
-  const updatedHydrated = makeHydratedSave({ transferBudgetRemaining: 900_000 });
+  const updatedHydrated = makeMinimalHydratedSave({
+    transferBudgetRemaining: 900_000,
+  });
   const squadProps3 = extractSquadProps(
     shellHarness.render({
       ...baseProps,
@@ -479,21 +940,15 @@ test('AppMainContent memoizes SquadAnalyticsTable props so buildSquadTransferAud
 });
 
 test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAudit and evaluateInGameShortlist do not recompute on unrelated shell re-renders', () => {
-  const hydrated = makeHydratedSave();
-  const baseProps = makeBaseShellProps('recruitment', hydrated);
+  const hydrated = makeMinimalHydratedSave();
+  const baseProps = makeAppMainProps({
+    activeTab: 'recruitment',
+    hydratedFmSave: hydrated,
+  });
   const shellHarness = createComponentHarness(AppMainContent);
   const recruitmentHarness = createComponentHarness(
-    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
-    {
-      contextFallback: {
-        targets: [],
-        isOpen: false,
-        setOpen: NOOP,
-        isInTray: () => false,
-        toggle: () => 'added',
-        clear: NOOP,
-      },
-    }
+    (props: ComponentProps<typeof RecruitmentWorkspace>) =>
+      RecruitmentWorkspace(props)
   );
 
   const extractRecruitmentProps = (tree: ReactNode) =>
@@ -511,8 +966,14 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
 
   const auditMemo1 = recruitmentHarness.findMemo(isTransferAuditResult);
   const shortlistMemo1 = recruitmentHarness.findMemo(isShortlistAuditResult);
-  assert.ok(auditMemo1, 'expected buildSquadTransferAudit useMemo in RecruitmentWorkspace');
-  assert.ok(shortlistMemo1, 'expected evaluateInGameShortlist useMemo in RecruitmentWorkspace');
+  assert.ok(
+    auditMemo1,
+    'expected buildSquadTransferAudit useMemo in RecruitmentWorkspace'
+  );
+  assert.ok(
+    shortlistMemo1,
+    'expected evaluateInGameShortlist useMemo in RecruitmentWorkspace'
+  );
   assert.equal(auditMemo1.computeCount, 1);
   assert.equal(shortlistMemo1.computeCount, 1);
 
@@ -524,15 +985,27 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
       showMobileDetails: true,
       mobileHomeOpen: true,
       swipeTransition: { direction: 'prev', nonce: 3 },
-      backgroundSyncStatus: { phase: 'done', label: 'Synced' } as unknown as AppMainContentProps['backgroundSyncStatus'],
+      backgroundSyncStatus: {
+        phase: 'done',
+        label: 'Synced',
+      } as unknown as AppMainContentProps['backgroundSyncStatus'],
       pendingAnalystPrompt: 'Review wages',
       snapshotResetNonce: 5,
     })
   );
   assert.equal(Object.is(recProps1.finances, recProps2.finances), true);
-  assert.equal(Object.is(recProps1.leagueContext, recProps2.leagueContext), true);
-  assert.equal(Object.is(recProps1.activeTransferOffers, recProps2.activeTransferOffers), true);
-  assert.equal(Object.is(recProps1.scoutedTargets, recProps2.scoutedTargets), true);
+  assert.equal(
+    Object.is(recProps1.leagueContext, recProps2.leagueContext),
+    true
+  );
+  assert.equal(
+    Object.is(recProps1.activeTransferOffers, recProps2.activeTransferOffers),
+    true
+  );
+  assert.equal(
+    Object.is(recProps1.scoutedTargets, recProps2.scoutedTargets),
+    true
+  );
 
   recruitmentHarness.render(recProps2);
   const auditMemo2 = recruitmentHarness.findMemo(isTransferAuditResult);
@@ -549,7 +1022,7 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
   );
 
   // Render 3: leagueContext source field changes -> leagueContext updates & downstream memos recompute
-  const updatedHydrated = makeHydratedSave({ leaguePosition: 2 });
+  const updatedHydrated = makeMinimalHydratedSave({ leaguePosition: 2 });
   const recProps3 = extractRecruitmentProps(
     shellHarness.render({
       ...baseProps,
@@ -557,7 +1030,10 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
     })
   );
   assert.equal(Object.is(recProps1.finances, recProps3.finances), true);
-  assert.equal(Object.is(recProps1.leagueContext, recProps3.leagueContext), false);
+  assert.equal(
+    Object.is(recProps1.leagueContext, recProps3.leagueContext),
+    false
+  );
   assert.equal(recProps3.leagueContext?.leaguePosition, 2);
 
   recruitmentHarness.render(recProps3);
