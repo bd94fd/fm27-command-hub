@@ -59,8 +59,11 @@ function withNavigator<T>(value: Record<string, unknown>, run: () => T): T {
 
 describe('usage signals', () => {
   let storage: FakeStorage;
+  let originalWindow: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'window');
     storage = new FakeStorage();
     installStorage(storage);
     resetUsageSignalStateForTests();
@@ -69,6 +72,11 @@ describe('usage signals', () => {
   afterEach(() => {
     resetUsageSignalStateForTests();
     withoutStorage();
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   });
 
   it('builds an allow-listed event and drops unknown extra fields', () => {
@@ -171,5 +179,19 @@ describe('usage signals', () => {
     setUsageSignalsEnabled(false);
 
     assert.equal(changes, 2);
+  });
+
+  it('treats a throwing localStorage getter as disabled without leaking an exception', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        const err = new Error('Storage blocked');
+        err.name = 'SecurityError';
+        throw err;
+      },
+    });
+
+    assert.equal(isUsageSignalsEnabled(), false);
+    assert.doesNotThrow(() => setUsageSignalsEnabled(true));
   });
 });

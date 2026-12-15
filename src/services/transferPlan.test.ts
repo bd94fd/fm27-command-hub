@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLAN_MAX_MOVES,
@@ -14,6 +14,15 @@ import { FM27_STORAGE_KEY } from './fmStorage';
 import { PlanMove } from '../utils/transferPlan';
 
 const storage = new Map<string, string>();
+const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+afterEach(() => {
+  if (originalWindowDescriptor) {
+    Object.defineProperty(globalThis, 'window', originalWindowDescriptor);
+  } else {
+    Reflect.deleteProperty(globalThis, 'window');
+  }
+});
 
 const installStorage = () => {
   storage.clear();
@@ -130,5 +139,25 @@ test('a storage failure is reported instead of thrown', () => {
   });
   assert.equal(savePlanMoves([move()]), false);
   assert.deepEqual(loadPlanMoves(), []);
+  assert.doesNotThrow(() => clearPlanMoves());
+});
+
+test('a throwing window.localStorage getter is handled safely without leaking an exception', () => {
+  const blockedWindow = {};
+  Object.defineProperty(blockedWindow, 'localStorage', {
+    configurable: true,
+    get() {
+      const err = new Error('Storage blocked');
+      err.name = 'SecurityError';
+      throw err;
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: blockedWindow,
+  });
+
+  assert.deepEqual(loadPlanMoves(), []);
+  assert.equal(savePlanMoves([move()]), false);
   assert.doesNotThrow(() => clearPlanMoves());
 });

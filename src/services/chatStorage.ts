@@ -4,6 +4,9 @@
  */
 
 import { normalizeAnalystCitations } from '../utils/analystCitations';
+import { resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
+
+export type { StorageLike };
 
 export const FM27_CHAT_STORAGE_KEY = 'fm27_command_hub_chat_history_v1';
 export const MAX_TURNS_PER_CLUB = 40;
@@ -37,12 +40,6 @@ interface PersistedChatStore {
   clubs: Record<string, StoredClubChatRecord>;
 }
 
-export interface StorageLike {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-}
-
 const EMPTY_PLACEHOLDER_CLUBS = new Set([
   '',
   '--',
@@ -51,17 +48,6 @@ const EMPTY_PLACEHOLDER_CLUBS = new Set([
   'unknown club',
   'unknown',
 ]);
-
-function getDefaultStorage(): StorageLike | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    // Private browsing or blocked storage
-  }
-  return null;
-}
 
 /**
  * Resolves a stable, normalized club key for per-club offline chat persistence.
@@ -226,7 +212,7 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
 
 export function loadClubChatHistory(
   clubKey: string,
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = resolveBrowserStorage()
 ): ChatTurnPayload[] {
   if (!clubKey) return [];
   const store = readStore(storage);
@@ -236,7 +222,7 @@ export function loadClubChatHistory(
 export function saveClubChatHistory(
   clubKey: string,
   turns: ChatTurnPayload[],
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = resolveBrowserStorage()
 ): boolean {
   if (!clubKey) return false;
   const store = readStore(storage);
@@ -259,7 +245,7 @@ export function saveClubChatHistory(
 
 export function clearClubChatHistory(
   clubKey: string,
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = resolveBrowserStorage()
 ): void {
   if (!clubKey) return;
   const store = readStore(storage);
@@ -269,7 +255,7 @@ export function clearClubChatHistory(
 }
 
 export function clearAllChatHistory(
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = resolveBrowserStorage()
 ): void {
   if (!storage) return;
   try {
@@ -280,7 +266,7 @@ export function clearAllChatHistory(
 }
 
 export function listStoredChatClubs(
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = resolveBrowserStorage()
 ): Array<{ clubKey: string; turnCount: number; updatedAt: string }> {
   const store = readStore(storage);
   return Object.values(store.clubs)
