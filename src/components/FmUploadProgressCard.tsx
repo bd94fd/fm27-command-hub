@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
+  ChevronDown,
+  ChevronRight,
   Pause,
   Play,
   RefreshCw,
@@ -15,6 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import type { FmSaveProgressStage } from '../services/fmSaveReader';
+import {
+  PLAYER_COPY,
+  resolveSaveImportStageCopy,
+} from '../utils/playerCopyCatalog';
 import {
   formatBytesMb,
   formatEtaSeconds,
@@ -42,6 +48,8 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
   onDecodeOnPhone,
   onCancel,
 }) => {
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const resolvedCopy = resolveSaveImportStageCopy(stage);
   const isPaused = Boolean(stage.paused);
   const isOfflinePaused = isPaused && stage.pauseReason === 'offline';
   const hasKnownPct =
@@ -90,7 +98,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
                   ? 'Upload Paused — Waiting for Signal'
                   : isPaused
                     ? 'Upload Paused'
-                    : stage.step || 'Syncing .fm Save'}
+                    : resolvedCopy.title}
               </span>
               {wakeLockActive && !isPaused && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-2xs font-medium text-emerald-300">
@@ -107,7 +115,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
             )}
 
             <p className="text-micro leading-snug break-words text-slate-200/90">
-              {stage.label}
+              {resolvedCopy.subtitle}
             </p>
           </div>
         </div>
@@ -125,7 +133,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
           aria-valuenow={clampedPct ?? undefined}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label={stage.step || 'FM save sync progress'}
+          aria-label={resolvedCopy.title || 'FM save sync progress'}
         >
           {clampedPct !== null ? (
             <div
@@ -174,6 +182,30 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
             <strong className="text-white">Downloads</strong> folder first, then
             pick it from Downloads.
           </p>
+        </div>
+      )}
+
+      {/* Optional collapsed technical diagnostics for bug reports */}
+      {resolvedCopy.technicalDetail && (
+        <div className="pt-0.5">
+          <button
+            type="button"
+            aria-expanded={showTechnicalDetails}
+            onClick={() => setShowTechnicalDetails((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 text-micro font-medium text-slate-300 transition-colors cursor-pointer"
+          >
+            {showTechnicalDetails ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
+          </button>
+          {showTechnicalDetails && (
+            <div className="mt-1.5 px-2.5 py-2 rounded-lg bg-slate-950/85 border border-slate-800 font-mono text-2xs text-slate-300 break-words">
+              {resolvedCopy.technicalDetail}
+            </div>
+          )}
         </div>
       )}
 

@@ -75,9 +75,9 @@ test('Fm27BinaryCalibrationLab renders dialog semantics and tabIndex=-1 when ope
   );
   assert.match(openHtml, /role="dialog"/);
   assert.match(openHtml, /aria-modal="true"/);
-  assert.match(openHtml, /aria-label="FM27 Binary Calibration Lab"/);
+  assert.match(openHtml, /aria-label="Tactic Role Calibration"/);
   assert.match(openHtml, /tabindex="-1"/);
-  assert.match(openHtml, /aria-label="Close Calibration Lab"/);
+  assert.match(openHtml, /aria-label="Close Tactic Role Calibration"/);
 });
 
 test('Fm27BinaryCalibrationLab keyboard contract: Tab cycles strictly within modal and Escape closes', () => {

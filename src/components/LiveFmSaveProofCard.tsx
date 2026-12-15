@@ -13,6 +13,7 @@ import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
 import { buildDecodedTrainingSummary } from '../utils/trainingPlanner';
 import { formatClubFacilitiesSummary } from '../utils/clubGovernanceAndTactics';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
 interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
@@ -109,10 +110,10 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-emerald-500/25">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-emerald-400">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              LIVE .FM SAVE VERIFIED · {d.meta.fileName || d.meta.saveName || 'Loaded Save'}
+              {PLAYER_COPY.saveProof.verifiedPrefix} · {d.meta.fileName || d.meta.saveName || 'Loaded Save'}
               {d.meta.fileSizeMb ? ` (${d.meta.fileSizeMb} MB)` : ''}
             </span>
           </div>
@@ -184,15 +185,12 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
 
         <button
           type="button"
+          aria-expanded={showRawInspector}
           onClick={() => setShowRawInspector((prev) => !prev)}
           className="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold text-emerald-200 bg-slate-900/95 hover:bg-slate-800 border border-emerald-500/40 rounded-lg cursor-pointer shrink-0 self-start sm:self-center"
         >
           <Database className="w-3.5 h-3.5 text-emerald-400" />
-          <span>
-            {showRawInspector
-              ? 'Hide Raw Decoded .fm Data'
-              : 'Inspect Raw Decoded .fm Data'}
-          </span>
+          <span>{PLAYER_COPY.saveProof.technicalDetailsLabel}</span>
           {showRawInspector ? (
             <ChevronUp className="w-3.5 h-3.5" />
           ) : (
@@ -450,11 +448,17 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
         </div>
       </div>
 
-      {/* Expandable Raw Decoded Payload Inspector */}
+      {/* Expandable Technical Details & Raw Decoded Payload Inspector */}
       {showRawInspector && (
         <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-          <div className="text-micro font-mono text-slate-400">
-            Decoded save data (loaded locally in your browser):
+          <div className="flex flex-wrap items-center justify-between gap-2 text-micro font-mono text-slate-400">
+            <span>Decoded save data (loaded locally in your browser):</span>
+            {d.meta.fmsaveVersion && (
+              <span>
+                Decoder: {d.meta.fmsaveVersion}
+                {d.meta.mountMode ? ` · ${d.meta.mountMode}` : ''}
+              </span>
+            )}
           </div>
           <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200/90 leading-relaxed whitespace-pre-wrap break-words">
             {JSON.stringify(

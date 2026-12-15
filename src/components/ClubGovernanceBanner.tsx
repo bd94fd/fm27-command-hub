@@ -17,6 +17,7 @@ import {
   formatPendingContractRenewalsSummary,
 } from '../utils/clubGovernanceAndTactics';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
@@ -70,7 +71,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           <h2 className="text-sm font-semibold text-white">
             Manager Mandate, Board Standing &amp; Promises
           </h2>
-          <span className="text-micro text-slate-400">Auto-extracted from .fm save</span>
+          <span className="text-micro text-slate-400">{PLAYER_COPY.governance.loadedFromSave}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
