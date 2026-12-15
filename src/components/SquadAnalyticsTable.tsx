@@ -35,11 +35,13 @@ import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 import {
   buildSquadTransferAudit,
   type ClubFinancialInput,
+  type TransferActionVerdict,
 } from '../utils/transferAudit';
 import {
   clearProgressionArchive,
   computeProgressionDiff,
   loadProgressionArchive,
+  type ProgressionSnapshot,
 } from '../utils/progressionDiff';
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
@@ -96,6 +98,9 @@ const SquadProgressionView = lazy(() =>
     default: m.SquadProgressionView,
   }))
 );
+
+const EMPTY_PROGRESSION_ARCHIVE: ProgressionSnapshot[] = [];
+const EMPTY_TRANSFER_VERDICT_MAP = new Map<string, TransferActionVerdict>();
 
 interface SquadAnalyticsTableProps {
   onRequestImport?: () => void;
@@ -403,9 +408,15 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     feedback.success('Progression archive cleared');
   };
 
+  const needsProgression = viewMode === 'progression';
+  const needsTransferAudit =
+    viewMode === 'analytics' ||
+    (viewMode === 'table' && displayMode === 'cards');
+
   const progressionArchive = useMemo(
-    () => loadProgressionArchive(),
-    [players, progressionRefreshNonce]
+    () =>
+      needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE,
+    [needsProgression, players, progressionRefreshNonce]
   );
 
   const hasFinances = finances !== null && finances !== undefined;
@@ -447,18 +458,21 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const squadTransferAudit = useMemo(
     () =>
-      buildSquadTransferAudit(
-        players,
-        saveDate,
-        normalizedFinances,
-        divisionBenchmarks,
-        {
-          captainNames: [captainName, viceCaptainName].filter(
-            (n): n is string => Boolean(n && n.trim())
-          ),
-        }
-      ),
+      needsTransferAudit
+        ? buildSquadTransferAudit(
+            players,
+            saveDate,
+            normalizedFinances,
+            divisionBenchmarks,
+            {
+              captainNames: [captainName, viceCaptainName].filter(
+                (n): n is string => Boolean(n && n.trim())
+              ),
+            }
+          )
+        : null,
     [
+      needsTransferAudit,
       players,
       saveDate,
       normalizedFinances,
@@ -470,17 +484,19 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const transferVerdictById = useMemo(
     () =>
-      new Map(
-        squadTransferAudit.playerAdvice.map((item) => [
-          item.player.id,
-          item.verdict,
-        ])
-      ),
+      squadTransferAudit
+        ? new Map(
+            squadTransferAudit.playerAdvice.map((item) => [
+              item.player.id,
+              item.verdict,
+            ])
+          )
+        : EMPTY_TRANSFER_VERDICT_MAP,
     [squadTransferAudit]
   );
 
   const progressionDiff = useMemo(() => {
-    if (progressionArchive.length < 2) return null;
+    if (!needsProgression || progressionArchive.length < 2) return null;
     const safeBaselineIdx = Math.max(
       0,
       Math.min(baselineIdx, progressionArchive.length - 2)
@@ -488,7 +504,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     const baseline = progressionArchive[safeBaselineIdx];
     const latest = progressionArchive[progressionArchive.length - 1];
     return computeProgressionDiff(baseline, latest);
-  }, [progressionArchive, baselineIdx]);
+  }, [needsProgression, progressionArchive, baselineIdx]);
 
   const activeRadarPlayer = useMemo(() => {
     if (players.length === 0) return null;
@@ -587,7 +603,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             headingLevel={2}
           />
         </div>
-        ) : viewMode === 'analytics' ? (
+        ) : viewMode === 'analytics' && squadTransferAudit ? (
           <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
             <SquadAnalyticsView
               players={players}

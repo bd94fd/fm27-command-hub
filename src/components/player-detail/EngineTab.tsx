@@ -62,6 +62,11 @@ export function EngineTab({
     [player, squadPlayers, divisionBenchmarks, effectiveIpRole, effectiveOopRole]
   );
 
+  const progressionSeries = useMemo(
+    () => buildPlayerProgressionSeries(player.uid, loadProgressionArchive()),
+    [player.uid]
+  );
+
   return (
     <div className="space-y-3.5 sm:space-y-5">
       {/* Role-Personalised Verdict Banner (R136) */}
@@ -220,7 +225,7 @@ export function EngineTab({
           </div>
         </div>
         <PlayerProgressionSparkline
-          points={buildPlayerProgressionSeries(player.uid, loadProgressionArchive())}
+          points={progressionSeries}
           playerName={player.name}
         />
       </div>

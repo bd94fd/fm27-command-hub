@@ -429,6 +429,13 @@ export function buildProgressionSnapshot(
   };
 }
 
+interface CachedArchive {
+  raw: string;
+  parsed: ProgressionSnapshot[];
+}
+
+const progressionArchiveCache = new WeakMap<StorageLike, CachedArchive>();
+
 /**
  * Loads the rolling progression snapshot archive from storage.
  */
@@ -440,10 +447,20 @@ export function loadProgressionArchive(
 
   try {
     const raw = store.getItem(FM27_PROGRESSION_ARCHIVE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      progressionArchiveCache.delete(store);
+      return [];
+    }
+    const cached = progressionArchiveCache.get(store);
+    if (cached && cached.raw === raw) {
+      return cached.parsed;
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) {
+      progressionArchiveCache.delete(store);
+      return [];
+    }
+    const valid = parsed.filter(
       (item): item is ProgressionSnapshot =>
         Boolean(item) &&
         typeof item === 'object' &&
@@ -451,7 +468,10 @@ export function loadProgressionArchive(
         Boolean(item.players) &&
         typeof item.players === 'object'
     );
+    progressionArchiveCache.set(store, { raw, parsed: valid });
+    return valid;
   } catch {
+    progressionArchiveCache.delete(store);
     return [];
   }
 }
@@ -474,22 +494,30 @@ export function saveProgressionArchive(
 
   while (working.length > 0) {
     try {
-      store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify(working));
+      const serialized = JSON.stringify(working);
+      store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, serialized);
+      progressionArchiveCache.set(store, {
+        raw: serialized,
+        parsed: working.slice(),
+      });
       return { saved: true, prunedCount, count: working.length };
     } catch (err) {
       if (isQuotaExceededError(err)) {
         working.shift();
         prunedCount += 1;
       } else {
+        progressionArchiveCache.delete(store);
         return { saved: false, prunedCount, count: working.length };
       }
     }
   }
 
   try {
-    store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([]));
+    const emptySerialized = JSON.stringify([]);
+    store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, emptySerialized);
+    progressionArchiveCache.set(store, { raw: emptySerialized, parsed: [] });
   } catch {
-    // ignore
+    progressionArchiveCache.delete(store);
   }
   return { saved: false, prunedCount, count: 0 };
 }
@@ -551,8 +579,10 @@ export function clearProgressionArchive(storage?: StorageLike | null): boolean {
   if (!store) return false;
   try {
     store.removeItem(FM27_PROGRESSION_ARCHIVE_KEY);
+    progressionArchiveCache.delete(store);
     return true;
   } catch {
+    progressionArchiveCache.delete(store);
     return false;
   }
 }
