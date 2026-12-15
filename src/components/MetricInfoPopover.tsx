@@ -11,6 +11,7 @@ import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { IconButton } from './IconButton';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 import {
   getMetricExplainer,
@@ -120,14 +121,13 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   >
                     {entry.title}
                   </h4>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={() => closePopover({ restoreFocus: true })}
                     aria-label={`Close ${entry.title} explanation`}
-                    className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                  </IconButton>
                 </div>
                 <p className="text-micro text-slate-200 leading-relaxed">
                   {entry.short}

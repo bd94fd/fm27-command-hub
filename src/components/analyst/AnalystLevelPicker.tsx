@@ -11,6 +11,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock, Sparkles, X } from 'lucide-react';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { IconButton } from '../IconButton';
 import { useAnchoredPopover } from '../../hooks/useAnchoredPopover';
 import {
   getOptionTabIndex,
@@ -208,14 +209,13 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                   >
                     Analyst Reasoning Level
                   </h3>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={() => closePopover({ restoreFocus: true })}
                     aria-label="Close Analyst level picker"
-                    className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                  </IconButton>
                 </div>
                 {optionsList}
               </div>

@@ -89,9 +89,11 @@ test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile 
   const popover = read('src/components/MetricInfoPopover.tsx');
 
   for (const src of [picker, popover]) {
-    assert.match(src, /MobileSheetFrame/);
+    assert.match(src, /<MobileSheetFrame/);
     assert.match(src, /zIndexClass="z-\[80\]"/);
     assert.match(src, /useAnchoredPopover\(/);
+    assert.match(src, /isNarrow/);
+    assert.match(src, /tabIndex=\{-1\}/);
     assert.match(src, /aria-controls=\{open \? dialogId : undefined\}/);
     assert.match(src, /aria-labelledby=\{headingId\}/);
     assert.match(src, /ariaLabelledBy=\{headingId\}/);
@@ -99,6 +101,42 @@ test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile 
     assert.match(src, /aria-haspopup="dialog"/);
   }
 
+  assert.doesNotMatch(picker, /aria-haspopup="listbox"/);
   assert.match(picker, /handleListboxKeyDown\(/);
   assert.match(picker, /getOptionTabIndex\(/);
+});
+
+test('WCAG 2.2: MetaRatingBadge portalled popover shares focus management and MobileSheetFrame', () => {
+  const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
+  assert.match(metaBadge, /usePopoverDialog\(/);
+  assert.match(metaBadge, /tabIndex=\{-1\}/);
+  assert.match(metaBadge, /<MobileSheetFrame/);
+});
+
+test('WCAG 2.2: Fm27BinaryCalibrationLab wires useModalDialog, trapTabKey, and tabIndex={-1}', () => {
+  const lab = read('src/components/Fm27BinaryCalibrationLab.tsx');
+  assert.match(lab, /useModalDialog\(\{\s*isOpen,\s*onClose,\s*surfaceRef,\s*rootRef\s*\}\)/);
+  assert.match(lab, /ref=\{rootRef\}/);
+  assert.match(lab, /ref=\{surfaceRef\}/);
+  assert.match(lab, /tabIndex=\{-1\}/);
+  assert.match(lab, /trapTabKey\(e,\s*surfaceRef\.current,\s*document\.activeElement\)/);
+});
+
+test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics and SquadDataTable exposes aria-sort', () => {
+  const palette = read('src/components/CommandPaletteModal.tsx');
+  assert.match(palette, /role="combobox"/);
+  assert.match(palette, /aria-expanded=\{filteredItems\.length > 0\}/);
+  assert.match(palette, /aria-controls="command-palette-listbox"/);
+  assert.match(palette, /aria-autocomplete="list"/);
+  assert.match(palette, /aria-activedescendant=\{activeOptionId\}/);
+  assert.match(palette, /id="command-palette-listbox"/);
+  assert.match(palette, /role="listbox"/);
+  assert.match(palette, /role="option"/);
+  assert.match(palette, /aria-selected=\{isSelected\}/);
+
+  const table = read('src/components/squad/SquadDataTable.tsx');
+  const ariaSortMatches = table.match(/aria-sort=/g) ?? [];
+  assert.equal(ariaSortMatches.length, 2, 'Both pinned Player th and dynamic sortable th must declare aria-sort');
+  const hiddenArrowMatches = table.match(/<span aria-hidden="true" className="text-emerald-400">/g) ?? [];
+  assert.equal(hiddenArrowMatches.length, 2, 'Both sort arrow spans must be hidden from assistive tech');
 });
