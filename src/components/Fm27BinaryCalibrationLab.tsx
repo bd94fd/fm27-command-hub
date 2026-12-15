@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
+import { StatusBanner } from './StatusBanner';
 import {
   DeepTacticRecord,
   RawTacticSettingUnit,
@@ -537,13 +538,14 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
           )}
         </div>
 
-        {/* Live Feedback Strip */}
-        {statusNotice && (
-          <div className="px-4 sm:px-6 py-2 bg-emerald-500/10 border-b border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-            <Check className="h-3.5 w-3.5 shrink-0" />
-            <span>{statusNotice}</span>
-          </div>
-        )}
+        {/* Live Feedback Strip — persistent live region so 4000ms notices announce reliably */}
+        <StatusBanner
+          severity="success"
+          persistent
+          className="px-4 sm:px-6 py-2 bg-emerald-500/10 border-b border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2"
+          icon={<Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          message={statusNotice ? <span>{statusNotice}</span> : null}
+        />
 
         {/* Calm future-patch notice — informational, never blocks extraction */}
         {newBuildDetected && patchCompat && (
@@ -1224,11 +1226,11 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {diffLoadingMsg}
                 </div>
               )}
-              {diffError && (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
-                  {diffError}
-                </div>
-              )}
+              <StatusBanner
+                severity="error"
+                message={diffError}
+                className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"
+              />
 
               {/* Save A / Save B Selector */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

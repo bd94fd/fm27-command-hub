@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StatusBanner, getStatusBannerLiveProps } from '../components/StatusBanner';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -233,4 +236,119 @@ test('R191 visual hierarchy: AppHeader has no h1, EmptyStatePanel supports headi
   assert.match(dataTable, /sticky top-0 z-20 bg-slate-100\/95 dark:bg-slate-900\/95/);
   assert.match(dataTable, /sticky top-0 left-0 z-30/);
   assert.match(dataTable, /font-mono tabular-nums/);
+});
+
+test('R205 WCAG 2.2 SC 4.1.3: StatusBanner enforces assertive alert and polite status live regions, aria-hidden icons, persistent container mode, and separated trailing actions', () => {
+  const src = read('src/components/StatusBanner.tsx');
+  assert.match(src, /role:\s*'alert'/);
+  assert.match(src, /'aria-live':\s*'assertive'/);
+  assert.match(src, /role:\s*'status'/);
+  assert.match(src, /'aria-live':\s*'polite'/);
+  assert.match(src, /'aria-atomic':\s*'true'/);
+  assert.match(src, /aria-hidden="true"/);
+  assert.doesNotMatch(src, /\.focus\(/, 'StatusBanner must never move keyboard focus');
+
+  assert.deepEqual(getStatusBannerLiveProps('error'), {
+    role: 'alert',
+    'aria-live': 'assertive',
+    'aria-atomic': 'true',
+  });
+  assert.deepEqual(getStatusBannerLiveProps('warning'), {
+    role: 'alert',
+    'aria-live': 'assertive',
+    'aria-atomic': 'true',
+  });
+  assert.deepEqual(getStatusBannerLiveProps('status'), {
+    role: 'status',
+    'aria-live': 'polite',
+    'aria-atomic': 'true',
+  });
+  assert.deepEqual(getStatusBannerLiveProps('success'), {
+    role: 'status',
+    'aria-live': 'polite',
+    'aria-atomic': 'true',
+  });
+
+  // Assertive alert rendering with decorative icon
+  const errorHtml = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      severity: 'error',
+      message: 'Import failed',
+      icon: React.createElement('svg'),
+    })
+  );
+  assert.match(errorHtml, /role="alert"/);
+  assert.match(errorHtml, /aria-live="assertive"/);
+  assert.match(errorHtml, /aria-atomic="true"/);
+  assert.match(errorHtml, /aria-hidden="true"/);
+  assert.match(errorHtml, /Import failed/);
+
+  // Non-persistent empty banner renders nothing
+  const emptyNonPersistent = renderToStaticMarkup(
+    React.createElement(StatusBanner, { severity: 'error', message: null })
+  );
+  assert.equal(emptyNonPersistent, '');
+
+  // Persistent live container mounts empty before transient messages appear
+  const emptyPersistent = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      severity: 'success',
+      persistent: true,
+      message: null,
+    })
+  );
+  assert.match(emptyPersistent, /role="status"/);
+  assert.match(emptyPersistent, /aria-live="polite"/);
+  assert.match(emptyPersistent, /aria-atomic="true"/);
+
+  // Trailing action controls sit outside the live region body so announcements stay concise
+  const withActionsHtml = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      severity: 'success',
+      message: React.createElement('p', null, 'Loaded from cache'),
+      actions: React.createElement('button', { type: 'button' }, 'Re-decode fresh'),
+    })
+  );
+  assert.match(withActionsHtml, /<div role="status" aria-live="polite" aria-atomic="true"[^>]*>.*Loaded from cache<\/p><\/div>/);
+  assert.doesNotMatch(
+    withActionsHtml,
+    /role="status"[^>]*>.*Re-decode fresh.*<\/div><div/,
+    'Action buttons should remain outside the live region body'
+  );
+});
+
+test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner for dynamic banners', () => {
+  const inlineAi = read('src/components/InlineAiErrorBanner.tsx');
+  assert.match(inlineAi, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  assert.match(inlineAi, /<StatusBanner\s+severity="error"/);
+
+  // 1. AutoSyncWorkspace: cacheHitNotice (polite status) + chatError (via InlineAiErrorBanner -> StatusBanner)
+  const autoSync = read('src/components/AutoSyncWorkspace.tsx');
+  assert.match(autoSync, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  assert.match(autoSync, /\{cacheHitNotice\s*&&\s*\([\s\S]{0,160}<StatusBanner[\s\S]{0,120}severity="success"/);
+  assert.match(autoSync, /\{chatError\s*&&\s*\(\s*<InlineAiErrorBanner/);
+
+  // 2. MatchLogCard: aiError (via InlineAiErrorBanner -> StatusBanner)
+  const matchLog = read('src/components/MatchLogCard.tsx');
+  assert.match(matchLog, /\{aiError\s*&&\s*\(\s*<InlineAiErrorBanner/);
+
+  // 3. Fm27BinaryCalibrationLab: statusNotice (persistent polite status) + diffError (assertive alert)
+  const calLab = read('src/components/Fm27BinaryCalibrationLab.tsx');
+  assert.match(calLab, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  assert.match(calLab, /<StatusBanner[\s\S]{0,160}severity="success"[\s\S]{0,80}persistent[\s\S]{0,260}statusNotice/);
+  assert.match(calLab, /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{diffError\}/);
+
+  // 4. SaveSnapshotDiffPanel: aiError (via InlineAiErrorBanner -> StatusBanner)
+  const diffPanel = read('src/components/SaveSnapshotDiffPanel.tsx');
+  assert.match(diffPanel, /\{aiError\s*&&\s*\(\s*<InlineAiErrorBanner/);
+
+  // 5. SquadTrainingView: importError (assertive alert)
+  const training = read('src/components/squad/SquadTrainingView.tsx');
+  assert.match(training, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\.\/StatusBanner'/);
+  assert.match(training, /<StatusBanner[\s\S]{0,120}severity="error"[\s\S]{0,120}message=\{importError\}/);
+
+  // 6. TransferPlanSandbox: savedNote (assertive warning alert)
+  const transferPlan = read('src/components/TransferPlanSandbox.tsx');
+  assert.match(transferPlan, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  assert.match(transferPlan, /<StatusBanner[\s\S]{0,120}severity="warning"[\s\S]{0,120}message=\{savedNote\}/);
 });

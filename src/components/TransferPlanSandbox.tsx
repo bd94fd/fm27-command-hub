@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBanner } from './StatusBanner';
 import {
   AlertTriangle,
   Calculator,
@@ -351,9 +352,12 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         Add to plan
       </button>
 
-      {savedNote && (
-        <p className="type-body text-amber-700 dark:text-amber-300">{savedNote}</p>
-      )}
+      <StatusBanner
+        severity="warning"
+        as="p"
+        message={savedNote}
+        className="type-body text-amber-700 dark:text-amber-300"
+      />
 
       {moves.length === 0 ? (
         <p className="rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 text-xs text-slate-500 dark:text-slate-400">
