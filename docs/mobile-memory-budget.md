@@ -24,8 +24,8 @@ That fallback is the risk this change addresses: a phone asked to start a Full S
 
 - Phones now default to **On this phone** decoding. The server upload is an explicit **Server backup** choice. This keeps the 242 MB upload off the phone and avoids waiting on Render's free CPU.
 - The phone's Pyodide runtime is warmed in the background when the device has enough memory and is not on a data saver or 2G connection. The warmup starts before the user picks a save, so the first import skips most of the Python boot.
-- New pure helper `src/utils/saveMemoryBudget.ts` classifies a large save (200 MB or more), a low-memory device (under 4 GB reported) and the fallback sync mode.
-- A browser fallback keeps Full Sync whenever the device has enough memory. Only a large save on a device that reports under 4 GB is upgraded to Fast Sync.
+- New pure helper `src/utils/saveMemoryBudget.ts` classifies a large save (200 MB or more), a low-memory device (4 GB or less reported) and the fallback sync mode.
+- A browser fallback keeps Full Sync whenever the device has enough memory. A large save on a device reporting 4 GB or less, or on a mobile device whose browser omits `navigator.deviceMemory` (such as iOS/iPadOS Safari), is upgraded to Fast Sync while desktop browsers keep Full Sync.
 - A phone that reports enough memory keeps Full Sync. A real 242 MB save completed in Full Sync on a phone in 162 seconds without crashing.
 - The fallback progress label names the chosen mode, and the server/client out-of-memory copy no longer claims a fixed 512 MB tier.
 

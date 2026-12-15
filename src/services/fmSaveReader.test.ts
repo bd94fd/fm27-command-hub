@@ -230,6 +230,110 @@ test('decodeFmSaveWithServerFirst falls back automatically to browser decoder wh
   assert.equal(result.meta.clubName, 'Browser Decoded Club');
 });
 
+test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on mobile unknown-memory and keeps Full Sync on desktop', async () => {
+  const create507Fetch = () =>
+    (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/decode-save/init')) {
+        return new Response(
+          JSON.stringify({
+            uploadId: '11111111-2222-4333-8444-555555555555',
+            supportsParallelChunks: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true, bytesReceived: 10 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/decode-save/finish')) {
+        return new Response(
+          JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/decode-save/job/')) {
+        return new Response(
+          JSON.stringify({
+            status: 'error',
+            errorCode: 'SERVER_OOM',
+            error: 'Server memory limit hit',
+          }),
+          { status: 507, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+  const largeFile = new Blob([new Uint8Array(10)]);
+  Object.defineProperty(largeFile, 'size', { value: 250 * 1024 * 1024 });
+
+  let mobileFallbackFastSync: boolean | undefined;
+  const mobileStageCodes: string[] = [];
+  await decodeFmSaveWithServerFirst(
+    largeFile,
+    (progress) => {
+      if (progress.stageCode) mobileStageCodes.push(progress.stageCode);
+    },
+    {
+      fileName: 'big-save.fm',
+      fastSync: false,
+      deviceMemoryGb: undefined,
+      isMobileDevice: true,
+      chunkSizeBytes: 250 * 1024 * 1024,
+      pollIntervalMs: 10,
+      retryBaseDelayMs: 10,
+      enableOfflineAutoPause: false,
+    },
+    {
+      fetchImpl: create507Fetch(),
+      browserFallback: async (_f, _cb, opts) => {
+        mobileFallbackFastSync = opts.fastSync;
+        return makeDecodedPayload('Mobile Fallback Club');
+      },
+    }
+  );
+  assert.equal(mobileFallbackFastSync, true);
+  assert.ok(mobileStageCodes.includes('fallback_fast_sync'));
+
+  let desktopFallbackFastSync: boolean | undefined;
+  const desktopStageCodes: string[] = [];
+  await decodeFmSaveWithServerFirst(
+    largeFile,
+    (progress) => {
+      if (progress.stageCode) desktopStageCodes.push(progress.stageCode);
+    },
+    {
+      fileName: 'big-save.fm',
+      fastSync: false,
+      deviceMemoryGb: undefined,
+      isMobileDevice: false,
+      chunkSizeBytes: 250 * 1024 * 1024,
+      pollIntervalMs: 10,
+      retryBaseDelayMs: 10,
+      enableOfflineAutoPause: false,
+    },
+    {
+      fetchImpl: create507Fetch(),
+      browserFallback: async (_f, _cb, opts) => {
+        desktopFallbackFastSync = opts.fastSync;
+        return makeDecodedPayload('Desktop Fallback Club');
+      },
+    }
+  );
+  assert.equal(desktopFallbackFastSync, false);
+  assert.ok(desktopStageCodes.includes('fallback_browser'));
+});
+
 test('forceBrowserWorker stays on the phone without probing or uploading to the server', async () => {
   let fetchCalls = 0;
   let browserFallbackCalled = false;

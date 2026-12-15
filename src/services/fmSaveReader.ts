@@ -1711,6 +1711,8 @@ export async function decodeFmSaveWithServerFirst(
     uploadConcurrency?: number;
     isOffline?: () => boolean;
     networkEvents?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
+    deviceMemoryGb?: number;
+    isMobileDevice?: boolean;
   } = {},
   deps: {
     fetchImpl?: typeof fetch;
@@ -1740,14 +1742,25 @@ export async function decodeFmSaveWithServerFirst(
   const scope: FmImportScope = options.scope || 'managed_club_only';
   const serverFastSync = options.fastSync === true; // Full Sync (false) by default on server!
   const deviceMemoryGb =
-    typeof navigator !== 'undefined'
-      ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-      : undefined;
+    'deviceMemoryGb' in options
+      ? options.deviceMemoryGb
+      : typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+        : undefined;
+  const isIpadOsTouchDevice =
+    typeof navigator !== 'undefined' &&
+    navigator.platform === 'MacIntel' &&
+    (navigator.maxTouchPoints ?? 0) > 1;
+  const isMobileDevice =
+    'isMobileDevice' in options
+      ? options.isMobileDevice === true
+      : isMobileBrowser() || isIpadOsTouchDevice;
   const fallbackFastSync =
     resolveFallbackFastSync({
       requestedFastSync: options.fastSync,
       fileSizeBytes: file.size || 0,
       deviceMemoryGb,
+      isMobileDevice,
     }) ||
     (options.fastSync === undefined &&
       (typeof options.viewportWidth === 'number'
