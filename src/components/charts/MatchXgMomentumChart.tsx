@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { MatchLogEntry } from "../../types/fm27";
+import { getTabPanelProps } from "../../hooks/useRovingTablist";
 import { nextWindowLimit, takeLeadingWindow, takeTrailingWindow } from "../../utils/listWindow";
 import {
   classifyMatchEntryBucket,
@@ -44,6 +45,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   hideRankedListToggle = false,
 }) => {
   const isMobile = useCompactChartViewport();
+  const viewTogglePrefix = useId();
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
   const effectiveViewMode: ChartViewMode = hideRankedListToggle ? 'chart' : viewMode;
 
@@ -257,6 +259,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             {!hideRankedListToggle && xgMatches.length >= 2 && (
               <ChartRankedListToggle
+                idPrefix={viewTogglePrefix}
                 mode={effectiveViewMode}
                 onChange={setViewMode}
                 ariaLabel="Switch match xG momentum between chart and match list"
@@ -335,7 +338,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           {activeSeason === 'ALL' ? 'all seasons' : activeSeason} · {activeScope}).
         </div>
       ) : effectiveViewMode === 'list' ? (
-        <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-0.5">
+        <div
+          {...(!hideRankedListToggle ? getTabPanelProps(viewTogglePrefix, 'list') : {})}
+          className="space-y-1.5 max-h-[400px] overflow-y-auto pr-0.5"
+        >
           {visibleRankedRows.map((row) => {
             const bucket = classifyMatchEntryBucket(row.match, matches);
             const resClass =
@@ -415,7 +421,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           )}
         </div>
       ) : (
-        <>
+        <div {...(!hideRankedListToggle ? getTabPanelProps(viewTogglePrefix, 'chart') : {})} className="space-y-3">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
@@ -627,7 +633,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               </div>
             );
           })()}
-        </>
+        </div>
       )}
     </div>
   );

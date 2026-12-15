@@ -1,4 +1,6 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LazyBoundary } from './LazyBoundary';
+import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import {
   AlertTriangle,
   BookOpen,
@@ -474,7 +476,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       </span>
                     </button>
                     <div className={showMobileLastMatch ? 'block' : 'hidden md:block'}>
-                      <Suspense fallback={null}>
+                      <LazyBoundary
+                        scopeLabel="Last Match Blueprint"
+                        fallback={
+                          <WorkspaceCardSkeleton
+                            label="Last Match Blueprint"
+                            heightClass="min-h-[180px]"
+                            rows={3}
+                          />
+                        }
+                      >
                         <LastMatchTacticBlueprintCard
                           decodedPayload={hydratedFmSave.decodedPayload}
                           defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
@@ -483,7 +494,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                           onOpenCalibrationLab={onOpenCalibrationLab}
                           onAskAnalyst={onAskAnalyst}
                         />
-                      </Suspense>
+                      </LazyBoundary>
                     </div>
                   </div>
                 );
@@ -543,7 +554,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 </span>
               </button>
               <div className={showMobilePlayCheck ? 'block' : 'hidden md:block'}>
-                <Suspense fallback={null}>
+                <LazyBoundary
+                  scopeLabel="Play vs Instructions"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Play vs Instructions"
+                      heightClass="min-h-[160px]"
+                      rows={2}
+                    />
+                  }
+                >
                   <PlayVsInstructionsCard
                     matches={matches}
                     tactic={hydratedFmSave?.lastMatchTactic ?? null}
@@ -551,7 +571,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     onAskAnalyst={onAskAnalyst}
                     onOpenKnowledgeBase={onOpenKnowledgeBase}
                   />
-                </Suspense>
+                </LazyBoundary>
               </div>
             </div>
 
@@ -572,7 +592,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
       {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
       {subTab === 'prep' && (
-        <Suspense fallback={null}>
+        <LazyBoundary
+          scopeLabel="Match Prep"
+          fallback={
+            <WorkspaceCardSkeleton
+              label="Match Prep"
+              heightClass="min-h-[360px]"
+              rows={4}
+            />
+          }
+        >
           <div className="space-y-4">
             {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
               <MatchdayCompanionView
@@ -609,12 +638,21 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               </div>
             )}
           </div>
-        </Suspense>
+        </LazyBoundary>
       )}
 
       {/* SUB-TAB 3: SET PIECES (CORNERS) */}
       {subTab === 'setpieces' && (
-        <Suspense fallback={null}>
+        <LazyBoundary
+          scopeLabel="Set Pieces & Training"
+          fallback={
+            <WorkspaceCardSkeleton
+              label="Set Pieces & Training"
+              heightClass="min-h-[360px]"
+              rows={4}
+            />
+          }
+        >
           <SetPiecesAndTraining
             players={scopedPlayers}
             allPlayers={players}
@@ -627,7 +665,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
             onAskAnalyst={onAskAnalyst}
             onOpenKnowledgeBase={onOpenKnowledgeBase}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </div>
   );

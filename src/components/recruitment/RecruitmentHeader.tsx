@@ -51,6 +51,7 @@ interface RecruitmentHeaderProps {
   expiringStaffCount: number;
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
+  tabIdPrefix?: string;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
@@ -77,6 +78,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   expiringStaffCount,
   scoutedTargets,
   trackedTargets,
+  tabIdPrefix = 'transfers-views',
   onOpenKnowledgeBase,
 }) => {
   const { clubProfile } = audit;
@@ -387,6 +389,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 
       {/* Unified emerald single-row 3-view Transfers sub-tabs (first on mobile, bottom of header on md+ desktop) */}
       <MobileSubTabBar
+        idPrefix={tabIdPrefix}
         className="order-1 md:order-2 pt-0.5"
         ariaLabel="Transfers views"
         activeId={view}
