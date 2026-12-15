@@ -193,9 +193,9 @@ export const SAVE_IMPORT_ERROR_COPY: Record<FmSaveErrorCode, string> = {
   worker_init_failed:
     'Could not start the local save reader on your device. Check your connection and try again.',
   server_timeout:
-    'The server save reader took too long to start — switching to reading on your device.',
+    'The server save reader took too long to respond. Try again or decode it privately on this device.',
   server_unreachable:
-    'The server save reader could not be reached — switching to reading on your device.',
+    'The server save reader could not be reached. Try again or decode it privately on this device.',
   unknown_error: 'Could not finish reading this .fm save. Please try importing the file again.',
 };
 
@@ -390,9 +390,50 @@ export function resolveSaveImportErrorCopy(
       technicalDetail: technicalDetail?.trim() || trimmed,
     };
   }
-  if (/MemoryError|out of memory|abort\(/i.test(trimmed)) {
+  if (/MemoryError|out of memory|abort\(|\bHTTP\s*507\b/i.test(trimmed)) {
     return {
       message: SAVE_IMPORT_ERROR_COPY.out_of_memory,
+      technicalDetail: technicalDetail?.trim() || trimmed,
+    };
+  }
+  if (
+    /\bHTTP\s*(?:408|504)\b/i.test(trimmed) ||
+    /\b(?:timed?\s*out|timeout|ETIMEDOUT|ERR_CONNECTION_TIMED_OUT)\b/i.test(trimmed) ||
+    /took too long/i.test(trimmed)
+  ) {
+    return {
+      message: SAVE_IMPORT_ERROR_COPY.server_timeout,
+      technicalDetail: technicalDetail?.trim() || trimmed,
+    };
+  }
+  if (
+    /\bHTTP\s*[45]\d{2}\b/i.test(trimmed) ||
+    /\b(?:uploadId|jobId)\b/i.test(trimmed) ||
+    /\b(?:Failed to fetch|NetworkError|TypeError:\s*fetch|ERR_CONNECTION_|ECONNREFUSED|ECONNRESET|ENOTFOUND|network\s+(?:error|failure|request failed))\b/i.test(
+      trimmed,
+    ) ||
+    /Server (?:decoder|upload|chunk upload|decode status) (?:unavailable|failed)|Failed to initialize server upload|Failed to upload chunk|Failed to finish upload|Server \.fm decode failed/i.test(
+      trimmed,
+    )
+  ) {
+    return {
+      message: SAVE_IMPORT_ERROR_COPY.server_unreachable,
+      technicalDetail: technicalDetail?.trim() || trimmed,
+    };
+  }
+  if (/\b(?:fm-save-worker|web\s*worker|worker\b)/i.test(trimmed)) {
+    return {
+      message: SAVE_IMPORT_ERROR_COPY.worker_init_failed,
+      technicalDetail: technicalDetail?.trim() || trimmed,
+    };
+  }
+  if (
+    /Traceback \(most recent call last\)|(?:\n|\s)at\s+\S+\s*\(|\.[cm]?[jt]sx?:\d+|wss?:\/\//i.test(
+      trimmed,
+    )
+  ) {
+    return {
+      message: SAVE_IMPORT_ERROR_COPY.unknown_error,
       technicalDetail: technicalDetail?.trim() || trimmed,
     };
   }
