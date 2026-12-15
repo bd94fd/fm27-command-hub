@@ -1,5 +1,7 @@
-import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import React, { lazy, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
+import { LazyBoundary } from './LazyBoundary';
+import { ChartStackSkeleton, WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitcher';
@@ -651,7 +653,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
           {/* TAB 2: ATTRIBUTES */}
           {activeTab === 'attributes' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Player Attributes"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Player attributes"
+                  heightClass="min-h-[320px]"
+                  rows={4}
+                />
+              }
+            >
               <AttributesTab
                 player={player}
                 scoutBadges={scoutBadges}
@@ -673,19 +684,37 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 onSelectIpRole={setSelectedIpRole}
                 onSelectOopRole={setSelectedOopRole}
               />
-            </Suspense>
+            </LazyBoundary>
           )}
 
           {/* TAB 3: ROLES & PITCH */}
           {activeTab === 'positions' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Player Roles"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Player roles and pitch"
+                  heightClass="min-h-[320px]"
+                  rows={4}
+                />
+              }
+            >
               <RolesTab player={player} analysis={analysis} />
-            </Suspense>
+            </LazyBoundary>
           )}
 
           {/* TAB 4: ENGINE & CHARTS */}
           {activeTab === 'metrics' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Player Engine & Charts"
+              fallback={
+                <ChartStackSkeleton
+                  label="Player charts"
+                  cards={2}
+                  showRibbon={false}
+                />
+              }
+            >
               <EngineTab
                 player={player}
                 analysis={analysis}
@@ -699,14 +728,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 onComparePlayerChange={setComparePlayerId}
                 resolvedComparePlayer={resolvedComparePlayer}
               />
-            </Suspense>
+            </LazyBoundary>
           )}
 
           {/* TAB 5: STATS & CONTRACT */}
           {activeTab === 'contract' && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Player Contract & Stats"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Player contract and stats"
+                  heightClass="min-h-[260px]"
+                  rows={3}
+                />
+              }
+            >
               <ContractTab player={player} analysis={analysis} />
-            </Suspense>
+            </LazyBoundary>
           )}
     </MobileSheetFrame>
   );
