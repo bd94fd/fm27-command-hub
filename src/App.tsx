@@ -12,7 +12,8 @@ import {
 } from './utils/feedbackBus';
 import { CompareTrayProvider } from './context/CompareTrayContext';
 import { CurrencyProvider } from './context/CurrencyContext';
-import { resolveCurrencySymbol } from './utils/formatting';
+import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
+import { EMPTY_CLUB_META } from './data/squadData';
 import { MatchLogEntry } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
@@ -131,6 +132,7 @@ export default function App() {
     setLeagueStandingSub,
     setWageSpend,
     setBalance,
+    setClubName,
     setHydratedFmSave,
     setActiveShape,
     setCustomSlots,
@@ -149,6 +151,7 @@ export default function App() {
     leagueStandingSub,
     wageSpend,
     balance,
+    clubName: importedClubName,
     hydratedFmSave,
     activeShape,
     customSlots,
@@ -460,7 +463,31 @@ export default function App() {
       matches,
       saveDate,
       hydratedFmSave,
+      importedClubName,
     });
+
+  const handleApplyExportMetadata = useCallback(
+    (meta: {
+      clubName: string | null;
+      detectedDate: string | null;
+      weeklyWageTotal: number | null;
+    }) => {
+      if (meta.clubName) {
+        setClubName(meta.clubName);
+      } else if (!hydratedFmSave) {
+        setClubName((prev) => prev || 'Imported Squad');
+      }
+      if (meta.detectedDate) {
+        setSaveDate(meta.detectedDate);
+      } else {
+        setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
+      }
+      if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
+        setWageSpend(formatWeeklyWage(meta.weeklyWageTotal));
+      }
+    },
+    [hydratedFmSave, setClubName, setSaveDate, setWageSpend],
+  );
 
   const { confirmResetPending, isClearing, requestClear } = useClearAllData({
     pauseAutosave: persistence.pauseAutosave,
@@ -758,6 +785,7 @@ export default function App() {
             onPanelChange={handleHubPanelChange}
             onJourneyReportChange={setLatestJourneyReport}
             onUpdateSaveDate={setSaveDate}
+            onApplyExportMetadata={handleApplyExportMetadata}
             onClearPendingPrompt={handleClearPendingPrompt}
             onClearExternalFmFile={() => {
               if (quickPickedFmFile) {

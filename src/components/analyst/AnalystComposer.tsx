@@ -100,7 +100,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           ref={fileInputRef}
           id="chat-multi-file-upload"
           name="analystAttachments"
-          aria-label="Import .fm save or attach image"
+          aria-label="Import .fm save, Ctrl+P squad view (.html, .rtf, .csv), or image"
           type="file"
           accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
           multiple
@@ -108,14 +108,14 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           className="hidden"
         />
 
-        {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / Image + Paste */}
+        {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / View / Image + Paste */}
         <div ref={attachContainerRef} className="relative sm:hidden shrink-0">
           <button
             ref={attachTriggerRef}
             type="button"
             onClick={() => setAttachMenuOpen((prev) => !prev)}
-            aria-label="Attach .fm save, image, or paste"
-            title="Attach .fm save, image, or paste"
+            aria-label="Attach .fm save, squad view, image, or paste"
+            title="Attach .fm save, Ctrl+P squad view (.html, .rtf, .csv), image, or paste"
             aria-haspopup="menu"
             aria-expanded={attachMenuOpen}
             aria-controls="analyst-composer-attach-menu"
@@ -149,14 +149,14 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                   setAttachMenuOpen(false);
                   handleImportClick();
                 }}
-                aria-label="Import .fm / Image"
+                aria-label="Import .fm / View / Image"
                 className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <Upload
                   aria-hidden="true"
                   className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                 />
-                <span>Import .fm / Image</span>
+                <span>Import .fm / View / Image</span>
               </button>
               <button
                 type="button"
@@ -178,16 +178,16 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           )}
         </div>
 
-        {/* Tablet & Desktop (sm+): inline Import .fm / Image + Paste buttons */}
+        {/* Tablet & Desktop (sm+): inline Import .fm / View / Image + Paste buttons */}
         <button
           type="button"
           onClick={handleImportClick}
-          aria-label="Import .fm / Image"
-          title="Import .fm save or attach a screenshot"
+          aria-label="Import .fm / View / Image"
+          title="Import .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot"
           className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
           <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>Import .fm / Image</span>
+          <span>Import .fm / View / Image</span>
         </button>
 
         <button
@@ -207,7 +207,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           name="analystMessage"
           rows={2}
           aria-label="Message your FM27 Tactical Analyst"
-          placeholder="Ask tactics, drop a .fm save, or paste screenshots…"
+          placeholder="Ask tactics, drop a .fm save or Ctrl+P view (.html, .rtf, .csv), or paste screenshots…"
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
           onPaste={onTextareaPaste}

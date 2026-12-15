@@ -7,8 +7,11 @@ import {
   ONBOARDING_INTRO,
   ONBOARDING_STEPS,
   ONBOARDING_TITLE,
+  ONBOARDING_UPLOAD_HELPER,
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
+  SQUAD_VIEW_EXPORT_STEPS,
+  SQUAD_VIEW_EXPORT_TIP,
 } from '../../utils/onboardingCopy';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
@@ -74,19 +77,22 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onWelcomeImportClick}
-          className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Import .fm Save File</span>
-        </button>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={onWelcomeImportClick}
+            className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Import .fm Save or Squad View</span>
+          </button>
+          <p className="type-meta text-slate-400">{ONBOARDING_UPLOAD_HELPER}</p>
+        </div>
         <input
           ref={welcomeFileInputRef}
           id="welcome-fm-upload"
           name="welcomeFmSave"
-          aria-label="Import .fm save file"
+          aria-label="Import .fm save file or squad view export"
           type="file"
           accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
           multiple
@@ -94,23 +100,40 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           className="hidden"
         />
 
-        <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
-          <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
-            <span>Where is my save file?</span>
-            <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
-            <ul className="space-y-1.5">
-              {SAVE_FILE_LOCATIONS.map((location) => (
-                <li key={location.platform}>
-                  <span className="font-semibold text-slate-300">{location.platform}:</span>{' '}
-                  <span className="font-mono break-words">{location.path}</span>
-                </li>
-              ))}
-            </ul>
-            <p>{SAVE_FILE_FALLBACK}</p>
-          </div>
-        </details>
+        <div className="space-y-2">
+          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+              <span>Where is my save file?</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+              <ul className="space-y-1.5">
+                {SAVE_FILE_LOCATIONS.map((location) => (
+                  <li key={location.platform}>
+                    <span className="font-semibold text-slate-300">{location.platform}:</span>{' '}
+                    <span className="font-mono break-words">{location.path}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>{SAVE_FILE_FALLBACK}</p>
+            </div>
+          </details>
+
+          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+              <span>How to export a squad view (Ctrl+P)</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+              <ol className="list-decimal pl-4 space-y-1.5">
+                {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+            </div>
+          </details>
+        </div>
 
         <div className="space-y-1.5 text-left">
           <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">

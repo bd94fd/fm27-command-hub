@@ -166,6 +166,7 @@ export interface AppMainContentProps {
   onPanelChange: (panel: HubPanel) => void;
   onJourneyReportChange: (report: DeepJourneyReport | null) => void;
   onUpdateSaveDate: (date: string) => void;
+  onApplyExportMetadata?: ComponentProps<typeof AutoSyncWorkspace>['onApplyExportMetadata'];
   onClearPendingPrompt: () => void;
   onClearExternalFmFile: () => void;
   onToggleMobileDetails: () => void;
@@ -249,6 +250,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onPanelChange,
     onJourneyReportChange,
     onUpdateSaveDate,
+    onApplyExportMetadata,
     onClearPendingPrompt,
     onClearExternalFmFile,
     onToggleMobileDetails: _onToggleMobileDetails,
@@ -414,6 +416,7 @@ export function AppMainContent(props: AppMainContentProps) {
       <ClubBaselineStrip
         activeTab={activeTab}
         hubPanel={hubPanel}
+        clubName={clubName}
         hydrated={hydratedFmSave}
         hasSave={hasSave}
         saveDate={saveDate}
@@ -454,7 +457,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                 snapshotResetNonce={snapshotResetNonce}
                 currentSaveDate={saveDate}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubName={clubName}
                 managerName={managerName}
                 nextFixture={nextFixture}
                 leagueStandingSub={leagueStandingSub}
@@ -467,6 +470,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 liveGovernance={liveGovernance}
                 liveLastMatchTactic={liveLastMatchTactic}
                 onUpdateSaveDate={onUpdateSaveDate}
+                onApplyExportMetadata={onApplyExportMetadata}
                 onAddMatch={onAddMatch}
                 onApplyPlayerUpdates={onApplyPlayerUpdates}
                 onBulkMergePlayers={onBulkMergePlayers}

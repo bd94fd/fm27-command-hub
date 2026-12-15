@@ -228,6 +228,11 @@ interface AutoSyncWorkspaceProps {
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
   onUpdateSaveDate?: (date: string) => void;
+  onApplyExportMetadata?: (meta: {
+    clubName: string | null;
+    detectedDate: string | null;
+    weeklyWageTotal: number | null;
+  }) => void;
   onAddMatch: (match: MatchLogEntry) => void;
   onApplyPlayerUpdates?: (updates: PlayerAutoUpdate[]) => void;
   onBulkMergePlayers?: (
@@ -285,6 +290,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   liveGovernance = null,
   liveLastMatchTactic = null,
   onUpdateSaveDate,
+  onApplyExportMetadata,
   onAddMatch,
   onApplyPlayerUpdates,
   onBulkMergePlayers,
@@ -718,6 +724,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
     onUpdateSaveDate,
+    onApplyExportMetadata,
     setAttachedFmFiles,
     setCacheHitFile,
     setCacheHitNotice,
@@ -1182,18 +1189,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   scale="page"
                   className="text-white truncate"
                 >
-                  Import your .fm save
+                  Import .fm save or view
                 </SectionHeading>
-                <p className="text-xs text-slate-300 truncate">Or ask a tactical question below</p>
+                <p className="text-xs text-slate-300 truncate">
+                  .fm saves or Ctrl+P views (.html, .rtf, .csv)
+                </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleWelcomeImportClick}
+                  aria-label="Import .fm save or squad view"
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Import .fm</span>
+                  <span>Import .fm / View</span>
                 </button>
                 <button
                   type="button"
