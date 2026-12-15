@@ -13,6 +13,7 @@ export interface ServerConfig {
   hubAccessToken: string | null;
   maxImageBytes: number;
   maxContextChars: number;
+  maxAggregatePromptChars: number;
   rateLimitWindowMs: number;
   rateLimitMaxRequests: number;
   trustProxy: TrustProxySetting;
@@ -24,10 +25,18 @@ export const DEFAULT_AI_TIMEOUT_MS = 45_000;
 export const DEEP_AI_TIMEOUT_MS = 60_000;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_CONTEXT_CHARS = 18_000; // Matches 15.5k liveAppContext + headroom so Squad Profiles & Journey are never truncated
-export const MAX_CLUB_NAME_CHARS = 200;
 export const MAX_MESSAGE_CHARS = 8_000;
+export const MAX_CLUB_NAME_CHARS = 200;
+export const MAX_SAVE_DATE_CHARS = 64;
 export const MAX_ACTIVE_SHAPE_CHARS = 100;
 export const MAX_COMPACT_PAYLOAD_CHARS = 14_000;
+export const MAX_TACTIC_SUMMARY_CHARS = 4_000;
+export const MAX_MATCH_SUMMARY_CHARS = 16_000;
+export const MAX_JOURNEY_SUMMARY_CHARS = 24_000;
+export const MAX_HISTORY_TURN_CHARS = 4_000;
+export const MAX_HISTORY_TOTAL_CHARS = 16_000;
+export const MAX_HISTORY_INPUT_CHARS = 48_000;
+export const MAX_AGGREGATE_PROMPT_CHARS = 60_000;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 60;
 
@@ -90,6 +99,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     hubAccessToken: rawHubToken || null,
     maxImageBytes: MAX_IMAGE_BYTES,
     maxContextChars: MAX_CONTEXT_CHARS,
+    maxAggregatePromptChars: MAX_AGGREGATE_PROMPT_CHARS,
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS) || DEFAULT_RATE_LIMIT_MAX_REQUESTS,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),

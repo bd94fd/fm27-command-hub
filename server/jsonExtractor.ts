@@ -241,12 +241,23 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
 
 export const MAX_CHAT_HISTORY_TURN_CHARS = 4_000;
 export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
+export const DEFAULT_MAX_HISTORY_TURN_CHARS = MAX_CHAT_HISTORY_TURN_CHARS;
+export const DEFAULT_MAX_HISTORY_TOTAL_CHARS = MAX_CHAT_HISTORY_TOTAL_CHARS;
+
+export interface NormalizeTacticalChatHistoryOptions {
+  maxTurnChars?: number;
+  maxTotalChars?: number;
+}
+
+function trimToChars(value: string, maxChars: number): string {
+  return value.length > maxChars ? value.slice(0, maxChars) : value;
+}
 
 /**
  * Normalizes multi-turn chat history into strict alternating `user -> model`
  * turns suitable for Gemini `generateContent`:
  * - Maps `'assistant'` to `'model'`, drops invalid/empty turns
- * - Merges consecutive same-role turns with `\n\n` and caps each turn to `maxTurnChars`
+ * - Merges consecutive same-role turns with `\n\n` while enforcing `maxTurnChars`
  * - Strips leading `'model'` turns
  * - Strips trailing unanswered `'user'` turns so appending the current user
  *   turn ALWAYS yields strict `user -> model -> ... -> user` alternation
@@ -256,9 +267,19 @@ export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
-  maxTurnChars = MAX_CHAT_HISTORY_TURN_CHARS,
-  maxTotalChars = MAX_CHAT_HISTORY_TOTAL_CHARS,
+  optionsOrMaxTurnChars: NormalizeTacticalChatHistoryOptions | number = {},
+  maxTotalCharsArg?: number,
 ): NormalizedGeminiTurn[] {
+  const rawMaxTurnChars =
+    typeof optionsOrMaxTurnChars === 'number'
+      ? optionsOrMaxTurnChars
+      : (optionsOrMaxTurnChars.maxTurnChars ?? DEFAULT_MAX_HISTORY_TURN_CHARS);
+  const rawMaxTotalChars =
+    typeof optionsOrMaxTurnChars === 'number'
+      ? (maxTotalCharsArg ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS)
+      : (optionsOrMaxTurnChars.maxTotalChars ?? DEFAULT_MAX_HISTORY_TOTAL_CHARS);
+  const maxTurnChars = Math.floor(rawMaxTurnChars);
+  const maxTotalChars = Math.floor(rawMaxTotalChars);
   if (
     !Array.isArray(history) ||
     history.length === 0 ||
@@ -275,8 +296,9 @@ export function normalizeTacticalChatHistory(
     if (!item || typeof item !== 'object') continue;
     const rec = item as { role?: unknown; text?: unknown };
     if (typeof rec.text !== 'string') continue;
-    const text = rec.text.trim();
-    if (!text) continue;
+    const trimmed = rec.text.trim();
+    if (!trimmed) continue;
+    const text = trimToChars(trimmed, maxTurnChars);
 
     const rawRole = typeof rec.role === 'string' ? rec.role.trim().toLowerCase() : '';
     let role: 'user' | 'model';
@@ -288,16 +310,15 @@ export function normalizeTacticalChatHistory(
       continue;
     }
 
-    const boundedText = text.length > maxTurnChars ? text.slice(0, maxTurnChars) : text;
     const prev = normalized[normalized.length - 1];
     if (prev && prev.role === role) {
       if (prev.parts[0].text.length + 2 < maxTurnChars) {
-        const merged = `${prev.parts[0].text}\n\n${boundedText}`;
+        const merged = `${prev.parts[0].text}\n\n${text}`;
         prev.parts[0].text =
           merged.length > maxTurnChars ? merged.slice(0, maxTurnChars).trimEnd() : merged;
       }
     } else {
-      normalized.push({ role, parts: [{ text: boundedText }] });
+      normalized.push({ role, parts: [{ text }] });
     }
   }
 
@@ -313,12 +334,15 @@ export function normalizeTacticalChatHistory(
 
   // Cap to an even number of turns (<= maxTurns) so user->model pairing stays intact
   const maxPairsTurns = maxTurns - (maxTurns % 2);
-  const bounded = normalized.length > maxPairsTurns ? normalized.slice(-maxPairsTurns) : normalized;
-  while (bounded.length > 0 && bounded[0].role !== 'user') {
-    bounded.shift();
-  }
-  while (bounded.length > 0 && bounded[bounded.length - 1].role === 'user') {
-    bounded.pop();
+  let bounded = normalized;
+  if (bounded.length > maxPairsTurns) {
+    bounded = bounded.slice(-maxPairsTurns);
+    while (bounded.length > 0 && bounded[0].role !== 'user') {
+      bounded.shift();
+    }
+    while (bounded.length > 0 && bounded[bounded.length - 1].role === 'user') {
+      bounded.pop();
+    }
   }
 
   // Enforce total combined history character budget (dropping oldest pairs first)
