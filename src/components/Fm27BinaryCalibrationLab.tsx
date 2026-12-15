@@ -962,6 +962,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {activeTactic?.slots && activeTactic.slots.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <select
+                        aria-label="Player instructions tactical slot"
                         value={selectedPiSlotIdx}
                         onChange={(e) => setSelectedPiSlotIdx(Number(e.target.value))}
                         className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-slate-100"
@@ -1039,6 +1040,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               </td>
                               <td className="py-2 px-3">
                                 <select
+                                  aria-label={`Bind ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
                                   value={currentLabel}
                                   onChange={(e) =>
                                     handleBindPiUnit(selectedPiPhase, u, e.target.value)
@@ -1196,6 +1198,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               </div>
                             </div>
                             <select
+                              aria-label={`Bind ${d.phase.toUpperCase()} role for ${d.playerName || d.position}`}
                               defaultValue=""
                               onChange={(e) => {
                                 if (!e.target.value) return;
@@ -1255,6 +1258,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               </div>
                             </div>
                             <select
+                              aria-label={`Bind ${uDiff.phase.toUpperCase()} player instruction for unit ${uDiff.unit.signature}`}
                               defaultValue=""
                               onChange={(e) =>
                                 handleBindPiUnit(uDiff.phase, uDiff.unit, e.target.value)
@@ -1322,6 +1326,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       </h4>
                       <div className="flex items-center gap-2 text-xs">
                         <select
+                          aria-label="Governance byte diff target field"
                           value={govBindTarget}
                           onChange={(e) =>
                             setGovBindTarget(e.target.value as GovernanceTargetField)
@@ -1334,6 +1339,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <option value="manager_wage_pw">Manager Weekly Wage</option>
                         </select>
                         <select
+                          aria-label="Governance byte diff value encoding"
                           value={govBindEncoding}
                           onChange={(e) =>
                             setGovBindEncoding(e.target.value as GovernanceValueEncoding)
