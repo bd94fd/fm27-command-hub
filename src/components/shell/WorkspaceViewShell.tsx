@@ -56,19 +56,16 @@ export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   );
 
   return (
-    <div data-view-shell="workspace" className={`space-y-2.5 sm:space-y-3 min-w-0 ${className}`.trim()}>
-      <div
-        data-surface="strip"
-        className="surface-strip pb-2 sm:pb-2.5 min-w-0"
-      >
+    <div
+      data-view-shell="workspace"
+      className={`space-y-2.5 sm:space-y-3 min-w-0 ${className}`.trim()}
+    >
+      <div data-surface="strip" className="surface-strip pb-2 sm:pb-2.5 min-w-0">
         {header}
       </div>
 
       {toolbar && (
-        <div
-          data-surface="strip"
-          className="surface-strip pb-2 min-w-0"
-        >
+        <div data-surface="strip" className="surface-strip pb-2 min-w-0">
           {toolbar}
         </div>
       )}

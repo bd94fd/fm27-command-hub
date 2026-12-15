@@ -81,14 +81,30 @@ function makeSlot(overrides: Partial<TacticSlotAssignment> = {}): TacticSlotAssi
     ipRoleCoreSignature: 'r:001101|t:10',
     ipBinaryFingerprint: 'r:001101|t:10|u:0b.4.1.0.0',
     ipSettingUnits: [
-      { index: 0, headHex: '0b', firstBits: 4, secondLow: 1, secondMid: 0, secondHigh: 0, signature: '0b.4.1.0.0' },
+      {
+        index: 0,
+        headHex: '0b',
+        firstBits: 4,
+        secondLow: 1,
+        secondMid: 0,
+        secondHigh: 0,
+        signature: '0b.4.1.0.0',
+      },
     ],
     oopRoleBits: '010011',
     oopTrailBits: '01',
     oopRoleCoreSignature: 'r:010011|t:01',
     oopBinaryFingerprint: 'r:010011|t:01|u:1c.2.0.1.0',
     oopSettingUnits: [
-      { index: 0, headHex: '1c', firstBits: 2, secondLow: 0, secondMid: 1, secondHigh: 0, signature: '1c.2.0.1.0' },
+      {
+        index: 0,
+        headHex: '1c',
+        firstBits: 2,
+        secondLow: 0,
+        secondMid: 1,
+        secondHigh: 0,
+        signature: '1c.2.0.1.0',
+      },
     ],
     inPossessionRole: null,
     outOfPossessionRole: null,
@@ -202,9 +218,33 @@ test('decodes IP/OOP roles decoupled from individual Player Instruction setting 
   const slotB = makeSlot({
     ipBinaryFingerprint: 'r:001101|t:10|u:0b.4.1.0.0,ff.9.2.1.0,aa.1.0.0.1',
     ipSettingUnits: [
-      { index: 0, headHex: '0b', firstBits: 4, secondLow: 1, secondMid: 0, secondHigh: 0, signature: '0b.4.1.0.0' },
-      { index: 1, headHex: 'ff', firstBits: 9, secondLow: 2, secondMid: 1, secondHigh: 0, signature: 'ff.9.2.1.0' },
-      { index: 2, headHex: 'aa', firstBits: 1, secondLow: 0, secondMid: 0, secondHigh: 1, signature: 'aa.1.0.0.1' },
+      {
+        index: 0,
+        headHex: '0b',
+        firstBits: 4,
+        secondLow: 1,
+        secondMid: 0,
+        secondHigh: 0,
+        signature: '0b.4.1.0.0',
+      },
+      {
+        index: 1,
+        headHex: 'ff',
+        firstBits: 9,
+        secondLow: 2,
+        secondMid: 1,
+        secondHigh: 0,
+        signature: 'ff.9.2.1.0',
+      },
+      {
+        index: 2,
+        headHex: 'aa',
+        firstBits: 1,
+        secondLow: 0,
+        secondMid: 0,
+        secondHigh: 1,
+        signature: 'aa.1.0.0.1',
+      },
     ],
   });
   const hitB = decodeRoleFromDictionary(dict, {
@@ -229,7 +269,7 @@ test('decodes IP/OOP roles decoupled from individual Player Instruction setting 
       trailBits: slotC.ipTrailBits,
       roleCoreSignature: slotC.ipRoleCoreSignature,
     }),
-    null
+    null,
   );
 });
 
@@ -268,7 +308,15 @@ test('auto-learns into binary dictionary on role override save and resolves Tier
   const resolved = resolveSlotDualPhaseRoles({
     slot: makeSlot({
       ipSettingUnits: [
-        { index: 0, headHex: '99', firstBits: 1, secondLow: 1, secondMid: 1, secondHigh: 1, signature: '99.1.1.1.1' },
+        {
+          index: 0,
+          headHex: '99',
+          firstBits: 1,
+          secondLow: 1,
+          secondMid: 1,
+          secondHigh: 1,
+          signature: '99.1.1.1.1',
+        },
       ],
     }),
     slotIndex: 0,
@@ -342,8 +390,16 @@ test('decodes 19-byte Team Instructions (exact + bitmask), styleCode, and Tactic
   assert.ok(tiDecoded.inTransition.some((s) => s.includes('Counter-Press')));
   assert.ok(tiDecoded.outOfPossession.some((s) => s.includes('Trigger Press Much More Often')));
 
-  const ipPi = decodePlayerInstructionsFromDictionary(reloaded, tactic.slots?.[0]?.ipSettingUnits, 'ip');
-  const oopPi = decodePlayerInstructionsFromDictionary(reloaded, tactic.slots?.[0]?.oopSettingUnits, 'oop');
+  const ipPi = decodePlayerInstructionsFromDictionary(
+    reloaded,
+    tactic.slots?.[0]?.ipSettingUnits,
+    'ip',
+  );
+  const oopPi = decodePlayerInstructionsFromDictionary(
+    reloaded,
+    tactic.slots?.[0]?.oopSettingUnits,
+    'oop',
+  );
   assert.ok(ipPi.decodedLabels.includes('Take More Risks'));
   assert.ok(oopPi.decodedLabels.includes('Tackle Harder'));
 
@@ -360,8 +416,8 @@ test('decodes 19-byte Team Instructions (exact + bitmask), styleCode, and Tactic
   assert.ok(blueprint.teamInstructions.inTransition.some((s) => s.includes('Counter-Press')));
   assert.ok(
     blueprint.teamInstructions.outOfPossession.some((s) =>
-      s.includes('Trigger Press Much More Often')
-    )
+      s.includes('Trigger Press Much More Often'),
+    ),
   );
   assert.ok(blueprint.starters[0].inPossessionInstructions?.includes('Take More Risks'));
   assert.ok(blueprint.starters[0].outOfPossessionInstructions?.includes('Tackle Harder'));
@@ -463,8 +519,24 @@ test('isolates pure PI toggles, role changes, TI byte XORs, governance byte delt
         slotIndex: 0,
         position: 'MC',
         ipSettingUnits: [
-          { index: 0, headHex: '0b', firstBits: 4, secondLow: 1, secondMid: 0, secondHigh: 0, signature: '0b.4.1.0.0' },
-          { index: 1, headHex: '2a', firstBits: 7, secondLow: 1, secondMid: 1, secondHigh: 0, signature: '2a.7.1.1.0' },
+          {
+            index: 0,
+            headHex: '0b',
+            firstBits: 4,
+            secondLow: 1,
+            secondMid: 0,
+            secondHigh: 0,
+            signature: '0b.4.1.0.0',
+          },
+          {
+            index: 1,
+            headHex: '2a',
+            firstBits: 7,
+            secondLow: 1,
+            secondMid: 1,
+            secondHigh: 0,
+            signature: '2a.7.1.1.0',
+          },
         ],
       }),
       // Slot 1: CHANGED role bits -> role change

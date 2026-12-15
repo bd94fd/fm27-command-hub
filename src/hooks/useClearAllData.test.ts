@@ -34,7 +34,7 @@ test('runClearAllData wipes all stores, notifies success, and resumes autosave',
         { clearAllChatHistory: () => events.push('clearChat') },
       ],
       scheduleResume: (fn) => fn(),
-    }
+    },
   );
 
   assert.equal(ok, true);
@@ -88,7 +88,7 @@ test('runClearAllData always resumes autosave and emits an error toast when clea
           throw new Error('IndexedDB transaction aborted');
         },
         scheduleResume: (fn) => fn(),
-      }
+      },
     );
 
     assert.equal(ok, false);
@@ -136,7 +136,7 @@ test('runClearAllData resumes autosave when dynamic module or saveCache wipe rej
         ],
         notifyError: (msg) => errors.push(msg),
         scheduleResume: (fn) => fn(),
-      }
+      },
     );
 
     assert.equal(ok, false);

@@ -48,7 +48,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
     setScrollState((prev) =>
       prev.canScrollLeft === canScrollLeft && prev.canScrollRight === canScrollRight
         ? prev
-        : { canScrollLeft, canScrollRight }
+        : { canScrollLeft, canScrollRight },
     );
   }, []);
 
@@ -81,12 +81,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
       id: 'player',
       align: 'left',
       stickyLeft: true,
-      ariaSort:
-        sortBy === 'name'
-          ? sortDir === 'asc'
-            ? 'ascending'
-            : 'descending'
-          : 'none',
+      ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',
       headerClassName: `pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`,
       header: (
         <button
@@ -109,9 +104,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           <>
             <div className="flex items-center gap-1.5 flex-wrap">
               {row.shirtNumber !== null && (
-                <span className="font-mono text-2xs text-slate-400">
-                  #{row.shirtNumber}
-                </span>
+                <span className="font-mono text-2xs text-slate-400">#{row.shirtNumber}</span>
               )}
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {p.name}
@@ -121,7 +114,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                   aria-label={`Suspended for ${row.activeBanMatches} matches`}
                   title={row.activeBanTooltip || 'Suspended'}
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('banned')
+                    getAvailabilityTone('banned'),
                   )}`}
                 >
                   BAN {row.activeBanMatches}m
@@ -132,11 +125,9 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                   aria-label={
                     row.activeBanTooltip || 'Other-competition ban only — eligible next match'
                   }
-                  title={
-                    row.activeBanTooltip || 'Other-competition ban only — eligible next match'
-                  }
+                  title={row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('cup-ban')
+                    getAvailabilityTone('cup-ban'),
                   )}`}
                 >
                   CUP BAN {row.activeBanMatches}m
@@ -146,7 +137,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                 <span
                   aria-label="Currently injured"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('injured')
+                    getAvailabilityTone('injured'),
                   )}`}
                 >
                   INJ
@@ -156,7 +147,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                 <span
                   aria-label="On loan"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('loan')
+                    getAvailabilityTone('loan'),
                   )}`}
                 >
                   LOAN
@@ -166,7 +157,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                 <span
                   aria-label="On trial"
                   className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('trial')
+                    getAvailabilityTone('trial'),
                   )}`}
                 >
                   TRIAL
@@ -181,9 +172,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               </div>
             )}
             {row.cleanNote && (
-              <div className="text-2xs leading-snug text-slate-400 truncate">
-                {row.cleanNote}
-              </div>
+              <div className="text-2xs leading-snug text-slate-400 truncate">{row.cleanNote}</div>
             )}
           </>
         );
@@ -230,7 +219,15 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
     });
 
     return [playerColumn, ...dynamicColumns];
-  }, [activeColumns, currencySymbol, handleHeaderSortClick, showRolesSubline, sortBy, sortDir, stickyShadowCls]);
+  }, [
+    activeColumns,
+    currencySymbol,
+    handleHeaderSortClick,
+    showRolesSubline,
+    sortBy,
+    sortDir,
+    stickyShadowCls,
+  ]);
 
   return (
     <div className="space-y-1.5">

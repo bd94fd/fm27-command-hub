@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 15 December 2026. Roadmap: R210.
+Last updated: 15 December 2026. Roadmap: R212.
 
 ## The local gate
 
@@ -12,7 +12,7 @@ Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, match
 python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
 python -m unittest discover -s tests/python     # 2. Python unit tests (CI provisions Python 3.13 + fmsave==0.18.5)
 npm run lint                                    # 3. TypeScript and oxlint
-npm run format:check                            # 4. Prettier on scripts, server, workflows and configs
+npm run format:check                            # 4. Prettier on src, scripts, server, workflows and configs
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
 npm run check:formatting                        # 6. UI formatting contract check
 npm run test:coverage:quiet                     # 7. Unit tests and coverage floors
@@ -57,17 +57,15 @@ Prettier settings live in `.prettierrc.json`: 100 columns, single quotes,
 trailing commas. `npm run format:write` applies them and `npm run format:check`
 fails CI when the formatted surface drifts.
 
-The formatted surface is deliberately scoped to:
+The formatted surface covers:
 
 - `.github/**/*.yml`
 - `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`
 - `scripts/**/*.mjs`
 - `server/**/*.ts`
+- `src/**/*.{ts,tsx,css}`
 
-`src/` is not in the format gate yet. A whole-tree reformat of the React app
-would bury behavioural changes in a mechanical diff, and the repository does
-not gain enough from it today. New `src/` files should still be written in the
-same style by hand. A separate formatting pass can widen the scope later.
+Generated or tabular data assets under `src/` (such as `src/data/fm27Roles.json` and fixture CSV files) remain outside the glob. The one-time mechanical `src/` reformat commit is recorded in `.git-blame-ignore-revs` so `git blame` preserves historical authorship.
 
 ## Preview deploys
 

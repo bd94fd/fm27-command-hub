@@ -51,10 +51,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
     onChange: setMode,
     ariaLabel: 'Dumbbell metric mode',
   });
-  const rows = useMemo(
-    () => buildFinishingDumbbellRows(players, mode, 10),
-    [players, mode]
-  );
+  const rows = useMemo(() => buildFinishingDumbbellRows(players, mode, 10), [players, mode]);
 
   const scaleMax = useMemo(() => {
     let maxVal = 0;
@@ -118,7 +115,8 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
           </p>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.
+            Once competitive matches are played in your save, clinical overperformers and cold
+            streaks appear here automatically.
           </p>
         </div>
       ) : (
@@ -128,8 +126,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             const actualPct = Math.min(100, Math.max(0, (row.actual / scaleMax) * 100));
             const barLeft = Math.min(expectedPct, actualPct);
             const barWidth = Math.max(1.5, Math.abs(actualPct - expectedPct));
-            const signedDelta =
-              row.delta > 0 ? `+${row.delta.toFixed(1)}` : row.delta.toFixed(1);
+            const signedDelta = row.delta > 0 ? `+${row.delta.toFixed(1)}` : row.delta.toFixed(1);
 
             return (
               <button

@@ -92,11 +92,11 @@ test('STC and ST striker targets always show Fin, Off, Pac, Com stat pills', () 
     assert.deepEqual(
       chips.map((c) => c.label),
       ['Fin', 'Off', 'Pac', 'Com'],
-      `Expected striker stat pills for ${pos}`
+      `Expected striker stat pills for ${pos}`,
     );
     assert.deepEqual(
       chips.map((c) => c.value),
-      [15, 14, 16, 13]
+      [15, 14, 16, 13],
     );
   }
 });
@@ -132,9 +132,24 @@ test('evaluateTargetSquadDepth counts ONLY senior players with >= 15 familiarity
       positionRatings: { AMC: 20, STC: 12 },
     }),
     // 3 senior natural MCs — should NOT be flagged as Priority GAP for MC, and MUST NOT count for AMC
-    makePlayer({ id: 'mc-1', position: 'MC', status: 'Starter', positionRatings: { MC: 20, AMC: 10 } }),
-    makePlayer({ id: 'mc-2', position: 'MC', status: 'Rotation', positionRatings: { MC: 18, AMC: 8 } }),
-    makePlayer({ id: 'mc-3', position: 'MC', status: 'Rotation', positionRatings: { MC: 16, AMC: 5 } }),
+    makePlayer({
+      id: 'mc-1',
+      position: 'MC',
+      status: 'Starter',
+      positionRatings: { MC: 20, AMC: 10 },
+    }),
+    makePlayer({
+      id: 'mc-2',
+      position: 'MC',
+      status: 'Rotation',
+      positionRatings: { MC: 18, AMC: 8 },
+    }),
+    makePlayer({
+      id: 'mc-3',
+      position: 'MC',
+      status: 'Rotation',
+      positionRatings: { MC: 16, AMC: 5 },
+    }),
   ];
 
   const stDepth = evaluateTargetSquadDepth('STC', squad);
@@ -399,7 +414,6 @@ test('Compare vs Starter: findTopSeniorStarterForPosition pairs target with top-
   assert.ok(finAxis);
   assert.equal(finAxis.delta, 2);
 });
-
 
 test('Unknown target age stays an explicit gap instead of becoming a fake age', () => {
   const starter = makePlayer({ age: 24 });

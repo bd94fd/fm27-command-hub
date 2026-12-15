@@ -24,7 +24,7 @@ test('findLatestAssistantTurnId returns the newest assistant turn or null', () =
   assert.equal(findLatestAssistantTurnId([]), null);
   assert.equal(
     findLatestAssistantTurnId([makeTurn({ id: 'u1', role: 'user', userText: 'Hi' })]),
-    null
+    null,
   );
   const turns = [
     makeTurn({ id: 'u1', role: 'user' }),
@@ -98,7 +98,7 @@ test('buildCollapsedTurnPreview strips markdown cleanly and truncates on word bo
   });
   assert.equal(
     buildCollapsedTurnPreview(formatted, 200),
-    'Pre-Match Plan vs Club NXT Start Janssens as Tracking Winger OOP. Drop into Mid Block at 62m if leading 1-0.'
+    'Pre-Match Plan vs Club NXT Start Janssens as Tracking Winger OOP. Drop into Mid Block at 62m if leading 1-0.',
   );
 
   const truncated = buildCollapsedTurnPreview(formatted, 48);
@@ -107,23 +107,32 @@ test('buildCollapsedTurnPreview strips markdown cleanly and truncates on word bo
 
   assert.equal(
     buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '', screenDetected: 'Tactics' })),
-    'Previous Analyst reply · Tactics'
+    'Previous Analyst reply · Tactics',
   );
   assert.equal(
     buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '   ' })),
-    'Previous Analyst reply'
+    'Previous Analyst reply',
   );
   assert.equal(
     buildCollapsedTurnPreview(makeTurn({ analysisMarkdown: '---' })),
-    'Previous Analyst reply'
+    'Previous Analyst reply',
   );
 });
 
 test('R90 regression guard: mobile Analyst declutter and compact multi-turn wiring stays intact', () => {
   const root = process.cwd();
-  const feed = fs.readFileSync(path.join(root, 'src/components/analyst/AnalystChatFeed.tsx'), 'utf8');
-  const workspace = fs.readFileSync(path.join(root, 'src/components/AutoSyncWorkspace.tsx'), 'utf8');
-  const composer = fs.readFileSync(path.join(root, 'src/components/analyst/AnalystComposer.tsx'), 'utf8');
+  const feed = fs.readFileSync(
+    path.join(root, 'src/components/analyst/AnalystChatFeed.tsx'),
+    'utf8',
+  );
+  const workspace = fs.readFileSync(
+    path.join(root, 'src/components/AutoSyncWorkspace.tsx'),
+    'utf8',
+  );
+  const composer = fs.readFileSync(
+    path.join(root, 'src/components/analyst/AnalystComposer.tsx'),
+    'utf8',
+  );
 
   assert.match(feed, /isAssistantTurnCollapsed/);
   assert.match(feed, /shouldShowTurnFollowUps/);
@@ -146,7 +155,7 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
       dismissedSignature: null,
       currentSignature: 'nextOpponent:2027-08-31:47',
     }),
-    false
+    false,
   );
 
   // Once import completes, genuinely missing core fields DO show the warning
@@ -157,7 +166,7 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
       dismissedSignature: null,
       currentSignature: 'nextOpponent:2027-08-31:47',
     }),
-    true
+    true,
   );
 
   // Dismissed signature stays hidden
@@ -168,7 +177,7 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
       dismissedSignature: 'nextOpponent:2027-08-31:47',
       currentSignature: 'nextOpponent:2027-08-31:47',
     }),
-    false
+    false,
   );
 
   // Valid or absent validation never shows the warning
@@ -179,7 +188,7 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
       dismissedSignature: null,
       currentSignature: ':2027-08-31:47',
     }),
-    false
+    false,
   );
   assert.equal(
     shouldShowPreFlightWarningBanner({
@@ -188,13 +197,13 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
       dismissedSignature: null,
       currentSignature: null,
     }),
-    false
+    false,
   );
 
   // Ensure AutoSyncWorkspace wires fmDecodeStage into activePreFlightValidation & banner guard
   const workspace = fs.readFileSync(
     path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(workspace, /const isFmImportInProgress = Boolean\(fmDecodeStage\)/);
   assert.match(workspace, /hasLoadedSave && !isFmImportInProgress/);
@@ -211,7 +220,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: false,
       mobileHubView: 'chat',
     }),
-    false
+    false,
   );
 
   // Hidden tab on desktop or mobile: never run
@@ -223,7 +232,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: false,
       mobileHubView: 'chat',
     }),
-    false
+    false,
   );
   assert.equal(
     shouldRunPreFlightAnalystValidation({
@@ -233,7 +242,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: false,
       mobileHubView: 'chat',
     }),
-    false
+    false,
   );
 
   // Active desktop tab: runs regardless of mobile-only home/sub-view state
@@ -245,7 +254,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: false,
       mobileHubView: 'chat',
     }),
-    true
+    true,
   );
   assert.equal(
     shouldRunPreFlightAnalystValidation({
@@ -255,7 +264,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: true,
       mobileHubView: 'finances',
     }),
-    true
+    true,
   );
 
   // Active mobile tab with mobile home overlay open: suppressed
@@ -267,7 +276,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: true,
       mobileHubView: 'chat',
     }),
-    false
+    false,
   );
 
   // Active mobile tab on non-chat sub-views: suppressed
@@ -280,7 +289,7 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
         isMobileHomeOpen: false,
         mobileHubView,
       }),
-      false
+      false,
     );
   }
 
@@ -293,21 +302,20 @@ test('shouldRunPreFlightAnalystValidation gates validation on save presence, tab
       isMobileHomeOpen: false,
       mobileHubView: 'chat',
     }),
-    true
+    true,
   );
 
   // Source-wiring guard: AppMainContent passes visibility props and AutoSyncWorkspace calls the predicate
   const root = process.cwd();
   const mainContent = fs.readFileSync(
     path.join(root, 'src/components/shell/AppMainContent.tsx'),
-    'utf8'
+    'utf8',
   );
   const workspace = fs.readFileSync(
     path.join(root, 'src/components/AutoSyncWorkspace.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isActive=\{activeTab === 'sync'\}/);
   assert.match(mainContent, /<AutoSyncWorkspace[\s\S]*?isMobileHomeOpen=\{mobileHomeOpen\}/);
   assert.match(workspace, /shouldRunPreFlightAnalystValidation\(/);
 });
-

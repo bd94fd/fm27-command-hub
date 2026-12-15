@@ -3,23 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  Component,
-  ErrorInfo,
-  Fragment,
-  ReactNode,
-  useEffect,
-  useId,
-  useRef,
-} from 'react';
-import {
-  AlertTriangle,
-  Check,
-  ClipboardCopy,
-  RefreshCw,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import { Component, ErrorInfo, Fragment, ReactNode, useEffect, useId, useRef } from 'react';
+import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearPersistedFmState } from '../services/fmStorage';
 import {
   buildErrorReport,
@@ -33,18 +18,18 @@ const OVERLAY_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function getOverlayFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(OVERLAY_FOCUSABLE_SELECTOR)
-  ).filter((el) => {
-    if (el.tabIndex < 0) return false;
-    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
-      return false;
-    }
-    if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"]')) {
-      return false;
-    }
-    return true;
-  });
+  return Array.from(container.querySelectorAll<HTMLElement>(OVERLAY_FOCUSABLE_SELECTOR)).filter(
+    (el) => {
+      if (el.tabIndex < 0) return false;
+      if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+        return false;
+      }
+      if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"]')) {
+        return false;
+      }
+      return true;
+    },
+  );
 }
 
 interface OverlayErrorDialogProps {
@@ -72,13 +57,9 @@ function OverlayErrorDialog({
 
   useEffect(() => {
     const previouslyFocused =
-      typeof document !== 'undefined'
-        ? (document.activeElement as HTMLElement | null)
-        : null;
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     const savedOverflow =
-      typeof document !== 'undefined' && document.body
-        ? document.body.style.overflow
-        : null;
+      typeof document !== 'undefined' && document.body ? document.body.style.overflow : null;
     if (typeof document !== 'undefined' && document.body) {
       document.body.style.overflow = 'hidden';
     }
@@ -201,10 +182,7 @@ function OverlayErrorDialog({
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
               <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
             </div>
-            <h2
-              id={titleId}
-              className="text-base md:text-lg font-bold text-white tracking-tight"
-            >
+            <h2 id={titleId} className="text-base md:text-lg font-bold text-white tracking-tight">
               {label} could not load
             </h2>
           </div>
@@ -223,7 +201,9 @@ function OverlayErrorDialog({
 
         <div className="px-5 sm:px-6 pb-5 sm:pb-6 space-y-4">
           <p className="text-sm text-slate-300 leading-relaxed">
-            Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk is untouched. Reload this overlay to try again, copy a diagnostic report, or close it to keep using the Hub.
+            Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk
+            is untouched. Reload this overlay to try again, copy a diagnostic report, or close it to
+            keep using the Hub.
           </p>
 
           {errorMessage && (
@@ -291,10 +271,7 @@ interface AppErrorBoundaryState {
   retryCount: number;
 }
 
-export class AppErrorBoundary extends Component<
-  AppErrorBoundaryProps,
-  AppErrorBoundaryState
-> {
+export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   public override state: AppErrorBoundaryState = {
     hasError: false,
     errorMessage: '',
@@ -323,7 +300,7 @@ export class AppErrorBoundary extends Component<
     console.error(
       `[FM27 ErrorBoundary${this.props.scopeLabel ? ` - ${this.props.scopeLabel}` : ''}]`,
       error,
-      errorInfo
+      errorInfo,
     );
     this.setState({ lastReport: report });
   }
@@ -366,11 +343,10 @@ export class AppErrorBoundary extends Component<
   private handleResetCacheAndReload = async (): Promise<void> => {
     try {
       await clearPersistedFmState();
-      const [{ clearProgressionArchive }, { clearAllSaveCache }] =
-        await Promise.all([
-          import('../utils/progressionDiff'),
-          import('../services/saveCache'),
-        ]);
+      const [{ clearProgressionArchive }, { clearAllSaveCache }] = await Promise.all([
+        import('../utils/progressionDiff'),
+        import('../services/saveCache'),
+      ]);
       clearProgressionArchive();
       await clearAllSaveCache();
     } catch {
@@ -418,7 +394,9 @@ export class AppErrorBoundary extends Component<
               {label} encountered an unexpected data issue
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk is completely untouched. You can reload this view immediately or reset the browser cache if a corrupted snapshot was loaded.
+              Your original <code className="font-mono text-emerald-300">.fm</code> save file on
+              disk is completely untouched. You can reload this view immediately or reset the
+              browser cache if a corrupted snapshot was loaded.
             </p>
           </div>
         </div>

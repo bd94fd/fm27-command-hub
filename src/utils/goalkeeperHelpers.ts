@@ -9,9 +9,7 @@ import type { PlayerRecord } from '../types/fm27';
  * Returns true when a position string contains GK as a standalone word
  * (case-insensitive, trimmed), e.g. "GK", "GK / SW", "DC, GK".
  */
-export function isGoalkeeperPosition(
-  position: string | null | undefined
-): boolean {
+export function isGoalkeeperPosition(position: string | null | undefined): boolean {
   return /\bGK\b/i.test((position || '').trim());
 }
 
@@ -22,7 +20,7 @@ export function isGoalkeeperPosition(
  * ratings are missing, empty, or all <= 1.
  */
 export function isGoalkeeperPlayer(
-  player: Pick<PlayerRecord, 'position' | 'positionRatings'>
+  player: Pick<PlayerRecord, 'position' | 'positionRatings'>,
 ): boolean {
   const ratings = player.positionRatings;
   if (ratings) {

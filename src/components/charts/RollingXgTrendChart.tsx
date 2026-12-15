@@ -9,10 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import type { MatchLogEntry } from '../../types/fm27';
-import {
-  buildRollingXgTrend,
-  type RollingXgDirection,
-} from '../../utils/rollingXgTrend';
+import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
 
 export interface RollingXgTrendChartProps {
   matches: readonly MatchLogEntry[];
@@ -20,14 +17,10 @@ export interface RollingXgTrendChartProps {
   headingLevel?: SectionHeadingLevel;
 }
 
-const DIRECTION_BADGE: Record<
-  RollingXgDirection,
-  { label: string; className: string }
-> = {
+const DIRECTION_BADGE: Record<RollingXgDirection, { label: string; className: string }> = {
   improving: {
     label: 'Trending Up',
-    className:
-      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+    className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
   },
   steady: {
     label: 'Holding Steady',
@@ -46,7 +39,7 @@ interface BandPolygon {
 }
 
 function buildDominanceBands(
-  coords: readonly { x: number; yFor: number; yAgainst: number; diff: number }[]
+  coords: readonly { x: number; yFor: number; yAgainst: number; diff: number }[],
 ): BandPolygon[] {
   const bands: BandPolygon[] = [];
   for (let i = 0; i < coords.length - 1; i += 1) {
@@ -87,19 +80,12 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   windowSize = 5,
   headingLevel = 3,
 }) => {
-  const model = useMemo(
-    () => buildRollingXgTrend(matches, windowSize),
-    [matches, windowSize]
-  );
+  const model = useMemo(() => buildRollingXgTrend(matches, windowSize), [matches, windowSize]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const activePoint = useMemo(() => {
     if (!model.hasEnoughData || model.points.length === 0) return null;
-    if (
-      selectedIndex !== null &&
-      selectedIndex >= 0 &&
-      selectedIndex < model.points.length
-    ) {
+    if (selectedIndex !== null && selectedIndex >= 0 && selectedIndex < model.points.length) {
       return model.points[selectedIndex];
     }
     return model.latest;
@@ -171,7 +157,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading level={headingLevel} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading
+              level={headingLevel}
+              scale="card"
+              className="text-slate-900 dark:text-white"
+            >
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
             </SectionHeading>
             {model.hasEnoughData && (
@@ -183,7 +173,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
             )}
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
-            Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure
+            Competitive fixtures only (League + Cup) · green bands = xG control, red = under
+            pressure
           </p>
         </div>
 
@@ -301,13 +292,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                       }
                     }}
                   >
-                    <rect
-                      x={c.x - 10}
-                      y={padTop}
-                      width={20}
-                      height={innerH}
-                      fill="transparent"
-                    />
+                    <rect x={c.x - 10} y={padTop} width={20} height={innerH} fill="transparent" />
                     {isSelected && (
                       <line
                         x1={c.x}
@@ -342,11 +327,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                         y={height - 9}
                         fontSize={10}
                         textAnchor={
-                          idx === 0
-                            ? 'start'
-                            : idx === coords.length - 1
-                              ? 'end'
-                              : 'middle'
+                          idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
                         }
                         className="font-mono fill-slate-500 dark:fill-slate-400"
                       >
@@ -369,7 +350,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   {activePoint.match.result} {activePoint.match.score}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–{activePoint.matchXgAgainst.toFixed(2)}
+                  {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–
+                  {activePoint.matchXgAgainst.toFixed(2)}
                 </span>
               </div>
               <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200 shrink-0">

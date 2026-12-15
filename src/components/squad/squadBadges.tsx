@@ -41,7 +41,7 @@ export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): s
 export function renderColumnValue(
   row: EnrichedSquadRow,
   colId: SquadColumnId,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): React.ReactNode {
   const p = row.player;
   const attrs = p.attributes;
@@ -62,8 +62,7 @@ export function renderColumnValue(
     case 'stars':
       return (
         <span className="font-mono font-bold tabular-nums text-amber-500 whitespace-nowrap">
-          {(p.ability || 0).toFixed(1)}★{' '}
-          <span className="font-normal text-slate-400">/</span>{' '}
+          {(p.ability || 0).toFixed(1)}★ <span className="font-normal text-slate-400">/</span>{' '}
           {(p.potential || 0).toFixed(1)}★
         </span>
       );
@@ -79,7 +78,7 @@ export function renderColumnValue(
         <span
           title={row.durability.headline}
           className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-semibold whitespace-nowrap ${durabilityBadgeClass(
-            row.durability.tier
+            row.durability.tier,
           )}`}
         >
           {row.durability.tier}
@@ -107,7 +106,7 @@ export function renderColumnValue(
             aria-label={`Suspended for ${row.activeBanMatches} matches`}
             title={row.activeBanTooltip || 'Suspended'}
             className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
-              getAvailabilityTone('banned')
+              getAvailabilityTone('banned'),
             )}`}
           >
             Banned ({row.activeBanMatches}m)
@@ -117,10 +116,12 @@ export function renderColumnValue(
       if (row.hasOtherCompBan) {
         return (
           <span
-            aria-label={row.activeBanTooltip || 'Other-competition ban only — eligible for next match'}
+            aria-label={
+              row.activeBanTooltip || 'Other-competition ban only — eligible for next match'
+            }
             title={row.activeBanTooltip || 'Other-competition ban only — eligible for next match'}
             className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold whitespace-nowrap ${getStatusBadgeClass(
-              getAvailabilityTone('cup-ban')
+              getAvailabilityTone('cup-ban'),
             )}`}
           >
             {row.otherCompBanLabel || 'Cup Ban'} ({row.activeBanMatches}m)
@@ -132,7 +133,7 @@ export function renderColumnValue(
           <span
             aria-label="Currently injured"
             className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
-              getAvailabilityTone('injured')
+              getAvailabilityTone('injured'),
             )}`}
           >
             Injured
@@ -144,7 +145,7 @@ export function renderColumnValue(
           <span
             aria-label="On loan"
             className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
-              getAvailabilityTone('loan')
+              getAvailabilityTone('loan'),
             )}`}
           >
             On Loan
@@ -156,7 +157,7 @@ export function renderColumnValue(
           <span
             aria-label="On trial"
             className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
-              getAvailabilityTone('trial')
+              getAvailabilityTone('trial'),
             )}`}
           >
             On Trial
@@ -202,9 +203,16 @@ export function renderColumnValue(
         </span>
       );
     case 'condSharp': {
-      const cond = typeof p.condition === 'number' && Number.isFinite(p.condition) ? `${Math.round(p.condition)}%` : MISSING_VALUE;
-      const sharp = typeof p.sharpness === 'number' && Number.isFinite(p.sharpness) ? `${Math.round(p.sharpness)}%` : MISSING_VALUE;
-      if (cond === MISSING_VALUE && sharp === MISSING_VALUE) return <span className="text-slate-500">{MISSING_VALUE}</span>;
+      const cond =
+        typeof p.condition === 'number' && Number.isFinite(p.condition)
+          ? `${Math.round(p.condition)}%`
+          : MISSING_VALUE;
+      const sharp =
+        typeof p.sharpness === 'number' && Number.isFinite(p.sharpness)
+          ? `${Math.round(p.sharpness)}%`
+          : MISSING_VALUE;
+      if (cond === MISSING_VALUE && sharp === MISSING_VALUE)
+        return <span className="text-slate-500">{MISSING_VALUE}</span>;
       return (
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
           {cond} / {sharp}
@@ -261,11 +269,7 @@ export function renderColumnValue(
       const avg = p.last5Form?.averageRating;
       if (!avg || avg <= 0) return <span className="text-slate-500">{MISSING_VALUE}</span>;
       const arrow =
-        p.last5Form?.trend === 'improving'
-          ? '↗'
-          : p.last5Form?.trend === 'declining'
-            ? '↘'
-            : '→';
+        p.last5Form?.trend === 'improving' ? '↗' : p.last5Form?.trend === 'declining' ? '↘' : '→';
       return (
         <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
           {avg.toFixed(2)} {arrow}
@@ -276,13 +280,11 @@ export function renderColumnValue(
       return (
         <span
           className={`font-mono font-bold tabular-nums whitespace-nowrap ${physicalTierClass(
-            row.physical.tier
+            row.physical.tier,
           )}`}
         >
           {row.physical.score}/100{' '}
-          <span className="text-2xs font-sans font-semibold opacity-80">
-            {row.physical.tier}
-          </span>
+          <span className="text-2xs font-sans font-semibold opacity-80">{row.physical.tier}</span>
         </span>
       );
     case 'physCore':
@@ -352,7 +354,7 @@ export function renderColumnValue(
       return (
         <span
           className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-semibold whitespace-nowrap ${renewalBadgeClass(
-            row.contract.renewalRisk
+            row.contract.renewalRisk,
           )}`}
         >
           {row.contract.renewalRisk}
@@ -376,18 +378,13 @@ export function renderColumnValue(
       );
     case 'status':
       return (
-        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {p.status}
-        </span>
+        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">{p.status}</span>
       );
     case 'devStage':
       return (
         <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {row.development.stage === 'High-Upside Prospect'
-            ? 'Prospect'
-            : row.development.stage}
+          {row.development.stage === 'High-Upside Prospect' ? 'Prospect' : row.development.stage}
         </span>
       );
   }
 }
-

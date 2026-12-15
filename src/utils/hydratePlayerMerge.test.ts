@@ -71,9 +71,18 @@ const squadPlayer = (uid: number, name: string, extra: Partial<PlayerRecord> = {
     squadUnit: 'First Team',
     onLoan: false,
     attributes: {
-      pace: 12, acceleration: 12, stamina: 13, jumpingReach: 10, determination: 12,
-      passing: 13, finishing: 9, tackling: 11, firstTouch: 12, decisions: 12,
-      workRate: 13, offTheBall: 11,
+      pace: 12,
+      acceleration: 12,
+      stamina: 13,
+      jumpingReach: 10,
+      determination: 12,
+      passing: 13,
+      finishing: 9,
+      tackling: 11,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 13,
+      offTheBall: 11,
     },
     traits: [],
     scoutBadges: [],
@@ -94,7 +103,11 @@ const decodedWith = (players: unknown[], extra: Record<string, unknown> = {}) =>
   }) as unknown as DecodedFmSavePayload;
 
 const merge = (decoded: DecodedFmSavePayload, squad: PlayerRecord[]) =>
-  mergeSquadWithSave({ decoded, currentSquad: squad, availability: buildAvailabilityIndex(decoded) });
+  mergeSquadWithSave({
+    decoded,
+    currentSquad: squad,
+    availability: buildAvailabilityIndex(decoded),
+  });
 
 test('a matching uid updates the numbers and records what changed', () => {
   const result = merge(decodedWith([savePlayer(101, 'René Vanden Borre')]), [
@@ -129,7 +142,10 @@ test('a squad player the save no longer lists is removed once the save looks lik
     squadPlayer(1, 'Departed One'),
     squadPlayer(500, 'Player 0'),
   ]);
-  assert.deepEqual(result.removedPlayers.map((p) => p.name), ['Departed One']);
+  assert.deepEqual(
+    result.removedPlayers.map((p) => p.name),
+    ['Departed One'],
+  );
   assert.equal(result.squad.length, 10);
 });
 
@@ -144,8 +160,17 @@ test('a short save keeps the squad instead of wiping it', () => {
 
 test('a save player who matches nothing arrives as a new signing, once', () => {
   const result = merge(
-    decodedWith([savePlayer(505, 'New Signing', { minutes: 0, apps: '0', rating: null, age: 19, abilityStars: 1.5, potentialStars: 2 })]),
-    []
+    decodedWith([
+      savePlayer(505, 'New Signing', {
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        age: 19,
+        abilityStars: 1.5,
+        potentialStars: 2,
+      }),
+    ]),
+    [],
   );
   assert.equal(result.squad.length, 1);
   assert.equal(result.squad[0].name, 'New Signing');
@@ -156,15 +181,18 @@ test('a save player who matches nothing arrives as a new signing, once', () => {
 test('a second save player with the same name is added rather than merged twice', () => {
   const result = merge(
     decodedWith([savePlayer(101, 'Tom Peeters'), savePlayer(102, 'Tom Peeters')]),
-    [squadPlayer(999, 'Tom Peeters')]
+    [squadPlayer(999, 'Tom Peeters')],
   );
   assert.equal(result.squad.length, 2);
 });
 
 test('an injured player is marked injured even when the save promises him minutes', () => {
-  const decoded = decodedWith([savePlayer(404, 'Jelle Maes', { contractDetails: { promisedPlayingTime: 'Star Player' } })], {
-    activeInjuries: [{ playerUid: 404, playerName: 'Jelle Maes' }],
-  });
+  const decoded = decodedWith(
+    [savePlayer(404, 'Jelle Maes', { contractDetails: { promisedPlayingTime: 'Star Player' } })],
+    {
+      activeInjuries: [{ playerUid: 404, playerName: 'Jelle Maes' }],
+    },
+  );
   const result = merge(decoded, [squadPlayer(404, 'Jelle Maes')]);
   assert.equal(result.squad[0].status, 'Injured');
 });
@@ -185,7 +213,7 @@ test('a live ban is attached, and a cleared one is removed', () => {
         ],
       }),
     ]),
-    [squadPlayer(101, 'René Vanden Borre')]
+    [squadPlayer(101, 'René Vanden Borre')],
   );
   assert.equal(banned.squad[0].activeSuspensions?.length, 1);
 
@@ -221,13 +249,23 @@ test('season stats label the source, and a save without them falls back to recen
 
   const withoutStats = merge(
     decodedWith(
-      [savePlayer(101, 'René Vanden Borre', { minutes: 0, apps: '0', rating: null, goals: 0, assists: 0 })],
+      [
+        savePlayer(101, 'René Vanden Borre', {
+          minutes: 0,
+          apps: '0',
+          rating: null,
+          goals: 0,
+          assists: 0,
+        }),
+      ],
       {
-        playedMatches: [{ dateIso: '2027-02-08', dateDmy: '8 Feb 2027', opponent: 'Club Brugge', venue: 'H' }],
+        playedMatches: [
+          { dateIso: '2027-02-08', dateDmy: '8 Feb 2027', opponent: 'Club Brugge', venue: 'H' },
+        ],
         playerMatchStats: { 101: [{ rating: 7.4 }, { rating: 7.8 }] },
-      }
+      },
     ),
-    [squadPlayer(101, 'René Vanden Borre')]
+    [squadPlayer(101, 'René Vanden Borre')],
   );
   assert.equal(withoutStats.squad[0].statsSource, 'From Recent Matches');
   assert.equal(withoutStats.squad[0].apps, '2');
@@ -236,8 +274,13 @@ test('season stats label the source, and a save without them falls back to recen
 
 test('a promised playing time overrides the status, and the save team slot sets the squad unit', () => {
   const result = merge(
-    decodedWith([savePlayer(101, 'René Vanden Borre', { contractDetails: { promisedPlayingTime: 'Star Player' }, teamSlot: 2 })]),
-    [squadPlayer(101, 'René Vanden Borre')]
+    decodedWith([
+      savePlayer(101, 'René Vanden Borre', {
+        contractDetails: { promisedPlayingTime: 'Star Player' },
+        teamSlot: 2,
+      }),
+    ]),
+    [squadPlayer(101, 'René Vanden Borre')],
   );
   assert.equal(result.squad[0].status, 'Starter');
   assert.equal(result.squad[0].squadUnit, 'U21');

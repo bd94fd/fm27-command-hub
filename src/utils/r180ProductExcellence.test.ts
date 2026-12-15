@@ -39,7 +39,7 @@ function renderHeader(hasData: boolean): string {
       onOpenShare: () => {},
       onExportBackup: () => {},
       onResetMemory: () => {},
-    })
+    }),
   );
 }
 
@@ -60,12 +60,12 @@ test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses 
   assert.doesNotMatch(
     loadedHtml,
     /Export campaign snapshot as JSON backup/,
-    'Secondary utilities should be collapsed inside the overflow menu while closed'
+    'Secondary utilities should be collapsed inside the overflow menu while closed',
   );
   assert.doesNotMatch(
     loadedHtml,
     /Restore previous campaign from a JSON backup file/,
-    'Restore should move into the desktop overflow menu when hasData is true'
+    'Restore should move into the desktop overflow menu when hasData is true',
   );
 
   const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
@@ -91,7 +91,7 @@ test('R185: ClubBaselineStrip renders compact single-row club context bar with D
 
   for (const tab of ['sync', 'squad', 'tactics', 'recruitment', 'matches', 'staff'] as const) {
     const tabHtml = renderToStaticMarkup(
-      React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: tab })
+      React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: tab }),
     );
     assert.match(tabHtml, /aria-label="Club context"/);
     assert.match(tabHtml, /Save Date:/);
@@ -105,12 +105,12 @@ test('R185: ClubBaselineStrip renders compact single-row club context bar with D
     assert.doesNotMatch(
       tabHtml,
       /Player Wage Bill &amp; Wage Compliance/,
-      `tab ${tab} should not render the stacked 4-column KPI strip`
+      `tab ${tab} should not render the stacked 4-column KPI strip`,
     );
     assert.doesNotMatch(
       tabHtml,
       /aria-controls="compact-save-details-panel"/,
-      `tab ${tab} should not render the expandable Save details drawer`
+      `tab ${tab} should not render the expandable Save details drawer`,
     );
   }
 

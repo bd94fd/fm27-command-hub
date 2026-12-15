@@ -17,14 +17,12 @@ function isPositiveFiniteNumber(value: unknown): value is number {
   return isFiniteNumber(value) && value > 0;
 }
 
-export function isPlayerRecord(
-  input: PlayerRecord | RecruitmentTarget
-): input is PlayerRecord {
+export function isPlayerRecord(input: PlayerRecord | RecruitmentTarget): input is PlayerRecord {
   return 'ipRole' in input || 'status' in input;
 }
 
 export function extractComparisonAttributes(
-  input: PlayerRecord | RecruitmentTarget
+  input: PlayerRecord | RecruitmentTarget,
 ): Record<string, number> {
   const raw = input.attributes || {};
   const attrs: Record<string, number> = {};
@@ -53,9 +51,7 @@ export function extractComparisonAttributes(
   return attrs;
 }
 
-export function resolveComparisonWagePw(
-  input: PlayerRecord | RecruitmentTarget
-): number | null {
+export function resolveComparisonWagePw(input: PlayerRecord | RecruitmentTarget): number | null {
   if (isPlayerRecord(input)) {
     return isPositiveFiniteNumber(input.wagePw) ? input.wagePw : null;
   }
@@ -74,7 +70,7 @@ export function resolveComparisonAge(age: number | null | undefined): number | n
 
 export function resolveComparisonPosition(
   input: PlayerRecord | RecruitmentTarget,
-  fallback: string
+  fallback: string,
 ): string {
   const raw = isPlayerRecord(input) ? input.position : input.primaryPosition;
   const trimmed = typeof raw === 'string' ? raw.trim() : '';

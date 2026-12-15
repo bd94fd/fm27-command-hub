@@ -24,9 +24,7 @@ import {
 } from '../../utils/personalPlaybook';
 
 export const PersonalPlaybookManager: React.FC = () => {
-  const [store, setStore] = useState<PersonalPlaybookStore>(() =>
-    readPersonalPlaybookStore()
-  );
+  const [store, setStore] = useState<PersonalPlaybookStore>(() => readPersonalPlaybookStore());
   const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
 
@@ -73,9 +71,7 @@ export const PersonalPlaybookManager: React.FC = () => {
     const saved: PersonalPlaybook = {
       ...editingDraft,
       name: cleanedName,
-      subtitle:
-        editingDraft.subtitle.trim() ||
-        'Personal tactical philosophy and club objectives.',
+      subtitle: editingDraft.subtitle.trim() || 'Personal tactical philosophy and club objectives.',
       source: 'custom',
       nonNegotiables,
       updatedAt: new Date().toISOString().slice(0, 10),
@@ -96,9 +92,7 @@ export const PersonalPlaybookManager: React.FC = () => {
   const handleDeleteCustom = (id: string) => {
     const nextCustom = store.customPlaybooks.filter((p) => p.id !== id);
     const nextActiveId =
-      store.activePlaybookId === id
-        ? BUILT_IN_PLAYBOOK_TEMPLATES[0].id
-        : store.activePlaybookId;
+      store.activePlaybookId === id ? BUILT_IN_PLAYBOOK_TEMPLATES[0].id : store.activePlaybookId;
     persistStore({
       activePlaybookId: nextActiveId,
       customPlaybooks: nextCustom,
@@ -118,12 +112,8 @@ export const PersonalPlaybookManager: React.FC = () => {
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Active for App &amp; AI Analyst
             </div>
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              {activePlaybook.name}
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              {activePlaybook.subtitle}
-            </p>
+            <h3 className="text-sm sm:text-base font-bold text-white">{activePlaybook.name}</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">{activePlaybook.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
@@ -215,9 +205,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 type="text"
                 required
                 value={editingDraft.name}
-                onChange={(e) =>
-                  setEditingDraft({ ...editingDraft, name: e.target.value })
-                }
+                onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
                 placeholder="e.g. Zelzate Promotion Blueprint"
                 className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
@@ -245,9 +233,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <textarea
               rows={2}
               value={editingDraft.playingStyle}
-              onChange={(e) =>
-                setEditingDraft({ ...editingDraft, playingStyle: e.target.value })
-              }
+              onChange={(e) => setEditingDraft({ ...editingDraft, playingStyle: e.target.value })}
               placeholder="How do you want your team to build up, press, and defend?"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -258,9 +244,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <textarea
               rows={2}
               value={editingDraft.clubAims}
-              onChange={(e) =>
-                setEditingDraft({ ...editingDraft, clubAims: e.target.value })
-              }
+              onChange={(e) => setEditingDraft({ ...editingDraft, clubAims: e.target.value })}
               placeholder="e.g. Avoid relegation while cutting wage bill by 15% and developing U21 starters"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
@@ -367,14 +351,10 @@ export const PersonalPlaybookManager: React.FC = () => {
             >
               <div className="flex items-center justify-between gap-2 text-2xs text-slate-400">
                 <span>{rule.section || 'Playbook Law'}</span>
-                <span className="font-mono text-emerald-400 font-semibold">
-                  {rule.tag}
-                </span>
+                <span className="font-mono text-emerald-400 font-semibold">{rule.tag}</span>
               </div>
               <h4 className="text-xs font-bold text-white">{rule.title}</h4>
-              <p className="type-body text-slate-300 leading-relaxed">
-                {rule.summary}
-              </p>
+              <p className="type-body text-slate-300 leading-relaxed">{rule.summary}</p>
               {rule.inGameSetting && (
                 <div className="pt-2 border-t border-slate-800 text-2xs font-mono text-emerald-300">
                   {rule.inGameSetting}

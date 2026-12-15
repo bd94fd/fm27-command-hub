@@ -31,7 +31,7 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
     () => () => {
       if (hintTimer.current !== null) window.clearTimeout(hintTimer.current);
     },
-    []
+    [],
   );
 
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -56,11 +56,7 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
           ? `Remove ${player.name} from the compare tray`
           : `Add ${player.name} to the compare tray`
       }
-      title={
-        inTray
-          ? 'Remove from compare tray'
-          : 'Add to compare tray (3 players maximum)'
-      }
+      title={inTray ? 'Remove from compare tray' : 'Add to compare tray (3 players maximum)'}
       className={`inline-flex min-h-[36px] sm:min-h-[30px] items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer shrink-0 ${
         inTray
           ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300 hover:bg-emerald-500/25'

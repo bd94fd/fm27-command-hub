@@ -41,11 +41,15 @@ export interface ViewportLike {
  * Uses `matchMedia` when available so CSS and JS never drift apart.
  */
 export function isCompactTouchViewport(
-  win: ViewportLike | null | undefined = typeof window !== 'undefined' ? window : null
+  win: ViewportLike | null | undefined = typeof window !== 'undefined' ? window : null,
 ): boolean {
   if (!win) return false;
   if (typeof win.matchMedia === 'function') {
     return win.matchMedia(COMPACT_SHELL_MEDIA_QUERY).matches;
   }
-  return Number.isFinite(win.innerWidth) && win.innerWidth > 0 && win.innerWidth < DESKTOP_SHELL_MIN_WIDTH;
+  return (
+    Number.isFinite(win.innerWidth) &&
+    win.innerWidth > 0 &&
+    win.innerWidth < DESKTOP_SHELL_MIN_WIDTH
+  );
 }

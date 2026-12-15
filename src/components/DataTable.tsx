@@ -95,18 +95,14 @@ export function DataTable<T>({
       <tbody className={tbodyClassName}>
         {rows.map((row, rowIndex) => {
           const resolvedRowCls =
-            typeof rowClassName === 'function'
-              ? rowClassName(row, rowIndex)
-              : (rowClassName ?? '');
+            typeof rowClassName === 'function' ? rowClassName(row, rowIndex) : (rowClassName ?? '');
           return (
             <tr
               key={getRowKey(row, rowIndex)}
               tabIndex={rowTabIndex}
               aria-haspopup={rowAriaHasPopup}
               onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
-              onKeyDown={
-                onRowKeyDown ? (e) => onRowKeyDown(e, row, rowIndex) : undefined
-              }
+              onKeyDown={onRowKeyDown ? (e) => onRowKeyDown(e, row, rowIndex) : undefined}
               className={resolvedRowCls || undefined}
             >
               {columns.map((col) => {
@@ -116,15 +112,11 @@ export function DataTable<T>({
                   typeof col.cellClassName === 'function'
                     ? col.cellClassName(row, rowIndex)
                     : (col.cellClassName ?? '');
-                const stickyCellCls = col.stickyLeft
-                  ? 'sticky left-0 z-10'
-                  : '';
+                const stickyCellCls = col.stickyLeft ? 'sticky left-0 z-10' : '';
                 return (
                   <td
                     key={col.id}
-                    className={`${padClass} ${
-                      isRight ? 'text-right' : 'text-left'
-                    } ${
+                    className={`${padClass} ${isRight ? 'text-right' : 'text-left'} ${
                       isNumeric ? 'font-mono tabular-nums' : ''
                     } ${stickyCellCls} ${resolvedCellCls}`.trim()}
                   >
@@ -141,11 +133,7 @@ export function DataTable<T>({
 
   if (bare) {
     return (
-      <div
-        ref={scrollContainerRef}
-        onScroll={onScroll}
-        className={containerClassName}
-      >
+      <div ref={scrollContainerRef} onScroll={onScroll} className={containerClassName}>
         {tableEl}
       </div>
     );

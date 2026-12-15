@@ -57,7 +57,7 @@ export function resolveChatTurnReasoningMode(
     isFmSaveImport?: boolean;
     isJourneyComparison?: boolean;
     explicitOverride?: ChatReasoningModeOption;
-  }
+  },
 ): ChatReasoningModeOption {
   if (options?.explicitOverride) {
     return options.explicitOverride;
@@ -93,9 +93,7 @@ export interface CompactFmImportDeltaInput {
  * so `/api/fm27/tactical-chat` does not send a redundant 17,500-char copy of the
  * full squad/matches alongside `liveAppContext`.
  */
-export function buildCompactFmImportDeltaContext(
-  input: CompactFmImportDeltaInput
-): string {
+export function buildCompactFmImportDeltaContext(input: CompactFmImportDeltaInput): string {
   const lines: string[] = [
     `[NEWLY IMPORTED .FM SAVE DELTA — ${input.fileName}]`,
     `Club: ${input.clubName || 'Managed Club'} | In-Game Date: ${input.saveDateLabel || '--'}`,
@@ -123,9 +121,8 @@ export function buildCompactFmImportDeltaContext(
   }
 
   lines.push(
-    'Full squad, War Room XI, Best XI, Depth Chart, Transfers, Set-Pieces, Recent Matches, Governance & Journey are already hydrated in LIVE IN-APP COMMAND HUB CONTEXT.'
+    'Full squad, War Room XI, Best XI, Depth Chart, Transfers, Set-Pieces, Recent Matches, Governance & Journey are already hydrated in LIVE IN-APP COMMAND HUB CONTEXT.',
   );
 
   return lines.join('\n').slice(0, 1800);
 }
-

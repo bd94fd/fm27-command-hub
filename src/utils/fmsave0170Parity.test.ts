@@ -34,10 +34,7 @@ test('R121: formatPendingContractRenewalsSummary & formatAgentContractDiscussion
       playingTime: 'Regular Starter',
     },
   ]);
-  assert.equal(
-    renewalSummary,
-    'Niels De Smet (£1,250/wk, to 30/06/2029, Regular Starter)'
-  );
+  assert.equal(renewalSummary, 'Niels De Smet (£1,250/wk, to 30/06/2029, Regular Starter)');
 
   const agentSummary = formatAgentContractDiscussionsSummary([
     {
@@ -50,10 +47,7 @@ test('R121: formatPendingContractRenewalsSummary & formatAgentContractDiscussion
       playingTime: 'Important Player',
     },
   ]);
-  assert.equal(
-    agentSummary,
-    'Bram Peeters (£900/wk–£1,300/wk, to 30/06/2028, Important Player)'
-  );
+  assert.equal(agentSummary, 'Bram Peeters (£900/wk–£1,300/wk, to 30/06/2028, Important Player)');
 });
 
 test('R121: formatActiveTransferOffersSummary surfaces both playing and unused monthly loan fees', () => {

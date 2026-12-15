@@ -9,9 +9,7 @@ import {
   resolveNaturalDefaultRoles,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
-import {
-  classifyPositionSlot,
-} from './recruitmentHelpers';
+import { classifyPositionSlot } from './recruitmentHelpers';
 import { classifyPositionGroup } from './positionGroup';
 import { computeFm27EngineMetrics } from './fmSyncEngine';
 import {
@@ -244,10 +242,7 @@ const WEAKNESS_HINTS: Record<string, string> = {
   handling: 'May parry shots into danger areas',
 };
 
-function readRawAttr(
-  player: PlayerRecord,
-  key: keyof PlayerRecord['attributes']
-): number | null {
+function readRawAttr(player: PlayerRecord, key: keyof PlayerRecord['attributes']): number | null {
   const val = player.attributes?.[key];
   if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
     return val;
@@ -278,7 +273,7 @@ export function getPrimaryPositionCode(position: string): string {
 }
 
 export function getPositionRelevantAttrKeys(
-  position: string
+  position: string,
 ): Array<keyof PlayerRecord['attributes']> {
   const slot = classifyPositionSlot(position);
   if (slot === 'GK') {
@@ -370,13 +365,10 @@ export function getPositionRelevantAttrKeys(
 
 export function rankRolesForPlayer(
   player: PlayerRecord,
-  phase: 'In Possession' | 'Out of Possession'
+  phase: 'In Possession' | 'Out of Possession',
 ): RankedRoleFit[] {
   const naturalRoles = getNaturalRolesForPlayer(player, phase);
-  const pool =
-    naturalRoles.length > 0
-      ? naturalRoles
-      : FM27_ROLES.filter((r) => r.phase === phase);
+  const pool = naturalRoles.length > 0 ? naturalRoles : FM27_ROLES.filter((r) => r.phase === phase);
 
   return pool
     .map((role) => {
@@ -408,10 +400,7 @@ export function rankRolesForPlayer(
       const presentValues = priorityValues.filter((x) => !x.missing);
       const sortedDesc = [...presentValues].sort((a, b) => b.value - a.value);
       const sortedAsc = [...presentValues].sort((a, b) => a.value - b.value);
-      const totalWeight = priorityValues.reduce(
-        (sum, item) => sum + (item.isPrimary ? 2 : 1),
-        0
-      );
+      const totalWeight = priorityValues.reduce((sum, item) => sum + (item.isPrimary ? 2 : 1), 0);
       const attributeWeights: RoleAttributeWeight[] = priorityValues
         .map((item) => {
           const weight = item.isPrimary ? 2 : 1;
@@ -420,21 +409,16 @@ export function rankRolesForPlayer(
             label: item.label,
             value: item.value,
             weight,
-            weightSharePct:
-              totalWeight > 0
-                ? Number(((weight / totalWeight) * 100).toFixed(0))
-                : 0,
+            weightSharePct: totalWeight > 0 ? Number(((weight / totalWeight) * 100).toFixed(0)) : 0,
             weightedPoints: Number(
-              (((item.value / 20) * 100 * weight) / Math.max(1, totalWeight)).toFixed(1)
+              (((item.value / 20) * 100 * weight) / Math.max(1, totalWeight)).toFixed(1),
             ),
             missing: item.missing,
           };
         })
         .sort((a, b) => b.weight - a.weight || b.value - a.value);
 
-      const primary = priorityValues
-        .filter((x) => x.isPrimary)
-        .map((x) => x.value);
+      const primary = priorityValues.filter((x) => x.isPrimary).map((x) => x.value);
       const secondary = priorityValues.filter((x) => !x.isPrimary);
       const avg = (values: number[]) =>
         values.length > 0
@@ -446,9 +430,27 @@ export function rankRolesForPlayer(
         const primaryMin = Math.min(...primary);
         const primaryMax = Math.max(...primary);
         keyThresholds.push(
-          { key: 'primary_avg', label: 'Primary average', value: primaryAvg, threshold: 12, met: primaryAvg >= 12 },
-          { key: 'primary_min', label: 'Lowest primary', value: primaryMin, threshold: 10, met: primaryMin >= 10 },
-          { key: 'primary_max', label: 'Best primary', value: primaryMax, threshold: 15, met: primaryMax >= 15 }
+          {
+            key: 'primary_avg',
+            label: 'Primary average',
+            value: primaryAvg,
+            threshold: 12,
+            met: primaryAvg >= 12,
+          },
+          {
+            key: 'primary_min',
+            label: 'Lowest primary',
+            value: primaryMin,
+            threshold: 10,
+            met: primaryMin >= 10,
+          },
+          {
+            key: 'primary_max',
+            label: 'Best primary',
+            value: primaryMax,
+            threshold: 15,
+            met: primaryMax >= 15,
+          },
         );
       }
       if (secondary.length > 0) {
@@ -530,7 +532,7 @@ export function evaluateDurability(player: PlayerRecord): DurabilityAssessment {
       naturalFitness,
       isInjuryProne,
       tier: 'Fragile',
-      headline: 'Plan sub around 60–65\' or use as impact sub',
+      headline: "Plan sub around 60–65' or use as impact sub",
       advice: `Low Stamina (${stamina}/20)${isInjuryProne ? ' plus Injury-Prone flag' : ''} means he fades sharply after the hour mark.`,
     };
   }
@@ -539,14 +541,14 @@ export function evaluateDurability(player: PlayerRecord): DurabilityAssessment {
     naturalFitness,
     isInjuryProne,
     tier: 'Manage Load',
-    headline: 'Sub around 70\' in high-tempo games',
+    headline: "Sub around 70' in high-tempo games",
     advice: `Stamina ${stamina}/20${isInjuryProne ? ' (Injury-Prone)' : ''}. Manage minutes carefully when pressing high.`,
   };
 }
 
 export function evaluatePhysicalVerdict(
   player: PlayerRecord,
-  squadPlayers: PlayerRecord[] = []
+  squadPlayers: PlayerRecord[] = [],
 ): PhysicalVerdictCard {
   const base = computeFm27EngineMetrics(player);
   const slot = classifyPositionSlot(player.position);
@@ -596,9 +598,7 @@ export function evaluatePhysicalVerdict(
           : 'Slow — protect against balls in behind';
 
   if (squadPlayers.length >= 5) {
-    const fasterCount = squadPlayers.filter(
-      (p) => (p.attributes?.pace ?? 10) > pace
-    ).length;
+    const fasterCount = squadPlayers.filter((p) => (p.attributes?.pace ?? 10) > pace).length;
     const rankPct = Math.round(((squadPlayers.length - fasterCount) / squadPlayers.length) * 100);
     if (rankPct >= 85) {
       speedVerdict = `Top ${Math.max(5, 100 - rankPct)}% fastest in your squad`;
@@ -633,7 +633,7 @@ export function evaluatePhysicalVerdict(
 export function evaluateSeasonProduction(
   player: PlayerRecord,
   squadPlayers: PlayerRecord[] = [],
-  options?: SeasonStatsContextOptions
+  options?: SeasonStatsContextOptions,
 ): SeasonProductionState {
   const hasPlayed =
     (player.minutes || 0) > 0 ||
@@ -647,7 +647,7 @@ export function evaluateSeasonProduction(
         (p.minutes || 0) > 0 ||
         (Boolean(p.apps) && p.apps !== '0') ||
         (p.goals || 0) > 0 ||
-        (p.assists || 0) > 0
+        (p.assists || 0) > 0,
     );
     let mode: SeasonProductionState['mode'] = 'no_appearances';
     if (squadPlayers.length > 0 && !squadHasAnyStats) {
@@ -655,8 +655,7 @@ export function evaluateSeasonProduction(
         mode = 'fast_sync_missing';
       } else if (options?.isFastSync === false) {
         mode =
-          typeof options.playedMatchesCount === 'number' &&
-          options.playedMatchesCount === 0
+          typeof options.playedMatchesCount === 'number' && options.playedMatchesCount === 0
             ? 'preseason_no_matches'
             : 'stats_unavailable';
       } else {
@@ -696,7 +695,7 @@ export function evaluateSeasonProduction(
 
 export function evaluateSquadDepth(
   player: PlayerRecord,
-  squadPlayers: PlayerRecord[]
+  squadPlayers: PlayerRecord[],
 ): SquadDepthContext | null {
   if (!squadPlayers || squadPlayers.length === 0) return null;
   const targetSlot = classifyPositionSlot(player.position);
@@ -737,7 +736,8 @@ export function evaluateContractStanding(player: PlayerRecord): ContractStanding
     return {
       annualWage: NaN,
       monthsRemaining:
-        typeof player.contractExpiryMonths === 'number' && Number.isFinite(player.contractExpiryMonths)
+        typeof player.contractExpiryMonths === 'number' &&
+        Number.isFinite(player.contractExpiryMonths)
           ? player.contractExpiryMonths
           : null,
       renewalRisk: 'Secure',
@@ -784,7 +784,7 @@ export function evaluateContractStanding(player: PlayerRecord): ContractStanding
 
 export function evaluateDevelopmentAdvice(
   player: PlayerRecord,
-  bestIpRole: RankedRoleFit | null
+  bestIpRole: RankedRoleFit | null,
 ): DevelopmentAdvice {
   const headroom = Math.max(0, Number((player.potential - player.ability).toFixed(1)));
   const weakRoleAttrs = bestIpRole?.topLimiting.map((x) => x.label) || [];
@@ -834,7 +834,7 @@ export function analyzePlayerCard(
   player: PlayerRecord,
   squadPlayers: PlayerRecord[] = [],
   divisionBenchmarks?: DivisionBenchmarks | null,
-  seasonStatsContext?: SeasonStatsContextOptions
+  seasonStatsContext?: SeasonStatsContextOptions,
 ): PlayerCardAnalysis {
   const topIpRoles = rankRolesForPlayer(player, 'In Possession');
   const topOopRoles = rankRolesForPlayer(player, 'Out of Possession');
@@ -869,9 +869,7 @@ export function analyzePlayerCard(
     }
   }
   if (benchmarkValues.length === 0 && squadPlayers.length >= 4) {
-    const peerPool = squadPlayers.filter(
-      (sp) => sp.teamSlot === undefined || sp.teamSlot === 0
-    );
+    const peerPool = squadPlayers.filter((sp) => sp.teamSlot === undefined || sp.teamSlot === 0);
     const activePool = peerPool.length >= 4 ? peerPool : squadPlayers;
     for (const sp of activePool) {
       for (const key of relevantKeys) {
@@ -882,9 +880,7 @@ export function analyzePlayerCard(
   }
   benchmarkValues.sort((a, b) => a - b);
   const baselineAttr =
-    benchmarkValues.length > 0
-      ? benchmarkValues[Math.floor(benchmarkValues.length / 2)]
-      : 11;
+    benchmarkValues.length > 0 ? benchmarkValues[Math.floor(benchmarkValues.length / 2)] : 11;
   const strengthFloor = Math.max(10, Math.min(15, Math.round(baselineAttr + 1)));
   const watchpointCeiling = Math.max(7, Math.min(12, Math.round(baselineAttr - 2)));
   const levelLabel = divisionBenchmarks?.competitionName || 'squad level';
@@ -896,8 +892,7 @@ export function analyzePlayerCard(
     .map((item) => ({
       ...item,
       summary:
-        STRENGTH_HINTS[item.attrKey] ||
-        `Standout ${item.label.toLowerCase()} for ${levelLabel}`,
+        STRENGTH_HINTS[item.attrKey] || `Standout ${item.label.toLowerCase()} for ${levelLabel}`,
     }));
 
   const watchpoints: PlayerTraitInsight[] = [...scoredAttrs]
@@ -917,15 +912,11 @@ export function analyzePlayerCard(
     player.position,
     player.attributes,
     dnaWeights,
-    divisionBenchmarks
+    divisionBenchmarks,
   );
   const squadDepth = evaluateSquadDepth(player, squadPlayers);
   const development = evaluateDevelopmentAdvice(player, bestIpRole);
-  const seasonProduction = evaluateSeasonProduction(
-    player,
-    squadPlayers,
-    seasonStatsContext
-  );
+  const seasonProduction = evaluateSeasonProduction(player, squadPlayers, seasonStatsContext);
   const contractStanding = evaluateContractStanding(player);
 
   // Build concise, plain-English scouting verdict anchored to team & league level

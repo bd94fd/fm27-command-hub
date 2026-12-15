@@ -39,10 +39,7 @@ import {
   formatWeeklyWage,
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
-import {
-  deriveFootballSeasonLabel,
-  formatSignedCurrency,
-} from '../utils/matchScopeHelpers';
+import { deriveFootballSeasonLabel, formatSignedCurrency } from '../utils/matchScopeHelpers';
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -83,15 +80,13 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   aiBriefingRef.current = aiBriefing;
 
   const pickNewestSameClubPair = (
-    items: SaveHistoryPoint[]
+    items: SaveHistoryPoint[],
   ): [SaveHistoryPoint, SaveHistoryPoint] | null => {
     if (items.length < 2) return null;
     const latest = items[0];
     const latestClub = (latest.clubName || '').trim().toLowerCase();
     const sameClub = latestClub
-      ? items.filter(
-          (i) => (i.clubName || '').trim().toLowerCase() === latestClub
-        )
+      ? items.filter((i) => (i.clubName || '').trim().toLowerCase() === latestClub)
       : items;
     if (sameClub.length < 2) return null;
     const parseSaveDateMs = (raw: string | undefined): number => {
@@ -125,14 +120,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       if (bestPair) {
         const [older, newer] = bestPair;
         setToKey((prev) =>
-          !hasNewTopSnapshot && items.some((i) => i.cacheKey === prev)
-            ? prev
-            : newer.cacheKey
+          !hasNewTopSnapshot && items.some((i) => i.cacheKey === prev) ? prev : newer.cacheKey,
         );
         setFromKey((prev) =>
-          !hasNewTopSnapshot && items.some((i) => i.cacheKey === prev)
-            ? prev
-            : older.cacheKey
+          !hasNewTopSnapshot && items.some((i) => i.cacheKey === prev) ? prev : older.cacheKey,
         );
       } else {
         setToKey(items[0].cacheKey);
@@ -154,11 +145,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   const fromSnapshot = useMemo(
     () => snapshots.find((s) => s.cacheKey === fromKey) ?? null,
-    [snapshots, fromKey]
+    [snapshots, fromKey],
   );
   const toSnapshot = useMemo(
     () => snapshots.find((s) => s.cacheKey === toKey) ?? null,
-    [snapshots, toKey]
+    [snapshots, toKey],
   );
 
   const journey = useMemo<DeepJourneyReport | null>(() => {
@@ -232,7 +223,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiLoading(false);
       }
     },
-    [journey, fromSnapshot, toSnapshot]
+    [journey, fromSnapshot, toSnapshot],
   );
 
   // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs
@@ -301,7 +292,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     feedback.success(
       removedCount === 1
         ? 'Snapshot history cleared (1 snapshot)'
-        : `Snapshot history cleared (${removedCount} snapshots)`
+        : `Snapshot history cleared (${removedCount} snapshots)`,
     );
   };
 
@@ -317,7 +308,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           Save-to-Save Journey Report &amp; Progression Archive
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Every full <span className="font-mono text-emerald-400">.fm</span> save sync is stored locally on this device. Sync two different in-game dates to unlock the instant Save-to-Save Journey Report (trajectory chart, what improved/worsened, player stat deltas, and an on-demand AI Journey Briefing).
+          Every full <span className="font-mono text-emerald-400">.fm</span> save sync is stored
+          locally on this device. Sync two different in-game dates to unlock the instant
+          Save-to-Save Journey Report (trajectory chart, what improved/worsened, player stat deltas,
+          and an on-demand AI Journey Briefing).
         </p>
       </div>
     );
@@ -407,7 +401,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               <span>Career Journey Trajectory ({pts.length} saves)</span>
               {journey && (
                 <span className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-2xs text-emerald-300">
-                  {journey.sameSeason ? journey.toSeason : `${journey.fromSeason} → ${journey.toSeason}`}
+                  {journey.sameSeason
+                    ? journey.toSeason
+                    : `${journey.fromSeason} → ${journey.toSeason}`}
                 </span>
               )}
               <span
@@ -446,7 +442,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             ))}
           </div>
         </div>
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" role="img" aria-label="Career journey trajectory chart">
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="w-full h-auto"
+          role="img"
+          aria-label="Career journey trajectory chart"
+        >
           {[0, 0.5, 1].map((frac) => {
             const gy = padY + plotH * frac;
             return (
@@ -496,7 +497,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         </svg>
         {pts.length === 2 && (
           <div className="text-2xs text-slate-400">
-            2 save checkpoints tracked so far — import future dates to build a multi-month trend curve.
+            2 save checkpoints tracked so far — import future dates to build a multi-month trend
+            curve.
           </div>
         )}
       </div>
@@ -512,7 +514,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             Save-to-Save Deep Journey Report
           </h3>
           <p className="type-body text-slate-400 mt-0.5">
-            {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant trajectory breakdown plus on-demand AI Journey Briefing.
+            {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant
+            trajectory breakdown plus on-demand AI Journey Briefing.
           </p>
         </div>
         <button
@@ -536,7 +539,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               1 snapshot stored: {snapshots[0].inGameDate} · {snapshots[0].clubName}
             </div>
             <div className="text-micro text-slate-400">
-              {snapshots[0].players.length} players cached — sync a newer save date to compare, or remove this snapshot to start fresh.
+              {snapshots[0].players.length} players cached — sync a newer save date to compare, or
+              remove this snapshot to start fresh.
             </div>
           </div>
           <button
@@ -632,9 +636,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">
-                    Squad Size
-                  </div>
+                  <div className="text-2xs uppercase tracking-wider text-slate-400">Squad Size</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
                       {diff.kpiDeltas.toSquadCount}
@@ -687,9 +689,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </span>
                     <span
                       className={
-                        diff.kpiDeltas.totalWageDeltaPw <= 0
-                          ? 'text-emerald-400'
-                          : 'text-amber-400'
+                        diff.kpiDeltas.totalWageDeltaPw <= 0 ? 'text-emerald-400' : 'text-amber-400'
                       }
                     >
                       {formatSignedCurrency(diff.kpiDeltas.totalWageDeltaPw)}
@@ -698,7 +698,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
                     diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
                       <div className="mt-0.5 text-2xs font-mono text-slate-400 tabular-nums truncate">
-                        Player Wage Bill: {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
+                        Player Wage Bill:{' '}
+                        {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
                         {typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
                         diff.kpiDeltas.toWageBudgetWeekly > 0
                           ? ` / ${formatExactMoney(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
@@ -758,7 +759,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           label: 'League',
                           isLeague: true,
                           rec: journey.competitionComparison.to.league,
-                          prev: journey.sameSeason ? journey.competitionComparison.from?.league ?? null : null,
+                          prev: journey.sameSeason
+                            ? (journey.competitionComparison.from?.league ?? null)
+                            : null,
                           tone: 'text-emerald-300 border-emerald-500/30 bg-emerald-950/15',
                           subtitle: 'Counts toward table & competitive xG',
                         },
@@ -766,7 +769,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           label: 'Cup',
                           isLeague: false,
                           rec: journey.competitionComparison.to.cup,
-                          prev: journey.sameSeason ? journey.competitionComparison.from?.cup ?? null : null,
+                          prev: journey.sameSeason
+                            ? (journey.competitionComparison.from?.cup ?? null)
+                            : null,
                           tone: 'text-sky-300 border-sky-500/30 bg-sky-950/15',
                           subtitle: 'Knockout ties · 0 league pts · in comp xG',
                         },
@@ -774,7 +779,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           label: 'Friendlies',
                           isLeague: false,
                           rec: journey.competitionComparison.to.friendly,
-                          prev: journey.sameSeason ? journey.competitionComparison.from?.friendly ?? null : null,
+                          prev: journey.sameSeason
+                            ? (journey.competitionComparison.from?.friendly ?? null)
+                            : null,
                           tone: 'text-amber-300 border-amber-500/25 bg-amber-950/10',
                           subtitle: 'Excluded from competitive xG & form',
                         },
@@ -814,7 +821,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                   {bucket.rec.won}W-{bucket.rec.drawn}D-{bucket.rec.lost}L
                                 </span>
                                 <span className="text-2xs text-slate-300">
-                                  {bucket.rec.goalsFor}:{bucket.rec.goalsAgainst} ({gd >= 0 ? '+' : ''}{gd})
+                                  {bucket.rec.goalsFor}:{bucket.rec.goalsAgainst} (
+                                  {gd >= 0 ? '+' : ''}
+                                  {gd})
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-1 text-2xs text-slate-300">
@@ -833,9 +842,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               </div>
                             </div>
                           )}
-                          <div className="text-2xs text-slate-400 pt-0.5">
-                            {bucket.subtitle}
-                          </div>
+                          <div className="text-2xs text-slate-400 pt-0.5">{bucket.subtitle}</div>
                         </div>
                       );
                     })}
@@ -846,7 +853,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               {/* At-a-Glance Journey Change Summary Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-micro">
                 <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 px-3 py-2">
-                  <div className="text-2xs uppercase tracking-wider text-emerald-300/80">Improved</div>
+                  <div className="text-2xs uppercase tracking-wider text-emerald-300/80">
+                    Improved
+                  </div>
                   <div className="mt-0.5 font-mono font-bold text-white">
                     {journey.improved.length} signal{journey.improved.length === 1 ? '' : 's'}
                   </div>
@@ -858,13 +867,18 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 </div>
                 <div className="rounded-lg border border-sky-500/25 bg-sky-950/15 px-3 py-2">
-                  <div className="text-2xs uppercase tracking-wider text-sky-300/80">Stat Movers</div>
+                  <div className="text-2xs uppercase tracking-wider text-sky-300/80">
+                    Stat Movers
+                  </div>
                   <div className="mt-0.5 font-mono font-bold text-white">
-                    {journey.playerStatDeltas.length} player{journey.playerStatDeltas.length === 1 ? '' : 's'}
+                    {journey.playerStatDeltas.length} player
+                    {journey.playerStatDeltas.length === 1 ? '' : 's'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2">
-                  <div className="text-2xs uppercase tracking-wider text-slate-400">Roster Turnover</div>
+                  <div className="text-2xs uppercase tracking-wider text-slate-400">
+                    Roster Turnover
+                  </div>
                   <div className="mt-0.5 font-mono font-bold text-white">
                     +{diff.newgens.length} in · -{diff.departed.length} out
                   </div>
@@ -883,7 +897,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       AI Career Journey Narrative ({journey.fromDate} → {journey.toDate})
                     </div>
                     <p className="type-body text-slate-400">
-                      Deep scouting, tactical &amp; governance review separating League, Cup &amp; Friendlies — cached locally.
+                      Deep scouting, tactical &amp; governance review separating League, Cup &amp;
+                      Friendlies — cached locally.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -895,7 +910,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     >
                       {aiLoading ? (
                         <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> Generating...
+                          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />{' '}
+                          Generating...
                         </>
                       ) : aiBriefing ? (
                         <>
@@ -912,7 +928,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         type="button"
                         onClick={() =>
                           onAskAnalyst(
-                            `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`
+                            `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
                           )
                         }
                         className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition-colors whitespace-nowrap"
@@ -938,9 +954,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <div className="text-sm font-bold text-emerald-300">
                         {aiBriefing.headline}
                       </div>
-                      <p className="mt-1 text-slate-200 leading-relaxed">
-                        {aiBriefing.journeyArc}
-                      </p>
+                      <p className="mt-1 text-slate-200 leading-relaxed">{aiBriefing.journeyArc}</p>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -1080,10 +1094,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       Improved ({journey.improved.length})
                     </div>
                     {journey.improved.length === 0 ? (
-                      <p className="text-slate-400">No major upward shifts between these two saves.</p>
+                      <p className="text-slate-400">
+                        No major upward shifts between these two saves.
+                      </p>
                     ) : (
                       journey.improved.map((item, idx) => (
-                        <div key={idx} className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0">
+                        <div
+                          key={idx}
+                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-white">{item.title}</span>
                             {item.deltaLabel && (
@@ -1106,7 +1125,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <p className="text-slate-400">No downward regressions detected.</p>
                     ) : (
                       journey.worsened.map((item, idx) => (
-                        <div key={idx} className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0">
+                        <div
+                          key={idx}
+                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-white">{item.title}</span>
                             {item.deltaLabel && (
@@ -1129,7 +1151,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <p className="text-slate-400">No structural or governance alerts.</p>
                     ) : (
                       journey.thingsToNote.map((item, idx) => (
-                        <div key={idx} className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0">
+                        <div
+                          key={idx}
+                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-white">{item.title}</span>
                             {item.deltaLabel && (
@@ -1182,9 +1207,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             )}
                             {p.ratingDelta != null && Math.abs(p.ratingDelta) >= 0.05 && (
                               <span
-                                className={
-                                  p.ratingDelta > 0 ? 'text-emerald-300' : 'text-rose-400'
-                                }
+                                className={p.ratingDelta > 0 ? 'text-emerald-300' : 'text-rose-400'}
                               >
                                 {p.ratingDelta > 0 ? '+' : ''}
                                 {p.ratingDelta.toFixed(2)} rt
@@ -1303,7 +1326,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             </span>
                           </div>
                           <span className="font-mono text-micro text-emerald-300">
-                            New Arrival{p.abilityDelta > 0 ? ` · +${p.abilityDelta.toFixed(1)}★` : ''}
+                            New Arrival
+                            {p.abilityDelta > 0 ? ` · +${p.abilityDelta.toFixed(1)}★` : ''}
                           </span>
                         </div>
                       ))

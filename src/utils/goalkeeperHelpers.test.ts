@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  isGoalkeeperPlayer,
-  isGoalkeeperPosition,
-} from './goalkeeperHelpers.ts';
+import { isGoalkeeperPlayer, isGoalkeeperPosition } from './goalkeeperHelpers.ts';
 
 test('isGoalkeeperPosition matches GK with trimmed word boundaries', () => {
   assert.equal(isGoalkeeperPosition('GK'), true);
@@ -24,56 +21,26 @@ test('isGoalkeeperPosition matches GK with trimmed word boundaries', () => {
 });
 
 test('isGoalkeeperPlayer respects case-insensitive positionRatings and 14/15 threshold', () => {
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'DC', positionRatings: { GK: 15 } }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'DC', positionRatings: { gk: 15 } }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'DC', positionRatings: { Gk: 18 } }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'DC', positionRatings: { gk: 10, GK: 16 } }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'GK', positionRatings: { GK: 14 } }),
-    false
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'GK', positionRatings: { gk: 14 } }),
-    false
-  );
+  assert.equal(isGoalkeeperPlayer({ position: 'DC', positionRatings: { GK: 15 } }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'DC', positionRatings: { gk: 15 } }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'DC', positionRatings: { Gk: 18 } }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'DC', positionRatings: { gk: 10, GK: 16 } }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'GK', positionRatings: { GK: 14 } }), false);
+  assert.equal(isGoalkeeperPlayer({ position: 'GK', positionRatings: { gk: 14 } }), false);
 });
 
 test('isGoalkeeperPlayer falls back to position string when positionRatings are missing, empty, non-finite, or all <= 1', () => {
   assert.equal(isGoalkeeperPlayer({ position: 'GK' }), true);
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'GK', positionRatings: null }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'GK', positionRatings: {} }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'GK', positionRatings: { GK: 1, DC: 1 } }),
-    true
-  );
-  assert.equal(
-    isGoalkeeperPlayer({ position: 'DC', positionRatings: { GK: 1, DC: 1 } }),
-    false
-  );
+  assert.equal(isGoalkeeperPlayer({ position: 'GK', positionRatings: null }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'GK', positionRatings: {} }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'GK', positionRatings: { GK: 1, DC: 1 } }), true);
+  assert.equal(isGoalkeeperPlayer({ position: 'DC', positionRatings: { GK: 1, DC: 1 } }), false);
   assert.equal(
     isGoalkeeperPlayer({
       position: 'GK',
       positionRatings: { GK: Number.NaN, DC: Number.POSITIVE_INFINITY },
     }),
-    true
+    true,
   );
 });
 
@@ -83,27 +50,27 @@ test('isGoalkeeperPlayer prioritizes populated outfield ratings over GK position
       position: 'GK',
       positionRatings: { DC: 18, MC: 12 },
     }),
-    false
+    false,
   );
   assert.equal(
     isGoalkeeperPlayer({
       position: 'DC / GK',
       positionRatings: { DC: 20, GK: 14 },
     }),
-    false
+    false,
   );
   assert.equal(
     isGoalkeeperPlayer({
       position: 'DC / GK',
       positionRatings: { DC: 20, GK: Number.NaN },
     }),
-    false
+    false,
   );
   assert.equal(
     isGoalkeeperPlayer({
       position: 'DC',
       positionRatings: { DC: 20, GK: 15 },
     }),
-    true
+    true,
   );
 });

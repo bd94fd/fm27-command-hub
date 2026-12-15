@@ -20,7 +20,7 @@ test('a staff row becomes a directory record with a stable id', () => {
         secondaryJob: 'Coach',
         jobRatings: { attacking: 14 },
       },
-    ])
+    ]),
   );
   assert.equal(record.id, 'fm-staff-301');
   assert.equal(record.name, 'Jane Doe');
@@ -33,7 +33,10 @@ test('a staff row becomes a directory record with a stable id', () => {
 
 test('a staff row with no uid still gets a unique id from its position', () => {
   const records = hydrateStaff(
-    decodedWith([{ name: 'First', role: 'Scout' }, { name: 'Second', role: 'Scout' }])
+    decodedWith([
+      { name: 'First', role: 'Scout' },
+      { name: 'Second', role: 'Scout' },
+    ]),
   );
   assert.equal(records[0].id, 'fm-staff-0');
   assert.equal(records[1].id, 'fm-staff-1');
@@ -54,7 +57,7 @@ test('an unusable age is reported as unknown instead of zero', () => {
       { uid: 2, name: 'Null', role: 'Coach', age: null },
       { uid: 3, name: 'Text', role: 'Coach', age: 'forty' },
       { uid: 4, name: 'Fine', role: 'Coach', age: '44' },
-    ])
+    ]),
   );
   assert.ok(Number.isNaN(records[0].age));
   assert.ok(Number.isNaN(records[1].age));
@@ -68,7 +71,7 @@ test('an unusable wage becomes null, never a fake figure', () => {
       { uid: 1, name: 'A', role: 'Coach', wagePw: null },
       { uid: 2, name: 'B', role: 'Coach', wagePw: Number.POSITIVE_INFINITY },
       { uid: 3, name: 'C', role: 'Coach', wagePw: 900 },
-    ])
+    ]),
   );
   assert.equal(records[0].wagePw, null);
   assert.equal(records[1].wagePw, null);
@@ -93,7 +96,7 @@ test('missing attributes are filled with a neutral 10 and the coaching numbers a
         judgingAbility: 13,
         judgingPotential: 11,
       },
-    ])
+    ]),
   );
   assert.equal(record.attributes.attacking, 15);
   assert.equal(record.attributes.defending, 12);
@@ -107,7 +110,9 @@ test('missing attributes are filled with a neutral 10 and the coaching numbers a
 test('attributes the save already provides are used as given', () => {
   const provided = { attacking: 9, defending: 8, fitness: 7, goalkeeping: 6, mental: 5 };
   const [record] = hydrateStaff(
-    decodedWith([{ uid: 1, name: 'A', role: 'Coach', attributes: provided, coachingAttacking: 20 }])
+    decodedWith([
+      { uid: 1, name: 'A', role: 'Coach', attributes: provided, coachingAttacking: 20 },
+    ]),
   );
   assert.deepEqual(record.attributes, provided);
 });

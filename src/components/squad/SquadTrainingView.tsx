@@ -8,14 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import {
-  Activity,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  RotateCcw,
-  Upload,
-} from 'lucide-react';
+import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
@@ -32,51 +25,49 @@ import {
 import { MentoringOptimizerCard } from '../MentoringOptimizerCard';
 import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
 
-const CATEGORY_STYLES: Record<
-  TrainingSlotCategory,
-  { badge: string; dot: string; label: string }
-> = {
-  match: {
-    badge: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
-    dot: 'bg-rose-400',
-    label: 'Match',
-  },
-  tactics: {
-    badge: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
-    dot: 'bg-sky-400',
-    label: 'Tactics',
-  },
-  attacking: {
-    badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-    dot: 'bg-emerald-400',
-    label: 'Attacking',
-  },
-  defending: {
-    badge: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
-    dot: 'bg-amber-400',
-    label: 'Defending',
-  },
-  physical: {
-    badge: 'border-orange-500/40 bg-orange-500/15 text-orange-200',
-    dot: 'bg-orange-400',
-    label: 'Physical',
-  },
-  set_pieces: {
-    badge: 'border-violet-500/40 bg-violet-500/15 text-violet-200',
-    dot: 'bg-violet-400',
-    label: 'Set Pieces',
-  },
-  recovery: {
-    badge: 'border-teal-500/40 bg-teal-500/15 text-teal-200',
-    dot: 'bg-teal-400',
-    label: 'Recovery',
-  },
-  rest: {
-    badge: 'border-slate-700 bg-slate-900/70 text-slate-400',
-    dot: 'bg-slate-500',
-    label: 'Rest',
-  },
-};
+const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string; label: string }> =
+  {
+    match: {
+      badge: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+      dot: 'bg-rose-400',
+      label: 'Match',
+    },
+    tactics: {
+      badge: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
+      dot: 'bg-sky-400',
+      label: 'Tactics',
+    },
+    attacking: {
+      badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
+      dot: 'bg-emerald-400',
+      label: 'Attacking',
+    },
+    defending: {
+      badge: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+      dot: 'bg-amber-400',
+      label: 'Defending',
+    },
+    physical: {
+      badge: 'border-orange-500/40 bg-orange-500/15 text-orange-200',
+      dot: 'bg-orange-400',
+      label: 'Physical',
+    },
+    set_pieces: {
+      badge: 'border-violet-500/40 bg-violet-500/15 text-violet-200',
+      dot: 'bg-violet-400',
+      label: 'Set Pieces',
+    },
+    recovery: {
+      badge: 'border-teal-500/40 bg-teal-500/15 text-teal-200',
+      dot: 'bg-teal-400',
+      label: 'Recovery',
+    },
+    rest: {
+      badge: 'border-slate-700 bg-slate-900/70 text-slate-400',
+      dot: 'bg-slate-500',
+      label: 'Rest',
+    },
+  };
 
 export interface SquadTrainingViewProps {
   players: PlayerRecord[];
@@ -103,7 +94,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 }) => {
   const trainingSchedule = useMemo(
     () => buildDynamicTrainingSchedule(saveDate, upcomingFixtures),
-    [saveDate, upcomingFixtures]
+    [saveDate, upcomingFixtures],
   );
 
   const [selectedMobileDay, setSelectedMobileDay] = useState<number>(0);
@@ -112,13 +103,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   const [importError, setImportError] = useState<string | null>(null);
 
   const importedSchedule =
-    controlledImportedSchedule !== undefined
-      ? controlledImportedSchedule
-      : localImportedSchedule;
+    controlledImportedSchedule !== undefined ? controlledImportedSchedule : localImportedSchedule;
 
-  const updateImportedSchedule = (
-    next: PersistedImportedTrainingSchedule | null
-  ) => {
+  const updateImportedSchedule = (next: PersistedImportedTrainingSchedule | null) => {
     if (controlledImportedSchedule === undefined) {
       setLocalImportedSchedule(next);
     }
@@ -127,13 +114,13 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 
   const autoWeeklyDays = useMemo(
     () => buildWeeklyPlannerFromDynamicSchedule(trainingSchedule),
-    [trainingSchedule]
+    [trainingSchedule],
   );
 
   const activeWeeklyDays = importedSchedule?.days ?? autoWeeklyDays;
   const loadSummary = useMemo(
     () => summarizeWeeklyTrainingLoad(activeWeeklyDays),
-    [activeWeeklyDays]
+    [activeWeeklyDays],
   );
 
   const handleImportTrainerFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,7 +132,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
       const parsed = parseFm27TrainerSchedule(text);
       if (!parsed) {
         setImportError(
-          'Could not parse schedule. Upload a SemHiel2003/fm27-trainer JSON or Mon–Sun 3-slot CSV file.'
+          'Could not parse schedule. Upload a SemHiel2003/fm27-trainer JSON or Mon–Sun 3-slot CSV file.',
         );
         return;
       }
@@ -277,10 +264,14 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400">
             <div className="flex flex-wrap gap-3 font-mono">
-              <span className="text-orange-600 dark:text-orange-300">High: {loadSummary.highCount}</span>
+              <span className="text-orange-600 dark:text-orange-300">
+                High: {loadSummary.highCount}
+              </span>
               <span className="text-sky-600 dark:text-sky-300">Med: {loadSummary.mediumCount}</span>
               <span className="text-teal-600 dark:text-teal-300">Low: {loadSummary.lowCount}</span>
-              <span className="text-slate-700 dark:text-slate-300">Rest: {loadSummary.restCount}</span>
+              <span className="text-slate-700 dark:text-slate-300">
+                Rest: {loadSummary.restCount}
+              </span>
             </div>
             <span>{loadSummary.summaryNote}</span>
           </div>
@@ -430,7 +421,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               FM27 Tactical Effectiveness — 4-Pillar Training Guide
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Target your weakest Tactical Effectiveness pillar each week to raise matchday execution.
+              Target your weakest Tactical Effectiveness pillar each week to raise matchday
+              execution.
             </p>
           </div>
           <span className="text-micro font-mono text-emerald-700 dark:text-emerald-400">

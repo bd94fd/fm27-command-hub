@@ -19,8 +19,7 @@ const DECISIONS: ContractDecision[] = ['renew', 'sell', 'release'];
 const isDecision = (value: unknown): value is ContractDecision =>
   typeof value === 'string' && (DECISIONS as string[]).includes(value);
 
-const isRowKey = (value: string): boolean =>
-  /^(player|staff):[A-Za-z0-9_.:-]{1,120}$/.test(value);
+const isRowKey = (value: string): boolean => /^(player|staff):[A-Za-z0-9_.:-]{1,120}$/.test(value);
 
 const isClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
 
@@ -59,7 +58,7 @@ export function parseContractPlan(raw: string | null): StoredPlan {
 
 export function readContractPlan(
   storage: ReadonlyStorage | null,
-  clubKey: string
+  clubKey: string,
 ): ContractPlanDecisions {
   if (!storage || !isClubKey(clubKey)) return {};
   try {
@@ -77,7 +76,7 @@ export function writeContractDecision(
   storage: WritableStorage | null,
   clubKey: string,
   rowKey: string,
-  decision: ContractDecision | null
+  decision: ContractDecision | null,
 ): ContractPlanDecisions {
   if (!storage || !isClubKey(clubKey)) return {};
   if (!isRowKey(rowKey)) return readContractPlan(storage, clubKey);

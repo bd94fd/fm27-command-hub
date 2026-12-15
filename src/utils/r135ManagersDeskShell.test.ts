@@ -11,14 +11,8 @@ import {
   resolveActiveMobileSectionId,
   stepMobileSection,
 } from './mobileSwipeNav';
-import {
-  parseNavigationParams,
-  TACTICS_PANELS,
-} from './navigationUrl';
-import {
-  coerceSquadViewMode,
-  SQUAD_VIEW_MODES,
-} from '../components/squad/squadTableConfig';
+import { parseNavigationParams, TACTICS_PANELS } from './navigationUrl';
+import { coerceSquadViewMode, SQUAD_VIEW_MODES } from '../components/squad/squadTableConfig';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -31,12 +25,7 @@ test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in s
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
-    'analyst',
-    'staff',
-    'finances',
-    'journey',
-  ]);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
   assert.equal(MOBILE_SECTION_DESTINATIONS.hub.label, 'Hub');
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.label, 'Tactics');
   assert.equal(MOBILE_SECTION_DESTINATIONS.matches.label, 'Matches');
@@ -65,13 +54,7 @@ test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in s
 });
 
 test('R135: SquadViewMode includes training and Tactics panels omit playbook', () => {
-  assert.deepEqual(SQUAD_VIEW_MODES, [
-    'table',
-    'analytics',
-    'compare',
-    'training',
-    'progression',
-  ]);
+  assert.deepEqual(SQUAD_VIEW_MODES, ['table', 'analytics', 'compare', 'training', 'progression']);
   assert.equal(coerceSquadViewMode('training'), 'training');
   assert.equal(coerceSquadViewMode('invalid-mode'), 'table');
   assert.equal(coerceSquadViewMode(null), 'table');
@@ -121,7 +104,7 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(emptyTiles.length, 4);
   assert.deepEqual(
     emptyTiles.map((t) => t.id),
-    ['finances', 'staff', 'journey', 'tactics']
+    ['finances', 'staff', 'journey', 'tactics'],
   );
   for (const tile of emptyTiles) {
     assert.equal(tile.headline, '--');
@@ -142,9 +125,33 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
     } as never,
     staff: [{ id: 's1', name: 'Coach A', role: 'Assistant Manager' } as never],
     matches: [
-      { id: 'm1', competition: 'League', result: 'W', score: '2 - 0', opponent: 'Club B', venue: 'H', date: '10/10/2027' } as never,
-      { id: 'm2', competition: 'League', result: 'D', score: '1 - 1', opponent: 'Club C', venue: 'A', date: '17/10/2027' } as never,
-      { id: 'm3', competition: 'Friendly', result: 'L', score: '0 - 3', opponent: 'Club D', venue: 'H', date: '01/07/2027' } as never,
+      {
+        id: 'm1',
+        competition: 'League',
+        result: 'W',
+        score: '2 - 0',
+        opponent: 'Club B',
+        venue: 'H',
+        date: '10/10/2027',
+      } as never,
+      {
+        id: 'm2',
+        competition: 'League',
+        result: 'D',
+        score: '1 - 1',
+        opponent: 'Club C',
+        venue: 'A',
+        date: '17/10/2027',
+      } as never,
+      {
+        id: 'm3',
+        competition: 'Friendly',
+        result: 'L',
+        score: '0 - 3',
+        opponent: 'Club D',
+        venue: 'H',
+        date: '01/07/2027',
+      } as never,
     ],
     balance: '£420K',
     saveDate: '18/10/2027',

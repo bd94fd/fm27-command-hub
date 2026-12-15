@@ -1,11 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
-import {
-  FORMATION_PRESETS,
-  type FormationPresetKey,
-  type SolvedSlot,
-} from './bestXiSolver';
+import { FORMATION_PRESETS, type FormationPresetKey, type SolvedSlot } from './bestXiSolver';
 import { analyzeRestDefenseMatrix } from './restDefenseEngine';
 import {
   buildBenchRailPlayers,
@@ -80,8 +76,14 @@ describe('resolveMobilePitchCoordinates', () => {
     ]);
     const lw = resolved.get('LW')!;
     const rw = resolved.get('RW')!;
-    assert.ok(lw.x >= 12 && lw.y >= 9, `Expected LW clamped inside bounds, got ${JSON.stringify(lw)}`);
-    assert.ok(rw.x <= 88 && rw.y <= 91, `Expected RW clamped inside bounds, got ${JSON.stringify(rw)}`);
+    assert.ok(
+      lw.x >= 12 && lw.y >= 9,
+      `Expected LW clamped inside bounds, got ${JSON.stringify(lw)}`,
+    );
+    assert.ok(
+      rw.x <= 88 && rw.y <= 91,
+      `Expected RW clamped inside bounds, got ${JSON.stringify(rw)}`,
+    );
   });
 
   it('separates overlapping nodes in cramped Rest Defence shapes so no two badges collide', () => {
@@ -104,7 +106,7 @@ describe('resolveMobilePitchCoordinates', () => {
         assert.equal(
           overlapping,
           false,
-          `Nodes ${cramped[i].slotId} and ${cramped[j].slotId} still overlap: dx=${dx}, dy=${dy}`
+          `Nodes ${cramped[i].slotId} and ${cramped[j].slotId} still overlap: dx=${dx}, dy=${dy}`,
         );
       }
     }
@@ -148,16 +150,16 @@ describe('resolveMobilePitchCoordinates', () => {
           const restNode = restMap.get(slot.slotId);
           const x =
             phase === 'ip'
-              ? restNode?.ipX ?? slot.x
+              ? (restNode?.ipX ?? slot.x)
               : phase === 'oop'
-                ? restNode?.oopX ?? slot.x
-                : restNode?.restX ?? slot.x;
+                ? (restNode?.oopX ?? slot.x)
+                : (restNode?.restX ?? slot.x);
           const y =
             phase === 'ip'
-              ? restNode?.ipY ?? slot.y
+              ? (restNode?.ipY ?? slot.y)
               : phase === 'oop'
-                ? restNode?.oopY ?? slot.y
-                : restNode?.restY ?? slot.y;
+                ? (restNode?.oopY ?? slot.y)
+                : (restNode?.restY ?? slot.y);
           return { slotId: slot.slotId, x, y };
         });
 
@@ -179,11 +181,11 @@ describe('resolveMobilePitchCoordinates', () => {
           for (const box of boxes) {
             assert.ok(
               box.left >= 0 && box.right <= cfg.pitchWidthPx,
-              `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips horizontally [${box.left.toFixed(1)}, ${box.right.toFixed(1)}]`
+              `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips horizontally [${box.left.toFixed(1)}, ${box.right.toFixed(1)}]`,
             );
             assert.ok(
               box.top >= 0 && box.bottom <= cfg.pitchHeightPx,
-              `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips vertically [${box.top.toFixed(1)}, ${box.bottom.toFixed(1)}]`
+              `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips vertically [${box.top.toFixed(1)}, ${box.bottom.toFixed(1)}]`,
             );
           }
 
@@ -196,7 +198,7 @@ describe('resolveMobilePitchCoordinates', () => {
               assert.equal(
                 overlapsX && overlapsY,
                 false,
-                `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${a.slotId} overlaps ${b.slotId}`
+                `${shape} (${phase}, ${cfg.pitchWidthPx}px): ${a.slotId} overlaps ${b.slotId}`,
               );
             }
           }
@@ -218,7 +220,13 @@ describe('formatMobileSurname', () => {
 describe('buildBenchRailPlayers', () => {
   it('excludes starters, injured, and league-banned players, keeps cup-ban-only eligible, puts GK first, and respects Surplus Law', () => {
     const starter = makePlayer({ id: 'p1', name: 'Starter Mid', position: 'MC', ability: 4.0 });
-    const injured = makePlayer({ id: 'p2', name: 'Injured Striker', position: 'ST', status: 'Injured', ability: 4.5 });
+    const injured = makePlayer({
+      id: 'p2',
+      name: 'Injured Striker',
+      position: 'ST',
+      status: 'Injured',
+      ability: 4.5,
+    });
     const leagueBanned = makePlayer({
       id: 'p3',
       name: 'League Banned',
@@ -272,7 +280,7 @@ describe('buildBenchRailPlayers', () => {
       [makeSlot('MC', starter)],
       [],
       'Belgian National Division 1',
-      9
+      9,
     );
 
     const ids = bench.map((b) => b.player.id);
@@ -289,7 +297,7 @@ describe('buildBenchRailPlayers', () => {
     const surplusIdx = ids.indexOf('p6');
     assert.ok(
       activeIdx < surplusIdx,
-      'Active cover must rank ahead of Surplus player per Surplus Law'
+      'Active cover must rank ahead of Surplus player per Surplus Law',
     );
   });
 });
@@ -301,7 +309,10 @@ describe('resolveCompleteCardColumns', () => {
     assert.deepEqual(overviewCols.slice(0, 3), ['durability', 'dna', 'wage']);
     assert.equal(new Set(overviewCols).size, 4);
 
-    const statsCols = resolveCompleteCardColumns(['apps', 'rating', 'goalsXg', 'assistsXa'], 'stats');
+    const statsCols = resolveCompleteCardColumns(
+      ['apps', 'rating', 'goalsXg', 'assistsXa'],
+      'stats',
+    );
     assert.deepEqual(statsCols, ['apps', 'rating', 'goalsXg', 'assistsXa']);
   });
 });

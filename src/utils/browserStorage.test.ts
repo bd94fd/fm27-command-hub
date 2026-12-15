@@ -18,7 +18,7 @@ function createFakeStorage(): StorageLike {
 function restoreDescriptor(
   target: object,
   key: string,
-  descriptor: PropertyDescriptor | undefined
+  descriptor: PropertyDescriptor | undefined,
 ): void {
   if (descriptor) {
     Object.defineProperty(target, key, descriptor);

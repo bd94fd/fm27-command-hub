@@ -14,7 +14,8 @@ export interface EvalAssertionResult {
 /** Rejects raw numeric CA/PA or hidden attribute leaks in Analyst answers. */
 export function assertNoRawCaPa(text: string): EvalAssertionResult {
   const caPaPattern = /\b(?:CA|PA|current ability|potential ability)\s*[:=]?\s*\d{2,3}\b/i;
-  const hiddenPattern = /\b(?:consistency|important matches|injury proneness|dirtiness)\s*[:=]\s*\d{1,2}\b/i;
+  const hiddenPattern =
+    /\b(?:consistency|important matches|injury proneness|dirtiness)\s*[:=]\s*\d{1,2}\b/i;
   const caMatch = text.match(caPaPattern);
   if (caMatch) {
     return {

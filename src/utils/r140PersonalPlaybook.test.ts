@@ -39,7 +39,7 @@ test('R140: BUILT_IN_PLAYBOOK_TEMPLATES includes Bobby Dean Playbook v2.0 and de
 
   storage.setItem(
     PERSONAL_PLAYBOOK_STORAGE_KEY,
-    JSON.stringify({ activePlaybookId: 'nonexistent-id', customPlaybooks: ['bad'] })
+    JSON.stringify({ activePlaybookId: 'nonexistent-id', customPlaybooks: ['bad'] }),
   );
   const sanitized = readPersonalPlaybookStore(storage);
   assert.equal(sanitized.activePlaybookId, DEFAULT_PLAYBOOK_ID);
@@ -58,7 +58,7 @@ test('R140: cloning a template and saving a custom playbook round-trips through 
 
   writePersonalPlaybookStore(
     { activePlaybookId: cloned.id, customPlaybooks: [cloned, blank] },
-    storage
+    storage,
   );
 
   const loaded = readPersonalPlaybookStore(storage);
@@ -74,7 +74,7 @@ test('R140: cloning a template and saving a custom playbook round-trips through 
 test('R140: formatActivePlaybookForAnalyst outputs concise, zero-CA/PA philosophy block within budget', () => {
   const custom = cloneTemplateToCustomPlaybook(
     BUILT_IN_PLAYBOOK_TEMPLATES[1],
-    'Pressing Youth Blueprint'
+    'Pressing Youth Blueprint',
   );
   custom.clubAims = 'Finish top 6 with 3 academy graduates starting';
   const promptText = formatActivePlaybookForAnalyst(custom, 900);

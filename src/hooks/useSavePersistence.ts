@@ -10,10 +10,7 @@ import {
   savePersistedFmState,
   type FmHubPersistedState,
 } from '../services/fmStorage';
-import {
-  hasPersistedContent,
-  isIndexedDbSnapshotNewer,
-} from '../utils/persistedStateRecency';
+import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 
@@ -53,7 +50,7 @@ export async function persistSnapshotWithFeedback(
     failureNotifiedRef,
     isCancelled = () => false,
     saveFn = savePersistedFmState,
-  }: PersistOutcomeHandlers
+  }: PersistOutcomeHandlers,
 ): Promise<boolean> {
   try {
     const didSave = await saveFn(snapshot);
@@ -153,19 +150,20 @@ export function useSavePersistence({
       .then((activeSnapshot) => {
         autosaveGateRef.current = false;
         if (restoreCancelledRef.current) return;
-        void import('../services/saveCache').then(({ listSaveHistoryPoints, buildDeepJourneyReport }) =>
-          listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
-            if (restoreCancelledRef.current) return;
-            const pair = selectJourneyPair(items);
-            if (!pair) return;
-            const report = buildDeepJourneyReport(
-              pair.previous,
-              pair.latest,
-              pair.sameClub,
-              activeSnapshot?.matches ?? []
-            );
-            if (report) callbacksRef.current.onJourneyReport(report);
-          })
+        void import('../services/saveCache').then(
+          ({ listSaveHistoryPoints, buildDeepJourneyReport }) =>
+            listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
+              if (restoreCancelledRef.current) return;
+              const pair = selectJourneyPair(items);
+              if (!pair) return;
+              const report = buildDeepJourneyReport(
+                pair.previous,
+                pair.latest,
+                pair.sameClub,
+                activeSnapshot?.matches ?? [],
+              );
+              if (report) callbacksRef.current.onJourneyReport(report);
+            }),
         );
       })
       .catch(() => {

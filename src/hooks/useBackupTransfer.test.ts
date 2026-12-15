@@ -52,7 +52,7 @@ test('runBackupExport surfaces errors via error feedback instead of failing sile
           notices.push(input);
           return { id: 1, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
         },
-      }
+      },
     );
     assert.equal(ok, false);
     assert.equal(exportedCount, 0);
@@ -91,7 +91,7 @@ test('runBackupExport emits info toast when no save data exists and succeeds whe
         notices.push(input);
         return { id: 2, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
       },
-    }
+    },
   );
   assert.equal(okResult, true);
   assert.equal(exportedCount, 1);
@@ -112,7 +112,7 @@ test('runBackupExport emits info toast when no save data exists and succeeds whe
         failedDownloadNotices.push(input);
         return { id: 3, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
       },
-    }
+    },
   );
   assert.equal(failedDownload, false);
   assert.equal(exportedCount, 1);
@@ -140,7 +140,7 @@ test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {
         failedCalls += 1;
       },
     },
-    { createReader: () => fakeReader }
+    { createReader: () => fakeReader },
   );
 
   assert.equal(importedCalls, 0);
@@ -170,7 +170,7 @@ test('runBackupImportFile calls onImportFailed on empty or whitespace-only backu
           failedCalls += 1;
         },
       },
-      { createReader: () => fakeReader }
+      { createReader: () => fakeReader },
     );
     await pendingLoad;
 
@@ -208,7 +208,7 @@ test('runBackupImportFile imports valid JSON and calls onImportFailed when parsi
     {
       createReader: () => readerSuccess,
       importJson: async () => validState,
-    }
+    },
   );
   await pendingLoad;
   assert.equal(importedPayloads.length, 1);
@@ -232,7 +232,7 @@ test('runBackupImportFile imports valid JSON and calls onImportFailed when parsi
     {
       createReader: () => readerInvalid,
       importJson: async () => null,
-    }
+    },
   );
   await pendingLoad;
   assert.equal(failedCalls, 1);
@@ -260,7 +260,7 @@ test('runBackupImportFile imports valid JSON and calls onImportFailed when parsi
         importJson: async () => {
           throw new Error('Corrupted JSON');
         },
-      }
+      },
     );
     await pendingLoad;
     assert.equal(failedCalls, 2);
@@ -304,7 +304,7 @@ test('createGuardedAsyncRunner toggles busy state, blocks concurrent re-entry, a
       runGuarded(async () => {
         throw new Error('Storage boom');
       }),
-    /Storage boom/
+    /Storage boom/,
   );
   assert.deepEqual(busyStates, [true, false, true, false]);
 });

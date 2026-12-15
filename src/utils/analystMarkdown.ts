@@ -25,9 +25,7 @@ const INLINE_TOKEN_PATTERN = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g;
  * redundant inline `[Hub · ...]` citation brackets (which already appear in
  * the structured "Grounded in" footer chips).
  */
-export function parseAnalystMarkdownBlocks(
-  markdown?: string | null
-): AnalystMarkdownBlock[] {
+export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMarkdownBlock[] {
   const cleaned = stripInlineCitations(markdown);
   if (!cleaned.trim()) return [];
 

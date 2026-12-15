@@ -1,14 +1,7 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
 import { MISSING_VALUE } from './displayValue';
-import {
-  formatClubMoney,
-  formatSignedClubMoney,
-  formatWeeklyAmount,
-} from './moneyFormat';
-import {
-  computeWeeklyStaffPayroll,
-  formatWeeklyStaffPayroll,
-} from './staffRatings';
+import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
+import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRatings';
 
 export { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount };
 
@@ -86,7 +79,7 @@ export function parseWageSpendTriple(label?: string | null): {
 } {
   if (!label) return { payroll: null, budget: null };
   const pairMatch = label.match(
-    /[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?\s*\/\s*[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?/i
+    /[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?\s*\/\s*[£€$]?\s*([\d,]+(?:\.\d+)?)\s*([KMB])?/i,
   );
   if (pairMatch) {
     return {
@@ -126,10 +119,7 @@ export function resolveCanonicalBalanceNum(input: {
   monthlyFinances?: MonthlyFinance[] | null;
   balanceLabel?: string | null;
 }): number | null {
-  if (
-    typeof input.financesBalance === 'number' &&
-    Number.isFinite(input.financesBalance)
-  ) {
+  if (typeof input.financesBalance === 'number' && Number.isFinite(input.financesBalance)) {
     return input.financesBalance;
   }
   if (input.monthlyFinances && input.monthlyFinances.length > 0) {
@@ -138,10 +128,7 @@ export function resolveCanonicalBalanceNum(input: {
       return lastBal;
     }
   }
-  if (
-    typeof input.metaBalance === 'number' &&
-    Number.isFinite(input.metaBalance)
-  ) {
+  if (typeof input.metaBalance === 'number' && Number.isFinite(input.metaBalance)) {
     return input.metaBalance;
   }
   return parseSignedMoneyValue(input.balanceLabel);
@@ -153,7 +140,7 @@ export function resolveCanonicalBalanceNum(input: {
  */
 export function classifyWageCompliance(
   wagePayrollWeekly: number | null,
-  wageBudgetWeekly: number | null
+  wageBudgetWeekly: number | null,
 ): {
   wageHeadroomWeekly: number | null;
   wageVariancePct: number | null;
@@ -208,7 +195,7 @@ export function classifyWageCompliance(
 export function formatWageComplianceSummary(
   wagePayrollWeekly: number | null,
   wageBudgetWeekly: number | null,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): string {
   if (
     typeof wagePayrollWeekly === 'number' &&
@@ -230,7 +217,7 @@ export function formatWageComplianceSummary(
 }
 
 export function resolveCanonicalClubFinances(
-  input: CanonicalClubFinancesInput
+  input: CanonicalClubFinancesInput,
 ): CanonicalClubFinances {
   const currencySymbol = input.currencySymbol || '£';
   const balanceNum = resolveCanonicalBalanceNum({
@@ -290,9 +277,7 @@ export function resolveCanonicalClubFinances(
         : null,
     monthlyBurnRate,
     monthlyBurnLabel:
-      monthlyBurnRate !== null
-        ? `${currencySymbol}${monthlyBurnRate.toLocaleString()}/mo`
-        : '--',
+      monthlyBurnRate !== null ? `${currencySymbol}${monthlyBurnRate.toLocaleString()}/mo` : '--',
     runwayMonths: input.financialRunway?.runwayMonths ?? null,
     runwayStatus: input.financialRunway?.status ?? null,
   };
@@ -313,7 +298,7 @@ export interface SquadWageSubtotal {
  */
 export function computeSquadWageSubtotal(
   wages: ReadonlyArray<number | null | undefined> | null | undefined,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): SquadWageSubtotal {
   const list = wages ?? [];
   let knownWeekly = 0;
@@ -438,8 +423,18 @@ export interface ClubFinancesPanelData {
 }
 
 const SHORT_MONTH_NAMES = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ] as const;
 
 /** Formats an ISO month date (`2027-08-01`) as `Aug 2027`. Leaves non-ISO labels unchanged. */
@@ -463,10 +458,10 @@ function finiteOrNull(value: number | null | undefined): number | null {
  */
 export function buildCashflowLedgerSummary(
   monthlyFinances: ReadonlyArray<MonthlyFinance> | null | undefined,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): CashflowLedgerSummary {
   const rawList = (monthlyFinances ?? []).filter(
-    (m) => m && Number.isFinite(m.balance) && Number.isFinite(m.netCashflow)
+    (m) => m && Number.isFinite(m.balance) && Number.isFinite(m.netCashflow),
   );
   if (rawList.length === 0) {
     return {
@@ -490,9 +485,7 @@ export function buildCashflowLedgerSummary(
     .filter((v): v is number => v !== null && v >= 0)
     .sort((a, b) => a - b);
   const medianIncome =
-    incomeSamples.length >= 3
-      ? incomeSamples[Math.floor(incomeSamples.length / 2)]
-      : null;
+    incomeSamples.length >= 3 ? incomeSamples[Math.floor(incomeSamples.length / 2)] : null;
   const lumpSumThreshold =
     medianIncome !== null ? Math.max(medianIncome * 3, medianIncome + 50_000) : null;
 
@@ -508,11 +501,11 @@ export function buildCashflowLedgerSummary(
       hasDetailedBreakdown = true;
     }
 
-    const baseExpForNonWage = expenditureExTransfers ?? (
-      totalExpenditure !== null && (netTransfers === null || netTransfers === 0)
+    const baseExpForNonWage =
+      expenditureExTransfers ??
+      (totalExpenditure !== null && (netTransfers === null || netTransfers === 0)
         ? totalExpenditure
-        : null
-    );
+        : null);
     const nonWageCosts =
       baseExpForNonWage !== null && monthlyWageBill !== null
         ? Math.max(0, baseExpForNonWage - monthlyWageBill)
@@ -576,7 +569,7 @@ export function buildCashflowLedgerSummary(
   const ordinaryMonthsAvgNet =
     lumpSumMonths.length > 0 && ordinaryMonths.length > 0
       ? Math.round(
-          ordinaryMonths.reduce((sum, m) => sum + m.netCashflow, 0) / ordinaryMonths.length
+          ordinaryMonths.reduce((sum, m) => sum + m.netCashflow, 0) / ordinaryMonths.length,
         )
       : null;
   const ordinaryMonthsAvgNetLabel =
@@ -589,13 +582,15 @@ export function buildCashflowLedgerSummary(
     const parts: string[] = [];
     if (hasDetailedBreakdown && latest.totalIncome !== null && latest.totalExpenditure !== null) {
       const wageBits = [
-        latest.monthlyWageBill !== null ? `Total Wages ${latest.monthlyWageBillLabel} (players+staff)` : null,
+        latest.monthlyWageBill !== null
+          ? `Total Wages ${latest.monthlyWageBillLabel} (players+staff)`
+          : null,
         latest.nonWageCosts !== null ? `Other Costs ${latest.nonWageCostsLabel}` : null,
       ].filter(Boolean);
       parts.push(
         `Cashflow (${latest.monthLabel}): In ${latest.totalIncomeLabel}, Out ${latest.totalExpenditureLabel}${
           wageBits.length > 0 ? ` [${wageBits.join(', ')}]` : ''
-        }, Net ${latest.netLabel}`
+        }, Net ${latest.netLabel}`,
       );
     } else {
       parts.push(`Cashflow (${latest.monthLabel}): Net ${latest.netLabel}`);
@@ -605,7 +600,7 @@ export function buildCashflowLedgerSummary(
       parts.push(
         `Lump-Sum Income Months (already in balance): ${lumpSumMonths
           .map((l) => `${l.monthLabel} (${l.totalIncomeLabel})`)
-          .join(', ')}`
+          .join(', ')}`,
       );
     }
     analystSummaryLine = parts.join(' | ');
@@ -685,10 +680,7 @@ function isSponsorPlaceholder(value: unknown): boolean {
  * `dates_reordered`), while the app reads camelCase. Normalize once at this boundary so
  * the Hub panel and its usability filter see the same decoded deal.
  */
-export function normalizeSponsorshipDeal(
-  deal: SponsorshipDeal,
-  index = 0
-): SponsorshipDeal {
+export function normalizeSponsorshipDeal(deal: SponsorshipDeal, index = 0): SponsorshipDeal {
   const raw = deal as Record<string, unknown>;
   const annualValue =
     typeof deal.annualValue === 'number'
@@ -696,24 +688,18 @@ export function normalizeSponsorshipDeal(
       : typeof raw.annual_value === 'number'
         ? raw.annual_value
         : null;
-  const expires =
-    !isSponsorPlaceholder(deal.expires)
-      ? deal.expires
-      : typeof raw.end === 'string' && raw.end.trim()
-        ? raw.end
-        : null;
+  const expires = !isSponsorPlaceholder(deal.expires)
+    ? deal.expires
+    : typeof raw.end === 'string' && raw.end.trim()
+      ? raw.end
+      : null;
   const start =
-    typeof deal.start === 'string'
-      ? deal.start
-      : typeof raw.start === 'string'
-        ? raw.start
-        : null;
+    typeof deal.start === 'string' ? deal.start : typeof raw.start === 'string' ? raw.start : null;
   const sponsor = typeof raw.sponsor === 'string' ? raw.sponsor.trim() : '';
   const decodedKind = formatSponsorKindLabel(raw.kind);
   const rawType = formatSponsorKindLabel(deal.type);
   const type = rawType || decodedKind || 'Sponsorship';
-  const defaultName =
-    type !== 'Sponsorship' ? type : `Sponsorship ${index + 1}`;
+  const defaultName = type !== 'Sponsorship' ? type : `Sponsorship ${index + 1}`;
 
   return {
     ...deal,
@@ -722,8 +708,7 @@ export function normalizeSponsorshipDeal(
     annualValue,
     expires,
     start,
-    dates_reordered:
-      deal.dates_reordered === true || raw.dates_reordered === true,
+    dates_reordered: deal.dates_reordered === true || raw.dates_reordered === true,
   };
 }
 
@@ -737,14 +722,13 @@ const UNREADABLE_SPONSOR_DATE = new Set(['', '--', 'unknown', 'n/a', 'none']);
 export function isUsableSponsorshipDeal(deal: SponsorshipDeal): boolean {
   const normalized = normalizeSponsorshipDeal(deal);
   const amount = normalized.annualValue;
-  const hasAmount =
-    typeof amount === 'number' && Number.isFinite(amount) && amount > 0;
+  const hasAmount = typeof amount === 'number' && Number.isFinite(amount) && amount > 0;
   const expires = (normalized.expires ?? '').trim().toLowerCase();
   return hasAmount || !UNREADABLE_SPONSOR_DATE.has(expires);
 }
 
 export function filterUsableSponsorshipDeals(
-  deals: readonly SponsorshipDeal[] | null | undefined
+  deals: readonly SponsorshipDeal[] | null | undefined,
 ): SponsorshipDeal[] | null {
   if (!deals) return null;
   return deals
@@ -758,7 +742,7 @@ export function filterUsableSponsorshipDeals(
  */
 export function buildSponsorshipPanelRows(
   deals: readonly SponsorshipDeal[] | null | undefined,
-  currencySymbol = '£'
+  currencySymbol = '£',
 ): SponsorshipPanelRow[] {
   return (deals ?? []).map((deal, index) => {
     const normalized = normalizeSponsorshipDeal(deal, index);
@@ -766,7 +750,8 @@ export function buildSponsorshipPanelRows(
       name: normalized.name || `Sponsorship ${index + 1}`,
       type: normalized.type || 'Sponsorship',
       annualValueLabel: formatClubMoney(normalized.annualValue ?? null, currencySymbol),
-      start: typeof normalized.start === 'string' && normalized.start.trim() ? normalized.start : '--',
+      start:
+        typeof normalized.start === 'string' && normalized.start.trim() ? normalized.start : '--',
       expires: normalized.expires || '--',
       datesReordered: Boolean(normalized.dates_reordered),
     };
@@ -812,8 +797,10 @@ export function formatScoutingBudgetLabel(
   scoutingBudgetRemaining?: number | null,
   currencySymbol = '£',
 ): string {
-  const hasTotal = typeof scoutingBudget === 'number' && Number.isFinite(scoutingBudget) && scoutingBudget > 0;
-  const hasRemaining = typeof scoutingBudgetRemaining === 'number' && Number.isFinite(scoutingBudgetRemaining);
+  const hasTotal =
+    typeof scoutingBudget === 'number' && Number.isFinite(scoutingBudget) && scoutingBudget > 0;
+  const hasRemaining =
+    typeof scoutingBudgetRemaining === 'number' && Number.isFinite(scoutingBudgetRemaining);
   if (hasRemaining && hasTotal) {
     return `${formatClubMoney(scoutingBudgetRemaining, currencySymbol)} left of ${formatClubMoney(scoutingBudget, currencySymbol)}`;
   }
@@ -827,7 +814,7 @@ export function formatScoutingBudgetLabel(
 }
 
 export function buildFinancesPanelFromSave(
-  sources: FinancesPanelSaveSources
+  sources: FinancesPanelSaveSources,
 ): ClubFinancesPanelData {
   const decoded = sources.hydratedSave?.decodedPayload ?? null;
   return buildClubFinancesPanel({
@@ -856,9 +843,7 @@ export function buildFinancesPanelFromSave(
  * same `resolveCanonicalClubFinances` and `staffRatings` payroll selectors, so a wage or
  * balance question cannot get two answers.
  */
-export function buildClubFinancesPanel(
-  input: ClubFinancesPanelInput
-): ClubFinancesPanelData {
+export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinancesPanelData {
   const canonical = resolveCanonicalClubFinances(input);
   const currencySymbol = canonical.currencySymbol;
   const cashflowLedger = buildCashflowLedgerSummary(input.monthlyFinances, currencySymbol);
@@ -872,7 +857,7 @@ export function buildClubFinancesPanel(
       ? '--'
       : `${monthlyNetAmount >= 0 ? '+' : ''}${formatClubMoney(
           monthlyNetAmount,
-          currencySymbol
+          currencySymbol,
         )}/mo`;
 
   const runwayStatus = canonical.runwayStatus;
@@ -898,7 +883,7 @@ export function buildClubFinancesPanel(
       : null;
   const combinedKnownWeeklyPayrollLabel = formatWeeklyAmount(
     combinedKnownWeeklyPayroll,
-    currencySymbol
+    currencySymbol,
   );
 
   const wageHeadroomLabel =
@@ -910,7 +895,8 @@ export function buildClubFinancesPanel(
 
   const sponsorships = buildSponsorshipPanelRows(input.sponsorships, currencySymbol);
   const scoutingBudgetRemaining =
-    typeof input.scoutingBudgetRemaining === 'number' && Number.isFinite(input.scoutingBudgetRemaining)
+    typeof input.scoutingBudgetRemaining === 'number' &&
+    Number.isFinite(input.scoutingBudgetRemaining)
       ? Math.round(input.scoutingBudgetRemaining)
       : null;
   const scoutingBudgetLabel = formatScoutingBudgetLabel(

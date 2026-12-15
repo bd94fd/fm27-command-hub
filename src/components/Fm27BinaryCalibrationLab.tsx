@@ -16,11 +16,7 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { StatusBanner } from './StatusBanner';
-import {
-  DeepTacticRecord,
-  RawTacticSettingUnit,
-  TacticSlotAssignment,
-} from '../types/fmSave';
+import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { MISSING_VALUE } from '../utils/formatting';
 import {
@@ -74,7 +70,7 @@ import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
     default: m.CalibrationGovernanceTab,
-  }))
+  })),
 );
 
 export type CalibrationLabTab = 'roles' | 'instructions' | 'diff' | 'governance';
@@ -128,7 +124,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   // Governance offset quick-bind state (in Diff Lab & Probes)
   const [govBindTarget, setGovBindTarget] = useState<GovernanceTargetField>('board_confidence');
-  const [govBindEncoding, setGovBindEncoding] = useState<GovernanceValueEncoding>('u8_percent_0_100');
+  const [govBindEncoding, setGovBindEncoding] =
+    useState<GovernanceValueEncoding>('u8_percent_0_100');
 
   // JSON Import / Merge state
   const [importJsonText, setImportJsonText] = useState('');
@@ -158,17 +155,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const patchCompat = decodedPayload?.meta?.patchCompatibility ?? null;
   const buildProfile = useMemo(() => {
     if (!decodedPayload) return null;
-    return getFm27BuildProfile(
-      decodedPayload.meta.build,
-      decodedPayload.meta.fmsaveVersion
-    );
+    return getFm27BuildProfile(decodedPayload.meta.build, decodedPayload.meta.fmsaveVersion);
   }, [decodedPayload]);
   const priorBuildRuns = Math.max(0, (buildProfile?.seenCount ?? 0) - 1);
-  const newBuildDetected =
-    isNewFm27BuildDetected(patchCompat) && priorBuildRuns === 0;
+  const newBuildDetected = isNewFm27BuildDetected(patchCompat) && priorBuildRuns === 0;
   const handoffVerdict = useMemo(
     () => describeFm27HandoffVerdict(patchCompat, buildProfile),
-    [patchCompat, buildProfile]
+    [patchCompat, buildProfile],
   );
 
   const notifySaved = (nextDict: Fm27BinaryDictionary, msg: string) => {
@@ -182,19 +175,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       setStatusNotice(
         copied
           ? 'Patch diagnostic report copied to clipboard.'
-          : 'Could not copy the patch diagnostic report automatically.'
+          : 'Could not copy the patch diagnostic report automatically.',
       );
     });
   };
 
   const handleCopyAgentHandoff = () => {
     void copyTextToClipboard(
-      formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile))
+      formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile)),
     ).then((copied) => {
       setStatusNotice(
         copied
           ? 'Agent handoff packet copied to clipboard.'
-          : 'Could not copy the agent handoff packet automatically.'
+          : 'Could not copy the agent handoff packet automatically.',
       );
     });
   };
@@ -256,7 +249,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     if (!activeTactic) return null;
     return decodeFm27TeamInstructionsFromBytes(
       activeTactic.teamInstructions?.rawTeamInstructionBytes,
-      activeTactic.teamInstructions?.styleCode
+      activeTactic.teamInstructions?.styleCode,
     );
   }, [activeTactic]);
 
@@ -286,14 +279,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     setDiffError(null);
     setDiffLoadingMsg(`Reading ${file.name} locally (fast binary scan — active career untouched)…`);
     try {
-      const parsed = await decodeFmSaveFile(
-        file,
-        (prog) => setDiffLoadingMsg(prog.label),
-        {
-          clubHint: decodedPayload?.meta?.clubName || '',
-          fastSync: true,
-        }
-      );
+      const parsed = await decodeFmSaveFile(file, (prog) => setDiffLoadingMsg(prog.label), {
+        clubHint: decodedPayload?.meta?.clubName || '',
+        fastSync: true,
+      });
       const snap: CompactBinaryDiffSnapshot = {
         label: `${parsed.meta.gameDateDmy || 'Compare'} · ${file.name}`,
         inGameDate: parsed.meta.gameDateDmy || MISSING_VALUE,
@@ -315,7 +304,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     slot: TacticSlotAssignment,
     phase: 'ip' | 'oop',
     roleName: string,
-    provenance: 'user_confirmed' | 'diff_calibrated' = 'user_confirmed'
+    provenance: 'user_confirmed' | 'diff_calibrated' = 'user_confirmed',
   ) => {
     if (!roleName) return;
     const pos = phase === 'ip' ? slot.position : slot.outOfPossessionPosition || slot.position;
@@ -331,7 +320,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       roleName,
       provenance,
     });
-    notifySaved(next, `Bound ${pos} ${phase.toUpperCase()} (${coreSig || roleBits || 'bits'}) → ${roleName}`);
+    notifySaved(
+      next,
+      `Bound ${pos} ${phase.toUpperCase()} (${coreSig || roleBits || 'bits'}) → ${roleName}`,
+    );
   };
 
   const handleBindTiByte = (
@@ -340,7 +332,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     matchType: 'exact_value' | 'bitmask',
     phase: TeamInstructionPhase,
     category: string,
-    label: string
+    label: string,
   ) => {
     const next = upsertTeamInstructionMapping(dict, {
       byteIndex,
@@ -353,7 +345,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     });
     notifySaved(
       next,
-      `Bound TI[${String(byteIndex).padStart(2, '0')}] = 0x${(byteVal & 0xff).toString(16).padStart(2, '0')} → ${label}`
+      `Bound TI[${String(byteIndex).padStart(2, '0')}] = 0x${(byteVal & 0xff).toString(16).padStart(2, '0')} → ${label}`,
     );
   };
 
@@ -373,7 +365,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     anchorLabel: string,
     relOffset: number,
     targetField: GovernanceTargetField,
-    encoding: GovernanceValueEncoding
+    encoding: GovernanceValueEncoding,
   ) => {
     const next = upsertGovernanceOffsetRule(dict, {
       targetField,
@@ -402,11 +394,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     setMergePreview(null);
     notifySaved(
       next,
-      `Merged dictionary rules (${mergePreview.stats.newRoles + mergePreview.stats.newTeamInstructions + mergePreview.stats.newPlayerInstructions + mergePreview.stats.newStyleCodes + mergePreview.stats.newGovernanceRules} new).`
+      `Merged dictionary rules (${mergePreview.stats.newRoles + mergePreview.stats.newTeamInstructions + mergePreview.stats.newPlayerInstructions + mergePreview.stats.newStyleCodes + mergePreview.stats.newGovernanceRules} new).`,
     );
   };
 
-  const categoryItemsForPhase = FM27_TEAM_INSTRUCTION_CATALOG.filter((c) => c.phase === tiBindPhase);
+  const categoryItemsForPhase = FM27_TEAM_INSTRUCTION_CATALOG.filter(
+    (c) => c.phase === tiBindPhase,
+  );
   const activeCatalogOptions =
     categoryItemsForPhase.find((c) => c.category === tiBindCategory)?.options ||
     categoryItemsForPhase[0]?.options ||
@@ -454,12 +448,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 downloadTextFile(
                   `fm27-role-rules-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                   exportDictionaryJson(dict),
-                  'application/json'
+                  'application/json',
                 )
               }
               className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/95 px-3.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" /> {PLAYER_COPY.calibration.exportRules}
+              <Download className="h-3.5 w-3.5 text-emerald-400" />{' '}
+              {PLAYER_COPY.calibration.exportRules}
             </button>
             <button
               type="button"
@@ -474,17 +469,30 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
         {/* Segmented Tab Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-slate-900/70 border border-slate-800/80" role="tablist">
+          <div
+            className="inline-flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-slate-900/70 border border-slate-800/80"
+            role="tablist"
+          >
             {(
               [
-                { id: 'roles', label: PLAYER_COPY.calibration.tabs.roles, icon: Shield, count: mappingCounts.roles },
+                {
+                  id: 'roles',
+                  label: PLAYER_COPY.calibration.tabs.roles,
+                  icon: Shield,
+                  count: mappingCounts.roles,
+                },
                 {
                   id: 'instructions',
                   label: PLAYER_COPY.calibration.tabs.instructions,
                   icon: Sliders,
                   count: mappingCounts.teamInstructions + mappingCounts.playerInstructions,
                 },
-                { id: 'diff', label: PLAYER_COPY.calibration.tabs.diff, icon: GitCompare, count: null },
+                {
+                  id: 'diff',
+                  label: PLAYER_COPY.calibration.tabs.diff,
+                  icon: GitCompare,
+                  count: null,
+                },
                 {
                   id: 'governance',
                   label: PLAYER_COPY.calibration.tabs.governance,
@@ -864,11 +872,11 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           dict,
                           activeTactic.teamInstructions!.styleCode!,
                           e.target.value,
-                          'user_confirmed'
+                          'user_confirmed',
                         );
                         notifySaved(
                           next,
-                          `Mapped styleCode ${activeTactic.teamInstructions!.styleCode} → ${e.target.value}`
+                          `Mapped styleCode ${activeTactic.teamInstructions!.styleCode} → ${e.target.value}`,
                         );
                       }}
                       className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
@@ -911,7 +919,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             <span className="text-slate-400">
                               TI[{String(b.index).padStart(2, '0')}]
                             </span>
-                            <span className={isNonZero ? 'text-white font-semibold' : 'text-slate-400'}>
+                            <span
+                              className={isNonZero ? 'text-white font-semibold' : 'text-slate-400'}
+                            >
                               {b.hex}
                             </span>
                           </div>
@@ -959,7 +969,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             const nextPhase = e.target.value as TeamInstructionPhase;
                             setTiBindPhase(nextPhase);
                             const firstCat = FM27_TEAM_INSTRUCTION_CATALOG.find(
-                              (c) => c.phase === nextPhase
+                              (c) => c.phase === nextPhase,
                             );
                             if (firstCat) {
                               setTiBindCategory(firstCat.category);
@@ -1026,7 +1036,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 tiBindMatchType,
                                 tiBindPhase,
                                 tiBindCategory,
-                                tiBindLabel
+                                tiBindLabel,
                               )
                             }
                             className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3 font-semibold text-white dark:text-slate-950 whitespace-nowrap"
@@ -1040,8 +1050,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-5 text-xs text-slate-400">
-                  No raw 19-byte Team Instruction vector present in the current save payload. Re-import
-                  your <span className="font-mono">.fm</span> save to capture raw bytes.
+                  No raw 19-byte Team Instruction vector present in the current save payload.
+                  Re-import your <span className="font-mono">.fm</span> save to capture raw bytes.
                 </div>
               )}
 
@@ -1148,7 +1158,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             const decodedPi = decodePlayerInstructionsFromDictionary(
                               dict,
                               [u],
-                              selectedPiPhase
+                              selectedPiPhase,
                             );
                             const currentLabel = decodedPi.decodedLabels[0] || '';
                             return (
@@ -1272,8 +1282,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     saves in your Career Journey) to run a binary diff.
                   </p>
                   <p className="type-body text-slate-500">
-                    Tip: Change one IP/OOP role or one Team Instruction in FM27, save to a test slot,
-                    and drop it here—your active career stays untouched.
+                    Tip: Change one IP/OOP role or one Team Instruction in FM27, save to a test
+                    slot, and drop it here—your active career stays untouched.
                   </p>
                 </div>
               ) : (
@@ -1327,7 +1337,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 });
                                 notifySaved(
                                   next,
-                                  `Diff-calibrated ${d.position} ${d.phase.toUpperCase()} (${d.afterCoreSig}) → ${e.target.value}`
+                                  `Diff-calibrated ${d.position} ${d.phase.toUpperCase()} (${d.afterCoreSig}) → ${e.target.value}`,
                                 );
                               }}
                               className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
@@ -1397,7 +1407,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {diffReport.teamInstructionByteDiffs.length > 0 && (
                     <div className="space-y-2">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                        Changed Team Instruction Bytes ({diffReport.teamInstructionByteDiffs.length})
+                        Changed Team Instruction Bytes ({diffReport.teamInstructionByteDiffs.length}
+                        )
                       </h4>
                       <div className="divide-y divide-slate-800 rounded-lg border border-slate-800">
                         {diffReport.teamInstructionByteDiffs.map((td, i) => (
@@ -1534,7 +1545,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                       g.anchorLabel,
                                       g.relOffset,
                                       govBindTarget,
-                                      govBindEncoding
+                                      govBindEncoding,
                                     )
                                   }
                                   className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-micro font-medium text-emerald-300 hover:border-emerald-500/50"
@@ -1638,7 +1649,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       downloadTextFile(
                         `fm27-binary-dictionary-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                         exportDictionaryJson(dict),
-                        'application/json'
+                        'application/json',
                       )
                     }
                     className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap cursor-pointer"

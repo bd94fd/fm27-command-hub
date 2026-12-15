@@ -116,11 +116,7 @@ test('staff expiry uses one shared 190-day window and never flags unreadable dat
 });
 
 test('computeWeeklyStaffPayroll sums wages and refuses to fake a total when a wage is missing', () => {
-  const complete = computeWeeklyStaffPayroll([
-    { wagePw: 400 },
-    { wagePw: 250 },
-    { wagePw: 300 },
-  ]);
+  const complete = computeWeeklyStaffPayroll([{ wagePw: 400 }, { wagePw: 250 }, { wagePw: 300 }]);
   assert.equal(complete.totalWeekly, 950);
   assert.equal(complete.missingWageCount, 0);
   assert.equal(formatWeeklyStaffPayroll(complete), '£950/wk');
@@ -129,10 +125,7 @@ test('computeWeeklyStaffPayroll sums wages and refuses to fake a total when a wa
   assert.equal(partial.totalWeekly, null);
   assert.equal(partial.knownWeekly, 400);
   assert.equal(partial.missingWageCount, 2);
-  assert.equal(
-    formatWeeklyStaffPayroll(partial),
-    '£400/wk known (2 of 3 without wage)'
-  );
+  assert.equal(formatWeeklyStaffPayroll(partial), '£400/wk known (2 of 3 without wage)');
 
   const allMissing = computeWeeklyStaffPayroll([{ wagePw: null }, {}]);
   assert.equal(formatWeeklyStaffPayroll(allMissing), '--');
@@ -165,10 +158,7 @@ test('board/executive staff without contracts do not inflate the missing-wage co
   ]);
   assert.equal(partialWithBoard.staffCount, 2);
   assert.equal(partialWithBoard.missingWageCount, 1);
-  assert.equal(
-    formatWeeklyStaffPayroll(partialWithBoard),
-    '£450/wk known (1 of 2 without wage)'
-  );
+  assert.equal(formatWeeklyStaffPayroll(partialWithBoard), '£450/wk known (1 of 2 without wage)');
 });
 
 test('formatStaffJobRatings prints the six Preferred Jobs and dashes unreadable ones', () => {
@@ -181,19 +171,17 @@ test('formatStaffJobRatings prints the six Preferred Jobs and dashes unreadable 
       physio: 3,
       sports_scientist: 9,
     }),
-    'Fit 12/GK 4/Set 17/Loan --/Phy 3/Sci 9'
+    'Fit 12/GK 4/Set 17/Loan --/Phy 3/Sci 9',
   );
   assert.equal(formatStaffJobRatings(null), '--');
   assert.equal(formatStaffJobRatings(undefined), '--');
 });
 
-
-
 function makeStaff(
   role: string,
   overrides: Omit<Partial<StaffRecord>, 'attributes'> & {
     attributes?: Partial<StaffAttributes>;
-  } = {}
+  } = {},
 ): StaffRecord {
   return {
     id: overrides.id ?? `staff-${role}`,
@@ -214,9 +202,7 @@ function makeStaff(
 }
 
 test('FM job eligibility separates coaching, recruitment, medical, and board roles', () => {
-  const cases: Array<
-    [string, 'coaching' | 'recruitment' | 'medical' | 'board']
-  > = [
+  const cases: Array<[string, 'coaching' | 'recruitment' | 'medical' | 'board']> = [
     ['Manager', 'coaching'],
     ['Assistant Manager', 'coaching'],
     ['First Team Coach', 'coaching'],
@@ -243,7 +229,7 @@ test('FM job eligibility separates coaching, recruitment, medical, and board rol
     assert.equal(
       resolveStaffJobEligibility(makeStaff(role)),
       expected,
-      `${role} should be ${expected}`
+      `${role} should be ${expected}`,
     );
   }
 });
@@ -285,11 +271,13 @@ test('board and executive roles are labelled BOARD and never lead a training uni
   const manager = makeStaff('Manager', { name: 'Real Manager' });
 
   for (const row of buildCoachingCategoryMatrix([chair, manager])) {
-    assert.notEqual(row.leadCoachName, 'Elite Chair', `${row.label} must not be led by a chairperson`);
+    assert.notEqual(
+      row.leadCoachName,
+      'Elite Chair',
+      `${row.label} must not be led by a chairperson`,
+    );
   }
-  const attacking = buildUnifiedStaffMatrix([chair, manager]).find(
-    (row) => row.key === 'att_tech'
-  );
+  const attacking = buildUnifiedStaffMatrix([chair, manager]).find((row) => row.key === 'att_tech');
   assert.equal(attacking?.leadStaffName, 'Real Manager');
   const depts = evaluateBackroomDepartmentEfficiency([chair, manager]);
   assert.equal(depts.find((d) => d.departmentId === 'attacking')?.leadStaffName, 'Real Manager');
@@ -429,13 +417,11 @@ test('one coach leading 3+ pitch units is flagged Heavy even when qualified staf
         authority: 12,
         motivating: 12,
       },
-    })
+    }),
   );
 
   const matrix = buildCoachingCategoryMatrix([manager, ...deputies]);
-  const managerRows = matrix.filter(
-    (row) => row.leadCoachName === 'Overloaded Manager'
-  );
+  const managerRows = matrix.filter((row) => row.leadCoachName === 'Overloaded Manager');
   assert.ok(managerRows.length >= 3, 'the manager must win at least three units');
   for (const row of managerRows) {
     assert.equal(row.leadUnitCount, managerRows.length);
@@ -444,7 +430,7 @@ test('one coach leading 3+ pitch units is flagged Heavy even when qualified staf
   assert.equal(
     matrix.some((row) => row.workload === 'Light'),
     false,
-    'a 3+ unit lead must never leave any unit looking Light'
+    'a 3+ unit lead must never leave any unit looking Light',
   );
 });
 
@@ -512,13 +498,23 @@ test('headline rating scores each person on their actual department first', () =
     },
   });
   assert.doesNotMatch(getHeadlineStaffRoleRating(manager).label, /Medical/);
-  assert.match(getHeadlineStaffRoleRating(manager).label, /Attacking|Defending|Possession|Set Pieces|Fitness|Goalkeeping/);
+  assert.match(
+    getHeadlineStaffRoleRating(manager).label,
+    /Attacking|Defending|Possession|Set Pieces|Fitness|Goalkeeping/,
+  );
 });
 
 test('unified matrix merges pitch, scouting, and medical onto one star scale', () => {
   const manager = makeStaff('Manager', {
     name: 'Manager',
-    attributes: { attacking: 18, technical: 18, tactical: 18, determination: 18, authority: 18, motivating: 18 },
+    attributes: {
+      attacking: 18,
+      technical: 18,
+      tactical: 18,
+      determination: 18,
+      authority: 18,
+      motivating: 18,
+    },
   });
   const scout = makeStaff('Chief Scout', {
     name: 'Chief Scout',
@@ -538,7 +534,11 @@ test('unified matrix merges pitch, scouting, and medical onto one star scale', (
 });
 
 test('Staff KPI summary reuses payroll, expiry, and department selectors', () => {
-  const expiring = makeStaff('Coach', { name: 'Expiring Coach', expires: '30/06/2028', wagePw: 400 });
+  const expiring = makeStaff('Coach', {
+    name: 'Expiring Coach',
+    expires: '30/06/2028',
+    wagePw: 400,
+  });
   const longDeal = makeStaff('Physio', { name: 'Long Physio', expires: '30/06/2031', wagePw: 300 });
 
   const kpi = computeStaffKpiSummary([expiring, longDeal], '15/02/2028');
@@ -557,7 +557,10 @@ test('Staff KPI summary reuses payroll, expiry, and department selectors', () =>
 });
 
 test('Preferred Job Affinity caption never reads as a skill score', () => {
-  assert.match(PREFERRED_JOB_AFFINITY_CAPTION, /^Preferred Job Affinity \(0–20, NOT coaching\/scouting ability/);
+  assert.match(
+    PREFERRED_JOB_AFFINITY_CAPTION,
+    /^Preferred Job Affinity \(0–20, NOT coaching\/scouting ability/,
+  );
   assert.match(PREFERRED_JOB_AFFINITY_CAPTION, /do NOT treat 20\/20 as elite skill/);
   assert.match(PREFERRED_JOB_AFFINITY_CAPTION, /1\/20 on a Scout\/Manager as poor performance/);
 });
@@ -574,8 +577,5 @@ test('formatStaffJobRatings includes extended fmsave 0.14.7 preferred job rating
     manager: 18,
     scout: 15,
   });
-  assert.equal(
-    formatted,
-    'Fit 10/GK 4/Set 12/Loan 8/Phy 2/Sci 3/DoF 16/Mgr 18/Scout 15'
-  );
+  assert.equal(formatted, 'Fit 10/GK 4/Set 12/Loan 8/Phy 2/Sci 3/DoF 16/Mgr 18/Scout 15');
 });

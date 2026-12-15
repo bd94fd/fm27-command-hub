@@ -40,29 +40,20 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
 }) => {
   const { visible, overflow } = partitionStatusPills(pills, maxVisible);
   const popoverId = useId();
-  const {
-    open,
-    isNarrow,
-    coords,
-    triggerRef,
-    panelRef,
-    closePopover,
-    togglePopover,
-  } = useAnchoredPopover({
-    maxWidth: POPOVER_WIDTH,
-    align: 'left',
-    estimatedHeight: 160,
-    offset: 8,
-  });
+  const { open, isNarrow, coords, triggerRef, panelRef, closePopover, togglePopover } =
+    useAnchoredPopover({
+      maxWidth: POPOVER_WIDTH,
+      align: 'left',
+      estimatedHeight: 160,
+      offset: 8,
+    });
 
   if (visible.length === 0 && overflow.length === 0 && !trailingSlot) {
     return null;
   }
 
   const pillSizeCls =
-    size === 'sm'
-      ? 'px-2 py-0.5 text-xs font-semibold'
-      : 'px-1.5 py-0.5 text-2xs font-bold';
+    size === 'sm' ? 'px-2 py-0.5 text-xs font-semibold' : 'px-1.5 py-0.5 text-2xs font-bold';
 
   const overflowContent = (
     <div className="space-y-2">
@@ -87,7 +78,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
             <span
               aria-label={pill.ariaLabel}
               className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-bold whitespace-nowrap ${getStatusBadgeClass(
-                pill.tone
+                pill.tone,
               )}`}
             >
               {pill.label}
@@ -98,7 +89,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
               </span>
             )}
           </div>
-        )
+        ),
       )}
     </div>
   );
@@ -111,7 +102,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
           aria-label={pill.ariaLabel}
           title={pill.title ?? pill.ariaLabel}
           className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
-            pill.tone
+            pill.tone,
           )}`}
         >
           {pill.label}
@@ -172,7 +163,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                   </div>
                   {overflowContent}
                 </div>,
-                document.body
+                document.body,
               )
             : null}
 
@@ -195,7 +186,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                     {overflowContent}
                   </MobileSheetFrame>
                 </div>,
-                document.body
+                document.body,
               )
             : null}
         </>

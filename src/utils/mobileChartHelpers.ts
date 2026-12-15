@@ -4,10 +4,7 @@ import { parseScoreGoals } from './matchScopeHelpers';
 export type ChartViewMode = 'chart' | 'list';
 
 export type ScatterExplorerPresetKey =
-  | 'ageValue'
-  | 'attackOutput'
-  | 'transitionEngine'
-  | 'valueEfficiency';
+  'ageValue' | 'attackOutput' | 'transitionEngine' | 'valueEfficiency';
 
 export interface ResponsiveChartBox {
   width: number;
@@ -31,7 +28,7 @@ export interface ResponsiveChartBox {
  */
 export function getResponsiveChartBox(
   kind: 'scatter' | 'xgTrend' | 'sparkline',
-  isMobile: boolean
+  isMobile: boolean,
 ): ResponsiveChartBox {
   if (kind === 'xgTrend') {
     const width = isMobile ? 360 : 540;
@@ -116,10 +113,7 @@ export interface PaddedRadialViewBox {
  * Pads radial SVG viewBoxes symmetrically so outer axis/slice labels never clip
  * or overflow horizontally on 360px phones (eliminating `overflow-visible` leaks).
  */
-export function getPaddedRadialViewBox(
-  size: number,
-  pad = 28
-): PaddedRadialViewBox {
+export function getPaddedRadialViewBox(size: number, pad = 28): PaddedRadialViewBox {
   const safeSize = Math.max(120, Math.round(size));
   const safePad = Math.max(0, Math.round(pad));
   const fullSize = safeSize + safePad * 2;
@@ -139,7 +133,7 @@ export function getPaddedRadialViewBox(
 export function resolveTouchTooltipSelection<T>(
   pinned: T | null,
   hovered: T | null,
-  fallback: T | null = null
+  fallback: T | null = null,
 ): T | null {
   return hovered ?? pinned ?? fallback;
 }
@@ -159,7 +153,7 @@ export function classifyScatterQuadrant(
   xVal: number,
   yVal: number,
   midX: number,
-  midY: number
+  midY: number,
 ): { label: string; tone: 'emerald' | 'sky' | 'amber' | 'rose' } {
   const highX = xVal >= midX;
   const highY = yVal >= midY;
@@ -198,7 +192,7 @@ export function rankScatterExplorerPlayers(
   getX: (p: PlayerRecord) => number,
   getY: (p: PlayerRecord) => number,
   midX: number,
-  midY: number
+  midY: number,
 ): RankedScatterRow[] {
   const safeMidX = Math.max(1, Math.abs(midX));
   const safeMidY = Math.max(0.01, Math.abs(midY));
@@ -253,7 +247,7 @@ export interface RankedAgeValueRow {
 export function rankAgeValuePlayers(
   players: PlayerRecord[],
   getX: (p: PlayerRecord) => number,
-  getY: (p: PlayerRecord) => number
+  getY: (p: PlayerRecord) => number,
 ): RankedAgeValueRow[] {
   const rows = players.map((player) => ({
     player,
@@ -281,7 +275,7 @@ export interface XgMomentumRankedRow {
 
 export function describeMatchXgVerdict(
   xgDiff: number,
-  finishingDelta: number
+  finishingDelta: number,
 ): { verdict: string; tone: 'emerald' | 'sky' | 'amber' | 'rose' } {
   if (xgDiff >= 0.75 && finishingDelta >= -0.25) {
     return {
@@ -318,7 +312,7 @@ export function describeMatchXgVerdict(
  * and plain-English football explanation for mobile scanning.
  */
 export function buildXgMomentumRankedRows(
-  xgMatchesChronological: MatchLogEntry[]
+  xgMatchesChronological: MatchLogEntry[],
 ): XgMomentumRankedRow[] {
   return [...xgMatchesChronological].reverse().map((match) => {
     const [goalsFor, goalsAgainst] = parseScoreGoals(match.score);

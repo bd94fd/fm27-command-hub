@@ -82,7 +82,7 @@ function makeSyntheticPlayer(id: string, name: string, position: string): Player
 }
 
 function makeTarget(
-  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string }
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
 ): RecruitmentTarget {
   return {
     age: 23,
@@ -109,7 +109,7 @@ function makeTarget(
 
 function makeAdviceItem(
   target: RecruitmentTarget,
-  overrides: Partial<ShortlistTargetAdvice> = {}
+  overrides: Partial<ShortlistTargetAdvice> = {},
 ): ShortlistTargetAdvice {
   return {
     target,
@@ -198,7 +198,22 @@ function makeShortlistAudit(items: ShortlistTargetAdvice[]): ShortlistAuditSumma
 function findNestedInteractiveElements(html: string): string[] {
   const violations: string[] = [];
   const stack: Array<{ tag: string; interactive: boolean }> = [];
-  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+  const voidTags = new Set([
+    'area',
+    'base',
+    'br',
+    'col',
+    'embed',
+    'hr',
+    'img',
+    'input',
+    'link',
+    'meta',
+    'param',
+    'source',
+    'track',
+    'wbr',
+  ]);
   const tagRegex = /<\/?([a-zA-Z0-9-]+)([^>]*)>/g;
 
   let match: RegExpExecArray | null;
@@ -282,7 +297,7 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
       handleToggleTrack: () => {},
       handleToggleCompareTray: () => {},
       compareTrayTargets: [],
-    })
+    }),
   );
 
   // Zero role="button" containers and zero nested interactive controls anywhere
@@ -290,12 +305,16 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
   assert.deepEqual(
     findNestedInteractiveElements(html),
     [],
-    'Rendered shortlist view must not contain nested interactive elements'
+    'Rendered shortlist view must not contain nested interactive elements',
   );
 
   // Both primary card and near-miss card render as <article class="relative ...">
   const articles = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
-  assert.equal(articles.length, 2, 'Expected 1 primary shortlist <article> and 1 near-miss <article>');
+  assert.equal(
+    articles.length,
+    2,
+    'Expected 1 primary shortlist <article> and 1 near-miss <article>',
+  );
 
   const [primaryArticle, nearMissArticle] = articles;
   assert.match(primaryArticle, /^<article\s+class="relative\b/);
@@ -304,7 +323,7 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
   // Primary card: native stretched button inside <h4> with focus-visible ring
   assert.match(
     primaryArticle,
-    /<h4\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h4>/
+    /<h4\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h4>/,
   );
 
   // Primary card: actions bar has relative z-10 and all four action buttons preserved
@@ -317,7 +336,7 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
   // Near-miss card: native stretched button for player name with focus-visible ring
   assert.match(
     nearMissArticle,
-    /<button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Tomasz Zielinski<\/button>/
+    /<button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Tomasz Zielinski<\/button>/,
   );
 
   // Near-miss card: actions bar has relative z-10 and both action buttons preserved
@@ -352,7 +371,7 @@ test('ShortlistView reflects pinned and compare-tray button states on semantic p
       handleToggleTrack: () => {},
       handleToggleCompareTray: () => {},
       compareTrayTargets: [target],
-    })
+    }),
   );
 
   assert.deepEqual(findNestedInteractiveElements(html), []);

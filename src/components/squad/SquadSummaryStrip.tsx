@@ -1,9 +1,6 @@
 import React from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type {
-  AvailabilityFilter,
-  SquadSummaryStats,
-} from '../../utils/squadViewHelpers';
+import type { AvailabilityFilter, SquadSummaryStats } from '../../utils/squadViewHelpers';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { useCurrency } from '../../context/CurrencyContext';
 
@@ -26,10 +23,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
         </span>
         {summary.avgAge !== null && (
           <span>
-            Avg Age{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {summary.avgAge}
-            </strong>
+            Avg Age <strong className="text-slate-800 dark:text-slate-200">{summary.avgAge}</strong>
           </span>
         )}
         {summary.totalWagePw > 0 && (
@@ -47,9 +41,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
           <button
             type="button"
             onClick={() =>
-              setAvailabilityFilter((v) =>
-                v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'
-              )
+              setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
             }
             className="min-h-[36px] px-2 rounded-md bg-rose-500/15 border border-rose-500/35 text-2xs font-semibold inline-flex items-center text-rose-300 cursor-pointer"
           >
@@ -60,9 +52,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
           <button
             type="button"
             onClick={() =>
-              setAvailabilityFilter((v) =>
-                v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'
-              )
+              setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
             }
             className="min-h-[36px] px-2 rounded-md bg-amber-500/15 border border-amber-500/35 text-2xs font-semibold inline-flex items-center text-amber-300 cursor-pointer"
           >
@@ -72,9 +62,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
         {summary.expiringSoonCount > 0 && (
           <button
             type="button"
-            onClick={() =>
-              setAvailabilityFilter((v) => (v === 'EXPIRING' ? 'ALL' : 'EXPIRING'))
-            }
+            onClick={() => setAvailabilityFilter((v) => (v === 'EXPIRING' ? 'ALL' : 'EXPIRING'))}
             className="min-h-[36px] px-2 rounded-md bg-amber-500/15 border border-amber-500/35 text-2xs font-semibold inline-flex items-center text-amber-200 cursor-pointer"
           >
             {summary.expiringSoonCount} Expiring ≤6m

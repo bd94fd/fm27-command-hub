@@ -12,9 +12,7 @@ import React from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
-import {
-  buildPlayerCardSignals,
-} from '../../utils/mobilePlayerCardSignals';
+import { buildPlayerCardSignals } from '../../utils/mobilePlayerCardSignals';
 import {
   STATUS_PILL_CAPS,
   STATUS_PRIORITY,
@@ -79,7 +77,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
       monthsLeft,
       isSurplus,
     },
-    { maxSignals: Number.POSITIVE_INFINITY }
+    { maxSignals: Number.POSITIVE_INFINITY },
   );
 
   const statusPills: PrioritizedStatusPill[] = [
@@ -188,7 +186,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
             {activeSortBadge && (
               <span
                 className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 whitespace-nowrap ${getStatusBadgeClass(
-                  'neutral'
+                  'neutral',
                 )}`}
               >
                 <span className="text-2xs uppercase text-slate-500 dark:text-slate-400 font-semibold">

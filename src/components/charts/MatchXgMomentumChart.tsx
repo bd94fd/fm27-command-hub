@@ -1,9 +1,9 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
-import { SectionHeading } from "../ui/SectionHeading";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { MatchLogEntry } from "../../types/fm27";
-import { getTabPanelProps } from "../../hooks/useRovingTablist";
-import { nextWindowLimit, takeLeadingWindow, takeTrailingWindow } from "../../utils/listWindow";
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { MatchLogEntry } from '../../types/fm27';
+import { getTabPanelProps } from '../../hooks/useRovingTablist';
+import { nextWindowLimit, takeLeadingWindow, takeTrailingWindow } from '../../utils/listWindow';
 import {
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
@@ -12,17 +12,14 @@ import {
   MatchCompetitionFilter,
   matchesEntryCompetitionFilter,
   parseScoreGoals,
-} from "../../utils/matchScopeHelpers";
+} from '../../utils/matchScopeHelpers';
 import {
   buildXgMomentumRankedRows,
   describeMatchXgVerdict,
   getResponsiveChartBox,
   type ChartViewMode,
-} from "../../utils/mobileChartHelpers";
-import {
-  ChartRankedListToggle,
-  useCompactChartViewport,
-} from "../ChartRankedListToggle";
+} from '../../utils/mobileChartHelpers';
+import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
 
 export interface MatchXgMomentumChartProps {
   matches: MatchLogEntry[];
@@ -52,7 +49,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
   const { seasons, currentSeason } = useMemo(
     () => extractMatchSeasons(matches, saveDate),
-    [matches, saveDate]
+    [matches, saveDate],
   );
 
   const [internalSeason, setInternalSeason] = useState<string>('');
@@ -102,19 +99,13 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = useMemo(
-    () =>
-      seasonMatches.filter((m) =>
-        matchesEntryCompetitionFilter(m, activeScope, seasonMatches)
-      ),
-    [seasonMatches, activeScope]
+    () => seasonMatches.filter((m) => matchesEntryCompetitionFilter(m, activeScope, seasonMatches)),
+    [seasonMatches, activeScope],
   );
 
   const xgMatches = useMemo(
-    () =>
-      filtered.filter(
-        (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number'
-      ),
-    [filtered]
+    () => filtered.filter((m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number'),
+    [filtered],
   );
 
   // Hundreds of plotted markers in a 350 px wide SVG overlap into noise and cost
@@ -123,13 +114,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   const plotLimit = isMobile ? 30 : 60;
   const plotMatches = useMemo(
     () => takeTrailingWindow(xgMatches, plotLimit),
-    [xgMatches, plotLimit]
+    [xgMatches, plotLimit],
   );
 
-  const rankedRows = useMemo(
-    () => buildXgMomentumRankedRows(xgMatches),
-    [xgMatches]
-  );
+  const rankedRows = useMemo(() => buildXgMomentumRankedRows(xgMatches), [xgMatches]);
 
   // The list view renders one card per match inside a fixed-height scroller, so a
   // long career would build hundreds of hidden rows. Show a page at a time.
@@ -139,7 +127,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   }, [activeSeason, activeScope]);
   const visibleRankedRows = useMemo(
     () => takeLeadingWindow(rankedRows, visibleRowLimit),
-    [rankedRows, visibleRowLimit]
+    [rankedRows, visibleRowLimit],
   );
 
   const totals = useMemo(() => {
@@ -184,10 +172,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   const box = getResponsiveChartBox('xgTrend', isMobile);
   const { width, height, padL, padR, padT, plotW, plotH } = box;
 
-  const maxXg = Math.max(
-    2.5,
-    ...plotMatches.map((m) => Math.max(m.xGFor || 0, m.xGAgainst || 0))
-  );
+  const maxXg = Math.max(2.5, ...plotMatches.map((m) => Math.max(m.xGFor || 0, m.xGAgainst || 0)));
   const yCeiling = Math.ceil(maxXg * 2) / 2;
 
   const mapX = (idx: number, count: number) =>
@@ -199,13 +184,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
     .map((m, idx) => `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGFor || 0).toFixed(1)}`)
     .join(' ');
   const xgAgLine = plotMatches
-    .map((m, idx) => `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGAgainst || 0).toFixed(1)}`)
+    .map(
+      (m, idx) =>
+        `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGAgainst || 0).toFixed(1)}`,
+    )
     .join(' ');
 
   const hitColWidth =
-    plotMatches.length > 1
-      ? Math.max(14, plotW / (plotMatches.length - 1))
-      : plotW;
+    plotMatches.length > 1 ? Math.max(14, plotW / (plotMatches.length - 1)) : plotW;
 
   const scopeTabs: Array<{ id: MatchCompetitionFilter; label: string; count: number }> = [
     { id: 'competitive', label: 'Competitive', count: scopeCounts.competitive },
@@ -317,8 +303,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
-                {tab.label}{' '}
-                <span className="font-mono text-2xs opacity-75">({tab.count})</span>
+                {tab.label} <span className="font-mono text-2xs opacity-75">({tab.count})</span>
               </button>
             ))}
           </div>
@@ -328,7 +313,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 <span className="h-0.5 w-3.5 bg-emerald-400 inline-block" /> xG For
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3.5 border-t-2 border-dashed border-rose-400 inline-block" /> xG Against
+                <span className="h-0.5 w-3.5 border-t-2 border-dashed border-rose-400 inline-block" />{' '}
+                xG Against
               </span>
             </div>
           )}
@@ -337,8 +323,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
       {xgMatches.length < 2 ? (
         <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-          Need at least 2 played matches with xG in this scope ({xgMatches.length} currently available in{' '}
-          {activeSeason === 'ALL' ? 'all seasons' : activeSeason} · {activeScope}).
+          Need at least 2 played matches with xG in this scope ({xgMatches.length} currently
+          available in {activeSeason === 'ALL' ? 'all seasons' : activeSeason} · {activeScope}).
         </div>
       ) : effectiveViewMode === 'list' ? (
         <div
@@ -388,7 +374,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                   </div>
                   <span
                     className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${verdictToneClass(
-                      row.verdictTone
+                      row.verdictTone,
                     )}`}
                   >
                     {row.verdict}
@@ -424,7 +410,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           )}
         </div>
       ) : (
-        <div {...(!hideRankedListToggle ? getTabPanelProps(viewTogglePrefix, 'chart') : {})} className="space-y-3">
+        <div
+          {...(!hideRankedListToggle ? getTabPanelProps(viewTogglePrefix, 'chart') : {})}
+          className="space-y-3"
+        >
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
@@ -480,21 +469,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               const yAg = mapY(m.xGAgainst || 0);
               const isSel = selectedMatch?.id === m.id;
               const resultColor =
-                m.result === 'W'
-                  ? '#10b981'
-                  : m.result === 'D'
-                    ? '#f59e0b'
-                    : '#f43f5e';
-              const labelStep = Math.max(
-                1,
-                Math.floor(plotMatches.length / (isMobile ? 4 : 5))
-              );
+                m.result === 'W' ? '#10b981' : m.result === 'D' ? '#f59e0b' : '#f43f5e';
+              const labelStep = Math.max(1, Math.floor(plotMatches.length / (isMobile ? 4 : 5)));
               return (
-                <g
-                  key={m.id}
-                  onClick={() => setSelectedId(m.id)}
-                  className="cursor-pointer"
-                >
+                <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
                   {/* Full-height invisible touch strip for reliable mobile taps */}
                   <rect
                     x={x - hitColWidth / 2}
@@ -524,15 +502,17 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                   <circle
                     cx={x}
                     cy={yAg}
-                    r={isSel ? Math.max(4.5, box.selectedDotRadius - 0.5) : Math.max(3, box.dotRadius - 0.5)}
+                    r={
+                      isSel
+                        ? Math.max(4.5, box.selectedDotRadius - 0.5)
+                        : Math.max(3, box.dotRadius - 0.5)
+                    }
                     fill="#f43f5e"
                     stroke={isSel ? '#ffffff' : '#4c0519'}
                     strokeWidth={isSel ? 1.8 : 1}
                   />
                   <circle cx={x} cy={height - 18} r={isSel ? 4.2 : 3.5} fill={resultColor} />
-                  {(idx === 0 ||
-                    idx === plotMatches.length - 1 ||
-                    idx % labelStep === 0) && (
+                  {(idx === 0 || idx === plotMatches.length - 1 || idx % labelStep === 0) && (
                     <text
                       x={x}
                       y={height - 4}
@@ -549,96 +529,101 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
           {plotMatches.length < xgMatches.length && (
             <p className="pt-1 type-body text-slate-400">
-              Chart plots the latest {plotMatches.length} of {xgMatches.length} matches in scope. Totals above and the Match List cover all of them.
+              Chart plots the latest {plotMatches.length} of {xgMatches.length} matches in scope.
+              Totals above and the Match List cover all of them.
             </p>
           )}
 
-          {selectedMatch && (() => {
-            const selBucket = classifyMatchEntryBucket(selectedMatch, matches);
-            const bucketBadgeClass =
-              selBucket === 'league'
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                : selBucket === 'cup'
-                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-            const [gf] = parseScoreGoals(selectedMatch.score);
-            const xgF = selectedMatch.xGFor ?? 0;
-            const xgA = selectedMatch.xGAgainst ?? 0;
-            const verdict = describeMatchXgVerdict(xgF - xgA, gf - xgF);
+          {selectedMatch &&
+            (() => {
+              const selBucket = classifyMatchEntryBucket(selectedMatch, matches);
+              const bucketBadgeClass =
+                selBucket === 'league'
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                  : selBucket === 'cup'
+                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+              const [gf] = parseScoreGoals(selectedMatch.score);
+              const xgF = selectedMatch.xGFor ?? 0;
+              const xgA = selectedMatch.xGAgainst ?? 0;
+              const verdict = describeMatchXgVerdict(xgF - xgA, gf - xgF);
 
-            return (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5 space-y-2 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-slate-200 min-w-0">
-                    <span className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${bucketBadgeClass}`}>
-                      {formatCompetitionBucketTag(selBucket)}
-                    </span>
-                    <span className="font-mono text-slate-400 shrink-0">{selectedMatch.date}</span>
-                    <span className="font-semibold text-white break-words">
-                      vs {selectedMatch.opponent} ({selectedMatch.venue})
-                    </span>
+              return (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-slate-200 min-w-0">
+                      <span
+                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${bucketBadgeClass}`}
+                      >
+                        {formatCompetitionBucketTag(selBucket)}
+                      </span>
+                      <span className="font-mono text-slate-400 shrink-0">
+                        {selectedMatch.date}
+                      </span>
+                      <span className="font-semibold text-white break-words">
+                        vs {selectedMatch.opponent} ({selectedMatch.venue})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        aria-label="Previous match"
+                        disabled={selectedIndex <= 0}
+                        onClick={() => {
+                          if (selectedIndex > 0) setSelectedId(plotMatches[selectedIndex - 1].id);
+                        }}
+                        className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next match"
+                        disabled={selectedIndex >= plotMatches.length - 1}
+                        onClick={() => {
+                          if (selectedIndex < plotMatches.length - 1) {
+                            setSelectedId(plotMatches[selectedIndex + 1].id);
+                          }
+                        }}
+                        className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      aria-label="Previous match"
-                      disabled={selectedIndex <= 0}
-                      onClick={() => {
-                        if (selectedIndex > 0) setSelectedId(plotMatches[selectedIndex - 1].id);
-                      }}
-                      className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Next match"
-                      disabled={selectedIndex >= plotMatches.length - 1}
-                      onClick={() => {
-                        if (selectedIndex < plotMatches.length - 1) {
-                          setSelectedId(plotMatches[selectedIndex + 1].id);
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums text-micro">
+                      <span
+                        className={
+                          selectedMatch.result === 'W'
+                            ? 'text-emerald-400 font-semibold'
+                            : selectedMatch.result === 'D'
+                              ? 'text-amber-300 font-semibold'
+                              : 'text-rose-400 font-semibold'
                         }
-                      }}
-                      className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums text-micro">
+                      >
+                        {selectedMatch.result} {selectedMatch.score}
+                      </span>
+                      <span className="text-emerald-300">
+                        xG {xgF.toFixed(2)}–{xgA.toFixed(2)}
+                      </span>
+                      {selectedMatch.possession != null && (
+                        <span className="text-slate-400">{selectedMatch.possession}% poss</span>
+                      )}
+                    </div>
                     <span
-                      className={
-                        selectedMatch.result === 'W'
-                          ? 'text-emerald-400 font-semibold'
-                          : selectedMatch.result === 'D'
-                            ? 'text-amber-300 font-semibold'
-                            : 'text-rose-400 font-semibold'
-                      }
+                      className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${verdictToneClass(
+                        verdict.tone,
+                      )}`}
                     >
-                      {selectedMatch.result} {selectedMatch.score}
+                      {verdict.verdict}
                     </span>
-                    <span className="text-emerald-300">
-                      xG {xgF.toFixed(2)}–{xgA.toFixed(2)}
-                    </span>
-                    {selectedMatch.possession != null && (
-                      <span className="text-slate-400">{selectedMatch.possession}% poss</span>
-                    )}
                   </div>
-                  <span
-                    className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${verdictToneClass(
-                      verdict.tone
-                    )}`}
-                  >
-                    {verdict.verdict}
-                  </span>
                 </div>
-              </div>
-            );
-          })()}
+              );
+            })()}
         </div>
       )}
     </div>
   );
 };
-

@@ -36,7 +36,7 @@ test('Wave 8 (R81), R131 & R135: mobile sub-tabs and filter bars use single-row 
     assert.match(
       readSrc(rel),
       /flex-nowrap overflow-x-auto/,
-      `${rel} must keep single-row horizontal scrollable chips on mobile`
+      `${rel} must keep single-row horizontal scrollable chips on mobile`,
     );
   }
   assert.match(readSrc('src/components/recruitment/RecruitmentHeader.tsx'), /MobileSubTabBar/);
@@ -44,7 +44,7 @@ test('Wave 8 (R81), R131 & R135: mobile sub-tabs and filter bars use single-row 
   assert.match(
     readSrc('src/components/recruitment/SquadAdviceView.tsx'),
     /CompactListToolbar/,
-    'SquadAdviceView must reuse CompactListToolbar for single-row scrollable chips'
+    'SquadAdviceView must reuse CompactListToolbar for single-row scrollable chips',
   );
 });
 

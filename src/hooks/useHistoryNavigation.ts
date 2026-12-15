@@ -4,10 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  buildSectionHistoryState,
-  buildSectionUrl,
-} from '../utils/navigationUrl';
+import { buildSectionHistoryState, buildSectionUrl } from '../utils/navigationUrl';
 
 const SHEET_STATE_KEY = '__fm27Sheet';
 const TAB_STATE_KEY = '__fm27Tab';
@@ -17,9 +14,7 @@ let sheetSequence = 0;
 function readHistoryState(): Record<string, unknown> {
   if (typeof window === 'undefined') return {};
   const state = window.history.state;
-  return state && typeof state === 'object'
-    ? { ...(state as Record<string, unknown>) }
-    : {};
+  return state && typeof state === 'object' ? { ...(state as Record<string, unknown>) } : {};
 }
 
 function replaceState(state: Record<string, unknown>, url?: string): void {
@@ -116,7 +111,7 @@ function sameSection(a: NavSection, b: NavSection): boolean {
  */
 export function useSectionHistory<S extends NavSection>(
   section: S,
-  onPop: (section: S) => void
+  onPop: (section: S) => void,
 ): { pushSection: (section: S) => void; replaceSection: (section: S) => void } {
   const sectionRef = useRef(section);
   sectionRef.current = section;
@@ -132,7 +127,7 @@ export function useSectionHistory<S extends NavSection>(
     const current = sectionRef.current;
     replaceState(
       sectionState(current, readHistoryState()),
-      buildSectionUrl(window.location.href, current.tab, current.panel)
+      buildSectionUrl(window.location.href, current.tab, current.panel),
     );
     writtenRef.current = current;
 
@@ -141,9 +136,7 @@ export function useSectionHistory<S extends NavSection>(
       const nextTab = state?.[TAB_STATE_KEY];
       if (typeof nextTab !== 'string') return;
       const nextPanel =
-        typeof state?.[PANEL_STATE_KEY] === 'string'
-          ? (state[PANEL_STATE_KEY] as string)
-          : null;
+        typeof state?.[PANEL_STATE_KEY] === 'string' ? (state[PANEL_STATE_KEY] as string) : null;
       const nextMobileHome = Boolean(state?.[HOME_STATE_KEY]);
       const poppedSection: NavSection = {
         tab: nextTab,
@@ -172,7 +165,7 @@ export function useSectionHistory<S extends NavSection>(
     if (writtenRef.current && sameSection(writtenRef.current, current)) return;
     replaceState(
       sectionState(current, readHistoryState()),
-      buildSectionUrl(window.location.href, current.tab, current.panel)
+      buildSectionUrl(window.location.href, current.tab, current.panel),
     );
     writtenRef.current = current;
   }, [section.tab, section.panel, section.mobileHome]);
@@ -183,7 +176,7 @@ export function useSectionHistory<S extends NavSection>(
     if (sameSection(next, sectionRef.current)) return;
     pushState(
       sectionState(next, readHistoryState()),
-      buildSectionUrl(window.location.href, next.tab, next.panel)
+      buildSectionUrl(window.location.href, next.tab, next.panel),
     );
   }, []);
 
@@ -192,7 +185,7 @@ export function useSectionHistory<S extends NavSection>(
     writtenRef.current = next;
     replaceState(
       sectionState(next, readHistoryState()),
-      buildSectionUrl(window.location.href, next.tab, next.panel)
+      buildSectionUrl(window.location.href, next.tab, next.panel),
     );
   }, []);
 

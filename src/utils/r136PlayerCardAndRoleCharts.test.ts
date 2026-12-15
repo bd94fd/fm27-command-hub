@@ -78,7 +78,10 @@ test('R136: buildPlayerCardSignals caps rail at 3 symbols, prioritises bans/inju
     player: makePlayer({ onTrial: true, rating: 0, apps: '0', sharpness: 85 }),
     monthsLeft: 2,
   });
-  assert.equal(trialist.some((s) => s.id.startsWith('contract')), false);
+  assert.equal(
+    trialist.some((s) => s.id.startsWith('contract')),
+    false,
+  );
   assert.equal(trialist[0].id, 'trial');
 
   // Hot form + sharpness warning
@@ -96,7 +99,7 @@ test('R136: buildPlayerCardSignals caps rail at 3 symbols, prioritises bans/inju
   });
   assert.deepEqual(
     cupBanLoan.map((s) => s.id),
-    ['cup-ban', 'contract-warning', 'form-cold']
+    ['cup-ban', 'contract-warning', 'form-cold'],
   );
 
   const surplusOnly = buildPlayerCardSignals({
@@ -105,14 +108,38 @@ test('R136: buildPlayerCardSignals caps rail at 3 symbols, prioritises bans/inju
   });
   assert.deepEqual(
     surplusOnly.map((s) => s.id),
-    ['surplus']
+    ['surplus'],
   );
 });
 
 test('R136: buildPlayerRoleChartProfile tailors verdict & key slices to position/role and falls back honestly under 90 mins', () => {
-  const striker = makePlayer({ id: 'st-1', name: 'Striker A', position: 'ST', minutes: 900, xG: 8.5, goals: 10, rating: 7.4 });
-  const peerSt1 = makePlayer({ id: 'st-2', name: 'Striker B', position: 'ST', minutes: 900, xG: 3.0, goals: 3, rating: 6.7 });
-  const peerSt2 = makePlayer({ id: 'st-3', name: 'Striker C', position: 'ST', minutes: 900, xG: 4.5, goals: 4, rating: 6.9 });
+  const striker = makePlayer({
+    id: 'st-1',
+    name: 'Striker A',
+    position: 'ST',
+    minutes: 900,
+    xG: 8.5,
+    goals: 10,
+    rating: 7.4,
+  });
+  const peerSt1 = makePlayer({
+    id: 'st-2',
+    name: 'Striker B',
+    position: 'ST',
+    minutes: 900,
+    xG: 3.0,
+    goals: 3,
+    rating: 6.7,
+  });
+  const peerSt2 = makePlayer({
+    id: 'st-3',
+    name: 'Striker C',
+    position: 'ST',
+    minutes: 900,
+    xG: 4.5,
+    goals: 4,
+    rating: 6.9,
+  });
   const squad = [striker, peerSt1, peerSt2];
 
   const profile = buildPlayerRoleChartProfile(
@@ -120,7 +147,7 @@ test('R136: buildPlayerRoleChartProfile tailors verdict & key slices to position
     squad,
     null,
     'Advanced Forward',
-    'Pressing Forward'
+    'Pressing Forward',
   );
   assert.equal(profile.mode, 'match_output');
   assert.equal(profile.positionGroup, 'FWD');
@@ -129,21 +156,43 @@ test('R136: buildPlayerRoleChartProfile tailors verdict & key slices to position
   assert.ok(profile.strengths.length >= 1);
 
   // GK, DEF, and MID fallback branches
-  const gk = makePlayer({ id: 'gk-1', position: 'GK', minutes: 0, apps: '0', attributes: { reflexes: 15, handling: 14, aerialReach: 13, oneOnOnes: 12 } as never });
+  const gk = makePlayer({
+    id: 'gk-1',
+    position: 'GK',
+    minutes: 0,
+    apps: '0',
+    attributes: { reflexes: 15, handling: 14, aerialReach: 13, oneOnOnes: 12 } as never,
+  });
   const def = makePlayer({ id: 'cb-1', position: 'DC', minutes: 0, apps: '0' });
   const mid = makePlayer({ id: 'cm-1', position: 'MC', minutes: 0, apps: '0' });
-  assert.equal(buildPlayerRoleChartProfile(gk, [gk], null, 'Goalkeeper', 'Goalkeeper').positionGroup, 'GK');
-  assert.equal(buildPlayerRoleChartProfile(def, [def], null, 'Wing-Back', 'Full-Back').positionGroup, 'DEF');
-  assert.equal(buildPlayerRoleChartProfile(mid, [mid], null, 'Deep-Lying Playmaker', 'Screening DM').positionGroup, 'MID');
+  assert.equal(
+    buildPlayerRoleChartProfile(gk, [gk], null, 'Goalkeeper', 'Goalkeeper').positionGroup,
+    'GK',
+  );
+  assert.equal(
+    buildPlayerRoleChartProfile(def, [def], null, 'Wing-Back', 'Full-Back').positionGroup,
+    'DEF',
+  );
+  assert.equal(
+    buildPlayerRoleChartProfile(mid, [mid], null, 'Deep-Lying Playmaker', 'Screening DM')
+      .positionGroup,
+    'MID',
+  );
 
   // Under 90 minutes -> honest attribute fallback, zero fake match percentiles
-  const unplayed = makePlayer({ id: 'st-new', name: 'New Signing', position: 'ST', minutes: 35, apps: '1' });
+  const unplayed = makePlayer({
+    id: 'st-new',
+    name: 'New Signing',
+    position: 'ST',
+    minutes: 35,
+    apps: '1',
+  });
   const fallback = buildPlayerRoleChartProfile(
     unplayed,
     [unplayed, striker, peerSt1],
     null,
     'Channel Forward',
-    'Pressing Forward'
+    'Pressing Forward',
   );
   assert.equal(fallback.mode, 'attributes_fallback');
   assert.match(fallback.headline, /Channel Forward/i);

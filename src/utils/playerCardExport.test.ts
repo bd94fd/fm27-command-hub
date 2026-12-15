@@ -99,7 +99,7 @@ test('goalkeepers get keeper attributes, outfield players get outfield ones', ()
       'Agility',
       'Pace',
       'Passing',
-    ]
+    ],
   );
   assert.equal(gk.keyGrid[0].value, 15);
 
@@ -137,10 +137,7 @@ test('the engine summary and role lines carry the numbers a manager reads', () =
     isGoalkeeper: true,
     scoutBadges: [],
   });
-  assert.equal(
-    model.engineSummary,
-    'Physical 78/100 (Elite) · 31.4 km/h · Durability: Reliable'
-  );
+  assert.equal(model.engineSummary, 'Physical 78/100 (Elite) · 31.4 km/h · Durability: Reliable');
   assert.match(model.ipLine, /^IN POSSESSION \(IP\): Goalkeeper \(\d+% Fit\)$/);
   assert.match(model.oopLine, /^OUT OF POSSESSION \(OOP\): Goalkeeper \(\d+% Fit\)$/);
 });
@@ -216,14 +213,19 @@ test('export draws the card and clicks a download link when a document exists', 
         calls.push(`set:${prop}`);
         return true;
       },
-    }
+    },
   ) as unknown as CanvasRenderingContext2D;
 
   const link = { download: '', href: '', click: () => calls.push('click') };
   const doc = {
     createElement: (tag: string) => {
       if (tag === 'canvas') {
-        return { width: 0, height: 0, getContext: () => ctx, toDataURL: () => 'data:image/png;base64,xx' };
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctx,
+          toDataURL: () => 'data:image/png;base64,xx',
+        };
       }
       return link;
     },

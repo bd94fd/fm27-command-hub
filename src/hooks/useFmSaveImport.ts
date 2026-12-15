@@ -50,7 +50,7 @@ export interface FmSaveImportDeps {
 export interface FmSaveImport {
   applyDecodedSave: (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string }
+    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ) => Promise<HydratedSaveState>;
   /** The save that was on screen when a background sync started, kept until it finishes. */
   preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>;
@@ -77,7 +77,7 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
 
   const applyDecodedSave = async (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string }
+    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ): Promise<HydratedSaveState> => {
     const d = depsRef.current;
     const isInterim = Boolean(options?.isInterimCheckpoint);
@@ -98,15 +98,12 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
       matches: d.matches,
     };
 
-    const [
-      { hydrateAppFromDecodedFmSave },
-      { captureProgressionSnapshot },
-      saveCacheMod,
-    ] = await Promise.all([
-      import('../utils/fmSaveHydrator'),
-      import('../utils/progressionDiff'),
-      isInterim ? Promise.resolve(null) : import('../services/saveCache'),
-    ]);
+    const [{ hydrateAppFromDecodedFmSave }, { captureProgressionSnapshot }, saveCacheMod] =
+      await Promise.all([
+        import('../utils/fmSaveHydrator'),
+        import('../utils/progressionDiff'),
+        isInterim ? Promise.resolve(null) : import('../services/saveCache'),
+      ]);
 
     if (!isInterim) {
       preSyncBaselineRef.current = null;
@@ -131,11 +128,9 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
       captureProgressionSnapshot(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
-        hydrated.updatedSquad
+        hydrated.updatedSquad,
       );
-      const snapshotPoint = createSaveHistoryPoint(
-        buildSaveHistoryPointDraft(hydrated, decoded)
-      );
+      const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
       latestJourneyPromiseRef.current = putSaveHistoryPoint(snapshotPoint)
         .then(async () => {
           const items = await listSaveHistoryPoints();
@@ -146,7 +141,7 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
               pair.previous,
               pair.latest,
               pair.sameClub,
-              hydrated.updatedMatches
+              hydrated.updatedMatches,
             );
             d.setLatestJourneyReport(report);
             return report;
@@ -197,12 +192,12 @@ export function useFmSaveImport(deps: FmSaveImportDeps): FmSaveImport {
 
     if (isInterim) {
       d.showGlobalToast(
-        `${decoded.meta.clubName || 'Club'} squad, staff & tactics ready — finishing fixtures & stats in background…`
+        `${decoded.meta.clubName || 'Club'} squad, staff & tactics ready — finishing fixtures & stats in background…`,
       );
     } else {
       d.setBackgroundSyncStatus(null);
       d.showGlobalToast(
-        `Synced ${decoded.meta.clubName || 'Club'} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`
+        `Synced ${decoded.meta.clubName || 'Club'} (${hydrated.updatedSquad.length} players · ${hydrated.saveDateLabel})`,
       );
     }
     return hydrated;

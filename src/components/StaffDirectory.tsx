@@ -120,25 +120,19 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   const { currencySymbol } = useCurrency();
   const isMobileViewport = useIsMobileViewport('md');
   const [search, setSearch] = useState('');
-  const [directoryFilter, setDirectoryFilter] =
-    useState<StaffDirectoryFilter>('all');
+  const [directoryFilter, setDirectoryFilter] = useState<StaffDirectoryFilter>('all');
   const [sortBy, setSortBy] = useState<StaffSortKey>('rating');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
-  const [activeView, setActiveView] =
-    useState<StaffDirectoryView>('directory');
+  const [activeView, setActiveView] = useState<StaffDirectoryView>('directory');
   useEffect(() => {
     setShowMobileSummary(false);
   }, [activeView]);
   useEffect(() => {
     setMobileStaffLimit(8);
   }, [search, directoryFilter, sortBy, sortDir]);
-  useInnerTabSwipe(
-    ['directory', 'matrix', 'chart'] as const,
-    activeView,
-    setActiveView
-  );
+  useInnerTabSwipe(['directory', 'matrix', 'chart'] as const, activeView, setActiveView);
 
   const counts = useMemo(() => {
     const result = {
@@ -157,14 +151,11 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     return result;
   }, [staff, saveDate]);
 
-  const kpi = useMemo(
-    () => computeStaffKpiSummary(staff, saveDate),
-    [staff, saveDate]
-  );
+  const kpi = useMemo(() => computeStaffKpiSummary(staff, saveDate), [staff, saveDate]);
 
   const actionPlan = useMemo(
     () => buildStaffActionPlan(staff, saveDate, clubName),
-    [staff, saveDate, clubName]
+    [staff, saveDate, clubName],
   );
 
   const filtered = useMemo(() => {
@@ -172,24 +163,16 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     const matching = staff.filter((s) => {
       if (directoryFilter === 'expiring') {
         if (!isStaffContractExpiringSoon(s.expires, saveDate)) return false;
-      } else if (
-        directoryFilter !== 'all' &&
-        classifyStaffDepartment(s) !== directoryFilter
-      ) {
+      } else if (directoryFilter !== 'all' && classifyStaffDepartment(s) !== directoryFilter) {
         return false;
       }
       if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) || s.role.toLowerCase().includes(q)
-      );
+      return s.name.toLowerCase().includes(q) || s.role.toLowerCase().includes(q);
     });
     return sortStaffDirectory(matching, sortBy, sortDir, saveDate);
   }, [staff, search, directoryFilter, sortBy, sortDir, saveDate]);
 
-  const unifiedMatrix = useMemo(
-    () => buildUnifiedStaffMatrix(staff),
-    [staff]
-  );
+  const unifiedMatrix = useMemo(() => buildUnifiedStaffMatrix(staff), [staff]);
 
   // Decoded vacancy lists often contain generic "Staff · Club" placeholders; hide them
   // rather than repeating the same meaningless pill for every club.
@@ -200,8 +183,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         .filter((v) => {
           const role = (v.role || '').trim();
           const club = (v.club || '').trim();
-          const genericRole =
-            !role || role === '--' || role.toLowerCase() === 'staff';
+          const genericRole = !role || role === '--' || role.toLowerCase() === 'staff';
           const genericClub =
             !club ||
             club === '--' ||
@@ -209,14 +191,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             club.toLowerCase() === 'unknown';
           return !(genericRole && genericClub);
         }),
-    [jobVacancies]
+    [jobVacancies],
   );
 
   const overloadedCount = useMemo(
-    () =>
-      unifiedMatrix.filter((row) => row.workload === 'Heavy / Overloaded')
-        .length,
-    [unifiedMatrix]
+    () => unifiedMatrix.filter((row) => row.workload === 'Heavy / Overloaded').length,
+    [unifiedMatrix],
   );
 
   const overloadedLeads = useMemo(() => {
@@ -355,7 +335,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         },
       },
     ],
-    [saveDate, currencySymbol]
+    [saveDate, currencySymbol],
   );
 
   return (
@@ -424,59 +404,56 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
       />
 
       <div {...getTabPanelProps('staff-views', activeView)} className="order-4">
-      {activeView === 'chart' ? (
-        <StaffOrgChartView
-          staff={staff}
-          saveDate={saveDate ?? ''}
-          onSelectStaff={onSelectStaff}
-        />
-      ) : activeView === 'directory' ? (
-        <div className="space-y-2 sm:space-y-3">
-          <CompactListToolbar
-            accent="sky"
-            search={search}
-            onSearchChange={setSearch}
-            searchPlaceholder="Filter staff name or role…"
-            searchAriaLabel="Filter staff name or role"
-            sortBy={sortBy}
-            sortDir={sortDir}
-            sortOptions={STAFF_SORT_OPTIONS}
-            sortAriaLabel="Sort staff directory"
-            onSortChange={(nextKey) => {
-              setSortBy(nextKey);
-              setSortDir(getDefaultSortDir(STAFF_SORT_OPTIONS, nextKey));
-            }}
-            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            chips={FILTER_ORDER.map((id) => ({
-              id,
-              label: filterLabels[id],
-              activeTone: id === 'expiring' ? 'amber' : 'sky',
-            }))}
-            activeChip={directoryFilter}
-            onChipChange={setDirectoryFilter}
-            chipsAriaLabel="Filter staff by department or expiring status"
+        {activeView === 'chart' ? (
+          <StaffOrgChartView
+            staff={staff}
+            saveDate={saveDate ?? ''}
+            onSelectStaff={onSelectStaff}
           />
+        ) : activeView === 'directory' ? (
+          <div className="space-y-2 sm:space-y-3">
+            <CompactListToolbar
+              accent="sky"
+              search={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Filter staff name or role…"
+              searchAriaLabel="Filter staff name or role"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              sortOptions={STAFF_SORT_OPTIONS}
+              sortAriaLabel="Sort staff directory"
+              onSortChange={(nextKey) => {
+                setSortBy(nextKey);
+                setSortDir(getDefaultSortDir(STAFF_SORT_OPTIONS, nextKey));
+              }}
+              onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              chips={FILTER_ORDER.map((id) => ({
+                id,
+                label: filterLabels[id],
+                activeTone: id === 'expiring' ? 'amber' : 'sky',
+              }))}
+              activeChip={directoryFilter}
+              onChipChange={setDirectoryFilter}
+              chipsAriaLabel="Filter staff by department or expiring status"
+            />
 
-          <div className="md:rounded-2xl md:border md:border-slate-800 md:bg-slate-900/70 overflow-hidden">
-            {filtered.length === 0 ? (
-              <div className="p-10 text-center space-y-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  No matching staff found
+            <div className="md:rounded-2xl md:border md:border-slate-800 md:bg-slate-900/70 overflow-hidden">
+              {filtered.length === 0 ? (
+                <div className="p-10 text-center space-y-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    No matching staff found
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Try clearing your search or department filter.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Try clearing your search or department filter.
-                </p>
-              </div>
-            ) : isMobileViewport ? (
-              /* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */
-              <div className="space-y-2">
+              ) : isMobileViewport ? (
+                /* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */
+                <div className="space-y-2">
                   {filtered.slice(0, mobileStaffLimit).map((s) => {
                     const headline = getStaffHeadlineDisplay(s);
                     const dept = classifyStaffDepartment(s);
-                    const expiringSoon = isStaffContractExpiringSoon(
-                      s.expires,
-                      saveDate
-                    );
+                    const expiringSoon = isStaffContractExpiringSoon(s.expires, saveDate);
                     return (
                       <button
                         key={`m-${s.id}`}
@@ -512,7 +489,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           <span className="truncate">
-                            {formatWeeklyWage(s.wagePw, currencySymbol)} · Exp {formatContractExpiry(s.expires)}
+                            {formatWeeklyWage(s.wagePw, currencySymbol)} · Exp{' '}
+                            {formatContractExpiry(s.expires)}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
                             {actionPlan.overloadedCoachNames.has(s.name) && (
@@ -532,172 +510,171 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       </button>
                     );
                   })}
-                  {filtered.length > mobileStaffLimit && (() => {
-                    const remaining = filtered.length - mobileStaffLimit;
-                    const nextStep = Math.min(8, remaining);
-                    return (
-                      <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
-                        <span className="text-xs text-slate-400">
-                          Showing {mobileStaffLimit} of {filtered.length} staff
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setMobileStaffLimit((n) => n + nextStep)}
-                            className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                          >
-                            Show {nextStep} more
-                          </button>
-                          {remaining > 8 && (
+                  {filtered.length > mobileStaffLimit &&
+                    (() => {
+                      const remaining = filtered.length - mobileStaffLimit;
+                      const nextStep = Math.min(8, remaining);
+                      return (
+                        <div className="p-3 flex items-center justify-between gap-2 bg-slate-950/60">
+                          <span className="text-xs text-slate-400">
+                            Showing {mobileStaffLimit} of {filtered.length} staff
+                          </span>
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setMobileStaffLimit(filtered.length)}
-                              className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                              onClick={() => setMobileStaffLimit((n) => n + nextStep)}
+                              className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
                             >
-                              Show all
+                              Show {nextStep} more
                             </button>
-                          )}
+                            {remaining > 8 && (
+                              <button
+                                type="button"
+                                onClick={() => setMobileStaffLimit(filtered.length)}
+                                className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                              >
+                                Show all
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })()}
-              </div>
-            ) : (
-              /* Desktop table (md:+) */
-              <DataTable
-                label="Staff directory"
-                columns={staffTableColumns}
-                rows={filtered}
-                getRowKey={(s) => s.id}
-                rowTabIndex={0}
-                onRowClick={(s) => onSelectStaff(s)}
-                onRowKeyDown={(e, s) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectStaff(s);
-                  }
-                }}
-                rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-              />
-            )}
-          </div>
-
-          {realVacancies.length > 0 && (
-            <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-xs">
-              <summary className="target-min py-2 cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
-                <span className="inline-flex items-center gap-1.5">
-                  <Briefcase className="h-3.5 w-3.5 text-sky-400" />
-                  Open Market Vacancies ({realVacancies.length})
-                  <span className="font-normal text-slate-400">· Other clubs</span>
-                </span>
-                <span className="text-micro font-mono text-sky-300">Show</span>
-              </summary>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {realVacancies.slice(0, 12).map((v, idx) => (
-                  <span
-                    key={`${v.club || 'club'}-${v.role || 'role'}-${idx}`}
-                    className="rounded-md bg-slate-900/95 border border-slate-700 px-2 py-0.5 text-xs text-slate-300"
-                  >
-                    {v.role || 'Staff'} · {v.club || 'Club'}
-                  </span>
-                ))}
-              </div>
-            </details>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                Training &amp; Department Matrix
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                One star scale across pitch training, scouting, and medical — only
-                staff with a real FM job in each unit are eligible as lead. Board /
-                Executive staff are excluded from every unit.
-              </p>
-            </div>
-            {overloadedLeads.length > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {overloadedLeads.length === 1
-                  ? `Overloaded: ${overloadedLeads[0].name} (${overloadedLeads[0].units} units)`
-                  : `${overloadedLeads.length} coaches overloaded`}
-              </span>
-            ) : overloadedCount > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {overloadedCount} Overloaded Unit
-                {overloadedCount === 1 ? '' : 's'}
-              </span>
-            ) : (
-              <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-micro font-semibold text-emerald-300">
-                Coaching Workload Balanced
-              </span>
-            )}
-          </div>
-
-          <p className="text-xs text-slate-400 leading-relaxed">
-            FM27 stars use an absolute global scale, not a league-relative one — the
-            best assigned coach sets each unit's stars, and extra coaches only lower
-            workload. One coach leading 3+ pitch units is overloaded and hurts
-            training effectiveness even though the stars stay the same.
-          </p>
-
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-            {unifiedMatrix.map((row) => {
-              const workloadCls =
-                row.workload === 'Heavy / Overloaded'
-                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                  : row.workload === 'Average'
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
-
-              return (
-                <div
-                  key={row.key}
-                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-2.5 space-y-1.5 min-w-0"
-                >
-                  <div className="text-micro uppercase tracking-wider text-slate-400 break-words">
-                    {row.group}
-                  </div>
-                  <div className="flex items-start justify-between gap-1.5">
-                    <span className="text-xs font-bold text-white break-words min-w-0">
-                      {row.label}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 font-mono text-micro font-bold text-amber-300 shrink-0">
-                      <Star className="h-3 w-3" />
-                      {formatStars(row.stars)}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-300 break-words">
-                    Lead: <strong className="text-white">{row.leadStaffName}</strong>{' '}
-                    <span className="text-slate-400">({row.leadStaffRole})</span>
-                    {row.leadUnitCount >= 2 && (
-                      <span className="text-amber-300">
-                        {' '}· {row.leadUnitCount} units
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-                    <span className="text-micro text-slate-400">
-                      {row.qualifiedCount} qualified ≥ 2.5★
-                    </span>
-                    {row.workload !== 'n/a' && (
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 text-micro font-semibold shrink-0 ${workloadCls}`}
-                      >
-                        {row.workload}
-                      </span>
-                    )}
-                  </div>
+                      );
+                    })()}
                 </div>
-              );
-            })}
+              ) : (
+                /* Desktop table (md:+) */
+                <DataTable
+                  label="Staff directory"
+                  columns={staffTableColumns}
+                  rows={filtered}
+                  getRowKey={(s) => s.id}
+                  rowTabIndex={0}
+                  onRowClick={(s) => onSelectStaff(s)}
+                  onRowKeyDown={(e, s) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectStaff(s);
+                    }
+                  }}
+                  rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                />
+              )}
+            </div>
+
+            {realVacancies.length > 0 && (
+              <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-xs">
+                <summary className="target-min py-2 cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Briefcase className="h-3.5 w-3.5 text-sky-400" />
+                    Open Market Vacancies ({realVacancies.length})
+                    <span className="font-normal text-slate-400">· Other clubs</span>
+                  </span>
+                  <span className="text-micro font-mono text-sky-300">Show</span>
+                </summary>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {realVacancies.slice(0, 12).map((v, idx) => (
+                    <span
+                      key={`${v.club || 'club'}-${v.role || 'role'}-${idx}`}
+                      className="rounded-md bg-slate-900/95 border border-slate-700 px-2 py-0.5 text-xs text-slate-300"
+                    >
+                      {v.role || 'Staff'} · {v.club || 'Club'}
+                    </span>
+                  ))}
+                </div>
+              </details>
+            )}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                  Training &amp; Department Matrix
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  One star scale across pitch training, scouting, and medical — only staff with a
+                  real FM job in each unit are eligible as lead. Board / Executive staff are
+                  excluded from every unit.
+                </p>
+              </div>
+              {overloadedLeads.length > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {overloadedLeads.length === 1
+                    ? `Overloaded: ${overloadedLeads[0].name} (${overloadedLeads[0].units} units)`
+                    : `${overloadedLeads.length} coaches overloaded`}
+                </span>
+              ) : overloadedCount > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {overloadedCount} Overloaded Unit
+                  {overloadedCount === 1 ? '' : 's'}
+                </span>
+              ) : (
+                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-micro font-semibold text-emerald-300">
+                  Coaching Workload Balanced
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-400 leading-relaxed">
+              FM27 stars use an absolute global scale, not a league-relative one — the best assigned
+              coach sets each unit's stars, and extra coaches only lower workload. One coach leading
+              3+ pitch units is overloaded and hurts training effectiveness even though the stars
+              stay the same.
+            </p>
+
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+              {unifiedMatrix.map((row) => {
+                const workloadCls =
+                  row.workload === 'Heavy / Overloaded'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                    : row.workload === 'Average'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+
+                return (
+                  <div
+                    key={row.key}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-2.5 space-y-1.5 min-w-0"
+                  >
+                    <div className="text-micro uppercase tracking-wider text-slate-400 break-words">
+                      {row.group}
+                    </div>
+                    <div className="flex items-start justify-between gap-1.5">
+                      <span className="text-xs font-bold text-white break-words min-w-0">
+                        {row.label}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 font-mono text-micro font-bold text-amber-300 shrink-0">
+                        <Star className="h-3 w-3" />
+                        {formatStars(row.stars)}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-300 break-words">
+                      Lead: <strong className="text-white">{row.leadStaffName}</strong>{' '}
+                      <span className="text-slate-400">({row.leadStaffRole})</span>
+                      {row.leadUnitCount >= 2 && (
+                        <span className="text-amber-300"> · {row.leadUnitCount} units</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                      <span className="text-micro text-slate-400">
+                        {row.qualifiedCount} qualified ≥ 2.5★
+                      </span>
+                      {row.workload !== 'n/a' && (
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 text-micro font-semibold shrink-0 ${workloadCls}`}
+                        >
+                          {row.workload}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

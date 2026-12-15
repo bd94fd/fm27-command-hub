@@ -18,10 +18,7 @@ import {
 import { formatClubMoney } from './clubFinances';
 import { buildScoutTargetPlayerRecord } from './recruitmentHelpers';
 import type { RestDefenseSlotNode } from './restDefenseEngine';
-import {
-  formatAgentQuoteBadge,
-  type ShortlistAgentQuoteMap,
-} from './shortlistAgentQuotes';
+import { formatAgentQuoteBadge, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import { formatWeeklyWage } from './squadViewHelpers';
 
 export type PitchLensMode = 'roles' | 'status' | 'rest-defense' | 'form';
@@ -114,7 +111,7 @@ export function buildPitchTileLensBadge(
   phase: PitchPhaseToggle,
   restNode?: RestDefenseSlotNode,
   activeSuspensions: readonly ActiveSuspensionRecord[] = [],
-  nextCompetitionName: string | null = null
+  nextCompetitionName: string | null = null,
 ): PitchTileLensBadge {
   const player = slot.player;
 
@@ -155,16 +152,10 @@ export function buildPitchTileLensBadge(
     const playerBans = [
       ...(player.activeSuspensions || []),
       ...activeSuspensions.filter(
-        (b) =>
-          (b.playerName || '').trim().toLowerCase() ===
-          player.name.trim().toLowerCase()
+        (b) => (b.playerName || '').trim().toLowerCase() === player.name.trim().toLowerCase(),
       ),
     ];
-    if (
-      playerBans.some((b) =>
-        isSuspensionActiveForCompetition(b, nextCompetitionName)
-      )
-    ) {
+    if (playerBans.some((b) => isSuspensionActiveForCompetition(b, nextCompetitionName))) {
       return { text: 'SUS', tone: 'rose', ariaLabel: 'Suspended for next match' };
     }
     const dur = computeDurabilityProfile(player);
@@ -204,7 +195,7 @@ export function buildPitchTileLensBadge(
  */
 export function findPositionCoverPlayers(
   players: readonly PlayerRecord[],
-  slot: SolvedSlot
+  slot: SolvedSlot,
 ): PositionCoverCandidate[] {
   const currentId = slot.player?.id;
   const candidates: PositionCoverCandidate[] = [];
@@ -217,7 +208,7 @@ export function findPositionCoverPlayers(
       slot.positionGroup,
       slot.ipRole,
       slot.oopRole,
-      slot.flank
+      slot.flank,
     );
     if (!score.isNaturalPosition && score.combinedFitPct < 55) continue;
     candidates.push({
@@ -253,7 +244,7 @@ export function findShortlistCoverTargets(
   targets: readonly RecruitmentTarget[],
   slot: SolvedSlot,
   quotes: ShortlistAgentQuoteMap = {},
-  limit = 3
+  limit = 3,
 ): ShortlistCoverCandidate[] {
   if (!targets.length || limit <= 0) return [];
 
@@ -270,7 +261,7 @@ export function findShortlistCoverTargets(
       slot.positionGroup,
       slot.ipRole,
       slot.oopRole,
-      slot.flank
+      slot.flank,
     );
     if (!score.isNaturalPosition && score.combinedFitPct < 60) continue;
 
@@ -305,9 +296,7 @@ export function findShortlistCoverTargets(
       dealLabel = 'Expiring ≤6m';
     }
 
-    const fitDeltaVsStarter = slot.player
-      ? score.combinedFitPct - slot.combinedFitPct
-      : null;
+    const fitDeltaVsStarter = slot.player ? score.combinedFitPct - slot.combinedFitPct : null;
 
     const interestBoost = quote?.interest === 'interested' ? 4 : 0;
     const naturalBoost = score.isNaturalPosition ? 8 : 0;

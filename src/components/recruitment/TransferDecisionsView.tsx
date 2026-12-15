@@ -9,14 +9,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  CalendarClock,
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  Target,
-  TrendingDown,
-} from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronUp, Layers, Target, TrendingDown } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ContractCentreSummary, ContractDecision } from '../../utils/contractExpiryCentre';
@@ -68,7 +61,8 @@ const TONE_BADGE_CLS = {
   amber: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
   sky: 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300',
   emerald: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  slate: 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
+  slate:
+    'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
 } as const;
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({

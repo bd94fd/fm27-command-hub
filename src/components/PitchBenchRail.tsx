@@ -6,10 +6,7 @@
 import React from 'react';
 import { ArrowLeftRight, Users } from 'lucide-react';
 import { evaluatePlayerForSlot, type SolvedSlot } from '../utils/bestXiSolver';
-import {
-  formatMobileSurname,
-  type BenchRailEntry,
-} from '../utils/mobilePitchLayout';
+import { formatMobileSurname, type BenchRailEntry } from '../utils/mobilePitchLayout';
 
 interface PitchBenchRailProps {
   benchEntries: BenchRailEntry[];
@@ -39,9 +36,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="flex items-center gap-1.5 text-micro font-bold text-slate-200 min-w-0">
           <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="truncate">
-            Matchday Bench ({benchEntries.length})
-          </span>
+          <span className="truncate">Matchday Bench ({benchEntries.length})</span>
           {selectedSlot && !readOnly && (
             <span className="hidden xs:inline text-2xs font-normal text-slate-400 truncate">
               · Tap to sub into {selectedSlot.label}
@@ -49,9 +44,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
           )}
         </div>
         {benchEntries.length > 4 && (
-          <span className="text-2xs font-mono text-slate-400 shrink-0 md:hidden">
-            ← Swipe →
-          </span>
+          <span className="text-2xs font-mono text-slate-400 shrink-0 md:hidden">← Swipe →</span>
         )}
       </div>
 
@@ -65,7 +58,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
                 selectedSlot.positionGroup,
                 selectedSlot.ipRole,
                 selectedSlot.oopRole,
-                selectedSlot.flank
+                selectedSlot.flank,
               )
             : null;
           const isNaturalFit = Boolean(fit?.isNaturalPosition);
@@ -127,9 +120,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
                       CUP
                     </span>
                   )}
-                  <span className="text-slate-400 tabular-nums">
-                    Sta {entry.stamina}
-                  </span>
+                  <span className="text-slate-400 tabular-nums">Sta {entry.stamina}</span>
                 </div>
               </div>
             </button>

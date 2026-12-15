@@ -27,7 +27,12 @@ interface FakeElement {
 function makeFakeElement(
   id: string,
   doc: FakeDocument,
-  options: { tabIndex?: number; children?: FakeElement[]; mounted?: boolean; visible?: boolean } = {}
+  options: {
+    tabIndex?: number;
+    children?: FakeElement[];
+    mounted?: boolean;
+    visible?: boolean;
+  } = {},
 ): FakeElement {
   const el: FakeElement = {
     id,
@@ -40,8 +45,7 @@ function makeFakeElement(
       el.focused += 1;
       doc.activeElement = el;
     },
-    contains: (node: unknown) =>
-      node === el || el.children.some((child) => child.contains(node)),
+    contains: (node: unknown) => node === el || el.children.some((child) => child.contains(node)),
     querySelectorAll: () => el.children,
     getClientRects: () => (el.visible ? [{}] : []),
     closest: () => null,

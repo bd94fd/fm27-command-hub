@@ -1,13 +1,13 @@
-import React, { useState } from "react";
-import { useRovingTablist } from "../../hooks/useRovingTablist";
+import React, { useState } from 'react';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 import type {
   ComparisonChartMode,
   MultiPlayerComparisonDataset,
-} from "../../utils/playerComparisonEngine";
+} from '../../utils/playerComparisonEngine';
 import {
   getPaddedRadialViewBox,
   resolveTouchTooltipSelection,
-} from "../../utils/mobileChartHelpers";
+} from '../../utils/mobileChartHelpers';
 
 export interface MultiPlayerComparisonChartProps {
   dataset: MultiPlayerComparisonDataset;
@@ -140,12 +140,8 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 <g
                   key={ax.key}
                   onMouseEnter={() => setHoveredAxisKey(ax.key)}
-                  onMouseLeave={() =>
-                    setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
-                  }
-                  onClick={() =>
-                    setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))
-                  }
+                  onMouseLeave={() => setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))}
+                  onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
                   className="cursor-pointer"
                 >
                   <line
@@ -174,7 +170,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
             {players.map((p, pIdx) => {
               const polyPts = radarAxes
                 .map((ax, aIdx) =>
-                  getRadarPoint(aIdx, ax.values[pIdx] ?? 10, radarAxes.length).join(',')
+                  getRadarPoint(aIdx, ax.values[pIdx] ?? 10, radarAxes.length).join(','),
                 )
                 .join(' ');
               const color = colors[pIdx];
@@ -188,11 +184,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                     strokeWidth={2}
                   />
                   {radarAxes.map((ax, aIdx) => {
-                    const [x, y] = getRadarPoint(
-                      aIdx,
-                      ax.values[pIdx] ?? 10,
-                      radarAxes.length
-                    );
+                    const [x, y] = getRadarPoint(aIdx, ax.values[pIdx] ?? 10, radarAxes.length);
                     const isSelected = activeAxisKey === ax.key;
                     return (
                       <circle
@@ -232,10 +224,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
       {/* PIZZA PERCENTILE MODE */}
       {mode === 'pizza' && (
-        <div
-          {...(!controlledMode ? modeTablist.getPanelProps('pizza') : {})}
-          className="space-y-2"
-        >
+        <div {...(!controlledMode ? modeTablist.getPanelProps('pizza') : {})} className="space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {pizzaSlices.map((slice) => (
               <div
@@ -283,10 +272,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
       {/* HORIZONTAL BARS MODE */}
       {mode === 'bars' && (
-        <div
-          {...(!controlledMode ? modeTablist.getPanelProps('bars') : {})}
-          className="space-y-2"
-        >
+        <div {...(!controlledMode ? modeTablist.getPanelProps('bars') : {})} className="space-y-2">
           {barMetrics.map((metric) => (
             <div
               key={metric.key}
@@ -333,4 +319,3 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
     </div>
   );
 };
-

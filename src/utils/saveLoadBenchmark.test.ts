@@ -49,9 +49,8 @@ describe('saveLoadBenchmark', () => {
     ] as const;
     for (let index = 1; index < orderedStages.length; index += 1) {
       assert.ok(
-        record.marksMs[orderedStages[index]]! >=
-          record.marksMs[orderedStages[index - 1]]!,
-        `${orderedStages[index]} must not precede ${orderedStages[index - 1]}`
+        record.marksMs[orderedStages[index]]! >= record.marksMs[orderedStages[index - 1]]!,
+        `${orderedStages[index]} must not precede ${orderedStages[index - 1]}`,
       );
     }
   });

@@ -166,14 +166,14 @@ test('getPizzaSlicesForPosition gives forwards attacking slices (no tackling) an
   assert.ok(fwdSlices.some((s) => s.key === 'composure'));
   assert.equal(
     fwdSlices.some((s) => s.key === 'tackling'),
-    false
+    false,
   );
 
   const squad = [8, 9, 10, 11, 15].map((pace, i) =>
     makePlayer({
       id: `sq-${i}`,
       attributes: { ...makePlayer().attributes, pace },
-    })
+    }),
   );
   const topPct = computeSquadRelativePercentile(15, 'pace', squad);
   const lowPct = computeSquadRelativePercentile(8, 'pace', squad);
@@ -190,8 +190,8 @@ test('role-fit explainability lists attribute weights, thresholds and a nearest 
   assert.ok(best.attributeWeights.length > 0);
   assert.ok(
     best.attributeWeights.every(
-      (attr) => attr.value >= 1 && attr.value <= 20 && attr.weight >= 1 && attr.weight <= 2
-    )
+      (attr) => attr.value >= 1 && attr.value <= 20 && attr.weight >= 1 && attr.weight <= 2,
+    ),
   );
   const share = best.attributeWeights.reduce((sum, attr) => sum + attr.weightSharePct, 0);
   assert.ok(share >= 95 && share <= 105, `weight shares should total ~100, got ${share}`);
@@ -228,7 +228,7 @@ test('missing role attributes are labelled and do not appear as supporting stren
 test('the player sheet overview renders the role-fit explanation, not only a score', () => {
   const source = readFileSync(
     new URL('../components/player-detail/OverviewTab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   assert.match(source, /RoleFitExplainability/);
   assert.ok(source.includes('Why this score'));

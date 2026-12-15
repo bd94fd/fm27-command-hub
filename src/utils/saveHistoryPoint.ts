@@ -46,18 +46,18 @@ export function parseLeaguePosition(label: string | null | undefined): number | 
 }
 
 export function countPromisesAtRisk(
-  governance: ClubGovernanceState | null | undefined
+  governance: ClubGovernanceState | null | undefined,
 ): number | null {
   return (
     governance?.playerPromiseAudits.filter(
-      (promise) => promise.status === 'breached' || promise.status === 'at_risk'
+      (promise) => promise.status === 'breached' || promise.status === 'at_risk',
     ).length ?? null
   );
 }
 
 export function buildBinaryDiffSnapshot(
   hydrated: HydratedSaveState,
-  decoded: DecodedFmSavePayload
+  decoded: DecodedFmSavePayload,
 ): CompactBinaryDiffSnapshot | null {
   if (!decoded.tactics?.length && !decoded.binaryForensics) return null;
   return {
@@ -75,7 +75,7 @@ export function buildBinaryDiffSnapshot(
  */
 export function buildSaveHistoryPointDraft(
   hydrated: HydratedSaveState,
-  decoded: DecodedFmSavePayload
+  decoded: DecodedFmSavePayload,
 ): SaveHistoryPointDraft {
   const standing = decoded.leagueStanding;
   return {

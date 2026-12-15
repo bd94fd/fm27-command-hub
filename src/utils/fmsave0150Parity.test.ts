@@ -31,7 +31,7 @@ test('R110: formatClubFacilitiesSummary surfaces Academy Coaching and Youth Recr
       academyCoaching: '10/20',
       youthRecruitment: '5/20',
     }),
-    'Academy Coaching=10/20, Youth Recruitment=5/20, Corporate=Fairly Basic'
+    'Academy Coaching=10/20, Youth Recruitment=5/20, Corporate=Fairly Basic',
   );
   assert.equal(
     formatClubFacilitiesSummary({
@@ -41,11 +41,11 @@ test('R110: formatClubFacilitiesSummary surfaces Academy Coaching and Youth Recr
       youthRecruitment: 'Above Average',
       corporate: 'Good',
     }),
-    'Training=Good, Youth=Average, Academy Coaching=Adequate, Youth Recruitment=Above Average, Corporate=Good'
+    'Training=Good, Youth=Average, Academy Coaching=Adequate, Youth Recruitment=Above Average, Corporate=Good',
   );
   assert.equal(
     formatClubFacilitiesSummary(null),
-    'Training=Unknown, Youth=Unknown, Corporate=Unknown'
+    'Training=Unknown, Youth=Unknown, Corporate=Unknown',
   );
 });
 
@@ -75,7 +75,7 @@ test('R110: formatBoardRequestsSummary groups pending requests and surfaces in-p
   ]);
   assert.equal(
     summary,
-    '1 in progress: Improve Training Facilities (est. 13/10/2027) | 2 pending: Affiliate Club (×2)'
+    '1 in progress: Improve Training Facilities (est. 13/10/2027) | 2 pending: Affiliate Club (×2)',
   );
 });
 
@@ -138,7 +138,7 @@ test('R110: buildDecodedTrainingSummary surfaces fmsave 0.15.0 coachAssignments 
   assert.equal(summary.coachAssignments[0].staffName, 'Eric Lansmanne');
   assert.match(
     summary.analystLine,
-    /Coach assignments \(2\): Eric Lansmanne \(Possession Tactical, Set Pieces\); Bobby Dean \(Possession Technical\)/
+    /Coach assignments \(2\): Eric Lansmanne \(Possession Tactical, Set Pieces\); Bobby Dean \(Possession Technical\)/,
   );
 });
 

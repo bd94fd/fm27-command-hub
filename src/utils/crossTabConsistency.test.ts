@@ -14,10 +14,7 @@ import {
   getStaffHeadlineDisplay,
   isStaffContractExpiringSoon,
 } from './staffRatings';
-import {
-  countSquadPool,
-  describeSquadPool,
-} from './squadViewHelpers';
+import { countSquadPool, describeSquadPool } from './squadViewHelpers';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import { createSaveHistoryPoint, diffSaveHistoryPoints } from '../services/saveCache';
 import { PlayerRecord, StaffAttributes, StaffRecord } from '../types/fm27';
@@ -57,7 +54,7 @@ function staff(
   wagePw: number | null,
   expires: string,
   attributes: Partial<StaffAttributes> = {},
-  jobRatings: StaffRecord['jobRatings'] = null
+  jobRatings: StaffRecord['jobRatings'] = null,
 ): StaffRecord {
   return {
     id,
@@ -75,23 +72,68 @@ function staff(
 }
 
 const staffList: StaffRecord[] = [
-  staff('mgr', 'Alex Manager', 'Manager', 450, '30/06/2028', {
-    attacking: 18,
-    technical: 18,
-    tactical: 18,
-    determination: 18,
-    authority: 18,
-    motivating: 18,
-  }, { fitness_coach: 12, goalkeeping_coach: 10, set_piece_coach: 11, loan_manager: 8, physio: 3, sports_scientist: 5 }),
-  staff('scout', 'Sam Scout', 'Chief Scout', 500, '30/06/2031', {
-    judging_player_ability: 19,
-    judging_player_potential: 19,
-    adaptability: 18,
-  }, { fitness_coach: 2, goalkeeping_coach: 1, set_piece_coach: 1, loan_manager: 4, physio: 1, sports_scientist: 2 }),
-  staff('physio', 'Pat Physio', 'Head Physio', 600, '30/06/2029', {
-    physiotherapy: 19,
-    sports_science: 18,
-  }, { fitness_coach: 8, goalkeeping_coach: 1, set_piece_coach: 2, loan_manager: 1, physio: 19, sports_scientist: 18 }),
+  staff(
+    'mgr',
+    'Alex Manager',
+    'Manager',
+    450,
+    '30/06/2028',
+    {
+      attacking: 18,
+      technical: 18,
+      tactical: 18,
+      determination: 18,
+      authority: 18,
+      motivating: 18,
+    },
+    {
+      fitness_coach: 12,
+      goalkeeping_coach: 10,
+      set_piece_coach: 11,
+      loan_manager: 8,
+      physio: 3,
+      sports_scientist: 5,
+    },
+  ),
+  staff(
+    'scout',
+    'Sam Scout',
+    'Chief Scout',
+    500,
+    '30/06/2031',
+    {
+      judging_player_ability: 19,
+      judging_player_potential: 19,
+      adaptability: 18,
+    },
+    {
+      fitness_coach: 2,
+      goalkeeping_coach: 1,
+      set_piece_coach: 1,
+      loan_manager: 4,
+      physio: 1,
+      sports_scientist: 2,
+    },
+  ),
+  staff(
+    'physio',
+    'Pat Physio',
+    'Head Physio',
+    600,
+    '30/06/2029',
+    {
+      physiotherapy: 19,
+      sports_science: 18,
+    },
+    {
+      fitness_coach: 8,
+      goalkeeping_coach: 1,
+      set_piece_coach: 2,
+      loan_manager: 1,
+      physio: 19,
+      sports_scientist: 18,
+    },
+  ),
   staff('board', 'Elite Chair', 'Chairperson', null, '--', {
     authority: 19,
     man_management: 18,
@@ -120,7 +162,7 @@ function player(
   name: string,
   position: string,
   wagePw: number,
-  teamSlot: number
+  teamSlot: number,
 ): PlayerRecord {
   return {
     id,
@@ -232,25 +274,18 @@ test('Staff tab ratings, payroll and expiry match the Analyst context', () => {
   for (const member of staffList) {
     const headline = getStaffHeadlineDisplay(member);
     const headlineText =
-      headline.stars === null
-        ? headline.label
-        : `${headline.label} ${formatStars(headline.stars)}`;
+      headline.stars === null ? headline.label : `${headline.label} ${formatStars(headline.stars)}`;
     assert.ok(
-      context.includes(
-        `${member.name}(${classifyStaffDepartment(member)} — ${headlineText})`
-      ),
-      `Analyst rating for ${member.name} does not match the Staff tab`
+      context.includes(`${member.name}(${classifyStaffDepartment(member)} — ${headlineText})`),
+      `Analyst rating for ${member.name} does not match the Staff tab`,
     );
   }
 
   for (const row of buildUnifiedStaffMatrix(staffList)) {
-    const overload =
-      row.leadUnitCount >= 3 ? `, ${row.leadUnitCount} units overloaded` : '';
+    const overload = row.leadUnitCount >= 3 ? `, ${row.leadUnitCount} units overloaded` : '';
     assert.ok(
-      context.includes(
-        `${row.label}: ${row.leadStaffName} (${formatStars(row.stars)}${overload})`
-      ),
-      `Analyst matrix lead for ${row.label} does not match the Staff tab`
+      context.includes(`${row.label}: ${row.leadStaffName} (${formatStars(row.stars)}${overload})`),
+      `Analyst matrix lead for ${row.label} does not match the Staff tab`,
     );
   }
 
@@ -264,7 +299,7 @@ test('Staff tab server render carries the same KPI numbers and headlines', () =>
       saveDate: SAVE_DATE,
       clubName: 'KVV Zelzate',
       onSelectStaff: () => {},
-    })
+    }),
   );
 
   assert.ok(html.includes('£1,550/wk'));
@@ -273,7 +308,7 @@ test('Staff tab server render carries the same KPI numbers and headlines', () =>
     const headline = getStaffHeadlineDisplay(member);
     assert.ok(
       html.includes(headline.label.replace(/&/g, '&amp;')),
-      `Staff card is missing the headline label for ${member.name}`
+      `Staff card is missing the headline label for ${member.name}`,
     );
   }
 });
@@ -286,10 +321,7 @@ test('Hub finances, squad wage subtotal and Analyst quote the same totals', () =
   assert.equal(payroll.cash.runwayLabel, 'Warning · 8 months');
   assert.equal(payroll.payroll.clubPayrollLabel, '£10,257/wk');
   assert.equal(payroll.payroll.wageBudgetLabel, '£10,203/wk');
-  assert.equal(
-    payroll.payroll.wageComplianceLabel,
-    '£10,257 / £10,203/wk (-£54/wk)'
-  );
+  assert.equal(payroll.payroll.wageComplianceLabel, '£10,257 / £10,203/wk (-£54/wk)');
   assert.equal(payroll.payroll.staffPayrollLabel, '£1,550/wk');
   assert.equal(payroll.payroll.squadWageSubtotalLabel, '£1,140/wk');
   assert.equal(payroll.sponsorships[0].annualValueLabel, '£1.50M');
@@ -300,8 +332,8 @@ test('Hub finances, squad wage subtotal and Analyst quote the same totals', () =
 
   assert.ok(
     context.includes(
-      `Finances: Bal ${payroll.cash.balanceLabel} | Player Wage Bill ${payroll.payroll.wageComplianceLabel}`
-    )
+      `Finances: Bal ${payroll.cash.balanceLabel} | Player Wage Bill ${payroll.payroll.wageComplianceLabel}`,
+    ),
   );
   assert.ok(context.includes(`Weekly Staff Payroll: ${payroll.payroll.staffPayrollLabel}`));
   assert.ok(context.includes('£1.50M/yr'));
@@ -309,7 +341,7 @@ test('Hub finances, squad wage subtotal and Analyst quote the same totals', () =
   assert.doesNotMatch(
     context,
     /£1,140\/wk/,
-    'Analyst must not present the squad wage subtotal as club payroll'
+    'Analyst must not present the squad wage subtotal as club payroll',
   );
 });
 
@@ -327,7 +359,7 @@ test('staff expiry window is shared by the Staff tab, filter count and Analyst',
   assert.equal(isStaffContractExpiringSoon('30/06/2029', SAVE_DATE), false);
 
   const expiring = staffList.filter((member) =>
-    isStaffContractExpiringSoon(member.expires, SAVE_DATE)
+    isStaffContractExpiringSoon(member.expires, SAVE_DATE),
   );
   assert.equal(computeStaffKpiSummary(staffList, SAVE_DATE).expiringSoonCount, expiring.length);
 
@@ -338,21 +370,14 @@ test('staff expiry window is shared by the Staff tab, filter count and Analyst',
 });
 
 test('Hub, Squad, Staff and Analyst call the same count and staff selectors', () => {
-  const read = (relPath: string) =>
-    readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
+  const read = (relPath: string) => readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
 
   assert.match(
     read('components/AutoSyncWorkspace.tsx'),
-    /describeSquadPool\(countSquadPool\(players\)\)/
+    /describeSquadPool\(countSquadPool\(players\)\)/,
   );
-  assert.match(
-    read('components/SquadAnalyticsTable.tsx'),
-    /countSquadPool\(players\)/
-  );
-  assert.match(
-    read('components/StaffDirectory.tsx'),
-    /computeStaffKpiSummary\(staff, saveDate\)/
-  );
+  assert.match(read('components/SquadAnalyticsTable.tsx'), /countSquadPool\(players\)/);
+  assert.match(read('components/StaffDirectory.tsx'), /computeStaffKpiSummary\(staff, saveDate\)/);
 
   const analyst = read('utils/tacticalAnalystContext.ts');
   assert.match(analyst, /countSquadPool\(players\)/);

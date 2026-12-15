@@ -27,7 +27,7 @@ export interface ListboxKeyDownOptions {
 export function getNextListboxIndex(
   currentIndex: number,
   count: number,
-  key: string
+  key: string,
 ): number | null {
   if (count <= 0) return null;
   if (key === 'ArrowDown') {

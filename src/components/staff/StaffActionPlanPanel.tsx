@@ -30,7 +30,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(
-    () => typeof window === 'undefined' || window.innerWidth >= 768
+    () => typeof window === 'undefined' || window.innerWidth >= 768,
   );
 
   const hasCards =
@@ -50,18 +50,14 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Wrench className="h-4 w-4 text-emerald-400 shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-white">
-              Backroom Action Plan
-            </h2>
+            <h2 className="text-sm sm:text-base font-bold text-white">Backroom Action Plan</h2>
             {plan.totalActionCount > 0 && (
               <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-micro font-bold text-amber-300 tabular-nums">
                 {plan.totalActionCount}
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-300 leading-snug">
-            {plan.headlineVerdict}
-          </p>
+          <p className="text-xs text-slate-300 leading-snug">{plan.headlineVerdict}</p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -83,11 +79,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
               onClick={() => setExpanded((prev) => !prev)}
               className="min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg sm:rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
-              {expanded ? (
-                <ChevronUp className="h-4 w-4" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
+              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
           )}
         </div>
@@ -113,9 +105,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200"
                   >
                     {item.role}{' '}
-                    <span className="text-micro text-slate-400">
-                      ({item.department})
-                    </span>
+                    <span className="text-micro text-slate-400">({item.department})</span>
                   </span>
                 ))}
               </div>
@@ -140,8 +130,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
               <div className="space-y-1.5 text-xs text-slate-300">
                 {plan.overloadedCoaches.map((coach) => (
                   <div key={`${coach.name}-${coach.role}`} className="leading-snug">
-                    <span className="font-semibold text-white">{coach.name}</span>{' '}
-                    leads{' '}
+                    <span className="font-semibold text-white">{coach.name}</span> leads{' '}
                     <span className="font-mono font-bold text-rose-300">
                       {coach.units} pitch units
                     </span>{' '}
@@ -181,9 +170,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
                     <span className="min-w-0 truncate">
-                      <span className="font-semibold text-white">
-                        {call.member.name}
-                      </span>{' '}
+                      <span className="font-semibold text-white">{call.member.name}</span>{' '}
                       <span className="text-slate-300">· {call.member.role}</span>
                     </span>
                     <span className="shrink-0 font-mono text-micro font-bold text-emerald-300">
@@ -199,9 +186,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <span className="min-w-0 truncate">
-                      <span className="font-semibold text-white">
-                        {call.member.name}
-                      </span>{' '}
+                      <span className="font-semibold text-white">{call.member.name}</span>{' '}
                       <span className="text-slate-300">· {call.member.role}</span>
                     </span>
                     <span className="shrink-0 font-mono text-micro font-bold text-amber-300">
@@ -228,9 +213,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 hover:bg-slate-800/70 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   >
                     <span className="min-w-0 truncate">
-                      <span className="font-semibold text-white">
-                        {item.member.name}
-                      </span>{' '}
+                      <span className="font-semibold text-white">{item.member.name}</span>{' '}
                       <span className="text-slate-400">· {item.member.role}</span>
                     </span>
                     <span className="shrink-0 font-mono text-micro text-slate-300 tabular-nums">

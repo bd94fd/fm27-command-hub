@@ -161,59 +161,86 @@ test('R131: sortStaffDirectory sorts by rating, wage, expiry, age, and name whil
   // Rating desc: highest stars first, unrated board sinks to bottom
   assert.deepEqual(
     sortStaffDirectory(staff, 'rating', 'desc', saveDate).map((s) => s.id),
-    ['s1', 's2', 's3']
+    ['s1', 's2', 's3'],
   );
   // Wage asc: lowest known wage first, null wage still sinks to bottom
   assert.deepEqual(
     sortStaffDirectory(staff, 'wage', 'asc', saveDate).map((s) => s.id),
-    ['s2', 's1', 's3']
+    ['s2', 's1', 's3'],
   );
   // Wage desc: highest known wage first, null wage still sinks to bottom
   assert.deepEqual(
     sortStaffDirectory(staff, 'wage', 'desc', saveDate).map((s) => s.id),
-    ['s1', 's2', 's3']
+    ['s1', 's2', 's3'],
   );
   // Contract expiry asc: soonest first, missing date sinks to bottom
   assert.deepEqual(
     sortStaffDirectory(staff, 'expiry', 'asc', saveDate).map((s) => s.id),
-    ['s2', 's1', 's3']
+    ['s2', 's1', 's3'],
   );
   // Age asc & desc
   assert.deepEqual(
     sortStaffDirectory(staff, 'age', 'asc', saveDate).map((s) => s.id),
-    ['s2', 's1', 's3']
+    ['s2', 's1', 's3'],
   );
   // Name asc
   assert.deepEqual(
     sortStaffDirectory(staff, 'name', 'asc', saveDate).map((s) => s.id),
-    ['s2', 's1', 's3']
+    ['s2', 's1', 's3'],
   );
 });
 
 test('R131: sortSquadAdviceItems sorts by priority, wage, rating, age, and expiry', () => {
-  const makeAdvice = (
-    player: PlayerRecord,
-    monthsLeft: number | null
-  ): PlayerTransferAdvice =>
+  const makeAdvice = (player: PlayerRecord, monthsLeft: number | null): PlayerTransferAdvice =>
     ({
       player,
       monthsLeft,
       verdict: 'Hold',
     }) as unknown as PlayerTransferAdvice;
 
-  const p1 = makeAdvice(makePlayer({ id: 'p1', name: 'Zeno', wagePw: 1200, ability: 4.0, age: 29 }), 18);
-  const p2 = makeAdvice(makePlayer({ id: 'p2', name: 'Adam', wagePw: 300, ability: 3.0, age: 19 }), 4);
-  const p3 = makeAdvice(makePlayer({ id: 'p3', name: 'Liam', wagePw: 0, ability: 4.5, age: 24 }), null);
+  const p1 = makeAdvice(
+    makePlayer({ id: 'p1', name: 'Zeno', wagePw: 1200, ability: 4.0, age: 29 }),
+    18,
+  );
+  const p2 = makeAdvice(
+    makePlayer({ id: 'p2', name: 'Adam', wagePw: 300, ability: 3.0, age: 19 }),
+    4,
+  );
+  const p3 = makeAdvice(
+    makePlayer({ id: 'p3', name: 'Liam', wagePw: 0, ability: 4.5, age: 24 }),
+    null,
+  );
 
   const items = [p1, p2, p3];
   assert.equal(getDefaultSortDir(SQUAD_ADVICE_SORT_OPTIONS, 'priority'), 'asc');
-  assert.deepEqual(sortSquadAdviceItems(items, 'priority', 'asc').map((i) => i.player.id), ['p1', 'p2', 'p3']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'priority', 'desc').map((i) => i.player.id), ['p3', 'p2', 'p1']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'wage', 'desc').map((i) => i.player.id), ['p1', 'p2', 'p3']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'wage', 'asc').map((i) => i.player.id), ['p2', 'p1', 'p3']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'rating', 'desc').map((i) => i.player.id), ['p3', 'p1', 'p2']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'age', 'asc').map((i) => i.player.id), ['p2', 'p3', 'p1']);
-  assert.deepEqual(sortSquadAdviceItems(items, 'expiry', 'asc').map((i) => i.player.id), ['p2', 'p1', 'p3']);
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'priority', 'asc').map((i) => i.player.id),
+    ['p1', 'p2', 'p3'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'priority', 'desc').map((i) => i.player.id),
+    ['p3', 'p2', 'p1'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'wage', 'desc').map((i) => i.player.id),
+    ['p1', 'p2', 'p3'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'wage', 'asc').map((i) => i.player.id),
+    ['p2', 'p1', 'p3'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'rating', 'desc').map((i) => i.player.id),
+    ['p3', 'p1', 'p2'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'age', 'asc').map((i) => i.player.id),
+    ['p2', 'p3', 'p1'],
+  );
+  assert.deepEqual(
+    sortSquadAdviceItems(items, 'expiry', 'asc').map((i) => i.player.id),
+    ['p2', 'p1', 'p3'],
+  );
 });
 
 test('R131: filterAndSortContractExpiryRows toggles All / Players / Staff and sorts by expiry, wage, and name', () => {
@@ -277,19 +304,19 @@ test('R131: filterAndSortContractExpiryRows toggles All / Players / Staff and so
   assert.equal(getDefaultSortDir(CONTRACT_EXPIRY_SORT_OPTIONS, 'expiry'), 'asc');
   assert.deepEqual(
     filterAndSortContractExpiryRows(rows, 'all', '', 'expiry', 'asc').map((r) => r.key),
-    ['staff:9', 'player:1', 'player:2']
+    ['staff:9', 'player:1', 'player:2'],
   );
   assert.deepEqual(
     filterAndSortContractExpiryRows(rows, 'player', '', 'wage', 'desc').map((r) => r.key),
-    ['player:1', 'player:2']
+    ['player:1', 'player:2'],
   );
   assert.deepEqual(
     filterAndSortContractExpiryRows(rows, 'staff', '', 'name', 'asc').map((r) => r.key),
-    ['staff:9']
+    ['staff:9'],
   );
   assert.deepEqual(
     filterAndSortContractExpiryRows(rows, 'all', 'assistant', 'name', 'asc').map((r) => r.key),
-    ['staff:9']
+    ['staff:9'],
   );
 });
 
@@ -300,7 +327,7 @@ test('R131: sortShortlistItems sorts by upgrade score, role fit, wage, age, and 
     ipRoleFitPct: number,
     oopRoleFitPct: number,
     expectedWagePw: number,
-    age: number | null
+    age: number | null,
   ): ShortlistTargetAdvice =>
     ({
       target: { name, age } as RecruitmentTarget,
@@ -319,21 +346,51 @@ test('R131: sortShortlistItems sorts by upgrade score, role fit, wage, age, and 
   ];
 
   assert.equal(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, 'upgrade'), 'desc');
-  assert.deepEqual(sortShortlistItems(items, 'upgrade', 'desc').map((i) => i.target.name), ['Aaron', 'Caleb', 'Bruno']);
-  assert.deepEqual(sortShortlistItems(items, 'role_fit', 'desc').map((i) => i.target.name), ['Bruno', 'Aaron', 'Caleb']);
+  assert.deepEqual(
+    sortShortlistItems(items, 'upgrade', 'desc').map((i) => i.target.name),
+    ['Aaron', 'Caleb', 'Bruno'],
+  );
+  assert.deepEqual(
+    sortShortlistItems(items, 'role_fit', 'desc').map((i) => i.target.name),
+    ['Bruno', 'Aaron', 'Caleb'],
+  );
   // Wage asc: cheapest known wage first, 0/unknown sinks to bottom
-  assert.deepEqual(sortShortlistItems(items, 'wage', 'asc').map((i) => i.target.name), ['Bruno', 'Caleb', 'Aaron']);
+  assert.deepEqual(
+    sortShortlistItems(items, 'wage', 'asc').map((i) => i.target.name),
+    ['Bruno', 'Caleb', 'Aaron'],
+  );
   // Age asc: youngest known age first, null age sinks to bottom
-  assert.deepEqual(sortShortlistItems(items, 'age', 'asc').map((i) => i.target.name), ['Aaron', 'Caleb', 'Bruno']);
-  assert.deepEqual(sortShortlistItems(items, 'name', 'asc').map((i) => i.target.name), ['Aaron', 'Bruno', 'Caleb']);
+  assert.deepEqual(
+    sortShortlistItems(items, 'age', 'asc').map((i) => i.target.name),
+    ['Aaron', 'Caleb', 'Bruno'],
+  );
+  assert.deepEqual(
+    sortShortlistItems(items, 'name', 'asc').map((i) => i.target.name),
+    ['Aaron', 'Bruno', 'Caleb'],
+  );
 });
 
 test('R131: Quick Search indexes status keywords (trial, expiring, surplus, injured, suspended, free)', () => {
   const saveDate = '01/03/2027';
-  const trialPlayer = makePlayer({ id: 't1', name: 'Milan Trialist', onTrial: true, expires: '30/06/2027' });
+  const trialPlayer = makePlayer({
+    id: 't1',
+    name: 'Milan Trialist',
+    onTrial: true,
+    expires: '30/06/2027',
+  });
   const expiringPlayer = makePlayer({ id: 'e1', name: 'Daan Expiring', expires: '30/06/2027' });
-  const surplusPlayer = makePlayer({ id: 's1', name: 'Kobe Surplus', status: 'Surplus', expires: '30/06/2029' });
-  const injuredPlayer = makePlayer({ id: 'i1', name: 'Niels Injured', status: 'Injured', expires: '30/06/2029' });
+  const surplusPlayer = makePlayer({
+    id: 's1',
+    name: 'Kobe Surplus',
+    status: 'Surplus',
+    expires: '30/06/2029',
+  });
+  const injuredPlayer = makePlayer({
+    id: 'i1',
+    name: 'Niels Injured',
+    status: 'Injured',
+    expires: '30/06/2029',
+  });
   const suspendedPlayer = makePlayer({
     id: 'b1',
     name: 'Sander Banned',
@@ -389,23 +446,25 @@ test('R131: Quick Search indexes status keywords (trial, expiring, surplus, inju
   // Trialist matches "trial" and "free", but NOT "expiring" (trialists are not club contracts)
   assert.deepEqual(
     rankPaletteItems(paletteItems, 'trial').map((i) => i.title),
-    ['Milan Trialist']
+    ['Milan Trialist'],
   );
   assert.deepEqual(
-    rankPaletteItems(paletteItems, 'expiring').map((i) => i.title).sort(),
-    ['Daan Expiring', 'Expiring Coach']
+    rankPaletteItems(paletteItems, 'expiring')
+      .map((i) => i.title)
+      .sort(),
+    ['Daan Expiring', 'Expiring Coach'],
   );
   assert.deepEqual(
     rankPaletteItems(paletteItems, 'surplus').map((i) => i.title),
-    ['Kobe Surplus']
+    ['Kobe Surplus'],
   );
   assert.deepEqual(
     rankPaletteItems(paletteItems, 'injured').map((i) => i.title),
-    ['Niels Injured']
+    ['Niels Injured'],
   );
   assert.deepEqual(
     rankPaletteItems(paletteItems, 'suspended').map((i) => i.title),
-    ['Sander Banned']
+    ['Sander Banned'],
   );
   const freeHits = rankPaletteItems(paletteItems, 'free').map((i) => i.title);
   assert.ok(freeHits.includes('Free Agent Target'));

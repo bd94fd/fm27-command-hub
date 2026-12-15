@@ -41,7 +41,7 @@ export function buildAiResearchContextBlock(params: {
 
   if (params.includeMeta !== false) {
     lines.push(
-      `**Top Squad Meta Scores (FM-Arena weighted, ranked across all ${params.players.length} players in the pool):**`
+      `**Top Squad Meta Scores (FM-Arena weighted, ranked across all ${params.players.length} players in the pool):**`,
     );
     for (const item of topMeta) {
       const m = item.meta.metaScore != null ? item.meta.metaScore.toFixed(1) : '--';
@@ -50,7 +50,9 @@ export function buildAiResearchContextBlock(params: {
         params.includeDualPhase !== false
           ? ` | IP: ${item.roles.bestInPossession?.name ?? '--'} / OOP: ${item.roles.bestOutOfPossession?.name ?? '--'}`
           : '';
-      lines.push(`- ${item.player.name} (${item.player.position}, ${formatAge(item.player.age)}y): Meta ${m} (Pot ${paM})${roleStr}`);
+      lines.push(
+        `- ${item.player.name} (${item.player.position}, ${formatAge(item.player.age)}y): Meta ${m} (Pot ${paM})${roleStr}`,
+      );
     }
   }
 
@@ -59,7 +61,9 @@ export function buildAiResearchContextBlock(params: {
     if (recs.length > 0) {
       lines.push('**Tactical Effectiveness Priority Training:**');
       for (const r of recs) {
-        lines.push(`- [${r.priority}] ${r.area} — ${r.factorLabel} (${r.score}%): ${r.recommendedSession}`);
+        lines.push(
+          `- [${r.priority}] ${r.area} — ${r.factorLabel} (${r.score}%): ${r.recommendedSession}`,
+        );
       }
     }
   }

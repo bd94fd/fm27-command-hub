@@ -178,9 +178,7 @@ test('buildSeasonChronicle splits seasons on the July boundary and reads ISO dat
 });
 
 test('buildSeasonChronicle treats unreadable scorelines as 0-0 and an empty log as no seasons', () => {
-  const [entry] = buildSeasonChronicle([
-    match({ id: 'b1', score: 'not a score', result: 'D' }),
-  ]);
+  const [entry] = buildSeasonChronicle([match({ id: 'b1', score: 'not a score', result: 'D' })]);
   assert.equal(entry.goalsFor, 0);
   assert.equal(entry.goalsAgainst, 0);
   assert.equal(entry.cleanSheets, 1);

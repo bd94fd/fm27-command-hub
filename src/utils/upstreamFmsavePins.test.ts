@@ -9,11 +9,9 @@ function read(relativePath: string): string {
 test('fmsave pins agree across native, browser and CI paths', () => {
   const dockerfile = read('../../Dockerfile').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
   const worker = read('../../public/fm-save-worker.js').match(
-    /FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/
+    /FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/,
   )?.[1];
-  const ci = read('../../.github/workflows/ci.yml').match(
-    /fmsave==(\d+\.\d+\.\d+)/
-  )?.[1];
+  const ci = read('../../.github/workflows/ci.yml').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
 
   assert.ok(dockerfile, 'Dockerfile must pin fmsave');
   assert.equal(worker, dockerfile);

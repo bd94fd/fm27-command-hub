@@ -25,7 +25,7 @@ const SHARE_VERSION = 1;
 /** Highest rated players, newest save first. Shared by the report card and the link. */
 export function topPlayersByRating(
   players: ReadonlyArray<{ name: string; position: string; rating: number | null }>,
-  limit = 5
+  limit = 5,
 ) {
   return players
     .filter((player) => typeof player.rating === 'number' && Number.isFinite(player.rating))
@@ -55,12 +55,10 @@ export interface ShareSummarySources {
   saveDate: string;
   players: ReadonlyArray<{ name: string; position: string; rating: number | null }>;
   staff?: ReadonlyArray<unknown> | null;
-  finances?:
-    | {
-        payroll: { wagePayrollWeekly: number | null; wageBudgetWeekly: number | null };
-        cash: { balanceAmount: number | null; runwayLabel: string };
-      }
-    | null;
+  finances?: {
+    payroll: { wagePayrollWeekly: number | null; wageBudgetWeekly: number | null };
+    cash: { balanceAmount: number | null; runwayLabel: string };
+  } | null;
   generatedAt?: Date;
 }
 
@@ -175,4 +173,3 @@ export function describeShareSummary(summary: ShareSummary): string[] {
   lines.push('Nothing else: no player list, no wages per player, no contracts, no chat history');
   return lines;
 }
-

@@ -77,12 +77,7 @@ export interface StaffOrgChart {
   rule: string;
 }
 
-const DEPARTMENT_ORDER: StaffDepartmentGroup[] = [
-  'coaching',
-  'scouting',
-  'medical',
-  'board',
-];
+const DEPARTMENT_ORDER: StaffDepartmentGroup[] = ['coaching', 'scouting', 'medical', 'board'];
 
 const DEPARTMENT_LABELS: Record<StaffDepartmentGroup, string> = {
   coaching: 'Coaching',
@@ -111,8 +106,7 @@ const LEAD_TITLES: Record<StaffDepartmentGroup, string[]> = {
 /** Standard FM27 backroom jobs per department, used for the coverage checklist. */
 const STANDARD_ROLES: Record<StaffDepartmentGroup, readonly string[]> = STANDARD_STAFF_ROLES;
 
-const normalise = (value: string | null | undefined): string =>
-  (value || '').trim().toLowerCase();
+const normalise = (value: string | null | undefined): string => (value || '').trim().toLowerCase();
 
 /** Exact job match for coverage, so "Coach" does not count as "Goalkeeping Coach". */
 const matchesRole = (member: StaffRecord, role: string): boolean =>
@@ -151,20 +145,20 @@ const ratingScore = (member: StaffRecord): number =>
 
 const pickLead = (
   department: StaffDepartmentGroup,
-  pool: StaffRecord[]
+  pool: StaffRecord[],
 ): { lead: StaffRecord | null; source: StaffOrgLeadSource } => {
   if (pool.length === 0) return { lead: null, source: 'none' };
   for (const title of LEAD_TITLES[department]) {
     const candidates = pool.filter((member) => matchesLeadTitle(member, title));
     if (candidates.length > 0) {
       const lead = [...candidates].sort(
-        (a, b) => ratingScore(b) - ratingScore(a) || a.name.localeCompare(b.name)
+        (a, b) => ratingScore(b) - ratingScore(a) || a.name.localeCompare(b.name),
       )[0];
       return { lead, source: 'title' };
     }
   }
   const byRating = [...pool].sort(
-    (a, b) => ratingScore(b) - ratingScore(a) || a.name.localeCompare(b.name)
+    (a, b) => ratingScore(b) - ratingScore(a) || a.name.localeCompare(b.name),
   )[0];
   return { lead: byRating, source: 'rating' };
 };
@@ -172,7 +166,7 @@ const pickLead = (
 const buildDepartment = (
   department: StaffDepartmentGroup,
   staffList: StaffRecord[],
-  saveDate: string
+  saveDate: string,
 ): StaffOrgDepartment => {
   const pool = staffList.filter((member) => classifyStaffDepartment(member) === department);
   const { lead: leadRecord, source } = pickLead(department, pool);
@@ -193,7 +187,9 @@ const buildDepartment = (
     role,
     filledBy: pool.filter((member) => matchesRole(member, role)).map((member) => member.name),
   }));
-  const missingRoles = coverage.filter((slot) => slot.filledBy.length === 0).map((slot) => slot.role);
+  const missingRoles = coverage
+    .filter((slot) => slot.filledBy.length === 0)
+    .map((slot) => slot.role);
 
   const unpriced = pool.filter((member) => member.wagePw === null);
   const wageWeekly = pool.reduce((sum, member) => sum + (member.wagePw ?? 0), 0);
@@ -270,12 +266,9 @@ export const STAFF_ORG_CHART_RULE =
   'FM27 saves store a job title, not a reporting line. Each department here is headed by its most senior job title in the save (Manager, Chief Scout, Head Physio and so on); everyone else in that department is listed under that head.';
 
 /** Groups club staff into departments with an inferred head, coverage gaps and risks. */
-export function buildStaffOrgChart(
-  staffList: StaffRecord[],
-  saveDate: string
-): StaffOrgChart {
+export function buildStaffOrgChart(staffList: StaffRecord[], saveDate: string): StaffOrgChart {
   const departments = DEPARTMENT_ORDER.map((department) =>
-    buildDepartment(department, staffList, saveDate)
+    buildDepartment(department, staffList, saveDate),
   );
 
   return {
@@ -288,7 +281,7 @@ export function buildStaffOrgChart(
         sum +
         (department.id === 'board' ? 0 : department.missingRoles.length) +
         (department.headcount === 0 ? 1 : 0),
-      0
+      0,
     ),
     rule: STAFF_ORG_CHART_RULE,
   };

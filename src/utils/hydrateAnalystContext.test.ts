@@ -146,9 +146,18 @@ test('a ban in another competition says the player is available', () => {
 test('empty sections state that nothing was found instead of going blank', () => {
   const prompt = buildAnalystSaveContext(baseInput());
   assert.match(prompt, /=== ACTIVE INJURIES ===\n- No active injuries reported in save\./);
-  assert.match(prompt, /=== ACTIVE SUSPENSIONS \(DO NOT SELECT BANNED STARTERS\) ===\n- No active disciplinary suspensions\./);
-  assert.match(prompt, /=== LIVE MENTORING GROUPS IN SAVE ===\n- No mentoring groups returned by reader\./);
-  assert.match(prompt, /=== DIFFS AUTO-APPLIED TO SQUAD DATABASE[\s\S]*- Baseline synced directly from \.fm save\./);
+  assert.match(
+    prompt,
+    /=== ACTIVE SUSPENSIONS \(DO NOT SELECT BANNED STARTERS\) ===\n- No active disciplinary suspensions\./,
+  );
+  assert.match(
+    prompt,
+    /=== LIVE MENTORING GROUPS IN SAVE ===\n- No mentoring groups returned by reader\./,
+  );
+  assert.match(
+    prompt,
+    /=== DIFFS AUTO-APPLIED TO SQUAD DATABASE[\s\S]*- Baseline synced directly from \.fm save\./,
+  );
 });
 
 test('the prompt tells the analyst not to repeat squad detail and not to cite raw CA/PA', () => {
@@ -181,7 +190,10 @@ test('the shortlist summary names the player, club and wage', () => {
   ] as unknown as RecruitmentTarget[];
   const prompt = buildAnalystSaveContext(input);
   assert.match(prompt, /MANAGER'S IN-GAME FM27 SHORTLIST \(1 PLAYERS\)/);
-  assert.match(prompt, /- Target One \(ST, Age 22, Belgium\): Gent \(Exp 30 Jun 2027\) · Val £500,000 · Wage ~£900\/wk/);
+  assert.match(
+    prompt,
+    /- Target One \(ST, Age 22, Belgium\): Gent \(Exp 30 Jun 2027\) · Val £500,000 · Wage ~£900\/wk/,
+  );
 });
 
 test('a capped transfer value is not quoted as a real number', () => {
@@ -217,7 +229,7 @@ test('competition rules become one readable line, and null rules produce none', 
   const prompt = buildAnalystSaveContext({ ...baseInput(), decoded: withRules });
   assert.match(
     prompt,
-    /Registration & Competition Rules \(Jupiler Pro League\): Max Squad 25 · Min HGC 4 · U21 Exempt: Yes · Subs Limit 5/
+    /Registration & Competition Rules \(Jupiler Pro League\): Max Squad 25 · Min HGC 4 · U21 Exempt: Yes · Subs Limit 5/,
   );
 
   const rules = resolveCompetitionRules({

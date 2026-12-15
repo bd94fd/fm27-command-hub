@@ -97,12 +97,7 @@ export interface StateSchemaValidationResult {
   errors: string[];
 }
 
-const VALID_SHAPES = new Set<string>([
-  '4-3-3 DM Wide',
-  '4-2-3-1 DM AM Wide',
-  '4-4-2',
-  '3-4-2-1',
-]);
+const VALID_SHAPES = new Set<string>(['4-3-3 DM Wide', '4-2-3-1 DM AM Wide', '4-4-2', '3-4-2-1']);
 
 function isValidPersistedCustomSlot(slot: unknown): slot is PersistedCustomSlot {
   return (
@@ -139,9 +134,7 @@ function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
   );
 }
 
-export function normalizeCustomSlotsByShape(
-  raw: unknown
-): PersistedCustomSlotsByShape {
+export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsByShape {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {};
   }
@@ -162,7 +155,7 @@ export function normalizeCustomSlotsByShape(
 }
 
 export function normalizeImportedTrainingSchedule(
-  raw: unknown
+  raw: unknown,
 ): PersistedImportedTrainingSchedule | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
@@ -254,7 +247,7 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
       errors.push('"customSlotsByShape" must be an object');
     } else {
       for (const [shapeKey, slots] of Object.entries(
-        obj.customSlotsByShape as Record<string, unknown>
+        obj.customSlotsByShape as Record<string, unknown>,
       )) {
         if (!VALID_SHAPES.has(shapeKey)) {
           errors.push(`Unsupported shape key in "customSlotsByShape": ${shapeKey}`);
@@ -262,17 +255,14 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
         }
         if (!Array.isArray(slots) || !slots.every(isValidPersistedCustomSlot)) {
           errors.push(
-            `Each entry in "customSlotsByShape.${shapeKey}" must have string slotId, ipRole, and oopRole`
+            `Each entry in "customSlotsByShape.${shapeKey}" must have string slotId, ipRole, and oopRole`,
           );
           break;
         }
       }
     }
   }
-  if (
-    obj.importedTrainingSchedule !== undefined &&
-    obj.importedTrainingSchedule !== null
-  ) {
+  if (obj.importedTrainingSchedule !== undefined && obj.importedTrainingSchedule !== null) {
     if (
       typeof obj.importedTrainingSchedule !== 'object' ||
       Array.isArray(obj.importedTrainingSchedule)
@@ -289,21 +279,15 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
         !sched.days.every(isValidTrainingDay)
       ) {
         errors.push(
-          '"importedTrainingSchedule.days" must be a non-empty array of valid 3-slot training days'
+          '"importedTrainingSchedule.days" must be a non-empty array of valid 3-slot training days',
         );
       }
     }
   }
-  if (
-    obj.applyToAnalystOnly !== undefined &&
-    typeof obj.applyToAnalystOnly !== 'boolean'
-  ) {
+  if (obj.applyToAnalystOnly !== undefined && typeof obj.applyToAnalystOnly !== 'boolean') {
     errors.push('"applyToAnalystOnly" must be a boolean');
   }
-  if (
-    obj.archivedSaveSnapshots !== undefined &&
-    !Array.isArray(obj.archivedSaveSnapshots)
-  ) {
+  if (obj.archivedSaveSnapshots !== undefined && !Array.isArray(obj.archivedSaveSnapshots)) {
     errors.push('"archivedSaveSnapshots" must be an array');
   }
 
@@ -330,26 +314,20 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
 
   const customSlotsByShape = normalizeCustomSlotsByShape(parsed.customSlotsByShape);
   const customSlots: PersistedCustomSlot[] =
-    rawCustomSlots.length > 0
-      ? rawCustomSlots
-      : customSlotsByShape[activeShape] ?? [];
+    rawCustomSlots.length > 0 ? rawCustomSlots : (customSlotsByShape[activeShape] ?? []);
 
   if (customSlots.length > 0) {
     customSlotsByShape[activeShape] = customSlots;
   }
 
   const importedTrainingSchedule = normalizeImportedTrainingSchedule(
-    parsed.importedTrainingSchedule
+    parsed.importedTrainingSchedule,
   );
 
-  const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(
-    parsed.archivedSaveSnapshots
-  )
+  const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(parsed.archivedSaveSnapshots)
     ? parsed.archivedSaveSnapshots.filter(
         (snap): snap is ArchivedSaveSnapshot =>
-          Boolean(snap) &&
-          typeof snap.id === 'string' &&
-          typeof snap.saveDate === 'string'
+          Boolean(snap) && typeof snap.id === 'string' && typeof snap.saveDate === 'string',
       )
     : [];
 
@@ -357,9 +335,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     lastSyncedAt:
-      typeof parsed.lastSyncedAt === 'string'
-        ? parsed.lastSyncedAt
-        : new Date().toISOString(),
+      typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : new Date().toISOString(),
     saveDate: typeof parsed.saveDate === 'string' ? parsed.saveDate : '--',
     nextFixture: typeof parsed.nextFixture === 'string' ? parsed.nextFixture : '--',
     leagueStandingSub:
@@ -370,16 +346,12 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     players: Array.isArray(parsed.players) ? parsed.players : [],
     matches: Array.isArray(parsed.matches) ? parsed.matches : [],
     staff: Array.isArray(parsed.staff) ? parsed.staff : [],
-    recruitmentCases: Array.isArray(parsed.recruitmentCases)
-      ? parsed.recruitmentCases
-      : [],
+    recruitmentCases: Array.isArray(parsed.recruitmentCases) ? parsed.recruitmentCases : [],
     shortlists: Array.isArray(parsed.shortlists) ? parsed.shortlists : [],
     hydratedFmSave: parsed.hydratedFmSave ?? null,
     activeShape,
     customSlots,
-    ...(Object.keys(customSlotsByShape).length > 0
-      ? { customSlotsByShape }
-      : {}),
+    ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),
     ...(importedTrainingSchedule ? { importedTrainingSchedule } : {}),
     applyToAnalystOnly: Boolean(parsed.applyToAnalystOnly),
     archivedSaveSnapshots,
@@ -421,7 +393,7 @@ interface LocalPayloadBuildOptions {
  * compaction) and full-fidelity IndexedDB (via a serialized latest-wins queue).
  */
 export async function savePersistedFmState(
-  state: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>
+  state: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>,
 ): Promise<boolean> {
   if (typeof window === 'undefined') {
     return false;
@@ -431,9 +403,7 @@ export async function savePersistedFmState(
   // quota-compacted localStorage fallback can never appear newer than IndexedDB.
   const syncedAt = new Date().toISOString();
 
-  const buildPayload = (
-    opts: LocalPayloadBuildOptions = {}
-  ): FmHubPersistedState => {
+  const buildPayload = (opts: LocalPayloadBuildOptions = {}): FmHubPersistedState => {
     let compactHydrated = opts.dropHydrated ? null : state.hydratedFmSave;
     if (compactHydrated) {
       const targets = Array.isArray(compactHydrated.recruitmentTargets)
@@ -475,18 +445,14 @@ export async function savePersistedFmState(
           };
     }
     const resolvedShape: FormationPresetKey = state.activeShape || '4-3-3 DM Wide';
-    const resolvedCustomSlots = Array.isArray(state.customSlots)
-      ? state.customSlots
-      : [];
+    const resolvedCustomSlots = Array.isArray(state.customSlots) ? state.customSlots : [];
     const normalizedByShape = normalizeCustomSlotsByShape(state.customSlotsByShape);
     if (resolvedCustomSlots.length > 0) {
       normalizedByShape[resolvedShape] = resolvedCustomSlots;
     } else {
       delete normalizedByShape[resolvedShape];
     }
-    const normalizedTraining = normalizeImportedTrainingSchedule(
-      state.importedTrainingSchedule
-    );
+    const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
 
     const baseState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = {
       ...state,
@@ -562,10 +528,7 @@ export async function savePersistedFmState(
     let lastLocalErr: unknown = null;
     for (const makeTierPayload of localTiers) {
       try {
-        window.localStorage.setItem(
-          FM27_STORAGE_KEY,
-          JSON.stringify(makeTierPayload())
-        );
+        window.localStorage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeTierPayload()));
         localSaved = true;
         break;
       } catch (err) {
@@ -598,9 +561,7 @@ let queuedIdbPayloadGeneration = 0;
 let queuedIdbWaiters: Array<(ok: boolean) => void> = [];
 let idbWriteGeneration = 0;
 
-function enqueueIndexedDbStateWrite(
-  payload: FmHubPersistedState
-): Promise<boolean> {
+function enqueueIndexedDbStateWrite(payload: FmHubPersistedState): Promise<boolean> {
   const gen = idbWriteGeneration;
   queuedIdbPayload = payload;
   queuedIdbPayloadGeneration = gen;
@@ -666,7 +627,7 @@ function openFm27IndexedDb(): Promise<IDBDatabase | null> {
 }
 
 export async function savePersistedFmStateToIndexedDb(
-  payload: FmHubPersistedState
+  payload: FmHubPersistedState,
 ): Promise<boolean> {
   const db = await openFm27IndexedDb();
   if (!db) return false;
@@ -712,8 +673,7 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
     try {
       const tx = db.transaction(IDB_STORE_NAME, 'readonly');
       const req = tx.objectStore(IDB_STORE_NAME).get(FM27_STORAGE_KEY);
-      req.onsuccess = () =>
-        finish(req.result ? migratePersistedState(req.result) : null);
+      req.onsuccess = () => finish(req.result ? migratePersistedState(req.result) : null);
       req.onerror = () => finish(null);
       tx.onabort = () => finish(null);
     } catch {
@@ -757,7 +717,7 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
 export function recordPreviousSnapshot(
   saveDate: string,
   players: PlayerRecord[],
-  matches: MatchLogEntry[]
+  matches: MatchLogEntry[],
 ): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   if (players.length === 0 && matches.length === 0) return;
@@ -832,7 +792,7 @@ export function loadTrackedScoutTargets(): RecruitmentTarget[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (item): item is RecruitmentTarget =>
-        Boolean(item) && typeof item === 'object' && typeof item.name === 'string'
+        Boolean(item) && typeof item === 'object' && typeof item.name === 'string',
     );
   } catch (err) {
     console.warn('Failed to load tracked scout targets from localStorage:', err);
@@ -858,13 +818,13 @@ export function saveTrackedScoutTargets(targets: RecruitmentTarget[]): boolean {
 
 export function isScoutTargetTracked(
   targets: RecruitmentTarget[],
-  target: Pick<RecruitmentTarget, 'uid' | 'name'>
+  target: Pick<RecruitmentTarget, 'uid' | 'name'>,
 ): boolean {
   const normName = target.name.trim().toLowerCase();
   return targets.some(
     (t) =>
       (typeof target.uid === 'number' && target.uid > 0 && t.uid === target.uid) ||
-      t.name.trim().toLowerCase() === normName
+      t.name.trim().toLowerCase() === normName,
   );
 }
 
@@ -874,16 +834,14 @@ export function isScoutTargetTracked(
  */
 export function toggleTrackedScoutTarget(
   target: RecruitmentTarget,
-  currentList?: RecruitmentTarget[]
+  currentList?: RecruitmentTarget[],
 ): { targets: RecruitmentTarget[]; tracked: boolean } {
-  const existing = Array.isArray(currentList)
-    ? currentList
-    : loadTrackedScoutTargets();
+  const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets();
   const normName = target.name.trim().toLowerCase();
   const matchIdx = existing.findIndex(
     (t) =>
       (typeof target.uid === 'number' && target.uid > 0 && t.uid === target.uid) ||
-      t.name.trim().toLowerCase() === normName
+      t.name.trim().toLowerCase() === normName,
   );
 
   let next: RecruitmentTarget[];
@@ -905,11 +863,9 @@ export function toggleTrackedScoutTarget(
  */
 export function removeTrackedScoutTarget(
   uidOrName: number | string,
-  currentList?: RecruitmentTarget[]
+  currentList?: RecruitmentTarget[],
 ): RecruitmentTarget[] {
-  const existing = Array.isArray(currentList)
-    ? currentList
-    : loadTrackedScoutTargets();
+  const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets();
   const next = existing.filter((t) => {
     if (typeof uidOrName === 'number') {
       return t.uid !== uidOrName;
@@ -926,7 +882,7 @@ function normalizeTrackedScoutTargets(raw: unknown): RecruitmentTarget[] | null 
     (item): item is RecruitmentTarget =>
       Boolean(item) &&
       typeof item === 'object' &&
-      typeof (item as RecruitmentTarget).name === 'string'
+      typeof (item as RecruitmentTarget).name === 'string',
   );
 }
 
@@ -971,7 +927,7 @@ export function buildFmStateBackupJson(
   extras: {
     trackedScoutTargets?: RecruitmentTarget[];
     saveHistory?: SaveHistoryPoint[];
-  } = {}
+  } = {},
 ): string {
   return JSON.stringify(
     {
@@ -984,7 +940,7 @@ export function buildFmStateBackupJson(
       saveHistory: Array.isArray(extras.saveHistory) ? extras.saveHistory : [],
     },
     null,
-    2
+    2,
   );
 }
 
@@ -1016,7 +972,7 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
  * Import and validate a portable JSON backup.
  */
 export async function importFmStateBackupJson(
-  jsonString: string
+  jsonString: string,
 ): Promise<FmHubPersistedState | null> {
   try {
     const parsed = JSON.parse(jsonString);

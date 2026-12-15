@@ -93,7 +93,7 @@ describe('playerOutputPizza (R115)', () => {
       minutes: 900,
       goals: 2,
       xGPer90: 0.18,
-      xAPer90: 0.30,
+      xAPer90: 0.3,
       prPassesPer90: 7.4,
       drbPer90: 1.5,
       rating: 7.12,
@@ -156,12 +156,7 @@ describe('playerOutputPizza (R115)', () => {
     const fwd2 = makePlayer({ id: 'f2', name: 'Striker 2', position: 'ST', minutes: 600 });
     const mid1 = makePlayer({ id: 'm1', name: 'Mid 1', position: 'MC', minutes: 900 });
 
-    const model = buildPlayerOutputPizzaModel(
-      fwd1,
-      [fwd1, fwd2, mid1],
-      null,
-      'position_group'
-    );
+    const model = buildPlayerOutputPizzaModel(fwd1, [fwd1, fwd2, mid1], null, 'position_group');
     assert.equal(model.requestedBaseline, 'position_group');
     assert.equal(model.baselineUsed, 'squad');
     assert.ok(model.baselineFallbackReason?.includes('Only 2 FWD teammates'));
@@ -208,7 +203,7 @@ describe('playerOutputPizza (R115)', () => {
     assert.equal(model.slices.find((s) => s.key === 'xGPreventedPer90')?.formattedValue, '+0.25');
     assert.equal(
       model.divisionContextLabel,
-      'Belgian 1st Division (16 clubs) · per-90 stats are club-scoped'
+      'Belgian 1st Division (16 clubs) · per-90 stats are club-scoped',
     );
   });
 });

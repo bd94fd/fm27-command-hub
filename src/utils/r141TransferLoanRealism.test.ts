@@ -11,7 +11,7 @@ import { buildTacticalChatSystemPrompt } from '../../server/prompts';
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 function makeSquadPlayer(
-  overrides: Partial<PlayerRecord> & { id: string; name: string }
+  overrides: Partial<PlayerRecord> & { id: string; name: string },
 ): PlayerRecord {
   return {
     number: 10,
@@ -136,10 +136,7 @@ test('R141: shortlistAdviceEngine never invents £0 Loan Path and protects Not F
 });
 
 test('R141: ScoutTargetDetailModal and server/prompts.ts enforce FM27 transfer/loan realism and Agent follow-up law', () => {
-  const modalSrc = readFileSync(
-    `${repoRoot}src/components/ScoutTargetDetailModal.tsx`,
-    'utf8'
-  );
+  const modalSrc = readFileSync(`${repoRoot}src/components/ScoutTargetDetailModal.tsx`, 'utf8');
   assert.match(modalSrc, /Current club wage/);
   assert.match(modalSrc, /demand unverified/);
   assert.match(modalSrc, /ask his agent in FM27/i);
@@ -147,7 +144,7 @@ test('R141: ScoutTargetDetailModal and server/prompts.ts enforce FM27 transfer/l
   const mapperSrc = readFileSync(`${repoRoot}public/fm-save-mapper.py`, 'utf8');
   assert.match(
     mapperSrc,
-    /est_demanded_wage = demanded_raw if \(demanded_raw and demanded_raw > 0\) else 0/
+    /est_demanded_wage = demanded_raw if \(demanded_raw and demanded_raw > 0\) else 0/,
   );
 
   const systemPrompt = buildTacticalChatSystemPrompt({

@@ -40,7 +40,10 @@ test('selectJourneyPair honours an explicit club and needs two saves of it', () 
 
 test('selectJourneyPair returns null until there is a before and an after', () => {
   assert.equal(selectJourneyPair([]), null);
-  assert.equal(selectJourneyPair([point('KVV Zelzate', '11/08/2027', '2027-08-11T10:00:00Z')]), null);
+  assert.equal(
+    selectJourneyPair([point('KVV Zelzate', '11/08/2027', '2027-08-11T10:00:00Z')]),
+    null,
+  );
 });
 
 test('selectJourneyPair breaks a same-date tie on capture time', () => {

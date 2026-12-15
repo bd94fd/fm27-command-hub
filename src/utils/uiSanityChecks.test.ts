@@ -28,15 +28,27 @@ test('auditScreenText catches empty screens, raw CA/PA, and retired FM24 roles',
     'Player Detail',
     'KVV Zelzate striker profile with CA: 132 and recommended Mezzala role in midfield.',
   );
-  assert.equal(leaky.some((i) => i.rule === 'raw-ca-pa'), true);
-  assert.equal(leaky.some((i) => i.rule === 'retired-fm24-role'), true);
+  assert.equal(
+    leaky.some((i) => i.rule === 'raw-ca-pa'),
+    true,
+  );
+  assert.equal(
+    leaky.some((i) => i.rule === 'retired-fm24-role'),
+    true,
+  );
 });
 
 test('auditLoadedSaveScreens checks cross-tab club coherence', () => {
   const clean = auditLoadedSaveScreens(
     [
-      { screen: 'Hub & Analyst', text: 'KVV Zelzate Command Hub · Bank Balance £142K · Wage Bill £11.2K/wk · Next Match' },
-      { screen: 'Squad', text: 'KVV Zelzate First Team · 25 players · Average Rating 7.12 · Top Scorer' },
+      {
+        screen: 'Hub & Analyst',
+        text: 'KVV Zelzate Command Hub · Bank Balance £142K · Wage Bill £11.2K/wk · Next Match',
+      },
+      {
+        screen: 'Squad',
+        text: 'KVV Zelzate First Team · 25 players · Average Rating 7.12 · Top Scorer',
+      },
     ],
     'KVV Zelzate',
   );
@@ -44,7 +56,10 @@ test('auditLoadedSaveScreens checks cross-tab club coherence', () => {
 
   const missingClub = auditLoadedSaveScreens(
     [
-      { screen: 'Hub & Analyst', text: 'Generic Club Command Hub · Bank Balance £142K · Wage Bill £11.2K/wk · Next Match' },
+      {
+        screen: 'Hub & Analyst',
+        text: 'Generic Club Command Hub · Bank Balance £142K · Wage Bill £11.2K/wk · Next Match',
+      },
     ],
     'KVV Zelzate',
   );
@@ -57,26 +72,17 @@ test('assertFormattingContract passes canonical copy and flags violations', () =
     assertFormattingContract('Club Command Hub · EUR € · €248K/wk · €300M cap · Rating --').pass,
     true,
   );
-  assert.equal(
-    assertFormattingContract('Balance €12.4M · Wage bill £140K/wk').pass,
-    false,
-  );
-  assert.equal(
-    assertFormattingContract('Payroll: £10,257 / £10,203 p/w (-£54 p/w)').pass,
-    false,
-  );
-  assert.equal(
-    assertFormattingContract('Market value: Not for sale (£300m cap)').pass,
-    false,
-  );
-  assert.equal(
-    assertFormattingContract('Percentile rank: N/A for this player').pass,
-    false,
-  );
+  assert.equal(assertFormattingContract('Balance €12.4M · Wage bill £140K/wk').pass, false);
+  assert.equal(assertFormattingContract('Payroll: £10,257 / £10,203 p/w (-£54 p/w)').pass, false);
+  assert.equal(assertFormattingContract('Market value: Not for sale (£300m cap)').pass, false);
+  assert.equal(assertFormattingContract('Percentile rank: N/A for this player').pass, false);
 
   const issues = auditScreenText(
     'Recruitment',
     'Club Recruitment Hub · Balance €12.4M · Player wage £15K/wk · Shortlist',
   );
-  assert.equal(issues.some((i) => i.rule === 'formatting-contract'), true);
+  assert.equal(
+    issues.some((i) => i.rule === 'formatting-contract'),
+    true,
+  );
 });

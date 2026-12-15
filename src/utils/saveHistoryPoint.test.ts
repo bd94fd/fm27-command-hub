@@ -34,7 +34,7 @@ test('a save with no tactics and no binary forensics carries no binary diff', ()
   const hydrated = { saveDateLabel: '11/08/2027' } as HydratedSaveState;
   assert.equal(
     buildBinaryDiffSnapshot(hydrated, { meta: {}, tactics: [] } as unknown as DecodedFmSavePayload),
-    null
+    null,
   );
 });
 

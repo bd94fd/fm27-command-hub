@@ -80,7 +80,7 @@ test('chatStorage isolates chat turns per club and supports offline reload & cle
 test('chatStorage caps turns per club and prunes oldest clubs beyond MAX_STORED_CLUBS', () => {
   const storage = createMemoryStorage();
   const manyTurns = Array.from({ length: MAX_TURNS_PER_CLUB + 15 }, (_, i) =>
-    makeTurn(i, i % 2 === 0 ? 'user' : 'assistant')
+    makeTurn(i, i % 2 === 0 ? 'user' : 'assistant'),
   );
 
   saveClubChatHistory('club:alpha', manyTurns, storage);
@@ -109,18 +109,15 @@ test('chatStorage recovers cleanly from corrupt JSON and QuotaExceededError', ()
 });
 
 test('fmSaveUiHelpers formats analyst modes cleanly, trims double periods, and keeps .fm import delta compact', async () => {
-  const {
-    buildCompactFmImportDeltaContext,
-    formatAnalystModeLabel,
-    trimTrailingPeriod,
-  } = await import('../utils/fmSaveUiHelpers.ts');
+  const { buildCompactFmImportDeltaContext, formatAnalystModeLabel, trimTrailingPeriod } =
+    await import('../utils/fmSaveUiHelpers.ts');
 
   assert.equal(formatAnalystModeLabel('deep_high'), 'Deep Analyst');
   assert.equal(formatAnalystModeLabel('max_xhigh'), 'Max Synthesis');
   assert.equal(formatAnalystModeLabel('fast_lite'), 'Fast Co-Pilot');
   assert.equal(
     trimTrailingPeriod('HTTP 504: Timed out after 60s. Please retry..'),
-    'HTTP 504: Timed out after 60s. Please retry'
+    'HTTP 504: Timed out after 60s. Please retry',
   );
 
   const delta = buildCompactFmImportDeltaContext({
@@ -153,24 +150,16 @@ test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in F
   assert.equal(resolveChatTurnReasoningMode('max_xhigh'), 'max_xhigh');
 
   // First .fm save import automatically upgrades fast_lite -> deep_high (and keeps max_xhigh if chosen)
-  assert.equal(
-    resolveChatTurnReasoningMode('fast_lite', { isFmSaveImport: true }),
-    'deep_high'
-  );
-  assert.equal(
-    resolveChatTurnReasoningMode('max_xhigh', { isFmSaveImport: true }),
-    'max_xhigh'
-  );
+  assert.equal(resolveChatTurnReasoningMode('fast_lite', { isFmSaveImport: true }), 'deep_high');
+  assert.equal(resolveChatTurnReasoningMode('max_xhigh', { isFmSaveImport: true }), 'max_xhigh');
 
   // Save-to-save Journey comparisons automatically use deep_high
   assert.equal(
     resolveChatTurnReasoningMode('fast_lite', { isJourneyComparison: true }),
-    'deep_high'
+    'deep_high',
   );
   assert.equal(
     resolveChatTurnReasoningMode('fast_lite', { explicitOverride: 'deep_high' }),
-    'deep_high'
+    'deep_high',
   );
 });
-
-

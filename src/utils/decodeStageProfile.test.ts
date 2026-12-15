@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildSaveLoadStageProfile,
-  summarizeDecodeSteps,
-} from './decodeStageProfile';
+import { buildSaveLoadStageProfile, summarizeDecodeSteps } from './decodeStageProfile';
 import type { SaveLoadBenchmarkRecord } from './saveLoadBenchmark';
 
 const record: SaveLoadBenchmarkRecord = {
@@ -50,19 +47,13 @@ test('decode steps are sorted and carry a share of measured decoder time', () =>
   const steps = summarizeDecodeSteps(stepTimingsMs);
   assert.deepEqual(
     steps.map((step) => step.key),
-    [
-      'step_5_2_league_table',
-      'step_2_players',
-      'step_5_fixtures',
-      'step_1_open',
-      'step_3_2_staff',
-    ]
+    ['step_5_2_league_table', 'step_2_players', 'step_5_fixtures', 'step_1_open', 'step_3_2_staff'],
   );
   assert.equal(steps[0].label, 'League table');
   assert.equal(steps[0].sharePct, 33.8);
   assert.equal(
     steps.reduce((sum, step) => sum + step.ms, 0),
-    21910
+    21910,
   );
 });
 

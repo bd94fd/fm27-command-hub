@@ -33,7 +33,7 @@ test('the top players helper sorts by rating and drops unrated players', () => {
   const top = topPlayersByRating(players);
   assert.deepEqual(
     top.map((player) => player.name),
-    ['Mario Gega', 'Shawn Golike', 'Nathan Kaninda']
+    ['Mario Gega', 'Shawn Golike', 'Nathan Kaninda'],
   );
   assert.equal(top[0].rating, '8.10');
   assert.equal(topPlayersByRating(players, 2).length, 2);

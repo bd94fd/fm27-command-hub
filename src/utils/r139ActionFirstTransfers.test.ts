@@ -8,18 +8,13 @@ import type {
   PositionalNeed,
   SquadAudit,
 } from '../components/recruitment/recruitmentTypes';
-import {
-  AUDIT_VIEWS,
-  coerceAuditView,
-} from '../components/recruitment/recruitmentTypes';
+import { AUDIT_VIEWS, coerceAuditView } from '../components/recruitment/recruitmentTypes';
 import { buildTransferDecisionsSummary } from './transferDecisionsQueues';
 import { TransferDecisionsView } from '../components/recruitment/TransferDecisionsView';
 import { RecruitmentHeader } from '../components/recruitment/RecruitmentHeader';
 import { buildContractExpiryCentre } from './contractExpiryCentre';
 
-function makePlayer(
-  overrides: Partial<PlayerRecord> & { id: string; name: string }
-): PlayerRecord {
+function makePlayer(overrides: Partial<PlayerRecord> & { id: string; name: string }): PlayerRecord {
   return {
     number: 11,
     position: 'ST (C)',
@@ -124,11 +119,20 @@ test('R139: coerceAuditView consolidates legacy Transfers preferences into 3 cal
 test('R139: buildTransferDecisionsSummary computes counts, wage relief, and picks first non-empty urgent queue', () => {
   const highWageSell = makePlayer({ id: 'p1', name: 'High Wage Exit', wagePw: 1100 });
   const lowWageExit = makePlayer({ id: 'p2', name: 'Expiring Backup', wagePw: 300 });
-  const keepStarter = makePlayer({ id: 'p3', name: 'Core Starter', wagePw: 900, status: 'Starter' });
+  const keepStarter = makePlayer({
+    id: 'p3',
+    name: 'Core Starter',
+    wagePw: 900,
+    status: 'Starter',
+  });
 
   const advice: PlayerAdviceItem[] = [
     { player: lowWageExit, verdict: 'Let Expire', monthsLeft: 4 } as unknown as PlayerAdviceItem,
-    { player: highWageSell, verdict: 'Sell / Transfer List', monthsLeft: 18 } as unknown as PlayerAdviceItem,
+    {
+      player: highWageSell,
+      verdict: 'Sell / Transfer List',
+      monthsLeft: 18,
+    } as unknown as PlayerAdviceItem,
     { player: keepStarter, verdict: 'Hold', monthsLeft: 24 } as unknown as PlayerAdviceItem,
   ];
   const thin = [{ code: 'RB' } as unknown as PositionalNeed];
@@ -187,7 +191,7 @@ test('R139: RecruitmentHeader renders 3 calm views (Decisions, Shortlist, Squad 
       expiringStaffCount: 0,
       scoutedTargets: [],
       trackedTargets: [],
-    })
+    }),
   );
   assert.match(headerHtml, /Decisions \(/);
   assert.match(headerHtml, /Shortlist \(/);
@@ -238,7 +242,7 @@ test('R139: RecruitmentHeader renders 3 calm views (Decisions, Shortlist, Squad 
       onSelectPlayer: () => {},
       onOpenShortlistTarget: () => {},
       onJumpToLoanTargets: () => {},
-    })
+    }),
   );
   assert.match(viewHtml, /Contracts Expiring/);
   assert.match(viewHtml, /Move On &amp; Wage Relief/);

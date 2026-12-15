@@ -275,7 +275,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       cacheStats,
       storageUsageBytes,
       storageQuotaBytes,
-    ]
+    ],
   );
 
   if (!isOpen) return null;
@@ -309,13 +309,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       <div
         ref={surfaceRef}
         tabIndex={-1}
-        className="relative z-10 w-full max-h-[90dvh] rounded-t-2xl border-t border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden">
+        className="relative z-10 w-full max-h-[90dvh] rounded-t-2xl border-t border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden"
+      >
         {/* Grab handle */}
         <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-          <span
-            aria-hidden="true"
-            className="w-10 h-1 rounded-full bg-slate-700"
-          />
+          <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-700" />
         </div>
 
         {/* Sticky 44px+ Sheet Header */}
@@ -356,7 +354,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 const activeSectionId = resolveActiveMobileSectionId(
                   mobileHomeOpen,
                   activeTab,
-                  hubPanel
+                  hubPanel,
                 );
                 const isActive = activeSectionId === sectionId;
                 const count =
@@ -380,7 +378,6 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   }
                   onClose();
                 };
-
 
                 return (
                   <button
@@ -527,9 +524,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   className="min-h-[48px] px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
                 >
                   <Smartphone className="w-4 h-4 text-sky-300 shrink-0" />
-                  <span className="text-xs font-semibold leading-tight truncate">
-                    Install App
-                  </span>
+                  <span className="text-xs font-semibold leading-tight truncate">Install App</span>
                 </button>
               ) : (
                 <div className="col-span-2 min-h-[44px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 flex items-center gap-2.5">
@@ -552,7 +547,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           </section>
 
           {/* 3. Collapsible Phone Storage & Privacy */}
-          <section aria-label="Phone storage and privacy" className="rounded-xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
+          <section
+            aria-label="Phone storage and privacy"
+            className="rounded-xl border border-slate-700/80 bg-slate-950/60 overflow-hidden"
+          >
             <button
               type="button"
               aria-expanded={storageDetailsOpen}
@@ -566,9 +564,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     Storage &amp; Privacy
                   </div>
                   <div className="text-2xs text-slate-400 whitespace-nowrap">
-                    {loadingCache
-                      ? 'Checking storage…'
-                      : cacheSummary.compactSummary}
+                    {loadingCache ? 'Checking storage…' : cacheSummary.compactSummary}
                   </div>
                 </div>
               </div>
@@ -600,9 +596,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
             {storageDetailsOpen && (
               <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
-                <p className="type-body text-slate-300 leading-snug">
-                  {cacheSummary.subline}
-                </p>
+                <p className="type-body text-slate-300 leading-snug">{cacheSummary.subline}</p>
                 <div className="grid grid-cols-2 gap-2 text-micro">
                   <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">
                     <div className="text-slate-400 text-2xs">Cached Saves</div>
@@ -617,9 +611,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </div>
                   </div>
                 </div>
-                <p className="type-body text-slate-400 leading-snug">
-                  {cacheSummary.offlineNote}
-                </p>
+                <p className="type-body text-slate-400 leading-snug">{cacheSummary.offlineNote}</p>
 
                 <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                   <button
@@ -631,7 +623,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <ShieldCheck
+                        aria-hidden="true"
+                        className="w-4 h-4 text-emerald-400 shrink-0"
+                      />
                       <span className="min-w-0">
                         <span className="block text-xs font-semibold text-white">
                           Usage signals
@@ -656,12 +651,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       />
                     </span>
                   </button>
-                  <p
-                    id="usage-signals-note"
-                    className="type-body text-slate-400 leading-snug"
-                  >
-                    Only section and feature names, an app version and a time. Never
-                    save files, club or player names, prompts or a device ID.
+                  <p id="usage-signals-note" className="type-body text-slate-400 leading-snug">
+                    Only section and feature names, an app version and a time. Never save files,
+                    club or player names, prompts or a device ID.
                   </p>
                 </div>
 
@@ -676,10 +668,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <Sliders
-                          aria-hidden="true"
-                          className="w-4 h-4 text-sky-400 shrink-0"
-                        />
+                        <Sliders aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
                         <span className="min-w-0">
                           <span className="block text-xs font-semibold text-white">
                             Developer diagnostics

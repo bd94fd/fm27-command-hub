@@ -23,7 +23,7 @@ function makePlayer(
   uid: number,
   name: string,
   age: number,
-  attrOverrides: Partial<PlayerRecord['attributes']> = {}
+  attrOverrides: Partial<PlayerRecord['attributes']> = {},
 ): PlayerRecord {
   return {
     id: `p-${uid}`,
@@ -101,12 +101,7 @@ test('captureProgressionSnapshot enforces rolling cap and deduplicates by saveDa
 
   for (let i = 1; i <= totalSaves; i += 1) {
     const day = String(i).padStart(3, '0');
-    captureProgressionSnapshot(
-      `2026-09-${day}`,
-      'KVV Zelzate',
-      baseSquad,
-      store
-    );
+    captureProgressionSnapshot(`2026-09-${day}`, 'KVV Zelzate', baseSquad, store);
   }
 
   let archive = loadProgressionArchive(store);
@@ -116,15 +111,8 @@ test('captureProgressionSnapshot enforces rolling cap and deduplicates by saveDa
   assert.equal(archive[archive.length - 1].saveDate, lastDate);
 
   // Re-capturing an existing saveDate deduplicates instead of growing
-  const updatedSquad = [
-    makePlayer(1001, 'Lucas Peeters', 20, { determination: 15 }),
-  ];
-  captureProgressionSnapshot(
-    lastDate,
-    'KVV Zelzate',
-    updatedSquad,
-    store
-  );
+  const updatedSquad = [makePlayer(1001, 'Lucas Peeters', 20, { determination: 15 })];
+  captureProgressionSnapshot(lastDate, 'KVV Zelzate', updatedSquad, store);
 
   archive = loadProgressionArchive(store);
   assert.equal(archive.length, MAX_PROGRESSION_SNAPSHOTS);
@@ -137,10 +125,7 @@ test('captureProgressionSnapshot enforces rolling cap and deduplicates by saveDa
 });
 
 test('captureProgressionSnapshot automatically prunes oldest entries on QuotaExceededError', () => {
-  const squad = [
-    makePlayer(2001, 'Player One', 19),
-    makePlayer(2002, 'Player Two', 22),
-  ];
+  const squad = [makePlayer(2001, 'Player One', 19), makePlayer(2002, 'Player Two', 22)];
   const singlePayloadSize = JSON.stringify([
     buildProgressionSnapshot('2026-10-01', 'KVV Zelzate', squad, '2026-10-01T00:00:00Z'),
   ]).length;
@@ -150,12 +135,7 @@ test('captureProgressionSnapshot automatically prunes oldest entries on QuotaExc
 
   captureProgressionSnapshot('2026-10-01', 'KVV Zelzate', squad, tightStore);
   captureProgressionSnapshot('2026-10-08', 'KVV Zelzate', squad, tightStore);
-  const third = captureProgressionSnapshot(
-    '2026-10-15',
-    'KVV Zelzate',
-    squad,
-    tightStore
-  );
+  const third = captureProgressionSnapshot('2026-10-15', 'KVV Zelzate', squad, tightStore);
 
   assert.equal(third.saved, true);
   assert.ok(third.prunedCount >= 1, 'Expected at least 1 oldest entry pruned');
@@ -298,12 +278,11 @@ test('Pack 5 Youth Intake Radar ranks U18 intake players strictly by Star Rating
   assert.equal(diff.youthIntakeHighlights[1].uid, 9102);
   assert.equal(diff.youthIntakeHighlights[2].uid, 9103);
   assert.ok(
-    diff.youthIntakeHighlights[0].clubDnaFitPct >
-      diff.youthIntakeHighlights[1].clubDnaFitPct
+    diff.youthIntakeHighlights[0].clubDnaFitPct > diff.youthIntakeHighlights[1].clubDnaFitPct,
   );
   assert.ok(
     diff.youthIntakeHighlights[0].physicalEngineScore >
-      diff.youthIntakeHighlights[1].physicalEngineScore
+      diff.youthIntakeHighlights[1].physicalEngineScore,
   );
 
   // Verify zero raw CA/PA fields exist anywhere in snapshot or radar report
@@ -313,13 +292,25 @@ test('Pack 5 Youth Intake Radar ranks U18 intake players strictly by Star Rating
 
 test('buildPlayerProgressionSeries tracks chronological star ratings and net attribute deltas', () => {
   const s1 = buildProgressionSnapshot('2026-09-01', 'KVV Zelzate', [
-    { ...makePlayer(5001, 'Rising Mid', 19, { pace: 12, passing: 12 }), ability: 2.5, potential: 4.5 },
+    {
+      ...makePlayer(5001, 'Rising Mid', 19, { pace: 12, passing: 12 }),
+      ability: 2.5,
+      potential: 4.5,
+    },
   ]);
   const s2 = buildProgressionSnapshot('2026-11-01', 'KVV Zelzate', [
-    { ...makePlayer(5001, 'Rising Mid', 19, { pace: 13, passing: 14 }), ability: 3.0, potential: 4.5 },
+    {
+      ...makePlayer(5001, 'Rising Mid', 19, { pace: 13, passing: 14 }),
+      ability: 3.0,
+      potential: 4.5,
+    },
   ]);
   const s3 = buildProgressionSnapshot('2027-01-01', 'KVV Zelzate', [
-    { ...makePlayer(5001, 'Rising Mid', 20, { pace: 14, passing: 15 }), ability: 3.5, potential: 4.5 },
+    {
+      ...makePlayer(5001, 'Rising Mid', 20, { pace: 14, passing: 15 }),
+      ability: 3.5,
+      potential: 4.5,
+    },
   ]);
 
   const series = buildPlayerProgressionSeries(5001, [s1, s2, s3]);
@@ -351,13 +342,13 @@ test('loadProgressionArchive caches parsed payload per storage and invalidates o
     '2026-09-01',
     'KVV Zelzate',
     [makePlayer(7001, 'Cache Test Player', 20, { pace: 13 })],
-    '2026-09-01T00:00:00Z'
+    '2026-09-01T00:00:00Z',
   );
   const snap2 = buildProgressionSnapshot(
     '2026-10-01',
     'KVV Zelzate',
     [makePlayer(7001, 'Cache Test Player', 20, { pace: 14 })],
-    '2026-10-01T00:00:00Z'
+    '2026-10-01T00:00:00Z',
   );
 
   // Write directly to storage to simulate an existing persisted archive before first load
@@ -393,7 +384,7 @@ test('loadProgressionArchive caches parsed payload per storage and invalidates o
     assert.equal(
       parseCount,
       2,
-      'Expected loadProgressionArchive to hit cache populated by saveProgressionArchive'
+      'Expected loadProgressionArchive to hit cache populated by saveProgressionArchive',
     );
     assert.equal(afterSave.length, 1);
     assert.equal(afterSave[0].saveDate, '2026-10-01');
@@ -407,5 +398,3 @@ test('loadProgressionArchive caches parsed payload per storage and invalidates o
     JSON.parse = originalParse;
   }
 });
-
-

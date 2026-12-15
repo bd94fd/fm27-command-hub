@@ -13,10 +13,7 @@ import { ArrowLeftRight, GitCompare, Shield, UserPlus } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
-import type {
-  PositionCoverCandidate,
-  ShortlistCoverCandidate,
-} from '../../utils/pitchLensHelpers';
+import type { PositionCoverCandidate, ShortlistCoverCandidate } from '../../utils/pitchLensHelpers';
 import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
@@ -48,18 +45,16 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
   onAskAnalyst,
 }) => {
   const [compareCandidate, setCompareCandidate] = useState<PlayerRecord | null>(null);
-  const [compareShortlistTarget, setCompareShortlistTarget] =
-    useState<RecruitmentTarget | null>(null);
+  const [compareShortlistTarget, setCompareShortlistTarget] = useState<RecruitmentTarget | null>(
+    null,
+  );
 
   const shortlistComparison = useMemo(() => {
     if (!compareShortlistTarget || !slot?.player) return null;
     return {
       target: compareShortlistTarget,
       starter: slot.player,
-      comparison: buildTargetVsStarterComparison(
-        compareShortlistTarget,
-        slot.player
-      ),
+      comparison: buildTargetVsStarterComparison(compareShortlistTarget, slot.player),
     };
   }, [compareShortlistTarget, slot]);
 
@@ -110,11 +105,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                       onSelectPlayer(p);
                     }
                   }}
-                  onCompare={
-                    slot.player
-                      ? (p) => setCompareCandidate(p)
-                      : undefined
-                  }
+                  onCompare={slot.player ? (p) => setCompareCandidate(p) : undefined}
                 />
                 {!readOnly && onSwapIntoSlot && (
                   <div className="flex justify-end">
@@ -178,8 +169,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                           </span>
                         </div>
                         <div className="mt-0.5 text-2xs text-slate-400 truncate">
-                          {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
-                          {item.wageLabel}
+                          {target.currentClub || 'Free Agent'} · {item.dealLabel} · {item.wageLabel}
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -190,15 +180,13 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                               : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
                           }`}
                         >
-                          {item.isNaturalPosition ? 'Natural' : 'Cover'} ·{' '}
-                          {item.combinedFitPct}%
+                          {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
                         </span>
-                        {item.fitDeltaVsStarter !== null &&
-                          item.fitDeltaVsStarter > 0 && (
-                            <span className="text-2xs font-semibold text-emerald-400">
-                              +{item.fitDeltaVsStarter}% vs Starter
-                            </span>
-                          )}
+                        {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
+                          <span className="text-2xs font-semibold text-emerald-400">
+                            +{item.fitDeltaVsStarter}% vs Starter
+                          </span>
+                        )}
                       </div>
                     </div>
 

@@ -24,15 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
-import {
-  ActiveSuspensionRecord,
-  DeepTacticRecord,
-  RecruitmentTarget,
-} from '../types/fmSave';
-import {
-  IN_POSSESSION_ROLES,
-  OUT_OF_POSSESSION_ROLES,
-} from '../utils/fm27RoleMatcher';
+import { ActiveSuspensionRecord, DeepTacticRecord, RecruitmentTarget } from '../types/fmSave';
+import { IN_POSSESSION_ROLES, OUT_OF_POSSESSION_ROLES } from '../utils/fm27RoleMatcher';
 import {
   type BestXiResult,
   buildLineupFromSavedTactic,
@@ -46,10 +39,7 @@ import {
   solveBestXi,
   SolvedSlot,
 } from '../utils/bestXiSolver';
-import {
-  PersistedCustomSlot,
-  type PersistedCustomSlotsByShape,
-} from '../services/fmStorage';
+import { PersistedCustomSlot, type PersistedCustomSlotsByShape } from '../services/fmStorage';
 import {
   analyzeRestDefenseMatrix,
   getRestDefenseRoleExplanation,
@@ -111,37 +101,26 @@ export function evaluatePlaybookGuardrails(
   slots: SolvedSlot[],
   shape: FormationPresetKey,
   activeSuspensions: ActiveSuspensionRecord[] = [],
-  nextCompetitionName?: string | null
+  nextCompetitionName?: string | null,
 ): PlaybookGuardrailAlert[] {
   const alerts: PlaybookGuardrailAlert[] = [];
-  const players = slots
-    .map((s) => s.player)
-    .filter((p): p is PlayerRecord => Boolean(p));
-  const suspensionLookup = buildSuspensionLookup(
-    players,
-    activeSuspensions,
-    nextCompetitionName
-  );
+  const players = slots.map((s) => s.player).filter((p): p is PlayerRecord => Boolean(p));
+  const suspensionLookup = buildSuspensionLookup(players, activeSuspensions, nextCompetitionName);
 
   // 1. Rest-defence flank check (both full-backs high IP without holding cover)
-  const fbSlots = slots.filter(
-    (s) => s.positionGroup === 'Full-Back / Wing-Back'
-  );
+  const fbSlots = slots.filter((s) => s.positionGroup === 'Full-Back / Wing-Back');
   const leftFb = fbSlots.find((s) => s.flank === 'L');
   const rightFb = fbSlots.find((s) => s.flank === 'R');
   const cbCount = slots.filter((s) => s.positionGroup === 'Centre-Back').length;
   const hasHoldingDm = slots.some(
     (s) =>
-      (s.positionGroup === 'Defensive Midfielder' ||
-        s.positionGroup === 'Central Midfielder') &&
+      (s.positionGroup === 'Defensive Midfielder' || s.positionGroup === 'Central Midfielder') &&
       (HOLDING_PIVOT_IP_ROLES.has(s.ipRole.toLowerCase()) ||
-        HOLDING_PIVOT_OOP_ROLES.has(s.oopRole.toLowerCase()))
+        HOLDING_PIVOT_OOP_ROLES.has(s.oopRole.toLowerCase())),
   );
 
-  const leftFbHigh =
-    leftFb && HIGH_IP_FULLBACK_ROLES.has(leftFb.ipRole.toLowerCase());
-  const rightFbHigh =
-    rightFb && HIGH_IP_FULLBACK_ROLES.has(rightFb.ipRole.toLowerCase());
+  const leftFbHigh = leftFb && HIGH_IP_FULLBACK_ROLES.has(leftFb.ipRole.toLowerCase());
+  const rightFbHigh = rightFb && HIGH_IP_FULLBACK_ROLES.has(rightFb.ipRole.toLowerCase());
 
   if (leftFbHigh && rightFbHigh && cbCount < 3 && !hasHoldingDm) {
     alerts.push({
@@ -154,15 +133,12 @@ export function evaluatePlaybookGuardrails(
   }
 
   // 2. Wide OOP overload warning (Wide Outlet Winger on same flank as attacking full-back)
-  const wideSlots = slots.filter(
-    (s) => s.positionGroup === 'Wide Midfielder / Winger'
-  );
+  const wideSlots = slots.filter((s) => s.positionGroup === 'Wide Midfielder / Winger');
   for (const wide of wideSlots) {
     if (wide.oopRole.toLowerCase().includes('wide outlet winger')) {
       const sameFlankFb = fbSlots.find((fb) => fb.flank === wide.flank);
       const fbIsAttacking =
-        sameFlankFb &&
-        HIGH_IP_FULLBACK_ROLES.has(sameFlankFb.ipRole.toLowerCase());
+        sameFlankFb && HIGH_IP_FULLBACK_ROLES.has(sameFlankFb.ipRole.toLowerCase());
       alerts.push({
         id: `wide-oop-${wide.slotId}`,
         severity: fbIsAttacking ? 'error' : 'warning',
@@ -330,10 +306,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     shape: FormationPresetKey;
     slots: PersistedCustomSlot[];
   } | null>(null);
-  const hasSavedTactic =
-    savedTactics.length > 0 && (savedTactics[0].slots?.length || 0) >= 5;
-  const [lineupMode, setLineupMode] = useState<'save' | 'custom' | 'best' | 'bteam'>(
-    () => (hasSavedTactic ? 'save' : customSlots.length > 0 ? 'custom' : 'best')
+  const hasSavedTactic = savedTactics.length > 0 && (savedTactics[0].slots?.length || 0) >= 5;
+  const [lineupMode, setLineupMode] = useState<'save' | 'custom' | 'best' | 'bteam'>(() =>
+    hasSavedTactic ? 'save' : customSlots.length > 0 ? 'custom' : 'best',
   );
   const prevHasSavedTacticRef = React.useRef<boolean>(hasSavedTactic);
   useEffect(() => {
@@ -377,7 +352,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         activeSuspensions,
         nextCompetitionName,
       }),
-    [savedTactics, players, activeShape, customSlots, activeSuspensions, nextCompetitionName]
+    [savedTactics, players, activeShape, customSlots, activeSuspensions, nextCompetitionName],
   );
 
   const effectiveLineupMode: 'save' | 'custom' | 'best' | 'bteam' =
@@ -440,7 +415,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         slot.positionGroup,
         slot.ipRole,
         slot.oopRole,
-        slot.flank
+        slot.flank,
       );
       return {
         ...slot,
@@ -461,10 +436,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     const callback = onSolvedLineupChangeRef.current;
     if (!callback || effectiveLineupMode === 'bteam') return;
     const sig = activeSlots
-      .map(
-        (s) =>
-          `${s.slotId}:${s.player?.id ?? ''}:${s.ipRole}:${s.oopRole}:${s.combinedFitPct}`
-      )
+      .map((s) => `${s.slotId}:${s.player?.id ?? ''}:${s.ipRole}:${s.oopRole}:${s.combinedFitPct}`)
       .join('|');
     if (sig === lastEmittedLineupSigRef.current) return;
     lastEmittedLineupSigRef.current = sig;
@@ -473,32 +445,27 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const guardrails = useMemo(
     () =>
-      evaluatePlaybookGuardrails(
-        activeSlots,
-        activeShape,
-        activeSuspensions,
-        nextCompetitionName
-      ),
-    [activeSlots, activeShape, activeSuspensions, nextCompetitionName]
+      evaluatePlaybookGuardrails(activeSlots, activeShape, activeSuspensions, nextCompetitionName),
+    [activeSlots, activeShape, activeSuspensions, nextCompetitionName],
   );
 
   const restDefenseMatrix = useMemo(
     () => analyzeRestDefenseMatrix(activeSlots, activeShape),
-    [activeSlots, activeShape]
+    [activeSlots, activeShape],
   );
 
   const restNodeMap = useMemo(
     () => new Map(restDefenseMatrix.nodes.map((n) => [n.slotId, n])),
-    [restDefenseMatrix]
+    [restDefenseMatrix],
   );
 
   const slotEditorRef = useRef<HTMLDivElement | null>(null);
   const pitchCanvasRef = useRef<HTMLDivElement | null>(null);
   const [isCompactPitch, setIsCompactPitch] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
   const [isNarrowMobilePitch, setIsNarrowMobilePitch] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 360 : false
+    typeof window !== 'undefined' ? window.innerWidth < 360 : false,
   );
   const [pitchCanvasSize, setPitchCanvasSize] = useState<{
     width: number;
@@ -534,7 +501,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       setPitchCanvasSize((prev) =>
         prev && prev.width === roundedW && prev.height === roundedH
           ? prev
-          : { width: roundedW, height: roundedH }
+          : { width: roundedW, height: roundedH },
       );
     };
 
@@ -558,16 +525,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       const restNode = restNodeMap.get(slot.slotId);
       const x =
         pitchPhaseMode === 'ip'
-          ? restNode?.ipX ?? slot.x
+          ? (restNode?.ipX ?? slot.x)
           : pitchPhaseMode === 'oop'
-            ? restNode?.oopX ?? slot.x
-            : restNode?.restX ?? slot.x;
+            ? (restNode?.oopX ?? slot.x)
+            : (restNode?.restX ?? slot.x);
       const y =
         pitchPhaseMode === 'ip'
-          ? restNode?.ipY ?? slot.y
+          ? (restNode?.ipY ?? slot.y)
           : pitchPhaseMode === 'oop'
-            ? restNode?.oopY ?? slot.y
-            : restNode?.restY ?? slot.y;
+            ? (restNode?.oopY ?? slot.y)
+            : (restNode?.restY ?? slot.y);
       return { slotId: slot.slotId, x, y };
     });
     return resolveMobilePitchCoordinates(rawCoords, {
@@ -587,42 +554,26 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   ]);
 
   const benchEntries = useMemo(
-    () =>
-      buildBenchRailPlayers(
-        players,
-        activeSlots,
-        activeSuspensions,
-        nextCompetitionName,
-        9
-      ),
-    [players, activeSlots, activeSuspensions, nextCompetitionName]
+    () => buildBenchRailPlayers(players, activeSlots, activeSuspensions, nextCompetitionName, 9),
+    [players, activeSlots, activeSuspensions, nextCompetitionName],
   );
 
-  const selectedSlot =
-    activeSlots.find((s) => s.slotId === selectedSlotId) || activeSlots[0];
+  const selectedSlot = activeSlots.find((s) => s.slotId === selectedSlotId) || activeSlots[0];
 
   const selectedSlotCoverCandidates = useMemo(
     () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
-    [players, selectedSlot]
+    [players, selectedSlot],
   );
 
   const selectedSlotShortlistCandidates = useMemo(
     () =>
       selectedSlot && showCoverSheet
-        ? findShortlistCoverTargets(
-            recruitmentTargets,
-            selectedSlot,
-            readShortlistAgentQuotes(),
-            3
-          )
+        ? findShortlistCoverTargets(recruitmentTargets, selectedSlot, readShortlistAgentQuotes(), 3)
         : [],
-    [recruitmentTargets, selectedSlot, showCoverSheet]
+    [recruitmentTargets, selectedSlot, showCoverSheet],
   );
 
-  const handleUpdateSlot = (
-    slotId: string,
-    patch: Partial<PersistedCustomSlot>
-  ) => {
+  const handleUpdateSlot = (slotId: string, patch: Partial<PersistedCustomSlot>) => {
     const templates = FORMATION_PRESETS[activeShape];
     const tpl = templates.find((t) => t.slotId === slotId);
     if (!tpl) return;
@@ -632,14 +583,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       slotId,
       ipRole: patch.ipRole ?? existing?.ipRole ?? tpl.defaultIpRole,
       oopRole: patch.oopRole ?? existing?.oopRole ?? tpl.defaultOopRole,
-      playerId:
-        patch.playerId !== undefined ? patch.playerId : existing?.playerId,
+      playerId: patch.playerId !== undefined ? patch.playerId : existing?.playerId,
     };
 
-    const next = [
-      ...customSlots.filter((c) => c.slotId !== slotId),
-      updated,
-    ];
+    const next = [...customSlots.filter((c) => c.slotId !== slotId), updated];
     setUndoResetDraft(null);
     onChangeCustomSlots(next);
     if (effectiveLineupMode === 'best') {
@@ -685,9 +632,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const ipOptionsForSelected = useMemo(() => {
     if (!selectedSlot) return IN_POSSESSION_ROLES;
     const exact = IN_POSSESSION_ROLES.filter(
-      (r) =>
-        r.positionGroup.toLowerCase() ===
-        selectedSlot.positionGroup.toLowerCase()
+      (r) => r.positionGroup.toLowerCase() === selectedSlot.positionGroup.toLowerCase(),
     );
     return exact.length > 0 ? exact : IN_POSSESSION_ROLES;
   }, [selectedSlot]);
@@ -695,9 +640,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const oopOptionsForSelected = useMemo(() => {
     if (!selectedSlot) return OUT_OF_POSSESSION_ROLES;
     const exact = OUT_OF_POSSESSION_ROLES.filter(
-      (r) =>
-        r.positionGroup.toLowerCase() ===
-        selectedSlot.positionGroup.toLowerCase()
+      (r) => r.positionGroup.toLowerCase() === selectedSlot.positionGroup.toLowerCase(),
     );
     return exact.length > 0 ? exact : OUT_OF_POSSESSION_ROLES;
   }, [selectedSlot]);
@@ -705,9 +648,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const activeAvgFit = useMemo(() => {
     const filled = activeSlots.filter((s) => s.player !== null);
     if (filled.length === 0) return 0;
-    return Math.round(
-      filled.reduce((sum, s) => sum + s.combinedFitPct, 0) / filled.length
-    );
+    return Math.round(filled.reduce((sum, s) => sum + s.combinedFitPct, 0) / filled.length);
   }, [activeSlots]);
 
   if (players.length === 0) {
@@ -716,7 +657,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const lensBadgeToneClass = (
     tone: 'emerald' | 'sky' | 'amber' | 'rose' | 'purple' | 'slate',
-    isSelected: boolean
+    isSelected: boolean,
   ): string => {
     if (isSelected) return 'bg-emerald-700/20 text-slate-950';
     if (tone === 'emerald') return 'bg-emerald-500/20 text-emerald-300';
@@ -774,8 +715,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 { id: 'oop', label: 'OOP' },
               ] as const
             ).map((phase) => {
-              const active =
-                pitchLens !== 'rest-defense' && phaseToggle === phase.id;
+              const active = pitchLens !== 'rest-defense' && phaseToggle === phase.id;
               return (
                 <ToggleButton
                   key={phase.id}
@@ -805,7 +745,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             aria-expanded={showMobileSetup}
             className="md:hidden min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <SlidersHorizontal
+              aria-hidden="true"
+              className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+            />
             <span>Setup</span>
             {showMobileSetup ? (
               <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
@@ -896,9 +839,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             >
               {PRESET_KEYS.map((key) => {
                 const savedCount =
-                  key === activeShape
-                    ? customSlots.length
-                    : customSlotsByShape[key]?.length ?? 0;
+                  key === activeShape ? customSlots.length : (customSlotsByShape[key]?.length ?? 0);
                 return (
                   <option key={key} value={key}>
                     {savedCount > 0 ? `${key} (${savedCount} saved)` : key}
@@ -968,7 +909,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   IP: {savedTactics[0].inPossessionFormation || activeShape}
                 </span>
                 <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-mono text-sky-300">
-                  OOP: {savedTactics[0].outOfPossessionFormation || savedTactics[0].inPossessionFormation || activeShape}
+                  OOP:{' '}
+                  {savedTactics[0].outOfPossessionFormation ||
+                    savedTactics[0].inPossessionFormation ||
+                    activeShape}
                 </span>
               </div>
               <span className="text-micro text-slate-400 font-mono">
@@ -1158,24 +1102,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {/* 11 Interactive Slot Nodes */}
             {activeSlots.map((slot) => {
               const isSelected = selectedSlot?.slotId === slot.slotId;
-              const hasWarning =
-                slot.warnings.length > 0 || !slot.isNaturalPosition;
+              const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
               const restNode = restNodeMap.get(slot.slotId);
               const rawX =
                 pitchPhaseMode === 'ip'
-                  ? restNode?.ipX ?? slot.x
+                  ? (restNode?.ipX ?? slot.x)
                   : pitchPhaseMode === 'oop'
-                    ? restNode?.oopX ?? slot.x
-                    : restNode?.restX ?? slot.x;
+                    ? (restNode?.oopX ?? slot.x)
+                    : (restNode?.restX ?? slot.x);
               const rawY =
                 pitchPhaseMode === 'ip'
-                  ? restNode?.ipY ?? slot.y
+                  ? (restNode?.ipY ?? slot.y)
                   : pitchPhaseMode === 'oop'
-                    ? restNode?.oopY ?? slot.y
-                    : restNode?.restY ?? slot.y;
-              const compactCoord = isCompactPitch
-                ? mobilePitchCoords.get(slot.slotId)
-                : undefined;
+                    ? (restNode?.oopY ?? slot.y)
+                    : (restNode?.restY ?? slot.y);
+              const compactCoord = isCompactPitch ? mobilePitchCoords.get(slot.slotId) : undefined;
               const displayX = compactCoord?.x ?? rawX;
               const displayY = compactCoord?.y ?? rawY;
 
@@ -1203,7 +1144,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 phaseToggle,
                 restNode,
                 activeSuspensions,
-                nextCompetitionName
+                nextCompetitionName,
               );
 
               return (
@@ -1232,16 +1173,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
                   </div>
                   <div className="text-2xs sm:text-micro font-semibold leading-tight truncate">
-                    {slot.player
-                      ? formatMobileSurname(slot.player.name)
-                      : 'Empty'}
+                    {slot.player ? formatMobileSurname(slot.player.name) : 'Empty'}
                   </div>
                   <div className="sm:hidden flex justify-center">
                     <span
                       aria-label={lensBadge.ariaLabel}
                       className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
                         lensBadge.tone,
-                        isSelected
+                        isSelected,
                       )}`}
                     >
                       {lensBadge.text}
@@ -1321,9 +1260,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     expanded={isActiveLane}
                     controlsId={laneDetailPanelId}
                     onClick={() =>
-                      setSelectedLaneName((curr) =>
-                        curr === lane.lane ? null : lane.lane
-                      )
+                      setSelectedLaneName((curr) => (curr === lane.lane ? null : lane.lane))
                     }
                     title={lane.detail}
                     className={`rounded-lg border px-1.5 sm:px-2 py-1.5 text-center transition cursor-pointer ${badgeCls} ${
@@ -1343,9 +1280,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
             {selectedLaneName &&
               (() => {
-                const lane = restDefenseMatrix.lanes.find(
-                  (l) => l.lane === selectedLaneName
-                );
+                const lane = restDefenseMatrix.lanes.find((l) => l.lane === selectedLaneName);
                 if (!lane) return null;
                 return (
                   <div
@@ -1397,40 +1332,38 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </span>
                 </div>
                 <p className="type-body leading-relaxed text-slate-300">
-                  <strong className="text-white">Rest Defence</strong> is the shape your
-                  team stays in <em>while you have the ball</em> so you don&apos;t get
-                  caught on the counter-attack the instant you lose possession. Your{' '}
+                  <strong className="text-white">Rest Defence</strong> is the shape your team stays
+                  in <em>while you have the ball</em> so you don&apos;t get caught on the
+                  counter-attack the instant you lose possession. Your{' '}
                   <strong className="text-emerald-300">
                     {restDefenseMatrix.baseDefenderCount}-{restDefenseMatrix.pivotScreenCount} Base
                   </strong>{' '}
                   means {restDefenseMatrix.baseDefenderCount} deep defenders plus{' '}
-                  {restDefenseMatrix.pivotScreenCount} holding/tucked screeners stay behind
-                  the ball. <strong className="text-white">Transition Stability</strong>{' '}
-                  ({restDefenseMatrix.stabilityScore}/100) scores how safely all 5 vertical
-                  lanes (flanks, half-spaces &amp; centre) are covered on turnover.
+                  {restDefenseMatrix.pivotScreenCount} holding/tucked screeners stay behind the
+                  ball. <strong className="text-white">Transition Stability</strong> (
+                  {restDefenseMatrix.stabilityScore}/100) scores how safely all 5 vertical lanes
+                  (flanks, half-spaces &amp; centre) are covered on turnover.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-micro">
                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5">
-                    <div className="font-bold text-emerald-300">
-                      Green Ring &amp; Dashed Shield
-                    </div>
+                    <div className="font-bold text-emerald-300">Green Ring &amp; Dashed Shield</div>
                     <div className="text-slate-300 mt-0.5">
-                      <strong>Base Anchors</strong> — stay behind the ball to stop
-                      counter-attacks immediately.
+                      <strong>Base Anchors</strong> — stay behind the ball to stop counter-attacks
+                      immediately.
                     </div>
                   </div>
                   <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5">
                     <div className="font-bold text-sky-300">Blue Ring</div>
                     <div className="text-slate-300 mt-0.5">
-                      <strong>Shuttles</strong> — support attacks, then counter-press or
-                      sprint back to plug gaps.
+                      <strong>Shuttles</strong> — support attacks, then counter-press or sprint back
+                      to plug gaps.
                     </div>
                   </div>
                   <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 px-2.5 py-1.5">
                     <div className="font-bold text-purple-300">Purple Ring</div>
                     <div className="text-slate-300 mt-0.5">
-                      <strong>Outlets</strong> — stay high to pin opposition defenders and
-                      launch fast breaks.
+                      <strong>Outlets</strong> — stay high to pin opposition defenders and launch
+                      fast breaks.
                     </div>
                   </div>
                 </div>
@@ -1453,18 +1386,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     scale="card"
                     className="text-slate-900 dark:text-slate-100"
                   >
-                    {selectedSlot.player
-                      ? selectedSlot.player.name
-                      : 'Unassigned Slot'}
+                    {selectedSlot.player ? selectedSlot.player.name : 'Unassigned Slot'}
                   </SectionHeading>
-                  {selectedSlot.player && (() => {
-                    const dur = computeDurabilityProfile(selectedSlot.player);
-                    return (
-                      <div className="text-micro font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                        {dur.label} · {dur.summary}
-                      </div>
-                    );
-                  })()}
+                  {selectedSlot.player &&
+                    (() => {
+                      const dur = computeDurabilityProfile(selectedSlot.player);
+                      return (
+                        <div className="text-micro font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                          {dur.label} · {dur.summary}
+                        </div>
+                      );
+                    })()}
                 </div>
                 {selectedSlot.player && (
                   <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 shrink-0">
@@ -1489,12 +1421,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 return (
                   <div className={`rounded-lg border px-3 py-2 text-micro space-y-0.5 ${badgeCls}`}>
                     <div className="font-bold">
-                      Rest-Defence Job: {selRestNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
+                      Rest-Defence Job:{' '}
+                      {selRestNode.categoryLabel.replace('Rest-Defense', 'Rest Defence')}
                     </div>
                     <p className="opacity-90 leading-relaxed">
                       {getRestDefenseRoleExplanation(
                         selRestNode.categoryLabel,
-                        selRestNode.category
+                        selRestNode.category,
                       )}
                     </p>
                   </div>
@@ -1527,11 +1460,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       selectedSlot.positionGroup,
                       selectedSlot.ipRole,
                       selectedSlot.oopRole,
-                      selectedSlot.flank
+                      selectedSlot.flank,
                     );
                     const dur = computeDurabilityProfile(p);
                     const activeNextBan = (p.activeSuspensions || []).find((b) =>
-                      isSuspensionActiveForCompetition(b, nextCompetitionName)
+                      isSuspensionActiveForCompetition(b, nextCompetitionName),
                     );
                     const otherCompBan = !activeNextBan
                       ? (p.activeSuspensions || [])[0]
@@ -1540,12 +1473,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       p.status === 'Injured'
                         ? ' [INJ]'
                         : activeNextBan
-                        ? ' [BAN]'
-                        : otherCompBan
-                        ? otherCompBan.scope === 'cup'
-                          ? ' [CUP-BAN]'
-                          : ' [OTHER-BAN]'
-                        : '';
+                          ? ' [BAN]'
+                          : otherCompBan
+                            ? otherCompBan.scope === 'cup'
+                              ? ' [CUP-BAN]'
+                              : ' [OTHER-BAN]'
+                            : '';
                     return (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.position}) · {sc.combinedFitPct}% · Sta {dur.stamina}
@@ -1618,17 +1551,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 <Shield className="w-4 h-4 text-emerald-500" />
                 Playbook v2.0 Live Guardrails
               </div>
-              <span className="text-micro font-mono text-slate-500">
-                Avg Fit: {activeAvgFit}%
-              </span>
+              <span className="text-micro font-mono text-slate-500">Avg Fit: {activeAvgFit}%</span>
             </div>
 
             {guardrails.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  All Playbook v2.0 rest-defence, wide OOP, central pivot, and
-                  fitness checks passed.
+                  All Playbook v2.0 rest-defence, wide OOP, central pivot, and fitness checks
+                  passed.
                 </span>
               </div>
             ) : (
@@ -1651,9 +1582,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>{alert.title}</span>
                     </div>
-                    <p className="mt-0.5 type-body opacity-90">
-                      {alert.detail}
-                    </p>
+                    <p className="mt-0.5 type-body opacity-90">{alert.detail}</p>
                   </div>
                 ))}
               </div>

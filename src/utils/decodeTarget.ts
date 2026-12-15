@@ -10,10 +10,7 @@ export function defaultDecodeTarget(isMobile: boolean): DecodeTarget {
   return isMobile ? 'local' : 'server';
 }
 
-export function resolveDecodeTarget(
-  storedValue: unknown,
-  isMobile: boolean
-): DecodeTarget {
+export function resolveDecodeTarget(storedValue: unknown, isMobile: boolean): DecodeTarget {
   return storedValue === 'local' || storedValue === 'server'
     ? storedValue
     : defaultDecodeTarget(isMobile);
@@ -30,10 +27,7 @@ export function shouldPrewarmLocalDecoder(params: {
   if (params.effectiveType === 'slow-2g' || params.effectiveType === '2g') {
     return false;
   }
-  if (
-    typeof params.deviceMemoryGb === 'number' &&
-    params.deviceMemoryGb < 4
-  ) {
+  if (typeof params.deviceMemoryGb === 'number' && params.deviceMemoryGb < 4) {
     return false;
   }
   return true;

@@ -9,12 +9,7 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 
-export type AnalyticsDeckTabId =
-  | 'pitch'
-  | 'finishing'
-  | 'pressing'
-  | 'age'
-  | 'depth';
+export type AnalyticsDeckTabId = 'pitch' | 'finishing' | 'pressing' | 'age' | 'depth';
 
 export interface AnalyticsDeckTabOption {
   id: AnalyticsDeckTabId;
@@ -35,28 +30,13 @@ export const ANALYTICS_DECK_TABS: readonly AnalyticsDeckTabOption[] = [
   { id: 'depth', label: 'Depth & Planner', shortLabel: 'Depth' },
 ];
 
-export function resolveInitialAnalyticsDeckTab(
-  hasMatches: boolean
-): AnalyticsDeckTabId {
+export function resolveInitialAnalyticsDeckTab(hasMatches: boolean): AnalyticsDeckTabId {
   void hasMatches;
   return 'pitch';
 }
 
 export type PitchZoneCode =
-  | 'ST'
-  | 'LW'
-  | 'AM'
-  | 'RW'
-  | 'LM'
-  | 'CM'
-  | 'RM'
-  | 'LWB'
-  | 'DM'
-  | 'RWB'
-  | 'LB'
-  | 'CB'
-  | 'RB'
-  | 'GK';
+  'ST' | 'LW' | 'AM' | 'RW' | 'LM' | 'CM' | 'RM' | 'LWB' | 'DM' | 'RWB' | 'LB' | 'CB' | 'RB' | 'GK';
 
 export type PitchZoneHealth = 'strong' | 'adequate' | 'thin' | 'gap';
 
@@ -136,7 +116,10 @@ export function expandFmPositionKeys(raw: string): Set<string> {
   // 1. Parse bracketed FM groups such as "D/WB (RL)", "M/AM (LC)", "D (C)", "ST (C)"
   const bracketRe = /\b((?:D|WB|DM|M|AM|ST)(?:\s*\/\s*(?:D|WB|DM|M|AM|ST))*)\s*\(([RLC]+)\)/g;
   const remainder = upper.replace(bracketRe, (_full, prefixesRaw: string, sides: string) => {
-    const prefixes = prefixesRaw.split('/').map((s) => s.trim()).filter(Boolean);
+    const prefixes = prefixesRaw
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
     for (const prefix of prefixes) {
       if (prefix === 'ST') {
         keys.add('ST');
@@ -201,9 +184,7 @@ function collectPlayerFmPositionKeys(player: PlayerRecord): Set<string> {
  * squad players (zero fake data, zero raw CA/PA — relative stars and real depth only,
  * excluding temporary trialists).
  */
-export function buildPitchZoneHeatmap(
-  players: readonly PlayerRecord[]
-): PitchZoneSummary[] {
+export function buildPitchZoneHeatmap(players: readonly PlayerRecord[]): PitchZoneSummary[] {
   const clubPlayers = players.filter((p) => !p.onTrial);
   const playerKeys = clubPlayers.map((p) => ({
     player: p,
@@ -217,15 +198,13 @@ export function buildPitchZoneHeatmap(
       .sort((a, b) => (b.ability || 0) - (a.ability || 0));
 
     const rated = matched.filter(
-      (p) => typeof p.ability === 'number' && Number.isFinite(p.ability) && p.ability > 0
+      (p) => typeof p.ability === 'number' && Number.isFinite(p.ability) && p.ability > 0,
     );
     const topStars =
       rated.length > 0 ? Number(Math.max(...rated.map((p) => p.ability)).toFixed(1)) : null;
     const avgStars =
       rated.length > 0
-        ? Number(
-            (rated.reduce((sum, p) => sum + p.ability, 0) / rated.length).toFixed(1)
-          )
+        ? Number((rated.reduce((sum, p) => sum + p.ability, 0) / rated.length).toFixed(1))
         : null;
 
     let health: PitchZoneHealth = 'gap';
@@ -269,14 +248,15 @@ export interface FinishingDumbbellRow {
 export function buildFinishingDumbbellRows(
   players: readonly PlayerRecord[],
   mode: FinishingDumbbellMode,
-  limit = 10
+  limit = 10,
 ): FinishingDumbbellRow[] {
   const rows: FinishingDumbbellRow[] = [];
 
   for (const player of players) {
     const rawActual = mode === 'goals' ? player.goals : player.assists;
     const rawExpected = mode === 'goals' ? player.xG : player.xA;
-    const actual = typeof rawActual === 'number' && Number.isFinite(rawActual) ? Math.max(0, rawActual) : 0;
+    const actual =
+      typeof rawActual === 'number' && Number.isFinite(rawActual) ? Math.max(0, rawActual) : 0;
     const expected =
       typeof rawExpected === 'number' && Number.isFinite(rawExpected)
         ? Number(Math.max(0, rawExpected).toFixed(2))
@@ -285,8 +265,7 @@ export function buildFinishingDumbbellRows(
     if (actual <= 0 && expected <= 0) continue;
 
     const delta = Number((actual - expected).toFixed(2));
-    const trend: FinishingDumbbellTrend =
-      delta >= 0.35 ? 'hot' : delta <= -0.35 ? 'cold' : 'par';
+    const trend: FinishingDumbbellTrend = delta >= 0.35 ? 'hot' : delta <= -0.35 ? 'cold' : 'par';
 
     rows.push({
       player,
@@ -345,23 +324,21 @@ const AGE_BAND_META: ReadonlyArray<{
  * Groups the real squad into four football age bands with minutes share and a
  * plain-English balance verdict (R88). Zero fake data.
  */
-export function buildAgeMinutesProfile(
-  players: readonly PlayerRecord[]
-): AgeMinutesProfile {
+export function buildAgeMinutesProfile(players: readonly PlayerRecord[]): AgeMinutesProfile {
   const validPlayers = players.filter(
-    (p) => typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0
+    (p) => typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0,
   );
 
   const totalPlayers = validPlayers.length;
   const totalMinutes = validPlayers.reduce(
-    (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
-    0
+    (sum, p) =>
+      sum +
+      (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
+    0,
   );
   const averageAge =
     totalPlayers > 0
-      ? Number(
-          (validPlayers.reduce((sum, p) => sum + p.age, 0) / totalPlayers).toFixed(1)
-        )
+      ? Number((validPlayers.reduce((sum, p) => sum + p.age, 0) / totalPlayers).toFixed(1))
       : null;
 
   const bands: AgeMinutesBand[] = AGE_BAND_META.map((meta) => {
@@ -376,8 +353,10 @@ export function buildAgeMinutesProfile(
       });
 
     const bandMinutes = matched.reduce(
-      (sum, p) => sum + (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
-      0
+      (sum, p) =>
+        sum +
+        (typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0),
+      0,
     );
 
     return {
@@ -396,8 +375,7 @@ export function buildAgeMinutesProfile(
   const peakShare = byId.get('peak')?.minutesSharePct ?? 0;
   const veteranShare = byId.get('veteran')?.minutesSharePct ?? 0;
   const youthShare =
-    (byId.get('developing')?.minutesSharePct ?? 0) +
-    (byId.get('rising')?.minutesSharePct ?? 0);
+    (byId.get('developing')?.minutesSharePct ?? 0) + (byId.get('rising')?.minutesSharePct ?? 0);
 
   let verdict: string;
   if (totalPlayers === 0) {
@@ -441,9 +419,7 @@ export interface WageValueRow {
  * Strictly excludes players with missing or £0 wages (zero counts as missing)
  * and uses real season avg rating (falling back to relative star rating).
  */
-export function buildWageValueRows(
-  players: readonly PlayerRecord[]
-): WageValueRow[] {
+export function buildWageValueRows(players: readonly PlayerRecord[]): WageValueRow[] {
   const scored: Array<Omit<WageValueRow, 'tier'>> = [];
 
   for (const player of players) {
@@ -460,7 +436,11 @@ export function buildWageValueRows(
 
     // Exclude unplayed youth-allowance contracts (e.g. £12/wk academy kids with 0 apps)
     // whose tiny weekly allowance artificially inflates impact-per-£100 above senior players.
-    if (!hasRealRating && ((player.teamSlot !== undefined && player.teamSlot > 0) || (wagePw <= 50 && !hasPlayedMinutes))) {
+    if (
+      !hasRealRating &&
+      ((player.teamSlot !== undefined && player.teamSlot > 0) ||
+        (wagePw <= 50 && !hasPlayedMinutes))
+    ) {
       continue;
     }
 
@@ -469,7 +449,11 @@ export function buildWageValueRows(
     if (hasRealRating) {
       impactMetric = player.rating as number;
       impactLabel = `${(player.rating as number).toFixed(2)} avg`;
-    } else if (typeof player.ability === 'number' && Number.isFinite(player.ability) && player.ability > 0) {
+    } else if (
+      typeof player.ability === 'number' &&
+      Number.isFinite(player.ability) &&
+      player.ability > 0
+    ) {
       impactMetric = player.ability * 1.5;
       impactLabel = `${player.ability.toFixed(1)}★`;
     } else {
@@ -527,7 +511,7 @@ export interface MatchdayXgPulseItem {
  */
 export function buildMatchdayXgPulse(
   matches: readonly MatchLogEntry[],
-  limit = 10
+  limit = 10,
 ): MatchdayXgPulseItem[] {
   const competitive = matches.filter((m) => {
     const bucket = classifyMatchEntryBucket(m, matches);

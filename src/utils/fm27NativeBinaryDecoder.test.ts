@@ -32,16 +32,76 @@ test('Native 64-bit FM27 IP role decoder matches all 10 verified FM27 27.1.0+250
     expectedRole: string;
     expectedBit: number;
   }> = [
-    { label: 'BGK', secondHigh: 0x401000, trailBits: '0x0', expectedRole: 'Ball-Playing Goalkeeper', expectedBit: 12 },
-    { label: 'WB', secondHigh: 0x400008, trailBits: '0x0', expectedRole: 'Wing-Back', expectedBit: 3 },
-    { label: 'CB', secondHigh: 0x200002, trailBits: '0x0', expectedRole: 'Centre-Back', expectedBit: 1 },
-    { label: 'BCB', secondHigh: 0x1200000, trailBits: '0x0', expectedRole: 'Ball-Playing Centre-Back', expectedBit: 24 },
-    { label: 'AP', secondHigh: 0x820000, trailBits: '0x0', expectedRole: 'Advanced Playmaker', expectedBit: 17 },
-    { label: 'DM', secondHigh: 0x200010, trailBits: '0x0', expectedRole: 'Defensive Midfielder', expectedBit: 4 },
-    { label: 'DLP', secondHigh: 0x408000, trailBits: '0x0', expectedRole: 'Deep-Lying Playmaker', expectedBit: 15 },
-    { label: 'IW (high 32-bit trail_bits)', secondHigh: 0x400000, trailBits: 131072, expectedRole: 'Inside Winger', expectedBit: 49 },
-    { label: 'IF', secondHigh: 0x8800000, trailBits: '0x0', expectedRole: 'Inside Forward', expectedBit: 27 },
-    { label: 'CHF', secondHigh: 0x80800000, trailBits: '0x0', expectedRole: 'Channel Forward', expectedBit: 31 },
+    {
+      label: 'BGK',
+      secondHigh: 0x401000,
+      trailBits: '0x0',
+      expectedRole: 'Ball-Playing Goalkeeper',
+      expectedBit: 12,
+    },
+    {
+      label: 'WB',
+      secondHigh: 0x400008,
+      trailBits: '0x0',
+      expectedRole: 'Wing-Back',
+      expectedBit: 3,
+    },
+    {
+      label: 'CB',
+      secondHigh: 0x200002,
+      trailBits: '0x0',
+      expectedRole: 'Centre-Back',
+      expectedBit: 1,
+    },
+    {
+      label: 'BCB',
+      secondHigh: 0x1200000,
+      trailBits: '0x0',
+      expectedRole: 'Ball-Playing Centre-Back',
+      expectedBit: 24,
+    },
+    {
+      label: 'AP',
+      secondHigh: 0x820000,
+      trailBits: '0x0',
+      expectedRole: 'Advanced Playmaker',
+      expectedBit: 17,
+    },
+    {
+      label: 'DM',
+      secondHigh: 0x200010,
+      trailBits: '0x0',
+      expectedRole: 'Defensive Midfielder',
+      expectedBit: 4,
+    },
+    {
+      label: 'DLP',
+      secondHigh: 0x408000,
+      trailBits: '0x0',
+      expectedRole: 'Deep-Lying Playmaker',
+      expectedBit: 15,
+    },
+    {
+      label: 'IW (high 32-bit trail_bits)',
+      secondHigh: 0x400000,
+      trailBits: 131072,
+      expectedRole: 'Inside Winger',
+      expectedBit: 49,
+    },
+    {
+      label: 'IF',
+      secondHigh: 0x8800000,
+      trailBits: '0x0',
+      expectedRole: 'Inside Forward',
+      expectedBit: 27,
+    },
+    {
+      label: 'CHF',
+      secondHigh: 0x80800000,
+      trailBits: '0x0',
+      expectedRole: 'Channel Forward',
+      expectedBit: 31,
+    },
   ];
 
   for (const ex of verifiedIpExamples) {
@@ -65,14 +125,62 @@ test('Native 64-bit FM27 OOP role decoder matches all 8 verified FM27 27.1.0+250
     expectedRole: string;
     expectedBit: number;
   }> = [
-    { label: 'SK', secondHigh: 0x800002, trailBits: '0x0', expectedRole: 'Sweeper Keeper', expectedBit: 1 },
-    { label: 'FB', secondHigh: 0x200200, trailBits: '0x0', expectedRole: 'Full-Back', expectedBit: 9 },
-    { label: 'CB', secondHigh: 0x200008, trailBits: '0x0', expectedRole: 'Centre-Back', expectedBit: 3 },
-    { label: 'PCM', secondHigh: 0x8800000, trailBits: '0x0', expectedRole: 'Pressing Central Midfielder', expectedBit: 27 },
-    { label: 'DM', secondHigh: 0x208000, trailBits: '0x0', expectedRole: 'Defensive Midfielder', expectedBit: 15 },
-    { label: 'CM', secondHigh: 0x500000, trailBits: '0x0', expectedRole: 'Central Midfielder', expectedBit: 20 },
-    { label: 'W (high 32-bit trail_bits)', secondHigh: 0x400000, trailBits: '0x40', expectedRole: 'Winger', expectedBit: 38 },
-    { label: 'CFD (high 32-bit trail_bits)', secondHigh: 0x400000, trailBits: '0x400', expectedRole: 'Centre Forward', expectedBit: 42 },
+    {
+      label: 'SK',
+      secondHigh: 0x800002,
+      trailBits: '0x0',
+      expectedRole: 'Sweeper Keeper',
+      expectedBit: 1,
+    },
+    {
+      label: 'FB',
+      secondHigh: 0x200200,
+      trailBits: '0x0',
+      expectedRole: 'Full-Back',
+      expectedBit: 9,
+    },
+    {
+      label: 'CB',
+      secondHigh: 0x200008,
+      trailBits: '0x0',
+      expectedRole: 'Centre-Back',
+      expectedBit: 3,
+    },
+    {
+      label: 'PCM',
+      secondHigh: 0x8800000,
+      trailBits: '0x0',
+      expectedRole: 'Pressing Central Midfielder',
+      expectedBit: 27,
+    },
+    {
+      label: 'DM',
+      secondHigh: 0x208000,
+      trailBits: '0x0',
+      expectedRole: 'Defensive Midfielder',
+      expectedBit: 15,
+    },
+    {
+      label: 'CM',
+      secondHigh: 0x500000,
+      trailBits: '0x0',
+      expectedRole: 'Central Midfielder',
+      expectedBit: 20,
+    },
+    {
+      label: 'W (high 32-bit trail_bits)',
+      secondHigh: 0x400000,
+      trailBits: '0x40',
+      expectedRole: 'Winger',
+      expectedBit: 38,
+    },
+    {
+      label: 'CFD (high 32-bit trail_bits)',
+      secondHigh: 0x400000,
+      trailBits: '0x400',
+      expectedRole: 'Centre Forward',
+      expectedBit: 42,
+    },
   ];
 
   for (const ex of verifiedOopExamples) {
@@ -240,7 +348,13 @@ test('End-to-end buildLastMatchTacticBlueprint auto-decodes roles & team instruc
     ],
   } as unknown as DecodedFmSavePayload;
 
-  const bp = buildLastMatchTacticBlueprint(payload, [], 0, { bySlot: {}, byFingerprint: {} }, emptyDict);
+  const bp = buildLastMatchTacticBlueprint(
+    payload,
+    [],
+    0,
+    { bySlot: {}, byFingerprint: {} },
+    emptyDict,
+  );
   assert.ok(bp);
   assert.equal(bp.styleName, 'Gegenpress');
   assert.equal(bp.mentality, 'Positive');
@@ -260,7 +374,7 @@ test('End-to-end buildLastMatchTacticBlueprint auto-decodes roles & team instruc
 test('Python fm-save-mapper.py contains native 64-bit role decoder, 19-byte TI decoder, OOP permutation fix (#119), human manager contract fix (#41), and FM27 staff job codes', () => {
   const mapperSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
-    'utf8'
+    'utf8',
   );
   assert.match(mapperSrc, /def _decode_fm27_native_role\(/);
   assert.match(mapperSrc, /_FM27_IP_ROLE_BY_BIT/);

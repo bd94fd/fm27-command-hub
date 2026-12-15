@@ -138,7 +138,8 @@ export function buildPlayVsInstructionsReport(
   const isShortControl =
     /short|patient/i.test(passing) ||
     ipList.some((x) => /short|work ball|play out of defence/i.test(x));
-  const isDirect = /direct|long/i.test(passing) || ipList.some((x) => /direct|pass into space/i.test(x));
+  const isDirect =
+    /direct|long/i.test(passing) || ipList.some((x) => /direct|pass into space/i.test(x));
   const isAttackingMentality = /attacking|positive|very attacking/i.test(mentality);
   const isCautiousMentality = /cautious|defensive|very defensive/i.test(mentality);
   const isHighPress =
@@ -164,24 +165,32 @@ export function buildPlayVsInstructionsReport(
     let status: InstructionCheckStatus = 'aligned';
     let verdict = 'Ball retention matches your tactical instructions.';
     if (isShortControl) {
-      if ((avgPossession !== null && avgPossession < 46) || (avgPassCompletion !== null && avgPassCompletion < 77)) {
+      if (
+        (avgPossession !== null && avgPossession < 46) ||
+        (avgPassCompletion !== null && avgPassCompletion < 77)
+      ) {
         status = 'mismatch';
-        verdict = 'You asked for shorter control, but possession/passing accuracy are low — tempo may be too high or midfield support too far apart.';
+        verdict =
+          'You asked for shorter control, but possession/passing accuracy are low — tempo may be too high or midfield support too far apart.';
       } else if (
         (avgPossession !== null && avgPossession < 51) ||
         (avgPassCompletion !== null && avgPassCompletion < 81)
       ) {
         status = 'drifting';
-        verdict = 'Control plan is slightly under-delivering — add a closer passing option in build-up.';
+        verdict =
+          'Control plan is slightly under-delivering — add a closer passing option in build-up.';
       } else {
-        verdict = 'Strong ball retention and passing accuracy — the team is executing your control plan.';
+        verdict =
+          'Strong ball retention and passing accuracy — the team is executing your control plan.';
       }
     } else if (isDirect) {
       if (avgPossession !== null && avgPossession > 58 && (avgShotsFor ?? 12) < 10) {
         status = 'drifting';
-        verdict = 'Direct passing is set, yet you are holding sterile possession without vertical shots.';
+        verdict =
+          'Direct passing is set, yet you are holding sterile possession without vertical shots.';
       } else {
-        verdict = 'Direct profile looks healthy — vertical progression without forcing sterile possession.';
+        verdict =
+          'Direct profile looks healthy — vertical progression without forcing sterile possession.';
       }
     } else if (avgPossession !== null && avgPossession < 42 && isAttackingMentality) {
       status = 'mismatch';
@@ -213,7 +222,8 @@ export function buildPlayVsInstructionsReport(
         verdict = `${mentality} mentality expects front-foot threat, but you are creating under 1.10 xG/match — check striker service and box runners.`;
       } else if (avgXgFor !== null && avgXgFor < 1.45) {
         status = 'drifting';
-        verdict = 'Attacking intent is producing moderate xG — sharper final-third roles could lift chance quality.';
+        verdict =
+          'Attacking intent is producing moderate xG — sharper final-third roles could lift chance quality.';
       } else {
         verdict = `Front-foot ${mentality} setup is generating strong chances (${observedLabel}).`;
       }
@@ -222,7 +232,8 @@ export function buildPlayVsInstructionsReport(
         verdict = 'Cautious shape is still carving out reliable counter-attacking chances.';
       } else if (avgXgFor !== null && avgXgFor < 0.75) {
         status = 'drifting';
-        verdict = 'Cautious shape is starving the attack of transition outlets — add a runner on the break.';
+        verdict =
+          'Cautious shape is starving the attack of transition outlets — add a runner on the break.';
       }
     } else if (avgXgFor !== null && avgXgFor < 0.95) {
       status = 'drifting';
@@ -254,12 +265,17 @@ export function buildPlayVsInstructionsReport(
     let status: InstructionCheckStatus = 'aligned';
     let verdict = 'Defensive numbers are holding up well.';
     if (isHighPress) {
-      if ((avgXgAgainst !== null && avgXgAgainst > 1.5) || (avgShotsAgainst !== null && avgShotsAgainst > 13)) {
+      if (
+        (avgXgAgainst !== null && avgXgAgainst > 1.5) ||
+        (avgShotsAgainst !== null && avgShotsAgainst > 13)
+      ) {
         status = 'mismatch';
-        verdict = 'High press is being bypassed — opponents are finding high-value chances behind your line. Drop line or tighten Rest Defence.';
+        verdict =
+          'High press is being bypassed — opponents are finding high-value chances behind your line. Drop line or tighten Rest Defence.';
       } else if (avgXgAgainst !== null && avgXgAgainst > 1.2) {
         status = 'drifting';
-        verdict = 'Press is active but conceding slightly too much xGA — watch space behind full-backs.';
+        verdict =
+          'Press is active but conceding slightly too much xGA — watch space behind full-backs.';
       } else {
         verdict = 'High press is smothering opponents effectively and keeping xGA low.';
       }
@@ -307,10 +323,7 @@ export function buildPlayVsInstructionsReport(
   // 5. Pressing Execution vs Out-of-Possession Trigger Press (R113 — fmsave 0.16.0)
   if (Array.isArray(players) && players.length > 0) {
     const pressingBoard = buildSquadPressingLeaderboard(players, 5);
-    if (
-      pressingBoard.totalPlayersWithData >= 3 &&
-      pressingBoard.teamAvgPressuresPer90 !== null
-    ) {
+    if (pressingBoard.totalPlayersWithData >= 3 && pressingBoard.teamAvgPressuresPer90 !== null) {
       const isLowPress =
         /less often|much less often|low block/i.test(pressing) ||
         oopList.some((x) => /less often|regroup|low block/i.test(x));
@@ -401,7 +414,10 @@ const POSITION_BUCKETS: readonly PositionBucketDef[] = [
     code: 'RB',
     label: 'Right-Back / RWB',
     targetStarters: 1,
-    match: (p) => /\b(DR|WBR|RB|RWB)\b/.test(p) || /D\s*\([^)]*R[^)]*\)/.test(p) || /WB\s*\([^)]*R[^)]*\)/.test(p),
+    match: (p) =>
+      /\b(DR|WBR|RB|RWB)\b/.test(p) ||
+      /D\s*\([^)]*R[^)]*\)/.test(p) ||
+      /WB\s*\([^)]*R[^)]*\)/.test(p),
   },
   {
     code: 'CB',
@@ -413,7 +429,10 @@ const POSITION_BUCKETS: readonly PositionBucketDef[] = [
     code: 'LB',
     label: 'Left-Back / LWB',
     targetStarters: 1,
-    match: (p) => /\b(DL|WBL|LB|LWB)\b/.test(p) || /D\s*\([^)]*L[^)]*\)/.test(p) || /WB\s*\([^)]*L[^)]*\)/.test(p),
+    match: (p) =>
+      /\b(DL|WBL|LB|LWB)\b/.test(p) ||
+      /D\s*\([^)]*L[^)]*\)/.test(p) ||
+      /WB\s*\([^)]*L[^)]*\)/.test(p),
   },
   {
     code: 'DM',
@@ -552,21 +571,18 @@ export function buildThreeTierSquadDepth(players: PlayerRecord[]): ThreeTierSqua
   return { rows, gapCount, thinCount, strongCount, headline };
 }
 
-export function formatPlayVsInstructionsForAnalyst(
-  report: PlayVsInstructionsReport,
-): string {
+export function formatPlayVsInstructionsForAnalyst(report: PlayVsInstructionsReport): string {
   if (!report.hasEnoughData) {
     return `PLAY VS INSTRUCTIONS: Insufficient competitive sample (${report.sampleSize}/3 matches).`;
   }
   const lines = report.checks.map(
-    (c) => `- ${c.title} [${c.status.toUpperCase()}]: ${c.instructionLabel} vs ${c.observedLabel} — ${c.verdict}`,
+    (c) =>
+      `- ${c.title} [${c.status.toUpperCase()}]: ${c.instructionLabel} vs ${c.observedLabel} — ${c.verdict}`,
   );
   return `PLAY VS INSTRUCTIONS (${report.tacticName}, ${report.sampleSize} competitive matches):\n${lines.join('\n')}`;
 }
 
-export function formatThreeTierDepthForAnalyst(
-  summary: ThreeTierSquadDepthSummary,
-): string {
+export function formatThreeTierDepthForAnalyst(summary: ThreeTierSquadDepthSummary): string {
   const lines = summary.rows.map((r) => {
     const fc = r.firstChoice
       ? `${r.firstChoice.name} (${r.firstChoice.position}, ${r.firstChoice.ability.toFixed(1)}★)`

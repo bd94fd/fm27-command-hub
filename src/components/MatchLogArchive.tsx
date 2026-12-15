@@ -13,10 +13,7 @@ import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
-import {
-  buildMatchMomentumSummary,
-  buildSeasonChronicle,
-} from '../utils/seasonInsights';
+import { buildMatchMomentumSummary, buildSeasonChronicle } from '../utils/seasonInsights';
 import {
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
@@ -34,23 +31,19 @@ import { MISSING_VALUE } from '../utils/formatting';
 const MatchXgMomentumChart = lazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
     default: m.MatchXgMomentumChart,
-  }))
+  })),
 );
 const MatchdayXgPulseRibbon = lazy(() =>
   import('./charts/WageValueAndPulseCharts').then((m) => ({
     default: m.MatchdayXgPulseRibbon,
-  }))
+  })),
 );
 const RollingXgTrendChart = lazy(() =>
   import('./charts/RollingXgTrendChart').then((m) => ({
     default: m.RollingXgTrendChart,
-  }))
+  })),
 );
-import {
-  MOBILE_LIST_PAGE_SIZE,
-  nextWindowLimit,
-  takeLeadingWindow,
-} from '../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import {
   browserViewStorage,
   readViewPreference,
@@ -66,17 +59,13 @@ export interface PostMatchDebriefData {
   source: 'Playbook v2.0 Engine' | 'Tactical Analyst';
 }
 
-export function buildDeterministicPostMatchDebrief(
-  m: MatchLogEntry
-): PostMatchDebriefData {
+export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchDebriefData {
   const xgFor = typeof m.xGFor === 'number' ? m.xGFor : null;
   const xgAg = typeof m.xGAgainst === 'number' ? m.xGAgainst : null;
   const poss = typeof m.possession === 'number' ? m.possession : null;
   const passPct = typeof m.passCompletion === 'number' ? m.passCompletion : null;
 
-  const [gfRaw, gaRaw] = (m.score || '0 - 0')
-    .split('-')
-    .map((s) => Number(s.trim()) || 0);
+  const [gfRaw, gaRaw] = (m.score || '0 - 0').split('-').map((s) => Number(s.trim()) || 0);
   const gf = gfRaw ?? 0;
   const ga = gaRaw ?? 0;
 
@@ -101,7 +90,9 @@ export function buildDeterministicPostMatchDebrief(
       ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
       : `Scoreline: ${m.score}${aetTag}`,
     cupNote,
-    m.shotsFor && m.shotsFor !== '—' ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || MISSING_VALUE}` : null,
+    m.shotsFor && m.shotsFor !== '—'
+      ? `Shots: ${m.shotsFor} vs ${m.shotsAgainst || MISSING_VALUE}`
+      : null,
     poss !== null ? `Possession: ${poss}%` : null,
     passPct !== null ? `Pass Completion: ${passPct}%` : null,
   ]
@@ -111,22 +102,22 @@ export function buildDeterministicPostMatchDebrief(
   const primaryTacticalFlaws: string[] = [];
   if ((xgAg !== null && xgAg >= 1.35) || ga >= 2) {
     primaryTacticalFlaws.push(
-      `Defensive transition leakage (${xgAg !== null ? `${xgAg.toFixed(2)} xGA` : `${ga} GA`}): opponent exploited half-space or wide overload behind full-backs.`
+      `Defensive transition leakage (${xgAg !== null ? `${xgAg.toFixed(2)} xGA` : `${ga} GA`}): opponent exploited half-space or wide overload behind full-backs.`,
     );
   }
   if ((xgFor !== null && xgFor < 0.95) || gf === 0) {
     primaryTacticalFlaws.push(
-      `Low final-third box penetration (${xgFor !== null ? `${xgFor.toFixed(2)} xG` : '0 goals'}): striker isolated from wide & channel runners.`
+      `Low final-third box penetration (${xgFor !== null ? `${xgFor.toFixed(2)} xG` : '0 goals'}): striker isolated from wide & channel runners.`,
     );
   }
   if (poss !== null && poss < 45) {
     primaryTacticalFlaws.push(
-      `Progression turnovers (${poss}% possession): midfield pivot bypassed under opponent counter-press.`
+      `Progression turnovers (${poss}% possession): midfield pivot bypassed under opponent counter-press.`,
     );
   }
   if (primaryTacticalFlaws.length === 0) {
     primaryTacticalFlaws.push(
-      'Controlled both boxes cleanly; monitor 62m–75m wide stamina drop-off to prevent late set-piece concessions.'
+      'Controlled both boxes cleanly; monitor 62m–75m wide stamina drop-off to prevent late set-piece concessions.',
     );
   }
 
@@ -198,7 +189,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   }, [saveDate, seasons]);
 
   const [selectedSeason, setSelectedSeason] = useState<string>(
-    () => readViewPreference(browserViewStorage(), 'matchesSeason') ?? ''
+    () => readViewPreference(browserViewStorage(), 'matchesSeason') ?? '',
   );
 
   useEffect(() => {
@@ -207,15 +198,13 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     }
   }, [selectedSeason]);
   const [compFilter, setCompFilter] = useState<MatchCompetitionFilter | null>(null);
-  const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(
-    null
-  );
+  const [openDebriefMatchId, setOpenDebriefMatchId] = useState<string | null>(null);
   const [aiDebriefByMatchId, setAiDebriefByMatchId] = useState<
     Record<string, PostMatchDebriefData>
   >({});
-  const [aiDebriefErrorByMatchId, setAiDebriefErrorByMatchId] = useState<
-    Record<string, string>
-  >({});
+  const [aiDebriefErrorByMatchId, setAiDebriefErrorByMatchId] = useState<Record<string, string>>(
+    {},
+  );
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
 
@@ -266,7 +255,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       }
       const data = await parseJsonApiResponse<Partial<PostMatchDebriefData>>(
         res,
-        'Live AI Match Debrief could not complete this request.'
+        'Live AI Match Debrief could not complete this request.',
       );
       if (data.headlineVerdict && Array.isArray(data.primaryTacticalFlaws)) {
         setAiDebriefByMatchId((prev) => ({
@@ -276,8 +265,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             xgAndExecutionAudit: data.xgAndExecutionAudit || '',
             primaryTacticalFlaws: data.primaryTacticalFlaws || [],
             subOptimalRoleCombinations: data.subOptimalRoleCombinations || [],
-            inGameAdjustmentRecommendations:
-              data.inGameAdjustmentRecommendations || [],
+            inGameAdjustmentRecommendations: data.inGameAdjustmentRecommendations || [],
             source: 'Tactical Analyst',
           },
         }));
@@ -308,12 +296,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   }, [matches, activeSeason]);
 
   const seasonScopeBreakdown = useMemo(
-    () =>
-      summarizeMatchesByScope(
-        matches,
-        activeSeason === 'ALL' ? 'ALL' : activeSeason
-      ),
-    [matches, activeSeason]
+    () => summarizeMatchesByScope(matches, activeSeason === 'ALL' ? 'ALL' : activeSeason),
+    [matches, activeSeason],
   );
 
   const seasonBucketCounts = useMemo(
@@ -324,7 +308,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       friendly: seasonScopeBreakdown.friendly.played,
       all: seasonScopeBreakdown.all.played,
     }),
-    [seasonScopeBreakdown]
+    [seasonScopeBreakdown],
   );
 
   const activeCompFilter: MatchCompetitionFilter =
@@ -332,7 +316,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   const filteredMatches = useMemo(() => {
     return seasonScopedMatches.filter((m) =>
-      matchesEntryCompetitionFilter(m, activeCompFilter, seasonScopedMatches)
+      matchesEntryCompetitionFilter(m, activeCompFilter, seasonScopedMatches),
     );
   }, [seasonScopedMatches, activeCompFilter]);
 
@@ -351,18 +335,15 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   }, [activeSeason, activeCompFilter]);
   const visibleMatches = useMemo(
     () => takeLeadingWindow(filteredMatches, visibleMatchLimit),
-    [filteredMatches, visibleMatchLimit]
+    [filteredMatches, visibleMatchLimit],
   );
 
   const filteredXgStats = useMemo(() => {
     const xgMatches = filteredMatches.filter(
-      (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number'
+      (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number',
     );
     const totalXgFor = xgMatches.reduce((sum, m) => sum + (m.xGFor ?? 0), 0);
-    const totalXgAgainst = xgMatches.reduce(
-      (sum, m) => sum + (m.xGAgainst ?? 0),
-      0
-    );
+    const totalXgAgainst = xgMatches.reduce((sum, m) => sum + (m.xGAgainst ?? 0), 0);
     let xgGoalsFor = 0;
     let xgGoalsAgainst = 0;
     for (const m of xgMatches) {
@@ -413,10 +394,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const losses = filteredMatches.filter((m) => m.result === 'L').length;
   const points = wins * 3 + draws;
   const ppg = filteredMatches.length > 0 ? points / filteredMatches.length : 0;
-  const winPct =
-    filteredMatches.length > 0
-      ? Math.round((wins / filteredMatches.length) * 100)
-      : 0;
+  const winPct = filteredMatches.length > 0 ? Math.round((wins / filteredMatches.length) * 100) : 0;
 
   // Scope chip on the KPI strip: PPG/Win% are only meaningful next to the filter that produced them,
   // and "All" silently includes friendlies (pre-season defaults to All).
@@ -429,20 +407,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   const momentumSummary = useMemo(
     () => buildMatchMomentumSummary(filteredMatches),
-    [filteredMatches]
+    [filteredMatches],
   );
 
   const chronicleSourceMatches = useMemo(
-    () =>
-      matches.filter((m) =>
-        matchesEntryCompetitionFilter(m, chronicleScope, matches)
-      ),
-    [matches, chronicleScope]
+    () => matches.filter((m) => matchesEntryCompetitionFilter(m, chronicleScope, matches)),
+    [matches, chronicleScope],
   );
 
   const seasonChronicle = useMemo(
     () => buildSeasonChronicle(chronicleSourceMatches),
-    [chronicleSourceMatches]
+    [chronicleSourceMatches],
   );
 
   const activeScopeLabel = useMemo(() => {
@@ -476,11 +451,21 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             }
           />
 
-          <div className={showMobileSummary ? 'rounded-xl border surface-recessed p-2.5 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3' : 'hidden md:block space-y-2 sm:space-y-3'}>
+          <div
+            className={
+              showMobileSummary
+                ? 'rounded-xl border surface-recessed p-2.5 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
+                : 'hidden md:block space-y-2 sm:space-y-3'
+            }
+          >
             <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-white"
+                  >
                     Match Analytics
                   </SectionHeading>
                   <span className="rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -488,7 +473,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   </span>
                 </div>
                 <p className="hidden sm:block type-body text-slate-500 dark:text-slate-400 mt-1">
-                  Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and match log together.
+                  Tap League, Cup, or Friendlies below to filter the xG chart, momentum story, and
+                  match log together.
                 </p>
               </div>
               {liveLeagueRecord && (
@@ -500,128 +486,129 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
             {/* Clickable Competition Scope Cards (3-up compact row on mobile & desktop) */}
             <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
-            {(
-              [
-                {
-                  id: 'league' as const,
-                  label: 'League',
-                  rec: seasonScopeBreakdown.league,
-                  activeCls: 'border-emerald-500/60 bg-emerald-950/35',
-                  idleCls: 'border-slate-800 bg-slate-950/60 hover:border-emerald-500/35',
-                  accent: 'text-emerald-300',
-                },
-                {
-                  id: 'cup' as const,
-                  label: 'Cup',
-                  rec: seasonScopeBreakdown.cup,
-                  activeCls: 'border-sky-500/60 bg-sky-950/35',
-                  idleCls: 'border-slate-800 bg-slate-950/60 hover:border-sky-500/35',
-                  accent: 'text-sky-300',
-                },
-                {
-                  id: 'friendly' as const,
-                  label: 'Friendlies',
-                  rec: seasonScopeBreakdown.friendly,
-                  activeCls: 'border-amber-500/60 bg-amber-950/25',
-                  idleCls: 'border-slate-800 bg-slate-950/60 hover:border-amber-500/35',
-                  accent: 'text-amber-300',
-                },
-              ] as const
-            ).map((card) => {
-              const isActive = activeCompFilter === card.id;
-              return (
-                <ToggleButton
-                  key={card.id}
-                  pressed={isActive}
-                  onClick={() =>
-                    setCompFilter((curr) =>
-                      curr === card.id ? 'competitive' : card.id
-                    )
-                  }
-                  className={`rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
-                    isActive ? card.activeCls : card.idleCls
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 type-label">
-                    <span className={`truncate ${card.accent}`}>{card.label}</span>
-                    <span className="font-mono text-sm font-bold text-slate-200 shrink-0">{card.rec.played}</span>
-                  </div>
-                  {card.rec.played === 0 ? (
-                    <div className="mt-1 text-xs text-slate-400">0 GP</div>
-                  ) : (
-                    <div className="mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-xs sm:text-sm">
-                      <span className="text-white font-semibold">
-                        {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:{card.rec.goalsAgainst})
-                      </span>
-                      <span className="type-meta text-slate-300">
-                        {card.rec.xgDiff !== null
-                          ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
-                          : 'No xG'}
+              {(
+                [
+                  {
+                    id: 'league' as const,
+                    label: 'League',
+                    rec: seasonScopeBreakdown.league,
+                    activeCls: 'border-emerald-500/60 bg-emerald-950/35',
+                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-emerald-500/35',
+                    accent: 'text-emerald-300',
+                  },
+                  {
+                    id: 'cup' as const,
+                    label: 'Cup',
+                    rec: seasonScopeBreakdown.cup,
+                    activeCls: 'border-sky-500/60 bg-sky-950/35',
+                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-sky-500/35',
+                    accent: 'text-sky-300',
+                  },
+                  {
+                    id: 'friendly' as const,
+                    label: 'Friendlies',
+                    rec: seasonScopeBreakdown.friendly,
+                    activeCls: 'border-amber-500/60 bg-amber-950/25',
+                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-amber-500/35',
+                    accent: 'text-amber-300',
+                  },
+                ] as const
+              ).map((card) => {
+                const isActive = activeCompFilter === card.id;
+                return (
+                  <ToggleButton
+                    key={card.id}
+                    pressed={isActive}
+                    onClick={() =>
+                      setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
+                    }
+                    className={`rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
+                      isActive ? card.activeCls : card.idleCls
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 type-label">
+                      <span className={`truncate ${card.accent}`}>{card.label}</span>
+                      <span className="font-mono text-sm font-bold text-slate-200 shrink-0">
+                        {card.rec.played}
                       </span>
                     </div>
-                  )}
-                </ToggleButton>
-              );
-            })}
-          </div>
+                    {card.rec.played === 0 ? (
+                      <div className="mt-1 text-xs text-slate-400">0 GP</div>
+                    ) : (
+                      <div className="mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-xs sm:text-sm">
+                        <span className="text-white font-semibold">
+                          {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
+                          {card.rec.goalsAgainst})
+                        </span>
+                        <span className="type-meta text-slate-300">
+                          {card.rec.xgDiff !== null
+                            ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
+                            : 'No xG'}
+                        </span>
+                      </div>
+                    )}
+                  </ToggleButton>
+                );
+              })}
+            </div>
 
-          {/* 4-Card Synced KPI Strip */}
-          {filteredMatches.length > 0 && (
-            <KpiStrip columns={4}>
-              <KpiTile
-                label="Record & Pace"
-                value={`${wins}W-${draws}D-${losses}L`}
-                valueClassName="text-white"
-                sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
-                sublabelClassName="font-mono tabular-nums text-emerald-300"
-              />
-              <KpiTile
-                label="Goals & Shutouts"
-                value={
-                  <>
-                    {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                    <span className="text-sm font-semibold text-slate-400">
-                      ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
-                      {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
-                    </span>
-                  </>
-                }
-                valueClassName="text-white"
-                sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
-                sublabelClassName="font-mono tabular-nums text-sky-300"
-              />
-              <KpiTile
-                label="xG & Finishing"
-                value={
-                  filteredXgStats.count > 0
-                    ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
-                    : '--'
-                }
-                valueClassName={filteredXgStats.count > 0 ? 'text-white' : 'text-slate-400'}
-                sublabel={
-                  filteredXgStats.count > 0
-                    ? `xGD ${filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0 ? '+' : ''}${(filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst).toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
-                    : 'No xG tracked'
-                }
-                sublabelClassName={
-                  filteredXgStats.count > 0
-                    ? `font-mono tabular-nums ${
-                        filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0
-                          ? 'text-emerald-300'
-                          : 'text-rose-300'
-                      }`
-                    : 'text-slate-400'
-                }
-              />
-              <KpiTile
-                label="Home vs Away"
-                value={`H: ${filteredXgStats.homeRecord}`}
-                valueClassName="text-white"
-                sublabel={`A: ${filteredXgStats.awayRecord}`}
-                sublabelClassName="font-mono tabular-nums text-slate-300"
-              />
-            </KpiStrip>
-          )}
+            {/* 4-Card Synced KPI Strip */}
+            {filteredMatches.length > 0 && (
+              <KpiStrip columns={4}>
+                <KpiTile
+                  label="Record & Pace"
+                  value={`${wins}W-${draws}D-${losses}L`}
+                  valueClassName="text-white"
+                  sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
+                  sublabelClassName="font-mono tabular-nums text-emerald-300"
+                />
+                <KpiTile
+                  label="Goals & Shutouts"
+                  value={
+                    <>
+                      {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
+                      <span className="text-sm font-semibold text-slate-400">
+                        ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
+                        {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
+                      </span>
+                    </>
+                  }
+                  valueClassName="text-white"
+                  sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
+                  sublabelClassName="font-mono tabular-nums text-sky-300"
+                />
+                <KpiTile
+                  label="xG & Finishing"
+                  value={
+                    filteredXgStats.count > 0
+                      ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
+                      : '--'
+                  }
+                  valueClassName={filteredXgStats.count > 0 ? 'text-white' : 'text-slate-400'}
+                  sublabel={
+                    filteredXgStats.count > 0
+                      ? `xGD ${filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0 ? '+' : ''}${(filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst).toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                      : 'No xG tracked'
+                  }
+                  sublabelClassName={
+                    filteredXgStats.count > 0
+                      ? `font-mono tabular-nums ${
+                          filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0
+                            ? 'text-emerald-300'
+                            : 'text-rose-300'
+                        }`
+                      : 'text-slate-400'
+                  }
+                />
+                <KpiTile
+                  label="Home vs Away"
+                  value={`H: ${filteredXgStats.homeRecord}`}
+                  valueClassName="text-white"
+                  sublabel={`A: ${filteredXgStats.awayRecord}`}
+                  sublabelClassName="font-mono tabular-nums text-slate-300"
+                />
+              </KpiStrip>
+            )}
           </div>
         </div>
       )}
@@ -667,335 +654,349 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           : 'Matches & Analytics'}
       </SectionHeading>
       <WorkspaceViewShell header={matchesHeader} bareContent contentClassName="space-y-3">
+        {shouldMountTrends && (
+          <div className="space-y-4">
+            <LazyBoundary
+              scopeLabel="Match xG Charts"
+              fallback={
+                <ChartStackSkeleton
+                  label="Match xG charts"
+                  cards={matches.length >= 2 ? 2 : 1}
+                  showRibbon
+                />
+              }
+            >
+              <MatchdayXgPulseRibbon matches={matches} />
+              <RollingXgTrendChart matches={matches} headingLevel={matches.length > 0 ? 3 : 2} />
+              {matches.length >= 2 && (
+                <MatchXgMomentumChart
+                  matches={matches}
+                  saveDate={saveDate}
+                  title="Match xG Momentum & Finishing Trends"
+                  controlledSeason={activeSeason}
+                  onSeasonChange={setSelectedSeason}
+                  controlledScope={activeCompFilter}
+                  onScopeChange={setCompFilter}
+                  hideRankedListToggle
+                />
+              )}
+            </LazyBoundary>
 
-      {shouldMountTrends && (
-        <div className="space-y-4">
-      <LazyBoundary
-        scopeLabel="Match xG Charts"
-        fallback={
-          <ChartStackSkeleton
-            label="Match xG charts"
-            cards={matches.length >= 2 ? 2 : 1}
-            showRibbon
-          />
-        }
-      >
-        <MatchdayXgPulseRibbon matches={matches} />
-        <RollingXgTrendChart matches={matches} headingLevel={matches.length > 0 ? 3 : 2} />
-        {matches.length >= 2 && (
-          <MatchXgMomentumChart
-            matches={matches}
-            saveDate={saveDate}
-            title="Match xG Momentum & Finishing Trends"
-            controlledSeason={activeSeason}
-            onSeasonChange={setSelectedSeason}
-            controlledScope={activeCompFilter}
-            onScopeChange={setCompFilter}
-            hideRankedListToggle
-          />
-        )}
-      </LazyBoundary>
+            {momentumSummary && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-micro font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                        Match Momentum &amp; xG Story
+                      </span>
+                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
+                        {activeScopeLabel}
+                      </span>
+                    </div>
+                    <span className="text-micro font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
+                      {momentumSummary.pointsDelta >= 0 ? '+' : ''}
+                      {momentumSummary.pointsDelta})
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {momentumSummary.verdictTitle}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {momentumSummary.verdictDetail}
+                  </p>
+                  {momentumSummary.matchesWithXg > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                        Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
+                        {momentumSummary.finishingDelta >= 0 ? '+' : ''}
+                        {momentumSummary.finishingDelta})
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                        Conceded vs xGA: {momentumSummary.goalsAgainst} vs{' '}
+                        {momentumSummary.xGAgainst}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                        xG tracked: {momentumSummary.matchesWithXg}/{filteredMatches.length} GP
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-      {momentumSummary && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-micro font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Match Momentum &amp; xG Story
-                </span>
-                <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
-                  {activeScopeLabel}
-                </span>
-              </div>
-              <span className="text-micro font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
-                {momentumSummary.pointsDelta >= 0 ? '+' : ''}
-                {momentumSummary.pointsDelta})
-              </span>
-            </div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-white">
-              {momentumSummary.verdictTitle}
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {momentumSummary.verdictDetail}
-            </p>
-            {momentumSummary.matchesWithXg > 0 && (
-              <div className="flex flex-wrap gap-2 pt-1 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
-                  Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
-                  {momentumSummary.finishingDelta >= 0 ? '+' : ''}
-                  {momentumSummary.finishingDelta})
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
-                  Conceded vs xGA: {momentumSummary.goalsAgainst} vs {momentumSummary.xGAgainst}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                  xG tracked: {momentumSummary.matchesWithXg}/{filteredMatches.length} GP
-                </span>
+                {seasonChronicle.length > 0 && (
+                  <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-micro font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold">
+                          Season Chronicle
+                        </span>
+                        <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
+                          {formatCompetitionFilterLabel(chronicleScope)}
+                        </span>
+                      </div>
+                      <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 text-2xs font-semibold">
+                        {(
+                          [
+                            { id: 'competitive', label: 'Comp' },
+                            { id: 'league', label: 'League' },
+                            { id: 'cup', label: 'Cup' },
+                            { id: 'friendly', label: 'Friendlies' },
+                            { id: 'all', label: 'All' },
+                          ] as const
+                        ).map((opt) => (
+                          <ToggleButton
+                            key={opt.id}
+                            pressed={chronicleScope === opt.id}
+                            onClick={() => setChronicleScope(opt.id)}
+                            className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md transition cursor-pointer ${
+                              chronicleScope === opt.id
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {opt.label}
+                          </ToggleButton>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      {seasonChronicle.slice(0, 3).map((s) => (
+                        <div
+                          key={s.seasonLabel}
+                          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                              {s.seasonLabel}
+                            </span>
+                            <span className="font-mono tabular-nums text-micro text-slate-400">
+                              ({s.played} GP)
+                            </span>
+                            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                              {`${s.wins}W-${s.draws}D-${s.losses}L · ${s.goalsFor}:${s.goalsAgainst}`}
+                            </span>
+                          </div>
+                          <div className="text-micro text-slate-500 dark:text-slate-400 break-words">
+                            {`${s.cleanSheets} CS · ${s.longestUnbeatenRun} unbeaten${s.biggestWin ? ` · Best: ${s.biggestWin}` : ''}`}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
+        )}
+        <div
+          data-surface="elevated"
+          className={`${mobileSection === 'matches' ? 'block' : 'hidden md:block'} p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
+        >
+          <div className="hidden md:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="min-w-0">
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="text-slate-900 dark:text-slate-100"
+              >
+                {clubName && clubName !== '--'
+                  ? `${clubName} · Match Log by Season & Competition`
+                  : 'Match Log by Season & Competition'}
+              </SectionHeading>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                {liveSaveFileName
+                  ? `Synced from ${liveSaveFileName} · Separated by season (Jul–Jun) and competition`
+                  : 'No save loaded yet. Import your save to fill in results and scorers.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              {liveLeagueRecord && (
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200 font-semibold">
+                  League Table Only: {liveLeagueRecord}
+                </span>
+              )}
+              {filteredMatches.length > 0 && (
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200">
+                  {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
+                    activeCompFilter === 'all' &&
+                    leagueOnlyCountInSeason > 0 &&
+                    leagueOnlyCountInSeason !== filteredMatches.length
+                      ? ` · ${leagueOnlyCountInSeason} League`
+                      : ''
+                  })`}
+                  {`: ${wins}W-${draws}D-${losses}L`}
+                  {filteredXgStats.count > 0
+                    ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
+                        filteredXgStats.count < filteredMatches.length
+                          ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
+                          : ''
+                      }`
+                    : ''}
+                </span>
+              )}
+            </div>
+          </div>
 
-          {seasonChronicle.length > 0 && (
-            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-micro font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold">
-                    Season Chronicle
-                  </span>
-                  <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
-                    {formatCompetitionFilterLabel(chronicleScope)}
-                  </span>
-                </div>
-                <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 text-2xs font-semibold">
-                  {(
-                    [
-                      { id: 'competitive', label: 'Comp' },
-                      { id: 'league', label: 'League' },
-                      { id: 'cup', label: 'Cup' },
-                      { id: 'friendly', label: 'Friendlies' },
-                      { id: 'all', label: 'All' },
-                    ] as const
-                  ).map((opt) => (
-                    <ToggleButton
-                      key={opt.id}
-                      pressed={chronicleScope === opt.id}
-                      onClick={() => setChronicleScope(opt.id)}
-                      className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md transition cursor-pointer ${
-                        chronicleScope === opt.id
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </ToggleButton>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                {seasonChronicle.slice(0, 3).map((s) => (
-                  <div
-                    key={s.seasonLabel}
-                    className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70"
+          {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
+          {matches.length > 0 && (
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center md:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
+              <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
+                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  <Calendar className="w-3.5 h-3.5" /> Season:
+                </span>
+                {seasons.map((s) => (
+                  <ToggleButton
+                    key={s}
+                    pressed={activeSeason === s}
+                    onClick={() => setSelectedSeason(s)}
+                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeSeason === s
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                        {s.seasonLabel}
-                      </span>
-                      <span className="font-mono tabular-nums text-micro text-slate-400">
-                        ({s.played} GP)
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                        {`${s.wins}W-${s.draws}D-${s.losses}L · ${s.goalsFor}:${s.goalsAgainst}`}
-                      </span>
-                    </div>
-                    <div className="text-micro text-slate-500 dark:text-slate-400 break-words">
-                      {`${s.cleanSheets} CS · ${s.longestUnbeatenRun} unbeaten${s.biggestWin ? ` · Best: ${s.biggestWin}` : ''}`}
-                    </div>
-                  </div>
+                    {s}
+                    {s === currentSeason ? ' (Current)' : ''}
+                  </ToggleButton>
+                ))}
+                {seasons.length > 1 && (
+                  <ToggleButton
+                    pressed={activeSeason === 'ALL'}
+                    onClick={() => setSelectedSeason('ALL')}
+                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeSeason === 'ALL'
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    All Seasons
+                  </ToggleButton>
+                )}
+              </div>
+
+              <span
+                aria-hidden="true"
+                className="md:hidden text-slate-300 dark:text-slate-700 shrink-0"
+              >
+                |
+              </span>
+
+              <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
+                <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                  <Filter className="w-3.5 h-3.5" /> Comp:
+                </span>
+                {(
+                  [
+                    {
+                      id: 'competitive',
+                      label: 'Competitive',
+                      count: seasonBucketCounts.competitive,
+                    },
+                    { id: 'league', label: 'League', count: seasonBucketCounts.league },
+                    { id: 'cup', label: 'Cup', count: seasonBucketCounts.cup },
+                    { id: 'friendly', label: 'Friendlies', count: seasonBucketCounts.friendly },
+                    { id: 'all', label: 'All', count: seasonBucketCounts.all },
+                  ] as const
+                ).map((c) => (
+                  <ToggleButton
+                    key={c.id}
+                    pressed={activeCompFilter === c.id}
+                    onClick={() => setCompFilter(c.id)}
+                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeCompFilter === c.id
+                        ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {c.label} <span className="font-mono text-2xs opacity-75">({c.count})</span>
+                  </ToggleButton>
                 ))}
               </div>
             </div>
           )}
-        </div>
-      )}
-        </div>
-      )}
-      <div
-        data-surface="elevated"
-        className={`${mobileSection === 'matches' ? 'block' : 'hidden md:block'} p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
-      >
-        <div className="hidden md:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="min-w-0">
-            <SectionHeading
-              level={2}
-              scale="section"
-              className="text-slate-900 dark:text-slate-100"
-            >
-              {clubName && clubName !== '--'
-                ? `${clubName} · Match Log by Season & Competition`
-                : 'Match Log by Season & Competition'}
-            </SectionHeading>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              {liveSaveFileName
-                ? `Synced from ${liveSaveFileName} · Separated by season (Jul–Jun) and competition`
-                : 'No save loaded yet. Import your save to fill in results and scorers.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
-            {liveLeagueRecord && (
-              <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200 font-semibold">
-                League Table Only: {liveLeagueRecord}
-              </span>
-            )}
-            {filteredMatches.length > 0 && (
-              <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200">
-                {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
-                  activeCompFilter === 'all' && leagueOnlyCountInSeason > 0 && leagueOnlyCountInSeason !== filteredMatches.length
-                    ? ` · ${leagueOnlyCountInSeason} League`
-                    : ''
-                })`}
-                {`: ${wins}W-${draws}D-${losses}L`}
-                {filteredXgStats.count > 0
-                  ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
-                      filteredXgStats.count < filteredMatches.length
-                        ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
-                        : ''
-                    }`
-                  : ''}
-              </span>
-            )}
-          </div>
-        </div>
 
-        {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
-        {matches.length > 0 && (
-          <div className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center md:justify-between gap-1.5 sm:gap-2.5 pb-0.5">
-            <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
-              <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                <Calendar className="w-3.5 h-3.5" /> Season:
-              </span>
-              {seasons.map((s) => (
-                <ToggleButton
-                  key={s}
-                  pressed={activeSeason === s}
-                  onClick={() => setSelectedSeason(s)}
-                  className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeSeason === s
-                      ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                      : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {s}
-                  {s === currentSeason ? ' (Current)' : ''}
-                </ToggleButton>
-              ))}
-              {seasons.length > 1 && (
-                <ToggleButton
-                  pressed={activeSeason === 'ALL'}
-                  onClick={() => setSelectedSeason('ALL')}
-                  className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeSeason === 'ALL'
-                      ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                      : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  All Seasons
-                </ToggleButton>
-              )}
+          {matches.length === 0 ? (
+            <div className="py-6">
+              <EmptyStatePanel
+                copy={EMPTY_STATES.matches}
+                onRequestImport={onRequestImport}
+                icon={<Trophy className="h-5 w-5" />}
+                headingLevel={3}
+              />
             </div>
-
-            <span aria-hidden="true" className="md:hidden text-slate-300 dark:text-slate-700 shrink-0">|</span>
-
-            <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 shrink-0">
-              <span className="inline-flex items-center gap-1 text-micro font-semibold text-slate-500 dark:text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                <Filter className="w-3.5 h-3.5" /> Comp:
-              </span>
-              {(
-                [
-                  { id: 'competitive', label: 'Competitive', count: seasonBucketCounts.competitive },
-                  { id: 'league', label: 'League', count: seasonBucketCounts.league },
-                  { id: 'cup', label: 'Cup', count: seasonBucketCounts.cup },
-                  { id: 'friendly', label: 'Friendlies', count: seasonBucketCounts.friendly },
-                  { id: 'all', label: 'All', count: seasonBucketCounts.all },
-                ] as const
-              ).map((c) => (
-                <ToggleButton
-                  key={c.id}
-                  pressed={activeCompFilter === c.id}
-                  onClick={() => setCompFilter(c.id)}
-                  className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeCompFilter === c.id
-                      ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
-                      : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {c.label} <span className="font-mono text-2xs opacity-75">({c.count})</span>
-                </ToggleButton>
-              ))}
+          ) : filteredMatches.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              No matches found for <strong>{activeSeason}</strong> (
+              {formatCompetitionFilterLabel(activeCompFilter)}). Try switching the competition or
+              season filter above.
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="space-y-2.5">
+              {visibleMatches.map((m) => {
+                const seasonLabel = getFootballSeasonLabel(m.date);
+                const compBucket = classifyMatchEntryBucket(m, seasonScopedMatches);
+                const isDebriefOpen = openDebriefMatchId === m.id;
+                const debrief = isDebriefOpen
+                  ? aiDebriefByMatchId[m.id] || buildDeterministicPostMatchDebrief(m)
+                  : null;
 
-        {matches.length === 0 ? (
-          <div className="py-6">
-            <EmptyStatePanel
-              copy={EMPTY_STATES.matches}
-              onRequestImport={onRequestImport}
-              icon={<Trophy className="h-5 w-5" />}
-              headingLevel={3}
-            />
-          </div>
-        ) : filteredMatches.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400">
-            No matches found for <strong>{activeSeason}</strong> ({formatCompetitionFilterLabel(activeCompFilter)}). Try switching the competition or season filter above.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {visibleMatches.map((m) => {
-              const seasonLabel = getFootballSeasonLabel(m.date);
-              const compBucket = classifyMatchEntryBucket(m, seasonScopedMatches);
-              const isDebriefOpen = openDebriefMatchId === m.id;
-              const debrief = isDebriefOpen
-                ? aiDebriefByMatchId[m.id] || buildDeterministicPostMatchDebrief(m)
-                : null;
-
-              return (
-                <MatchLogCard
-                  key={m.id}
-                  match={m}
-                  seasonLabel={seasonLabel}
-                  compBucket={compBucket}
-                  isDebriefOpen={isDebriefOpen}
-                  onToggleDebrief={() =>
-                    setOpenDebriefMatchId((curr) => (curr === m.id ? null : m.id))
-                  }
-                  debrief={debrief}
-                  hasAiDebrief={Boolean(aiDebriefByMatchId[m.id])}
-                  isLoadingAi={loadingAiMatchId === m.id}
-                  aiError={aiDebriefErrorByMatchId[m.id]}
-                  onRequestAiDebrief={() => handleRequestAiDebrief(m)}
-                  onDismissAiError={() => handleDismissAiDebriefError(m.id)}
-                />
-              );
-            })}
-            {filteredMatches.length > visibleMatches.length && (() => {
-              const remaining = filteredMatches.length - visibleMatches.length;
-              const nextStep = Math.min(MATCH_ROW_PAGE_SIZE, remaining);
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <span className="text-micro text-slate-500 dark:text-slate-400">
-                    Showing {visibleMatches.length} of {filteredMatches.length} matches
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleMatchLimit((prev) =>
-                          nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length)
-                        )
-                      }
-                      className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
-                    >
-                      Show {nextStep} More
-                    </button>
-                    {remaining > MATCH_ROW_PAGE_SIZE && (
-                      <button
-                        type="button"
-                        onClick={() => setVisibleMatchLimit(filteredMatches.length)}
-                        className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                      >
-                        Show All ({filteredMatches.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        )}
-      </div>
+                return (
+                  <MatchLogCard
+                    key={m.id}
+                    match={m}
+                    seasonLabel={seasonLabel}
+                    compBucket={compBucket}
+                    isDebriefOpen={isDebriefOpen}
+                    onToggleDebrief={() =>
+                      setOpenDebriefMatchId((curr) => (curr === m.id ? null : m.id))
+                    }
+                    debrief={debrief}
+                    hasAiDebrief={Boolean(aiDebriefByMatchId[m.id])}
+                    isLoadingAi={loadingAiMatchId === m.id}
+                    aiError={aiDebriefErrorByMatchId[m.id]}
+                    onRequestAiDebrief={() => handleRequestAiDebrief(m)}
+                    onDismissAiError={() => handleDismissAiDebriefError(m.id)}
+                  />
+                );
+              })}
+              {filteredMatches.length > visibleMatches.length &&
+                (() => {
+                  const remaining = filteredMatches.length - visibleMatches.length;
+                  const nextStep = Math.min(MATCH_ROW_PAGE_SIZE, remaining);
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <span className="text-micro text-slate-500 dark:text-slate-400">
+                        Showing {visibleMatches.length} of {filteredMatches.length} matches
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleMatchLimit((prev) =>
+                              nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
+                            )
+                          }
+                          className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+                        >
+                          Show {nextStep} More
+                        </button>
+                        {remaining > MATCH_ROW_PAGE_SIZE && (
+                          <button
+                            type="button"
+                            onClick={() => setVisibleMatchLimit(filteredMatches.length)}
+                            className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                          >
+                            Show All ({filteredMatches.length})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
+        </div>
       </WorkspaceViewShell>
     </div>
   );

@@ -403,9 +403,11 @@ test('fmStorage falls back to 150 targets in localStorage on quota error when In
 
 test('fmStorage writes a single compact shell to localStorage and full targets to IndexedDB when IndexedDB is available', async () => {
   mockLocalStorage.clear();
-  const win = (globalThis as unknown as {
-    window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
-  }).window;
+  const win = (
+    globalThis as unknown as {
+      window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
+    }
+  ).window;
 
   const originalSetItem = mockLocalStorage.setItem;
   let setAttempts = 0;
@@ -427,8 +429,7 @@ test('fmStorage writes a single compact shell to localStorage and full targets t
             const tx: Record<string, unknown> = {
               objectStore: () => ({
                 put: (payload: { hydratedFmSave?: { recruitmentTargets?: unknown[] } }) => {
-                  storedTargetCountInIdb =
-                    payload.hydratedFmSave?.recruitmentTargets?.length ?? 0;
+                  storedTargetCountInIdb = payload.hydratedFmSave?.recruitmentTargets?.length ?? 0;
                   setTimeout(() => {
                     idbPutCompleted = true;
                     if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
@@ -507,9 +508,11 @@ test('fmStorage writes a single compact shell to localStorage and full targets t
 
 test('fmStorage handles IndexedDB transaction errors and aborts without unhandled rejections', async () => {
   mockLocalStorage.clear();
-  const win = (globalThis as unknown as {
-    window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
-  }).window;
+  const win = (
+    globalThis as unknown as {
+      window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
+    }
+  ).window;
 
   win.indexedDB = {
     open: () => {

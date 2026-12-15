@@ -10,17 +10,10 @@ import {
   Users,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
-import {
-  DeepTacticRecord,
-  LastMatchTacticBlueprint,
-  TacticSlotAssignment,
-} from '../types/fmSave';
+import { DeepTacticRecord, LastMatchTacticBlueprint, TacticSlotAssignment } from '../types/fmSave';
 import { buildLastMatchTacticBlueprint } from '../utils/clubGovernanceAndTactics';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
-import {
-  describeFm27RoleBrief,
-  filterMeaningfulInstructions,
-} from '../utils/squadPlannerHelper';
+import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
 import {
   buildTacticOverrideKey,
   clearTacticRoleOverrides,
@@ -43,7 +36,7 @@ interface LastMatchTacticBlueprintCardProps {
 
 function formatRoleSourceBadge(
   source?: TacticRoleResolutionSource,
-  confidence?: number
+  confidence?: number,
 ): { label: string; className: string } {
   if (source === 'dictionary_decoded') {
     return {
@@ -97,7 +90,15 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
       return buildLastMatchTacticBlueprint(decodedPayload, players, selectedTacticIdx, overrides);
     }
     return defaultBlueprint;
-  }, [decodedPayload, savedTactics.length, players, selectedTacticIdx, defaultBlueprint, overrideNonce, dictionaryVersion]);
+  }, [
+    decodedPayload,
+    savedTactics.length,
+    players,
+    selectedTacticIdx,
+    defaultBlueprint,
+    overrideNonce,
+    dictionaryVersion,
+  ]);
 
   if (!blueprint) {
     return null;
@@ -106,11 +107,11 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const chosenRawTactic = savedTactics[selectedTacticIdx] || savedTactics[0] || null;
   const tacticKey = buildTacticOverrideKey(
     blueprint.tacticName,
-    chosenRawTactic?.index ?? selectedTacticIdx
+    chosenRawTactic?.index ?? selectedTacticIdx,
   );
 
   const confirmedSlotsCount = blueprint.starters.filter(
-    (s) => s.ipRoleSource === 'confirmed' || s.oopRoleSource === 'confirmed'
+    (s) => s.ipRoleSource === 'confirmed' || s.oopRoleSource === 'confirmed',
   ).length;
 
   const activeStarter: TacticSlotAssignment | null =
@@ -133,11 +134,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
     ? `${blueprint.matchDate || ''} vs ${blueprint.opponent}${blueprint.score ? ` (${blueprint.result || ''} ${blueprint.score})` : ''}`.trim()
     : null;
 
-  const handleConfirmRole = (
-    slot: TacticSlotAssignment,
-    phase: 'ip' | 'oop',
-    roleName: string
-  ) => {
+  const handleConfirmRole = (slot: TacticSlotAssignment, phase: 'ip' | 'oop', roleName: string) => {
     if (!roleName) return;
     saveTacticRoleOverride({
       tacticKey,
@@ -145,12 +142,10 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
       phase,
       roleName,
       positionCode: phase === 'ip' ? slot.position : slot.outOfPossessionPosition || slot.position,
-      binaryFingerprint:
-        phase === 'ip' ? slot.ipBinaryFingerprint : slot.oopBinaryFingerprint,
+      binaryFingerprint: phase === 'ip' ? slot.ipBinaryFingerprint : slot.oopBinaryFingerprint,
       roleBits: phase === 'ip' ? slot.ipRoleBits : slot.oopRoleBits,
       trailBits: phase === 'ip' ? slot.ipTrailBits : slot.oopTrailBits,
-      roleCoreSignature:
-        phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature,
+      roleCoreSignature: phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature,
     });
     setOverrideNonce((n) => n + 1);
   };
@@ -163,7 +158,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const handleAuditTactic = () => {
     if (!onAskAnalyst) return;
     onAskAnalyst(
-      `Audit my exact last-game / active FM27 tactic "${blueprint.tacticName}" (IP ${blueprint.inPossessionFormation} / OOP ${blueprint.outOfPossessionFormation}, ${blueprint.mentality} mentality, ${blueprint.styleName}). Check every starter's IP & OOP role, decoded In-Possession / Transition / Out-of-Possession instructions, and Patch 27.1.0 risks (especially Holding Full-Back pressing, wide OOP Tracking Winger cover, and counter transitions). Give me the top 3 concrete tactical improvements.`
+      `Audit my exact last-game / active FM27 tactic "${blueprint.tacticName}" (IP ${blueprint.inPossessionFormation} / OOP ${blueprint.outOfPossessionFormation}, ${blueprint.mentality} mentality, ${blueprint.styleName}). Check every starter's IP & OOP role, decoded In-Possession / Transition / Out-of-Possession instructions, and Patch 27.1.0 risks (especially Holding Full-Back pressing, wide OOP Tracking Winger cover, and counter transitions). Give me the top 3 concrete tactical improvements.`,
     );
   };
 
@@ -186,14 +181,13 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           </div>
           <p className="text-xs text-slate-400">
             IP <span className="font-mono text-emerald-300">{blueprint.inPossessionFormation}</span>
-            {' · '}OOP <span className="font-mono text-sky-300">{blueprint.outOfPossessionFormation}</span>
+            {' · '}OOP{' '}
+            <span className="font-mono text-sky-300">{blueprint.outOfPossessionFormation}</span>
             {' · '}
             <span className="text-slate-200">{blueprint.mentality}</span>
             {' · '}
             <span className="text-slate-300">{blueprint.styleName}</span>
-            {lastMatchLabel && (
-              <span className="text-slate-400"> · Last: {lastMatchLabel}</span>
-            )}
+            {lastMatchLabel && <span className="text-slate-400"> · Last: {lastMatchLabel}</span>}
           </p>
         </div>
 
@@ -248,7 +242,8 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         <div className="flex flex-wrap items-center justify-between gap-2 text-micro">
           <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-slate-400">
             <Sliders className="h-3.5 w-3.5 text-sky-400" />
-            Decoded Team Instructions ({totalTeamInstr > 0 ? `${totalTeamInstr} active` : 'Standard defaults'})
+            Decoded Team Instructions (
+            {totalTeamInstr > 0 ? `${totalTeamInstr} active` : 'Standard defaults'})
           </span>
           <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
             <button
@@ -309,7 +304,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 ))}
               </ul>
             ) : (
-              <p className="type-body text-slate-500">Standard transition &amp; distribution defaults</p>
+              <p className="type-body text-slate-500">
+                Standard transition &amp; distribution defaults
+              </p>
             )}
           </div>
 
@@ -338,7 +335,8 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-400">
             <span className="font-semibold uppercase tracking-wider">
-              Starting XI Used ({blueprint.starters.length} slots) — Tap any player to inspect or confirm IP/OOP roles
+              Starting XI Used ({blueprint.starters.length} slots) — Tap any player to inspect or
+              confirm IP/OOP roles
             </span>
           </div>
 
@@ -368,9 +366,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 <button
                   key={`${slot.position}-${slot.playerUid ?? idx}`}
                   type="button"
-                  onClick={() =>
-                    setSelectedSlotIdx((curr) => (curr === idx ? null : idx))
-                  }
+                  onClick={() => setSelectedSlotIdx((curr) => (curr === idx ? null : idx))}
                   className={`text-left rounded-lg border p-2.5 transition-colors space-y-1 ${
                     isSelected
                       ? 'border-emerald-500/60 bg-emerald-500/10'
@@ -429,9 +425,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                           ? `${ipFlagCount} IP · ${oopFlagCount} OOP flags`
                           : 'Standard role PIs'}
                     </span>
-                    {slot.lastMatchMinutes != null && (
-                      <span>{slot.lastMatchMinutes}m played</span>
-                    )}
+                    {slot.lastMatchMinutes != null && <span>{slot.lastMatchMinutes}m played</span>}
                   </div>
                 </button>
               );
@@ -439,257 +433,272 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           </div>
 
           {/* Selected Starter Dual-Phase IP & OOP Role Working-Out + Confirmation Drawer */}
-          {activeStarter && (() => {
-            const ipRole = activeStarter.inPossessionRole || activeStarter.ipRole || 'Standard';
-            const oopRole = activeStarter.outOfPossessionRole || activeStarter.oopRole || ipRole;
-            const ipPos = activeStarter.position;
-            const oopPos = activeStarter.outOfPossessionPosition || activeStarter.position;
-            const ipDecoded = filterMeaningfulInstructions(activeStarter.inPossessionInstructions);
-            const oopDecoded = filterMeaningfulInstructions(activeStarter.outOfPossessionInstructions);
-            const ipBrief = describeFm27RoleBrief(ipRole);
-            const oopBrief = describeFm27RoleBrief(oopRole);
-            const ipTendencies = getFm27RoleTendencies(ipRole);
-            const oopTendencies = getFm27RoleTendencies(oopRole);
-            const ipFlagCount = activeStarter.settingCountIp ?? ipDecoded.length;
-            const oopFlagCount = activeStarter.settingCountOop ?? oopDecoded.length;
-            const ipBadge = formatRoleSourceBadge(activeStarter.ipRoleSource, activeStarter.ipRoleConfidence);
-            const oopBadge = formatRoleSourceBadge(activeStarter.oopRoleSource, activeStarter.oopRoleConfidence);
-            const validIpRoles = getValidFm27RolesForSlot(ipPos, 'ip').map((r) => r.name);
-            const validOopRoles = getValidFm27RolesForSlot(oopPos, 'oop').map((r) => r.name);
+          {activeStarter &&
+            (() => {
+              const ipRole = activeStarter.inPossessionRole || activeStarter.ipRole || 'Standard';
+              const oopRole = activeStarter.outOfPossessionRole || activeStarter.oopRole || ipRole;
+              const ipPos = activeStarter.position;
+              const oopPos = activeStarter.outOfPossessionPosition || activeStarter.position;
+              const ipDecoded = filterMeaningfulInstructions(
+                activeStarter.inPossessionInstructions,
+              );
+              const oopDecoded = filterMeaningfulInstructions(
+                activeStarter.outOfPossessionInstructions,
+              );
+              const ipBrief = describeFm27RoleBrief(ipRole);
+              const oopBrief = describeFm27RoleBrief(oopRole);
+              const ipTendencies = getFm27RoleTendencies(ipRole);
+              const oopTendencies = getFm27RoleTendencies(oopRole);
+              const ipFlagCount = activeStarter.settingCountIp ?? ipDecoded.length;
+              const oopFlagCount = activeStarter.settingCountOop ?? oopDecoded.length;
+              const ipBadge = formatRoleSourceBadge(
+                activeStarter.ipRoleSource,
+                activeStarter.ipRoleConfidence,
+              );
+              const oopBadge = formatRoleSourceBadge(
+                activeStarter.oopRoleSource,
+                activeStarter.oopRoleConfidence,
+              );
+              const validIpRoles = getValidFm27RolesForSlot(ipPos, 'ip').map((r) => r.name);
+              const validOopRoles = getValidFm27RolesForSlot(oopPos, 'oop').map((r) => r.name);
 
-            return (
-              <div className="rounded-lg border border-emerald-500/35 bg-slate-950/85 p-3.5 space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-semibold text-white">
-                    {activeStarter.playerName || 'Selected Slot'}{' '}
-                    <span className="font-mono text-emerald-300 ml-1">
-                      IP {ipPos} ({ipRole}) → OOP {oopPos} ({oopRole})
-                    </span>
-                  </div>
-                  {activeStarter.lastMatchRating != null && (
-                    <span className="font-mono text-amber-300">
-                      Last Match: {activeStarter.lastMatchRating.toFixed(2)} rt
-                      {activeStarter.lastMatchMinutes != null
-                        ? ` · ${activeStarter.lastMatchMinutes}m`
-                        : ''}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-micro">
-                  {/* IN POSSESSION CARD */}
-                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="text-2xs uppercase tracking-wider font-semibold text-emerald-400">
-                        In Possession · {ipPos}
-                      </div>
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${ipBadge.className}`}
-                      >
-                        {ipBadge.label}
+              return (
+                <div className="rounded-lg border border-emerald-500/35 bg-slate-950/85 p-3.5 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-white">
+                      {activeStarter.playerName || 'Selected Slot'}{' '}
+                      <span className="font-mono text-emerald-300 ml-1">
+                        IP {ipPos} ({ipRole}) → OOP {oopPos} ({oopRole})
                       </span>
                     </div>
-
-                    <div className="text-sm font-semibold text-white">{ipRole}</div>
-                    {activeStarter.ipRoleReasoning && (
-                      <p className="type-body text-slate-400 leading-snug">
-                        {activeStarter.ipRoleReasoning}
-                      </p>
-                    )}
-                    {ipBrief && (
-                      <p className="text-slate-200 leading-relaxed">{ipBrief}</p>
-                    )}
-
-                    {ipTendencies.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {ipTendencies.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-md border border-emerald-500/20 bg-slate-950/60 px-1.5 py-0.5 text-2xs text-emerald-200"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Quick-Pick Worked-Out Candidates + Full Position Role Selector */}
-                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-2xs text-slate-400">
-                        <span className="uppercase tracking-wider font-semibold">
-                          Confirm / Change IP Role ({ipPos})
-                        </span>
-                        {activeStarter.ipBinaryFingerprint && (
-                          <span className="font-mono type-meta text-slate-500">
-                            FP {activeStarter.ipBinaryFingerprint}
-                          </span>
-                        )}
-                      </div>
-                      {activeStarter.ipRoleCandidates && activeStarter.ipRoleCandidates.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {activeStarter.ipRoleCandidates.map((cand) => {
-                            const active = cand.name === ipRole;
-                            return (
-                              <button
-                                key={cand.name}
-                                type="button"
-                                onClick={() => handleConfirmRole(activeStarter, 'ip', cand.name)}
-                                className={`rounded-md border px-2 py-1 text-2xs font-medium transition-colors ${
-                                  active
-                                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                                    : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-emerald-500/50 hover:text-white'
-                                }`}
-                              >
-                                {cand.name}{' '}
-                                <span className="font-mono opacity-75">{cand.fitPct}%</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {validIpRoles.length > 0 && (
-                        <select
-                          aria-label={`Select In-Possession role for ${activeStarter.playerName || ipPos}`}
-                          value={validIpRoles.includes(ipRole) ? ipRole : ''}
-                          onChange={(e) => handleConfirmRole(activeStarter, 'ip', e.target.value)}
-                          className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-micro text-slate-200 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
-                        >
-                          {!validIpRoles.includes(ipRole) && (
-                            <option value="">{ipRole} (select FM27 role...)</option>
-                          )}
-                          {validIpRoles.map((rName) => (
-                            <option key={rName} value={rName}>
-                              {rName}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-
-                    {ipDecoded.length > 0 ? (
-                      <div className="pt-1.5 border-t border-slate-800/80 text-emerald-200 leading-relaxed">
-                        <span className="text-2xs uppercase tracking-wider text-slate-400 mr-1.5">
-                          Save PIs:
-                        </span>
-                        {ipDecoded.join(' · ')}
-                      </div>
-                    ) : (
-                      <div className="pt-1.5 border-t border-slate-800/80 text-2xs text-slate-500 leading-relaxed">
-                        {ipFlagCount > 0
-                          ? `${ipFlagCount} binary IP setting unit${ipFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
-                          : 'Standard in-possession role defaults active.'}
-                      </div>
+                    {activeStarter.lastMatchRating != null && (
+                      <span className="font-mono text-amber-300">
+                        Last Match: {activeStarter.lastMatchRating.toFixed(2)} rt
+                        {activeStarter.lastMatchMinutes != null
+                          ? ` · ${activeStarter.lastMatchMinutes}m`
+                          : ''}
+                      </span>
                     )}
                   </div>
 
-                  {/* OUT OF POSSESSION CARD */}
-                  <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="text-2xs uppercase tracking-wider font-semibold text-sky-400">
-                        Out of Possession · {oopPos}
-                      </div>
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${oopBadge.className}`}
-                      >
-                        {oopBadge.label}
-                      </span>
-                    </div>
-
-                    <div className="text-sm font-semibold text-white">{oopRole}</div>
-                    {activeStarter.oopRoleReasoning && (
-                      <p className="type-body text-slate-400 leading-snug">
-                        {activeStarter.oopRoleReasoning}
-                      </p>
-                    )}
-                    {oopBrief && (
-                      <p className="text-slate-200 leading-relaxed">{oopBrief}</p>
-                    )}
-
-                    {oopTendencies.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {oopTendencies.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-md border border-sky-500/20 bg-slate-950/60 px-1.5 py-0.5 text-2xs text-sky-200"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Quick-Pick Worked-Out Candidates + Full Position Role Selector */}
-                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-2xs text-slate-400">
-                        <span className="uppercase tracking-wider font-semibold">
-                          Confirm / Change OOP Role ({oopPos})
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-micro">
+                    {/* IN POSSESSION CARD */}
+                    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="text-2xs uppercase tracking-wider font-semibold text-emerald-400">
+                          In Possession · {ipPos}
+                        </div>
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${ipBadge.className}`}
+                        >
+                          {ipBadge.label}
                         </span>
-                        {activeStarter.oopBinaryFingerprint && (
-                          <span className="font-mono type-meta text-slate-500">
-                            FP {activeStarter.oopBinaryFingerprint}
-                          </span>
-                        )}
                       </div>
-                      {activeStarter.oopRoleCandidates && activeStarter.oopRoleCandidates.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {activeStarter.oopRoleCandidates.map((cand) => {
-                            const active = cand.name === oopRole;
-                            return (
-                              <button
-                                key={cand.name}
-                                type="button"
-                                onClick={() => handleConfirmRole(activeStarter, 'oop', cand.name)}
-                                className={`rounded-md border px-2 py-1 text-2xs font-medium transition-colors ${
-                                  active
-                                    ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                                    : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-sky-500/50 hover:text-white'
-                                }`}
-                              >
-                                {cand.name}{' '}
-                                <span className="font-mono opacity-75">{cand.fitPct}%</span>
-                              </button>
-                            );
-                          })}
+
+                      <div className="text-sm font-semibold text-white">{ipRole}</div>
+                      {activeStarter.ipRoleReasoning && (
+                        <p className="type-body text-slate-400 leading-snug">
+                          {activeStarter.ipRoleReasoning}
+                        </p>
+                      )}
+                      {ipBrief && <p className="text-slate-200 leading-relaxed">{ipBrief}</p>}
+
+                      {ipTendencies.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {ipTendencies.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-md border border-emerald-500/20 bg-slate-950/60 px-1.5 py-0.5 text-2xs text-emerald-200"
+                            >
+                              {t}
+                            </span>
+                          ))}
                         </div>
                       )}
-                      {validOopRoles.length > 0 && (
-                        <select
-                          aria-label={`Select Out-of-Possession role for ${activeStarter.playerName || oopPos}`}
-                          value={validOopRoles.includes(oopRole) ? oopRole : ''}
-                          onChange={(e) => handleConfirmRole(activeStarter, 'oop', e.target.value)}
-                          className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-micro text-slate-200 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60"
-                        >
-                          {!validOopRoles.includes(oopRole) && (
-                            <option value="">{oopRole} (select FM27 role...)</option>
+
+                      {/* Quick-Pick Worked-Out Candidates + Full Position Role Selector */}
+                      <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                        <div className="flex items-center justify-between text-2xs text-slate-400">
+                          <span className="uppercase tracking-wider font-semibold">
+                            Confirm / Change IP Role ({ipPos})
+                          </span>
+                          {activeStarter.ipBinaryFingerprint && (
+                            <span className="font-mono type-meta text-slate-500">
+                              FP {activeStarter.ipBinaryFingerprint}
+                            </span>
                           )}
-                          {validOopRoles.map((rName) => (
-                            <option key={rName} value={rName}>
-                              {rName}
-                            </option>
-                          ))}
-                        </select>
+                        </div>
+                        {activeStarter.ipRoleCandidates &&
+                          activeStarter.ipRoleCandidates.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeStarter.ipRoleCandidates.map((cand) => {
+                                const active = cand.name === ipRole;
+                                return (
+                                  <button
+                                    key={cand.name}
+                                    type="button"
+                                    onClick={() =>
+                                      handleConfirmRole(activeStarter, 'ip', cand.name)
+                                    }
+                                    className={`rounded-md border px-2 py-1 text-2xs font-medium transition-colors ${
+                                      active
+                                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                                        : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-emerald-500/50 hover:text-white'
+                                    }`}
+                                  >
+                                    {cand.name}{' '}
+                                    <span className="font-mono opacity-75">{cand.fitPct}%</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        {validIpRoles.length > 0 && (
+                          <select
+                            aria-label={`Select In-Possession role for ${activeStarter.playerName || ipPos}`}
+                            value={validIpRoles.includes(ipRole) ? ipRole : ''}
+                            onChange={(e) => handleConfirmRole(activeStarter, 'ip', e.target.value)}
+                            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-micro text-slate-200 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                          >
+                            {!validIpRoles.includes(ipRole) && (
+                              <option value="">{ipRole} (select FM27 role...)</option>
+                            )}
+                            {validIpRoles.map((rName) => (
+                              <option key={rName} value={rName}>
+                                {rName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      {ipDecoded.length > 0 ? (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-emerald-200 leading-relaxed">
+                          <span className="text-2xs uppercase tracking-wider text-slate-400 mr-1.5">
+                            Save PIs:
+                          </span>
+                          {ipDecoded.join(' · ')}
+                        </div>
+                      ) : (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-2xs text-slate-500 leading-relaxed">
+                          {ipFlagCount > 0
+                            ? `${ipFlagCount} binary IP setting unit${ipFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
+                            : 'Standard in-possession role defaults active.'}
+                        </div>
                       )}
                     </div>
 
-                    {oopDecoded.length > 0 ? (
-                      <div className="pt-1.5 border-t border-slate-800/80 text-sky-200 leading-relaxed">
-                        <span className="text-2xs uppercase tracking-wider text-slate-400 mr-1.5">
-                          Save PIs:
+                    {/* OUT OF POSSESSION CARD */}
+                    <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="text-2xs uppercase tracking-wider font-semibold text-sky-400">
+                          Out of Possession · {oopPos}
+                        </div>
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${oopBadge.className}`}
+                        >
+                          {oopBadge.label}
                         </span>
-                        {oopDecoded.join(' · ')}
                       </div>
-                    ) : (
-                      <div className="pt-1.5 border-t border-slate-800/80 text-2xs text-slate-500 leading-relaxed">
-                        {oopFlagCount > 0
-                          ? `${oopFlagCount} binary OOP setting unit${oopFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
-                          : 'Standard out-of-possession role defaults active.'}
+
+                      <div className="text-sm font-semibold text-white">{oopRole}</div>
+                      {activeStarter.oopRoleReasoning && (
+                        <p className="type-body text-slate-400 leading-snug">
+                          {activeStarter.oopRoleReasoning}
+                        </p>
+                      )}
+                      {oopBrief && <p className="text-slate-200 leading-relaxed">{oopBrief}</p>}
+
+                      {oopTendencies.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {oopTendencies.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-md border border-sky-500/20 bg-slate-950/60 px-1.5 py-0.5 text-2xs text-sky-200"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Quick-Pick Worked-Out Candidates + Full Position Role Selector */}
+                      <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                        <div className="flex items-center justify-between text-2xs text-slate-400">
+                          <span className="uppercase tracking-wider font-semibold">
+                            Confirm / Change OOP Role ({oopPos})
+                          </span>
+                          {activeStarter.oopBinaryFingerprint && (
+                            <span className="font-mono type-meta text-slate-500">
+                              FP {activeStarter.oopBinaryFingerprint}
+                            </span>
+                          )}
+                        </div>
+                        {activeStarter.oopRoleCandidates &&
+                          activeStarter.oopRoleCandidates.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeStarter.oopRoleCandidates.map((cand) => {
+                                const active = cand.name === oopRole;
+                                return (
+                                  <button
+                                    key={cand.name}
+                                    type="button"
+                                    onClick={() =>
+                                      handleConfirmRole(activeStarter, 'oop', cand.name)
+                                    }
+                                    className={`rounded-md border px-2 py-1 text-2xs font-medium transition-colors ${
+                                      active
+                                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                                        : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-sky-500/50 hover:text-white'
+                                    }`}
+                                  >
+                                    {cand.name}{' '}
+                                    <span className="font-mono opacity-75">{cand.fitPct}%</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        {validOopRoles.length > 0 && (
+                          <select
+                            aria-label={`Select Out-of-Possession role for ${activeStarter.playerName || oopPos}`}
+                            value={validOopRoles.includes(oopRole) ? oopRole : ''}
+                            onChange={(e) =>
+                              handleConfirmRole(activeStarter, 'oop', e.target.value)
+                            }
+                            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-micro text-slate-200 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60"
+                          >
+                            {!validOopRoles.includes(oopRole) && (
+                              <option value="">{oopRole} (select FM27 role...)</option>
+                            )}
+                            {validOopRoles.map((rName) => (
+                              <option key={rName} value={rName}>
+                                {rName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
-                    )}
+
+                      {oopDecoded.length > 0 ? (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-sky-200 leading-relaxed">
+                          <span className="text-2xs uppercase tracking-wider text-slate-400 mr-1.5">
+                            Save PIs:
+                          </span>
+                          {oopDecoded.join(' · ')}
+                        </div>
+                      ) : (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-2xs text-slate-500 leading-relaxed">
+                          {oopFlagCount > 0
+                            ? `${oopFlagCount} binary OOP setting unit${oopFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
+                            : 'Standard out-of-possession role defaults active.'}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })()}
+              );
+            })()}
         </div>
       )}
 
@@ -698,7 +707,8 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         {blueprint.substitutes.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-slate-400">
-              <Users className="h-3.5 w-3.5 text-slate-400" /> Matchday Bench / Substitutes ({blueprint.substitutes.length})
+              <Users className="h-3.5 w-3.5 text-slate-400" /> Matchday Bench / Substitutes (
+              {blueprint.substitutes.length})
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-micro text-slate-300">
               {blueprint.substitutes.slice(0, 9).map((sub) => (

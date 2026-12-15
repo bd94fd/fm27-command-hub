@@ -6,7 +6,7 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   // 1. CommandPaletteModal search input
   const paletteSrc = readFileSync(
     new URL('../components/CommandPaletteModal.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const paletteInput = paletteSrc.match(/<input[\s\S]*?value=\{query\}[\s\S]*?\/>/);
   assert.ok(paletteInput, 'Expected search input in CommandPaletteModal.tsx');
@@ -17,7 +17,7 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   // 2. AttributesTab IP/OOP role highlight selects via LabeledSelect (useId() inside FormField)
   const attrSrc = readFileSync(
     new URL('../components/player-detail/AttributesTab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const ipSelect = attrSrc.match(/<LabeledSelect[\s\S]*?value=\{effectiveIpRole\}[\s\S]*?>/);
   assert.ok(ipSelect, 'Expected LabeledSelect for IP role in AttributesTab.tsx');
@@ -29,16 +29,18 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   // 3. KnowledgeBasePanel mechanics search, accuracy checker, and role search
   const kbSrc = readFileSync(
     new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const kbMechanicsInput = kbSrc.match(/<LabeledInput[\s\S]*?value=\{query\}[\s\S]*?\/>/);
   assert.ok(kbMechanicsInput, 'Expected mechanics search LabeledInput in KnowledgeBasePanel.tsx');
   assert.match(kbMechanicsInput[0], /\blabel="[^"]+"/);
 
-  const kbAccuracyTextarea = kbSrc.match(/<LabeledTextarea[\s\S]*?value=\{verifyInput\}[\s\S]*?\/>/);
+  const kbAccuracyTextarea = kbSrc.match(
+    /<LabeledTextarea[\s\S]*?value=\{verifyInput\}[\s\S]*?\/>/,
+  );
   assert.ok(
     kbAccuracyTextarea,
-    'Expected accuracy-checker LabeledTextarea in KnowledgeBasePanel.tsx'
+    'Expected accuracy-checker LabeledTextarea in KnowledgeBasePanel.tsx',
   );
   assert.match(kbAccuracyTextarea[0], /\blabel="[^"]+"/);
   assert.match(kbAccuracyTextarea[0], /\blabelledById=\{accuracyCheckerHeadingId\}/);
@@ -50,34 +52,32 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   // 4. Fm27BinaryCalibrationLab team-instruction binder selects
   const calLabSrc = readFileSync(
     new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   for (const stateVar of ['tiBindPhase', 'tiBindCategory', 'tiBindLabel', 'tiBindMatchType']) {
     const selectTag = calLabSrc.match(
-      new RegExp(`<LabeledSelect[^>]*value=\\{${stateVar}\\}[^>]*>`, 's')
+      new RegExp(`<LabeledSelect[^>]*value=\\{${stateVar}\\}[^>]*>`, 's'),
     );
     assert.ok(
       selectTag,
-      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`
+      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`,
     );
     assert.match(
       selectTag[0],
       /\blabel="[^"]+"/,
-      `Missing label on ${stateVar} <LabeledSelect> in Fm27BinaryCalibrationLab.tsx`
+      `Missing label on ${stateVar} <LabeledSelect> in Fm27BinaryCalibrationLab.tsx`,
     );
   }
 
   // 5. CalibrationGovernanceTab JSON dictionary textarea
   const govSrc = readFileSync(
     new URL('../components/calibration/CalibrationGovernanceTab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
-  const govTextarea = govSrc.match(
-    /<LabeledTextarea[\s\S]*?value=\{importJsonText\}[\s\S]*?\/>/
-  );
+  const govTextarea = govSrc.match(/<LabeledTextarea[\s\S]*?value=\{importJsonText\}[\s\S]*?\/>/);
   assert.ok(
     govTextarea,
-    'Expected JSON dictionary LabeledTextarea in CalibrationGovernanceTab.tsx'
+    'Expected JSON dictionary LabeledTextarea in CalibrationGovernanceTab.tsx',
   );
   assert.match(govTextarea[0], /\blabel="[^"]+"/);
 });
@@ -185,52 +185,57 @@ function hasProgrammaticAccessibleName(source: string, control: ParsedFormContro
 test('WCAG 2.2 4.1.2: every interactive input, select, and textarea in Fm27BinaryCalibrationLab has a programmatic accessible name', () => {
   const calLabSrc = readFileSync(
     new URL('../components/Fm27BinaryCalibrationLab.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const controls = extractInteractiveFormControls(calLabSrc);
 
   assert.ok(
     controls.length >= 16,
-    `Expected at least 16 interactive form controls in Fm27BinaryCalibrationLab.tsx, found ${controls.length}`
+    `Expected at least 16 interactive form controls in Fm27BinaryCalibrationLab.tsx, found ${controls.length}`,
   );
 
   for (const control of controls) {
     assert.ok(
       hasProgrammaticAccessibleName(calLabSrc, control),
-      `Missing programmatic accessible name on <${control.tagName}> at line ${control.line} in Fm27BinaryCalibrationLab.tsx:\n${control.openingTag}`
+      `Missing programmatic accessible name on <${control.tagName}> at line ${control.line} in Fm27BinaryCalibrationLab.tsx:\n${control.openingTag}`,
     );
   }
 
   // Explicitly verify the 6 PI & Diff tab selects carry descriptive labels via LabeledSelect
   const selectControls = controls.filter(
-    (c) => c.tagName === 'select' || c.tagName === 'LabeledSelect'
+    (c) => c.tagName === 'select' || c.tagName === 'LabeledSelect',
   );
-  for (const stateVar of ['selectedPiSlotIdx', 'currentLabel', 'govBindTarget', 'govBindEncoding']) {
+  for (const stateVar of [
+    'selectedPiSlotIdx',
+    'currentLabel',
+    'govBindTarget',
+    'govBindEncoding',
+  ]) {
     const match = selectControls.find((c) => c.openingTag.includes(`value={${stateVar}}`));
     assert.ok(
       match,
-      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`
+      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`,
     );
     assert.match(
       match.openingTag,
       /\blabel=(?:"[^"]+"|\{[^}]+\})/,
-      `Missing label on ${stateVar} <LabeledSelect>`
+      `Missing label on ${stateVar} <LabeledSelect>`,
     );
   }
 
   const defaultEmptySelects = selectControls.filter((c) =>
-    c.openingTag.includes('defaultValue=""')
+    c.openingTag.includes('defaultValue=""'),
   );
   assert.equal(
     defaultEmptySelects.length,
     2,
-    'Expected 2 Diff tab binding <LabeledSelect defaultValue=""> controls'
+    'Expected 2 Diff tab binding <LabeledSelect defaultValue=""> controls',
   );
   for (const sel of defaultEmptySelects) {
     assert.match(
       sel.openingTag,
       /\blabel=\{`[\s\S]+`\}/,
-      `Missing contextual label on Diff tab <LabeledSelect defaultValue=""> at line ${sel.line}`
+      `Missing contextual label on Diff tab <LabeledSelect defaultValue=""> at line ${sel.line}`,
     );
   }
 });

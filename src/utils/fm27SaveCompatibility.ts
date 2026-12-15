@@ -1,11 +1,7 @@
 import type { PatchCompatibilitySummary } from '../types/fmSave';
 
 export type SaveCompatibilityLevel =
-  | 'verified'
-  | 'supported'
-  | 'untested'
-  | 'unsupported'
-  | 'unknown';
+  'verified' | 'supported' | 'untested' | 'unsupported' | 'unknown';
 
 export interface SaveCompatibilityMatrixRow {
   id: string;
@@ -88,7 +84,7 @@ const UNSUPPORTED_MESSAGE =
 function unsupported(
   build: string,
   fmsaveVersion: string,
-  label = 'Unsupported save'
+  label = 'Unsupported save',
 ): SaveCompatibilityResolution {
   return {
     level: 'unsupported',
@@ -107,7 +103,7 @@ function matchRow(build: string): SaveCompatibilityMatrixRow | null {
   const normalised = build.trim().toLowerCase();
   return (
     FM27_SAVE_COMPATIBILITY_MATRIX.find((row) =>
-      row.buildPrefixes.some((prefix) => normalised.startsWith(prefix))
+      row.buildPrefixes.some((prefix) => normalised.startsWith(prefix)),
     ) ?? null
   );
 }
@@ -117,7 +113,7 @@ function matchRow(build: string): SaveCompatibilityMatrixRow | null {
  * use this one answer so a save is never "verified" on one surface and "unsupported" on another.
  */
 export function resolveSaveCompatibility(
-  meta: SaveCompatibilityMetaInput | null | undefined
+  meta: SaveCompatibilityMetaInput | null | undefined,
 ): SaveCompatibilityResolution {
   const compat = meta?.patchCompatibility ?? null;
   const build = (compat?.detectedBuild || meta?.build || 'unknown').trim() || 'unknown';
@@ -189,9 +185,7 @@ export function resolveSaveCompatibility(
   return unsupported(build, fmsaveVersion, 'Build not recognised');
 }
 
-export function formatSaveCompatibilityForAnalyst(
-  resolution: SaveCompatibilityResolution
-): string {
+export function formatSaveCompatibilityForAnalyst(resolution: SaveCompatibilityResolution): string {
   return [
     `Save compatibility: ${resolution.label} · ${resolution.build} · fmsave ${resolution.fmsaveVersion}`,
     `Level: ${resolution.level}${resolution.layoutBase ? ` · layout ${resolution.layoutBase}` : ''}`,

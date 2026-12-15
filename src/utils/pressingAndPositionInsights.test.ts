@@ -178,9 +178,33 @@ test('R113: buildPlayVsInstructionsReport adds Pressing Execution check when squ
 
   // Low pressing volume under High Press -> mismatch
   const lowPressSquad = [
-    mkPlayer({ id: 'a', name: 'A', minutes: 540, pressuresAttempted: 6, pressuresCompleted: 2, pressuresPer90: 1.0, pressureSuccessPct: 33 }),
-    mkPlayer({ id: 'b', name: 'B', minutes: 540, pressuresAttempted: 9, pressuresCompleted: 3, pressuresPer90: 1.5, pressureSuccessPct: 33 }),
-    mkPlayer({ id: 'c', name: 'C', minutes: 540, pressuresAttempted: 12, pressuresCompleted: 4, pressuresPer90: 2.0, pressureSuccessPct: 33 }),
+    mkPlayer({
+      id: 'a',
+      name: 'A',
+      minutes: 540,
+      pressuresAttempted: 6,
+      pressuresCompleted: 2,
+      pressuresPer90: 1.0,
+      pressureSuccessPct: 33,
+    }),
+    mkPlayer({
+      id: 'b',
+      name: 'B',
+      minutes: 540,
+      pressuresAttempted: 9,
+      pressuresCompleted: 3,
+      pressuresPer90: 1.5,
+      pressureSuccessPct: 33,
+    }),
+    mkPlayer({
+      id: 'c',
+      name: 'C',
+      minutes: 540,
+      pressuresAttempted: 12,
+      pressuresCompleted: 4,
+      pressuresPer90: 2.0,
+      pressureSuccessPct: 33,
+    }),
   ];
   const lowReport = buildPlayVsInstructionsReport(matches, mkHighPressTactic(), lowPressSquad);
   const lowPressCheck = lowReport.checks.find((c) => c.id === 'pressing');
@@ -190,11 +214,39 @@ test('R113: buildPlayVsInstructionsReport adds Pressing Execution check when squ
 
   // Strong pressing volume & success under High Press -> aligned
   const strongPressSquad = [
-    mkPlayer({ id: 'a', name: 'A', minutes: 540, pressuresAttempted: 42, pressuresCompleted: 21, pressuresPer90: 7.0, pressureSuccessPct: 50 }),
-    mkPlayer({ id: 'b', name: 'B', minutes: 540, pressuresAttempted: 36, pressuresCompleted: 18, pressuresPer90: 6.0, pressureSuccessPct: 50 }),
-    mkPlayer({ id: 'c', name: 'C', minutes: 540, pressuresAttempted: 30, pressuresCompleted: 15, pressuresPer90: 5.0, pressureSuccessPct: 50 }),
+    mkPlayer({
+      id: 'a',
+      name: 'A',
+      minutes: 540,
+      pressuresAttempted: 42,
+      pressuresCompleted: 21,
+      pressuresPer90: 7.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'b',
+      name: 'B',
+      minutes: 540,
+      pressuresAttempted: 36,
+      pressuresCompleted: 18,
+      pressuresPer90: 6.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'c',
+      name: 'C',
+      minutes: 540,
+      pressuresAttempted: 30,
+      pressuresCompleted: 15,
+      pressuresPer90: 5.0,
+      pressureSuccessPct: 50,
+    }),
   ];
-  const strongReport = buildPlayVsInstructionsReport(matches, mkHighPressTactic(), strongPressSquad);
+  const strongReport = buildPlayVsInstructionsReport(
+    matches,
+    mkHighPressTactic(),
+    strongPressSquad,
+  );
   const strongPressCheck = strongReport.checks.find((c) => c.id === 'pressing');
   assert.ok(strongPressCheck);
   assert.equal(strongPressCheck.status, 'aligned');

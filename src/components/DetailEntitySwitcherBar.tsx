@@ -47,12 +47,12 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
 
   const neighbors = useMemo(
     () => resolveEntitySwitchNeighbors(items, currentId),
-    [items, currentId]
+    [items, currentId],
   );
 
   const filtered = useMemo(
     () => filterSwitchableEntities(items, query, (item) => item.subtitle),
-    [items, query]
+    [items, query],
   );
 
   if (neighbors.index === -1 || neighbors.total <= 1) {

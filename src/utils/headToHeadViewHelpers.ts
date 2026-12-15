@@ -30,7 +30,10 @@ export interface CompactEdgeChip {
 const POSITION_GROUP_TOKENS: readonly { group: string; pattern: RegExp }[] = [
   { group: 'GK', pattern: /\bGK\b/i },
   { group: 'ST', pattern: /\bST\b/i },
-  { group: 'WINGER', pattern: /\bAM\s*\([RL]+\)|\bAML\b|\bAMR\b|\bM\s*\([RL]+\)|\bML\b|\bMR\b|\bLW\b|\bRW\b/i },
+  {
+    group: 'WINGER',
+    pattern: /\bAM\s*\([RL]+\)|\bAML\b|\bAMR\b|\bM\s*\([RL]+\)|\bML\b|\bMR\b|\bLW\b|\bRW\b/i,
+  },
   { group: 'AM', pattern: /\bAM\s*\(C\)|\bAMC\b|\bAM\b/i },
   { group: 'CM', pattern: /\bM\s*\(C\)|\bMC\b|\bCM\b/i },
   { group: 'DM', pattern: /\bDM\b/i },
@@ -71,16 +74,13 @@ export function groupPlayersForComparePicker(
   players: readonly PlayerRecord[],
   anchorPosition: string | undefined,
   excludeId?: string,
-  query?: string
+  query?: string,
 ): GroupedComparePickerPlayers {
   const q = (query || '').trim().toLowerCase();
   const filtered = players.filter((p) => {
     if (excludeId && p.id === excludeId) return false;
     if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      (p.position || '').toLowerCase().includes(q)
-    );
+    return p.name.toLowerCase().includes(q) || (p.position || '').toLowerCase().includes(q);
   });
 
   const sorted = [...filtered].sort((a, b) => {
@@ -111,12 +111,9 @@ function shortSurname(name: string): string {
  * Convert verbose HeadToHeadEdgeCallout rows into compact scannable Edge Chips
  * for the R137 Verdict banner.
  */
-export function buildCompactEdgeChips(
-  edges: readonly HeadToHeadEdgeCallout[]
-): CompactEdgeChip[] {
+export function buildCompactEdgeChips(edges: readonly HeadToHeadEdgeCallout[]): CompactEdgeChip[] {
   return edges.map((edge) => {
-    const shortWinner =
-      edge.winner === 'even' ? 'Even' : shortSurname(edge.winnerName);
+    const shortWinner = edge.winner === 'even' ? 'Even' : shortSurname(edge.winnerName);
     return {
       key: edge.category,
       category: edge.category,
@@ -132,10 +129,7 @@ export function buildCompactEdgeChips(
  * Highlight meaningful attribute differences (>= 2 points on FM's 1–20 scale)
  * when both values are known (> 0).
  */
-export function computeAttributeHighlight(
-  va: number,
-  vb: number
-): HeadToHeadSide {
+export function computeAttributeHighlight(va: number, vb: number): HeadToHeadSide {
   if (va <= 0 || vb <= 0) return 'even';
   const diff = va - vb;
   if (diff >= 2) return 'left';

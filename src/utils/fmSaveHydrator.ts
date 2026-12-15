@@ -61,10 +61,7 @@ export { deriveQualitativeScoutBadges, clampPlayerAttributesRecord } from './hyd
 
 export { WORKER_CACHE_BUSTER } from './decoderVersion';
 
-export {
-  shouldDefaultFastSync,
-  formatStepTimingLabel,
-} from './fmSaveUiHelpers';
+export { shouldDefaultFastSync, formatStepTimingLabel } from './fmSaveUiHelpers';
 
 export { normalizePlayerName };
 
@@ -383,7 +380,7 @@ export interface HydratedSaveState {
 export function hydrateAppFromDecodedFmSave(
   decoded: DecodedFmSavePayload,
   currentSquad: PlayerRecord[],
-  currentMatches: MatchLogEntry[]
+  currentMatches: MatchLogEntry[],
 ): HydratedSaveState {
   const byUid = new Map<number, DecodedFmSavePlayer>();
   const byNorm = new Map<string, DecodedFmSavePlayer>();
@@ -397,7 +394,11 @@ export function hydrateAppFromDecodedFmSave(
   const availability = buildAvailabilityIndex(decoded);
   const activeSuspensionsList = availability.suspensions;
 
-  const { squad: finalSquad, changedPlayers, removedPlayers } = mergeSquadWithSave({
+  const {
+    squad: finalSquad,
+    changedPlayers,
+    removedPlayers,
+  } = mergeSquadWithSave({
     decoded,
     currentSquad,
     availability,
@@ -422,9 +423,7 @@ export function hydrateAppFromDecodedFmSave(
     buildFinanceSnapshot(decoded);
 
   // Group 4: Sanitized recruitment targets (zero raw CA/PA)
-  const recruitmentTargets: RecruitmentTarget[] = (
-    decoded.recruitmentTargets || []
-  )
+  const recruitmentTargets: RecruitmentTarget[] = (decoded.recruitmentTargets || [])
     .slice(0, 500)
     .map((t) => {
       const cleanRecord = { ...(t as unknown as Record<string, unknown>) };
@@ -501,10 +500,10 @@ export function hydrateAppFromDecodedFmSave(
     decodedPayload: {
       ...decoded,
       sponsorships: (decoded.sponsorships ?? []).map((deal, index) =>
-        normalizeSponsorshipDeal(deal, index)
+        normalizeSponsorshipDeal(deal, index),
       ),
       jobVacancies: (decoded.jobVacancies ?? []).map((vacancy, index) =>
-        normalizeJobVacancy(vacancy, index)
+        normalizeJobVacancy(vacancy, index),
       ),
     },
   };

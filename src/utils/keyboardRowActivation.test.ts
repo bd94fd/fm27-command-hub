@@ -21,12 +21,9 @@ test('other keys leave the row alone', () => {
 test('a nested control keeps its own keys', () => {
   assert.equal(
     shouldActivateRowFromKey({ key: 'Enter', target: toggle, currentTarget: row }),
-    false
+    false,
   );
-  assert.equal(
-    shouldActivateRowFromKey({ key: ' ', target: toggle, currentTarget: row }),
-    false
-  );
+  assert.equal(shouldActivateRowFromKey({ key: ' ', target: toggle, currentTarget: row }), false);
 });
 
 test('a modified Enter is not a row activation', () => {
@@ -41,8 +38,5 @@ test('a held key does not open the row repeatedly', () => {
 });
 
 test('a row without an opener is not activated by a bubble from elsewhere', () => {
-  assert.equal(
-    shouldActivateRowFromKey({ key: 'Enter', target: null, currentTarget: row }),
-    false
-  );
+  assert.equal(shouldActivateRowFromKey({ key: 'Enter', target: null, currentTarget: row }), false);
 });

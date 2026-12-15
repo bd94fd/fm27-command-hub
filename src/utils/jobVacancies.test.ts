@@ -33,11 +33,11 @@ test('normalizeJobVacancy reads fmsave role codes and club_name', () => {
 test('normalizeJobVacancy handles object role maps and unknown codes honestly', () => {
   assert.equal(
     normalizeJobVacancy({ club_name: 'Ajax', unknown: { role: 2 } } as never).role,
-    'Coach'
+    'Coach',
   );
   assert.equal(
     normalizeJobVacancy({ club_name: 'Ajax', unknown: "{'role': 999}" } as never).role,
-    'Staff'
+    'Staff',
   );
   assert.equal(normalizeJobVacancy({} as never).club, 'Unknown');
 });
@@ -118,7 +118,7 @@ test('StaffDirectory renders a real decoded vacancy instead of filtering it out'
       clubName: 'KVV Zelzate',
       jobVacancies: [rawVacancy as never],
       onSelectStaff: () => {},
-    })
+    }),
   );
 
   assert.ok(html.includes('Open Market Vacancies (1)'));

@@ -17,7 +17,7 @@ const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), '
 test('R130: ANALYST_LEVEL_OPTIONS covers Fast Co-Pilot, Deep Analyst, and Max Synthesis with speed and plain-English descriptions', () => {
   assert.deepEqual(
     ANALYST_LEVEL_OPTIONS.map((o) => o.id),
-    ['fast_lite', 'deep_high', 'max_xhigh']
+    ['fast_lite', 'deep_high', 'max_xhigh'],
   );
 
   const fast = getAnalystLevelOption('fast_lite');

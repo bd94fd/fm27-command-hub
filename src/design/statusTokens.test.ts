@@ -91,31 +91,61 @@ describe('statusTokens (R192 semantic status registry)', () => {
     assert.equal(STATUS_PILL_CAPS.modalHeader, 3);
 
     const pills: PrioritizedStatusPill[] = [
-      { id: 'meta', label: 'Meta 74', ariaLabel: 'Meta 74', tone: 'neutral', priority: STATUS_PRIORITY.secondaryMeta },
-      { id: 'loan', label: 'On Loan', ariaLabel: 'On Loan', tone: 'info', priority: STATUS_PRIORITY.availabilityInfo },
-      { id: 'contract', label: 'Exp 2026', ariaLabel: 'Expiring 2026', tone: 'critical', priority: STATUS_PRIORITY.contractCritical },
-      { id: 'inj', label: 'Injured', ariaLabel: 'Injured', tone: 'critical', priority: STATUS_PRIORITY.availabilityCritical },
-      { id: 'verdict', label: 'Renew Now', ariaLabel: 'Renew Now', tone: 'positive', priority: STATUS_PRIORITY.verdictOrFit },
+      {
+        id: 'meta',
+        label: 'Meta 74',
+        ariaLabel: 'Meta 74',
+        tone: 'neutral',
+        priority: STATUS_PRIORITY.secondaryMeta,
+      },
+      {
+        id: 'loan',
+        label: 'On Loan',
+        ariaLabel: 'On Loan',
+        tone: 'info',
+        priority: STATUS_PRIORITY.availabilityInfo,
+      },
+      {
+        id: 'contract',
+        label: 'Exp 2026',
+        ariaLabel: 'Expiring 2026',
+        tone: 'critical',
+        priority: STATUS_PRIORITY.contractCritical,
+      },
+      {
+        id: 'inj',
+        label: 'Injured',
+        ariaLabel: 'Injured',
+        tone: 'critical',
+        priority: STATUS_PRIORITY.availabilityCritical,
+      },
+      {
+        id: 'verdict',
+        label: 'Renew Now',
+        ariaLabel: 'Renew Now',
+        tone: 'positive',
+        priority: STATUS_PRIORITY.verdictOrFit,
+      },
     ];
 
     const cardSplit = partitionStatusPills(pills, STATUS_PILL_CAPS.card);
     assert.deepEqual(
       cardSplit.visible.map((p) => p.id),
-      ['inj', 'contract']
+      ['inj', 'contract'],
     );
     assert.deepEqual(
       cardSplit.overflow.map((p) => p.id),
-      ['verdict', 'loan', 'meta']
+      ['verdict', 'loan', 'meta'],
     );
 
     const modalSplit = partitionStatusPills(pills, STATUS_PILL_CAPS.modalHeader);
     assert.deepEqual(
       modalSplit.visible.map((p) => p.id),
-      ['inj', 'contract', 'verdict']
+      ['inj', 'contract', 'verdict'],
     );
     assert.deepEqual(
       modalSplit.overflow.map((p) => p.id),
-      ['loan', 'meta']
+      ['loan', 'meta'],
     );
 
     const zeroSplit = partitionStatusPills(pills, -2);
@@ -131,7 +161,7 @@ describe('statusTokens (R192 semantic status registry)', () => {
     const split = partitionStatusPills(pills, 2);
     assert.deepEqual(
       split.visible.map((p) => p.id),
-      ['first', 'second']
+      ['first', 'second'],
     );
     assert.deepEqual(split.overflow, []);
   });

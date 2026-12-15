@@ -24,12 +24,7 @@ import type {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../../types/fmSave';
-import type {
-  MatchLogEntry,
-  PlayerRecord,
-  ShortlistRecord,
-  StaffRecord,
-} from '../../types/fm27';
+import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '../../types/fm27';
 import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
@@ -37,30 +32,30 @@ import { isScoutTargetTracked } from '../../services/fmStorage';
 import type { BackgroundSyncStatus } from './backgroundSync';
 
 const MobileMoreSheet = lazy(() =>
-  import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet }))
+  import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
 );
 const ShareReportModal = lazy(() =>
-  import('../ShareReportModal').then((m) => ({ default: m.ShareReportModal }))
+  import('../ShareReportModal').then((m) => ({ default: m.ShareReportModal })),
 );
 const PlayerDetailModal = lazy(() =>
-  import('../PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal }))
+  import('../PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal })),
 );
 const StaffDetailModal = lazy(() =>
-  import('../StaffDetailModal').then((m) => ({ default: m.StaffDetailModal }))
+  import('../StaffDetailModal').then((m) => ({ default: m.StaffDetailModal })),
 );
 const KnowledgeBasePanel = lazy(() =>
-  import('../KnowledgeBasePanel').then((m) => ({ default: m.KnowledgeBasePanel }))
+  import('../KnowledgeBasePanel').then((m) => ({ default: m.KnowledgeBasePanel })),
 );
 const CommandPaletteModal = lazy(() =>
-  import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+  import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
 );
 const Fm27BinaryCalibrationLab = lazy(() =>
   import('../Fm27BinaryCalibrationLab').then((m) => ({
     default: m.Fm27BinaryCalibrationLab,
-  }))
+  })),
 );
 const SharedReportView = lazy(() =>
-  import('../SharedReportView').then((m) => ({ default: m.SharedReportView }))
+  import('../SharedReportView').then((m) => ({ default: m.SharedReportView })),
 );
 
 export interface AppOverlaysProps {
@@ -287,11 +282,7 @@ export function AppOverlays(props: AppOverlaysProps) {
 
       {/* Read-only view for a link someone shared. Never reads or writes the local save. */}
       {shareToken && (
-        <OverlayBoundary
-          scopeLabel="Shared Report"
-          size="lg"
-          onClose={onOpenOwnHub}
-        >
+        <OverlayBoundary scopeLabel="Shared Report" size="lg" onClose={onOpenOwnHub}>
           <SharedReportView
             summary={sharedSummary}
             rawToken={shareToken}
@@ -301,10 +292,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       )}
 
       {/* Global Floating Toast Notification */}
-      <FeedbackToast
-        message={feedbackMessage}
-        onDismiss={onDismissToast}
-      />
+      <FeedbackToast message={feedbackMessage} onDismiss={onDismissToast} />
 
       {/* Global Modals & Drawers */}
       {selectedPlayer && (
@@ -321,8 +309,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
             lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
             nextCompetitionName={
-              hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
-              null
+              hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
             }
             isFastSync={Boolean(hydratedFmSave?.fastSync)}
             playedMatchesCount={
@@ -330,14 +317,14 @@ export function AppOverlays(props: AppOverlaysProps) {
             }
             shortlists={shortlists}
             isManagedClubPlayer={Boolean(
-              selectedPlayer && players.some((p) => p.id === selectedPlayer.id)
+              selectedPlayer && players.some((p) => p.id === selectedPlayer.id),
             )}
             isTracked={Boolean(
               selectedPlayer &&
-                isScoutTargetTracked(trackedTargets, {
-                  uid: selectedPlayer.uid || 0,
-                  name: selectedPlayer.name,
-                })
+              isScoutTargetTracked(trackedTargets, {
+                uid: selectedPlayer.uid || 0,
+                name: selectedPlayer.name,
+              }),
             )}
             onClose={() => onSetSelectedPlayer(null)}
             onAddRecruitment={onTrackPlayer}

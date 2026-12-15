@@ -1,14 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBanner } from './StatusBanner';
-import {
-  AlertTriangle,
-  Calculator,
-  Plus,
-  RotateCcw,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, Calculator, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { formatClubMoney } from '../utils/clubFinances';
 import { formatWeeklyWage, getPositionGroup } from '../utils/squadViewHelpers';
@@ -114,23 +107,19 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       return;
     }
     const ok = savePlanMoves(moves);
-    setSavedNote(ok ? null : 'This device refused to store the plan, so it will be lost on reload.');
+    setSavedNote(
+      ok ? null : 'This device refused to store the plan, so it will be lost on reload.',
+    );
   }, [moves]);
 
-  const controllableSquad = useMemo(
-    () => squad.filter((player) => !player.onTrial),
-    [squad]
-  );
+  const controllableSquad = useMemo(() => squad.filter((player) => !player.onTrial), [squad]);
 
   const selectedPlayer = useMemo(
     () => controllableSquad.find((player) => player.id === playerId) ?? null,
-    [controllableSquad, playerId]
+    [controllableSquad, playerId],
   );
 
-  const impact = useMemo(
-    () => buildPlanImpact(squad, moves, finance),
-    [squad, moves, finance]
-  );
+  const impact = useMemo(() => buildPlanImpact(squad, moves, finance), [squad, moves, finance]);
 
   const resetForm = useCallback(() => {
     setName('');
@@ -171,8 +160,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           playerName: selectedPlayer.name,
           position: getPositionGroup(selectedPlayer.position),
           age: selectedPlayer.age,
-          wagePw: kind === 'wage' ? newWage : selectedPlayer.wagePw ?? null,
-          fee: kind === 'sell' ? parseAmount(fee) ?? 0 : 0,
+          wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
+          fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
           note: null,
         },
       ]);
@@ -185,7 +174,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       ? name.trim().length > 0 && parseAmount(wage) !== null
       : selectedPlayer !== null && (kind !== 'wage' || parseAmount(wage) !== null);
 
-  const removeMove = (id: string) => setMoves((current) => current.filter((move) => move.id !== id));
+  const removeMove = (id: string) =>
+    setMoves((current) => current.filter((move) => move.id !== id));
 
   const money = (amount: number | null) => formatClubMoney(amount, finance.currencySymbol);
 
@@ -202,8 +192,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             Plan several moves
           </SectionHeading>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Stack signings, sales, releases and wage changes and see the combined effect. The
-            plan is kept on this device and never changes your save.
+            Stack signings, sales, releases and wage changes and see the combined effect. The plan
+            is kept on this device and never changes your save.
           </p>
         </div>
         {moves.length > 0 && (
@@ -279,7 +269,11 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <Field
             id="plan-player"
             label="Squad member"
-            hint={selectedPlayer ? `Currently ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}` : undefined}
+            hint={
+              selectedPlayer
+                ? `Currently ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}`
+                : undefined
+            }
           >
             <select
               id="plan-player"
@@ -291,7 +285,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               <option value="">Choose a player…</option>
               {controllableSquad.map((player) => (
                 <option key={player.id} value={player.id}>
-                  {player.name} — {player.position} — {formatWeeklyWage(player.wagePw, currencySymbol)}
+                  {player.name} — {player.position} —{' '}
+                  {formatWeeklyWage(player.wagePw, currencySymbol)}
                 </option>
               ))}
             </select>
@@ -432,9 +427,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               label="Runway with plan"
               value={impact.finance.runwayAfterLabel}
               hint={
-                impact.finance.available
-                  ? `now ${impact.finance.runwayBeforeLabel}`
-                  : undefined
+                impact.finance.available ? `now ${impact.finance.runwayBeforeLabel}` : undefined
               }
               tone={
                 impact.finance.statusAfter === 'Critical'
@@ -501,8 +494,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       {moves.length > 0 && (
         <p className="type-body text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
           <Trash2 className="h-3 w-3 shrink-0 mt-0.5" aria-hidden="true" />
-          Plans are estimates: they use the wages and fees you enter, not anything the game
-          would charge.
+          Plans are estimates: they use the wages and fees you enter, not anything the game would
+          charge.
         </p>
       )}
     </div>

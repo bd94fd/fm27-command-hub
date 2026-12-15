@@ -98,14 +98,27 @@ test('buildMobileClubHomeSummary returns empty arrays with zero fake data when n
 test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3 performers', () => {
   const players: PlayerRecord[] = [
     makePlayer({ id: 'p1', name: 'Striker A', rating: 7.65, goals: 4, assists: 1 }),
-    makePlayer({ id: 'p2', name: 'Midfielder B', rating: 7.30, goals: 1, assists: 3, contractExpiryMonths: 8 }),
+    makePlayer({
+      id: 'p2',
+      name: 'Midfielder B',
+      rating: 7.3,
+      goals: 1,
+      assists: 3,
+      contractExpiryMonths: 8,
+    }),
     makePlayer({ id: 'p3', name: 'Keeper C', rating: 7.12, goals: 0, assists: 0, minutes: 360 }),
     makePlayer({ id: 'p4', name: 'Injured Winger', rating: 6.95, status: 'Injured' }),
   ];
 
   const matches: MatchLogEntry[] = [
     makeMatch({ id: 'm1', opponent: 'Knokke', result: 'W', score: '2-1' }),
-    makeMatch({ id: 'm2', opponent: 'Friendly XI', competition: 'Club Friendly', result: 'L', score: '0-3' }),
+    makeMatch({
+      id: 'm2',
+      opponent: 'Friendly XI',
+      competition: 'Club Friendly',
+      result: 'L',
+      score: '0-3',
+    }),
     makeMatch({ id: 'm3', opponent: 'Tienen', result: 'D', score: '1-1' }),
   ];
 
@@ -161,7 +174,7 @@ test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3
   // Alerts include availability, wage cap, and expiring contracts
   assert.deepEqual(
     result.alerts.map((a) => a.id),
-    ['availability', 'wage-cap', 'contracts']
+    ['availability', 'wage-cap', 'contracts'],
   );
   assert.match(result.alerts[0].detail, /1 injured · 1 suspended/);
   assert.match(result.alerts[1].detail, /£54\/wk above cap/);
@@ -169,7 +182,7 @@ test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3
   // Top 3 performers sorted by rating
   assert.deepEqual(
     result.topPerformers.map((p) => p.player.name),
-    ['Striker A', 'Midfielder B', 'Keeper C']
+    ['Striker A', 'Midfielder B', 'Keeper C'],
   );
   assert.equal(result.topPerformers[0].ratingLabel, '7.65');
   assert.equal(result.topPerformers[0].outputLabel, '4G · 1A');

@@ -49,7 +49,7 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
           supportsParallelChunks: true,
           holdTtlMs: 900_000,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -64,10 +64,10 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
         ctrl.pause('manual');
         setTimeout(() => ctrl.resume(), 25);
       }
-      return new Response(
-        JSON.stringify({ ok: true, bytesReceived: receivedOffsets.size * 10 }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ ok: true, bytesReceived: receivedOffsets.size * 10 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     if (url.includes('/api/fm27/decode-save/upload/') && url.endsWith('/status')) {
@@ -82,7 +82,7 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
           holdRemainingMs: 899_000,
           holdTtlMs: 900_000,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -92,17 +92,17 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
     }
 
     if (url.endsWith('/api/fm27/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     if (url.includes('/api/fm27/decode-save/job/')) {
-      return new Response(
-        JSON.stringify({ status: 'done', payload: makeDecodedStub() }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ status: 'done', payload: makeDecodedStub() }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     return new Response('{}', { status: 404 });
@@ -118,7 +118,7 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
       enableOfflineAutoPause: false,
     },
     (p) => stages.push(p),
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'KVV Zelzate');
@@ -127,15 +127,15 @@ test('Resumable upload: manual Pause -> Resume queries GET /upload/:id/status an
   assert.deepEqual(
     uploadedOffsetsLog,
     [0, 10, 20],
-    'offset 0 must NOT be re-uploaded after pause/resume'
+    'offset 0 must NOT be re-uploaded after pause/resume',
   );
   assert.ok(
     stages.some((s) => s.paused === true && s.pauseReason === 'manual'),
-    'should emit manual paused UI state'
+    'should emit manual paused UI state',
   );
   assert.ok(
     stages.some((s) => s.progressPct === 100 && s.transport === 'server_upload'),
-    'should emit 100% upload progress telemetry'
+    'should emit 100% upload progress telemetry',
   );
 });
 
@@ -157,7 +157,7 @@ test('Resumable upload: offline signal drop auto-pauses and auto-resumes on onli
           uploadId: '22222222-2222-4333-8444-555555555555',
           supportsParallelChunks: true,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -175,10 +175,10 @@ test('Resumable upload: offline signal drop auto-pauses and auto-resumes on onli
         throw new TypeError('Failed to fetch');
       }
       receivedOffsets.add(offset);
-      return new Response(
-        JSON.stringify({ ok: true, bytesReceived: receivedOffsets.size * 10 }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ ok: true, bytesReceived: receivedOffsets.size * 10 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     if (url.includes('/api/fm27/decode-save/upload/') && url.endsWith('/status')) {
@@ -189,21 +189,21 @@ test('Resumable upload: offline signal drop auto-pauses and auto-resumes on onli
           bytesReceived: receivedOffsets.size * 10,
           receivedOffsets: Array.from(receivedOffsets),
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
     if (url.endsWith('/api/fm27/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     if (url.includes('/api/fm27/decode-save/job/')) {
       return new Response(
         JSON.stringify({ status: 'done', payload: makeDecodedStub('Offline Recovered FC') }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -222,14 +222,14 @@ test('Resumable upload: offline signal drop auto-pauses and auto-resumes on onli
       networkEvents,
     },
     (p) => stages.push(p),
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'Offline Recovered FC');
   assert.equal(statusChecks, 1);
   assert.ok(
     stages.some((s) => s.paused === true && s.pauseReason === 'offline'),
-    'should auto-pause with reason offline when signal drops'
+    'should auto-pause with reason offline when signal drops',
   );
 });
 
@@ -248,7 +248,7 @@ test('Resumable upload: if 15-minute server hold expired (404 on /status), resta
       uploadedForSession.set(currentUploadId, []);
       return new Response(
         JSON.stringify({ uploadId: currentUploadId, supportsParallelChunks: true }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
@@ -271,15 +271,14 @@ test('Resumable upload: if 15-minute server hold expired (404 on /status), resta
       });
     }
     if (url.endsWith('/api/fm27/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200 }
-      );
+      return new Response(JSON.stringify({ jobId: 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+      });
     }
     if (url.includes('/api/fm27/decode-save/job/')) {
       return new Response(
         JSON.stringify({ status: 'done', payload: makeDecodedStub('Fresh Session FC') }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     return new Response('{}', { status: 404 });
@@ -295,7 +294,7 @@ test('Resumable upload: if 15-minute server hold expired (404 on /status), resta
       enableOfflineAutoPause: false,
     },
     undefined,
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'Fresh Session FC');
@@ -303,7 +302,7 @@ test('Resumable upload: if 15-minute server hold expired (404 on /status), resta
   assert.deepEqual(
     uploadedForSession.get('33333333-2222-4333-8444-555555555552'),
     [0, 10],
-    'second session must upload full file cleanly from offset 0'
+    'second session must upload full file cleanly from offset 0',
   );
 });
 
@@ -319,10 +318,7 @@ test('Manual "Decode on phone instead" aborts server upload, cleans up partial u
     const method = (init?.method || 'GET').toUpperCase();
 
     if (url.endsWith('/api/fm27/decode-status')) {
-      return new Response(
-        JSON.stringify({ serverDecodeAvailable: true }),
-        { status: 200 }
-      );
+      return new Response(JSON.stringify({ serverDecodeAvailable: true }), { status: 200 });
     }
     if (url.endsWith('/api/fm27/decode-save/init')) {
       return new Response(
@@ -330,7 +326,7 @@ test('Manual "Decode on phone instead" aborts server upload, cleans up partial u
           uploadId: '44444444-2222-4333-8444-555555555555',
           supportsParallelChunks: true,
         }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
@@ -362,7 +358,7 @@ test('Manual "Decode on phone instead" aborts server upload, cleans up partial u
         fallbackCalled = true;
         return makeDecodedStub('Local Phone Decode FC');
       },
-    }
+    },
   );
 
   assert.equal(fallbackCalled, true);
@@ -370,7 +366,7 @@ test('Manual "Decode on phone instead" aborts server upload, cleans up partial u
   assert.equal(result.meta.clubName, 'Local Phone Decode FC');
   assert.ok(
     stages.some((s) => s.step === 'On-Device Decode'),
-    'should announce manual on-device decoder switch'
+    'should announce manual on-device decoder switch',
   );
 });
 
@@ -394,7 +390,7 @@ test('Google Drive read stall tip surfaces when reading a chunk exceeds stallTip
           uploadId: '55555555-2222-4333-8444-555555555555',
           supportsParallelChunks: true,
         }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
@@ -403,15 +399,14 @@ test('Google Drive read stall tip surfaces when reading a chunk exceeds stallTip
       });
     }
     if (url.endsWith('/api/fm27/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'dddddddd-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200 }
-      );
+      return new Response(JSON.stringify({ jobId: 'dddddddd-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+      });
     }
     if (url.includes('/api/fm27/decode-save/job/')) {
       return new Response(
         JSON.stringify({ status: 'done', payload: makeDecodedStub('Slow Drive FC') }),
-        { status: 200 }
+        { status: 200 },
       );
     }
     return new Response('{}', { status: 404 });
@@ -427,12 +422,12 @@ test('Google Drive read stall tip surfaces when reading a chunk exceeds stallTip
       enableOfflineAutoPause: false,
     },
     (p) => stages.push(p),
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'Slow Drive FC');
   assert.ok(
     stages.some((s) => s.stallTipVisible === true),
-    'should set stallTipVisible=true when file read exceeds stall threshold'
+    'should set stallTipVisible=true when file read exceeds stall threshold',
   );
 });

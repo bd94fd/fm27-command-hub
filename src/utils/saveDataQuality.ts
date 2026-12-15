@@ -52,7 +52,7 @@ function gap(
   label: string,
   total: number,
   missing: number,
-  severity: DataQualitySeverity
+  severity: DataQualitySeverity,
 ): DataQualityGap {
   const safeTotal = Math.max(0, total);
   const safeMissing = Math.min(safeTotal, Math.max(0, missing));
@@ -72,7 +72,7 @@ function countMissing<T>(items: T[], predicate: (item: T) => boolean): number {
 
 function coverageFor(payload: DecodedFmSavePayload): DataQualityCoverage {
   const rows = auditDecoderFieldCoverage(payload).filter(
-    (row) => row.origin === 'decoder' || row.origin === 'decoder-optional'
+    (row) => row.origin === 'decoder' || row.origin === 'decoder-optional',
   );
   const total = rows.length;
   const supplied = rows.filter((row) => row.status === 'supplied').length;
@@ -89,23 +89,15 @@ function coverageFor(payload: DecodedFmSavePayload): DataQualityCoverage {
   };
 }
 
-export function buildSaveDataQualityReport(
-  payload: DecodedFmSavePayload
-): SaveDataQualityReport {
+export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveDataQualityReport {
   const players = Array.isArray(payload.players) ? payload.players : [];
   const staff = Array.isArray(payload.staff) ? payload.staff : [];
   const matches = Array.isArray(payload.playedMatches) ? payload.playedMatches : [];
-  const targets = Array.isArray(payload.recruitmentTargets)
-    ? payload.recruitmentTargets
-    : [];
+  const targets = Array.isArray(payload.recruitmentTargets) ? payload.recruitmentTargets : [];
   const tactics = Array.isArray(payload.tactics) ? payload.tactics : [];
-  const monthlyFinances = Array.isArray(payload.monthlyFinances)
-    ? payload.monthlyFinances
-    : [];
+  const monthlyFinances = Array.isArray(payload.monthlyFinances) ? payload.monthlyFinances : [];
   const sponsorships = Array.isArray(payload.sponsorships) ? payload.sponsorships : [];
-  const fixtures = Array.isArray(payload.upcomingFixtures)
-    ? payload.upcomingFixtures
-    : [];
+  const fixtures = Array.isArray(payload.upcomingFixtures) ? payload.upcomingFixtures : [];
 
   const squadGaps = [
     gap(
@@ -113,42 +105,42 @@ export function buildSaveDataQualityReport(
       'Player wages',
       players.length,
       countMissing(players, (p) => !isNumber(p.wagePw)),
-      'critical'
+      'critical',
     ),
     gap(
       'player-ages',
       'Player ages',
       players.length,
       countMissing(players, (p) => !isNumber(p.age)),
-      'warn'
+      'warn',
     ),
     gap(
       'player-contracts',
       'Player contracts',
       players.length,
       countMissing(players, (p) => !isText(p.expires)),
-      'warn'
+      'warn',
     ),
     gap(
       'player-positions',
       'Player positions',
       players.length,
       countMissing(players, (p) => !isText(p.position)),
-      'critical'
+      'critical',
     ),
     gap(
       'player-attributes',
       'Player attributes',
       players.length,
       countMissing(players, (p) => !p.attributes),
-      'critical'
+      'critical',
     ),
     gap(
       'player-values',
       'Player market values',
       players.length,
       countMissing(players, (p) => !isNumber(p.marketValue) || p.marketValue <= 0),
-      'info'
+      'info',
     ),
   ];
 
@@ -158,35 +150,35 @@ export function buildSaveDataQualityReport(
       'Staff roles',
       staff.length,
       countMissing(staff, (s) => !isText(s.role)),
-      'critical'
+      'critical',
     ),
     gap(
       'staff-wages',
       'Staff wages',
       staff.length,
       countMissing(staff, (s) => !isNumber(s.wagePw)),
-      'warn'
+      'warn',
     ),
     gap(
       'staff-contracts',
       'Staff contracts',
       staff.length,
       countMissing(staff, (s) => !isText(s.expires)),
-      'warn'
+      'warn',
     ),
     gap(
       'staff-affinity',
       'Preferred job affinity',
       staff.length,
       countMissing(staff, (s) => !s.jobRatings),
-      'info'
+      'info',
     ),
     gap(
       'staff-secondary-job',
       'Secondary jobs',
       staff.length,
       countMissing(staff, (s) => !isText(s.secondaryJob)),
-      'info'
+      'info',
     ),
   ];
 
@@ -196,21 +188,21 @@ export function buildSaveDataQualityReport(
       'Match dates',
       matches.length,
       countMissing(matches, (m) => !isText(m.dateIso) && !isText(m.dateDmy)),
-      'warn'
+      'warn',
     ),
     gap(
       'match-opponents',
       'Match opponents',
       matches.length,
       countMissing(matches, (m) => !isText(m.opponent)),
-      'warn'
+      'warn',
     ),
     gap(
       'match-xg',
       'Match xG',
       matches.length,
       countMissing(matches, (m) => !isNumber(m.xGFor) || !isNumber(m.xGAgainst)),
-      'info'
+      'info',
     ),
   ];
 
@@ -219,18 +211,15 @@ export function buildSaveDataQualityReport(
       'target-wages',
       'Target wages',
       targets.length,
-      countMissing(
-        targets,
-        (t) => !isNumber(t.currentWagePw) && !isNumber(t.demandedWageEur)
-      ),
-      'warn'
+      countMissing(targets, (t) => !isNumber(t.currentWagePw) && !isNumber(t.demandedWageEur)),
+      'warn',
     ),
     gap(
       'target-values',
       'Target values',
       targets.length,
       countMissing(targets, (t) => !isNumber(t.transferValue)),
-      'info'
+      'info',
     ),
   ];
 
@@ -248,8 +237,8 @@ export function buildSaveDataQualityReport(
       [
         ...(Array.isArray(payload.warnings) ? payload.warnings : []),
         ...(Array.isArray(payload.extractionWarnings) ? payload.extractionWarnings : []),
-      ].filter((warning): warning is string => isText(warning))
-    )
+      ].filter((warning): warning is string => isText(warning)),
+    ),
   );
 
   const sections: DataQualitySection[] = [
@@ -270,9 +259,7 @@ export function buildSaveDataQualityReport(
     saveDate: payload.meta?.gameDateDmy || payload.meta?.gameDateIso || '--',
     fileName: payload.meta?.fileName || payload.meta?.saveName || 'fm27-save',
     scorePct:
-      scoredTotal > 0
-        ? Math.round(((scoredTotal - scoredMissing) / scoredTotal) * 100)
-        : 100,
+      scoredTotal > 0 ? Math.round(((scoredTotal - scoredMissing) / scoredTotal) * 100) : 100,
     checks: { total: scoredTotal, missing: scoredMissing },
     coverage: coverageFor(payload),
     sections,
@@ -281,14 +268,12 @@ export function buildSaveDataQualityReport(
   };
 }
 
-export function formatSaveDataQualityForAnalyst(
-  report: SaveDataQualityReport
-): string {
+export function formatSaveDataQualityForAnalyst(report: SaveDataQualityReport): string {
   const gaps = report.sections
     .flatMap((section) =>
       section.gaps
         .filter((item) => item.missing > 0 && item.severity !== 'info')
-        .map((item) => `${item.label} ${item.missing}/${item.total} missing`)
+        .map((item) => `${item.label} ${item.missing}/${item.total} missing`),
     )
     .slice(0, 8);
   const warningLines = report.warnings.slice(0, 5);

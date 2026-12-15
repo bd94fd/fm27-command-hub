@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  assertValidDecodedFmSavePayload,
-  FmSaveValidationError,
-} from './fmSaveValidation.ts';
+import { assertValidDecodedFmSavePayload, FmSaveValidationError } from './fmSaveValidation.ts';
 import { hydrateAppFromDecodedFmSave } from './fmSaveHydrator.ts';
 import type { DecodedFmSavePayload } from './fmSaveHydrator.ts';
 
@@ -85,10 +82,7 @@ function stageTwoCheckpoint(): DecodedFmSavePayload {
 
 test('the stage 2 checkpoint passes checkpoint validation, so the early apply is not skipped', () => {
   const payload = stageTwoCheckpoint();
-  assert.equal(
-    assertValidDecodedFmSavePayload(payload, { mode: 'checkpoint' }),
-    payload
-  );
+  assert.equal(assertValidDecodedFmSavePayload(payload, { mode: 'checkpoint' }), payload);
 });
 
 test('the stage 2 checkpoint paints squad, staff and finances with no matches yet', () => {
@@ -98,19 +92,19 @@ test('the stage 2 checkpoint paints squad, staff and finances with no matches ye
   assert.equal(hydrated.updatedStaff.length, 2, 'staff should be usable at stage 2');
   assert.ok(
     hydrated.balanceLabel && hydrated.balanceLabel.trim().length > 0,
-    'finances should be usable at stage 2'
+    'finances should be usable at stage 2',
   );
   assert.ok(hydrated.saveDateLabel && hydrated.saveDateLabel.trim().length > 0);
 
   assert.equal(
     hydrated.updatedMatches.length,
     0,
-    'fixtures and results are still behind the loading state at stage 2'
+    'fixtures and results are still behind the loading state at stage 2',
   );
   assert.match(
     hydrated.leagueStandingLabel ?? '',
     /no league table/i,
-    'the league table arrives in stage 4, so the early screen must say it is missing rather than invent a position'
+    'the league table arrives in stage 4, so the early screen must say it is missing rather than invent a position',
   );
 });
 
@@ -122,6 +116,6 @@ test('a checkpoint with no squad is rejected instead of painting an empty screen
     () => assertValidDecodedFmSavePayload(payload, { mode: 'checkpoint' }),
     (error: unknown) =>
       error instanceof FmSaveValidationError &&
-      error.issues.some((issue) => issue.path.startsWith('players'))
+      error.issues.some((issue) => issue.path.startsWith('players')),
   );
 });

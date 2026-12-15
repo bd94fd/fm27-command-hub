@@ -12,11 +12,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
 
-export type OutputPizzaDomain =
-  | 'Attacking'
-  | 'Possession'
-  | 'Pressing & Defending'
-  | 'Goalkeeping';
+export type OutputPizzaDomain = 'Attacking' | 'Possession' | 'Pressing & Defending' | 'Goalkeeping';
 
 export type OutputPizzaBaseline = 'squad' | 'position_group';
 export type OutputPositionGroup = 'GK' | 'DEF' | 'MID' | 'FWD';
@@ -233,7 +229,7 @@ function buildVerdict(
   hasEnoughMinutes: boolean,
   minutes: number,
   standouts: readonly OutputPizzaSlice[],
-  cohortSize: number
+  cohortSize: number,
 ): string {
   if (!hasEnoughMinutes) {
     return `${playerName} has ${minutes} mins played — needs at least ${MIN_OUTPUT_PIZZA_MINUTES} mins before per-90 percentiles are reliable.`;
@@ -253,7 +249,7 @@ export function buildPlayerOutputPizzaModel(
   player: PlayerRecord,
   squadPlayers: readonly PlayerRecord[],
   divisionBenchmarks: DivisionBenchmarks | null = null,
-  requestedBaseline: OutputPizzaBaseline = 'squad'
+  requestedBaseline: OutputPizzaBaseline = 'squad',
 ): PlayerOutputPizzaModel {
   const positionGroup = classifyOutputPositionGroup(player.position);
   const isGoalkeeper = positionGroup === 'GK';
@@ -275,7 +271,7 @@ export function buildPlayerOutputPizzaModel(
   }
 
   const samePosGroupPool = allEligibleSameRoleType.filter(
-    (c) => classifyOutputPositionGroup(c.position) === positionGroup
+    (c) => classifyOutputPositionGroup(c.position) === positionGroup,
   );
 
   let baselineUsed: OutputPizzaBaseline = requestedBaseline;
@@ -299,9 +295,7 @@ export function buildPlayerOutputPizzaModel(
       .filter((v): v is number => isFiniteNumber(v));
 
     const percentile =
-      hasEnoughMinutes && rawValue !== null
-        ? computePercentileRank(rawValue, cohortValues)
-        : null;
+      hasEnoughMinutes && rawValue !== null ? computePercentileRank(rawValue, cohortValues) : null;
     const cohortMedian = cohortValues.length > 0 ? computeMedian(cohortValues) : null;
 
     return {

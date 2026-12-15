@@ -29,36 +29,29 @@ test('inferFm27Roles returns authentic FM27 dual-phase roles from the canonical 
     'ST (C)',
   ];
 
-  const forbiddenRetired = [
-    'Defend',
-    'Support',
-    'Attack',
-    'Mezzala',
-    'Enganche',
-    'Trequartista',
-  ];
+  const forbiddenRetired = ['Defend', 'Support', 'Attack', 'Mezzala', 'Enganche', 'Trequartista'];
 
   for (const pos of positionsToTest) {
     const roles = inferFm27Roles(pos);
-    
+
     assert.ok(
       IP_ROLE_NAMES.has(roles.ipRole),
-      `IP role "${roles.ipRole}" for ${pos} must be an authentic FM27 IP role`
+      `IP role "${roles.ipRole}" for ${pos} must be an authentic FM27 IP role`,
     );
     assert.ok(
       OOP_ROLE_NAMES.has(roles.oopRole),
-      `OOP role "${roles.oopRole}" for ${pos} must be an authentic FM27 OOP role`
+      `OOP role "${roles.oopRole}" for ${pos} must be an authentic FM27 OOP role`,
     );
 
     for (const forbidden of forbiddenRetired) {
       const retiredWordRe = new RegExp(`\\b${forbidden}\\b`);
       assert.ok(
         !retiredWordRe.test(roles.ipRole),
-        `IP role "${roles.ipRole}" must not include retired token "${forbidden}"`
+        `IP role "${roles.ipRole}" must not include retired token "${forbidden}"`,
       );
       assert.ok(
         !retiredWordRe.test(roles.oopRole),
-        `OOP role "${roles.oopRole}" must not include retired token "${forbidden}"`
+        `OOP role "${roles.oopRole}" must not include retired token "${forbidden}"`,
       );
     }
   }
@@ -121,11 +114,8 @@ test('inferFm27Roles differentiates striker roles based on finishing vs accelera
 });
 
 test('positional-familiarity gate excludes unnatural positions (AMC 20/20, MC 2/20) from MC role rankings and default roles', async () => {
-  const {
-    scorePlayerForFm27Role,
-    rankSquadForFm27Role,
-    resolveNaturalDefaultRoles,
-  } = await import('./fm27RoleMatcher');
+  const { scorePlayerForFm27Role, rankSquadForFm27Role, resolveNaturalDefaultRoles } =
+    await import('./fm27RoleMatcher');
 
   const baseAttrs = {
     pace: 13,
@@ -191,16 +181,14 @@ test('positional-familiarity gate excludes unnatural positions (AMC 20/20, MC 2/
     oopRole: 'Pressing Central Midfielder',
   };
 
-  const mcRole = IN_POSSESSION_ROLES.find(
-    (r) => r.positionGroup === 'Central Midfielder'
-  );
+  const mcRole = IN_POSSESSION_ROLES.find((r) => r.positionGroup === 'Central Midfielder');
   assert.ok(mcRole, 'Expected a Central Midfielder role in IN_POSSESSION_ROLES');
 
   const amcScoreInMc = scorePlayerForFm27Role(amcOnlyPlayer, mcRole);
   const mcScoreInMc = scorePlayerForFm27Role(naturalMcPlayer, mcRole);
   assert.ok(
     amcScoreInMc < 35 && mcScoreInMc > amcScoreInMc + 35,
-    `Expected unnatural MC (2/20) score (${amcScoreInMc}) to be heavily penalized vs natural MC (${mcScoreInMc})`
+    `Expected unnatural MC (2/20) score (${amcScoreInMc}) to be heavily penalized vs natural MC (${mcScoreInMc})`,
   );
 
   const ranked = rankSquadForFm27Role([amcOnlyPlayer, naturalMcPlayer], mcRole, 5);
@@ -215,9 +203,8 @@ test('positional-familiarity gate excludes unnatural positions (AMC 20/20, MC 2/
 });
 
 test('natural-position OOP role filtering restricts STC players to Striker OOP roles (never Pressing Full-Back)', async () => {
-  const { getNaturalRolesForPlayer, resolveNaturalDefaultRoles } = await import(
-    './fm27RoleMatcher'
-  );
+  const { getNaturalRolesForPlayer, resolveNaturalDefaultRoles } =
+    await import('./fm27RoleMatcher');
 
   const strikerPlayer = {
     id: 'p-mbey',
@@ -270,32 +257,46 @@ test('natural-position OOP role filtering restricts STC players to Striker OOP r
   assert.ok(oopOptions.length > 0);
   assert.ok(
     oopOptions.every((r) => r.positionGroup === 'Striker'),
-    `Expected only Striker OOP roles, got: ${oopOptions.map((r) => r.name).join(', ')}`
+    `Expected only Striker OOP roles, got: ${oopOptions.map((r) => r.name).join(', ')}`,
   );
   assert.equal(
     oopOptions.some((r) => r.name === 'Pressing Full-Back'),
-    false
+    false,
   );
 
   const defaults = resolveNaturalDefaultRoles(strikerPlayer);
   assert.notEqual(defaults.oopRole, 'Pressing Full-Back');
   assert.ok(
     oopOptions.some((r) => r.name === defaults.oopRole),
-    `Expected default OOP role "${defaults.oopRole}" to be a Striker OOP role`
+    `Expected default OOP role "${defaults.oopRole}" to be a Striker OOP role`,
   );
 });
 
 test('getRolePositionFamiliarity matches between standalone scan and pre-indexed uppercase map across all groups and edge cases', async () => {
-  const { getRolePositionFamiliarity, indexPositionRatingsUpper } = await import(
-    './fm27RoleMatcher'
-  );
+  const { getRolePositionFamiliarity, indexPositionRatingsUpper } =
+    await import('./fm27RoleMatcher');
 
   const cases: Array<{
     ratings?: Record<string, number>;
     groups: Array<{ group: string; flank?: 'L' | 'C' | 'R' }>;
   }> = [
     {
-      ratings: { gk: 20, dc: 14, dl: 18, dr: 11, wbl: 16, wbr: 15, dm: 17, mc: 19, ml: 13, mr: 12, amc: 15, aml: 14, amr: 18, st: 16 },
+      ratings: {
+        gk: 20,
+        dc: 14,
+        dl: 18,
+        dr: 11,
+        wbl: 16,
+        wbr: 15,
+        dm: 17,
+        mc: 19,
+        ml: 13,
+        mr: 12,
+        amc: 15,
+        aml: 14,
+        amr: 18,
+        st: 16,
+      },
       groups: [
         { group: 'Goalkeeper' },
         { group: 'Centre-Back' },
@@ -347,16 +348,14 @@ test('getRolePositionFamiliarity matches between standalone scan and pre-indexed
       assert.equal(
         standalone,
         fromIndex,
-        `Mismatch for group="${group}" flank="${flank ?? ''}" ratings=${JSON.stringify(c.ratings)}`
+        `Mismatch for group="${group}" flank="${flank ?? ''}" ratings=${JSON.stringify(c.ratings)}`,
       );
     }
   }
 });
 
 test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entries calls on catalog roles and handles ad-hoc roles', async () => {
-  const { scorePlayerForFm27Role, indexPositionRatingsUpper } = await import(
-    './fm27RoleMatcher'
-  );
+  const { scorePlayerForFm27Role, indexPositionRatingsUpper } = await import('./fm27RoleMatcher');
 
   const player = {
     id: 'p-precompiled',
@@ -432,7 +431,7 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
   assert.equal(
     entriesCalls,
     0,
-    'Scoring catalog roles must not invoke Object.entries on role.priorities or positionRatings'
+    'Scoring catalog roles must not invoke Object.entries on role.priorities or positionRatings',
   );
 
   // Ad-hoc roles (empty priorities and unknown priority keys) remain supported
@@ -453,4 +452,3 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
   const customScore = scorePlayerForFm27Role(player, customRole);
   assert.ok(customScore >= 1 && customScore <= 99);
 });
-

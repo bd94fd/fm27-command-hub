@@ -12,9 +12,7 @@ import {
   persistedStateTimestamp,
 } from './persistedStateRecency';
 
-function makeState(
-  overrides: Partial<FmHubPersistedState> = {}
-): FmHubPersistedState {
+function makeState(overrides: Partial<FmHubPersistedState> = {}): FmHubPersistedState {
   return {
     version: 1,
     schemaVersion: 2,
@@ -33,16 +31,11 @@ function makeState(
 
 test('hasPersistedContent only reports snapshots with restorable data', () => {
   assert.equal(hasPersistedContent(null), false);
-  assert.equal(
-    hasPersistedContent(makeState({ players: [], matches: [] })),
-    false
-  );
+  assert.equal(hasPersistedContent(makeState({ players: [], matches: [] })), false);
   assert.equal(hasPersistedContent(makeState()), true);
   assert.equal(
-    hasPersistedContent(
-      makeState({ players: [], matches: [], staff: [{ id: 's1' } as never] })
-    ),
-    true
+    hasPersistedContent(makeState({ players: [], matches: [], staff: [{ id: 's1' } as never] })),
+    true,
   );
   assert.equal(
     hasPersistedContent(
@@ -50,9 +43,9 @@ test('hasPersistedContent only reports snapshots with restorable data', () => {
         players: [],
         matches: [],
         recruitmentCases: [{ id: 'rec-1' } as never],
-      })
+      }),
     ),
-    true
+    true,
   );
   assert.equal(
     hasPersistedContent(
@@ -60,24 +53,19 @@ test('hasPersistedContent only reports snapshots with restorable data', () => {
         players: [],
         matches: [],
         shortlists: [{ id: 'sl-1' } as never],
-      })
+      }),
     ),
-    true
+    true,
   );
   assert.equal(
-    hasPersistedContent(
-      makeState({ players: [], matches: [], hydratedFmSave: {} as never })
-    ),
-    true
+    hasPersistedContent(makeState({ players: [], matches: [], hydratedFmSave: {} as never })),
+    true,
   );
 });
 
 test('persistedStateTimestamp prefers lastSyncedAt and falls back to decodedAtIso', () => {
   assert.equal(persistedStateTimestamp(null), 0);
-  assert.equal(
-    persistedStateTimestamp(makeState()),
-    Date.parse('2026-11-20T10:00:00.000Z')
-  );
+  assert.equal(persistedStateTimestamp(makeState()), Date.parse('2026-11-20T10:00:00.000Z'));
 
   const withoutSyncStamp = makeState({
     lastSyncedAt: '',
@@ -85,15 +73,9 @@ test('persistedStateTimestamp prefers lastSyncedAt and falls back to decodedAtIs
       decodedPayload: { meta: { decodedAtIso: '2026-11-21T08:30:00.000Z' } },
     } as never,
   });
-  assert.equal(
-    persistedStateTimestamp(withoutSyncStamp),
-    Date.parse('2026-11-21T08:30:00.000Z')
-  );
+  assert.equal(persistedStateTimestamp(withoutSyncStamp), Date.parse('2026-11-21T08:30:00.000Z'));
 
-  assert.equal(
-    persistedStateTimestamp(makeState({ lastSyncedAt: 'not-a-date' })),
-    0
-  );
+  assert.equal(persistedStateTimestamp(makeState({ lastSyncedAt: 'not-a-date' })), 0);
 });
 
 test('an older IndexedDB cache can never overwrite a newer localStorage session', () => {

@@ -55,9 +55,18 @@ test('R129: Transfers, Staff, and Matches auto-collapse expanded Summary drawers
   const staff = readSrc('src/components/StaffDirectory.tsx');
   const matches = readSrc('src/components/MatchLogArchive.tsx');
 
-  assert.match(transfersHeader, /useEffect\(\(\) => \{\s*setShowMobileStrategy\(false\);\s*\}, \[view\]\)/);
-  assert.match(staff, /useEffect\(\(\) => \{\s*setShowMobileSummary\(false\);\s*\}, \[activeView\]\)/);
-  assert.match(matches, /useEffect\(\(\) => \{\s*setShowMobileSummary\(false\);\s*\}, \[mobileSection\]\)/);
+  assert.match(
+    transfersHeader,
+    /useEffect\(\(\) => \{\s*setShowMobileStrategy\(false\);\s*\}, \[view\]\)/,
+  );
+  assert.match(
+    staff,
+    /useEffect\(\(\) => \{\s*setShowMobileSummary\(false\);\s*\}, \[activeView\]\)/,
+  );
+  assert.match(
+    matches,
+    /useEffect\(\(\) => \{\s*setShowMobileSummary\(false\);\s*\}, \[mobileSection\]\)/,
+  );
 });
 
 test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B wage clipping, Season Recap Clean Sheets, and 3-Tier Depth surname clipping', () => {
@@ -76,7 +85,7 @@ test('R129: fixes Home Wage Bill wrap, Shortlist filter pills, Compare Player B 
   assert.match(shortlist, /CompactListToolbar/);
   assert.match(
     readSrc('src/components/CompactListToolbar.tsx'),
-    /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap/
+    /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap/,
   );
 
   // Compare shows unclipped Player A & B wages below selects & in H2H panel

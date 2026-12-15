@@ -106,7 +106,7 @@ test('Clear Chat requires a confirmation step instead of wiping history immediat
   assert.doesNotMatch(
     src,
     /onClick=\{\(\) => \{\s*clearClubChatHistory\(chatClubKey\);/,
-    'Clear Chat must not call clearClubChatHistory straight from a click handler'
+    'Clear Chat must not call clearClubChatHistory straight from a click handler',
   );
 });
 
@@ -145,9 +145,8 @@ test('muted informational labels were bumped off text-slate-500', () => {
 
   const progression = readSrc('src/components/squad/SquadProgressionView.tsx');
   assert.equal(
-    (progression.match(/text-2xs text-slate-500 dark:text-slate-400 mt-0\.5/g) ?? [])
-      .length,
-    4
+    (progression.match(/text-2xs text-slate-500 dark:text-slate-400 mt-0\.5/g) ?? []).length,
+    4,
   );
 
   const diff = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
@@ -169,17 +168,17 @@ test('Staff and Finances functional labels stay at 11px or above', () => {
   assert.match(staff, /CompactListToolbar/);
   assert.match(staff, /<KpiTile\b/);
   assert.match(toolbar, /placeholder:text-slate-400/);
-  assert.match(kpiTile, /text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight/);
+  assert.match(
+    kpiTile,
+    /text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight/,
+  );
   assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 
   const hub =
     readSrc('src/components/AutoSyncWorkspace.tsx') +
     readSrc('src/components/analyst/HubFinancesPanel.tsx');
   assert.match(hub, /<KpiTile\b/);
-  assert.match(
-    kpiTile,
-    /text-micro leading-snug break-words/
-  );
+  assert.match(kpiTile, /text-micro leading-snug break-words/);
 });
 
 test('audited controls expose focus-visible rings instead of bare focus:outline-none', () => {
@@ -192,7 +191,6 @@ test('audited controls expose focus-visible rings instead of bare focus:outline-
     assert.match(src, /focus-visible:ring-2/, `${relPath} needs focus-visible:ring-2`);
   }
 });
-
 
 const BASE_ATTRIBUTES: StaffAttributes = {
   attacking: 17,
@@ -226,7 +224,7 @@ const makeRosterStaff = (
   role: string,
   wagePw: number,
   expires: string,
-  attributes: Partial<StaffAttributes> = {}
+  attributes: Partial<StaffAttributes> = {},
 ): StaffRecord => ({
   id,
   name,
@@ -266,7 +264,7 @@ test('StaffDirectory server-renders the KPI strip, filter pills, and scannable c
       saveDate: '15/02/2028',
       clubName: 'KVV Zelzate',
       onSelectStaff: () => {},
-    })
+    }),
   );
 
   for (const label of [
@@ -297,7 +295,6 @@ test('StaffDirectory server-renders the KPI strip, filter pills, and scannable c
   assert.ok(!html.includes('Training &amp; Department Matrix'));
 });
 
-
 test('StaffDetailModal renders Preferred Job Affinity wording above the six job ratings', () => {
   const scout: StaffRecord = {
     ...makeRosterStaff('s2', 'Sam Scout', 'Chief Scout', 500, '30/06/2031', {
@@ -316,14 +313,10 @@ test('StaffDetailModal renders Preferred Job Affinity wording above the six job 
   };
 
   const html = renderToStaticMarkup(
-    React.createElement(StaffDetailModal, { staff: scout, onClose: () => {} })
+    React.createElement(StaffDetailModal, { staff: scout, onClose: () => {} }),
   );
 
-  assert.ok(
-    html.includes(
-      'Preferred Job Affinity (0–20, NOT coaching/scouting ability'
-    )
-  );
+  assert.ok(html.includes('Preferred Job Affinity (0–20, NOT coaching/scouting ability'));
   assert.ok(html.includes('do NOT treat 20/20 as elite skill'));
   for (const label of [
     'Fitness Coach',

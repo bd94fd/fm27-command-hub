@@ -17,52 +17,51 @@ const decodedWith = (extra: Record<string, unknown> = {}) =>
     ...extra,
   }) as unknown as DecodedFmSavePayload;
 
-const player = (over: Partial<PlayerRecord> & { name: string }): PlayerRecord =>
-  ({
-    id: `p-${over.name}`,
-    number: 1,
-    position: 'ST',
-    apps: '0',
-    minutes: 0,
-    rating: null,
-    goals: 0,
-    xG: 0,
-    xGPer90: 0,
-    assists: 0,
-    xA: 0,
-    xAPer90: 0,
-    drbPer90: 0,
-    prPassesPer90: 0,
-    hdrPct: 0,
-    intPer90: 0,
-    tckPct: 0,
-    personality: 'Balanced',
-    age: 24,
-    ability: 3,
-    potential: 4,
-    expires: '30/06/2029',
-    nation: 'England',
-    wagePw: 10000,
-    status: 'Starter',
-    attributes: {
-      pace: 12,
-      acceleration: 12,
-      stamina: 12,
-      jumpingReach: 12,
-      determination: 12,
-      passing: 12,
-      finishing: 12,
-      tackling: 12,
-      firstTouch: 12,
-      decisions: 12,
-      workRate: 12,
-      offTheBall: 12,
-    },
-    ipRole: 'Advanced Forward',
-    oopRole: 'Press Forward',
-    notes: '',
-    ...over,
-  });
+const player = (over: Partial<PlayerRecord> & { name: string }): PlayerRecord => ({
+  id: `p-${over.name}`,
+  number: 1,
+  position: 'ST',
+  apps: '0',
+  minutes: 0,
+  rating: null,
+  goals: 0,
+  xG: 0,
+  xGPer90: 0,
+  assists: 0,
+  xA: 0,
+  xAPer90: 0,
+  drbPer90: 0,
+  prPassesPer90: 0,
+  hdrPct: 0,
+  intPer90: 0,
+  tckPct: 0,
+  personality: 'Balanced',
+  age: 24,
+  ability: 3,
+  potential: 4,
+  expires: '30/06/2029',
+  nation: 'England',
+  wagePw: 10000,
+  status: 'Starter',
+  attributes: {
+    pace: 12,
+    acceleration: 12,
+    stamina: 12,
+    jumpingReach: 12,
+    determination: 12,
+    passing: 12,
+    finishing: 12,
+    tackling: 12,
+    firstTouch: 12,
+    decisions: 12,
+    workRate: 12,
+    offTheBall: 12,
+  },
+  ipRole: 'Advanced Forward',
+  oopRole: 'Press Forward',
+  notes: '',
+  ...over,
+});
 
 const table = (over: Record<string, unknown> = {}) => ({
   competitionName: 'Test League',
@@ -96,12 +95,22 @@ const leagueMatch = (over: Partial<MatchLogEntry> = {}): MatchLogEntry =>
     ...over,
   }) as MatchLogEntry;
 
-const labels = (decoded: DecodedFmSavePayload, squad: PlayerRecord[] = [], matches: MatchLogEntry[] = []) =>
-  buildExecutiveLabels({ decoded, finalSquad: squad, updatedMatches: matches });
+const labels = (
+  decoded: DecodedFmSavePayload,
+  squad: PlayerRecord[] = [],
+  matches: MatchLogEntry[] = [],
+) => buildExecutiveLabels({ decoded, finalSquad: squad, updatedMatches: matches });
 
 test('the save date prefers the day-month-year label, then the ISO date, then a fallback', () => {
-  assert.equal(labels(decodedWith({ meta: { gameDateDmy: '08/11/2027', gameDateIso: '2027-11-08' } })).saveDateLabel, '08/11/2027');
-  assert.equal(labels(decodedWith({ meta: { gameDateDmy: null, gameDateIso: '2027-11-08' } })).saveDateLabel, '2027-11-08');
+  assert.equal(
+    labels(decodedWith({ meta: { gameDateDmy: '08/11/2027', gameDateIso: '2027-11-08' } }))
+      .saveDateLabel,
+    '08/11/2027',
+  );
+  assert.equal(
+    labels(decodedWith({ meta: { gameDateDmy: null, gameDateIso: '2027-11-08' } })).saveDateLabel,
+    '2027-11-08',
+  );
   assert.equal(labels(decodedWith({ meta: {} })).saveDateLabel, 'Live .fm Save');
 });
 
@@ -112,18 +121,22 @@ test('the next fixture names the opponent, venue and known league position', () 
         { dateDmy: '15/11/2027', dateIso: '2027-11-15', opponent: 'Rival FC', venue: 'H' },
       ],
       leagueStanding: table({
-        nextOpponentStanding: { clubName: 'Rival FC', position: 5, points: 30, played: 10, goalDiff: 4 },
+        nextOpponentStanding: {
+          clubName: 'Rival FC',
+          position: 5,
+          points: 30,
+          played: 10,
+          goalDiff: 4,
+        },
       }),
-    })
+    }),
   );
   assert.equal(withStanding.nextFixtureLabel, '15/11/2027 vs Rival FC (Home — #5 (30 Pts))');
 
   const away = labels(
     decodedWith({
-      upcomingFixtures: [
-        { dateDmy: null, dateIso: '2027-11-20', opponent: 'Away FC', venue: 'A' },
-      ],
-    })
+      upcomingFixtures: [{ dateDmy: null, dateIso: '2027-11-20', opponent: 'Away FC', venue: 'A' }],
+    }),
   );
   assert.equal(away.nextFixtureLabel, '2027-11-20 vs Away FC (Away)');
 
@@ -153,11 +166,30 @@ test('an empty squad leaves the squad output labels blank', () => {
 
 test('per-player xG and xA are shown when the squad carries them', () => {
   const result = labels(decodedWith(), [
-    player({ name: 'Adam Striker', goals: 12, xG: 10.4, assists: 3, xA: 2.1, minutes: 1600, rating: 7.4 }),
-    player({ name: 'Ben Winger', goals: 5, xG: 4.2, assists: 9, xA: 7.8, minutes: 1500, rating: 7.12 }),
+    player({
+      name: 'Adam Striker',
+      goals: 12,
+      xG: 10.4,
+      assists: 3,
+      xA: 2.1,
+      minutes: 1600,
+      rating: 7.4,
+    }),
+    player({
+      name: 'Ben Winger',
+      goals: 5,
+      xG: 4.2,
+      assists: 9,
+      xA: 7.8,
+      minutes: 1500,
+      rating: 7.12,
+    }),
   ]);
   assert.equal(result.squadOutputLabel, '17 Gls (14.60 xG) · 12 Ast (9.90 xA)');
-  assert.equal(result.squadOutputSubLabel, 'Top Scorer: Adam Striker (12G) · Best Rat: Adam Striker (7.40)');
+  assert.equal(
+    result.squadOutputSubLabel,
+    'Top Scorer: Adam Striker (12G) · Best Rat: Adam Striker (7.40)',
+  );
 });
 
 test('goals and assists are shown without xG when the squad has none', () => {
@@ -169,8 +201,10 @@ test('goals and assists are shown without xG when the squad has none', () => {
 
 test('a multi-season squad falls back to the league goals for and against', () => {
   const result = labels(
-    decodedWith({ leagueStanding: table({ played: 8, goalsFor: 12, goalsAgainst: 6, goalDiff: 6 }) }),
-    [player({ name: 'Hank Poacher', goals: 30, minutes: 1200, rating: 7.6 })]
+    decodedWith({
+      leagueStanding: table({ played: 8, goalsFor: 12, goalsAgainst: 6, goalDiff: 6 }),
+    }),
+    [player({ name: 'Hank Poacher', goals: 30, minutes: 1200, rating: 7.6 })],
   );
   assert.equal(result.squadOutputLabel, '12 GF / 6 GA (+6 GD)');
   assert.equal(result.squadOutputSubLabel, 'Current Season League (8 GP · 1.50 GF/g · 0.75 GA/g)');
@@ -191,24 +225,28 @@ test('without player production the league xG comes from this season league matc
       leagueStanding: table({ played: 12, goalsFor: 18, goalsAgainst: 9, goalDiff: 9 }),
     }),
     squad,
-    matches
+    matches,
   );
   assert.equal(result.squadOutputLabel, '18 GF / 9 GA (+9 GD)');
   assert.equal(result.squadOutputSubLabel, 'League (12 GP) · xG 3.00 For vs 2.40 Against');
 
   const unknownSeason = labels(
-    decodedWith({ leagueStanding: table({ played: 12, goalsFor: 18, goalsAgainst: 9, goalDiff: 9 }) }),
+    decodedWith({
+      leagueStanding: table({ played: 12, goalsFor: 18, goalsAgainst: 9, goalDiff: 9 }),
+    }),
     squad,
-    matches
+    matches,
   );
   assert.equal(unknownSeason.squadOutputSubLabel, 'League (12 GP) · xG 3.40 For vs 4.60 Against');
 });
 
 test('without league xG the sub-label falls back to goals per game', () => {
   const result = labels(
-    decodedWith({ leagueStanding: table({ played: 6, goalsFor: 5, goalsAgainst: 9, goalDiff: -4 }) }),
+    decodedWith({
+      leagueStanding: table({ played: 6, goalsFor: 5, goalsAgainst: 9, goalDiff: -4 }),
+    }),
     [player({ name: 'Danny Defender' })],
-    [leagueMatch({ xGFor: null, xGAgainst: null })]
+    [leagueMatch({ xGFor: null, xGAgainst: null })],
   );
   assert.equal(result.squadOutputSubLabel, 'Current Season League (6 GP · 0.83 GF/g · 1.50 GA/g)');
 });
@@ -223,31 +261,39 @@ test('a minutes-only squad still names its best rated player', () => {
 });
 
 test('a squad with no goals and no rated player says how many players it covers', () => {
-  const result = labels(decodedWith(), [player({ name: 'Karl Squadfill', minutes: 700, rating: null })]);
-  assert.equal(result.squadOutputSubLabel, 'Current season across 1 squad players');
-});
-
-test('a player under 90 minutes does not qualify as best rated', () => {
   const result = labels(decodedWith(), [
-    player({ name: 'Late Sub', minutes: 89, rating: 9.9 }),
+    player({ name: 'Karl Squadfill', minutes: 700, rating: null }),
   ]);
   assert.equal(result.squadOutputSubLabel, 'Current season across 1 squad players');
 });
 
+test('a player under 90 minutes does not qualify as best rated', () => {
+  const result = labels(decodedWith(), [player({ name: 'Late Sub', minutes: 89, rating: 9.9 })]);
+  assert.equal(result.squadOutputSubLabel, 'Current season across 1 squad players');
+});
+
 test('no production and no league table reads as season not started', () => {
-  const result = labels(decodedWith(), [player({ name: 'Danny Defender' }), player({ name: 'Evan Midfielder' })]);
+  const result = labels(decodedWith(), [
+    player({ name: 'Danny Defender' }),
+    player({ name: 'Evan Midfielder' }),
+  ]);
   assert.equal(result.squadOutputLabel, '0 GP · Season Not Started');
   assert.equal(result.squadOutputSubLabel, '0 competitive matches played yet (2 players)');
 });
 
 test('a fast-sync save asks for a full sync instead of claiming nothing was played', () => {
-  const result = labels(decodedWith({ meta: { fastSync: true } }), [player({ name: 'Danny Defender' })]);
-  assert.equal(result.squadOutputSubLabel, 'Re-sync with Full Sync if matches have been played (1 players)');
+  const result = labels(decodedWith({ meta: { fastSync: true } }), [
+    player({ name: 'Danny Defender' }),
+  ]);
+  assert.equal(
+    result.squadOutputSubLabel,
+    'Re-sync with Full Sync if matches have been played (1 players)',
+  );
 });
 
 test('the tactic headline uses the primary tactic, or the war room fallback', () => {
   const withTactic = labels(
-    decodedWith({ tactics: [{ name: 'High Press 4-2-3-1', mentality: 'Positive' }] })
+    decodedWith({ tactics: [{ name: 'High Press 4-2-3-1', mentality: 'Positive' }] }),
   );
   assert.equal(withTactic.tacticHeadlineLabel, 'High Press 4-2-3-1 (Positive)');
 
@@ -260,7 +306,7 @@ test('the injury label switches between singular and plural and counts mentoring
     decodedWith({
       activeInjuries: [{ playerUid: 1 }],
       mentoring: [{ groupNumber: 1 }, { groupNumber: 2 }, { groupNumber: 3 }],
-    })
+    }),
   );
   assert.equal(one.tacticSubLabel, '1 Active Injury · 3 Mentoring Groups');
 

@@ -41,7 +41,7 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
     const regex = new RegExp(`\\b${retired.replace(/[()]/g, '\\$&')}\\b`, 'i');
     if (regex.test(safeText)) {
       warnings.push(
-        `Mentioned retired FM24 role "${retired}" — use an authentic FM27 IP/OOP role instead.`
+        `Mentioned retired FM24 role "${retired}" — use an authentic FM27 IP/OOP role instead.`,
       );
     }
   }
@@ -50,7 +50,7 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
     const m = safeText.match(dutyPattern);
     if (m) {
       warnings.push(
-        `Mentioned legacy FM24 duty syntax ("${m[0]}") — FM27 uses separate IP and OOP roles.`
+        `Mentioned legacy FM24 duty syntax ("${m[0]}") — FM27 uses separate IP and OOP roles.`,
       );
       break;
     }
@@ -59,7 +59,7 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
   for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
     if (caPaPattern.test(safeText)) {
       warnings.push(
-        'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.'
+        'Detected raw numeric CA/PA reference — display relative Star Ratings and FM27 Engine Metrics only.',
       );
       break;
     }

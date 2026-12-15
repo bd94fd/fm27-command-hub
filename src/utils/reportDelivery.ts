@@ -38,7 +38,7 @@ export function downloadBlob(filename: string, blob: Blob): boolean {
 export async function svgToPngBlob(
   svg: string,
   width = REPORT_CARD_WIDTH,
-  height = REPORT_CARD_HEIGHT
+  height = REPORT_CARD_HEIGHT,
 ): Promise<Blob | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -62,10 +62,7 @@ export async function svgToPngBlob(
   });
 }
 
-export async function downloadReportCardPng(
-  svg: string,
-  filename: string
-): Promise<boolean> {
+export async function downloadReportCardPng(svg: string, filename: string): Promise<boolean> {
   const blob = await svgToPngBlob(svg);
   if (!blob) return false;
   return downloadBlob(filename, blob);

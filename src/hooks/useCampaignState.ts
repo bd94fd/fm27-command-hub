@@ -3,14 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
+import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
 import type {
   MatchLogEntry,
@@ -61,9 +54,7 @@ export interface CampaignStateOwner {
   setActiveShape: Dispatch<SetStateAction<FormationPresetKey>>;
   setCustomSlots: Dispatch<SetStateAction<PersistedCustomSlot[]>>;
   setCustomSlotsByShape: Dispatch<SetStateAction<PersistedCustomSlotsByShape>>;
-  setImportedTrainingSchedule: Dispatch<
-    SetStateAction<PersistedImportedTrainingSchedule | null>
-  >;
+  setImportedTrainingSchedule: Dispatch<SetStateAction<PersistedImportedTrainingSchedule | null>>;
   setApplyToAnalystOnly: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -79,11 +70,11 @@ export function useCampaignState(): CampaignStateOwner {
   const [matches, setMatches] = useState<MatchLogEntry[]>(opening.matches);
   const [staff, setStaff] = useState<StaffRecord[]>(opening.staff);
   const [recruitmentCases, setRecruitmentCases] = useState<RecruitmentCase[]>(
-    opening.recruitmentCases
+    opening.recruitmentCases,
   );
   const [shortlists, setShortlists] = useState<ShortlistRecord[]>(opening.shortlists);
   const [trackedTargets, setTrackedTargets] = useState<RecruitmentTarget[]>(() =>
-    loadTrackedScoutTargets()
+    loadTrackedScoutTargets(),
   );
   const [saveDate, setSaveDate] = useState<string>(opening.saveDate);
   const [nextFixture, setNextFixture] = useState<string>(opening.nextFixture);
@@ -91,18 +82,16 @@ export function useCampaignState(): CampaignStateOwner {
   const [wageSpend, setWageSpend] = useState<string>(opening.wageSpend);
   const [balance, setBalance] = useState<string>(opening.balance);
   const [hydratedFmSave, setHydratedFmSave] = useState<HydratedSaveState | null>(
-    opening.hydratedFmSave
+    opening.hydratedFmSave,
   );
   const [activeShape, setActiveShapeRaw] = useState<FormationPresetKey>(opening.activeShape);
   const [customSlots, setCustomSlotsRaw] = useState<PersistedCustomSlot[]>(opening.customSlots);
   const [customSlotsByShape, setCustomSlotsByShape] = useState<PersistedCustomSlotsByShape>(
-    opening.customSlotsByShape
+    opening.customSlotsByShape,
   );
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
-  const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(
-    opening.applyToAnalystOnly
-  );
+  const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(opening.applyToAnalystOnly);
 
   const campaign = useMemo<CampaignState>(
     () => ({
@@ -142,7 +131,7 @@ export function useCampaignState(): CampaignStateOwner {
       customSlotsByShape,
       importedTrainingSchedule,
       applyToAnalystOnly,
-    ]
+    ],
   );
 
   // The write callbacks are stable, so they read the newest campaign through a ref.
@@ -153,15 +142,13 @@ export function useCampaignState(): CampaignStateOwner {
     (nextOrUpdater) => {
       const current = campaignRef.current;
       const nextShape =
-        typeof nextOrUpdater === 'function'
-          ? nextOrUpdater(current.activeShape)
-          : nextOrUpdater;
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(current.activeShape) : nextOrUpdater;
       if (nextShape === current.activeShape) return;
 
       const updatedMap = setCustomSlotsForShape(
         current.customSlotsByShape,
         current.activeShape,
-        current.customSlots
+        current.customSlots,
       );
       const incomingSlots = updatedMap[nextShape] ?? [];
 
@@ -169,22 +156,20 @@ export function useCampaignState(): CampaignStateOwner {
       setActiveShapeRaw(nextShape);
       setCustomSlotsRaw(incomingSlots);
     },
-    []
+    [],
   );
 
   const setCustomSlots = useCallback<Dispatch<SetStateAction<PersistedCustomSlot[]>>>(
     (nextOrUpdater) => {
       const current = campaignRef.current;
       const nextSlots =
-        typeof nextOrUpdater === 'function'
-          ? nextOrUpdater(current.customSlots)
-          : nextOrUpdater;
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(current.customSlots) : nextOrUpdater;
       setCustomSlotsRaw(nextSlots);
       setCustomSlotsByShape((prevMap) =>
-        setCustomSlotsForShape(prevMap, current.activeShape, nextSlots)
+        setCustomSlotsForShape(prevMap, current.activeShape, nextSlots),
       );
     },
-    []
+    [],
   );
 
   const applyCampaign = useCallback((next: CampaignState) => {
@@ -211,14 +196,14 @@ export function useCampaignState(): CampaignStateOwner {
     (saved: FmHubPersistedState) => {
       applyCampaign(restorePersistedCampaign(campaignRef.current, saved));
     },
-    [applyCampaign]
+    [applyCampaign],
   );
 
   const restoreBackup = useCallback(
     (imported: FmHubPersistedState) => {
       applyCampaign(campaignFromBackup(imported, campaignRef.current));
     },
-    [applyCampaign]
+    [applyCampaign],
   );
 
   const clearCampaign = useCallback(() => {
@@ -262,7 +247,7 @@ export function useCampaignState(): CampaignStateOwner {
       customSlotsByShape,
       importedTrainingSchedule,
       applyToAnalystOnly,
-    ]
+    ],
   );
 
   return {

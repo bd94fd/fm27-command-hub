@@ -8,11 +8,7 @@ import assert from 'node:assert/strict';
 import type { FmHubPersistedState } from '../services/fmStorage';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from './fmSaveHydrator';
-import {
-  campaignFromBackup,
-  restorePersistedCampaign,
-  type CampaignState,
-} from './campaignState';
+import { campaignFromBackup, restorePersistedCampaign, type CampaignState } from './campaignState';
 
 /**
  * The two write rules as they were written inline in App.tsx before the
@@ -163,8 +159,14 @@ const fieldCases: Array<[string, FmHubPersistedState]> = [
   ['no wage spend', { ...fullSnapshot, wageSpend: '' } as unknown as FmHubPersistedState],
   ['no balance', { ...fullSnapshot, balance: '' } as unknown as FmHubPersistedState],
   ['no save', { ...fullSnapshot, hydratedFmSave: null } as unknown as FmHubPersistedState],
-  ['no active shape', { ...fullSnapshot, activeShape: undefined } as unknown as FmHubPersistedState],
-  ['no custom slots', { ...fullSnapshot, customSlots: undefined } as unknown as FmHubPersistedState],
+  [
+    'no active shape',
+    { ...fullSnapshot, activeShape: undefined } as unknown as FmHubPersistedState,
+  ],
+  [
+    'no custom slots',
+    { ...fullSnapshot, customSlots: undefined } as unknown as FmHubPersistedState,
+  ],
   [
     'no analyst-only flag',
     { ...fullSnapshot, applyToAnalystOnly: undefined } as unknown as FmHubPersistedState,

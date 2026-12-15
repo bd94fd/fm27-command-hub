@@ -4,11 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import {
-  parseJsonApiResponse,
-  sanitizeReaderNote,
-  sanitizeReaderNotes,
-} from './apiResponse';
+import { parseJsonApiResponse, sanitizeReaderNote, sanitizeReaderNotes } from './apiResponse';
 import {
   computeTargetBestRoleFit,
   evaluateTargetSquadDepth,
@@ -27,7 +23,9 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
 
-function makePlayer(overrides: Partial<PlayerRecord> & { name: string; position: string }): PlayerRecord {
+function makePlayer(
+  overrides: Partial<PlayerRecord> & { name: string; position: string },
+): PlayerRecord {
   return {
     id: `p-${overrides.name}`,
     number: 1,
@@ -78,7 +76,7 @@ function makePlayer(overrides: Partial<PlayerRecord> & { name: string; position:
 }
 
 function makeTarget(
-  overrides: Partial<RecruitmentTarget> & { name: string; primaryPosition: string }
+  overrides: Partial<RecruitmentTarget> & { name: string; primaryPosition: string },
 ): RecruitmentTarget {
   return {
     uid: Math.floor(Math.random() * 100000),
@@ -124,7 +122,7 @@ test('Issue 1: parseJsonApiResponse safely handles HTML <!doctype> 504/404/200 w
       assert.doesNotMatch(err.message, /Unexpected token/i);
       assert.match(err.message, /timed out/i);
       return true;
-    }
+    },
   );
 
   const html200 = new Response('<!doctype html><html><body>SPA Index</body></html>', {
@@ -137,17 +135,14 @@ test('Issue 1: parseJsonApiResponse safely handles HTML <!doctype> 504/404/200 w
       assert.doesNotMatch(err.message, /Unexpected token/i);
       assert.match(err.message, /non-JSON response/i);
       return true;
-    }
+    },
   );
 
   const jsonError = new Response(JSON.stringify({ error: 'API endpoint not found' }), {
     status: 404,
     headers: { 'content-type': 'application/json' },
   });
-  await assert.rejects(
-    () => parseJsonApiResponse(jsonError),
-    /API endpoint not found/
-  );
+  await assert.rejects(() => parseJsonApiResponse(jsonError), /API endpoint not found/);
 
   const validJson = new Response(JSON.stringify({ analysisMarkdown: 'Tactical audit ready' }), {
     status: 200,
@@ -184,7 +179,7 @@ test('Issue 1: server.ts + server/ modules enforce gemini-3.5-flash-lite/gemini-
   assert.ok(idxApi404 > 0, 'server.ts must register app.all("/api/{*splat}") JSON 404 handler');
   assert.ok(
     idxApi404 < idxVite && idxApi404 < idxSpa,
-    'JSON /api/* 404 handler must be registered BEFORE Vite/SPA HTML catch-all'
+    'JSON /api/* 404 handler must be registered BEFORE Vite/SPA HTML catch-all',
   );
 });
 
@@ -196,7 +191,7 @@ test('Issue 1: buildLiveTacticalAnalystContext stays strictly under 10,000 chars
       age: 19 + (idx % 12),
       ability: 2.5 + (idx % 4) * 0.5,
       status: idx < 11 ? 'Starter' : idx < 22 ? 'Rotation' : 'Youth',
-    })
+    }),
   );
 
   const ctx = buildLiveTacticalAnalystContext({
@@ -214,33 +209,44 @@ test('Issue 1: buildLiveTacticalAnalystContext stays strictly under 10,000 chars
 
   assert.ok(
     ctx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS && ctx.length <= 10_000,
-    `Expected compact Analyst context <= 10000 chars, got ${ctx.length}`
+    `Expected compact Analyst context <= 10000 chars, got ${ctx.length}`,
   );
   assert.doesNotMatch(ctx, /\bCA\s*\d+|\bPA\s*\d+/i);
   assert.doesNotMatch(ctx, /PASS 0 SCOUTED FREE AGENTS/i);
 });
 
 test('Issue 2: Position-aware Scouted card attributes, Best FM27 Role Fit %, and Unattached Free Transfer formatting', () => {
-  const striker = makeTarget({ name: 'Jules Peeters', primaryPosition: 'ST (C)', isFreeAgent: true, demandedWageEur: 0 });
-  const mid = makeTarget({ name: 'Bram De Vos', primaryPosition: 'DM, MC', isFreeAgent: false, contractExpiryMonths: 4, demandedWageEur: 620 });
+  const striker = makeTarget({
+    name: 'Jules Peeters',
+    primaryPosition: 'ST (C)',
+    isFreeAgent: true,
+    demandedWageEur: 0,
+  });
+  const mid = makeTarget({
+    name: 'Bram De Vos',
+    primaryPosition: 'DM, MC',
+    isFreeAgent: false,
+    contractExpiryMonths: 4,
+    demandedWageEur: 620,
+  });
   const cb = makeTarget({ name: 'Sander Claes', primaryPosition: 'DC' });
   const gk = makeTarget({ name: 'Dries Maes', primaryPosition: 'GK' });
 
   assert.deepEqual(
     getPositionRelevantAttributes(striker).map((a) => a.label),
-    ['Fin', 'Off', 'Pac', 'Com']
+    ['Fin', 'Off', 'Pac', 'Com'],
   );
   assert.deepEqual(
     getPositionRelevantAttributes(mid).map((a) => a.label),
-    ['Pas', 'Dec', 'Wor', 'Sta']
+    ['Pas', 'Dec', 'Wor', 'Sta'],
   );
   assert.deepEqual(
     getPositionRelevantAttributes(cb).map((a) => a.label),
-    ['Tck', 'Mar', 'Pos', 'Jum']
+    ['Tck', 'Mar', 'Pos', 'Jum'],
   );
   assert.deepEqual(
     getPositionRelevantAttributes(gk).map((a) => a.label),
-    ['Ref', 'Han', 'Aer', 'Pos']
+    ['Ref', 'Han', 'Aer', 'Pos'],
   );
 
   const stFit = computeTargetBestRoleFit(striker);
@@ -262,7 +268,7 @@ test('Issue 2: Accurate Squad Depth GAP logic — 6 active options is NOT a GAP,
   const squad: PlayerRecord[] = [
     // 6 active central midfielders (NOT a gap!)
     ...Array.from({ length: 6 }, (_, i) =>
-      makePlayer({ name: `Midfielder ${i + 1}`, position: 'MC' })
+      makePlayer({ name: `Midfielder ${i + 1}`, position: 'MC' }),
     ),
     // Only 1 striker (genuine Priority GAP!)
     makePlayer({ name: 'Sole Striker', position: 'ST (C)' }),
@@ -300,12 +306,10 @@ test('Issue 2 & 3: Python fm-save-mapper resolves nationalities via save.nations
       fs.writeFileSync(
         path.join(stubDir, 'fmsave.py'),
         'def open(*args, **kwargs):\n    raise NotImplementedError("stub fmsave")\n',
-        'utf8'
+        'utf8',
       );
       const existingPyPath = process.env.PYTHONPATH || '';
-      const pyPath = existingPyPath
-        ? `${existingPyPath}${path.delimiter}${stubDir}`
-        : stubDir;
+      const pyPath = existingPyPath ? `${existingPyPath}${path.delimiter}${stubDir}` : stubDir;
       return execFileSync(pythonBin, ['-c', pyScript], {
         cwd: process.cwd(),
         encoding: 'utf8',
@@ -408,7 +412,7 @@ print(json.dumps({
   assert.deepEqual(result.nations, ['Belgium', 'France', 'Netherlands']);
   assert.ok(
     result.vetRatio <= 0.151,
-    `Expected age 30+ veterans <= 15%, got ${(result.vetRatio * 100).toFixed(1)}% (${result.vetCount}/${result.total})`
+    `Expected age 30+ veterans <= 15%, got ${(result.vetRatio * 100).toFixed(1)}% (${result.vetCount}/${result.total})`,
   );
   assert.equal(result.hasFinishing, true);
   assert.equal(result.hasReflexes, true);
@@ -426,12 +430,10 @@ test('Fixes 2, 3, 4 & 5 (Python): Exact-key nationality resolution, contract bon
     fs.writeFileSync(
       path.join(stubDir, 'fmsave.py'),
       'def open(*args, **kwargs):\n    raise NotImplementedError("stub fmsave")\n',
-      'utf8'
+      'utf8',
     );
     const existingPyPath = process.env.PYTHONPATH || '';
-    const pyPath = existingPyPath
-      ? `${existingPyPath}${path.delimiter}${stubDir}`
-      : stubDir;
+    const pyPath = existingPyPath ? `${existingPyPath}${path.delimiter}${stubDir}` : stubDir;
 
     const pyScript = `
 import importlib.util, json, types
@@ -581,7 +583,10 @@ print(json.dumps({
 
   // Fix 4 assertions
   assert.equal(res.topTargetName, 'Domestic Prime');
-  assert.ok(res.topTargetAttrCount >= 52, `Expected >=52 attributes, got ${res.topTargetAttrCount}`);
+  assert.ok(
+    res.topTargetAttrCount >= 52,
+    `Expected >=52 attributes, got ${res.topTargetAttrCount}`,
+  );
   assert.deepEqual(res.topTargetPosRatings, { ST: 20, AMR: 16 });
   assert.deepEqual(res.topTargetTraits, ['Places Shots']);
   assert.equal(res.hasRawCaPa, false);
@@ -662,7 +667,7 @@ test('Fixes 3 & 5 (TypeScript): promisedPlayingTime single source of truth for S
       warnings: [],
     } as unknown as Parameters<typeof hydrateAppFromDecodedFmSave>[0],
     [],
-    []
+    [],
   );
 
   assert.equal(hydrated.updatedSquad.length, 1);
@@ -679,15 +684,15 @@ test('Fixes 3 & 5 (TypeScript): promisedPlayingTime single source of truth for S
 test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-3-3 DM Wide formation, typed 4-week training calendar, squad_planner, deep_scrub_ca_pa, and upload DELETE abort cleanup', () => {
   const decodeRoutesSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'server/routes/fmDecodeRoutes.ts'),
-    'utf8'
+    'utf8',
   );
   const saveReaderSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/services/fmSaveReader.ts'),
-    'utf8'
+    'utf8',
   );
   const workerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-worker.js'),
-    'utf8'
+    'utf8',
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
@@ -702,12 +707,10 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
     fs.writeFileSync(
       path.join(stubDir, 'fmsave.py'),
       'def open(*args, **kwargs):\n    raise NotImplementedError("stub fmsave")\n',
-      'utf8'
+      'utf8',
     );
     const existingPyPath = process.env.PYTHONPATH || '';
-    const pyPath = existingPyPath
-      ? `${existingPyPath}${path.delimiter}${stubDir}`
-      : stubDir;
+    const pyPath = existingPyPath ? `${existingPyPath}${path.delimiter}${stubDir}` : stubDir;
 
     const pyScript = `
 import importlib.util, json, types
@@ -831,17 +834,10 @@ print(json.dumps({
     'Aerial & Box Defending',
     'Attacking Movement & Combinations',
   ]);
-  assert.deepEqual(res.trainingMatchDaySample, [
-    'Rest',
-    'Match',
-    'Individual Focus / Unassigned',
-  ]);
+  assert.deepEqual(res.trainingMatchDaySample, ['Rest', 'Match', 'Individual Focus / Unassigned']);
   assert.equal(res.scheduleLibLen, 2);
   assert.equal(res.squadPlanner.length, 1);
-  assert.deepEqual(res.squadPlanner[0].playerNames, [
-    'René Vanden Borre',
-    'Jasper Baeyens',
-  ]);
+  assert.deepEqual(res.squadPlanner[0].playerNames, ['René Vanden Borre', 'Jasper Baeyens']);
   assert.equal('ca' in res.cleanPlayer, false);
   assert.equal('pa' in res.cleanPlayer, false);
   assert.equal('current_ability' in res.cleanPlayer.nested, false);
@@ -849,4 +845,3 @@ print(json.dumps({
   assert.equal('internal_reliability' in res.cleanPlayer.nested, false);
   assert.equal(res.cleanPlayer.nested.safe, 15);
 });
-

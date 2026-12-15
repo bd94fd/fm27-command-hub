@@ -10,13 +10,9 @@ export interface Fm27RoleItem {
 
 export const FM27_ROLES: Fm27RoleItem[] = fm27RolesData as unknown as Fm27RoleItem[];
 
-export const IN_POSSESSION_ROLES = FM27_ROLES.filter(
-  (r) => r.phase === 'In Possession'
-);
+export const IN_POSSESSION_ROLES = FM27_ROLES.filter((r) => r.phase === 'In Possession');
 
-export const OUT_OF_POSSESSION_ROLES = FM27_ROLES.filter(
-  (r) => r.phase === 'Out of Possession'
-);
+export const OUT_OF_POSSESSION_ROLES = FM27_ROLES.filter((r) => r.phase === 'Out of Possession');
 
 export const IP_ROLE_NAMES = new Set(IN_POSSESSION_ROLES.map((r) => r.name));
 export const OOP_ROLE_NAMES = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name));
@@ -30,12 +26,12 @@ export const OOP_ROLE_NAMES = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name)
 export function inferFm27Roles(
   position: string,
   attributes?: Partial<PlayerRecord['attributes']> | null,
-  positionRatings?: Record<string, number> | null
+  positionRatings?: Record<string, number> | null,
 ): { ipRole: string; oopRole: string } {
   let effectivePos = (position || '').toUpperCase();
   if (positionRatings) {
     const entries = Object.entries(positionRatings).filter(
-      ([, v]) => typeof v === 'number' && Number.isFinite(v)
+      ([, v]) => typeof v === 'number' && Number.isFinite(v),
     );
     if (entries.length > 0) {
       entries.sort((a, b) => b[1] - a[1]);
@@ -239,10 +235,7 @@ export const FM27_ROLE_ATTR_MAP: Record<string, keyof PlayerRecord['attributes']
   strength: 'strength',
 };
 
-type CompiledPriorityTuple = readonly [
-  keyof PlayerRecord['attributes'] | undefined,
-  number,
-];
+type CompiledPriorityTuple = readonly [keyof PlayerRecord['attributes'] | undefined, number];
 
 interface CompiledRolePriorities {
   readonly entries: readonly CompiledPriorityTuple[];
@@ -266,7 +259,7 @@ function compileRolePriorities(role: Fm27RoleItem): CompiledRolePriorities {
 }
 
 const COMPILED_ROLE_PRIORITIES = new Map<Fm27RoleItem, CompiledRolePriorities>(
-  FM27_ROLES.map((role) => [role, compileRolePriorities(role)])
+  FM27_ROLES.map((role) => [role, compileRolePriorities(role)]),
 );
 
 const KEYS_EMPTY: readonly string[] = [];
@@ -294,7 +287,7 @@ interface PositionGroupRatingSpec {
 
 function getPositionGroupRatingSpec(
   positionGroup: string,
-  flank?: 'L' | 'C' | 'R'
+  flank?: 'L' | 'C' | 'R',
 ): PositionGroupRatingSpec {
   const grp = (positionGroup || '').toUpperCase();
   if (grp === 'GK' || grp.includes('GOALKEEPER')) {
@@ -335,7 +328,7 @@ function getPositionGroupRatingSpec(
 }
 
 export function indexPositionRatingsUpper(
-  ratings: Record<string, number> | null | undefined
+  ratings: Record<string, number> | null | undefined,
 ): ReadonlyMap<string, number> | null {
   if (!ratings) return null;
   let upperMap: Map<string, number> | null = null;
@@ -353,15 +346,15 @@ export function indexPositionRatingsUpper(
 export function doesPlayerMatchRolePositionGroup(
   position: string,
   secondaryPositions: string[] | undefined,
-  positionGroup: string
+  positionGroup: string,
 ): boolean {
-  const combined = [position || '', ...(secondaryPositions || [])]
-    .join(' ')
-    .toUpperCase();
+  const combined = [position || '', ...(secondaryPositions || [])].join(' ').toUpperCase();
   const grp = (positionGroup || '').toUpperCase();
   if (grp === 'GK' || grp.includes('GOALKEEPER')) return combined.includes('GK');
   if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
-    return /\b(DC|CB|D\s*\(C)\b/.test(combined) || combined.includes('DC') || combined.includes('D (C');
+    return (
+      /\b(DC|CB|D\s*\(C)\b/.test(combined) || combined.includes('DC') || combined.includes('D (C')
+    );
   }
   if (
     grp === 'DL/DR' ||
@@ -419,7 +412,7 @@ export function getRolePositionFamiliarity(
   player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
   positionGroup: string,
   flank?: 'L' | 'C' | 'R',
-  indexedRatings?: ReadonlyMap<string, number> | null
+  indexedRatings?: ReadonlyMap<string, number> | null,
 ): number | null {
   if (indexedRatings !== undefined) {
     if (indexedRatings === null || indexedRatings.size === 0) return null;
@@ -479,7 +472,7 @@ export function scorePlayerForFm27Role(
     positionGroup?: string;
     flank?: 'L' | 'C' | 'R';
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
-  }
+  },
 ): number {
   const attrs = player.attributes;
   const compiled = COMPILED_ROLE_PRIORITIES.get(role) ?? compileRolePriorities(role);
@@ -504,7 +497,7 @@ export function scorePlayerForFm27Role(
     player,
     effectivePosGroup,
     effectiveFlank,
-    slotContext?.indexedPositionRatings
+    slotContext?.indexedPositionRatings,
   );
 
   if (isGkRole !== isGkPlayer) {
@@ -522,11 +515,7 @@ export function scorePlayerForFm27Role(
       baseScore *= 0.25;
     }
   } else if (
-    doesPlayerMatchRolePositionGroup(
-      player.position,
-      player.secondaryPositions,
-      effectivePosGroup
-    )
+    doesPlayerMatchRolePositionGroup(player.position, player.secondaryPositions, effectivePosGroup)
   ) {
     baseScore = Math.min(99, baseScore + 8);
   } else {
@@ -545,11 +534,10 @@ export interface RankedRoleCandidate {
 export function rankSquadForFm27Role(
   players: PlayerRecord[],
   role: Fm27RoleItem,
-  limit = 5
+  limit = 5,
 ): RankedRoleCandidate[] {
   const isSurplus = (p: PlayerRecord) =>
-    p.status === 'Surplus' ||
-    /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
   return players
     .map((player) => {
       const familiarity = getRolePositionFamiliarity(player, role.positionGroup);
@@ -559,7 +547,7 @@ export function rankSquadForFm27Role(
           : doesPlayerMatchRolePositionGroup(
               player.position,
               player.secondaryPositions,
-              role.positionGroup
+              role.positionGroup,
             );
       return {
         player,
@@ -585,17 +573,16 @@ export function rankSquadForFm27Role(
  */
 export function getNaturalRolesForPlayer(
   player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
-  phase: 'In Possession' | 'Out of Possession'
+  phase: 'In Possession' | 'Out of Possession',
 ): Fm27RoleItem[] {
-  const catalog =
-    phase === 'In Possession' ? IN_POSSESSION_ROLES : OUT_OF_POSSESSION_ROLES;
+  const catalog = phase === 'In Possession' ? IN_POSSESSION_ROLES : OUT_OF_POSSESSION_ROLES;
   const naturalPool = catalog.filter((role) => {
     const fam = getRolePositionFamiliarity(player, role.positionGroup);
     if (fam !== null) return fam >= 15;
     return doesPlayerMatchRolePositionGroup(
       player.position,
       player.secondaryPositions,
-      role.positionGroup
+      role.positionGroup,
     );
   });
   return naturalPool.length > 0 ? naturalPool : catalog;
@@ -605,13 +592,14 @@ export function getNaturalRolesForPlayer(
  * Resolves default IP/OOP roles for a player restricted to positions where the player
  * has natural/accomplished familiarity (>= 15/20 when positionRatings is present).
  */
-export function resolveNaturalDefaultRoles(
-  player: PlayerRecord
-): { ipRole: string; oopRole: string } {
+export function resolveNaturalDefaultRoles(player: PlayerRecord): {
+  ipRole: string;
+  oopRole: string;
+} {
   const pickRole = (
     currentName: string | undefined,
     phase: 'In Possession' | 'Out of Possession',
-    fallback: string
+    fallback: string,
   ): string => {
     const naturalPool = getNaturalRolesForPlayer(player, phase);
     const existing = currentName
@@ -633,16 +621,10 @@ export function resolveNaturalDefaultRoles(
     return bestName;
   };
 
-  const inferred = inferFm27Roles(
-    player.position,
-    player.attributes,
-    player.positionRatings
-  );
+  const inferred = inferFm27Roles(player.position, player.attributes, player.positionRatings);
 
   return {
     ipRole: pickRole(player.ipRole, 'In Possession', inferred.ipRole),
     oopRole: pickRole(player.oopRole, 'Out of Possession', inferred.oopRole),
   };
 }
-
-

@@ -12,12 +12,7 @@ import { RawTacticSettingUnit } from '../types/fmSave';
 
 // Duty bits embedded in the 64-bit FM27 role word (must be stripped to isolate the role bit).
 const ROLE_DUTY_MASK_64 =
-  0x200000n |
-  0x400000n |
-  0x800000n |
-  0x2000000n |
-  0x4000000n |
-  0x400000000n;
+  0x200000n | 0x400000n | 0x800000n | 0x2000000n | 0x4000000n | 0x400000000n;
 
 /**
  * Complete FM27 (27.1.0) In-Possession role bit-index table (`roleOnlyMask === 1n << BigInt(bit)`).
@@ -175,7 +170,9 @@ export interface NativeDecodedTeamInstructionsResult {
 /**
  * Safely parses a hex string ("0x20000"), decimal string ("131072"), or number into a non-negative 32-bit BigInt.
  */
-export function parseUint32BigInt(value: string | number | bigint | null | undefined): bigint | null {
+export function parseUint32BigInt(
+  value: string | number | bigint | null | undefined,
+): bigint | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'bigint') {
     return value >= 0n ? value & 0xffffffffn : null;
@@ -230,7 +227,7 @@ function decodeDutyHint(mask64: bigint): string | null {
 
 function lookupRoleByMask64(
   mask64: bigint,
-  table: Readonly<Record<number, string>>
+  table: Readonly<Record<number, string>>,
 ): { roleName: string; bitIndex: number; roleOnlyMask: bigint } | null {
   const roleOnly = mask64 & ~ROLE_DUTY_MASK_64;
   if (roleOnly <= 0n) return null;
@@ -364,7 +361,7 @@ export function decodeFm27StyleFourCC(styleCode: number | null | undefined): str
  */
 export function decodeFm27TeamInstructionsFromBytes(
   rawBytes: number[] | null | undefined,
-  styleCode?: number | null
+  styleCode?: number | null,
 ): NativeDecodedTeamInstructionsResult {
   const bytes = Array.isArray(rawBytes) ? rawBytes.map((x) => (Number(x) || 0) & 0xff) : [];
   const inPossession: string[] = [];
@@ -384,7 +381,7 @@ export function decodeFm27TeamInstructionsFromBytes(
   const addInstruction = (
     lane: 'ip' | 'tr' | 'oop',
     label: string | null,
-    byteIndices: number[]
+    byteIndices: number[],
   ) => {
     if (!label) return;
     const arr = lane === 'ip' ? inPossession : lane === 'tr' ? inTransition : outOfPossession;

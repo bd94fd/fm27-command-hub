@@ -91,9 +91,38 @@ test('buildSeasonRecapReport computes competitive-only record, all 6 awards, and
   ];
 
   const players: PlayerRecord[] = [
-    mkPlayer({ id: 'p1', name: 'Star Striker', position: 'STC', age: 25, rating: 7.45, goals: 11, xG: 7.5, wagePw: 1200 }),
-    mkPlayer({ id: 'p2', name: 'Wonderkid CM', position: 'MC', age: 19, rating: 7.3, goals: 3, xG: 2.0, wagePw: 180, potential: 4.5 }),
-    mkPlayer({ id: 'p3', name: 'Quiet Sub', position: 'DC', age: 28, rating: 6.5, minutes: 45, goals: 0, xG: 0, wagePw: 300 }),
+    mkPlayer({
+      id: 'p1',
+      name: 'Star Striker',
+      position: 'STC',
+      age: 25,
+      rating: 7.45,
+      goals: 11,
+      xG: 7.5,
+      wagePw: 1200,
+    }),
+    mkPlayer({
+      id: 'p2',
+      name: 'Wonderkid CM',
+      position: 'MC',
+      age: 19,
+      rating: 7.3,
+      goals: 3,
+      xG: 2.0,
+      wagePw: 180,
+      potential: 4.5,
+    }),
+    mkPlayer({
+      id: 'p3',
+      name: 'Quiet Sub',
+      position: 'DC',
+      age: 28,
+      rating: 6.5,
+      minutes: 45,
+      goals: 0,
+      xG: 0,
+      wagePw: 300,
+    }),
   ];
 
   const report = buildSeasonRecapReport({
@@ -125,7 +154,10 @@ test('buildSeasonRecapReport computes competitive-only record, all 6 awards, and
   assert.equal(report.awards.find((a) => a.id === 'top_scorer')?.winnerName, 'Star Striker');
   assert.equal(report.awards.find((a) => a.id === 'clinical')?.winnerName, 'Star Striker');
   assert.equal(report.awards.find((a) => a.id === 'best_value')?.winnerName, 'Wonderkid CM');
-  assert.match(report.awards.find((a) => a.id === 'biggest_win')?.winnerName ?? '', /4-0 vs KVK Tienen/);
+  assert.match(
+    report.awards.find((a) => a.id === 'biggest_win')?.winnerName ?? '',
+    /4-0 vs KVK Tienen/,
+  );
 
   const analystText = formatSeasonRecapForAnalyst(report);
   assert.match(analystText, /SEASON RECAP & AWARDS/);

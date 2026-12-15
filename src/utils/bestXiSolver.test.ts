@@ -15,7 +15,7 @@ function makePlayer(
   id: string,
   name: string,
   position: string,
-  overrides: Partial<PlayerRecord> = {}
+  overrides: Partial<PlayerRecord> = {},
 ): PlayerRecord {
   return {
     id,
@@ -115,7 +115,10 @@ test('solveBestXi produces deterministic Starting XI and non-overlapping Rotated
 
   const xiIds = res1.startingXI.map((s) => s.player?.id);
   const bIds = res1.rotatedBTeam.map((s) => s.player?.id);
-  assert.deepEqual(xiIds, res2.startingXI.map((s) => s.player?.id));
+  assert.deepEqual(
+    xiIds,
+    res2.startingXI.map((s) => s.player?.id),
+  );
 
   // No overlap between Starting XI and B-Team
   for (const id of xiIds) {
@@ -159,7 +162,7 @@ test('solveBestXi respects excludeInjured, excludeSuspended (via activeSuspensio
   assert.equal(
     result.startingXI.find((s) => s.slotId === 'GK')?.player?.id,
     'p2',
-    'Healthy GK Two should take GK slot'
+    'Healthy GK Two should take GK slot',
   );
   assert.equal(result.excludedPlayers.length, 3);
 });
@@ -192,10 +195,7 @@ test('solveBestXi never places an outfielder in GK when a GK is available, and f
     },
   });
   const resWithGk = solveBestXi([weakGk, ...onlyOutfield], { shape: '3-4-2-1' });
-  assert.equal(
-    resWithGk.startingXI.find((s) => s.slotId === 'GK')?.player?.id,
-    'gk-weak'
-  );
+  assert.equal(resWithGk.startingXI.find((s) => s.slotId === 'GK')?.player?.id, 'gk-weak');
 });
 
 test('all 4 preset formations have 11 slots', () => {
@@ -240,9 +240,7 @@ test('solveBestXi enforces >= 15/20 positional familiarity gate for ST, RW/LW, a
 });
 
 test('solveBestXi respects left vs right flanks for full-backs and wingers', () => {
-  const squad = buildFullSquad().filter(
-    (p) => !['DR', 'DL', 'AMR', 'AML'].includes(p.position)
-  );
+  const squad = buildFullSquad().filter((p) => !['DR', 'DL', 'AMR', 'AML'].includes(p.position));
   const pureRb = makePlayer('rb-only', 'Pure RB', 'DR', {
     ability: 4.5,
     positionRatings: { DR: 20, DL: 1 },
@@ -331,7 +329,7 @@ test('AMC-only attacking midfielder (AMC:20, MC:2) does NOT displace natural MC:
   assert.equal(
     cmIds.includes('p99'),
     false,
-    `AMC-only (MC:2) must not be placed in 4-3-3 CM slots, got ${cmIds.join(', ')}`
+    `AMC-only (MC:2) must not be placed in 4-3-3 CM slots, got ${cmIds.join(', ')}`,
   );
 });
 
@@ -370,18 +368,38 @@ test('computeDurabilityProfile scores long-term Stamina, Natural Fitness, Sharpn
   const ironman = makePlayer('iron', 'Ironman Anchor', 'DM', {
     sharpness: 92,
     attributes: {
-      pace: 12, acceleration: 12, stamina: 16, naturalFitness: 15,
-      jumpingReach: 12, determination: 14, passing: 13, finishing: 8,
-      tackling: 14, firstTouch: 12, decisions: 13, workRate: 15, offTheBall: 11,
+      pace: 12,
+      acceleration: 12,
+      stamina: 16,
+      naturalFitness: 15,
+      jumpingReach: 12,
+      determination: 14,
+      passing: 13,
+      finishing: 8,
+      tackling: 14,
+      firstTouch: 12,
+      decisions: 13,
+      workRate: 15,
+      offTheBall: 11,
     },
   });
   const fragile = makePlayer('fragile', 'Fragile Winger', 'AMR', {
     sharpness: 55,
     scoutBadges: ['Injury-Prone'],
     attributes: {
-      pace: 15, acceleration: 15, stamina: 9, naturalFitness: 8,
-      jumpingReach: 7, determination: 10, passing: 11, finishing: 11,
-      tackling: 5, firstTouch: 13, decisions: 11, workRate: 10, offTheBall: 13,
+      pace: 15,
+      acceleration: 15,
+      stamina: 9,
+      naturalFitness: 8,
+      jumpingReach: 7,
+      determination: 10,
+      passing: 11,
+      finishing: 11,
+      tackling: 5,
+      firstTouch: 13,
+      decisions: 11,
+      workRate: 10,
+      offTheBall: 13,
     },
   });
 
@@ -414,7 +432,7 @@ test('solveBestXi prefers adjacent DM/FB cover at CB instead of putting a pure s
   assert.equal(
     cbIds.includes('st-youth'),
     false,
-    `Pure striker must not be placed at CB when DM/FB cover exists, got ${cbIds.join(', ')}`
+    `Pure striker must not be placed at CB when DM/FB cover exists, got ${cbIds.join(', ')}`,
   );
 });
 
@@ -468,7 +486,7 @@ function buildDeterministicSquad(size: number): PlayerRecord[] {
           concentration: 11 + (i % 6),
           agility: 11 + (i % 7),
         },
-      })
+      }),
     );
   }
   return players;
@@ -498,15 +516,15 @@ test('solveBestXi maintains exact slot score parity and deterministic outputs ac
           oop: s.oopFitPct,
           comb: s.combinedFitPct,
           nat: s.isNaturalPosition,
-        }))
+        })),
       );
       assert.deepEqual(
         res1.rotatedBTeam.map((s) => s.player?.id ?? null),
-        res2.rotatedBTeam.map((s) => s.player?.id ?? null)
+        res2.rotatedBTeam.map((s) => s.player?.id ?? null),
       );
       assert.deepEqual(
         res1.excludedPlayers.map((e) => e.player.id),
-        res2.excludedPlayers.map((e) => e.player.id)
+        res2.excludedPlayers.map((e) => e.player.id),
       );
       assert.equal(res1.averageFitPct, res2.averageFitPct);
 
@@ -518,7 +536,7 @@ test('solveBestXi maintains exact slot score parity and deterministic outputs ac
           slot.positionGroup,
           slot.ipRole,
           slot.oopRole,
-          slot.flank
+          slot.flank,
         );
         assert.equal(slot.ipFitPct, standalone.ipFitPct);
         assert.equal(slot.oopFitPct, standalone.oopFitPct);
@@ -542,14 +560,14 @@ test('evaluatePlayerForSlot preserves getFlankAwareFamiliarity fallback when fla
     'Full-Back / Wing-Back',
     'Full-Back',
     'Holding Full-Back',
-    'L'
+    'L',
   );
   const lowScore = evaluatePlayerForSlot(
     explicitLowLeft,
     'Full-Back / Wing-Back',
     'Full-Back',
     'Holding Full-Back',
-    'L'
+    'L',
   );
 
   // When DL/WBL is omitted, getFlankAwareFamiliarity falls back to un-flanked group familiarity (20/20 -> natural)
@@ -567,10 +585,7 @@ test('solveBestXi indexes positionRatings at most once per player and memoizes (
     const wrappedRatings = player.positionRatings
       ? new Proxy(player.positionRatings, {
           ownKeys(target) {
-            ratingOwnKeysCounts.set(
-              player.id,
-              (ratingOwnKeysCounts.get(player.id) ?? 0) + 1
-            );
+            ratingOwnKeysCounts.set(player.id, (ratingOwnKeysCounts.get(player.id) ?? 0) + 1);
             return Reflect.ownKeys(target);
           },
         })
@@ -599,10 +614,7 @@ test('solveBestXi indexes positionRatings at most once per player and memoizes (
   // Each player's positionRatings object must be enumerated at most once across both XI and B-Team passes
   for (const player of instrumentedSquad) {
     const scans = ratingOwnKeysCounts.get(player.id) ?? 0;
-    assert.ok(
-      scans <= 1,
-      `Expected <= 1 positionRatings scan for ${player.id}, got ${scans}`
-    );
+    assert.ok(scans <= 1, `Expected <= 1 positionRatings scan for ${player.id}, got ${scans}`);
   }
 
   // With 11 slots and memoized (player, slot) scoring, even if a player were evaluated
@@ -612,7 +624,7 @@ test('solveBestXi indexes positionRatings at most once per player and memoizes (
     const reads = attrReadCounts.get(player.id) ?? 0;
     assert.ok(
       reads <= 400,
-      `Expected memoized attribute reads <= 400 for ${player.id}, got ${reads}`
+      `Expected memoized attribute reads <= 400 for ${player.id}, got ${reads}`,
     );
   }
 });
@@ -631,6 +643,6 @@ test('solveBestXi caches are strictly ephemeral per call and reflect mutated Pla
   assert.equal(
     res2.startingXI.find((s) => s.slotId === 'ST')?.player?.id,
     'p22',
-    'Mutated PlayerRecord must not read stale data from prior solveBestXi calls'
+    'Mutated PlayerRecord must not read stale data from prior solveBestXi calls',
   );
 });

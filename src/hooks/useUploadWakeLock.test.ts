@@ -104,8 +104,7 @@ test('attachBeforeUnloadGuard registers only when active, prevents unload, and c
 
   const cleanup = attachBeforeUnloadGuard(true, win);
   const handler = state.registered as
-    | ((e: { preventDefault: () => void; returnValue: string }) => void)
-    | null;
+    ((e: { preventDefault: () => void; returnValue: string }) => void) | null;
   assert.ok(typeof handler === 'function');
 
   let prevented = false;

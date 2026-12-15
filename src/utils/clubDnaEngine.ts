@@ -188,7 +188,7 @@ export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
 function readAttr(
   attrs: Partial<PlayerRecord['attributes']> | Partial<PlayerAttributes> | undefined,
   key: string,
-  fallback = 10
+  fallback = 10,
 ): number {
   if (!attrs) return fallback;
   const record = attrs as Record<string, number | undefined>;
@@ -213,7 +213,7 @@ export function evaluatePlayerClubDna(
   position: string,
   attrs: Partial<PlayerRecord['attributes']> | Partial<PlayerAttributes> | undefined,
   pillarWeights: ClubDnaPillarWeights = DEFAULT_CLUB_DNA_WEIGHTS,
-  divisionBenchmarks?: DivisionBenchmarks | null
+  divisionBenchmarks?: DivisionBenchmarks | null,
 ): ClubDnaEvaluationResult {
   const posGroup = getPositionGroup(position || 'MC');
   const posUpper = (position || '').toUpperCase();
@@ -245,14 +245,13 @@ export function evaluatePlayerClubDna(
     aerialDominance: Math.round(((jum * 0.45 + str * 0.35 + hea * 0.2) / 20) * 100),
   };
 
-  const totalPillarWeight =
-    Math.max(
-      1,
-      pillarWeights.physicalIntensity +
-        pillarWeights.technicalSecurity +
-        pillarWeights.tacticalDiscipline +
-        pillarWeights.aerialDominance
-    );
+  const totalPillarWeight = Math.max(
+    1,
+    pillarWeights.physicalIntensity +
+      pillarWeights.technicalSecurity +
+      pillarWeights.tacticalDiscipline +
+      pillarWeights.aerialDominance,
+  );
 
   const customPillarComposite =
     (pillarScores.physicalIntensity * pillarWeights.physicalIntensity +
@@ -277,8 +276,7 @@ export function evaluatePlayerClubDna(
     return a.positionGroups.includes(posGroup);
   });
 
-  const pool =
-    candidateArchetypes.length > 0 ? candidateArchetypes : STRATEGIC_DNA_ARCHETYPES;
+  const pool = candidateArchetypes.length > 0 ? candidateArchetypes : STRATEGIC_DNA_ARCHETYPES;
 
   let bestDef = pool[0];
   let bestArchRaw = -1;
@@ -322,16 +320,13 @@ export function evaluatePlayerClubDna(
     }
     if (count > 0) {
       const avgDelta = deltaSum / count;
-      divisionCalibrationBonus = Math.max(
-        -8,
-        Math.min(12, Math.round(avgDelta * 2.2))
-      );
+      divisionCalibrationBonus = Math.max(-8, Math.min(12, Math.round(avgDelta * 2.2)));
     }
   }
 
   const overallDnaScore = Math.max(
     25,
-    Math.min(99, Math.round(vectorScore + divisionCalibrationBonus))
+    Math.min(99, Math.round(vectorScore + divisionCalibrationBonus)),
   );
 
   return {

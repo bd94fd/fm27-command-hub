@@ -12,8 +12,7 @@ import {
 import { StaffAttributes, StaffRecord } from '../types/fm27';
 
 const ROOT = process.cwd();
-const readSrc = (relPath: string) =>
-  fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
 const attributes: StaffAttributes = {
   attacking: 17,
@@ -66,11 +65,11 @@ test('generic "Staff · Club" vacancy placeholders are filtered out', () => {
         { role: '--', club: '--' },
       ],
       onSelectStaff: () => {},
-    })
+    }),
   );
   assert.ok(
     !html.includes('Open Market Vacancies'),
-    'generic placeholders must not render a vacancy box'
+    'generic placeholders must not render a vacancy box',
   );
 });
 
@@ -83,7 +82,7 @@ test('real vacancies still render with their decoded role and club', () => {
         { role: 'Head of Youth Development', club: 'Anderlecht' },
       ],
       onSelectStaff: () => {},
-    })
+    }),
   );
   assert.ok(html.includes('Open Market Vacancies (1)'));
   assert.ok(html.includes('Head of Youth Development · Anderlecht'));
@@ -98,12 +97,12 @@ test('board/executive staff render a BOARD label and Board filter', () => {
         makeStaff({ id: 'coach-1' }),
       ],
       onSelectStaff: () => {},
-    })
+    }),
   );
   assert.ok(html.includes('Board (1)'), 'Board filter pill is missing');
   assert.ok(
     html.includes('uppercase tracking-wider text-slate-400">board<'),
-    'Board department pill is missing'
+    'Board department pill is missing',
   );
 });
 
@@ -120,7 +119,7 @@ test('sponsorship filter drops placeholders but keeps amount-only and expiry-onl
       dates_reordered: false,
     } as never),
     true,
-    'fmsave snake_case sponsorship rows must not be filtered out'
+    'fmsave snake_case sponsorship rows must not be filtered out',
   );
 
   const filtered = filterUsableSponsorshipDeals([
@@ -137,7 +136,7 @@ test('sponsorship filter drops placeholders but keeps amount-only and expiry-onl
   assert.equal(filtered?.length, 4);
   assert.deepEqual(
     filtered?.map((deal) => deal.name),
-    ['Kit Deal', 'Expiry only', 'Amount only', 'Sponsorship 5']
+    ['Kit Deal', 'Expiry only', 'Amount only', 'Sponsorship 5'],
   );
   assert.equal(filtered?.[3].annualValue, 227_145);
   assert.equal(filtered?.[3].expires, '2030-05-23');
@@ -151,13 +150,13 @@ test('matrix is a compact two-column grid on mobile and no longer ellipsizes uni
   assert.doesNotMatch(src, /text-xs font-bold text-white truncate/);
   assert.match(src, /text-xs text-slate-300 break-words/);
   assert.doesNotMatch(src, /text-\[10px\] text-slate-400 truncate/);
-  assert.match(src, /Board \/\s+Executive staff are excluded/);
+  assert.match(src, /Board \/\s+Executive staff are\s+excluded/);
 });
 
 test('matrix header explains the absolute star scale and overload rule', () => {
   const src = readSrc('src/components/StaffDirectory.tsx');
   assert.match(src, /absolute global scale, not a league-relative one/);
-  assert.match(src, /best assigned coach sets each unit's stars/);
+  assert.match(src, /best assigned\s+coach sets each unit's stars/);
   assert.match(src, /3\+ pitch units is overloaded and hurts/);
   assert.match(src, /Overloaded: \$\{overloadedLeads\[0\]\.name\}/);
 });

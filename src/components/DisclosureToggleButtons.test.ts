@@ -22,8 +22,8 @@ test('DisclosureButton sets aria-expanded, optional aria-controls, and native bu
         controlsId: 'panel-sync-status',
         className: 'min-h-[36px] px-3',
       },
-      'Sync Status'
-    )
+      'Sync Status',
+    ),
   );
   assert.equal(extractAttr(collapsedHtml, 'button', 'type'), 'button');
   assert.equal(extractAttr(collapsedHtml, 'button', 'aria-expanded'), 'false');
@@ -36,8 +36,8 @@ test('DisclosureButton sets aria-expanded, optional aria-controls, and native bu
       {
         expanded: true,
       },
-      'Details'
-    )
+      'Details',
+    ),
   );
   assert.equal(extractAttr(expandedNoControlsHtml, 'button', 'aria-expanded'), 'true');
   assert.equal(extractAttr(expandedNoControlsHtml, 'button', 'aria-controls'), null);
@@ -51,8 +51,8 @@ test('ToggleButton sets aria-pressed and native button type while preserving cla
         pressed: false,
         className: 'rounded-lg px-2.5',
       },
-      'All Players'
-    )
+      'All Players',
+    ),
   );
   assert.equal(extractAttr(inactiveHtml, 'button', 'type'), 'button');
   assert.equal(extractAttr(inactiveHtml, 'button', 'aria-pressed'), 'false');
@@ -64,8 +64,8 @@ test('ToggleButton sets aria-pressed and native button type while preserving cla
       {
         pressed: true,
       },
-      'Net Risers'
-    )
+      'Net Risers',
+    ),
   );
   assert.equal(extractAttr(activeHtml, 'button', 'type'), 'button');
   assert.equal(extractAttr(activeHtml, 'button', 'aria-pressed'), 'true');
@@ -101,7 +101,7 @@ test('AppHeader sets aria-current="page" only on the active desktop navigation b
       onOpenShare: noop,
       onExportBackup: noop,
       onResetMemory: noop,
-    })
+    }),
   );
 
   const navMatch = html.match(/<nav[^>]*aria-label="Primary sections"[^>]*>([\s\S]*?)<\/nav>/);
@@ -115,7 +115,7 @@ test('AppHeader sets aria-current="page" only on the active desktop navigation b
   assert.equal(currentButtons[0][2].trim(), 'Tactics');
 
   const inactiveWithCurrent = navButtons.filter(
-    ([, attrs, label]) => label.trim() !== 'Tactics' && /aria-current=/.test(attrs)
+    ([, attrs, label]) => label.trim() !== 'Tactics' && /aria-current=/.test(attrs),
   );
   assert.equal(inactiveWithCurrent.length, 0);
 });
@@ -177,22 +177,26 @@ test('Repeated MatchLogCard instances generate unique debrief panel IDs matching
         hasAiDebrief: false,
         isLoadingAi: false,
         onRequestAiDebrief: () => {},
-      })
-    )
+      }),
+    ),
   );
 
   const controlsIds = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1]);
   const expandedAttrs = [...html.matchAll(/aria-expanded="([^"]+)"/g)].map((m) => m[1]);
   const uniqueControlsIds = [...new Set(controlsIds)];
 
-  assert.equal(uniqueControlsIds.length, 2, 'Two MatchLogCard instances must have distinct panel IDs');
+  assert.equal(
+    uniqueControlsIds.length,
+    2,
+    'Two MatchLogCard instances must have distinct panel IDs',
+  );
   assert.ok(expandedAttrs.length >= 4);
   assert.ok(expandedAttrs.every((val) => val === 'true'));
 
   for (const panelId of uniqueControlsIds) {
     assert.ok(
       html.includes(`id="${panelId}"`),
-      `Expected rendered debrief panel with id="${panelId}"`
+      `Expected rendered debrief panel with id="${panelId}"`,
     );
   }
 });

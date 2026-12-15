@@ -115,7 +115,10 @@ test('buildPlayVsInstructionsReport excludes friendlies and reports insufficient
   assert.equal(report.hasEnoughData, false);
   assert.equal(report.sampleSize, 2);
   assert.equal(report.overallStatus, 'insufficient_sample');
-  assert.match(formatPlayVsInstructionsForAnalyst(report), /Insufficient competitive sample \(2\/3/);
+  assert.match(
+    formatPlayVsInstructionsForAnalyst(report),
+    /Insufficient competitive sample \(2\/3/,
+  );
 });
 
 test('buildPlayVsInstructionsReport marks aligned control press and flags mismatches when numbers contradict instructions', () => {
@@ -127,9 +130,30 @@ test('buildPlayVsInstructionsReport marks aligned control press and flags mismat
   assert.match(formatPlayVsInstructionsForAnalyst(aligned), /PLAY VS INSTRUCTIONS/);
 
   const mismatchedMatches = [
-    mkMatch({ possession: 41, passCompletion: 72, xGFor: 0.7, xGAgainst: 1.9, shotsFor: '6 (2)', shotsAgainst: '16 (7)' }),
-    mkMatch({ possession: 43, passCompletion: 74, xGFor: 0.8, xGAgainst: 1.8, shotsFor: '7 (2)', shotsAgainst: '15 (6)' }),
-    mkMatch({ possession: 40, passCompletion: 71, xGFor: 0.6, xGAgainst: 2.1, shotsFor: '5 (1)', shotsAgainst: '18 (8)' }),
+    mkMatch({
+      possession: 41,
+      passCompletion: 72,
+      xGFor: 0.7,
+      xGAgainst: 1.9,
+      shotsFor: '6 (2)',
+      shotsAgainst: '16 (7)',
+    }),
+    mkMatch({
+      possession: 43,
+      passCompletion: 74,
+      xGFor: 0.8,
+      xGAgainst: 1.8,
+      shotsFor: '7 (2)',
+      shotsAgainst: '15 (6)',
+    }),
+    mkMatch({
+      possession: 40,
+      passCompletion: 71,
+      xGFor: 0.6,
+      xGAgainst: 2.1,
+      shotsFor: '5 (1)',
+      shotsAgainst: '18 (8)',
+    }),
   ];
   const mismatch = buildPlayVsInstructionsReport(mismatchedMatches, mkTactic());
   assert.equal(mismatch.overallStatus, 'mismatch');
@@ -163,12 +187,47 @@ test('buildPlayVsInstructionsReport handles direct and cautious instructions cle
 
 test('buildThreeTierSquadDepth assigns First Choice, Backup, Development and formats Analyst summary', () => {
   const squad: PlayerRecord[] = [
-    mkPlayer({ id: 'gk1', name: 'Starter GK', position: 'GK', age: 27, ability: 3.5, potential: 3.5 }),
-    mkPlayer({ id: 'gk2', name: 'Backup GK', position: 'GK', age: 25, ability: 2.5, potential: 2.5 }),
-    mkPlayer({ id: 'gk3', name: 'Youth GK', position: 'GK', age: 19, ability: 2.0, potential: 4.0 }),
+    mkPlayer({
+      id: 'gk1',
+      name: 'Starter GK',
+      position: 'GK',
+      age: 27,
+      ability: 3.5,
+      potential: 3.5,
+    }),
+    mkPlayer({
+      id: 'gk2',
+      name: 'Backup GK',
+      position: 'GK',
+      age: 25,
+      ability: 2.5,
+      potential: 2.5,
+    }),
+    mkPlayer({
+      id: 'gk3',
+      name: 'Youth GK',
+      position: 'GK',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+    }),
     mkPlayer({ id: 'rb1', name: 'Only RB', position: 'DR', age: 26, ability: 3.0, potential: 3.0 }),
-    mkPlayer({ id: 'st1', name: 'Starter ST', position: 'STC', age: 28, ability: 4.0, potential: 4.0 }),
-    mkPlayer({ id: 'st2', name: 'Veteran ST', position: 'STC', age: 31, ability: 3.0, potential: 3.0 }),
+    mkPlayer({
+      id: 'st1',
+      name: 'Starter ST',
+      position: 'STC',
+      age: 28,
+      ability: 4.0,
+      potential: 4.0,
+    }),
+    mkPlayer({
+      id: 'st2',
+      name: 'Veteran ST',
+      position: 'STC',
+      age: 31,
+      ability: 3.0,
+      potential: 3.0,
+    }),
   ];
 
   const depth = buildThreeTierSquadDepth(squad);

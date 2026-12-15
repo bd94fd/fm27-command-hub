@@ -50,8 +50,7 @@ const matchesMedia = (query: string): boolean =>
 
 const isSmallViewport = (): boolean => matchesMedia('(max-width: 639px)');
 
-const supportsHover = (): boolean =>
-  matchesMedia('(hover: hover) and (pointer: fine)');
+const supportsHover = (): boolean => matchesMedia('(hover: hover) and (pointer: fine)');
 
 const POPOVER_WIDTH = 360;
 
@@ -73,7 +72,7 @@ const MetaExplainer: React.FC<{
         weight: FM_ARENA_OUTFIELD_META_WEIGHTS[key] ?? 0,
         value: player.attributes[key],
       })).filter((entry) => typeof entry.value === 'number'),
-    [player]
+    [player],
   );
 
   return (
@@ -110,15 +109,13 @@ const MetaExplainer: React.FC<{
           What the score measures
         </h4>
         <p className="mt-1 type-body leading-snug text-slate-300">
-          A single 1 to 20 score for how much a player adds in the match
-          engine. We weight the attributes that FM-Arena match testing rates as
-          most influential, then average the result.
+          A single 1 to 20 score for how much a player adds in the match engine. We weight the
+          attributes that FM-Arena match testing rates as most influential, then average the result.
         </p>
         <p className="mt-1.5 type-body leading-snug text-slate-400">
-          Outfield weights lead with pace (20.5), acceleration (20.4), jumping
-          reach (11.6), dribbling (9.8) and balance (5.3). Keepers lead with
-          reflexes (12.8), agility (8.0), acceleration (4.7), pace (3.5) and
-          aerial reach (3.4).
+          Outfield weights lead with pace (20.5), acceleration (20.4), jumping reach (11.6),
+          dribbling (9.8) and balance (5.3). Keepers lead with reflexes (12.8), agility (8.0),
+          acceleration (4.7), pace (3.5) and aerial reach (3.4).
         </p>
         {!meta.isGoalkeeper && topWeights.length > 0 && (
           <ul className="mt-1.5 space-y-0.5 text-micro text-slate-400">
@@ -133,10 +130,9 @@ const MetaExplainer: React.FC<{
           </ul>
         )}
         <p className="mt-1.5 type-body leading-snug text-slate-400">
-          Pot is the ceiling if the player reaches full potential. We take the
-          gap between current and potential ability stars, multiply by 1.15, and
-          scale it by age: full uplift to 21, 65% to 24, then 25%. The result
-          stops at 20.
+          Pot is the ceiling if the player reaches full potential. We take the gap between current
+          and potential ability stars, multiply by 1.15, and scale it by age: full uplift to 21, 65%
+          to 24, then 25%. The result stops at 20.
         </p>
       </section>
 
@@ -148,18 +144,16 @@ const MetaExplainer: React.FC<{
           <div>
             <dt className="font-semibold text-sky-300">Best Fit %</dt>
             <dd className="text-slate-400">
-              Tactical role suitability. The role engine scores how well the
-              player suits a job in and out of possession. A strong role fit
-              does not always mean a high Meta score, because roles weight
-              attributes differently.
+              Tactical role suitability. The role engine scores how well the player suits a job in
+              and out of possession. A strong role fit does not always mean a high Meta score,
+              because roles weight attributes differently.
             </dd>
           </div>
           <div>
             <dt className="font-semibold text-amber-300">Star ratings</dt>
             <dd className="text-slate-400">
-              Ability and potential measured against your own squad. Five stars
-              is your best player, not a global benchmark, so two clubs rate the
-              same player differently.
+              Ability and potential measured against your own squad. Five stars is your best player,
+              not a global benchmark, so two clubs rate the same player differently.
             </dd>
           </div>
         </dl>
@@ -186,19 +180,16 @@ const MetaExplainer: React.FC<{
           })}
         </ul>
         <p className="mt-1.5 type-body leading-snug text-slate-500">
-          The weights follow public FM-Arena testing, so treat them as a guide
-          rather than official Sports Interactive data. Meta and Pot stay the
-          same whatever tactic you pick. Best Fit % and stars do not.
+          The weights follow public FM-Arena testing, so treat them as a guide rather than official
+          Sports Interactive data. Meta and Pot stay the same whatever tactic you pick. Best Fit %
+          and stars do not.
         </p>
       </section>
     </div>
   );
 };
 
-export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
-  player,
-  className = '',
-}) => {
+export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, className = '' }) => {
   const meta = useMemo(() => evaluatePlayerMetaScore(player), [player]);
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -260,11 +251,10 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
 
   if (meta.metaScore === null) return null;
 
-  const hasProjection =
-    meta.paMetaScore !== null && meta.paMetaScore > meta.metaScore;
+  const hasProjection = meta.paMetaScore !== null && meta.paMetaScore > meta.metaScore;
   const width = Math.min(
     POPOVER_WIDTH,
-    typeof window !== 'undefined' ? window.innerWidth - 16 : POPOVER_WIDTH
+    typeof window !== 'undefined' ? window.innerWidth - 16 : POPOVER_WIDTH,
   );
 
   return (
@@ -292,7 +282,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
           close();
         }}
         className={`rounded-md border px-2 py-0.5 min-h-[36px] sm:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
-          getMetaTierTone(meta.tier)
+          getMetaTierTone(meta.tier),
         )} ${className}`}
         title={`Meta tier: ${meta.tier} — tap or hover to see how the Meta rating works`}
       >
@@ -315,14 +305,9 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
               style={{ position: 'fixed', top: position.top, left: position.left, width }}
               className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
             >
-              <MetaExplainer
-                player={player}
-                meta={meta}
-                onClose={close}
-                showCloseButton
-              />
+              <MetaExplainer player={player} meta={meta} onClose={close} showCloseButton />
             </div>,
-            document.body
+            document.body,
           )
         : null}
 
@@ -357,7 +342,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
                 />
               </MobileSheetFrame>
             </div>,
-            document.body
+            document.body,
           )
         : null}
     </>

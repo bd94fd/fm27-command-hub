@@ -16,10 +16,7 @@ import {
 import { resolveHubPanelForDiagnostics } from './navigationUrl';
 import { resolveInitialSection } from '../hooks/useAppNavigation';
 import { buildTodayAdminTiles } from './mobileClubHomeSummary';
-import {
-  MOBILE_SECTION_DESTINATIONS,
-  MOBILE_SECTION_ORDER,
-} from './mobileSwipeNav';
+import { MOBILE_SECTION_DESTINATIONS, MOBILE_SECTION_ORDER } from './mobileSwipeNav';
 import { ClubGovernanceBanner } from '../components/ClubGovernanceBanner';
 import { MobileMoreSheet } from '../components/MobileMoreSheet';
 import { CommandPaletteModal } from '../components/CommandPaletteModal';
@@ -155,7 +152,7 @@ test('R185: ClubGovernanceBanner uses plain missing-data copy and hides extracti
       governance,
       extractionManifest: manifest,
       developerDiagnosticsEnabled: false,
-    })
+    }),
   );
   assert.match(defaultHtml, /Not recorded in this save/);
   assert.doesNotMatch(defaultHtml, /Strict auto-extract mode/);
@@ -166,7 +163,7 @@ test('R185: ClubGovernanceBanner uses plain missing-data copy and hides extracti
       governance,
       extractionManifest: manifest,
       developerDiagnosticsEnabled: true,
-    })
+    }),
   );
   assert.match(devHtml, /Show \.fm Extraction Coverage/);
 });
@@ -209,7 +206,7 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
       onRequestRestore: () => {},
       confirmResetPending: false,
       onResetMemory: () => {},
-    })
+    }),
   );
   assert.match(moreHtml, />Tactics</);
   assert.doesNotMatch(moreHtml, />Diagnostics</);
@@ -232,7 +229,7 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
       onToggleUsageSignals: () => {},
       developerDiagnosticsEnabled: false,
       onToggleDeveloperDiagnostics: () => {},
-    })
+    }),
   );
   assert.match(paletteOffHtml, /Developer diagnostics: Off/);
 
@@ -253,7 +250,7 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
       onToggleUsageSignals: () => {},
       developerDiagnosticsEnabled: true,
       onToggleDeveloperDiagnostics: () => {},
-    })
+    }),
   );
   assert.match(paletteOnHtml, /Developer diagnostics: On/);
 });
@@ -285,19 +282,13 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
   const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
   const moreSheet = readSrc('src/components/MobileMoreSheet.tsx');
 
-  assert.match(
-    mainContent,
-    /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?/
-  );
+  assert.match(mainContent, /onOpenDataAndSave=\{\s*developerDiagnosticsEnabled\s*\?/);
   assert.match(overlays, /developerDiagnosticsEnabled && calibrationLabOpen && \(/);
   assert.match(
     autoSync,
-    /const showSyncStatusControl =\s*\(developerDiagnosticsEnabled \|\| hasPreFlightFailure\)/
+    /const showSyncStatusControl =\s*\(developerDiagnosticsEnabled \|\| hasPreFlightFailure\)/,
   );
-  assert.match(
-    autoSync,
-    /\{developerDiagnosticsEnabled && mobileHubView === 'data' && \(/
-  );
+  assert.match(autoSync, /\{developerDiagnosticsEnabled && mobileHubView === 'data' && \(/);
   assert.match(warRoom, /developerDiagnosticsEnabled \? onOpenCalibrationLab : undefined/);
   assert.match(moreSheet, /Developer diagnostics/);
   assert.match(moreSheet, /Show save verification cards and calibration lab/);

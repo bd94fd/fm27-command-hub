@@ -6,10 +6,7 @@
 import { FormationPresetKey, SolvedSlot } from './bestXiSolver';
 
 export type TransitionRoleCategory =
-  | 'GOALKEEPER'
-  | 'BASE_ANCHOR'
-  | 'TRANSITION_SHUTTLE'
-  | 'ATTACKING_OUTLET';
+  'GOALKEEPER' | 'BASE_ANCHOR' | 'TRANSITION_SHUTTLE' | 'ATTACKING_OUTLET';
 
 export type PitchPhaseMode = 'ip' | 'oop' | 'rest-defense';
 
@@ -31,12 +28,7 @@ export interface RestDefenseSlotNode {
 }
 
 export interface HorizontalLaneRisk {
-  lane:
-    | 'Left Flank'
-    | 'Left Half-Space'
-    | 'Central Zone 5'
-    | 'Right Half-Space'
-    | 'Right Flank';
+  lane: 'Left Flank' | 'Left Half-Space' | 'Central Zone 5' | 'Right Half-Space' | 'Right Flank';
   status: 'Secure' | 'Watch' | 'Exposed';
   coverageCount: number;
   detail: string;
@@ -96,7 +88,7 @@ function clampCoord(val: number, min = 8, max = 92): number {
 
 export function getRestDefenseRoleExplanation(
   categoryLabel: string,
-  category: TransitionRoleCategory
+  category: TransitionRoleCategory,
 ): string {
   switch (categoryLabel) {
     case 'Sweeper / Line Keeper':
@@ -143,9 +135,7 @@ export function getRestDefenseRoleExplanation(
   }
 }
 
-export function classifySlotRestDefenseCategory(
-  slot: SolvedSlot
-): {
+export function classifySlotRestDefenseCategory(slot: SolvedSlot): {
   category: TransitionRoleCategory;
   categoryLabel: string;
   isRearLineBase: boolean;
@@ -174,9 +164,11 @@ export function classifySlotRestDefenseCategory(
   }
 
   if (grp.includes('full-back') || grp.includes('wing-back')) {
-    const isAuxiliaryThirdCb =
-      ip.includes('inverted full-back') || ip.includes('inside full-back');
-    if (isAuxiliaryThirdCb || (oop.includes('holding full-back') && !HIGH_ATTACKING_FB_ROLES.has(ip))) {
+    const isAuxiliaryThirdCb = ip.includes('inverted full-back') || ip.includes('inside full-back');
+    if (
+      isAuxiliaryThirdCb ||
+      (oop.includes('holding full-back') && !HIGH_ATTACKING_FB_ROLES.has(ip))
+    ) {
       if (isAuxiliaryThirdCb) {
         return {
           category: 'BASE_ANCHOR',
@@ -220,13 +212,8 @@ export function classifySlotRestDefenseCategory(
       };
     }
     const isForwardRunnerIp =
-      ip.includes('box-to-box') ||
-      ip.includes('channel') ||
-      ip.includes('attacking');
-    if (
-      HOLDING_MID_IP_ROLES.has(ip) ||
-      (!isForwardRunnerIp && HOLDING_MID_OOP_ROLES.has(oop))
-    ) {
+      ip.includes('box-to-box') || ip.includes('channel') || ip.includes('attacking');
+    if (HOLDING_MID_IP_ROLES.has(ip) || (!isForwardRunnerIp && HOLDING_MID_OOP_ROLES.has(oop))) {
       return {
         category: 'BASE_ANCHOR',
         categoryLabel: 'Zone 5 Pivot Screen',
@@ -298,7 +285,7 @@ export function classifySlotRestDefenseCategory(
  */
 export function analyzeRestDefenseMatrix(
   slots: SolvedSlot[],
-  shape: FormationPresetKey = '4-3-3 DM Wide'
+  shape: FormationPresetKey = '4-3-3 DM Wide',
 ): RestDefenseAnalysis {
   let rearLineCount = 0;
   let screenLineCount = 0;
@@ -321,10 +308,20 @@ export function analyzeRestDefenseMatrix(
     if (HIGH_ATTACKING_FB_ROLES.has(ipLower)) {
       ipY = clampCoord(slot.y - 18, 24, 88);
     } else if (ipLower.includes('inside forward') || ipLower.includes('inside winger')) {
-      ipX = slot.flank === 'L' ? clampCoord(slot.x + 11) : slot.flank === 'R' ? clampCoord(slot.x - 11) : slot.x;
+      ipX =
+        slot.flank === 'L'
+          ? clampCoord(slot.x + 11)
+          : slot.flank === 'R'
+            ? clampCoord(slot.x - 11)
+            : slot.x;
       ipY = clampCoord(slot.y - 6, 14, 88);
     } else if (ipLower.includes('inverted') || ipLower.includes('inside')) {
-      ipX = slot.flank === 'L' ? clampCoord(slot.x + 14) : slot.flank === 'R' ? clampCoord(slot.x - 14) : slot.x;
+      ipX =
+        slot.flank === 'L'
+          ? clampCoord(slot.x + 14)
+          : slot.flank === 'R'
+            ? clampCoord(slot.x - 14)
+            : slot.x;
       ipY = clampCoord(slot.y - 10, 30, 88);
     }
 
@@ -333,9 +330,15 @@ export function analyzeRestDefenseMatrix(
     let oopY = slot.y;
     if (slot.positionGroup.toLowerCase().includes('wide') && oopLower.includes('tracking')) {
       oopY = clampCoord(slot.y + 18, 22, 84);
-    } else if (slot.positionGroup.toLowerCase().includes('attacking midfielder') && oopLower.includes('tracking')) {
+    } else if (
+      slot.positionGroup.toLowerCase().includes('attacking midfielder') &&
+      oopLower.includes('tracking')
+    ) {
       oopY = clampCoord(slot.y + 14, 22, 84);
-    } else if (slot.positionGroup.toLowerCase().includes('full-back') || slot.positionGroup.toLowerCase().includes('wing-back')) {
+    } else if (
+      slot.positionGroup.toLowerCase().includes('full-back') ||
+      slot.positionGroup.toLowerCase().includes('wing-back')
+    ) {
       oopY = clampCoord(Math.max(slot.y, 72), 55, 84);
     }
 
@@ -391,9 +394,7 @@ export function analyzeRestDefenseMatrix(
     const cy = baseNodes.reduce((s, n) => s + n.restY, 0) / baseNodes.length;
     return [...baseNodes]
       .sort(
-        (a, b) =>
-          Math.atan2(a.restY - cy, a.restX - cx) -
-          Math.atan2(b.restY - cy, b.restX - cx)
+        (a, b) => Math.atan2(a.restY - cy, a.restX - cx) - Math.atan2(b.restY - cy, b.restX - cx),
       )
       .map((n) => ({ x: n.restX, y: n.restY }));
   })();
@@ -416,11 +417,9 @@ export function analyzeRestDefenseMatrix(
       (n) =>
         (n.category === 'BASE_ANCHOR' || n.category === 'TRANSITION_SHUTTLE') &&
         n.restX >= def.xStart - 6 &&
-        n.restX <= def.xEnd + 6
+        n.restX <= def.xEnd + 6,
     );
-    const anchorCount = coveringNodes.filter(
-      (n) => n.category === 'BASE_ANCHOR'
-    ).length;
+    const anchorCount = coveringNodes.filter((n) => n.category === 'BASE_ANCHOR').length;
     const totalCover = coveringNodes.length;
 
     let status: HorizontalLaneRisk['status'] = 'Secure';
@@ -430,7 +429,9 @@ export function analyzeRestDefenseMatrix(
       if (anchorCount === 0) {
         status = 'Exposed';
         detail = 'No central holding pivot or stopper anchoring Zone 5 counter-attacks.';
-        alerts.push('Zone 5 Central Exposure: Assign at least one Screening/Holding DM or Half-Back.');
+        alerts.push(
+          'Zone 5 Central Exposure: Assign at least one Screening/Holding DM or Half-Back.',
+        );
       } else if (totalCover === 1) {
         status = 'Watch';
         detail = 'Single central pivot screen; relies on half-space shuttles compressing fast.';
@@ -440,7 +441,7 @@ export function analyzeRestDefenseMatrix(
         status = 'Exposed';
         detail = `${def.lane} vacated in transition (high full-back + non-tracking winger).`;
         alerts.push(
-          `${def.lane} Counter Corridor: Both wide players stay high; switch winger to Tracking Winger OOP or tuck full-back.`
+          `${def.lane} Counter Corridor: Both wide players stay high; switch winger to Tracking Winger OOP or tuck full-back.`,
         );
       } else if (anchorCount === 0 && totalCover === 1) {
         status = 'Watch';
@@ -451,7 +452,9 @@ export function analyzeRestDefenseMatrix(
       if (totalCover === 0) {
         status = 'Exposed';
         detail = `Unmonitored ${def.lane} channel between flank and centre-backs.`;
-        alerts.push(`${def.lane} Gap: Channel between wide defender and central pivot is unguarded.`);
+        alerts.push(
+          `${def.lane} Gap: Channel between wide defender and central pivot is unguarded.`,
+        );
       } else if (anchorCount === 0) {
         status = 'Watch';
         detail = `Protected by transition shuttle (${coveringNodes.map((c) => c.label).join('/')}).`;

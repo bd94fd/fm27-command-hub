@@ -73,7 +73,7 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
     name: string,
     position: string,
     overrides: Partial<PlayerRecord['attributes']> = {},
-    extra: Partial<PlayerRecord> = {}
+    extra: Partial<PlayerRecord> = {},
   ): PlayerRecord => ({
     id,
     number: num,
@@ -164,7 +164,7 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
         technique: 16,
         stamina: 11,
       },
-      { leftFoot: 20, rightFoot: 10, preferredFoot: 'Left' }
+      { leftFoot: 20, rightFoot: 10, preferredFoot: 'Left' },
     ),
     makePlayer(
       'cm2',
@@ -178,7 +178,7 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
         technique: 15,
         stamina: 8,
       },
-      { leftFoot: 10, rightFoot: 20, preferredFoot: 'Right' }
+      { leftFoot: 10, rightFoot: 20, preferredFoot: 'Right' },
     ),
   ];
 

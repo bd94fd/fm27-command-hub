@@ -8,36 +8,22 @@ import {
   isCompactTouchViewport,
   mediaQueryForBreakpoint,
 } from '../utils/viewportBreakpoints.ts';
-import {
-  getMediaQuerySnapshot,
-  subscribeToMediaQuery,
-} from './useIsMobileViewport.ts';
+import { getMediaQuerySnapshot, subscribeToMediaQuery } from './useIsMobileViewport.ts';
 
 test('mediaQueryForBreakpoint returns exact queries for sm, md, and compact', () => {
-  assert.equal(
-    mediaQueryForBreakpoint('sm'),
-    `(max-width: ${MOBILE_SM_MAX_WIDTH}px)`
-  );
-  assert.equal(
-    mediaQueryForBreakpoint('md'),
-    `(max-width: ${MOBILE_MD_MAX_WIDTH}px)`
-  );
+  assert.equal(mediaQueryForBreakpoint('sm'), `(max-width: ${MOBILE_SM_MAX_WIDTH}px)`);
+  assert.equal(mediaQueryForBreakpoint('md'), `(max-width: ${MOBILE_MD_MAX_WIDTH}px)`);
   assert.equal(mediaQueryForBreakpoint('compact'), COMPACT_SHELL_MEDIA_QUERY);
 });
 
 test('isCompactTouchViewport classifies portrait phones, landscape phones, portrait tablets, and desktop accurately', () => {
-  const makeWin = (
-    innerWidth: number,
-    innerHeight: number,
-    coarse: boolean
-  ) => ({
+  const makeWin = (innerWidth: number, innerHeight: number, coarse: boolean) => ({
     innerWidth,
     innerHeight,
     matchMedia: (query: string) => ({
       matches:
         query === COMPACT_SHELL_MEDIA_QUERY
-          ? innerWidth < DESKTOP_SHELL_MIN_WIDTH ||
-            (coarse && innerHeight <= 500)
+          ? innerWidth < DESKTOP_SHELL_MIN_WIDTH || (coarse && innerHeight <= 500)
           : query === '(pointer: coarse)'
             ? coarse
             : false,
@@ -61,14 +47,8 @@ test('isCompactTouchViewport classifies portrait phones, landscape phones, portr
 });
 
 test('isCompactTouchViewport falls back to innerWidth/innerHeight when matchMedia is unavailable', () => {
-  assert.equal(
-    isCompactTouchViewport({ innerWidth: 768, innerHeight: 1024 }),
-    true
-  );
-  assert.equal(
-    isCompactTouchViewport({ innerWidth: 1280, innerHeight: 800 }),
-    false
-  );
+  assert.equal(isCompactTouchViewport({ innerWidth: 768, innerHeight: 1024 }), true);
+  assert.equal(isCompactTouchViewport({ innerWidth: 1280, innerHeight: 800 }), false);
 });
 
 test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes and legacy listeners', () => {
@@ -96,7 +76,7 @@ test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes 
     () => {
       calls += 1;
     },
-    mockWin
+    mockWin,
   );
   matches = false;
   for (const cb of listeners) cb();
@@ -119,7 +99,7 @@ test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes 
     () => {
       calls += 1;
     },
-    legacyWin
+    legacyWin,
   );
   assert.equal(legacyListeners.size, 1);
   unsubLegacy();

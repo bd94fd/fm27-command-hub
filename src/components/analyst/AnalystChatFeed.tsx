@@ -18,20 +18,14 @@ import {
   isAssistantTurnCollapsed,
   shouldShowTurnFollowUps,
 } from '../../utils/analystFeedHelpers';
-import {
-  parseAnalystInlineTokens,
-  parseAnalystMarkdownBlocks,
-} from '../../utils/analystMarkdown';
+import { parseAnalystInlineTokens, parseAnalystMarkdownBlocks } from '../../utils/analystMarkdown';
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
 
 function renderInlineMarkdown(text: string): React.ReactNode {
   return parseAnalystInlineTokens(text).map((token, idx) => {
     if (token.type === 'bold') {
       return (
-        <strong
-          key={idx}
-          className="font-semibold text-slate-950 dark:text-white"
-        >
+        <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
           {token.text}
         </strong>
       );
@@ -83,7 +77,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(max-width: 767px)').matches
-      : false
+      : false,
   );
   const [manualExpandState, setManualExpandState] = useState<Record<string, boolean>>({});
   const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
@@ -100,14 +94,11 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const latestAssistantTurnId = useMemo(
-    () => findLatestAssistantTurnId(turns),
-    [turns]
-  );
+  const latestAssistantTurnId = useMemo(() => findLatestAssistantTurnId(turns), [turns]);
 
   const assistantTurnCount = useMemo(
     () => turns.filter((t) => t.role === 'assistant').length,
-    [turns]
+    [turns],
   );
 
   const handleFeedScroll = () => {
@@ -142,9 +133,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                   <span>{displayManagerLabel}</span>
                   <div className="flex items-center gap-2 min-w-0">
                     {turn.imageNames && turn.imageNames.length > 0 && (
-                      <span className="truncate">
-                        {turn.imageNames.join(', ')}
-                      </span>
+                      <span className="truncate">{turn.imageNames.join(', ')}</span>
                     )}
                     {turn.userText && (
                       <button
@@ -169,9 +158,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                     )}
                   </div>
                 </div>
-                <p className="text-xs leading-relaxed whitespace-pre-wrap">
-                  {turn.userText}
-                </p>
+                <p className="text-xs leading-relaxed whitespace-pre-wrap">{turn.userText}</p>
               </div>
             );
           }
@@ -180,7 +167,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
             turn,
             latestAssistantTurnId,
             isMobileViewport,
-            manualExpandState
+            manualExpandState,
           );
 
           if (collapsed) {
@@ -197,9 +184,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                   <button
                     type="button"
                     aria-expanded={false}
-                    onClick={() =>
-                      setManualExpandState((prev) => ({ ...prev, [turn.id]: true }))
-                    }
+                    onClick={() => setManualExpandState((prev) => ({ ...prev, [turn.id]: true }))}
                     className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg text-micro font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
                   >
                     <span>Expand</span>
@@ -213,10 +198,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
             );
           }
 
-          const turnCitations = mergeAnalystCitations(
-            turn.sourceCitations,
-            turn.analysisMarkdown
-          );
+          const turnCitations = mergeAnalystCitations(turn.sourceCitations, turn.analysisMarkdown);
           const showFollowUps = shouldShowTurnFollowUps(turn, latestAssistantTurnId);
           const citationsExpanded = Boolean(expandedCitations[turn.id]);
 
@@ -270,110 +252,98 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                 </div>
               </div>
 
-              {turn.playerUpdatesApplied &&
-                turn.playerUpdatesApplied.length > 0 && (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-micro text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="min-w-0 break-words">
-                      Updated Squad:{' '}
-                      <strong>
-                        {turn.playerUpdatesApplied.slice(0, 8).join(', ')}
-                        {turn.playerUpdatesApplied.length > 8
-                          ? ` (+${turn.playerUpdatesApplied.length - 8} more)`
-                          : ''}
-                      </strong>
-                    </span>
-                  </div>
-                )}
+              {turn.playerUpdatesApplied && turn.playerUpdatesApplied.length > 0 && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-micro text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    Updated Squad:{' '}
+                    <strong>
+                      {turn.playerUpdatesApplied.slice(0, 8).join(', ')}
+                      {turn.playerUpdatesApplied.length > 8
+                        ? ` (+${turn.playerUpdatesApplied.length - 8} more)`
+                        : ''}
+                    </strong>
+                  </span>
+                </div>
+              )}
 
-              {turn.analysisMarkdown && (() => {
-                const check = checkFm27ResponseWarnings(turn.analysisMarkdown);
-                if (check.passed) return null;
-                return (
-                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-micro text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span className="min-w-0 break-words">Notice: {check.warnings.join(' · ')}</span>
-                  </div>
-                );
-              })()}
+              {turn.analysisMarkdown &&
+                (() => {
+                  const check = checkFm27ResponseWarnings(turn.analysisMarkdown);
+                  if (check.passed) return null;
+                  return (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-micro text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        Notice: {check.warnings.join(' · ')}
+                      </span>
+                    </div>
+                  );
+                })()}
 
               <div className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed min-w-0 break-words">
-                {parseAnalystMarkdownBlocks(turn.analysisMarkdown).map(
-                  (block, blockIdx) => {
-                    if (block.type === 'spacer') {
-                      return <div key={blockIdx} className="h-1" />;
-                    }
-                    if (block.type === 'divider') {
-                      return (
-                        <hr
-                          key={blockIdx}
-                          className="my-2 border-t border-slate-200 dark:border-slate-800"
-                        />
-                      );
-                    }
-                    if (block.type === 'h2') {
-                      return (
-                        <h2
-                          key={blockIdx}
-                          className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
-                        >
-                          {renderInlineMarkdown(block.text)}
-                        </h2>
-                      );
-                    }
-                    if (block.type === 'h3') {
-                      return (
-                        <h3
-                          key={blockIdx}
-                          className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
-                        >
-                          {renderInlineMarkdown(block.text)}
-                        </h3>
-                      );
-                    }
-                    if (block.type === 'h4') {
-                      return (
-                        <h4
-                          key={blockIdx}
-                          className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
-                        >
-                          {renderInlineMarkdown(block.text)}
-                        </h4>
-                      );
-                    }
-                    if (block.type === 'bullet') {
-                      return (
-                        <div
-                          key={blockIdx}
-                          className="flex items-start gap-2 pl-1.5"
-                        >
-                          <span className="text-emerald-500 font-bold">•</span>
-                          <div className="flex-1">
-                            {renderInlineMarkdown(block.text)}
-                          </div>
-                        </div>
-                      );
-                    }
-                    if (block.type === 'numbered') {
-                      return (
-                        <div
-                          key={blockIdx}
-                          className="flex items-start gap-2 pl-1.5"
-                        >
-                          <span className="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
-                            {block.index}.
-                          </span>
-                          <div className="flex-1">
-                            {renderInlineMarkdown(block.text)}
-                          </div>
-                        </div>
-                      );
-                    }
+                {parseAnalystMarkdownBlocks(turn.analysisMarkdown).map((block, blockIdx) => {
+                  if (block.type === 'spacer') {
+                    return <div key={blockIdx} className="h-1" />;
+                  }
+                  if (block.type === 'divider') {
                     return (
-                      <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>
+                      <hr
+                        key={blockIdx}
+                        className="my-2 border-t border-slate-200 dark:border-slate-800"
+                      />
                     );
                   }
-                )}
+                  if (block.type === 'h2') {
+                    return (
+                      <h2
+                        key={blockIdx}
+                        className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
+                      >
+                        {renderInlineMarkdown(block.text)}
+                      </h2>
+                    );
+                  }
+                  if (block.type === 'h3') {
+                    return (
+                      <h3
+                        key={blockIdx}
+                        className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
+                      >
+                        {renderInlineMarkdown(block.text)}
+                      </h3>
+                    );
+                  }
+                  if (block.type === 'h4') {
+                    return (
+                      <h4
+                        key={blockIdx}
+                        className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
+                      >
+                        {renderInlineMarkdown(block.text)}
+                      </h4>
+                    );
+                  }
+                  if (block.type === 'bullet') {
+                    return (
+                      <div key={blockIdx} className="flex items-start gap-2 pl-1.5">
+                        <span className="text-emerald-500 font-bold">•</span>
+                        <div className="flex-1">{renderInlineMarkdown(block.text)}</div>
+                      </div>
+                    );
+                  }
+                  if (block.type === 'numbered') {
+                    return (
+                      <div key={blockIdx} className="flex items-start gap-2 pl-1.5">
+                        <span className="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
+                          {block.index}.
+                        </span>
+                        <div className="flex-1">{renderInlineMarkdown(block.text)}</div>
+                      </div>
+                    );
+                  }
+                  return <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>;
+                })}
               </div>
 
               {turn.immediateClicks && turn.immediateClicks.length > 0 && (
@@ -384,9 +354,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                   </div>
                   <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700 dark:text-slate-300">
                     {turn.immediateClicks.map((clickItem, idx) => (
-                      <li key={idx}>
-                        {clickItem.replace(/^\s*\d+[.)]\s+/, '')}
-                      </li>
+                      <li key={idx}>{clickItem.replace(/^\s*\d+[.)]\s+/, '')}</li>
                     ))}
                   </ol>
                 </div>
@@ -423,9 +391,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                   </div>
 
                   <div
-                    className={`${
-                      citationsExpanded ? 'flex' : 'hidden md:flex'
-                    } flex-wrap gap-1`}
+                    className={`${citationsExpanded ? 'flex' : 'hidden md:flex'} flex-wrap gap-1`}
                   >
                     {turnCitations.map((citation) => (
                       <span
@@ -493,4 +459,3 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
     </div>
   );
 };
-

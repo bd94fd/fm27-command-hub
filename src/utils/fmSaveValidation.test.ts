@@ -50,7 +50,7 @@ test('rejects a non-object payload with a clear path', () => {
     (error: unknown) =>
       error instanceof FmSaveValidationError &&
       error.code === 'FM_SAVE_PAYLOAD_INVALID' &&
-      error.issues[0].path === 'payload'
+      error.issues[0].path === 'payload',
   );
 });
 
@@ -63,7 +63,7 @@ test('rejects a missing meta block before it can reach the UI', () => {
       error instanceof FmSaveValidationError &&
       error.issues.some((issue) => issue.path === 'meta') &&
       /did not load it/.test(error.message) &&
-      /Re-import the \.fm file/.test(error.message)
+      /Re-import the \.fm file/.test(error.message),
   );
 });
 
@@ -81,7 +81,7 @@ test('rejects malformed players and names the first bad field', () => {
       error instanceof FmSaveValidationError &&
       error.issues[0].path === 'players[1].name' &&
       error.message.includes('players[1].name') &&
-      error.issues.some((issue) => issue.path === 'players[1].attributes')
+      error.issues.some((issue) => issue.path === 'players[1].attributes'),
   );
 });
 
@@ -94,7 +94,7 @@ test('rejects wrong collection types', () => {
     (error: unknown) =>
       error instanceof FmSaveValidationError &&
       error.issues.some((issue) => issue.path === 'staff') &&
-      error.issues.some((issue) => issue.path === 'playedMatches')
+      error.issues.some((issue) => issue.path === 'playedMatches'),
   );
 });
 
@@ -102,15 +102,11 @@ test('accepts a checkpoint without meta but still requires players', () => {
   const checkpoint = {
     players: [{ uid: 1, name: 'Player One', position: 'ST', attributes: {} }],
   };
-  assert.equal(
-    assertValidDecodedFmSavePayload(checkpoint, { mode: 'checkpoint' }),
-    checkpoint
-  );
+  assert.equal(assertValidDecodedFmSavePayload(checkpoint, { mode: 'checkpoint' }), checkpoint);
   assert.throws(
     () => assertValidDecodedFmSavePayload({ players: [] }, { mode: 'checkpoint' }),
     (error: unknown) =>
-      error instanceof FmSaveValidationError &&
-      error.issues[0].path === 'players'
+      error instanceof FmSaveValidationError && error.issues[0].path === 'players',
   );
 });
 
@@ -123,14 +119,8 @@ test('allows optional null blocks and omits optional arrays', () => {
 
 test('the Hub validates both final and checkpoint payloads before hydration', () => {
   const src =
-    readFileSync(
-      new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-      'utf8'
-    ) +
-    readFileSync(
-      new URL('../hooks/useFmFileIngest.ts', import.meta.url),
-      'utf8'
-    );
+    readFileSync(new URL('../components/AutoSyncWorkspace.tsx', import.meta.url), 'utf8') +
+    readFileSync(new URL('../hooks/useFmFileIngest.ts', import.meta.url), 'utf8');
   assert.match(src, /assertValidDecodedFmSavePayload\(/);
   assert.match(src, /mode: 'checkpoint'/);
 });

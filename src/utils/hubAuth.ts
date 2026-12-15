@@ -65,7 +65,7 @@ function bodyIsReplayable(body: BodyInit | null | undefined): boolean {
 export async function hubAuthFetch(
   input: RequestInfo | URL,
   init: RequestInit = {},
-  options: HubAuthOptions = {}
+  options: HubAuthOptions = {},
 ): Promise<Response> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const allowPrompt = options.promptOnUnauthorized !== false;

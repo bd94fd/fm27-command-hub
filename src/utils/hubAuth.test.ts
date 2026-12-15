@@ -36,7 +36,11 @@ test('hubAuthFetch sends no token when none is stored, and keeps other headers',
       return new Response('{}', { status: 200 });
     }) as typeof fetch;
 
-    await hubAuthFetch('/api/health', { headers: { 'content-type': 'application/json' } }, { fetchImpl });
+    await hubAuthFetch(
+      '/api/health',
+      { headers: { 'content-type': 'application/json' } },
+      { fetchImpl },
+    );
 
     const headers = new Headers(seen[0].headers);
     assert.equal(headers.get('x-hub-access-token'), null);
@@ -72,13 +76,17 @@ test('a 401 asks once, stores the answer and retries with it', async () => {
       return new Response('{}', { status: token === 'typed-token' ? 200 : 401 });
     }) as typeof fetch;
 
-    const response = await hubAuthFetch('/api/fm27/tactical-chat', { method: 'POST', body: '{}' }, {
-      fetchImpl,
-      promptForToken: () => {
-        prompts += 1;
-        return 'typed-token';
+    const response = await hubAuthFetch(
+      '/api/fm27/tactical-chat',
+      { method: 'POST', body: '{}' },
+      {
+        fetchImpl,
+        promptForToken: () => {
+          prompts += 1;
+          return 'typed-token';
+        },
       },
-    });
+    );
 
     assert.equal(response.status, 200);
     assert.equal(prompts, 1);
@@ -96,7 +104,11 @@ test('declining the prompt returns the 401 instead of looping', async () => {
       return new Response('{}', { status: 401 });
     }) as typeof fetch;
 
-    const response = await hubAuthFetch('/api/health', {}, { fetchImpl, promptForToken: () => null });
+    const response = await hubAuthFetch(
+      '/api/health',
+      {},
+      { fetchImpl, promptForToken: () => null },
+    );
 
     assert.equal(response.status, 401);
     assert.equal(calls, 1);
@@ -120,7 +132,7 @@ test('background reports never open a token dialog', async () => {
           prompts += 1;
           return 'typed-token';
         },
-      }
+      },
     );
 
     assert.equal(response.status, 401);
@@ -138,10 +150,14 @@ test('a streaming body is not replayed after a 401', async () => {
     }) as typeof fetch;
     const stream = new ReadableStream();
 
-    const response = await hubAuthFetch('/api/fm27/decode-save/chunk', { method: 'POST', body: stream }, {
-      fetchImpl,
-      promptForToken: () => 'typed-token',
-    });
+    const response = await hubAuthFetch(
+      '/api/fm27/decode-save/chunk',
+      { method: 'POST', body: stream },
+      {
+        fetchImpl,
+        promptForToken: () => 'typed-token',
+      },
+    );
 
     assert.equal(response.status, 401);
     assert.equal(calls, 1);

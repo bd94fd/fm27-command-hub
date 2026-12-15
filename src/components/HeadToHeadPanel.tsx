@@ -34,9 +34,7 @@ const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
         >
           {row.leftFormatted}
         </span>
-        <span className="text-slate-300 font-medium text-center truncate">
-          {row.label}
-        </span>
+        <span className="text-slate-300 font-medium text-center truncate">{row.label}</span>
         <span
           className={`font-mono tabular-nums font-semibold ${
             row.edge === 'right' ? 'text-sky-300' : 'text-slate-300'
@@ -73,10 +71,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   onAskAnalyst,
 }) => {
   const [showEdgeDetails, setShowEdgeDetails] = useState(false);
-  const edgeChips = useMemo(
-    () => buildCompactEdgeChips(model.edges),
-    [model.edges]
-  );
+  const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
 
   return (
     <div className="space-y-3.5">
@@ -84,9 +79,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       {!hideSnapshotCards && (
         <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
           <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
-            <div className="text-xs font-bold text-emerald-300 truncate">
-              {model.left.name}
-            </div>
+            <div className="text-xs font-bold text-emerald-300 truncate">{model.left.name}</div>
             <div className="text-2xs text-slate-300 font-mono leading-snug">
               {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
             </div>
@@ -102,9 +95,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
           </div>
 
           <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
-            <div className="text-xs font-bold text-sky-300 truncate">
-              {model.right.name}
-            </div>
+            <div className="text-xs font-bold text-sky-300 truncate">{model.right.name}</div>
             <div className="text-2xs text-slate-300 font-mono leading-snug">
               {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
             </div>
@@ -128,9 +119,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
             <span className="block text-2xs font-bold uppercase tracking-wider text-amber-300">
               Who Has the Edge
             </span>
-            <p className="text-xs font-medium text-slate-100 leading-snug">
-              {model.verdict}
-            </p>
+            <p className="text-xs font-medium text-slate-100 leading-snug">{model.verdict}</p>
           </div>
           {edgeChips.length > 0 && (
             <button

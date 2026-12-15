@@ -25,9 +25,7 @@ interface CompareTrayContextValue {
 
 const CompareTrayContext = createContext<CompareTrayContextValue | null>(null);
 
-export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [targets, setTargets] = useState<RecruitmentTarget[]>([]);
   const [isOpen, setOpen] = useState(false);
   // Mirrors `targets` so `toggle` can report the outcome synchronously.
@@ -60,12 +58,10 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({
       toggle,
       clear,
     }),
-    [targets, isOpen, toggle, clear]
+    [targets, isOpen, toggle, clear],
   );
 
-  return (
-    <CompareTrayContext.Provider value={value}>{children}</CompareTrayContext.Provider>
-  );
+  return <CompareTrayContext.Provider value={value}>{children}</CompareTrayContext.Provider>;
 };
 
 export function useCompareTray(): CompareTrayContextValue {

@@ -20,10 +20,7 @@ export const RECENT_VIEWS_KEY = 'fm27_recent_views_v1';
 export const RECENT_VIEW_LIMIT = 6;
 
 export type ViewPreferenceKey =
-  | 'squadView'
-  | 'recruitmentView'
-  | 'matchesSeason'
-  | 'matchesCompetition';
+  'squadView' | 'recruitmentView' | 'matchesSeason' | 'matchesCompetition';
 
 const PREFERENCE_KEYS: ViewPreferenceKey[] = [
   'squadView',
@@ -75,7 +72,7 @@ export function readViewPreferences(storage: ReadonlyStorage | null): ViewPrefer
 
 export function readViewPreference(
   storage: ReadonlyStorage | null,
-  key: ViewPreferenceKey
+  key: ViewPreferenceKey,
 ): string | null {
   return readViewPreferences(storage)[key] ?? null;
 }
@@ -83,7 +80,7 @@ export function readViewPreference(
 export function writeViewPreference(
   storage: WritableStorage | null,
   key: ViewPreferenceKey,
-  value: string
+  value: string,
 ): void {
   if (!storage || !isSaneValue(value)) return;
   try {
@@ -126,7 +123,7 @@ export function parseRecentViews(raw: string | null): RecentView[] {
 export function recordRecentView(
   existing: RecentView[],
   entry: { href: string; label: string } & { visitedAt?: number },
-  limit = RECENT_VIEW_LIMIT
+  limit = RECENT_VIEW_LIMIT,
 ): RecentView[] {
   const next: RecentView = {
     href: entry.href,
@@ -146,10 +143,7 @@ export function readRecentViews(storage: ReadonlyStorage | null): RecentView[] {
   }
 }
 
-export function writeRecentViews(
-  storage: WritableStorage | null,
-  views: RecentView[]
-): void {
+export function writeRecentViews(storage: WritableStorage | null, views: RecentView[]): void {
   if (!storage) return;
   try {
     storage.setItem(RECENT_VIEWS_KEY, JSON.stringify(views.slice(0, RECENT_VIEW_LIMIT)));

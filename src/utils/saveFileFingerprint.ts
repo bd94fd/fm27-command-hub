@@ -16,10 +16,7 @@ function toHex(bytes: Uint8Array): string {
   return out;
 }
 
-async function sha256Concat(
-  previous: Uint8Array,
-  chunk: Uint8Array
-): Promise<Uint8Array> {
+async function sha256Concat(previous: Uint8Array, chunk: Uint8Array): Promise<Uint8Array> {
   const input = new Uint8Array(previous.byteLength + chunk.byteLength);
   input.set(previous, 0);
   input.set(chunk, previous.byteLength);
@@ -27,9 +24,7 @@ async function sha256Concat(
   return new Uint8Array(digest);
 }
 
-export async function computeSaveFileFingerprint(
-  file: Blob
-): Promise<string | null> {
+export async function computeSaveFileFingerprint(file: Blob): Promise<string | null> {
   if (!(file.size > 0) || !globalThis.crypto?.subtle) return null;
   if (typeof file.stream !== 'function') return null;
 

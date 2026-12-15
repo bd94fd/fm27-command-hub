@@ -48,10 +48,7 @@ export const ANALYST_LEVEL_OPTIONS: readonly AnalystLevelOption[] = [
 ];
 
 export function getAnalystLevelOption(mode: AnalystLevelId): AnalystLevelOption {
-  return (
-    ANALYST_LEVEL_OPTIONS.find((opt) => opt.id === mode) ??
-    ANALYST_LEVEL_OPTIONS[1]
-  );
+  return ANALYST_LEVEL_OPTIONS.find((opt) => opt.id === mode) ?? ANALYST_LEVEL_OPTIONS[1];
 }
 
 export type MetricExplainerId =
@@ -80,9 +77,7 @@ export const METRIC_EXPLAINER_ORDER: readonly MetricExplainerId[] = [
   'three_tier_depth',
 ] as const;
 
-export const METRIC_EXPLAINERS: Readonly<
-  Record<MetricExplainerId, MetricExplainerEntry>
-> = {
+export const METRIC_EXPLAINERS: Readonly<Record<MetricExplainerId, MetricExplainerEntry>> = {
   meta_score: {
     id: 'meta_score',
     title: 'Meta Score',
@@ -149,6 +144,6 @@ export function shouldAutoOpenRatingsGuide(query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return false;
   return /\b(rating|ratings|score|scores|meta|dna|role fit|star|stars|durability|runway|xg|xa|pressure|pressures|depth|analyst level|fast|deep|max)\b/.test(
-    q
+    q,
   );
 }

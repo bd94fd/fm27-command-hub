@@ -27,11 +27,11 @@ export interface VisibilityDocumentLike {
 export interface BeforeUnloadWindowLike {
   addEventListener: (
     type: 'beforeunload',
-    listener: (e: { preventDefault: () => void; returnValue: string }) => void
+    listener: (e: { preventDefault: () => void; returnValue: string }) => void,
   ) => void;
   removeEventListener: (
     type: 'beforeunload',
-    listener: (e: { preventDefault: () => void; returnValue: string }) => void
+    listener: (e: { preventDefault: () => void; returnValue: string }) => void,
   ) => void;
 }
 
@@ -47,11 +47,13 @@ export interface WakeLockManager {
  * when the browser tab returns to the foreground (Android Chrome releases wake
  * locks whenever a tab is backgrounded).
  */
-export function createWakeLockManager(options: {
-  nav?: WakeLockNavigatorLike;
-  doc?: VisibilityDocumentLike;
-  onActiveChange?: (active: boolean) => void;
-} = {}): WakeLockManager {
+export function createWakeLockManager(
+  options: {
+    nav?: WakeLockNavigatorLike;
+    doc?: VisibilityDocumentLike;
+    onActiveChange?: (active: boolean) => void;
+  } = {},
+): WakeLockManager {
   const nav =
     options.nav ??
     (typeof navigator !== 'undefined'
@@ -59,9 +61,7 @@ export function createWakeLockManager(options: {
       : undefined);
   const doc =
     options.doc ??
-    (typeof document !== 'undefined'
-      ? (document as unknown as VisibilityDocumentLike)
-      : undefined);
+    (typeof document !== 'undefined' ? (document as unknown as VisibilityDocumentLike) : undefined);
 
   const isSupported = Boolean(nav?.wakeLock && typeof nav.wakeLock.request === 'function');
   let sentinel: WakeLockSentinelLike | null = null;
@@ -146,15 +146,10 @@ export function createWakeLockManager(options: {
  * Attaches a beforeunload prompt while an upload or decode is active so users
  * on Android Chrome do not accidentally swipe-refresh or close mid-transfer.
  */
-export function attachBeforeUnloadGuard(
-  active: boolean,
-  win?: BeforeUnloadWindowLike
-): () => void {
+export function attachBeforeUnloadGuard(active: boolean, win?: BeforeUnloadWindowLike): () => void {
   const target =
     win ??
-    (typeof window !== 'undefined'
-      ? (window as unknown as BeforeUnloadWindowLike)
-      : undefined);
+    (typeof window !== 'undefined' ? (window as unknown as BeforeUnloadWindowLike) : undefined);
   if (!active || !target) {
     return () => {};
   }
@@ -175,10 +170,7 @@ export interface UseUploadWakeLockOptions {
   warnBeforeUnload: boolean;
 }
 
-export function useUploadWakeLock({
-  keepAwake,
-  warnBeforeUnload,
-}: UseUploadWakeLockOptions): {
+export function useUploadWakeLock({ keepAwake, warnBeforeUnload }: UseUploadWakeLockOptions): {
   wakeLockSupported: boolean;
   wakeLockActive: boolean;
 } {

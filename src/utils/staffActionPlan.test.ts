@@ -36,7 +36,7 @@ function makeStaff(
   name: string,
   role: string,
   overrides: Partial<StaffRecord> = {},
-  attrOverrides: Partial<StaffAttributes> = {}
+  attrOverrides: Partial<StaffAttributes> = {},
 ): StaffRecord {
   return {
     id,
@@ -72,7 +72,7 @@ test('buildStaffActionPlan flags missing non-board roles, overloaded coaches, we
         determination: 17,
         motivating: 17,
         man_management: 17,
-      }
+      },
     ),
     // Low-rated, high-paid expiring scout -> should land in letExpireOrUpgrade AND payrollWatch
     makeStaff(
@@ -87,7 +87,7 @@ test('buildStaffActionPlan flags missing non-board roles, overloaded coaches, we
         determination: 4,
         analysing_data: 3,
         tactical_knowledge: 3,
-      }
+      },
     ),
     // Board member -> must never be flagged in payrollWatch or renewals
     makeStaff('b1', 'Club Chair', 'Chairperson', {
@@ -101,11 +101,11 @@ test('buildStaffActionPlan flags missing non-board roles, overloaded coaches, we
   assert.ok(plan.missingRoles.length > 0, 'missing non-board roles must be reported');
   assert.ok(
     plan.missingRoles.every((r) => r.department !== 'Board'),
-    'Board roles must never be flagged as missing gaps'
+    'Board roles must never be flagged as missing gaps',
   );
   assert.ok(
     plan.overloadedCoaches.some((c) => c.name === 'Jan Coach' && c.units >= 3),
-    'single coach carrying 3+ pitch units must be flagged as overloaded'
+    'single coach carrying 3+ pitch units must be flagged as overloaded',
   );
   assert.ok(plan.overloadedCoachNames.has('Jan Coach'));
   assert.ok(plan.weakestUnits.length > 0, 'weak units under 2.5 stars must be listed');

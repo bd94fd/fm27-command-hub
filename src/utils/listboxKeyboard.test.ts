@@ -62,7 +62,7 @@ test('handleListboxKeyDown moves focus on navigation keys and selects on Enter/S
       onSelect: (idx) => selected.push(idx),
       focusOption: (idx) => focused.push(idx),
     }),
-    true
+    true,
   );
   assert.equal(down.prevented, 1);
   assert.equal(activeIndex, 2);
@@ -80,7 +80,7 @@ test('handleListboxKeyDown moves focus on navigation keys and selects on Enter/S
       onSelect: (idx) => selected.push(idx),
       focusOption: (idx) => focused.push(idx),
     }),
-    true
+    true,
   );
   assert.equal(activeIndex, 0);
   assert.deepEqual(focused, [2, 0]);
@@ -96,7 +96,7 @@ test('handleListboxKeyDown moves focus on navigation keys and selects on Enter/S
       },
       onSelect: (idx) => selected.push(idx),
     }),
-    true
+    true,
   );
   assert.equal(space.prevented, 1);
   assert.deepEqual(selected, [0]);
@@ -110,7 +110,7 @@ test('handleListboxKeyDown moves focus on navigation keys and selects on Enter/S
       onActiveIndexChange: () => {},
       onSelect: (idx) => selected.push(idx),
     }),
-    true
+    true,
   );
   assert.equal(enter.prevented, 1);
   assert.deepEqual(selected, [0, 2]);
@@ -124,7 +124,7 @@ test('handleListboxKeyDown moves focus on navigation keys and selects on Enter/S
       onActiveIndexChange: () => {},
       onSelect: (idx) => selected.push(idx),
     }),
-    false
+    false,
   );
   assert.equal(tab.prevented, 0);
 });

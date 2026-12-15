@@ -119,7 +119,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           {(() => {
             const totalPlayersChanged = progressionDiff.playerSummaries.length;
             const netPositivePlayers = progressionDiff.playerSummaries.filter(
-              (s) => s.netDelta > 0
+              (s) => s.netDelta > 0,
             ).length;
             const filteredSummaries = progressionDiff.playerSummaries.filter((s) => {
               if (progressionDirection === 'RISERS' && s.netDelta <= 0) return false;
@@ -129,12 +129,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               }
               return true;
             });
-            const hiddenMinorOnlyPlayers =
-              !showMinorProgressionShifts
-                ? progressionDiff.playerSummaries.filter(
-                    (s) => s.meaningfulDeltas.length === 0
-                  ).length
-                : 0;
+            const hiddenMinorOnlyPlayers = !showMinorProgressionShifts
+              ? progressionDiff.playerSummaries.filter((s) => s.meaningfulDeltas.length === 0)
+                  .length
+              : 0;
 
             return (
               <div className="space-y-4">
@@ -241,9 +239,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
 
                   <ToggleButton
                     pressed={showMinorProgressionShifts}
-                    onClick={() =>
-                      setShowMinorProgressionShifts((prev) => !prev)
-                    }
+                    onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
                     className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       showMinorProgressionShifts
                         ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -277,12 +273,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {filteredSummaries.map((summary) => {
-                      const matchedPlayer = players.find(
-                        (p) => p.uid === summary.uid
-                      );
-                      const isExpanded = Boolean(
-                        expandedMinorUids[summary.uid]
-                      );
+                      const matchedPlayer = players.find((p) => p.uid === summary.uid);
+                      const isExpanded = Boolean(expandedMinorUids[summary.uid]);
                       const visibleDeltas =
                         showMinorProgressionShifts || isExpanded
                           ? summary.deltas
@@ -297,14 +289,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                matchedPlayer &&
-                                onSelectPlayer?.(matchedPlayer)
-                              }
+                              onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
                               className={`text-left min-w-0 flex-1 ${
-                                matchedPlayer && onSelectPlayer
-                                  ? 'cursor-pointer group'
-                                  : ''
+                                matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
                               }`}
                             >
                               <div className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-400 transition break-words">
@@ -328,7 +315,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                       : 'bg-slate-800 text-slate-300 border-slate-700'
                                 }`}
                               >
-                                Net {summary.netDelta > 0 ? `+${summary.netDelta}` : summary.netDelta}
+                                Net{' '}
+                                {summary.netDelta > 0 ? `+${summary.netDelta}` : summary.netDelta}
                               </span>
                             </div>
                           </div>
@@ -361,33 +349,30 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             })}
                           </div>
 
-                          {!showMinorProgressionShifts &&
-                            summary.minorDeltas.length > 0 && (
-                              <DisclosureButton
-                                expanded={isExpanded}
-                                controlsId={deltasPanelId}
-                                onClick={() =>
-                                  setExpandedMinorUids((prev) => ({
-                                    ...prev,
-                                    [summary.uid]: !isExpanded,
-                                  }))
-                                }
-                                className={`target-min inline-flex items-center text-micro font-medium text-slate-400 ${
-                                  isExpanded
-                                    ? 'hover:text-slate-200'
-                                    : 'hover:text-emerald-300'
-                                } cursor-pointer`}
-                              >
-                                {isExpanded ? (
-                                  <>Hide minor &plusmn;1 shifts</>
-                                ) : (
-                                  <>
-                                    + Show {summary.minorDeltas.length} minor &plusmn;1 shift
-                                    {summary.minorDeltas.length === 1 ? '' : 's'}
-                                  </>
-                                )}
-                              </DisclosureButton>
-                            )}
+                          {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (
+                            <DisclosureButton
+                              expanded={isExpanded}
+                              controlsId={deltasPanelId}
+                              onClick={() =>
+                                setExpandedMinorUids((prev) => ({
+                                  ...prev,
+                                  [summary.uid]: !isExpanded,
+                                }))
+                              }
+                              className={`target-min inline-flex items-center text-micro font-medium text-slate-400 ${
+                                isExpanded ? 'hover:text-slate-200' : 'hover:text-emerald-300'
+                              } cursor-pointer`}
+                            >
+                              {isExpanded ? (
+                                <>Hide minor &plusmn;1 shifts</>
+                              ) : (
+                                <>
+                                  + Show {summary.minorDeltas.length} minor &plusmn;1 shift
+                                  {summary.minorDeltas.length === 1 ? '' : 's'}
+                                </>
+                              )}
+                            </DisclosureButton>
+                          )}
                         </div>
                       );
                     })}
@@ -402,10 +387,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                  Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical Score)
+                  Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical
+                  Score)
                 </h3>
                 <p className="type-body text-slate-500 dark:text-slate-400">
-                  Brand-new player UIDs since {progressionDiff.baselineSaveDate} — strictly zero raw CA/PA.
+                  Brand-new player UIDs since {progressionDiff.baselineSaveDate} — strictly zero raw
+                  CA/PA.
                 </p>
               </div>
               <span className="text-xs font-mono text-sky-400">

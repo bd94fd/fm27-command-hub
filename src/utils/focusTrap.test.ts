@@ -140,7 +140,9 @@ function fakeDoc(answers: Record<string, unknown>) {
 test('the focus anchor prefers the current section button', () => {
   const current = { tag: 'current' };
   const firstNav = { tag: 'first-nav' };
-  const nav = { querySelector: (selector: string) => (selector.includes('aria-current') ? current : firstNav) };
+  const nav = {
+    querySelector: (selector: string) => (selector.includes('aria-current') ? current : firstNav),
+  };
   const doc = fakeDoc({
     'nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]': nav,
   });
@@ -150,7 +152,9 @@ test('the focus anchor prefers the current section button', () => {
 
 test('the focus anchor falls back to the first navigation button', () => {
   const firstNav = { tag: 'first-nav' };
-  const nav = { querySelector: (selector: string) => (selector.includes('aria-current') ? null : firstNav) };
+  const nav = {
+    querySelector: (selector: string) => (selector.includes('aria-current') ? null : firstNav),
+  };
   const doc = fakeDoc({
     'nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]': nav,
   });
@@ -170,7 +174,7 @@ test('the focus anchor falls back to a header control, then nothing', () => {
 test('Fm27BinaryCalibrationLab wires the shared modal dialog and Tab trap contract', () => {
   const lab = fs.readFileSync(
     path.join(process.cwd(), 'src/components/Fm27BinaryCalibrationLab.tsx'),
-    'utf8'
+    'utf8',
   );
 
   assert.match(lab, /import\s*\{\s*useModalDialog\s*\}\s*from\s*'\.\.\/hooks\/useModalDialog'/);

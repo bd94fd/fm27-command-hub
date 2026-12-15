@@ -128,7 +128,9 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
             <Plus
               aria-hidden="true"
               className={`w-5 h-5 transition-transform ${
-                attachMenuOpen ? 'rotate-45 text-emerald-600 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-400'
+                attachMenuOpen
+                  ? 'rotate-45 text-emerald-600 dark:text-emerald-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
               }`}
             />
           </button>
@@ -150,7 +152,10 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                 aria-label="Import .fm / Image"
                 className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <Upload aria-hidden="true" className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <Upload
+                  aria-hidden="true"
+                  className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                />
                 <span>Import .fm / Image</span>
               </button>
               <button
@@ -163,7 +168,10 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                 aria-label="Paste text or screenshot"
                 className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <ClipboardPaste aria-hidden="true" className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <ClipboardPaste
+                  aria-hidden="true"
+                  className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
+                />
                 <span>Paste</span>
               </button>
             </div>
@@ -230,7 +238,9 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
             </button>
-            <span className={`truncate ${syncStatusWarning ? 'text-amber-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
+            <span
+              className={`truncate ${syncStatusWarning ? 'text-amber-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}
+            >
               {syncStatusLabel}
             </span>
           </div>
@@ -250,9 +260,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                   id="fm-ondevice-composer-toggle"
                   type="checkbox"
                   checked={decodeTarget === 'local'}
-                  onChange={(e) =>
-                    onDecodeTargetChange(e.target.checked ? 'local' : 'server')
-                  }
+                  onChange={(e) => onDecodeTargetChange(e.target.checked ? 'local' : 'server')}
                   className="accent-emerald-500 w-3.5 h-3.5 cursor-pointer"
                 />
                 <span>On-device decode</span>

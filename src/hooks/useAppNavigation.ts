@@ -25,13 +25,7 @@ import {
 import { useSectionHistory } from './useHistoryNavigation';
 
 export type ActiveTab =
-  | 'sync'
-  | 'tactics'
-  | 'squad'
-  | 'recruitment'
-  | 'staff'
-  | 'setpieces'
-  | 'matches';
+  'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
 
 export interface NavSection {
   tab: string;
@@ -42,7 +36,7 @@ export interface NavSection {
 /** Reads the tab and panels a cold start should open from `?tab=`, `?panel=` and PWA shortcuts. */
 export function resolveInitialSection(
   search: string,
-  developerDiagnosticsEnabled = false
+  developerDiagnosticsEnabled = false,
 ): {
   tab: ActiveTab;
   hubPanel: HubPanel;
@@ -63,7 +57,7 @@ export function resolveInitialSection(
 export function resolveTabTarget(
   tab: ActiveTab,
   hubPanel: HubPanel,
-  tacticsPanel?: TacticsPanel
+  tacticsPanel?: TacticsPanel,
 ): NavSection {
   if (tab === 'setpieces') return { tab: 'tactics', panel: 'setpieces' };
   if (tab === 'tactics') {
@@ -99,26 +93,22 @@ export interface AppNavigation {
  */
 export function useAppNavigation(
   isOverlayOpen: () => boolean,
-  developerDiagnosticsEnabled = false
+  developerDiagnosticsEnabled = false,
 ): AppNavigation {
   const [initial] = useState(() =>
     resolveInitialSection(
       typeof window === 'undefined' ? '' : window.location.search,
-      developerDiagnosticsEnabled
-    )
+      developerDiagnosticsEnabled,
+    ),
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>(initial.tab);
   const [hubPanel, setHubPanelState] = useState<HubPanel>(initial.hubPanel);
-  const [tacticsSubTab, setTacticsSubTabState] = useState<TacticsPanel>(
-    initial.tacticsSubTab
-  );
+  const [tacticsSubTab, setTacticsSubTabState] = useState<TacticsPanel>(initial.tacticsSubTab);
   const [mobileHomeOpen, setMobileHomeOpen] = useState<boolean>(() =>
-    typeof window === 'undefined'
-      ? true
-      : !hasExplicitNavigationTarget(window.location.search)
+    typeof window === 'undefined' ? true : !hasExplicitNavigationTarget(window.location.search),
   );
   const [recentViews, setRecentViews] = useState<RecentView[]>(() =>
-    readRecentViews(browserViewStorage())
+    readRecentViews(browserViewStorage()),
   );
 
   const overlayRef = useRef(isOverlayOpen);
@@ -141,7 +131,7 @@ export function useAppNavigation(
             : defaultPanelForTab(activeTab),
       mobileHome: mobileHomeOpen,
     }),
-    [activeTab, hubPanel, mobileHomeOpen, tacticsSubTab]
+    [activeTab, hubPanel, mobileHomeOpen, tacticsSubTab],
   );
 
   useEffect(() => {
@@ -160,16 +150,19 @@ export function useAppNavigation(
   const applySection = useCallback(
     (tab: ActiveTab, panel: string | null, mobileHome?: boolean) => {
       setActiveTab(tab);
-      if (tab === 'sync' && panel) setHubPanelState(resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled));
+      if (tab === 'sync' && panel)
+        setHubPanelState(
+          resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled),
+        );
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
       if (typeof mobileHome === 'boolean') setMobileHomeOpen(mobileHome);
       scrollToTop();
     },
-    [developerDiagnosticsEnabled, scrollToTop]
+    [developerDiagnosticsEnabled, scrollToTop],
   );
 
   const { pushSection, replaceSection } = useSectionHistory(navSection, (next) =>
-    applySection(next.tab as ActiveTab, next.panel, next.mobileHome)
+    applySection(next.tab as ActiveTab, next.panel, next.mobileHome),
   );
 
   useEffect(() => {
@@ -189,7 +182,7 @@ export function useAppNavigation(
           : hubPanel;
       const nextHubPanel = resolveHubPanelForDiagnostics(
         requestedHubPanel,
-        developerDiagnosticsEnabled
+        developerDiagnosticsEnabled,
       );
       if (tab === 'sync' && (requestedHubPanel !== hubPanel || nextHubPanel !== hubPanel)) {
         setHubPanelState(nextHubPanel);
@@ -218,7 +211,7 @@ export function useAppNavigation(
       setActiveTab(target.tab as ActiveTab);
       scrollToTop();
     },
-    [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop]
+    [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop],
   );
 
   const openMobileHome = useCallback(() => {
@@ -253,20 +246,17 @@ export function useAppNavigation(
       });
       scrollToTop();
     },
-    [developerDiagnosticsEnabled, pushSection, scrollToTop]
+    [developerDiagnosticsEnabled, pushSection, scrollToTop],
   );
 
   const changeHubPanel = useCallback(
     (requestedPanel: HubPanel) => {
-      const panel = resolveHubPanelForDiagnostics(
-        requestedPanel,
-        developerDiagnosticsEnabled
-      );
+      const panel = resolveHubPanelForDiagnostics(requestedPanel, developerDiagnosticsEnabled);
       setMobileHomeOpen(false);
       setHubPanelState(panel);
       pushSection({ tab: 'sync', panel });
     },
-    [developerDiagnosticsEnabled, pushSection]
+    [developerDiagnosticsEnabled, pushSection],
   );
 
   const changeTacticsSubTab = useCallback(
@@ -275,7 +265,7 @@ export function useAppNavigation(
       setTacticsSubTabState(panel);
       pushSection({ tab: 'tactics', panel });
     },
-    [pushSection]
+    [pushSection],
   );
 
   return {

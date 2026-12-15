@@ -62,12 +62,9 @@ export interface ShortlistUndoDeps {
 export function undoShortlistRemoval(
   previous: RecruitmentTarget[],
   setTrackedTargets: (targets: RecruitmentTarget[]) => void,
-  deps: ShortlistUndoDeps = {}
+  deps: ShortlistUndoDeps = {},
 ): boolean {
-  const {
-    saveTargets = saveTrackedScoutTargets,
-    notifyError = feedback.error,
-  } = deps;
+  const { saveTargets = saveTrackedScoutTargets, notifyError = feedback.error } = deps;
   setTrackedTargets(previous);
   const saved = saveTargets(previous);
   if (!saved) {
@@ -90,15 +87,11 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
 
   const addCase = (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => {
     const id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setRecruitmentCases((prev) =>
-      appendRecruitmentCase(prev, entry, id, new Date().toISOString())
-    );
+    setRecruitmentCases((prev) => appendRecruitmentCase(prev, entry, id, new Date().toISOString()));
   };
 
   const updateCase = (id: string, patch: Partial<RecruitmentCase>) => {
-    setRecruitmentCases((prev) =>
-      patchRecruitmentCase(prev, id, patch, new Date().toISOString())
-    );
+    setRecruitmentCases((prev) => patchRecruitmentCase(prev, id, patch, new Date().toISOString()));
   };
 
   const deleteCase = (id: string) => {
@@ -107,9 +100,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
 
   const createShortlist = (name: string, description: string) => {
     const id = `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setShortlists((prev) =>
-      appendShortlist(prev, name, description, id, new Date().toISOString())
-    );
+    setShortlists((prev) => appendShortlist(prev, name, description, id, new Date().toISOString()));
   };
 
   const deleteShortlist = (id: string) => {
@@ -138,7 +129,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
       }
       return tracked;
     },
-    [trackedTargets, setTrackedTargets]
+    [trackedTargets, setTrackedTargets],
   );
 
   const toggleTrackPlayerFromModal = (player: PlayerRecord) => {
@@ -151,9 +142,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
 
   const trackPlayer = (player: PlayerRecord) => {
     const exists = recruitmentCases.some(
-      (c) =>
-        c.playerId === player.id ||
-        c.playerName.toLowerCase() === player.name.toLowerCase()
+      (c) => c.playerId === player.id || c.playerName.toLowerCase() === player.name.toLowerCase(),
     );
     if (!exists) {
       addCase({

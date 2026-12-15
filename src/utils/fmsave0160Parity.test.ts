@@ -35,7 +35,7 @@ test('R112: formatActiveTransferOffersSummary formats fmsave 0.16.0 loan bids wi
   assert.ok(summary);
   assert.match(
     summary,
-    /Loan bid for Lucas Peeters from Club Brugge \(£9K\/mo playing fee, Pending\)/
+    /Loan bid for Lucas Peeters from Club Brugge \(£9K\/mo playing fee, Pending\)/,
   );
   assert.match(summary, /Loan offer for Noah Janssens by KSC Lokeren \(Loan, Negotiating\)/);
 });
@@ -48,7 +48,7 @@ test('R112: formatPlayerPressingSummary formats real pressing stats and returns 
       pressuresPer90: 0,
       pressureSuccessPct: 0,
     }),
-    null
+    null,
   );
   assert.equal(
     formatPlayerPressingSummary({
@@ -56,7 +56,7 @@ test('R112: formatPlayerPressingSummary formats real pressing stats and returns 
       pressuresPer90: 14.25,
       pressureSuccessPct: 68,
     }),
-    '14.3/90 (68%)'
+    '14.3/90 (68%)',
   );
   assert.equal(
     formatPlayerPressingSummary({
@@ -64,7 +64,7 @@ test('R112: formatPlayerPressingSummary formats real pressing stats and returns 
       pressuresPer90: 10.0,
       pressureSuccessPct: null,
     }),
-    '10.0/90'
+    '10.0/90',
   );
 });
 
@@ -201,6 +201,6 @@ test('R112: hydrator and live Analyst share fmsave 0.16.0 pressing stats, loan b
   assert.match(liveContext, /\|Pr:14\.3\/90 \(68%\)/);
   assert.match(
     liveContext,
-    /Loan bid for Lucas Peeters from Club Brugge \(£9K\/mo playing fee, Pending\)/
+    /Loan bid for Lucas Peeters from Club Brugge \(£9K\/mo playing fee, Pending\)/,
   );
 });

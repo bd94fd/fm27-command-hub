@@ -57,13 +57,15 @@ export interface FmFileIngestOptions {
       clubCoreReady: boolean;
       progressPct?: number;
       paused?: boolean;
-    } | null
+    } | null,
   ) => void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
-    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string }
+    options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },
   ) => Promise<HydratedSaveState> | HydratedSaveState;
-  onBulkMergePlayers?: (parsedPlayers: ParsedPlayerDelta[]) => Promise<SquadMergeResult> | SquadMergeResult;
+  onBulkMergePlayers?: (
+    parsedPlayers: ParsedPlayerDelta[],
+  ) => Promise<SquadMergeResult> | SquadMergeResult;
   onUpdateSaveDate?: (date: string) => void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
   setCacheHitFile?: React.Dispatch<React.SetStateAction<File | null>>;
@@ -81,7 +83,7 @@ export interface FmFileIngestOptions {
 
 export type ProcessIncomingFiles = (
   files: File[],
-  options?: { forceLocal?: boolean; forceRefresh?: boolean }
+  options?: { forceLocal?: boolean; forceRefresh?: boolean },
 ) => Promise<void>;
 
 export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFiles {
@@ -113,10 +115,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     uploadControlRef,
   } = options;
 
-  return async (
-    files: File[],
-    options: { forceLocal?: boolean; forceRefresh?: boolean } = {}
-  ) => {
+  return async (files: File[], options: { forceLocal?: boolean; forceRefresh?: boolean } = {}) => {
     if (files.length === 0) return;
     setChatError(null);
     setChatFallbackNotice(null);
@@ -133,7 +132,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         if (routeTarget === 'server' && !isDeviceOnline) {
           setOfflineServerRouteFile(file);
           setChatError(
-            `You're offline, so the server backup can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`
+            `You're offline, so the server backup can't be reached and ${file.name} was not uploaded. Decode it on this device instead.`,
           );
           continue;
         }
@@ -184,9 +183,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             paused: false,
           });
 
-          const { assertValidDecodedFmSavePayload } = await import(
-            '../utils/fmSaveValidation'
-          );
+          const { assertValidDecodedFmSavePayload } = await import('../utils/fmSaveValidation');
           let fingerprint: string | null = null;
           let decoded: DecodedFmSavePayload | null = null;
           const fingerprintStartedAt = performance.now();
@@ -204,12 +201,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               const cached = await getCachedDecodedSavePayload<DecodedFmSavePayload>(
                 fingerprint,
                 importScope,
-                fastSync
+                fastSync,
               );
-              if (
-                cached &&
-                isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, fastSync)
-              ) {
+              if (cached && isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, fastSync)) {
                 decoded = assertValidDecodedFmSavePayload(cached);
                 markSaveLoadCacheHit(benchmarkId);
                 markSaveLoadStage(benchmarkId, 'upload_complete');
@@ -231,7 +225,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 });
                 setCacheHitFile?.(file);
                 setCacheHitNotice(
-                  `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`
+                  `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`,
                 );
               }
             }
@@ -294,8 +288,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                       });
                     }
                   },
-                }
-              )
+                },
+              ),
             );
             markSaveLoadStage(benchmarkId, 'decode_complete');
 
@@ -306,12 +300,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   putCachedDecodedSavePayload(
                     fingerprint,
                     importScope,
-                    resolveDecodedPayloadFastSync(
-                      decodedPayload.meta?.fastSync,
-                      fastSync
-                    ),
-                    decodedPayload
-                  )
+                    resolveDecodedPayloadFastSync(decodedPayload.meta?.fastSync, fastSync),
+                    decodedPayload,
+                  ),
                 )
                 .catch(() => false);
             }
@@ -323,17 +314,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
           const nonFatalWarnings = Array.from(
             new Set([
-              ...(Array.isArray(decoded.extractionWarnings)
-                ? decoded.extractionWarnings
-                : []),
+              ...(Array.isArray(decoded.extractionWarnings) ? decoded.extractionWarnings : []),
               ...(Array.isArray(decoded.warnings) ? decoded.warnings : []),
-            ])
+            ]),
           );
           setExtractionWarnings(nonFatalWarnings);
           setLastStepTimingsMs(
             decoded.stepTimingsMs && typeof decoded.stepTimingsMs === 'object'
               ? decoded.stepTimingsMs
-              : {}
+              : {},
           );
 
           markSaveLoadStage(benchmarkId, 'hydrate_start');
@@ -361,8 +350,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             name: file.name,
             kind: 'FM_SAVE_DECODED',
             badgeLabel: `${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Decoded'})`,
-            promptContext:
-              hydrated?.analystPromptContext || JSON.stringify(decoded.meta),
+            promptContext: hydrated?.analystPromptContext || JSON.stringify(decoded.meta),
             hydratedSave: hydrated,
           };
 
@@ -392,7 +380,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setChatError(
             err instanceof Error
               ? err.message
-              : `Could not read ${file.name}. Check it is a Football Manager 27 (or 26) save, then try again. If the game is still saving, wait for it to finish and import the file once more.`
+              : `Could not read ${file.name}. Check it is a Football Manager 27 (or 26) save, then try again. If the game is still saving, wait for it to finish and import the file once more.`,
           );
         }
       } else if (
@@ -446,9 +434,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setChatError(`Could not read image ${file.name}.`);
         }
       } else {
-        setChatError(
-          `Unsupported file "${file.name}". Drop a .fm save file or screenshot image.`
-        );
+        setChatError(`Unsupported file "${file.name}". Drop a .fm save file or screenshot image.`);
       }
     }
   };

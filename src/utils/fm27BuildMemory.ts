@@ -54,7 +54,7 @@ export function buildMemoryKey(build: string, fmsaveVersion: string): string {
 }
 
 export function loadFm27BuildMemory(
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): Fm27BuildMemory {
   const target = storage === undefined ? defaultStorage() : storage;
   if (!target) return emptyMemory();
@@ -78,7 +78,7 @@ export function loadFm27BuildMemory(
 
 export function saveFm27BuildMemory(
   memory: Fm27BuildMemory,
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): boolean {
   const target = storage === undefined ? defaultStorage() : storage;
   if (!target) return false;
@@ -93,7 +93,7 @@ export function saveFm27BuildMemory(
 export function getFm27BuildProfile(
   build: string,
   fmsaveVersion = 'unknown',
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): Fm27BuildProfile | null {
   if (!build) return null;
   const memory = loadFm27BuildMemory(storage);
@@ -108,7 +108,7 @@ export function getFm27BuildProfile(
 
 export function recordFm27BuildRun(
   payload: PatchDiagnosticPayload | null | undefined,
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): Fm27BuildProfile | null {
   const meta = payload?.meta ?? {};
   const compat = meta.patchCompatibility ?? null;
@@ -175,7 +175,7 @@ function normalizeLayoutBase(value: string | null | undefined): Fm27LayoutBase |
 export function getRememberedLayoutBase(
   build: string,
   fmsaveVersion = 'unknown',
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): Fm27LayoutBase | null {
   const profile = getFm27BuildProfile(build, fmsaveVersion, storage);
   if (!profile || profile.unavailableCount > 0) return null;
@@ -186,7 +186,7 @@ export function getRememberedLayoutBase(
  * Return the most recently verified layout base recorded on this device.
  */
 export function getLatestRememberedLayoutBase(
-  storage: BuildMemoryStorage | null | undefined = undefined
+  storage: BuildMemoryStorage | null | undefined = undefined,
 ): { build: string; layoutBase: Fm27LayoutBase } | null {
   const memory = loadFm27BuildMemory(storage);
   const candidates = Object.values(memory.profiles)
@@ -197,4 +197,3 @@ export function getLatestRememberedLayoutBase(
   const layoutBase = normalizeLayoutBase(best.layoutBase);
   return layoutBase ? { build: best.build, layoutBase } : null;
 }
-

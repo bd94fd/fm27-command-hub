@@ -34,7 +34,8 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
           </div>
           {briefing.opponentStandingLabel && (
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-              Opponent standing: <span className="font-mono font-semibold">{briefing.opponentStandingLabel}</span>
+              Opponent standing:{' '}
+              <span className="font-mono font-semibold">{briefing.opponentStandingLabel}</span>
             </p>
           )}
         </div>

@@ -15,7 +15,9 @@ import {
 export function subscribeToMediaQuery(
   query: string,
   onStoreChange: () => void,
-  win: Pick<Window, 'matchMedia'> | null | undefined = typeof window !== 'undefined' ? window : null
+  win: Pick<Window, 'matchMedia'> | null | undefined = typeof window !== 'undefined'
+    ? window
+    : null,
 ): () => void {
   if (!win || typeof win.matchMedia !== 'function') {
     return () => {};
@@ -34,7 +36,9 @@ export function subscribeToMediaQuery(
 
 export function getMediaQuerySnapshot(
   query: string,
-  win: Pick<Window, 'matchMedia'> | null | undefined = typeof window !== 'undefined' ? window : null
+  win: Pick<Window, 'matchMedia'> | null | undefined = typeof window !== 'undefined'
+    ? window
+    : null,
 ): boolean {
   if (!win || typeof win.matchMedia !== 'function') {
     return false;
@@ -48,13 +52,11 @@ export function getMediaQuerySnapshot(
  * - `'md'`: below 768px (`max-width: 767px`)
  * - `'compact'`: below 1024px or coarse-pointer short viewport (`<= 500px` tall)
  */
-export function useIsMobileViewport(
-  breakpoint: MobileViewportBreakpoint = 'md'
-): boolean {
+export function useIsMobileViewport(breakpoint: MobileViewportBreakpoint = 'md'): boolean {
   const query = mediaQueryForBreakpoint(breakpoint);
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeToMediaQuery(query, onStoreChange),
-    [query]
+    [query],
   );
   const getSnapshot = useCallback(() => getMediaQuerySnapshot(query), [query]);
   return useSyncExternalStore(subscribe, getSnapshot, () => false);

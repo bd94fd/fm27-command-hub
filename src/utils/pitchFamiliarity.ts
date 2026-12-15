@@ -36,7 +36,7 @@ export const PITCH_ROWS: Array<Array<{ code: string; label: string }>> = [
  */
 export function getPositionScore(
   player: Pick<PlayerRecord, 'position' | 'positionRatings'>,
-  code: string
+  code: string,
 ): number {
   if (player.positionRatings) {
     if (typeof player.positionRatings[code] === 'number') {
@@ -49,9 +49,7 @@ export function getPositionScore(
     if (upper === 'STC' && typeof player.positionRatings['ST'] === 'number') {
       return player.positionRatings['ST'];
     }
-    const matchedKey = Object.keys(player.positionRatings).find(
-      (k) => k.toUpperCase() === upper
-    );
+    const matchedKey = Object.keys(player.positionRatings).find((k) => k.toUpperCase() === upper);
     if (matchedKey && typeof player.positionRatings[matchedKey] === 'number') {
       return player.positionRatings[matchedKey];
     }

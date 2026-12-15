@@ -36,7 +36,7 @@ test('parseJsonApiResponse rejects HTML proxy error pages cleanly without raw JS
       assert.equal(err.retryable, true);
       assert.match(err.message, /HTML error page/i);
       return true;
-    }
+    },
   );
 });
 
@@ -53,25 +53,25 @@ test('parseJsonApiResponse surfaces server JSON error messages and status-specif
       assert.equal(err.retryable, true);
       assert.equal(err.reason, 'Rate limit hit');
       return true;
-    }
+    },
   );
 
   const timeoutRes = new Response('', { status: 504 });
   await assert.rejects(
     () => parseJsonApiResponse(timeoutRes),
-    (err: unknown) => err instanceof ApiResponseError && err.status === 504 && err.retryable
+    (err: unknown) => err instanceof ApiResponseError && err.status === 504 && err.retryable,
   );
 
   const notFoundRes = new Response('', { status: 404 });
   await assert.rejects(
     () => parseJsonApiResponse(notFoundRes),
-    (err: unknown) => err instanceof ApiResponseError && err.status === 404 && !err.retryable
+    (err: unknown) => err instanceof ApiResponseError && err.status === 404 && !err.retryable,
   );
 
   const tooLargeRes = new Response('', { status: 413 });
   await assert.rejects(
     () => parseJsonApiResponse(tooLargeRes),
-    (err: unknown) => err instanceof ApiResponseError && err.status === 413 && !err.retryable
+    (err: unknown) => err instanceof ApiResponseError && err.status === 413 && !err.retryable,
   );
 });
 
@@ -88,7 +88,7 @@ test('parseJsonApiResponse rejects HTTP 200 HTML shell fallback as non-json retr
       assert.equal(err.isHtml, true);
       assert.equal(err.retryable, true);
       return true;
-    }
+    },
   );
 });
 
@@ -150,7 +150,7 @@ test('parseJsonApiResponse preserves structured error code on ApiResponseError',
     {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
-    }
+    },
   );
   await assert.rejects(
     () => parseJsonApiResponse(res),
@@ -160,7 +160,7 @@ test('parseJsonApiResponse preserves structured error code on ApiResponseError',
       assert.equal(err.code, 'AI_KEY_MISSING');
       assert.equal(isMissingAiKeyError(err), true);
       return true;
-    }
+    },
   );
 });
 
@@ -172,14 +172,14 @@ test('isMissingAiKeyError matches both AI_KEY_MISSING code and legacy missing-ke
         kind: 'http',
         retryable: true,
         code: 'AI_KEY_MISSING',
-      })
+      }),
     ),
-    true
+    true,
   );
   assert.equal(isMissingAiKeyError({ code: 'AI_KEY_MISSING' }), true);
   assert.equal(
     isMissingAiKeyError(new Error('GEMINI_API_KEY is missing. Set GEMINI_API_KEY in .env')),
-    true
+    true,
   );
   assert.equal(isMissingAiKeyError('API key not configured'), true);
   assert.equal(isMissingAiKeyError(new Error('Random validation failure')), false);
@@ -247,7 +247,16 @@ test('formatAiErrorMessage converts missing-key, rate-limit, timeout, 404, 413, 
   assert.ok(!sanitized.includes('.env'));
   assert.ok(!sanitized.startsWith('HTTP 400'));
 
-  assert.match(formatAiErrorMessage(null, { surface: 'analyst' }), /Live AI Analyst could not complete/);
-  assert.match(formatAiErrorMessage(null, { surface: 'match-debrief' }), /Live AI Match Debrief could not complete/);
-  assert.match(formatAiErrorMessage(null, { surface: 'journey' }), /Live AI Journey Briefing could not complete/);
+  assert.match(
+    formatAiErrorMessage(null, { surface: 'analyst' }),
+    /Live AI Analyst could not complete/,
+  );
+  assert.match(
+    formatAiErrorMessage(null, { surface: 'match-debrief' }),
+    /Live AI Match Debrief could not complete/,
+  );
+  assert.match(
+    formatAiErrorMessage(null, { surface: 'journey' }),
+    /Live AI Journey Briefing could not complete/,
+  );
 });

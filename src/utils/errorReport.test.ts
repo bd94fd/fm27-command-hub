@@ -123,10 +123,7 @@ describe('error report redaction', () => {
     assert.equal(redacted.body, '[omitted]');
     assert.equal(redacted.players, '[omitted]');
     assert.match(String(redacted.message), /\[redacted\]/);
-    assert.equal(
-      (redacted.nested as Record<string, unknown>).apiKey,
-      '[redacted]'
-    );
+    assert.equal((redacted.nested as Record<string, unknown>).apiKey, '[redacted]');
   });
 
   it('completes in linear time on large repeated punctuation inputs and preserves secret redaction', () => {
@@ -138,7 +135,7 @@ describe('error report redaction', () => {
     assert.equal(bounded.length, 6000);
     assert.ok(
       elapsedMs < 100,
-      `Expected linear-time redaction under 100ms, got ${elapsedMs.toFixed(1)}ms`
+      `Expected linear-time redaction under 100ms, got ${elapsedMs.toFixed(1)}ms`,
     );
 
     const payloadWithSecrets = [
@@ -160,7 +157,7 @@ describe('error report redaction', () => {
 
     assert.ok(
       secretElapsedMs < 100,
-      `Expected linear-time redaction with secrets under 100ms, got ${secretElapsedMs.toFixed(1)}ms`
+      `Expected linear-time redaction with secrets under 100ms, got ${secretElapsedMs.toFixed(1)}ms`,
     );
     assert.match(redacted, /status=ok/);
     assert.match(redacted, /api_key="\[redacted\]"/);
@@ -189,14 +186,14 @@ describe('error report redaction', () => {
     assert.equal(redactSensitiveText('token=secret-value', -10), '');
     assert.match(
       redactSensitiveText('token=secret-value', Number.POSITIVE_INFINITY),
-      /token=\[redacted\]/
+      /token=\[redacted\]/,
     );
 
     // Exercise scanner edge cases: empty key before delimiter, trailing delimiter,
     // short value (< 4 chars), and unclosed quote.
     assert.equal(
       redactSensitiveText(':orphan token=abc token="unclosed token=', 400),
-      ':orphan token=abc token="unclosed token='
+      ':orphan token=abc token="unclosed token=',
     );
 
     const adversarialDelimiters = 'token.'.repeat(5000) + 'token='.repeat(5000);
@@ -298,7 +295,7 @@ describe('error report redaction', () => {
         status: Number.NaN,
         durationMs: Number.POSITIVE_INFINITY,
       }),
-      {}
+      {},
     );
     assert.deepEqual(
       sanitizeErrorContext({
@@ -307,7 +304,7 @@ describe('error report redaction', () => {
         component: true,
         stage: 'load',
       }),
-      { status: 200, mode: null, component: true, stage: 'load' }
+      { status: 200, mode: null, component: true, stage: 'load' },
     );
 
     const report = buildErrorReport({
@@ -325,10 +322,7 @@ describe('error report redaction', () => {
       route: '#hash-only',
     });
     assert.equal(emptyRouteReport.route, '');
-    assert.equal(
-      emptyRouteReport.error.message,
-      'A non-Error value was thrown. Payload omitted.'
-    );
+    assert.equal(emptyRouteReport.error.message, 'A non-Error value was thrown. Payload omitted.');
   });
 
   it('returns false when copying an error report fails or clipboard is unavailable', async () => {

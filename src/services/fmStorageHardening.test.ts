@@ -23,10 +23,7 @@ import {
   SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
 import { decodeFmSaveViaServer, createUploadController } from './fmSaveReader.ts';
-import {
-  hydrateAppFromDecodedFmSave,
-  type DecodedFmSavePayload,
-} from '../utils/fmSaveHydrator.ts';
+import { hydrateAppFromDecodedFmSave, type DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
 import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency.ts';
 import type { RecruitmentTarget } from '../types/fmSave.ts';
 
@@ -288,8 +285,14 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
 
   // Zero raw numeric CA/PA invariant in hydrated squad or analyst prompt context
   const hydratedSquadJson = JSON.stringify(hydrated.updatedSquad);
-  assert.equal(/"(?:currentAbility|potentialAbility|rawCa|rawPa|ca|pa)"\s*:/i.test(hydratedSquadJson), false);
-  assert.equal(/\bCA\s*[:=]?\s*112\b|\bPA\s*[:=]?\s*138\b/i.test(hydrated.analystPromptContext), false);
+  assert.equal(
+    /"(?:currentAbility|potentialAbility|rawCa|rawPa|ca|pa)"\s*:/i.test(hydratedSquadJson),
+    false,
+  );
+  assert.equal(
+    /\bCA\s*[:=]?\s*112\b|\bPA\s*[:=]?\s*138\b/i.test(hydrated.analystPromptContext),
+    false,
+  );
 
   const storageMap = new Map<string, string>();
   const mockIdb = createMockIndexedDb();
@@ -335,7 +338,7 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
     assert.equal(
       setCalls,
       1,
-      'with IndexedDB available, savePersistedFmState must write only one compact localStorage shell'
+      'with IndexedDB available, savePersistedFmState must write only one compact localStorage shell',
     );
 
     const localLoaded = loadPersistedFmState();
@@ -348,19 +351,19 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
     assert.equal(
       localLoaded.lastSyncedAt,
       idbLoaded.lastSyncedAt,
-      'localStorage and IndexedDB must share the exact same syncedAt timestamp'
+      'localStorage and IndexedDB must share the exact same syncedAt timestamp',
     );
     assert.equal(
       isIndexedDbSnapshotNewer(idbLoaded, localLoaded),
       true,
-      'full IndexedDB snapshot must upgrade compacted localStorage shell on reload'
+      'full IndexedDB snapshot must upgrade compacted localStorage shell on reload',
     );
     assert.equal(idbLoaded.hydratedFmSave?.recruitmentTargets?.length, 500);
 
     const elapsedMs = Math.round(performance.now() - t0);
     const mem = process.memoryUsage();
     console.log(
-      `[Phase 4 Stress] Large Hydration + Compact Shell Persistence (120p/60m/500t): ${elapsedMs}ms | RSS=${toMb(mem.rss)} MB | heapUsed=${toMb(mem.heapUsed)} MB | localStorageChars=${storageMap.get('fm27_command_hub_state_v1')?.length ?? 0}`
+      `[Phase 4 Stress] Large Hydration + Compact Shell Persistence (120p/60m/500t): ${elapsedMs}ms | RSS=${toMb(mem.rss)} MB | heapUsed=${toMb(mem.heapUsed)} MB | localStorageChars=${storageMap.get('fm27_command_hub_state_v1')?.length ?? 0}`,
     );
   } finally {
     await clearPersistedFmState();
@@ -428,7 +431,10 @@ test('Fallback without IndexedDB: savePersistedFmState writes full state to loca
     maxLocalChars = 220_000;
     const compactedOk = await savePersistedFmState(payload);
     assert.equal(compactedOk, true);
-    assert.ok(setCalls >= 2, 'tight quota without IndexedDB should trigger progressive compaction tiers');
+    assert.ok(
+      setCalls >= 2,
+      'tight quota without IndexedDB should trigger progressive compaction tiers',
+    );
     const compactedLoaded = loadPersistedFmState();
     assert.ok(compactedLoaded);
     assert.equal(compactedLoaded.localStorageCompacted, true);
@@ -467,13 +473,13 @@ test('fmStorage coalesces rapid concurrent IndexedDB writes (latest-wins) and ca
         players: [],
         matches: [],
         hydratedFmSave: null,
-      })
+      }),
     );
     const results = await Promise.all(writes);
     assert.ok(results.every(Boolean));
     assert.ok(
       mockIdb.getPutCount() < 5,
-      `expected rapid concurrent IDB writes to coalesce (puts=${mockIdb.getPutCount()})`
+      `expected rapid concurrent IDB writes to coalesce (puts=${mockIdb.getPutCount()})`,
     );
 
     const idbFinal = await loadPersistedFmStateFromIndexedDb();
@@ -523,7 +529,7 @@ test('saveCache recovers automatically from IndexedDB QuotaExceededError by evic
     assert.equal(
       mockIdb.stores.get(SAVE_CACHE_STORE)?.has('old_save.fm::01_01_2027'),
       false,
-      'oldest cached save should have been evicted'
+      'oldest cached save should have been evicted',
     );
 
     const point = createSaveHistoryPoint({
@@ -561,7 +567,7 @@ test('fmSaveReader reconciles server receivedRanges strictly and retries partial
           uploadId: '66666666-2222-4333-8444-555555555555',
           supportsParallelChunks: true,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
@@ -592,14 +598,14 @@ test('fmSaveReader reconciles server receivedRanges strictly and retries partial
           receivedOffsets: [0],
           receivedRanges: [{ offset: 0, length: 5 }],
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/finish')) {
-      return new Response(
-        JSON.stringify({ jobId: 'eeeeeeee-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(JSON.stringify({ jobId: 'eeeeeeee-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
     if (url.includes('/api/fm27/decode-save/job/')) {
       return new Response(
@@ -614,7 +620,7 @@ test('fmSaveReader reconciles server receivedRanges strictly and retries partial
             warnings: [],
           },
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('{}', { status: 404 });
@@ -631,15 +637,19 @@ test('fmSaveReader reconciles server receivedRanges strictly and retries partial
       enableOfflineAutoPause: false,
     },
     undefined,
-    mockFetch
+    mockFetch,
   );
 
   assert.equal(result.meta.clubName, 'Range Verified FC');
   const offset0Calls = sentHeaders.filter((h) => h.offset === '0');
-  assert.equal(offset0Calls.length, 2, 'partially covered [0,5) range must cause chunk [0,10) to be re-uploaded');
+  assert.equal(
+    offset0Calls.length,
+    2,
+    'partially covered [0,5) range must cause chunk [0,10) to be re-uploaded',
+  );
   assert.ok(
     sentHeaders.every((h) => h.length === '10'),
-    'every chunk request must send exact x-fm-chunk-length header'
+    'every chunk request must send exact x-fm-chunk-length header',
   );
 });
 
@@ -715,10 +725,7 @@ test('pruning cached saves also deletes their snapshot_history entries', async (
 
   try {
     for (let i = 1; i <= MAX_CACHED_SAVES; i++) {
-      assert.equal(
-        await putCachedSavePayload('auto_save.fm', `0${i}/08/2027`, { idx: i }),
-        true
-      );
+      assert.equal(await putCachedSavePayload('auto_save.fm', `0${i}/08/2027`, { idx: i }), true);
     }
 
     const parsedStore = stores.get(SAVE_CACHE_STORE)!;
@@ -730,22 +737,19 @@ test('pruning cached saves also deletes their snapshot_history entries', async (
       historyStore.set(cacheKey, { cacheKey, capturedAt: new Date().toISOString() });
     }
 
-    assert.equal(
-      await putCachedSavePayload('auto_save.fm', '06/08/2027', { idx: 6 }),
-      true
-    );
+    assert.equal(await putCachedSavePayload('auto_save.fm', '06/08/2027', { idx: 6 }), true);
 
     const evictedKey = keysBefore.find((cacheKey) => !parsedStore.has(cacheKey));
     assert.ok(evictedKey, 'one cached save should have been pruned');
     assert.equal(
       historyStore.has(evictedKey),
       false,
-      'a pruned save must not keep its Journey history entry'
+      'a pruned save must not keep its Journey history entry',
     );
     assert.equal(historyStore.size, keysBefore.length - 1);
     assert.ok(
       Array.from(historyStore.keys()).every((cacheKey) => parsedStore.has(cacheKey)),
-      'every remaining history entry must belong to a still-cached save'
+      'every remaining history entry must belong to a still-cached save',
     );
   } finally {
     if (prevIndexedDb === undefined) {
@@ -854,15 +858,15 @@ test('a state save enqueued while a clear is draining still reaches IndexedDB', 
 
     assert.ok(
       committedDates.includes('01/05/2028'),
-      'the save already in flight must still be written'
+      'the save already in flight must still be written',
     );
     assert.ok(
       committedDates.includes('02/05/2028'),
-      'a save enqueued after the clear began must still reach IndexedDB'
+      'a save enqueued after the clear began must still reach IndexedDB',
     );
     assert.ok(
       committedDates.indexOf('01/05/2028') < committedDates.indexOf('02/05/2028'),
-      'queued writes must stay serialised in arrival order'
+      'queued writes must stay serialised in arrival order',
     );
   } finally {
     if (prevWindow === undefined) {
@@ -961,7 +965,7 @@ test('backup and restore drill restores full hub state, tracked targets, and sav
         players: [],
         staff: [],
         localStorageCompacted: true,
-      })
+      }),
     );
 
     const target: RecruitmentTarget = {
@@ -993,7 +997,11 @@ test('backup and restore drill restores full hub state, tracked targets, and sav
     assert.ok(backup);
     const parsed = JSON.parse(backup);
     assert.equal(parsed.backupFormatVersion, 2);
-    assert.equal(parsed.players.length, 1, 'export must use full IndexedDB state, not compacted localStorage');
+    assert.equal(
+      parsed.players.length,
+      1,
+      'export must use full IndexedDB state, not compacted localStorage',
+    );
     assert.equal(parsed.staff.length, 1);
     assert.equal(parsed.trackedScoutTargets.length, 1);
     assert.equal(parsed.saveHistory.length, 1);

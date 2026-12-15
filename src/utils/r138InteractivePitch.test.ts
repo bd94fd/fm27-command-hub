@@ -14,9 +14,7 @@ import { PitchInspectStrip } from '../components/PitchInspectStrip';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
 import { InteractivePitchBuilder } from '../components/InteractivePitchBuilder';
 
-function makePlayer(
-  overrides: Partial<PlayerRecord> & { id: string; name: string }
-): PlayerRecord {
+function makePlayer(overrides: Partial<PlayerRecord> & { id: string; name: string }): PlayerRecord {
   return {
     number: 9,
     position: 'ST (C)',
@@ -136,14 +134,36 @@ test('R138: abbreviatePitchRole and buildPitchTileLensBadge cover all 4 pitch le
 });
 
 test('R138: findPositionCoverPlayers ranks natural cover first and excludes starter and trialists', () => {
-  const starter = makePlayer({ id: 'st1', name: 'Starter Striker', position: 'ST (C)', ability: 4.0 });
-  const backup = makePlayer({ id: 'st2', name: 'Backup Striker', position: 'ST (C)', ability: 3.5 });
-  const trialist = makePlayer({ id: 'tr1', name: 'Trial Striker', position: 'ST (C)', ability: 4.5, onTrial: true });
+  const starter = makePlayer({
+    id: 'st1',
+    name: 'Starter Striker',
+    position: 'ST (C)',
+    ability: 4.0,
+  });
+  const backup = makePlayer({
+    id: 'st2',
+    name: 'Backup Striker',
+    position: 'ST (C)',
+    ability: 3.5,
+  });
+  const trialist = makePlayer({
+    id: 'tr1',
+    name: 'Trial Striker',
+    position: 'ST (C)',
+    ability: 4.5,
+    onTrial: true,
+  });
   const gk = makePlayer({ id: 'gk1', name: 'Club Keeper', position: 'GK', ability: 4.0 });
 
   const cover = findPositionCoverPlayers([starter, gk, trialist, backup], makeSlot(starter));
-  assert.equal(cover.some((c) => c.player.id === 'st1'), false);
-  assert.equal(cover.some((c) => c.player.id === 'tr1'), false);
+  assert.equal(
+    cover.some((c) => c.player.id === 'st1'),
+    false,
+  );
+  assert.equal(
+    cover.some((c) => c.player.id === 'tr1'),
+    false,
+  );
   assert.equal(cover[0]?.player.id, 'st2');
   assert.equal(cover[0]?.isNaturalPosition, true);
 });
@@ -158,7 +178,7 @@ test('R138: PitchInspectStrip renders View Card and Cover (N) 1-tap actions with
       onViewCard: () => undefined,
       onOpenCover: () => undefined,
       onJumpToEditor: () => undefined,
-    })
+    }),
   );
   assert.match(html, /View Card/);
   assert.match(html, /Cover \(3\)/);
@@ -179,7 +199,7 @@ test('R138: PitchPositionCoverSheet renders covering players with Swap into XI a
       candidates,
       onSwapIntoSlot: () => undefined,
       onSelectPlayer: () => undefined,
-    })
+    }),
   );
   assert.match(html, /Position Depth &amp; Cover/);
   assert.match(html, /Kobe Maes/);
@@ -211,7 +231,7 @@ test('R138: InteractivePitchBuilder renders Tactic Pulse Strip (IP/OOP + Setup) 
       onChangeCustomSlots: () => undefined,
       onChangeApplyToAnalystOnly: () => undefined,
       onSelectPlayer: () => undefined,
-    })
+    }),
   );
 
   // Tactic Pulse Strip
@@ -230,7 +250,7 @@ test('R138: InteractivePitchBuilder renders Tactic Pulse Strip (IP/OOP + Setup) 
 test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstructions into >= 36px mobile drawers while keeping desktop inline', () => {
   const warRoom = readFileSync(
     new URL('../components/TacticalWarRoom.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   // Independent mobile disclosure state + auto-reset on sub-tab switch
@@ -238,7 +258,7 @@ test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstr
   assert.match(warRoom, /const \[showMobilePlayCheck, setShowMobilePlayCheck\] = useState/);
   assert.match(
     warRoom,
-    /useEffect\(\(\) => \{\s*setShowMobileLastMatch\(false\);\s*setShowMobilePlayCheck\(false\);\s*\}, \[subTab\]\);/
+    /useEffect\(\(\) => \{\s*setShowMobileLastMatch\(false\);\s*setShowMobilePlayCheck\(false\);\s*\}, \[subTab\]\);/,
   );
 
   // Pitch builder remains first on mobile above the fold
@@ -247,11 +267,11 @@ test('R151: Tactics & Corners collapses LastMatchTacticBlueprint and PlayVsInstr
   // Mobile drawer toggles use >= 40px height, aria-expanded, and Lucide ChevronDown/ChevronUp
   assert.match(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*md:hidden[^>]*min-h-\[40px\]/
+    /<button[^>]*aria-expanded=\{showMobileLastMatch\}[^>]*md:hidden[^>]*min-h-\[40px\]/,
   );
   assert.match(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*md:hidden[^>]*min-h-\[40px\]/
+    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*md:hidden[^>]*min-h-\[40px\]/,
   );
   assert.match(warRoom, /import \{[^}]*ChevronDown[^}]*ChevronUp[^}]*\} from 'lucide-react'/s);
 

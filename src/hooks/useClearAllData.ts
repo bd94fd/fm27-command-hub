@@ -45,7 +45,7 @@ export async function runClearAllData(
     | 'onResetNonce'
     | 'showToast'
   >,
-  deps: ClearAllDataDeps = {}
+  deps: ClearAllDataDeps = {},
 ): Promise<boolean> {
   const {
     pauseAutosave,

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseNavigationParams } from './navigationUrl';
-import { CANONICAL_LABELS, PANEL_LABELS, sectionHref, sectionLabel, TAB_LABELS } from './sectionLabels';
+import {
+  CANONICAL_LABELS,
+  PANEL_LABELS,
+  sectionHref,
+  sectionLabel,
+  TAB_LABELS,
+} from './sectionLabels';
 
 test('every tab has a readable canonical name', () => {
   for (const tab of ['sync', 'squad', 'tactics', 'recruitment', 'matches', 'staff']) {

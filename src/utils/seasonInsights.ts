@@ -77,9 +77,7 @@ export function estimateExpectedPoints(xgFor: number, xgAgainst: number): number
  * Computes Match Momentum & xG Story (Actual vs Expected Points, Finishing & Defensive Deltas)
  * strictly from real synced match records.
  */
-export function buildMatchMomentumSummary(
-  matches: MatchLogEntry[]
-): MatchMomentumSummary | null {
+export function buildMatchMomentumSummary(matches: MatchLogEntry[]): MatchMomentumSummary | null {
   if (!matches || matches.length === 0) return null;
 
   let actualPoints = 0;
@@ -117,14 +115,11 @@ export function buildMatchMomentumSummary(
   }
 
   const pointsDelta = Number((actualPoints - expectedPoints).toFixed(1));
-  const finishingDelta =
-    matchesWithXg > 0 ? Number((xgGoalsFor - xGFor).toFixed(2)) : 0;
-  const defensiveDelta =
-    matchesWithXg > 0 ? Number((xGAgainst - xgGoalsAgainst).toFixed(2)) : 0;
+  const finishingDelta = matchesWithXg > 0 ? Number((xgGoalsFor - xGFor).toFixed(2)) : 0;
+  const defensiveDelta = matchesWithXg > 0 ? Number((xGAgainst - xgGoalsAgainst).toFixed(2)) : 0;
 
   let verdictTitle = 'Results Match Underlying Performance';
-  let verdictDetail =
-    'Your points return tracks closely with the chances created and conceded.';
+  let verdictDetail = 'Your points return tracks closely with the chances created and conceded.';
 
   if (matchesWithXg === 0) {
     verdictTitle = 'Scoreline Form Tracked (No xG Data Yet)';
@@ -164,9 +159,7 @@ export function buildMatchMomentumSummary(
 /**
  * Builds a per-season Season Chronicle (W-D-L, goals, clean sheets, longest unbeaten run, biggest win).
  */
-export function buildSeasonChronicle(
-  matches: MatchLogEntry[]
-): SeasonChronicleEntry[] {
+export function buildSeasonChronicle(matches: MatchLogEntry[]): SeasonChronicleEntry[] {
   if (!matches || matches.length === 0) return [];
 
   const bySeason = new Map<string, MatchLogEntry[]>();

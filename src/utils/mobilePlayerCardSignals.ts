@@ -167,7 +167,7 @@ export function buildAllPlayerCardSignals({
  */
 export function buildPlayerCardSignals(
   input: PlayerCardSignalInput,
-  options?: { maxSignals?: number }
+  options?: { maxSignals?: number },
 ): PlayerCardSignal[] {
   const limit = options?.maxSignals ?? MAX_MOBILE_CARD_SIGNALS;
   return buildAllPlayerCardSignals(input).slice(0, limit);

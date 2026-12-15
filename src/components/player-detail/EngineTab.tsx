@@ -57,14 +57,14 @@ export function EngineTab({
         squadPlayers,
         divisionBenchmarks,
         effectiveIpRole,
-        effectiveOopRole
+        effectiveOopRole,
       ),
-    [player, squadPlayers, divisionBenchmarks, effectiveIpRole, effectiveOopRole]
+    [player, squadPlayers, divisionBenchmarks, effectiveIpRole, effectiveOopRole],
   );
 
   const progressionSeries = useMemo(
     () => buildPlayerProgressionSeries(player.uid, loadProgressionArchive()),
-    [player.uid]
+    [player.uid],
   );
 
   return (
@@ -96,9 +96,7 @@ export function EngineTab({
           </div>
         )}
         {roleProfile.watchOut && (
-          <p className="type-body text-amber-200/90 leading-snug">
-            {roleProfile.watchOut}
-          </p>
+          <p className="type-body text-amber-200/90 leading-snug">{roleProfile.watchOut}</p>
         )}
       </div>
 
@@ -140,7 +138,7 @@ export function EngineTab({
           badge={
             <span
               className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${durabilityBadgeClass(
-                analysis.physical.durability.tier
+                analysis.physical.durability.tier,
               )}`}
             >
               {analysis.physical.durability.tier}
@@ -224,10 +222,7 @@ export function EngineTab({
             <AttributeRadarChart player={player} comparePlayer={resolvedComparePlayer} />
           </div>
         </div>
-        <PlayerProgressionSparkline
-          points={progressionSeries}
-          playerName={player.name}
-        />
+        <PlayerProgressionSparkline points={progressionSeries} playerName={player.name} />
       </div>
     </div>
   );

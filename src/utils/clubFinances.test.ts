@@ -71,7 +71,7 @@ test('resolveCanonicalBalanceNum obeys strict priority order (finances > monthly
       metaBalance: -802_000,
       balanceLabel: '-£900K',
     }),
-    -749_000
+    -749_000,
   );
 
   assert.equal(
@@ -82,12 +82,12 @@ test('resolveCanonicalBalanceNum obeys strict priority order (finances > monthly
       ],
       metaBalance: -802_000,
     }),
-    -760_000
+    -760_000,
   );
 
   assert.equal(
     resolveCanonicalBalanceNum({ metaBalance: -802_000, balanceLabel: '-£900K' }),
-    -802_000
+    -802_000,
   );
 
   assert.equal(resolveCanonicalBalanceNum({ balanceLabel: '-£900K' }), -900_000);
@@ -130,10 +130,7 @@ test('resolveCanonicalClubFinances produces unified balance, wage compliance, an
   assert.equal(resolved.balanceLabel, '-£240K');
   assert.equal(resolved.isInDebt, true);
   assert.equal(resolved.wageComplianceSeverity, 'minor_over');
-  assert.equal(
-    resolved.wageComplianceLabel,
-    formatWageComplianceSummary(10_257, 10_203)
-  );
+  assert.equal(resolved.wageComplianceLabel, formatWageComplianceSummary(10_257, 10_203));
   assert.equal(resolved.monthlyBurnRate, 30_000);
   assert.equal(resolved.monthlyBurnLabel, '£30,000/mo');
   assert.equal(resolved.runwayStatus, 'Warning');
@@ -149,10 +146,7 @@ test('computeSquadWageSubtotal labels a partial sum and never claims club payrol
   const partial = computeSquadWageSubtotal([1200, null, undefined]);
   assert.equal(partial.knownWeekly, 1200);
   assert.equal(partial.missingWageCount, 2);
-  assert.equal(
-    partial.label,
-    '£1,200/wk known (2 of 3 with no weekly wage — youth/amateur/loan)'
-  );
+  assert.equal(partial.label, '£1,200/wk known (2 of 3 with no weekly wage — youth/amateur/loan)');
 
   assert.equal(computeSquadWageSubtotal([]).label, '--');
   assert.equal(computeSquadWageSubtotal(null).label, '--');
@@ -178,12 +172,9 @@ test('parseWageSpendTriple scales K/M suffixes and supports both /wk and legacy 
 
   assert.equal(
     formatWageComplianceSummary(248_000, 273_800, '€'),
-    '€248,000 / €273,800/wk (+€25,800/wk)'
+    '€248,000 / €273,800/wk (+€25,800/wk)',
   );
-  assert.equal(
-    formatWageComplianceSummary(10_257, 10_203, '£'),
-    '£10,257 / £10,203/wk (-£54/wk)'
-  );
+  assert.equal(formatWageComplianceSummary(10_257, 10_203, '£'), '£10,257 / £10,203/wk (-£54/wk)');
   assert.equal(formatWageComplianceSummary(null, null, '€'), '--');
 });
 
@@ -236,7 +227,7 @@ test('buildClubFinancesPanel assembles cash, payroll, and sponsorship rows', () 
   assert.equal(panel.payroll.staffMissingWageCount, 1);
   assert.equal(
     panel.payroll.squadWageSubtotalLabel,
-    '£2,000/wk known (1 of 3 with no weekly wage — youth/amateur/loan)'
+    '£2,000/wk known (1 of 3 with no weekly wage — youth/amateur/loan)',
   );
   assert.equal(panel.payroll.squadWageMissingCount, 1);
 
@@ -287,7 +278,7 @@ test('buildSponsorshipPanelRows is the shared UI/Analyst row formatter', () => {
         end: '2032-08-31',
         dates_reordered: true,
       },
-    ]) ?? []
+    ]) ?? [],
   );
 
   assert.deepEqual(rows, [
@@ -364,7 +355,7 @@ test('money and attribute formatting stay in one place', () => {
     if (
       !isMoneyHome &&
       /function format(?:ClubMoney|SignedClubMoney|WeeklyAmount|CompactMoney|CompactMoneyDelta|WeeklyExact|WeeklyMoney)\b/.test(
-        text
+        text,
       )
     ) {
       offenders.push(`${rel} defines its own compact or weekly money formatter`);
@@ -513,7 +504,7 @@ test('buildCashflowLedgerSummary computes Money In/Out, non-wage costs, lump-sum
   assert.equal(ledger.latest?.netTransfersLabel, '+£10K in');
   assert.deepEqual(
     ledger.lumpSumMonths.map((m) => m.monthLabel),
-    ['Apr 2027', 'May 2027']
+    ['Apr 2027', 'May 2027'],
   );
   assert.ok(ledger.analystSummaryLine?.includes('Cashflow (Aug 2027): In £32K, Out £151K'));
   assert.ok(ledger.analystSummaryLine?.includes('Lump-Sum Income Months'));
@@ -552,5 +543,3 @@ test('buildClubFinancesPanel computes combinedKnownWeeklyPayroll when both playe
   assert.equal(missingStaff.payroll.combinedKnownWeeklyPayroll, null);
   assert.equal(missingStaff.payroll.combinedKnownWeeklyPayrollLabel, '--');
 });
-
-

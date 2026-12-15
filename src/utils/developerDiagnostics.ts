@@ -28,9 +28,7 @@ function browserSearch(): string {
   return window.location.search || '';
 }
 
-export function hasDeveloperDiagnosticsQueryParam(
-  search: string = browserSearch()
-): boolean {
+export function hasDeveloperDiagnosticsQueryParam(search: string = browserSearch()): boolean {
   if (!search) return false;
   const params = new URLSearchParams(search);
   return (params.get('dev') || '').trim() === '1';
@@ -38,7 +36,7 @@ export function hasDeveloperDiagnosticsQueryParam(
 
 export function isDeveloperDiagnosticsEnabled(
   storage: DeveloperDiagnosticsStorage | null = browserStorage(),
-  search: string = browserSearch()
+  search: string = browserSearch(),
 ): boolean {
   if (sessionOverride !== null) return sessionOverride;
   if (hasDeveloperDiagnosticsQueryParam(search)) return true;
@@ -56,7 +54,7 @@ function notifyPreferenceListeners(): void {
 
 export function setDeveloperDiagnosticsEnabled(
   enabled: boolean,
-  storage: DeveloperDiagnosticsStorage | null = browserStorage()
+  storage: DeveloperDiagnosticsStorage | null = browserStorage(),
 ): void {
   sessionOverride = enabled;
   try {
@@ -73,14 +71,12 @@ export function setDeveloperDiagnosticsEnabled(
     window.dispatchEvent(
       new CustomEvent('fm27-developer-diagnostics-preference', {
         detail: { enabled },
-      })
+      }),
     );
   }
 }
 
-export function subscribeDeveloperDiagnosticsPreference(
-  listener: () => void
-): () => void {
+export function subscribeDeveloperDiagnosticsPreference(listener: () => void): () => void {
   preferenceListeners.add(listener);
   return () => preferenceListeners.delete(listener);
 }

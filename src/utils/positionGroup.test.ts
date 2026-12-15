@@ -1,15 +1,26 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  classifyPositionGroup,
-  matchesPositionGroup,
-} from './positionGroup';
+import { classifyPositionGroup, matchesPositionGroup } from './positionGroup';
 
 describe('positionGroup canonical classifier', () => {
   it('classifies single-position tokens across GK, DEF, MID, and FWD', () => {
     assert.equal(classifyPositionGroup('GK'), 'GK');
 
-    for (const defPos of ['DC', 'DL', 'DR', 'CB', 'LB', 'RB', 'WB', 'WBL', 'WBR', 'WB (R)', 'D (C)', 'D (L)', 'D (R)']) {
+    for (const defPos of [
+      'DC',
+      'DL',
+      'DR',
+      'CB',
+      'LB',
+      'RB',
+      'WB',
+      'WBL',
+      'WBR',
+      'WB (R)',
+      'D (C)',
+      'D (L)',
+      'D (R)',
+    ]) {
       assert.equal(classifyPositionGroup(defPos), 'DEF', `Expected DEF for ${defPos}`);
     }
 
@@ -17,7 +28,20 @@ describe('positionGroup canonical classifier', () => {
       assert.equal(classifyPositionGroup(fwdPos), 'FWD', `Expected FWD for ${fwdPos}`);
     }
 
-    for (const midPos of ['DM', 'MC', 'CM', 'ML', 'MR', 'M (C)', 'AMC', 'AM (C)', 'AML', 'AMR', 'LW', 'RW']) {
+    for (const midPos of [
+      'DM',
+      'MC',
+      'CM',
+      'ML',
+      'MR',
+      'M (C)',
+      'AMC',
+      'AM (C)',
+      'AML',
+      'AMR',
+      'LW',
+      'RW',
+    ]) {
       assert.equal(classifyPositionGroup(midPos), 'MID', `Expected MID for ${midPos}`);
     }
   });
@@ -33,11 +57,23 @@ describe('positionGroup canonical classifier', () => {
   });
 
   it('supports wingersAsForward for wide attacking midfielders and wingers while keeping central AM as MID', () => {
-    for (const wingerPos of ['AML', 'AMR', 'LW', 'RW', 'AM (L)', 'AM (R)', 'AM (RL)', 'AM (LC)', 'AM (RC)', 'AMR / AML', 'AM (RL), ST (C)']) {
+    for (const wingerPos of [
+      'AML',
+      'AMR',
+      'LW',
+      'RW',
+      'AM (L)',
+      'AM (R)',
+      'AM (RL)',
+      'AM (LC)',
+      'AM (RC)',
+      'AMR / AML',
+      'AM (RL), ST (C)',
+    ]) {
       assert.equal(
         classifyPositionGroup(wingerPos, { wingersAsForward: true }),
         'FWD',
-        `Expected FWD with wingersAsForward for ${wingerPos}`
+        `Expected FWD with wingersAsForward for ${wingerPos}`,
       );
     }
 

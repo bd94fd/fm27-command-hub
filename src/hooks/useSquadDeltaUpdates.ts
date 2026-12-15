@@ -37,9 +37,7 @@ export function useSquadDeltaUpdates({
   const applyPlayerUpdates = useCallback((updates: PlayerAutoUpdate[]) => {
     if (!updates || updates.length === 0) return;
     void import('../utils/tacticalAnalystContext').then(({ applyAnalystPlayerUpdates }) => {
-      depsRef.current.setPlayers(
-        (prev) => applyAnalystPlayerUpdates(prev, updates).updatedPlayers
-      );
+      depsRef.current.setPlayers((prev) => applyAnalystPlayerUpdates(prev, updates).updatedPlayers);
     });
   }, []);
 

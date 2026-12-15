@@ -48,18 +48,24 @@ test('ANALYTICS_DECK_TABS defines 5 unique non-duplicate analytics deck views (R
 });
 
 test('expandFmPositionKeys parses flat and bracketed FM27 positions without conflating LM/LWB (R134)', () => {
-  assert.deepEqual(
-    Array.from(expandFmPositionKeys('D/WB (RL)')).sort(),
-    ['DL', 'DR', 'WBL', 'WBR']
-  );
-  assert.deepEqual(
-    Array.from(expandFmPositionKeys('MR, ML, AML, AMR')).sort(),
-    ['AML', 'AMR', 'ML', 'MR']
-  );
-  assert.deepEqual(
-    Array.from(expandFmPositionKeys('M/AM (LC)')).sort(),
-    ['AMC', 'AML', 'MC', 'ML']
-  );
+  assert.deepEqual(Array.from(expandFmPositionKeys('D/WB (RL)')).sort(), [
+    'DL',
+    'DR',
+    'WBL',
+    'WBR',
+  ]);
+  assert.deepEqual(Array.from(expandFmPositionKeys('MR, ML, AML, AMR')).sort(), [
+    'AML',
+    'AMR',
+    'ML',
+    'MR',
+  ]);
+  assert.deepEqual(Array.from(expandFmPositionKeys('M/AM (LC)')).sort(), [
+    'AMC',
+    'AML',
+    'MC',
+    'ML',
+  ]);
   assert.deepEqual(Array.from(expandFmPositionKeys('D (C)')), ['DC']);
   assert.deepEqual(Array.from(expandFmPositionKeys('ST (C)')), ['ST']);
 });
@@ -79,9 +85,21 @@ test('buildPitchZoneHeatmap classifies all 14 FM27 zones including LM, RM, LWB, 
       ability: 3.0,
     }),
     makePlayer({ id: 'dm1', name: 'Anchor One', position: 'DM', ability: 2.0 }),
-    makePlayer({ id: 'st1', name: 'Striker One', position: 'ST (C)', secondaryPositions: ['ST', 'AML'], ability: 4.0 }),
+    makePlayer({
+      id: 'st1',
+      name: 'Striker One',
+      position: 'ST (C)',
+      secondaryPositions: ['ST', 'AML'],
+      ability: 4.0,
+    }),
     makePlayer({ id: 'st2', name: 'Striker Two', position: 'ST', ability: 2.5 }),
-    makePlayer({ id: 'trial1', name: 'Trialist Forward', position: 'ST', ability: 4.5, onTrial: true }),
+    makePlayer({
+      id: 'trial1',
+      name: 'Trialist Forward',
+      position: 'ST',
+      ability: 4.5,
+      onTrial: true,
+    }),
   ];
 
   const zones = buildPitchZoneHeatmap(squad);
@@ -227,7 +245,13 @@ test('buildWageValueRows excludes £0/missing wages and classifies bargain/fair/
     makePlayer({ id: 'bargain', name: 'Bargain Gem', wagePw: 200, rating: 7.4 }),
     makePlayer({ id: 'fair', name: 'Fair Starter', wagePw: 500, rating: 7.0 }),
     makePlayer({ id: 'heavy', name: 'Heavy Earner', wagePw: 1500, rating: 6.7 }),
-    makePlayer({ id: 'star-fallback', name: 'Unplayed Star', wagePw: 400, rating: null, ability: 4.0 }),
+    makePlayer({
+      id: 'star-fallback',
+      name: 'Unplayed Star',
+      wagePw: 400,
+      rating: null,
+      ability: 4.0,
+    }),
     makePlayer({ id: 'zero-wage', name: 'Youth Amateur', wagePw: 0, rating: 7.5 }),
   ];
 
@@ -269,18 +293,51 @@ function makeMatch(overrides: Partial<MatchLogEntry>): MatchLogEntry {
 
 test('buildMatchdayXgPulse keeps competitive League/Cup fixtures only and excludes friendlies (R89)', () => {
   const matches = [
-    makeMatch({ id: 'fr1', competition: 'Friendly', opponent: 'Preseason XI', xGFor: 3.5, xGAgainst: 0.2 }),
-    makeMatch({ id: 'lg1', competition: 'Belgian National 1', opponent: 'Tienen', result: 'W', xGFor: 2.1, xGAgainst: 0.7 }),
-    makeMatch({ id: 'lg2', competition: 'Belgian National 1', opponent: 'Knokke', result: 'D', xGFor: 1.1, xGAgainst: 1.0 }),
-    makeMatch({ id: 'cup1', competition: 'Croky Cup', opponent: 'Gent', result: 'L', xGFor: 0.5, xGAgainst: 1.9 }),
-    makeMatch({ id: 'no-xg', competition: 'Belgian National 1', opponent: 'Missing', xGFor: null, xGAgainst: null }),
+    makeMatch({
+      id: 'fr1',
+      competition: 'Friendly',
+      opponent: 'Preseason XI',
+      xGFor: 3.5,
+      xGAgainst: 0.2,
+    }),
+    makeMatch({
+      id: 'lg1',
+      competition: 'Belgian National 1',
+      opponent: 'Tienen',
+      result: 'W',
+      xGFor: 2.1,
+      xGAgainst: 0.7,
+    }),
+    makeMatch({
+      id: 'lg2',
+      competition: 'Belgian National 1',
+      opponent: 'Knokke',
+      result: 'D',
+      xGFor: 1.1,
+      xGAgainst: 1.0,
+    }),
+    makeMatch({
+      id: 'cup1',
+      competition: 'Croky Cup',
+      opponent: 'Gent',
+      result: 'L',
+      xGFor: 0.5,
+      xGAgainst: 1.9,
+    }),
+    makeMatch({
+      id: 'no-xg',
+      competition: 'Belgian National 1',
+      opponent: 'Missing',
+      xGFor: null,
+      xGAgainst: null,
+    }),
   ];
 
   const pulse = buildMatchdayXgPulse(matches, 10);
   assert.equal(pulse.length, 3);
   assert.deepEqual(
     pulse.map((p) => p.match.id),
-    ['lg1', 'lg2', 'cup1']
+    ['lg1', 'lg2', 'cup1'],
   );
   assert.equal(pulse[0].xgDiff, 1.4);
   assert.equal(pulse[0].dominance, 'dominated');

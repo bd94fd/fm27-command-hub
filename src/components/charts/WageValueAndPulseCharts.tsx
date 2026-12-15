@@ -24,10 +24,7 @@ interface WageValueChartProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const TIER_STYLE: Record<
-  WageValueTier,
-  { badge: string; bar: string; label: string }
-> = {
+const TIER_STYLE: Record<WageValueTier, { badge: string; bar: string; label: string }> = {
   bargain: {
     badge: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
     bar: 'bg-emerald-500',
@@ -45,10 +42,7 @@ const TIER_STYLE: Record<
   },
 };
 
-export const WageValueChart: React.FC<WageValueChartProps> = ({
-  players,
-  onSelectPlayer,
-}) => {
+export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelectPlayer }) => {
   const { currencySymbol } = useCurrency();
   const [view, setView] = useState<'best' | 'heavy'>('best');
   const wageTablist = useRovingTablist<'best' | 'heavy'>({
@@ -74,11 +68,10 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            Wage Value-for-Money
-          </h3>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Wage Value-for-Money</h3>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) — tap to inspect
+            Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) —
+            tap to inspect
           </p>
         </div>
 
@@ -118,7 +111,8 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
             No paid squad wages decoded yet
           </p>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Players with missing or {formatExactMoney(0, currencySymbol)} wages are excluded so value scores stay honest.
+            Players with missing or {formatExactMoney(0, currencySymbol)} wages are excluded so
+            value scores stay honest.
           </p>
         </div>
       ) : (
@@ -183,23 +177,16 @@ const RESULT_PILL: Record<'W' | 'D' | 'L', string> = {
   L: 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40',
 };
 
-export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
-  matches,
-}) => {
+export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({ matches }) => {
   const pulse = useMemo(() => buildMatchdayXgPulse(matches, 10), [matches]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   if (pulse.length === 0) return null;
 
   const activeIndex =
-    selectedIndex !== null && selectedIndex < pulse.length
-      ? selectedIndex
-      : pulse.length - 1;
+    selectedIndex !== null && selectedIndex < pulse.length ? selectedIndex : pulse.length - 1;
   const activeItem = pulse[activeIndex];
-  const maxAbsDiff = Math.max(
-    1.0,
-    ...pulse.map((item) => Math.abs(item.xgDiff))
-  );
+  const maxAbsDiff = Math.max(1.0, ...pulse.map((item) => Math.abs(item.xgDiff)));
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
@@ -224,7 +211,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
             const isSelected = idx === activeIndex;
             const barHeightPct = Math.min(
               100,
-              Math.max(14, (Math.abs(item.xgDiff) / maxAbsDiff) * 100)
+              Math.max(14, (Math.abs(item.xgDiff) / maxAbsDiff) * 100),
             );
             const isPositive = item.xgDiff >= 0;
             return (

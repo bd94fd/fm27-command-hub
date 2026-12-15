@@ -23,12 +23,14 @@ const player = (overrides: Partial<PlayerRecord> = {}): PlayerRecord =>
     ...overrides,
   }) as PlayerRecord;
 
-const advice = (overrides: {
-  monthsLeft?: number | null;
-  verdict?: string;
-  recommendedMove?: string;
-  player?: Partial<PlayerRecord>;
-} = {}): PlayerTransferAdvice =>
+const advice = (
+  overrides: {
+    monthsLeft?: number | null;
+    verdict?: string;
+    recommendedMove?: string;
+    player?: Partial<PlayerRecord>;
+  } = {},
+): PlayerTransferAdvice =>
   ({
     player: player(overrides.player),
     squadTier: 'senior',
@@ -75,7 +77,7 @@ test('keeps players inside the 12 month window and drops the rest', () => {
   assert.equal(summary.playerCount, 2);
   assert.deepEqual(
     summary.rows.map((row) => row.name),
-    ['Critical Man', 'Warning Man']
+    ['Critical Man', 'Warning Man'],
   );
   assert.equal(summary.criticalCount, 1);
   assert.equal(CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS, 12);
@@ -95,7 +97,7 @@ test('sorts by urgency, then by time left, then by wage', () => {
 
   assert.deepEqual(
     summary.rows.map((row) => row.name),
-    ['Nearly Gone', 'Soon High Earner', 'Soon Low Earner', 'Late Warning']
+    ['Nearly Gone', 'Soon High Earner', 'Soon Low Earner', 'Late Warning'],
   );
 });
 

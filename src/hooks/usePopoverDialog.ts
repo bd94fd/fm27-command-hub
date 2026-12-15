@@ -17,11 +17,7 @@ import {
   trapTabKey,
   type TabKeyEvent,
 } from '../utils/focusTrap';
-import {
-  isTopModalLayer,
-  pushModalLayer,
-  removeModalLayer,
-} from './useModalDialog';
+import { isTopModalLayer, pushModalLayer, removeModalLayer } from './useModalDialog';
 
 export interface PopoverElementLike {
   contains: (node: Node | null) => boolean;
@@ -46,12 +42,12 @@ export interface PopoverWindowLike {
   addEventListener: (
     type: 'keydown',
     listener: (event: PopoverKeyEventLike) => void,
-    options?: boolean | AddEventListenerOptions
+    options?: boolean | AddEventListenerOptions,
   ) => void;
   removeEventListener: (
     type: 'keydown',
     listener: (event: PopoverKeyEventLike) => void,
-    options?: boolean | EventListenerOptions
+    options?: boolean | EventListenerOptions,
   ) => void;
   requestAnimationFrame?: (callback: () => void) => number;
   cancelAnimationFrame?: (handle: number) => void;
@@ -65,12 +61,12 @@ export interface PopoverDocumentLike {
   addEventListener: (
     type: 'mousedown' | 'touchstart' | 'focusin',
     listener: (event: PopoverPointerEventLike) => void,
-    options?: boolean | AddEventListenerOptions
+    options?: boolean | AddEventListenerOptions,
   ) => void;
   removeEventListener: (
     type: 'mousedown' | 'touchstart' | 'focusin',
     listener: (event: PopoverPointerEventLike) => void,
-    options?: boolean | EventListenerOptions
+    options?: boolean | EventListenerOptions,
   ) => void;
 }
 

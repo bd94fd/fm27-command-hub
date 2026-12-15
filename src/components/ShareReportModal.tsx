@@ -4,20 +4,10 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import {
-  Download,
-  FileText,
-  Image as ImageIcon,
-  Link2,
-  Printer,
-  Share2,
-} from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, Link2, Printer, Share2 } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
-import {
-  buildFinancesPanelFromSave,
-  type ClubFinancesPanelData,
-} from '../utils/clubFinances';
+import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -99,19 +89,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             balanceLabel,
             wageSpendLabel,
           }),
-    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel]
+    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel],
   );
 
   const context: ReportContext = useMemo(
     () => ({ clubName, saveDate, players, staff, matches, finances: resolvedFinances }),
-    [clubName, saveDate, players, staff, matches, resolvedFinances]
+    [clubName, saveDate, players, staff, matches, resolvedFinances],
   );
 
   const cardModel = useMemo(() => buildReportCardModel(context, kind), [context, kind]);
   const cardSvg = useMemo(() => buildReportCardSvg(cardModel), [cardModel]);
   const previewSrc = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
-    [cardSvg]
+    [cardSvg],
   );
   const shareSummary = useMemo(() => buildShareSummary(context), [context]);
   const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
@@ -169,7 +159,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         url,
       });
       if (outcome === 'shared') notify('Club summary link shared.');
-      else if (outcome === 'copied') notify('Read-only club summary link copied to your clipboard.');
+      else if (outcome === 'copied')
+        notify('Read-only club summary link copied to your clipboard.');
       else if (outcome === 'failed')
         notify('Could not copy the link. Select it below instead.', 'error');
     } finally {
@@ -326,9 +317,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             ))}
           </ul>
           <p className="type-body text-slate-400">
-            The link carries this summary inside the address, so it works without a server.
-            Anyone you send it to sees a read-only page and nothing is written to their save or
-            yours.
+            The link carries this summary inside the address, so it works without a server. Anyone
+            you send it to sees a read-only page and nothing is written to their save or yours.
           </p>
           {shareUrl && (
             <div className="space-y-1.5">

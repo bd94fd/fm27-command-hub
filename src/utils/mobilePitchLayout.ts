@@ -61,14 +61,16 @@ function isPositiveFinite(value: number | undefined): value is number {
  */
 export function resolveMobilePitchCoordinates(
   nodes: MobilePitchCoord[],
-  options: MobilePitchLayoutOptions = {}
+  options: MobilePitchLayoutOptions = {},
 ): Map<string, { x: number; y: number }> {
   const hasWidthPx = isPositiveFinite(options.pitchWidthPx);
   const hasHeightPx = isPositiveFinite(options.pitchHeightPx);
   const nodeWidthPx = isPositiveFinite(options.nodeWidthPx) ? options.nodeWidthPx : 66;
   const nodeHeightPx = isPositiveFinite(options.nodeHeightPx) ? options.nodeHeightPx : 52;
   const minGapPx =
-    typeof options.minGapPx === 'number' && Number.isFinite(options.minGapPx) && options.minGapPx >= 0
+    typeof options.minGapPx === 'number' &&
+    Number.isFinite(options.minGapPx) &&
+    options.minGapPx >= 0
       ? options.minGapPx
       : 4;
 
@@ -258,10 +260,10 @@ export function buildBenchRailPlayers(
   activeSlots: SolvedSlot[],
   activeSuspensions: ActiveSuspensionRecord[] = [],
   nextCompetitionName: string | null = null,
-  maxBench = 9
+  maxBench = 9,
 ): BenchRailEntry[] {
   const starterIds = new Set(
-    activeSlots.map((s) => s.player?.id).filter((id): id is string => Boolean(id))
+    activeSlots.map((s) => s.player?.id).filter((id): id is string => Boolean(id)),
   );
 
   const suspensionByName = new Map<string, ActiveSuspensionRecord[]>();
@@ -283,7 +285,7 @@ export function buildBenchRailPlayers(
       ...(suspensionByName.get(p.name.trim().toLowerCase()) || []),
     ];
     const bannedNextMatch = combinedBans.some((b) =>
-      isSuspensionActiveForCompetition(b, nextCompetitionName)
+      isSuspensionActiveForCompetition(b, nextCompetitionName),
     );
     if (bannedNextMatch) continue;
 
@@ -344,7 +346,7 @@ const COMPLEMENTARY_CARD_KPIS: Record<SquadViewPresetId, SquadColumnId[]> = {
  */
 export function resolveCompleteCardColumns(
   cardMetricColumns: SquadColumnId[],
-  presetId: SquadViewPresetId = 'overview'
+  presetId: SquadViewPresetId = 'overview',
 ): SquadColumnId[] {
   const unique: SquadColumnId[] = [];
   for (const col of cardMetricColumns) {

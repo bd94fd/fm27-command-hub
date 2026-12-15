@@ -12,10 +12,7 @@ import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
-import {
-  classifyStaffDepartment,
-  staffContractDaysRemaining,
-} from './staffRatings';
+import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 export interface RankableItem {
   title: string;
@@ -62,7 +59,7 @@ export function buildPlayerSearchStatus(
     | 'contractDetails'
     | 'activeSuspensions'
   >,
-  saveDate?: string | null
+  saveDate?: string | null,
 ): PlayerSearchStatus {
   const keywords: string[] = [];
   const statusLabels: string[] = [];
@@ -106,7 +103,7 @@ export function buildPlayerSearchStatus(
 
 export function buildStaffSearchKeywords(
   member: Pick<StaffRecord, 'expires' | 'role' | 'secondaryJob'>,
-  saveDate?: string | null
+  saveDate?: string | null,
 ): string[] {
   const keywords: string[] = [classifyStaffDepartment(member as StaffRecord)];
   const daysLeft = staffContractDaysRemaining(member.expires, saveDate ?? undefined);
@@ -117,7 +114,7 @@ export function buildStaffSearchKeywords(
 }
 
 export function buildScoutTargetSearchKeywords(
-  target: Pick<RecruitmentTarget, 'isFreeAgent' | 'isLoanCandidate' | 'contractExpiryMonths'>
+  target: Pick<RecruitmentTarget, 'isFreeAgent' | 'isLoanCandidate' | 'contractExpiryMonths'>,
 ): string[] {
   const keywords: string[] = [];
   if (target.isFreeAgent) {
@@ -164,7 +161,7 @@ export function scorePaletteItem(item: RankableItem, query: string): number {
 export function rankPaletteItems<T extends RankableItem>(
   items: T[],
   query: string,
-  options: RankOptions = {}
+  options: RankOptions = {},
 ): T[] {
   const { emptyLimit, totalLimit, perCategoryLimit } = { ...DEFAULTS, ...options };
   const q = normalise(query);
@@ -177,7 +174,7 @@ export function rankPaletteItems<T extends RankableItem>(
       (a, b) =>
         b.score - a.score ||
         a.item.title.length - b.item.title.length ||
-        a.item.title.localeCompare(b.item.title)
+        a.item.title.localeCompare(b.item.title),
     );
 
   const perCategory = new Map<string, number>();

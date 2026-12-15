@@ -6,14 +6,7 @@
  * history and deep links always agree with what the user sees.
  */
 
-export const NAV_TABS = [
-  'sync',
-  'squad',
-  'tactics',
-  'recruitment',
-  'matches',
-  'staff',
-] as const;
+export const NAV_TABS = ['sync', 'squad', 'tactics', 'recruitment', 'matches', 'staff'] as const;
 
 export type NavTab = (typeof NAV_TABS)[number];
 
@@ -31,10 +24,7 @@ export const HUB_PANEL_TO_VIEW: Record<HubPanel, 'chat' | 'finances' | 'journey'
   quality: 'data',
 };
 
-export const VIEW_TO_HUB_PANEL: Record<
-  'chat' | 'finances' | 'journey' | 'data',
-  HubPanel
-> = {
+export const VIEW_TO_HUB_PANEL: Record<'chat' | 'finances' | 'journey' | 'data', HubPanel> = {
   chat: 'analyst',
   finances: 'finances',
   journey: 'journey',
@@ -82,7 +72,7 @@ export function defaultPanelForTab(tab: string): string | null {
  */
 export function resolveHubPanelForDiagnostics(
   panel: HubPanel,
-  developerDiagnosticsEnabled: boolean
+  developerDiagnosticsEnabled: boolean,
 ): HubPanel {
   if (panel === 'quality' && !developerDiagnosticsEnabled) {
     return 'analyst';
@@ -131,7 +121,7 @@ export function buildSectionHistoryState(
   tab: string,
   panel: string | null | undefined,
   current: Record<string, unknown>,
-  keys: { tab: string; panel: string; sheet: string }
+  keys: { tab: string; panel: string; sheet: string },
 ): Record<string, unknown> {
   const state: Record<string, unknown> = { ...current, [keys.tab]: tab };
   delete state[keys.sheet];
@@ -149,7 +139,5 @@ export function hasExplicitNavigationTarget(search: string): boolean {
   const rawTab = (params.get('tab') || '').trim();
   const rawPanel = (params.get('panel') || '').trim();
   const rawAction = (params.get('action') || '').trim().toLowerCase();
-  return Boolean(
-    rawTab || rawPanel || rawAction === 'sync' || rawAction === 'open-fm'
-  );
+  return Boolean(rawTab || rawPanel || rawAction === 'sync' || rawAction === 'open-fm');
 }

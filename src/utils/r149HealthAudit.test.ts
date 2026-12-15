@@ -24,7 +24,7 @@ test('selectCacheKeysToPrune isolates Journey briefings from cached .fm save pay
   const briefings = Array.from({ length: 10 }, (_, idx) => {
     const key = buildSaveCacheKey(
       `${JOURNEY_BRIEFING_CACHE_PREFIX}zelzate_${idx}.fm`,
-      `1${idx}/10/2027`
+      `1${idx}/10/2027`,
     );
     assert.equal(isBriefingCacheKey(key), true);
     return {
@@ -43,13 +43,13 @@ test('selectCacheKeysToPrune isolates Journey briefings from cached .fm save pay
   const overflowBriefings = Array.from({ length: MAX_CACHED_BRIEFINGS + 2 }, (_, idx) => ({
     key: buildSaveCacheKey(
       `${JOURNEY_BRIEFING_CACHE_PREFIX}save_a.fm`,
-      `${String(idx + 1).padStart(2, '0')}/11/2027`
+      `${String(idx + 1).padStart(2, '0')}/11/2027`,
     ),
     cachedAt: `2027-11-${String(idx + 1).padStart(2, '0')}T12:00:00.000Z`,
   }));
   const briefingOverflowResult = selectCacheKeysToPrune(
     [...fullSaves, ...overflowBriefings],
-    overflowBriefings[overflowBriefings.length - 1].key
+    overflowBriefings[overflowBriefings.length - 1].key,
   );
   assert.equal(briefingOverflowResult.storeKeysToDelete.length, 2);
   assert.equal(briefingOverflowResult.storeKeysToDelete[0], overflowBriefings[0].key);
@@ -63,7 +63,7 @@ test('selectCacheKeysToPrune isolates Journey briefings from cached .fm save pay
   };
   const saveOverflowResult = selectCacheKeysToPrune(
     [...fullSaves, ...overflowBriefings, sixthSave],
-    sixthSave.key
+    sixthSave.key,
   );
   assert.deepEqual(saveOverflowResult.storeKeysToDelete, [fullSaves[0].key]);
   assert.deepEqual(saveOverflowResult.historyKeysToDelete, [fullSaves[0].key]);
@@ -100,7 +100,7 @@ test('decodeFmSaveInBrowserWorker terminates the Pyodide worker on result and al
                   warnings: [],
                 },
               },
-            })
+            }),
           );
         });
       }
@@ -138,7 +138,7 @@ test('decodeFmSaveInBrowserWorker terminates the Pyodide worker on result and al
 test('static preview HTTP 404 paths bypass redundant retries in useAnalystDispatch and explain static limits in MatchLogArchive', () => {
   const dispatchSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/hooks/useAnalystDispatch.ts'),
-    'utf8'
+    'utf8',
   );
   assert.match(dispatchSrc, /failure\.status !== 404/);
   assert.match(dispatchSrc, /keyMissing \|\| failure\.status === 404/);
@@ -146,7 +146,7 @@ test('static preview HTTP 404 paths bypass redundant retries in useAnalystDispat
 
   const matchLogSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/MatchLogArchive.tsx'),
-    'utf8'
+    'utf8',
   );
   assert.match(matchLogSrc, /res\.status === 404/);
 });

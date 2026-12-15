@@ -49,7 +49,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
         if (idRef.current !== null) onDismiss(idRef.current);
       }, ms);
     },
-    [clearTimer, onDismiss]
+    [clearTimer, onDismiss],
   );
 
   useEffect(() => {

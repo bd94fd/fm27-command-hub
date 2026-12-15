@@ -23,10 +23,7 @@ interface PitchZoneHeatmapProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
-const HEALTH_STYLE: Record<
-  PitchZoneHealth,
-  { card: string; badge: string; label: string }
-> = {
+const HEALTH_STYLE: Record<PitchZoneHealth, { card: string; badge: string; label: string }> = {
   strong: {
     card: 'bg-emerald-500/20 border-emerald-500/50 text-emerald-100',
     badge: 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40',
@@ -49,10 +46,7 @@ const HEALTH_STYLE: Record<
   },
 };
 
-export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({
-  players,
-  onSelectPlayer,
-}) => {
+export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onSelectPlayer }) => {
   const { currencySymbol } = useCurrency();
   const zones = useMemo(() => buildPitchZoneHeatmap(players), [players]);
   const zoneByCode = useMemo(() => {
@@ -187,7 +181,8 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({
                         {p.name}
                       </div>
                       <div className="text-micro font-mono text-slate-500 dark:text-slate-400 truncate">
-                        {p.position} · {formatAge(p.age)}y · {formatWeeklyWage(p.wagePw, currencySymbol)}
+                        {p.position} · {formatAge(p.age)}y ·{' '}
+                        {formatWeeklyWage(p.wagePw, currencySymbol)}
                       </div>
                     </div>
                     <span className="font-mono text-xs font-bold text-amber-500 shrink-0 tabular-nums">

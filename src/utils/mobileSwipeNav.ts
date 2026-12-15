@@ -30,12 +30,7 @@ export const MOBILE_PRIMARY_SECTION_ORDER = [
  * AI Analyst (1 tap in top header) plus club administration sections
  * kept 1 tap away via live Hub cards and the Menu drawer (R135/R192/R193).
  */
-export const MOBILE_SECONDARY_SECTION_ORDER = [
-  'analyst',
-  'staff',
-  'finances',
-  'journey',
-] as const;
+export const MOBILE_SECONDARY_SECTION_ORDER = ['analyst', 'staff', 'finances', 'journey'] as const;
 
 /**
  * Full 9-section mobile quick-jump order (5 everyday + Analyst + 3 club admin)
@@ -71,9 +66,7 @@ export const MOBILE_SECTION_DESTINATIONS: Readonly<
   journey: { id: 'journey', label: CANONICAL_LABELS.journey, tab: 'sync', hubPanel: 'journey' },
 };
 
-export function isPrimaryMobileSectionId(
-  id: MobileSectionId
-): id is MobilePrimarySectionId {
+export function isPrimaryMobileSectionId(id: MobileSectionId): id is MobilePrimarySectionId {
   return (MOBILE_PRIMARY_SECTION_ORDER as readonly string[]).includes(id);
 }
 
@@ -81,7 +74,7 @@ export function isPrimaryMobileSectionId(
 export function resolveActiveMobileSectionId(
   mobileHomeOpen: boolean,
   activeTab: ActiveTab,
-  hubPanel: HubPanel
+  hubPanel: HubPanel,
 ): MobileSectionId {
   if (mobileHomeOpen) return 'hub';
   if (activeTab === 'sync') {
@@ -107,7 +100,7 @@ export function resolveActiveMobileSectionId(
 export function stepOrderedTab<T extends string>(
   tabs: readonly T[],
   current: T,
-  direction: SwipeDirection
+  direction: SwipeDirection,
 ): T | null {
   const index = tabs.indexOf(current);
   if (index === -1) return null;
@@ -123,7 +116,7 @@ export function stepOrderedTab<T extends string>(
  */
 export function stepMobileSection(
   currentId: MobileSectionId,
-  direction: SwipeDirection
+  direction: SwipeDirection,
 ): MobileSectionId | null {
   if (!isPrimaryMobileSectionId(currentId)) return null;
   return stepOrderedTab(MOBILE_PRIMARY_SECTION_ORDER, currentId, direction);
@@ -155,9 +148,7 @@ export interface HorizontalSwipeInput {
  * (swiped right), or `null` if it fails edge-back, distance, angle, or timing
  * guardrails.
  */
-export function classifyHorizontalSwipe(
-  input: HorizontalSwipeInput
-): SwipeDirection | null {
+export function classifyHorizontalSwipe(input: HorizontalSwipeInput): SwipeDirection | null {
   const { startX, endX, startY, endY, durationMs, viewportWidth } = input;
   if (
     !Number.isFinite(startX) ||
@@ -212,9 +203,7 @@ export interface ScrollHeaderStateInput {
  * collapse while the virtual keyboard is open (unless an overlay is active),
  * or reveal on scroll-up for maximum reading space.
  */
-export function computeScrollHeaderHidden(
-  input: ScrollHeaderStateInput
-): boolean {
+export function computeScrollHeaderHidden(input: ScrollHeaderStateInput): boolean {
   const { scrollY, prevScrollY, currentlyHidden, isOverlayOpen, isKeyboardOpen } = input;
   if (isOverlayOpen) return false;
   if (isKeyboardOpen) return true;
@@ -238,7 +227,7 @@ export function computeCenterScrollLeft(
   containerWidth: number,
   itemOffsetLeft: number,
   itemWidth: number,
-  maxScrollLeft: number
+  maxScrollLeft: number,
 ): number {
   if (
     !Number.isFinite(containerWidth) ||

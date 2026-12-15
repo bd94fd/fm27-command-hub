@@ -16,12 +16,54 @@ test('R146: expiring <=12m player wages move projected wage room and monthly net
     balance: 150000,
     monthlyNet: -10000,
     players: [
-      { id: '1', name: 'Expiring Senior A', wagePw: 1200, expires: '30/06/2028', onTrial: false, onLoan: false },
-      { id: '2', name: 'Expiring Senior B', wagePw: 600, expires: '30/06/2028', onTrial: false, onLoan: false },
-      { id: '3', name: 'Expiring Youth Unknown Wage', wagePw: 0, expires: '30/06/2028', onTrial: false, onLoan: false },
-      { id: '4', name: 'Trialist Expiring', wagePw: 900, expires: '30/06/2028', onTrial: true, onLoan: false },
-      { id: '5', name: 'Loaned Out Expiring', wagePw: 800, expires: '30/06/2028', onTrial: false, onLoan: true },
-      { id: '6', name: 'Long Contract', wagePw: 2000, expires: '30/06/2030', onTrial: false, onLoan: false },
+      {
+        id: '1',
+        name: 'Expiring Senior A',
+        wagePw: 1200,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: false,
+      },
+      {
+        id: '2',
+        name: 'Expiring Senior B',
+        wagePw: 600,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: false,
+      },
+      {
+        id: '3',
+        name: 'Expiring Youth Unknown Wage',
+        wagePw: 0,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: false,
+      },
+      {
+        id: '4',
+        name: 'Trialist Expiring',
+        wagePw: 900,
+        expires: '30/06/2028',
+        onTrial: true,
+        onLoan: false,
+      },
+      {
+        id: '5',
+        name: 'Loaned Out Expiring',
+        wagePw: 800,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: true,
+      },
+      {
+        id: '6',
+        name: 'Long Contract',
+        wagePw: 2000,
+        expires: '30/06/2030',
+        onTrial: false,
+        onLoan: false,
+      },
     ],
   });
 
@@ -54,7 +96,14 @@ test('R146: missing wage budget or payroll refuses to invent a wage room', () =>
     wagePayrollWeekly: null,
     wageBudgetWeekly: null,
     players: [
-      { id: '1', name: 'Expiring Player', wagePw: 500, expires: '30/06/2028', onTrial: false, onLoan: false },
+      {
+        id: '1',
+        name: 'Expiring Player',
+        wagePw: 500,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: false,
+      },
     ],
   });
 
@@ -71,6 +120,10 @@ test('R146: HubFinancesPanel, RecruitmentHeader, and tacticalAnalystContext shar
     'src/utils/tacticalAnalystContext.ts',
   ]) {
     const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
-    assert.match(src, /buildProjectedWageRoomSummary/, `${rel} must use buildProjectedWageRoomSummary`);
+    assert.match(
+      src,
+      /buildProjectedWageRoomSummary/,
+      `${rel} must use buildProjectedWageRoomSummary`,
+    );
   }
 });

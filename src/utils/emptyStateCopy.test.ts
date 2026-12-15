@@ -10,8 +10,7 @@ import {
   type EmptyStateId,
 } from './emptyStateCopy';
 
-const readSrc = (relPath: string) =>
-  fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+const readSrc = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
 
 const entries = Object.entries(EMPTY_STATES) as [EmptyStateId, { title: string; detail: string }][];
 
@@ -33,8 +32,21 @@ test('each empty state says what will appear, and that nothing is invented', () 
 });
 
 test('the empty states speak the same language as the first-run screen', () => {
-  const all = [...entries.flatMap(([, copy]) => [copy.title, copy.detail]), EMPTY_STATE_ACTION, EMPTY_STATE_ACTION_HINT].join(' ');
-  for (const jargon of ['IP/OOP', 'Club DNA', 'Playbook v2.0', 'Periodisation', 'matrix', 'JR + Hdr', 'Inswinging', 'Rest-Defense']) {
+  const all = [
+    ...entries.flatMap(([, copy]) => [copy.title, copy.detail]),
+    EMPTY_STATE_ACTION,
+    EMPTY_STATE_ACTION_HINT,
+  ].join(' ');
+  for (const jargon of [
+    'IP/OOP',
+    'Club DNA',
+    'Playbook v2.0',
+    'Periodisation',
+    'matrix',
+    'JR + Hdr',
+    'Inswinging',
+    'Rest-Defense',
+  ]) {
     assert.ok(!new RegExp(jargon.replace(/[/+-]/g, '\\$&'), 'i').test(all), jargon);
   }
   assert.doesNotMatch(all, /`/);
@@ -61,7 +73,11 @@ test('every tab renders the shared panel instead of its own wording', () => {
     assert.match(src, pattern, file);
     assert.match(src, /EmptyStatePanel/, file);
     assert.match(src, /onRequestImport/, file);
-    assert.doesNotMatch(src, /Awaiting \.fm Save —/, `${file} still has an old empty-state heading`);
+    assert.doesNotMatch(
+      src,
+      /Awaiting \.fm Save —/,
+      `${file} still has an old empty-state heading`,
+    );
   }
 });
 

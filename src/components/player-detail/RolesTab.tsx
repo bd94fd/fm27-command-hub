@@ -13,7 +13,15 @@ export interface RolesTabProps {
   analysis: PlayerCardAnalysis;
 }
 
-function RoleList({ title, roles, accent }: { title: string; roles: RankedRoleFit[]; accent: string }) {
+function RoleList({
+  title,
+  roles,
+  accent,
+}: {
+  title: string;
+  roles: RankedRoleFit[];
+  accent: string;
+}) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2.5">
       <h4 className={`text-xs font-bold uppercase tracking-wider ${accent}`}>{title}</h4>
@@ -26,7 +34,7 @@ function RoleList({ title, roles, accent }: { title: string; roles: RankedRoleFi
             <span className="font-medium text-slate-200 min-w-0 truncate">{r.role.name}</span>
             <span
               className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold shrink-0 ${tierBadgeClass(
-                r.tier
+                r.tier,
               )}`}
             >
               {r.fitPct}% · {r.tier}
@@ -54,7 +62,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
                   <div
                     key={pos.code}
                     className={`w-16 rounded-lg border px-2 py-1.5 text-center ${pitchBadgeClass(
-                      score
+                      score,
                     )}`}
                   >
                     <div className="text-micro font-bold">{pos.label}</div>
@@ -71,7 +79,11 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
       </div>
 
       <div className="space-y-3">
-        <RoleList title="Top In-Possession (IP) Roles" roles={analysis.topIpRoles} accent="text-emerald-400" />
+        <RoleList
+          title="Top In-Possession (IP) Roles"
+          roles={analysis.topIpRoles}
+          accent="text-emerald-400"
+        />
         <RoleList
           title="Top Out-of-Possession (OOP) Roles"
           roles={analysis.topOopRoles}

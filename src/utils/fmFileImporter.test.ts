@@ -2,23 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  parseFmStructuredExport,
-  mergeParsedPlayersIntoSquad,
-} from './fmFileImporter';
+import { parseFmStructuredExport, mergeParsedPlayersIntoSquad } from './fmFileImporter';
 import { SQUAD_PLAYERS } from '../data/squadData';
 
 test('parseFmStructuredExport parses real FM27 Attributes CSV and merges attribute changes into squad', () => {
   const csvPath = path.resolve(
     process.cwd(),
-    'src/utils/__fixtures__/player-database_20261118_093343_11119b9e.csv'
+    'src/utils/__fixtures__/player-database_20261118_093343_11119b9e.csv',
   );
   const rawCsv = fs.readFileSync(csvPath, 'utf-8');
 
-  const parsed = parseFmStructuredExport(
-    rawCsv,
-    'player-database_20261118_093343.csv'
-  );
+  const parsed = parseFmStructuredExport(rawCsv, 'player-database_20261118_093343.csv');
   assert.equal(parsed.format, 'CSV');
   assert.equal(parsed.exportType, 'FM_ATTRIBUTES_TABLE');
   assert.equal(parsed.parsedPlayers.length, 28);
@@ -28,33 +22,24 @@ test('parseFmStructuredExport parses real FM27 Attributes CSV and merges attribu
   assert.equal(epolo.attributes?.finishing, 13);
   assert.equal(epolo.attributes?.determination, 16);
 
-  const merged = mergeParsedPlayersIntoSquad(
-    SQUAD_PLAYERS,
-    parsed.parsedPlayers
-  );
+  const merged = mergeParsedPlayersIntoSquad(SQUAD_PLAYERS, parsed.parsedPlayers);
   assert.equal(merged.matchedCount, 28);
 });
 
 test('parseFmStructuredExport parses real FM27 Stats CSV and updates squad stats & ratings', () => {
   const csvPath = path.resolve(
     process.cwd(),
-    'src/utils/__fixtures__/player-database_20261118_093204_3aa9853a.csv'
+    'src/utils/__fixtures__/player-database_20261118_093204_3aa9853a.csv',
   );
   const rawCsv = fs.readFileSync(csvPath, 'utf-8');
 
-  const parsed = parseFmStructuredExport(
-    rawCsv,
-    'player-database_20261118_093204.csv'
-  );
+  const parsed = parseFmStructuredExport(rawCsv, 'player-database_20261118_093204.csv');
   assert.equal(parsed.format, 'CSV');
   assert.equal(parsed.exportType, 'FM_STATS_TABLE');
   assert.equal(parsed.parsedPlayers.length, 28);
 
   // Initialize base squad from parsed export
-  const initial = mergeParsedPlayersIntoSquad(
-    [],
-    parsed.parsedPlayers
-  );
+  const initial = mergeParsedPlayersIntoSquad([], parsed.parsedPlayers);
   assert.equal(initial.matchedCount, 28);
 
   // Modify Mbey Epolo in parsed delta to simulate a new matchday export
@@ -64,10 +49,7 @@ test('parseFmStructuredExport parses real FM27 Stats CSV and updates squad stats
   epoloDelta.minutes = 401;
   epoloDelta.rating = 7.45;
 
-  const merged = mergeParsedPlayersIntoSquad(
-    initial.updatedSquad,
-    parsed.parsedPlayers
-  );
+  const merged = mergeParsedPlayersIntoSquad(initial.updatedSquad, parsed.parsedPlayers);
   assert.equal(merged.matchedCount, 28);
   const updatedEpolo = merged.updatedSquad.find((p) => p.name === 'Mbey Epolo');
   assert.equal(updatedEpolo?.goals, 5);
@@ -75,8 +57,8 @@ test('parseFmStructuredExport parses real FM27 Stats CSV and updates squad stats
   assert.equal(updatedEpolo?.rating, 7.45);
   assert.ok(
     merged.changedPlayers.some(
-      (c) => c.name === 'Mbey Epolo' && c.changes.some((s) => s.includes('Goals'))
-    )
+      (c) => c.name === 'Mbey Epolo' && c.changes.some((s) => s.includes('Goals')),
+    ),
   );
 });
 

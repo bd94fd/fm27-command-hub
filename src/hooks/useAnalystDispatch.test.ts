@@ -13,7 +13,7 @@ import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
  */
 function makeOptions(
   captured: ChatTurnPayload[],
-  overrides: Partial<AnalystDispatchOptions> = {}
+  overrides: Partial<AnalystDispatchOptions> = {},
 ): AnalystDispatchOptions {
   return {
     analystAbortRef: { current: null },
@@ -102,7 +102,7 @@ test('no typed prompt falls back to the import sentence, naming every attached f
   assert.ok(userTurn);
   assert.equal(
     userTurn.userText,
-    "Imported auto_save_v03_.fm, squad.png — analyse my squad, played results, league standing, finances, and injuries against Bobby Dean's Playbook v2.0, and give me a concise tactical & rotation plan from 11/08/2027 forward."
+    "Imported auto_save_v03_.fm, squad.png — analyse my squad, played results, league standing, finances, and injuries against Bobby Dean's Playbook v2.0, and give me a concise tactical & rotation plan from 11/08/2027 forward.",
   );
   assert.deepEqual(userTurn.imageNames, ['auto_save_v03_.fm', 'squad.png']);
 });
@@ -131,7 +131,7 @@ test('an empty prompt with nothing attached still writes a turn and never leaves
   const captured: ChatTurnPayload[] = [];
   const sending: boolean[] = [];
   const dispatch = useAnalystDispatch(
-    makeOptions(captured, { setIsSending: (value) => sending.push(Boolean(value)) })
+    makeOptions(captured, { setIsSending: (value) => sending.push(Boolean(value)) }),
   );
 
   await dispatch({ promptText: '', imagesToSend: [], fmFilesToSend: [] });
@@ -160,9 +160,7 @@ test('cancelling an in-flight turn returns aborted outcome and removes the pendi
     })) as typeof fetch;
 
   try {
-    const dispatch = useAnalystDispatch(
-      makeOptions(captured, { analystAbortRef })
-    );
+    const dispatch = useAnalystDispatch(makeOptions(captured, { analystAbortRef }));
     const outcome = await dispatch({
       promptText: 'How do we counter a 3-5-2 wing-back system?',
       imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'tactical-shape.png' }],
@@ -202,7 +200,7 @@ test('non-recoverable HTTP 400 error removes user turn, sets plain-language chat
             changedPlayers: [{ name: 'J. Smith', changes: ['Morale: Good -> Superb'] }],
           };
         },
-      })
+      }),
     );
 
     const exportFile: AttachedFmFile = {
@@ -228,9 +226,12 @@ test('non-recoverable HTTP 400 error removes user turn, sets plain-language chat
     assert.equal(mergeCallCount, 1);
     assert.deepEqual(captured, []);
     assert.ok(
-      state.chatError !== null && /Prompt rejected for test validation\./.test(state.chatError)
+      state.chatError !== null && /Prompt rejected for test validation\./.test(state.chatError),
     );
-    assert.ok(firstOutcome.fmFiles[0]?.initialMergeResult, 'merge result is preserved on restored attachment');
+    assert.ok(
+      firstOutcome.fmFiles[0]?.initialMergeResult,
+      'merge result is preserved on restored attachment',
+    );
 
     // Retrying with the restored attachment must not re-run onBulkMergePlayers.
     const retryOutcome = await dispatch({
@@ -262,20 +263,19 @@ test('structured AI_KEY_MISSING response triggers offline briefing fallback with
       {
         status: 500,
         headers: { 'Content-Type': 'application/json' },
-      }
+      },
     )) as typeof fetch;
 
   try {
     const dispatch = useAnalystDispatch(
       makeOptions(captured, {
         setChatFallbackNotice: (value) => {
-          state.fallbackNotice =
-            typeof value === 'function' ? value(state.fallbackNotice) : value;
+          state.fallbackNotice = typeof value === 'function' ? value(state.fallbackNotice) : value;
         },
         setChatError: (value) => {
           state.chatError = typeof value === 'function' ? value(state.chatError) : value;
         },
-      })
+      }),
     );
 
     const outcome = await dispatch({
@@ -286,9 +286,7 @@ test('structured AI_KEY_MISSING response triggers offline briefing fallback with
 
     assert.equal(outcome.status, 'offline_fallback');
     assert.equal(state.chatError, null);
-    assert.ok(
-      state.fallbackNotice !== null && !state.fallbackNotice.includes('GEMINI_API_KEY')
-    );
+    assert.ok(state.fallbackNotice !== null && !state.fallbackNotice.includes('GEMINI_API_KEY'));
     assert.equal(captured.length, 2, 'keeps user turn + offline assistant turn');
     assert.equal(captured[1]?.role, 'assistant');
   } finally {

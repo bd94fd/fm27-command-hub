@@ -9,13 +9,7 @@
 import { CANONICAL_LABELS } from './sectionLabels';
 
 export type EmptyStateId =
-  | 'squad'
-  | 'tactics'
-  | 'setpieces'
-  | 'recruitment'
-  | 'matches'
-  | 'matchPrep'
-  | 'staff';
+  'squad' | 'tactics' | 'setpieces' | 'recruitment' | 'matches' | 'matchPrep' | 'staff';
 
 export interface EmptyStateCopy {
   /** What is missing, in the reader's words. */
@@ -47,8 +41,7 @@ export const EMPTY_STATES: Record<EmptyStateId, EmptyStateCopy> = {
   },
   matches: {
     title: 'No matches loaded yet',
-    detail:
-      'Import your save to see results, scorers and form, and to plan for the next fixture.',
+    detail: 'Import your save to see results, scorers and form, and to plan for the next fixture.',
   },
   matchPrep: {
     title: 'No fixture loaded yet',

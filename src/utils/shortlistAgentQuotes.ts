@@ -140,9 +140,7 @@ export function parseAgentQuoteMoneyInput(raw: string): AgentQuoteMoneyParseResu
  * Validates the wage and fee draft fields for `AgentQuoteEditorModal`.
  * For `free` deals, `quotedFee` is locked to `0` regardless of hidden fee input.
  */
-export function validateAgentQuoteDraft(
-  draft: AgentQuoteDraftInput
-): AgentQuoteDraftValidation {
+export function validateAgentQuoteDraft(draft: AgentQuoteDraftInput): AgentQuoteDraftValidation {
   const wage = parseAgentQuoteMoneyInput(draft.wageInput);
   const fee: AgentQuoteMoneyParseResult =
     draft.dealType === 'free'
@@ -160,16 +158,8 @@ export function validateAgentQuoteDraft(
   };
 }
 
-const VALID_INTEREST = new Set<AgentQuoteInterest>([
-  'interested',
-  'unsure',
-  'not_interested',
-]);
-const VALID_DEAL_TYPE = new Set<AgentQuoteDealType>([
-  'free',
-  'loan_1yr',
-  'permanent',
-]);
+const VALID_INTEREST = new Set<AgentQuoteInterest>(['interested', 'unsure', 'not_interested']);
+const VALID_DEAL_TYPE = new Set<AgentQuoteDealType>(['free', 'loan_1yr', 'permanent']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -188,25 +178,17 @@ function parseSingleQuote(raw: unknown): ShortlistAgentQuote | null {
   if (typeof uid !== 'number' || !Number.isFinite(uid) || uid <= 0) return null;
 
   const interest = raw.interest;
-  if (
-    typeof interest !== 'string' ||
-    !VALID_INTEREST.has(interest as AgentQuoteInterest)
-  ) {
+  if (typeof interest !== 'string' || !VALID_INTEREST.has(interest as AgentQuoteInterest)) {
     return null;
   }
 
   const dealType = raw.dealType;
-  if (
-    typeof dealType !== 'string' ||
-    !VALID_DEAL_TYPE.has(dealType as AgentQuoteDealType)
-  ) {
+  if (typeof dealType !== 'string' || !VALID_DEAL_TYPE.has(dealType as AgentQuoteDealType)) {
     return null;
   }
 
   const notes =
-    typeof raw.notes === 'string' && raw.notes.trim()
-      ? raw.notes.trim().slice(0, 180)
-      : undefined;
+    typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim().slice(0, 180) : undefined;
   const updatedAt =
     typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
       ? raw.updatedAt.trim().slice(0, 24)
@@ -224,7 +206,7 @@ function parseSingleQuote(raw: unknown): ShortlistAgentQuote | null {
 }
 
 export function readShortlistAgentQuotes(
-  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage()
+  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
 ): ShortlistAgentQuoteMap {
   if (!storage) return {};
   try {
@@ -247,7 +229,7 @@ export function readShortlistAgentQuotes(
 
 export function writeShortlistAgentQuotes(
   quotes: ShortlistAgentQuoteMap,
-  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage()
+  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): void {
   if (!storage) return;
   try {
@@ -259,7 +241,7 @@ export function writeShortlistAgentQuotes(
 
 export function upsertShortlistAgentQuote(
   quotes: ShortlistAgentQuoteMap,
-  quote: ShortlistAgentQuote
+  quote: ShortlistAgentQuote,
 ): ShortlistAgentQuoteMap {
   return {
     ...quotes,
@@ -275,7 +257,7 @@ export function upsertShortlistAgentQuote(
 
 export function removeShortlistAgentQuote(
   quotes: ShortlistAgentQuoteMap,
-  targetUid: number
+  targetUid: number,
 ): ShortlistAgentQuoteMap {
   const next = { ...quotes };
   delete next[String(targetUid)];
@@ -284,7 +266,7 @@ export function removeShortlistAgentQuote(
 
 export function getAgentQuoteForTarget(
   quotes: ShortlistAgentQuoteMap,
-  targetUid: number
+  targetUid: number,
 ): ShortlistAgentQuote | null {
   return quotes[String(targetUid)] ?? null;
 }
@@ -295,7 +277,7 @@ export function getAgentQuoteForTarget(
  */
 export function applyAgentQuotesToTargets(
   targets: readonly RecruitmentTarget[],
-  quotes: ShortlistAgentQuoteMap
+  quotes: ShortlistAgentQuoteMap,
 ): RecruitmentTarget[] {
   if (Object.keys(quotes).length === 0) return [...targets];
   return targets.map((target) => {
@@ -353,7 +335,7 @@ export function formatAgentQuoteBadge(quote: ShortlistAgentQuote): {
 export function formatAgentQuotesForAnalyst(
   targets: readonly RecruitmentTarget[],
   quotes: ShortlistAgentQuoteMap,
-  maxChars = 650
+  maxChars = 650,
 ): string | null {
   const entries: string[] = [];
   const targetByUid = new Map(targets.map((t) => [String(t.uid), t]));

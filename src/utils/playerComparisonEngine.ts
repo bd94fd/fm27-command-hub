@@ -68,7 +68,7 @@ export function estimateDivisionPercentile(attrValue: number): number {
 export function computeRelativePercentile(
   rawValue: number,
   attrKey: string,
-  squadBaseline?: PlayerRecord[]
+  squadBaseline?: PlayerRecord[],
 ): number {
   if (!squadBaseline || squadBaseline.length < 3) {
     return estimateDivisionPercentile(rawValue);
@@ -85,7 +85,7 @@ export function computeRelativePercentile(
 }
 
 export function normalizePlayerForComparison(
-  input: PlayerRecord | RecruitmentTarget
+  input: PlayerRecord | RecruitmentTarget,
 ): ComparablePlayer {
   const attributes = extractComparisonAttributes(input);
   const position = resolveComparisonPosition(input, '\u2014');
@@ -170,7 +170,13 @@ function getPizzaSpecsForPosition(position: string): AxisSpec[] {
   if (pos.includes('GK')) {
     return GK_BAR_SPECS;
   }
-  if (pos.includes('ST') || pos.includes('CF') || pos.includes('AM') || pos.includes('LW') || pos.includes('RW')) {
+  if (
+    pos.includes('ST') ||
+    pos.includes('CF') ||
+    pos.includes('AM') ||
+    pos.includes('LW') ||
+    pos.includes('RW')
+  ) {
     return [
       { key: 'finishing', label: 'Finishing', category: 'Attacking' },
       { key: 'offTheBall', label: 'Off Ball', category: 'Attacking' },
@@ -182,7 +188,14 @@ function getPizzaSpecsForPosition(position: string): AxisSpec[] {
       { key: 'workRate', label: 'Work Rate', category: 'Mental' },
     ];
   }
-  if (pos.includes('DC') || pos.includes('CB') || pos.includes('DL') || pos.includes('DR') || pos.includes('WB') || pos.includes('DM')) {
+  if (
+    pos.includes('DC') ||
+    pos.includes('CB') ||
+    pos.includes('DL') ||
+    pos.includes('DR') ||
+    pos.includes('WB') ||
+    pos.includes('DM')
+  ) {
     return [
       { key: 'tackling', label: 'Tackling', category: 'Defending' },
       { key: 'marking', label: 'Marking', category: 'Defending' },
@@ -209,24 +222,20 @@ function getPizzaSpecsForPosition(position: string): AxisSpec[] {
 function buildPoints(
   specs: AxisSpec[],
   players: ComparablePlayer[],
-  squadBaseline?: PlayerRecord[]
+  squadBaseline?: PlayerRecord[],
 ): ComparisonAxisPoint[] {
   return specs.map((spec) => {
     const values = players.map((p) => {
       const val = p.attributes[spec.key];
       return typeof val === 'number' && Number.isFinite(val) ? Math.min(20, Math.max(1, val)) : 10;
     });
-    const percentiles = values.map((v) =>
-      computeRelativePercentile(v, spec.key, squadBaseline)
-    );
+    const percentiles = values.map((v) => computeRelativePercentile(v, spec.key, squadBaseline));
     const buckets = percentiles.map(getPercentileBucket);
 
     let leaderIndex: number | null = null;
     if (values.length > 1) {
       const maxVal = Math.max(...values);
-      const leaders = values
-        .map((v, i) => (v === maxVal ? i : -1))
-        .filter((i) => i >= 0);
+      const leaders = values.map((v, i) => (v === maxVal ? i : -1)).filter((i) => i >= 0);
       leaderIndex = leaders.length === 1 ? leaders[0] : null;
     }
 
@@ -244,14 +253,13 @@ function buildPoints(
 
 export function buildMultiPlayerComparison(
   inputs: Array<PlayerRecord | RecruitmentTarget | ComparablePlayer>,
-  squadBaseline?: PlayerRecord[]
+  squadBaseline?: PlayerRecord[],
 ): MultiPlayerComparisonDataset {
-  const players: ComparablePlayer[] = inputs.slice(0, 3).map((item) =>
-    'subtitle' in item ? item : normalizePlayerForComparison(item)
-  );
+  const players: ComparablePlayer[] = inputs
+    .slice(0, 3)
+    .map((item) => ('subtitle' in item ? item : normalizePlayerForComparison(item)));
   const isGk =
-    players.length > 0 &&
-    players.every((p) => (p.position || '').toUpperCase().includes('GK'));
+    players.length > 0 && players.every((p) => (p.position || '').toUpperCase().includes('GK'));
 
   const primaryPos = players[0]?.position || 'MC';
   const radarSpecs = isGk ? GK_RADAR_SPECS : OUTFIELD_RADAR_SPECS;

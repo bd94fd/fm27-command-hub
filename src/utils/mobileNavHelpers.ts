@@ -8,10 +8,7 @@ import type { SaveCacheStats } from '../services/saveCache';
 export type PrimaryMobileTabId = 'sync' | 'squad' | 'tactics' | 'recruitment';
 export type MobileNavButtonId = PrimaryMobileTabId | 'more';
 export type SecondaryMobileTabId = 'matches' | 'staff';
-export type AppActiveTabId =
-  | PrimaryMobileTabId
-  | SecondaryMobileTabId
-  | 'setpieces';
+export type AppActiveTabId = PrimaryMobileTabId | SecondaryMobileTabId | 'setpieces';
 
 export type MobileTabTapAction =
   | { kind: 'toggle-more' }
@@ -27,7 +24,7 @@ export type MobileTabTapAction =
  */
 export function resolveMobileNavHighlight(
   activeTab: AppActiveTabId,
-  isMoreOpen: boolean
+  isMoreOpen: boolean,
 ): MobileNavButtonId {
   if (isMoreOpen) return 'more';
   if (activeTab === 'matches' || activeTab === 'staff') return 'more';
@@ -42,7 +39,7 @@ export function resolveMobileNavHighlight(
  */
 export function isMobileNavItemCurrent(
   itemId: MobileNavButtonId,
-  activeTab: AppActiveTabId
+  activeTab: AppActiveTabId,
 ): boolean {
   if (itemId === 'more') return activeTab === 'matches' || activeTab === 'staff';
   if (itemId === 'tactics') return activeTab === 'tactics' || activeTab === 'setpieces';
@@ -59,7 +56,7 @@ export function isMobileNavItemCurrent(
 export function getMobileTabAction(
   tappedId: MobileNavButtonId,
   activeTab: AppActiveTabId,
-  isMoreOpen: boolean
+  isMoreOpen: boolean,
 ): MobileTabTapAction {
   if (tappedId === 'more') {
     return { kind: 'toggle-more' };
@@ -120,7 +117,7 @@ export interface LocalCacheStatusSummary {
  * Respects Zero Fake Data: when no save is loaded, displays "Awaiting .fm Save".
  */
 export function buildLocalCacheStatusSummary(
-  input: LocalCacheStatusInput
+  input: LocalCacheStatusInput,
 ): LocalCacheStatusSummary {
   const {
     hasLoadedSave,
@@ -160,9 +157,7 @@ export function buildLocalCacheStatusSummary(
       ? '1 journey snapshot'
       : `${cacheStats.snapshotPointsCount} journey snapshots`;
 
-  let storageLabel = cacheStats.indexedDbAvailable
-    ? 'Saved on device'
-    : 'Browser storage limited';
+  let storageLabel = cacheStats.indexedDbAvailable ? 'Saved on device' : 'Browser storage limited';
   let compactStorage = cacheStats.indexedDbAvailable ? 'On device' : 'Limited';
   if (typeof storageUsageBytes === 'number' && Number.isFinite(storageUsageBytes)) {
     const usedText = formatCacheBytes(storageUsageBytes);
@@ -179,9 +174,7 @@ export function buildLocalCacheStatusSummary(
   }
 
   const compactSaves =
-    cacheStats.cachedSavesCount === 1
-      ? '1 save'
-      : `${cacheStats.cachedSavesCount} saves`;
+    cacheStats.cachedSavesCount === 1 ? '1 save' : `${cacheStats.cachedSavesCount} saves`;
   const compactSummary = `${compactSaves} · ${compactStorage}`;
 
   const offlineNote = isOnline

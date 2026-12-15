@@ -112,7 +112,7 @@ test('isSquadMissingMatchStats detects Fast Sync snapshots vs populated match st
 
 test('getSquadPositionOrder sorts GK -> DEF -> DM -> MID -> AM -> ST', () => {
   const order = ['ST', 'AMR', 'MC', 'DM', 'DR', 'DC', 'DL', 'GK'].sort(
-    (a, b) => getSquadPositionOrder(a) - getSquadPositionOrder(b)
+    (a, b) => getSquadPositionOrder(a) - getSquadPositionOrder(b),
   );
   assert.deepEqual(order, ['GK', 'DL', 'DC', 'DR', 'DM', 'MC', 'AMR', 'ST']);
 });
@@ -182,7 +182,7 @@ test('filterAndSortSquadRows filters by unit, position, availability and sorts b
   });
   assert.deepEqual(
     firstTeam.map((r) => r.player.id),
-    ['gk-1', 'dc-1', 'st-1']
+    ['gk-1', 'dc-1', 'st-1'],
   );
 
   // Expiring soon filter -> only st-1 (4 months remaining)
@@ -198,7 +198,7 @@ test('filterAndSortSquadRows filters by unit, position, availability and sorts b
   });
   assert.deepEqual(
     expiring.map((r) => r.player.id),
-    ['st-1']
+    ['st-1'],
   );
 
   // Unavailable filter -> banned GK + injured DC
@@ -214,7 +214,7 @@ test('filterAndSortSquadRows filters by unit, position, availability and sorts b
   });
   assert.deepEqual(
     unavailable.map((r) => r.player.id),
-    ['gk-1', 'dc-1']
+    ['gk-1', 'dc-1'],
   );
 
   // Live summary counts
@@ -235,7 +235,7 @@ test('countActiveSecondaryFilters and currency formatters work cleanly', () => {
       expiryYear: 'ALL',
       availability: 'ALL',
     }),
-    0
+    0,
   );
   assert.equal(
     countActiveSecondaryFilters({
@@ -244,7 +244,7 @@ test('countActiveSecondaryFilters and currency formatters work cleanly', () => {
       expiryYear: '2028',
       availability: 'EXPIRING',
     }),
-    4
+    4,
   );
 
   assert.equal(formatCompactCurrency(null), '--');
@@ -283,7 +283,7 @@ test('Phase 3: cup-only ban stays Available for league fixtures with amber Cup B
   const leagueRows = buildEnrichedSquadRows(
     [cupBannedPlayer],
     undefined,
-    'Belgian National Division 1'
+    'Belgian National Division 1',
   );
   assert.equal(leagueRows[0].isBanned, false);
   assert.equal(leagueRows[0].hasOtherCompBan, true);
@@ -301,19 +301,32 @@ test('Phase 3: cup-only ban stays Available for league fixtures with amber Cup B
   });
   assert.equal(available.length, 1);
 
-  const cupRows = buildEnrichedSquadRows(
-    [cupBannedPlayer],
-    undefined,
-    'Croky Cup'
-  );
+  const cupRows = buildEnrichedSquadRows([cupBannedPlayer], undefined, 'Croky Cup');
   assert.equal(cupRows[0].isBanned, true);
   assert.equal(cupRows[0].hasOtherCompBan, false);
 });
 
-
 test('Placeholder contract (§9): every empty marker is recognised and renders as --', () => {
-  for (const marker of ['', ' ', '-', '--', '—', '–', 'N/A', 'n/a', 'null', 'undefined', 'Unknown', 'none', 'tbd']) {
-    assert.equal(isPlaceholderValue(marker), true, `expected ${JSON.stringify(marker)} to be a placeholder`);
+  for (const marker of [
+    '',
+    ' ',
+    '-',
+    '--',
+    '—',
+    '–',
+    'N/A',
+    'n/a',
+    'null',
+    'undefined',
+    'Unknown',
+    'none',
+    'tbd',
+  ]) {
+    assert.equal(
+      isPlaceholderValue(marker),
+      true,
+      `expected ${JSON.stringify(marker)} to be a placeholder`,
+    );
     assert.equal(formatContractExpiry(marker), MISSING_VALUE);
     assert.equal(formatShortContractExpiry(marker), MISSING_VALUE);
   }
@@ -340,7 +353,7 @@ test('Squad pool counts distinguish First Team from Full Pool on every surface (
   assert.equal(describeSquadPool(counts), '2 First Team · 4 Full Pool (2 Youth/Reserves)');
   assert.equal(
     describeSquadPool({ firstTeam: 3, youthReserves: 0, fullPool: 3 }),
-    '3 First Team · 3 Full Pool'
+    '3 First Team · 3 Full Pool',
   );
   assert.deepEqual(countSquadPool([]), { firstTeam: 0, youthReserves: 0, fullPool: 0 });
   assert.equal(isFirstTeamPlayer(makePlayer({ id: 'e' })), true);
@@ -349,11 +362,16 @@ test('Squad pool counts distinguish First Team from Full Pool on every surface (
 
 test('Shared "has played" predicate (§11): apps without minutes or a 0.00 rating count as no data', () => {
   assert.equal(hasPlayerMatchStats(makePlayer({ id: 'x', apps: '4', minutes: 0 })), true);
-  assert.equal(hasPlayerMatchStats(makePlayer({ id: 'y', apps: '0', minutes: 0, rating: 0 })), false);
-  assert.equal(hasPlayerMatchStats(makePlayer({ id: 'z', apps: '0', minutes: 0, rating: 6.8 })), true);
+  assert.equal(
+    hasPlayerMatchStats(makePlayer({ id: 'y', apps: '0', minutes: 0, rating: 0 })),
+    false,
+  );
+  assert.equal(
+    hasPlayerMatchStats(makePlayer({ id: 'z', apps: '0', minutes: 0, rating: 6.8 })),
+    true,
+  );
   assert.equal(hasPlayerMatchStats(makePlayer({ id: 'w', apps: '0', minutes: 90 })), true);
 });
-
 
 test('age and nationality render an explicit gap, never 20/22/35/FM/Unknown', () => {
   for (const age of [null, undefined, NaN, 0, -1]) {

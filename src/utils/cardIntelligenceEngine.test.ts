@@ -16,7 +16,7 @@ import {
 } from './cardIntelligenceEngine.ts';
 
 function makeAttrs(
-  overrides: Partial<PlayerRecord['attributes']> = {}
+  overrides: Partial<PlayerRecord['attributes']> = {},
 ): PlayerRecord['attributes'] {
   return {
     passing: 14,
@@ -90,9 +90,21 @@ function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
 
 test('computePositionPercentilePizza produces 8 position-aware spokes for GK, DEF, MID, and FWD', () => {
   const pool = [
-    makePlayer({ id: 'm1', position: 'MC', attributes: makeAttrs({ passing: 10, stamina: 10, pace: 10 }) }),
-    makePlayer({ id: 'm2', position: 'MC', attributes: makeAttrs({ passing: 13, stamina: 13, pace: 13 }) }),
-    makePlayer({ id: 'm3', position: 'MC', attributes: makeAttrs({ passing: 16, stamina: 16, pace: 16 }) }),
+    makePlayer({
+      id: 'm1',
+      position: 'MC',
+      attributes: makeAttrs({ passing: 10, stamina: 10, pace: 10 }),
+    }),
+    makePlayer({
+      id: 'm2',
+      position: 'MC',
+      attributes: makeAttrs({ passing: 13, stamina: 13, pace: 13 }),
+    }),
+    makePlayer({
+      id: 'm3',
+      position: 'MC',
+      attributes: makeAttrs({ passing: 16, stamina: 16, pace: 16 }),
+    }),
   ];
 
   const midSlices = computePositionPercentilePizza(pool[2], pool);
@@ -101,8 +113,12 @@ test('computePositionPercentilePizza produces 8 position-aware spokes for GK, DE
   assert.ok(midSlices[0].percentile >= 70);
 
   const gkSlices = computePositionPercentilePizza(
-    makePlayer({ id: 'gk1', position: 'GK', attributes: makeAttrs({ reflexes: 15, handling: 14 }) }),
-    pool
+    makePlayer({
+      id: 'gk1',
+      position: 'GK',
+      attributes: makeAttrs({ reflexes: 15, handling: 14 }),
+    }),
+    pool,
   );
   assert.equal(gkSlices.length, 8);
   assert.equal(gkSlices[0].shortLabel, 'REF');
@@ -118,14 +134,14 @@ test('evaluateSquadPlayerCard flags Surplus, U21 Protect, low stamina sub risk, 
 
   const surplus = evaluateSquadPlayerCard(
     makePlayer({ id: 's1', status: 'Surplus', wagePw: 1200 }),
-    pool
+    pool,
   );
   assert.equal(surplus.verdictLabel, 'Surplus / Offload');
   assert.equal(surplus.tone, 'rose');
 
   const youth = evaluateSquadPlayerCard(
     makePlayer({ id: 'y1', age: 18, ability: 2.0, potential: 4.5, wagePw: 0 }),
-    pool
+    pool,
   );
   assert.equal(youth.verdictLabel, 'Protect U21 Asset');
   assert.equal(youth.valueTag, 'Youth / Non-Contract');
@@ -135,7 +151,7 @@ test('evaluateSquadPlayerCard flags Surplus, U21 Protect, low stamina sub risk, 
       id: 'ls1',
       attributes: makeAttrs({ stamina: 9 }),
     }),
-    pool
+    pool,
   );
   assert.match(lowStamina.primaryRisk, /Window 1 \(60–63'\) sub candidate/);
 
@@ -160,9 +176,7 @@ test('evaluateSquadPlayerCard flags Surplus, U21 Protect, low stamina sub risk, 
 });
 
 test('evaluateScoutTargetCard scores free agents, critical gaps, and age 30+ risk cleanly', () => {
-  const squad = [
-    makePlayer({ id: 'cb1', position: 'DC', status: 'Starter', wagePw: 800 }),
-  ];
+  const squad = [makePlayer({ id: 'cb1', position: 'DC', status: 'Starter', wagePw: 800 })];
 
   const target: RecruitmentTarget = {
     uid: 9901,
@@ -211,7 +225,11 @@ function makeFlatAttrs(level: number): PlayerRecord['attributes'] {
   return flat as PlayerRecord['attributes'];
 }
 
-function makeStriker(id: string, level: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+function makeStriker(
+  id: string,
+  level: number,
+  overrides: Partial<PlayerRecord> = {},
+): PlayerRecord {
   return makePlayer({
     id,
     name: id,
@@ -276,7 +294,7 @@ test('computePositionPercentilePizza blends division medians and reports the ben
 });
 
 function promiseGovernance(
-  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason'
+  status: 'met' | 'on_track' | 'at_risk' | 'breached' | 'preseason',
 ): ClubGovernanceState {
   return {
     playerPromiseAudits: [
@@ -303,11 +321,15 @@ test('evaluateSquadPlayerCard labels met, at-risk and on-track promises differen
   const met = evaluateSquadPlayerCard(player, pool, { governance: promiseGovernance('met') });
   assert.equal(met.promiseTag, 'Promise Met');
 
-  const atRisk = evaluateSquadPlayerCard(player, pool, { governance: promiseGovernance('at_risk') });
+  const atRisk = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('at_risk'),
+  });
   assert.equal(atRisk.promiseTag, 'Monitor: Star Player');
   assert.equal(atRisk.primaryRisk, 'Promise note for test');
 
-  const onTrack = evaluateSquadPlayerCard(player, pool, { governance: promiseGovernance('on_track') });
+  const onTrack = evaluateSquadPlayerCard(player, pool, {
+    governance: promiseGovernance('on_track'),
+  });
   assert.equal(onTrack.promiseTag, null);
 });
 
@@ -315,7 +337,7 @@ test('evaluateSquadPlayerCard puts injury and contract expiry ahead of the weake
   const pool = [makePlayer({ id: 'p1', uid: 1 })];
   const injured = evaluateSquadPlayerCard(
     makePlayer({ id: 'i1', uid: 2, status: 'Injured', attributes: makeAttrs({ stamina: 15 }) }),
-    pool
+    pool,
   );
   assert.match(injured.primaryRisk, /Currently injured/);
 
@@ -328,7 +350,7 @@ test('evaluateSquadPlayerCard puts injury and contract expiry ahead of the weake
       contractExpiryMonths: 4,
       attributes: makeAttrs({ stamina: 15 }),
     }),
-    pool
+    pool,
   );
   assert.match(expiring.primaryRisk, /Contract expires in 4m/);
 });
@@ -342,25 +364,25 @@ test('evaluateSquadPlayerCard reads wage efficiency from the squad and division 
 
   assert.equal(
     evaluateSquadPlayerCard(makePlayer({ id: 'n', uid: 4, wagePw: Number.NaN }), pool).valueTag,
-    'Wage not decoded'
+    'Wage not decoded',
   );
   assert.equal(
     evaluateSquadPlayerCard(
       makePlayer({ id: 'h', uid: 5, wagePw: 500, attributes: makeFlatAttrs(12) }),
-      pool
+      pool,
     ).valueTag,
-    'High Wage Value'
+    'High Wage Value',
   );
   assert.equal(
     evaluateSquadPlayerCard(
       makePlayer({ id: 'x', uid: 6, wagePw: 2000, attributes: makeFlatAttrs(12) }),
-      pool
+      pool,
     ).valueTag,
-    'Expensive Wage'
+    'Expensive Wage',
   );
   assert.equal(
     evaluateSquadPlayerCard(makePlayer({ id: 'f', uid: 7, wagePw: 1000 }), pool).valueTag,
-    'Fair Market Wage'
+    'Fair Market Wage',
   );
 });
 
@@ -369,41 +391,42 @@ test('evaluateSquadPlayerCard maps DNA bands and transfer verdicts to the right 
 
   const rotation = evaluateSquadPlayerCard(
     makePlayer({ id: 'r', uid: 2, status: 'Rotation', age: 24, attributes: makeFlatAttrs(12) }),
-    pool
+    pool,
   );
   assert.equal(rotation.verdictLabel, 'Rotation / Cover');
   assert.equal(rotation.tone, 'sky');
 
   const succession = evaluateSquadPlayerCard(
     makePlayer({ id: 's', uid: 3, status: 'Rotation', age: 30, attributes: makeFlatAttrs(10) }),
-    pool
+    pool,
   );
   assert.equal(succession.verdictLabel, 'Succession Watch');
   assert.equal(succession.tone, 'amber');
 
   const core = evaluateSquadPlayerCard(
     makePlayer({ id: 'c', uid: 4, status: 'Rotation', age: 24, attributes: makeFlatAttrs(14) }),
-    pool
+    pool,
   );
   assert.equal(core.verdictLabel, 'Core Starter');
   assert.equal(core.tone, 'emerald');
 
   assert.equal(
-    evaluateSquadPlayerCard(makePlayer({ id: 'rn', uid: 5 }), pool, { transferVerdict: 'Renew Now' })
-      .verdictLabel,
-    'Priority Renewal'
+    evaluateSquadPlayerCard(makePlayer({ id: 'rn', uid: 5 }), pool, {
+      transferVerdict: 'Renew Now',
+    }).verdictLabel,
+    'Priority Renewal',
   );
   assert.equal(
     evaluateSquadPlayerCard(makePlayer({ id: 'py', uid: 6 }), pool, {
       transferVerdict: 'Protect Youth Asset',
     }).verdictLabel,
-    'Protect U21 Asset'
+    'Protect U21 Asset',
   );
   assert.equal(
     evaluateSquadPlayerCard(makePlayer({ id: 'sl', uid: 7 }), pool, {
       transferVerdict: 'Sell / Transfer List',
     }).verdictLabel,
-    'Surplus / Offload'
+    'Surplus / Offload',
   );
 });
 
@@ -430,20 +453,20 @@ test('evaluateSquadPlayerCard prefers the last tactic over the best-fit note whe
   const benched = evaluateSquadPlayerCard(player, pool);
   assert.equal(
     benched.tacticalFitNote,
-    'Best Fit: Box-to-Box Midfielder IP / Pressing Central Midfielder OOP'
+    'Best Fit: Box-to-Box Midfielder IP / Pressing Central Midfielder OOP',
   );
 });
 
 function makeStrikerSquad(level: number, size: number): PlayerRecord[] {
   return Array.from({ length: size }, (_, index) =>
-    makeStriker(`st${index + 1}`, level, { ability: 4 - index * 0.1 })
+    makeStriker(`st${index + 1}`, level, { ability: 4 - index * 0.1 }),
   );
 }
 
 test('evaluateScoutTargetCard calls a stronger target an upgrade over the current starter', () => {
   const summary = evaluateScoutTargetCard(
     makeScoutTarget({ attributes: makeFlatAttrs(16) }),
-    makeStrikerSquad(10, 3)
+    makeStrikerSquad(10, 3),
   );
 
   assert.equal(summary.depthPriority, 'Upgrade Opportunity');
@@ -458,12 +481,15 @@ test('evaluateScoutTargetCard calls a stronger target an upgrade over the curren
 });
 
 test('evaluateScoutTargetCard passes on a weak target when the position is already stocked', () => {
-  const governance = { promisesAtRiskCount: 2, playerPromiseAudits: [] } as unknown as ClubGovernanceState;
+  const governance = {
+    promisesAtRiskCount: 2,
+    playerPromiseAudits: [],
+  } as unknown as ClubGovernanceState;
 
   const summary = evaluateScoutTargetCard(
     makeScoutTarget({ attributes: makeFlatAttrs(8) }),
     makeStrikerSquad(16, 4),
-    { governance }
+    { governance },
   );
 
   assert.equal(summary.depthPriority, 'Well Covered');
@@ -476,7 +502,7 @@ test('evaluateScoutTargetCard passes on a weak target when the position is alrea
 test('evaluateScoutTargetCard keeps a stocked position but files an equal target as low need', () => {
   const summary = evaluateScoutTargetCard(
     makeScoutTarget({ attributes: makeFlatAttrs(14) }),
-    makeStrikerSquad(14, 4)
+    makeStrikerSquad(14, 4),
   );
 
   assert.equal(summary.depthPriority, 'Well Covered');
@@ -489,7 +515,7 @@ test('evaluateScoutTargetCard separates value opportunities, U23 upside and dept
 
   const value = evaluateScoutTargetCard(
     makeScoutTarget({ isFreeAgent: true, attributes: makeFlatAttrs(14) }),
-    squad
+    squad,
   );
   assert.equal(value.depthPriority, 'Depth Cover');
   assert.equal(value.verdictLabel, 'Value Opportunity');
@@ -497,7 +523,7 @@ test('evaluateScoutTargetCard separates value opportunities, U23 upside and dept
 
   const upside = evaluateScoutTargetCard(
     makeScoutTarget({ isFreeAgent: true, age: 21, attributes: makeFlatAttrs(13) }),
-    squad
+    squad,
   );
   assert.ok(upside.starterDnaDelta !== null && upside.starterDnaDelta < 0);
   assert.equal(upside.verdictLabel, 'High-Upside U23');
@@ -512,8 +538,13 @@ test('evaluateScoutTargetCard compares age and wage with the current starter', (
   }));
 
   const summary = evaluateScoutTargetCard(
-    makeScoutTarget({ isFreeAgent: true, age: 21, demandedWageEur: 400, attributes: makeFlatAttrs(14) }),
-    squad
+    makeScoutTarget({
+      isFreeAgent: true,
+      age: 21,
+      demandedWageEur: 400,
+      attributes: makeFlatAttrs(14),
+    }),
+    squad,
   );
 
   assert.equal(summary.promiseTag, '9y younger · £400/wk cheaper');
@@ -527,7 +558,7 @@ test('evaluateScoutTargetCard keeps unknown wages and free-agent terms explicit'
       contractExpiryMonths: 0,
       attributes: makeFlatAttrs(14),
     }),
-    makeStrikerSquad(14, 3)
+    makeStrikerSquad(14, 3),
   );
 
   assert.equal(summary.valueTag, 'Free Agent');
@@ -544,7 +575,7 @@ test('evaluateScoutTargetCard names the active tactic when one is decoded', () =
   const summary = evaluateScoutTargetCard(
     makeScoutTarget({ attributes: makeFlatAttrs(14) }),
     makeStrikerSquad(14, 3),
-    { activeTactic }
+    { activeTactic },
   );
 
   assert.match(summary.tacticalFitNote, /^Fits 4-2-3-1 as /);
@@ -580,17 +611,62 @@ test('computeMedianSeniorSquadWage matches the senior wage median and falls back
 
 test('evaluateSquadPlayerCard fast path (includePizza: false + medianSquadWage) matches full evaluation on card fields across all branches', () => {
   const squad = [
-    makePlayer({ id: 'p1', uid: 1001, wagePw: 1000, status: 'Starter', attributes: makeFlatAttrs(15) }),
-    makePlayer({ id: 'p2', uid: 1002, wagePw: 1000, status: 'Rotation', attributes: makeFlatAttrs(12) }),
-    makePlayer({ id: 'p3', uid: 1003, wagePw: 1000, status: 'Rotation', age: 31, attributes: makeFlatAttrs(10) }),
-    makePlayer({ id: 'p4', uid: 1004, wagePw: 500, status: 'Rotation', attributes: makeFlatAttrs(12) }),
-    makePlayer({ id: 'p5', uid: 1005, wagePw: 2000, status: 'Rotation', attributes: makeFlatAttrs(11) }),
-    makePlayer({ id: 'p6', uid: 1006, wagePw: 0, age: 18, ability: 2.0, potential: 4.5, status: 'Rotation' }),
+    makePlayer({
+      id: 'p1',
+      uid: 1001,
+      wagePw: 1000,
+      status: 'Starter',
+      attributes: makeFlatAttrs(15),
+    }),
+    makePlayer({
+      id: 'p2',
+      uid: 1002,
+      wagePw: 1000,
+      status: 'Rotation',
+      attributes: makeFlatAttrs(12),
+    }),
+    makePlayer({
+      id: 'p3',
+      uid: 1003,
+      wagePw: 1000,
+      status: 'Rotation',
+      age: 31,
+      attributes: makeFlatAttrs(10),
+    }),
+    makePlayer({
+      id: 'p4',
+      uid: 1004,
+      wagePw: 500,
+      status: 'Rotation',
+      attributes: makeFlatAttrs(12),
+    }),
+    makePlayer({
+      id: 'p5',
+      uid: 1005,
+      wagePw: 2000,
+      status: 'Rotation',
+      attributes: makeFlatAttrs(11),
+    }),
+    makePlayer({
+      id: 'p6',
+      uid: 1006,
+      wagePw: 0,
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      status: 'Rotation',
+    }),
     makePlayer({ id: 'p7', uid: 1007, wagePw: Number.NaN, status: 'Rotation' }),
     makePlayer({ id: 'p8', uid: 1008, onTrial: true, wagePw: 400 }),
     makePlayer({ id: 'p9', uid: 1009, status: 'Surplus', wagePw: 1400 }),
     makePlayer({ id: 'p10', uid: 1010, status: 'Injured', wagePw: 900 }),
-    makePlayer({ id: 'p11', uid: 1011, status: 'Rotation', contractExpiryMonths: 4, attributes: makeFlatAttrs(11) }),
+    makePlayer({
+      id: 'p11',
+      uid: 1011,
+      status: 'Rotation',
+      contractExpiryMonths: 4,
+      attributes: makeFlatAttrs(11),
+    }),
     makePlayer({ id: 'p12', uid: 1012, status: 'Rotation', attributes: makeAttrs({ stamina: 8 }) }),
   ];
 
@@ -644,7 +720,7 @@ test('evaluateSquadPlayerCard fast path (includePizza: false + medianSquadWage) 
   const cleanFast = evaluateSquadPlayerCard(
     makePlayer({ id: 'clean', uid: 2001, status: 'Rotation', contractExpiryMonths: 24 }),
     squad,
-    { includePizza: false, medianSquadWage }
+    { includePizza: false, medianSquadWage },
   );
   assert.equal(cleanFast.primaryRisk, 'Balanced profile');
 
@@ -652,7 +728,7 @@ test('evaluateSquadPlayerCard fast path (includePizza: false + medianSquadWage) 
   const divPrecedence = evaluateSquadPlayerCard(
     makePlayer({ id: 'dp', uid: 2002, wagePw: 1200, attributes: makeFlatAttrs(13) }),
     squad,
-    { divisionBenchmarks: benchmarks, includePizza: false, medianSquadWage: 100 }
+    { divisionBenchmarks: benchmarks, includePizza: false, medianSquadWage: 100 },
   );
   assert.equal(divPrecedence.valueTag, 'High Wage Value');
 });
@@ -660,7 +736,7 @@ test('evaluateSquadPlayerCard fast path (includePizza: false + medianSquadWage) 
 test('SquadCardsList memoizes lightweight card evaluations with includePizza: false and medianSquadWage', () => {
   const source = readFileSync(
     new URL('../components/squad/SquadCardsList.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   assert.match(source, /useMemo\s*\(/);
@@ -669,11 +745,11 @@ test('SquadCardsList memoizes lightweight card evaluations with includePizza: fa
   assert.match(source, /medianSquadWage/);
 
   const memoMatch = source.match(
-    /const\s+cardEvalById\s*=\s*useMemo\s*\([\s\S]*?\},\s*\[\s*players,\s*divisionBenchmarks,\s*lastMatchTactic,\s*governance,\s*transferVerdictById\s*,?\s*\]\s*\)/
+    /const\s+cardEvalById\s*=\s*useMemo\s*\([\s\S]*?\},\s*\[\s*players,\s*divisionBenchmarks,\s*lastMatchTactic,\s*governance,\s*transferVerdictById\s*,?\s*\]\s*\)/,
   );
   assert.ok(
     memoMatch,
-    'SquadCardsList must memoize cardEvalById on [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]'
+    'SquadCardsList must memoize cardEvalById on [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]',
   );
   assert.match(memoMatch[0], /evaluateSquadPlayerCard\(/);
   assert.match(memoMatch[0], /includePizza:\s*false/);

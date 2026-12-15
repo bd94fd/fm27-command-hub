@@ -26,11 +26,7 @@ export interface TransferDecisionsSummary {
   defaultOpenQueue: DecisionQueueId;
 }
 
-const MOVE_ON_VERDICTS = new Set([
-  'Sell / Transfer List',
-  'Replace Before Selling',
-  'Let Expire',
-]);
+const MOVE_ON_VERDICTS = new Set(['Sell / Transfer List', 'Replace Before Selling', 'Let Expire']);
 
 export function buildTransferDecisionsSummary(params: {
   scopedPlayerAdvice: readonly PlayerAdviceItem[];
@@ -73,8 +69,7 @@ export function buildTransferDecisionsSummary(params: {
   for (const pos of successionGapPositions) gapCodes.add(pos.code);
   const gapsCount = gapCodes.size;
 
-  const totalActionableCount =
-    expiringCount + moveOnItems.length + loansCount + gapsCount;
+  const totalActionableCount = expiringCount + moveOnItems.length + loansCount + gapsCount;
 
   let defaultOpenQueue: DecisionQueueId = 'expiring';
   if (expiringCount > 0) defaultOpenQueue = 'expiring';

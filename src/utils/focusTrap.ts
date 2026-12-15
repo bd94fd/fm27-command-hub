@@ -12,12 +12,8 @@ export const FOCUSABLE_SELECTOR =
 
 type FocusableContainer = Pick<HTMLElement, 'querySelectorAll'>;
 
-export function getFocusableElements(
-  container: FocusableContainer
-): HTMLElement[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-  ).filter((el) => {
+export function getFocusableElements(container: FocusableContainer): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
     if (el.tabIndex < 0) return false;
     // A control that is not rendered cannot take focus, and calling focus() on
     // it silently leaves focus on the page behind the sheet.
@@ -35,7 +31,9 @@ export function getFocusableElements(
 let activeScrollLockCount = 0;
 let savedBodyOverflow: string | null = null;
 
-export function acquireBodyScrollLock(doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null): void {
+export function acquireBodyScrollLock(
+  doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null,
+): void {
   if (!doc?.body) return;
   if (activeScrollLockCount === 0) {
     savedBodyOverflow = doc.body.style.overflow;
@@ -44,7 +42,9 @@ export function acquireBodyScrollLock(doc: Pick<Document, 'body'> | null = typeo
   activeScrollLockCount += 1;
 }
 
-export function releaseBodyScrollLock(doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null): void {
+export function releaseBodyScrollLock(
+  doc: Pick<Document, 'body'> | null = typeof document !== 'undefined' ? document : null,
+): void {
   if (activeScrollLockCount <= 0) {
     activeScrollLockCount = 0;
     return;
@@ -68,10 +68,12 @@ export function resetBodyScrollLockForTests(): void {
  * the closest honest answer, so a keyboard user never falls to <body>.
  */
 export function findFocusAnchor(
-  doc: Pick<Document, 'querySelector'> | null = typeof document !== 'undefined' ? document : null
+  doc: Pick<Document, 'querySelector'> | null = typeof document !== 'undefined' ? document : null,
 ): HTMLElement | null {
   if (!doc) return null;
-  const nav = doc.querySelector('nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]');
+  const nav = doc.querySelector(
+    'nav[aria-label="Mobile navigation"], nav[aria-label="Primary sections"]',
+  );
   const current = nav?.querySelector<HTMLElement>('button[aria-current="page"]');
   if (current) return current;
   const firstNavButton = nav?.querySelector<HTMLElement>('button');
@@ -95,7 +97,7 @@ type TrapSurface = FocusableContainer & { focus?: () => void };
 export function trapTabKey(
   event: TabKeyEvent,
   surface: TrapSurface | null,
-  active: EventTarget | null = null
+  active: EventTarget | null = null,
 ): boolean {
   if (event.key !== 'Tab' || !surface) return false;
 

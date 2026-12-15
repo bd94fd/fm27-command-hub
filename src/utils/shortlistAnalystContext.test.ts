@@ -71,7 +71,7 @@ function makeSquadPlayer(index: number, overrides: Partial<PlayerRecord> = {}): 
 function makeShortlistTarget(
   uid: number,
   name: string,
-  overrides: Partial<RecruitmentTarget> = {}
+  overrides: Partial<RecruitmentTarget> = {},
 ): RecruitmentTarget {
   return {
     uid,
@@ -120,7 +120,9 @@ test('detectShortlistQueryContext detects shortlist focus and requested attribut
   assert.equal(followUp.isShortlistFocused, true);
   assert.equal(followUp.requestedAttributes[0]?.key, 'stamina');
 
-  const nonShortlist = detectShortlistQueryContext('Who should start at right back against Tienen?');
+  const nonShortlist = detectShortlistQueryContext(
+    'Who should start at right back against Tienen?',
+  );
   assert.equal(nonShortlist.isShortlistFocused, false);
   assert.deepEqual(nonShortlist.requestedAttributes, []);
 });
@@ -146,19 +148,52 @@ test('buildShortlistAnalystBlock promotes to P0, ranks by stamina, and includes 
     makeShortlistTarget(501, 'Lucas Marathon', {
       primaryPosition: 'MC',
       demandedWageEur: 400,
-      attributes: { pace: 13, stamina: 18, jumpingReach: 11, passing: 13, finishing: 9, tackling: 13, decisions: 13, workRate: 17, composure: 14, naturalFitness: 16 },
+      attributes: {
+        pace: 13,
+        stamina: 18,
+        jumpingReach: 11,
+        passing: 13,
+        finishing: 9,
+        tackling: 13,
+        decisions: 13,
+        workRate: 17,
+        composure: 14,
+        naturalFitness: 16,
+      },
     }),
     makeShortlistTarget(502, 'Daan Engine', {
       primaryPosition: 'DR',
       isFreeAgent: false,
       transferValue: 500000, // budget-blocked
       demandedWageEur: 2500,
-      attributes: { pace: 15, stamina: 17, jumpingReach: 10, passing: 11, finishing: 8, tackling: 14, decisions: 12, workRate: 16, composure: 15, naturalFitness: 15 },
+      attributes: {
+        pace: 15,
+        stamina: 17,
+        jumpingReach: 10,
+        passing: 11,
+        finishing: 8,
+        tackling: 14,
+        decisions: 12,
+        workRate: 16,
+        composure: 15,
+        naturalFitness: 15,
+      },
     }),
     makeShortlistTarget(503, 'Milan Depth', {
       primaryPosition: 'ST',
       demandedWageEur: 300,
-      attributes: { pace: 10, stamina: 11, jumpingReach: 10, passing: 9, finishing: 10, tackling: 6, decisions: 9, workRate: 10, composure: 9, naturalFitness: 11 },
+      attributes: {
+        pace: 10,
+        stamina: 11,
+        jumpingReach: 10,
+        passing: 9,
+        finishing: 10,
+        tackling: 6,
+        decisions: 9,
+        workRate: 10,
+        composure: 9,
+        naturalFitness: 11,
+      },
     }),
   ];
 
@@ -177,7 +212,10 @@ test('buildShortlistAnalystBlock promotes to P0, ranks by stamina, and includes 
   });
   assert.equal(block1.tier, 'P0');
   assert.match(block1.fullText, /Attr key:.*S=Stamina/);
-  assert.match(block1.fullText, /Top Shortlist by Stamina \(3 with decoded Stamina\): Lucas Marathon\(MC,S18.*Daan Engine\(DR,S17/);
+  assert.match(
+    block1.fullText,
+    /Top Shortlist by Stamina \(3 with decoded Stamina\): Lucas Marathon\(MC,S18.*Daan Engine\(DR,S17/,
+  );
   assert.match(block1.fullText, /Lucas Marathon\|MC\|.*S18/);
   assert.match(block1.fullText, /Daan Engine\|DR\|.*S17/);
   assert.match(block1.fullText, /Milan Depth\|ST\|.*S11/);

@@ -23,7 +23,20 @@ function parseIsoDayMs(value?: string | null): number | null {
 function formatShortDayMonth(ms: number): string {
   const d = new Date(ms);
   const day = d.getUTCDate();
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   return `${day} ${months[d.getUTCMonth()]}`;
 }
 
@@ -73,7 +86,8 @@ export function formatTransferWindowCountdown(
 
   if (nextStartMs !== null && refMs !== null) {
     const daysUntil = Math.max(0, Math.round((nextStartMs - refMs) / MS_PER_DAY));
-    if (daysUntil === 0) return `Window: Closed · opens today (${formatShortDayMonth(nextStartMs)})`;
+    if (daysUntil === 0)
+      return `Window: Closed · opens today (${formatShortDayMonth(nextStartMs)})`;
     return `Window: Closed · opens in ${daysUntil}d (${formatShortDayMonth(nextStartMs)})`;
   }
   if (nextStartMs !== null) {

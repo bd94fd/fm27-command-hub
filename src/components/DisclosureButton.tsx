@@ -9,11 +9,10 @@
 
 import React from 'react';
 
-export interface DisclosureButtonProps
-  extends Omit<
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
-    'type' | 'aria-expanded' | 'aria-controls'
-  > {
+export interface DisclosureButtonProps extends Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  'type' | 'aria-expanded' | 'aria-controls'
+> {
   /** Required disclosure state exposed to assistive technology via `aria-expanded`. */
   expanded: boolean;
   /** Unique DOM `id` of the controlled disclosure panel, exposed via `aria-controls`. */
@@ -25,15 +24,9 @@ export interface DisclosureButtonProps
 export const DisclosureButton = React.forwardRef<HTMLButtonElement, DisclosureButtonProps>(
   function DisclosureButton({ expanded, controlsId, type = 'button', children, ...rest }, ref) {
     return (
-      <button
-        ref={ref}
-        type={type}
-        aria-expanded={expanded}
-        aria-controls={controlsId}
-        {...rest}
-      >
+      <button ref={ref} type={type} aria-expanded={expanded} aria-controls={controlsId} {...rest}>
         {children}
       </button>
     );
-  }
+  },
 );

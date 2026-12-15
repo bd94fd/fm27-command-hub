@@ -1,16 +1,20 @@
 import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  LayoutDashboard,
+  Shield,
+  Sparkles,
+  User,
+  Zap,
+} from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ChartStackSkeleton, WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
 import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitcher';
 import { OverviewTab } from './player-detail/OverviewTab';
-import {
-  formatFootLabel,
-  normalizeAttrKey,
-  readOptionalAttr,
-} from '../utils/playerDetailFormat';
+import { formatFootLabel, normalizeAttrKey, readOptionalAttr } from '../utils/playerDetailFormat';
 import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import {
@@ -28,11 +32,7 @@ import {
   resolveNaturalDefaultRoles,
 } from '../utils/fm27RoleMatcher';
 
-import {
-  formatAge,
-  formatContractExpiry,
-  formatNation,
-} from '../utils/squadViewHelpers';
+import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
   formatCappedMarketValueLabel,
@@ -60,22 +60,22 @@ import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 const AttributesTab = lazy(() =>
   import('./player-detail/AttributesTab').then((m) => ({
     default: m.AttributesTab,
-  }))
+  })),
 );
 const ContractTab = lazy(() =>
   import('./player-detail/ContractTab').then((m) => ({
     default: m.ContractTab,
-  }))
+  })),
 );
 const RolesTab = lazy(() =>
   import('./player-detail/RolesTab').then((m) => ({
     default: m.RolesTab,
-  }))
+  })),
 );
 const EngineTab = lazy(() =>
   import('./player-detail/EngineTab').then((m) => ({
     default: m.EngineTab,
-  }))
+  })),
 );
 
 interface PlayerDetailModalProps {
@@ -131,7 +131,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
-  const [mobileAttrGroup, setMobileAttrGroup] = useState<'all' | 'primary' | 'mental' | 'physical'>('all');
+  const [mobileAttrGroup, setMobileAttrGroup] = useState<'all' | 'primary' | 'mental' | 'physical'>(
+    'all',
+  );
   const [selectedIpRole, setSelectedIpRole] = useState<string>('');
   const [selectedOopRole, setSelectedOopRole] = useState<string>('');
   const [comparePlayerId, setComparePlayerId] = useState<string>('__AUTO__');
@@ -154,7 +156,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     setTabScrollFade((prev) =>
       prev.canScrollLeft === nextLeft && prev.canScrollRight === nextRight
         ? prev
-        : { canScrollLeft: nextLeft, canScrollRight: nextRight }
+        : { canScrollLeft: nextLeft, canScrollRight: nextRight },
     );
   }, []);
 
@@ -196,7 +198,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             playedMatchesCount,
           })
         : null,
-    [player, squadPlayers, divisionBenchmarks, isFastSync, playedMatchesCount]
+    [player, squadPlayers, divisionBenchmarks, isFastSync, playedMatchesCount],
   );
 
   const cardIntel = useMemo(
@@ -208,23 +210,22 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             governance,
           })
         : null,
-    [player, squadPlayers, divisionBenchmarks, lastMatchTactic, governance]
+    [player, squadPlayers, divisionBenchmarks, lastMatchTactic, governance],
   );
 
   const naturalDefaults = useMemo(
-    () =>
-      player ? resolveNaturalDefaultRoles(player) : { ipRole: '', oopRole: '' },
-    [player]
+    () => (player ? resolveNaturalDefaultRoles(player) : { ipRole: '', oopRole: '' }),
+    [player],
   );
 
   const scopedIpRoles = useMemo(
     () => (player ? getNaturalRolesForPlayer(player, 'In Possession') : []),
-    [player]
+    [player],
   );
 
   const scopedOopRoles = useMemo(
     () => (player ? getNaturalRolesForPlayer(player, 'Out of Possession') : []),
-    [player]
+    [player],
   );
 
   const effectiveIpRole =
@@ -244,7 +245,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         (r) =>
           r.phase === phase &&
           (r.name.toLowerCase() === name.toLowerCase() ||
-            name.toLowerCase().includes(r.name.toLowerCase()))
+            name.toLowerCase().includes(r.name.toLowerCase())),
       );
 
     for (const [roleName, phase] of [
@@ -274,11 +275,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const compareCandidates = useMemo(
     () =>
       player
-        ? squadPlayers
-            .filter((p) => p.id !== player.id)
-            .sort((a, b) => b.ability - a.ability)
+        ? squadPlayers.filter((p) => p.id !== player.id).sort((a, b) => b.ability - a.ability)
         : [],
-    [player, squadPlayers]
+    [player, squadPlayers],
   );
 
   const resolvedComparePlayer = useMemo(() => {
@@ -438,7 +437,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
                 if (player.activeSuspensions && player.activeSuspensions.length > 0) {
                   const nextBan = player.activeSuspensions.find((b) =>
-                    isSuspensionActiveForCompetition(b, nextCompetitionName)
+                    isSuspensionActiveForCompetition(b, nextCompetitionName),
                   );
                   const firstBan = nextBan || player.activeSuspensions[0];
                   if (nextBan) {
@@ -450,8 +449,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       priority: STATUS_PRIORITY.availabilityCritical,
                     });
                   } else {
-                    const scopeLabel =
-                      firstBan.scope === 'cup' ? 'CUP BAN ONLY' : 'OTHER-COMP BAN';
+                    const scopeLabel = firstBan.scope === 'cup' ? 'CUP BAN ONLY' : 'OTHER-COMP BAN';
                     headerPills.push({
                       id: 'other-comp-ban',
                       label: `${scopeLabel} (${firstBan.matchesRemaining}m)`,
@@ -551,7 +549,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     id: 'dual-phase',
                     label: dualText,
                     ariaLabel: `Dual-phase roles: ${dualText}`,
-                    title: 'FM27 Touchline Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
+                    title:
+                      'FM27 Touchline Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
                     tone: 'neutral',
                     priority: STATUS_PRIORITY.secondaryMeta + 2,
                     detailLabel: 'Dual-Phase Roles',
@@ -652,7 +651,12 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           >
             {(
               [
-                { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
+                {
+                  id: 'overview',
+                  label: 'Overview',
+                  shortLabel: 'Overview',
+                  icon: LayoutDashboard,
+                },
                 { id: 'attributes', label: 'Attributes', shortLabel: 'Attrs', icon: Sparkles },
                 { id: 'positions', label: 'Roles & Pitch', shortLabel: 'Roles', icon: Shield },
                 { id: 'metrics', label: 'Engine & Charts', shortLabel: 'Charts', icon: Zap },
@@ -699,211 +703,203 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         </div>
       }
     >
-          {/* Mobile-only compact intelligence tags & 44px action bar (keeps sticky sheet header slim on Android) */}
-          <div className="sm:hidden space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {analysis.bestIpRole && (
-                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
-                  Best Fit: {analysis.bestIpRole.role.name} · {analysis.bestIpRole.fitPct}%
-                </span>
-              )}
-              {(() => {
-                const meta = evaluatePlayerMetaScore(player);
-                return meta.metaScore !== null ? (
-                  <MetaRatingBadge player={player} className="text-micro" />
-                ) : null;
-              })()}
-              {player.squadUnit && player.squadUnit !== 'First Team' && (
-                <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-micro font-semibold text-indigo-300">
-                  {player.squadUnit}
-                </span>
-              )}
-              {player.onLoan && (
-                <span className="rounded-md bg-purple-500/15 border border-purple-500/35 px-2 py-0.5 text-micro font-semibold text-purple-300">
-                  On Loan
-                </span>
-              )}
-              {player.onTrial && (
-                <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
-                  On Trial
-                </span>
-              )}
-              {player.isCaptain && (
-                <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-micro font-semibold text-amber-300">
-                  Club Captain
-                </span>
-              )}
-              {player.isViceCaptain && !player.isCaptain && (
-                <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-2 py-0.5 text-micro font-semibold text-sky-300">
-                  Vice-Captain
-                </span>
-              )}
-              {player.morale && (
-                <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-micro text-slate-300">
-                  Morale: {player.morale}
-                </span>
-              )}
-              <span className="rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 text-micro text-slate-400">
-                {player.personality} · exp {formatContractExpiry(player.expires)}
-              </span>
-            </div>
-            <PlayerQuickActionBar
-              player={player}
-              isManagedClubPlayer={isManagedClubPlayer}
-              isTracked={isTracked}
-              shortlists={shortlists}
-              selectedShortlistId={selectedShortlistId}
-              onSelectShortlistId={setSelectedShortlistId}
-              exportFeedback={exportFeedback}
-              shortlistFeedback={shortlistFeedback}
-              onExportPng={handleExportPlayerCardPng}
-              onToggleTrack={onToggleTrack}
-              onAddRecruitment={onAddRecruitment}
-              onShortlistAdd={handleShortlistAdd}
-            />
-          </div>
+      {/* Mobile-only compact intelligence tags & 44px action bar (keeps sticky sheet header slim on Android) */}
+      <div className="sm:hidden space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {analysis.bestIpRole && (
+            <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
+              Best Fit: {analysis.bestIpRole.role.name} · {analysis.bestIpRole.fitPct}%
+            </span>
+          )}
+          {(() => {
+            const meta = evaluatePlayerMetaScore(player);
+            return meta.metaScore !== null ? (
+              <MetaRatingBadge player={player} className="text-micro" />
+            ) : null;
+          })()}
+          {player.squadUnit && player.squadUnit !== 'First Team' && (
+            <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-micro font-semibold text-indigo-300">
+              {player.squadUnit}
+            </span>
+          )}
+          {player.onLoan && (
+            <span className="rounded-md bg-purple-500/15 border border-purple-500/35 px-2 py-0.5 text-micro font-semibold text-purple-300">
+              On Loan
+            </span>
+          )}
+          {player.onTrial && (
+            <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
+              On Trial
+            </span>
+          )}
+          {player.isCaptain && (
+            <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-micro font-semibold text-amber-300">
+              Club Captain
+            </span>
+          )}
+          {player.isViceCaptain && !player.isCaptain && (
+            <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-2 py-0.5 text-micro font-semibold text-sky-300">
+              Vice-Captain
+            </span>
+          )}
+          {player.morale && (
+            <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-micro text-slate-300">
+              Morale: {player.morale}
+            </span>
+          )}
+          <span className="rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 text-micro text-slate-400">
+            {player.personality} · exp {formatContractExpiry(player.expires)}
+          </span>
+        </div>
+        <PlayerQuickActionBar
+          player={player}
+          isManagedClubPlayer={isManagedClubPlayer}
+          isTracked={isTracked}
+          shortlists={shortlists}
+          selectedShortlistId={selectedShortlistId}
+          onSelectShortlistId={setSelectedShortlistId}
+          exportFeedback={exportFeedback}
+          shortlistFeedback={shortlistFeedback}
+          onExportPng={handleExportPlayerCardPng}
+          onToggleTrack={onToggleTrack}
+          onAddRecruitment={onAddRecruitment}
+          onShortlistAdd={handleShortlistAdd}
+        />
+      </div>
 
-          {player.activeSuspensions && player.activeSuspensions.length > 0 && (() => {
-            const appliesNext = player.activeSuspensions.some((b) =>
-              isSuspensionActiveForCompetition(b, nextCompetitionName)
-            );
-            return (
+      {player.activeSuspensions &&
+        player.activeSuspensions.length > 0 &&
+        (() => {
+          const appliesNext = player.activeSuspensions.some((b) =>
+            isSuspensionActiveForCompetition(b, nextCompetitionName),
+          );
+          return (
+            <div
+              className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${
+                appliesNext
+                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+              }`}
+            >
               <div
-                className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${
-                  appliesNext
-                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                className={`font-bold uppercase tracking-wider ${
+                  appliesNext ? 'text-rose-300' : 'text-amber-300'
                 }`}
               >
-                <div
-                  className={`font-bold uppercase tracking-wider ${
-                    appliesNext ? 'text-rose-300' : 'text-amber-300'
-                  }`}
-                >
-                  {appliesNext
-                    ? 'Active Disciplinary Suspension — Do Not Select for Next Match'
-                    : 'Other-Competition Suspension Only — Eligible for Next Match'}
-                </div>
-                {player.activeSuspensions.map((ban, idx) => (
-                  <div key={`${ban.competitionName}-${idx}`}>
-                    Banned for{' '}
-                    <strong className="font-mono text-white">
-                      {ban.matchesRemaining} match{ban.matchesRemaining === 1 ? '' : 'es'}
-                    </strong>{' '}
-                    in <strong>{ban.competitionName}</strong> ({ban.scope}) — {ban.reason}.
-                  </div>
-                ))}
+                {appliesNext
+                  ? 'Active Disciplinary Suspension — Do Not Select for Next Match'
+                  : 'Other-Competition Suspension Only — Eligible for Next Match'}
               </div>
-            );
-          })()}
+              {player.activeSuspensions.map((ban, idx) => (
+                <div key={`${ban.competitionName}-${idx}`}>
+                  Banned for{' '}
+                  <strong className="font-mono text-white">
+                    {ban.matchesRemaining} match{ban.matchesRemaining === 1 ? '' : 'es'}
+                  </strong>{' '}
+                  in <strong>{ban.competitionName}</strong> ({ban.scope}) — {ban.reason}.
+                </div>
+              ))}
+            </div>
+          );
+        })()}
 
-          {/* TAB 1: OVERVIEW (Instant Manager's Briefing) */}
-          {activeTab === 'overview' && (
-            <OverviewTab
-              player={player}
-              analysis={analysis}
-              cardIntel={cardIntel}
-              shortlistUpgrades={shortlistUpgrades}
-              onOpenShortlistTarget={onOpenShortlistTarget}
-              onClose={onClose}
+      {/* TAB 1: OVERVIEW (Instant Manager's Briefing) */}
+      {activeTab === 'overview' && (
+        <OverviewTab
+          player={player}
+          analysis={analysis}
+          cardIntel={cardIntel}
+          shortlistUpgrades={shortlistUpgrades}
+          onOpenShortlistTarget={onOpenShortlistTarget}
+          onClose={onClose}
+        />
+      )}
+
+      {/* TAB 2: ATTRIBUTES */}
+      {activeTab === 'attributes' && (
+        <LazyBoundary
+          scopeLabel="Player Attributes"
+          fallback={
+            <WorkspaceCardSkeleton label="Player attributes" heightClass="min-h-[320px]" rows={4} />
+          }
+        >
+          <AttributesTab
+            player={player}
+            scoutBadges={scoutBadges}
+            traits={traits}
+            formTrend={formTrend}
+            isGoalkeeper={isGoalkeeper}
+            gkAttrs={gkAttrs}
+            technicalAttrs={technicalAttrs}
+            mentalAttrs={mentalAttrs}
+            physicalAttrs={physicalAttrs}
+            highlightedKeys={highlightedKeys}
+            scopedIpRoles={scopedIpRoles}
+            scopedOopRoles={scopedOopRoles}
+            effectiveIpRole={effectiveIpRole}
+            effectiveOopRole={effectiveOopRole}
+            naturalDefaults={naturalDefaults}
+            mobileAttrGroup={mobileAttrGroup}
+            onMobileAttrGroupChange={setMobileAttrGroup}
+            onSelectIpRole={setSelectedIpRole}
+            onSelectOopRole={setSelectedOopRole}
+          />
+        </LazyBoundary>
+      )}
+
+      {/* TAB 3: ROLES & PITCH */}
+      {activeTab === 'positions' && (
+        <LazyBoundary
+          scopeLabel="Player Roles"
+          fallback={
+            <WorkspaceCardSkeleton
+              label="Player roles and pitch"
+              heightClass="min-h-[320px]"
+              rows={4}
             />
-          )}
+          }
+        >
+          <RolesTab player={player} analysis={analysis} />
+        </LazyBoundary>
+      )}
 
-          {/* TAB 2: ATTRIBUTES */}
-          {activeTab === 'attributes' && (
-            <LazyBoundary
-              scopeLabel="Player Attributes"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Player attributes"
-                  heightClass="min-h-[320px]"
-                  rows={4}
-                />
-              }
-            >
-              <AttributesTab
-                player={player}
-                scoutBadges={scoutBadges}
-                traits={traits}
-                formTrend={formTrend}
-                isGoalkeeper={isGoalkeeper}
-                gkAttrs={gkAttrs}
-                technicalAttrs={technicalAttrs}
-                mentalAttrs={mentalAttrs}
-                physicalAttrs={physicalAttrs}
-                highlightedKeys={highlightedKeys}
-                scopedIpRoles={scopedIpRoles}
-                scopedOopRoles={scopedOopRoles}
-                effectiveIpRole={effectiveIpRole}
-                effectiveOopRole={effectiveOopRole}
-                naturalDefaults={naturalDefaults}
-                mobileAttrGroup={mobileAttrGroup}
-                onMobileAttrGroupChange={setMobileAttrGroup}
-                onSelectIpRole={setSelectedIpRole}
-                onSelectOopRole={setSelectedOopRole}
-              />
-            </LazyBoundary>
-          )}
+      {/* TAB 4: ENGINE & CHARTS */}
+      {activeTab === 'metrics' && (
+        <LazyBoundary
+          scopeLabel="Player Engine & Charts"
+          fallback={<ChartStackSkeleton label="Player charts" cards={2} showRibbon={false} />}
+        >
+          <EngineTab
+            player={player}
+            analysis={analysis}
+            squadPlayers={squadPlayers}
+            divisionBenchmarks={divisionBenchmarks}
+            effectiveIpRole={effectiveIpRole}
+            effectiveOopRole={effectiveOopRole}
+            highlightedPrimaryKeys={highlightedKeys.keySet}
+            compareCandidates={compareCandidates}
+            comparePlayerId={comparePlayerId}
+            onComparePlayerChange={setComparePlayerId}
+            resolvedComparePlayer={resolvedComparePlayer}
+          />
+        </LazyBoundary>
+      )}
 
-          {/* TAB 3: ROLES & PITCH */}
-          {activeTab === 'positions' && (
-            <LazyBoundary
-              scopeLabel="Player Roles"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Player roles and pitch"
-                  heightClass="min-h-[320px]"
-                  rows={4}
-                />
-              }
-            >
-              <RolesTab player={player} analysis={analysis} />
-            </LazyBoundary>
-          )}
-
-          {/* TAB 4: ENGINE & CHARTS */}
-          {activeTab === 'metrics' && (
-            <LazyBoundary
-              scopeLabel="Player Engine & Charts"
-              fallback={
-                <ChartStackSkeleton
-                  label="Player charts"
-                  cards={2}
-                  showRibbon={false}
-                />
-              }
-            >
-              <EngineTab
-                player={player}
-                analysis={analysis}
-                squadPlayers={squadPlayers}
-                divisionBenchmarks={divisionBenchmarks}
-                effectiveIpRole={effectiveIpRole}
-                effectiveOopRole={effectiveOopRole}
-                highlightedPrimaryKeys={highlightedKeys.keySet}
-                compareCandidates={compareCandidates}
-                comparePlayerId={comparePlayerId}
-                onComparePlayerChange={setComparePlayerId}
-                resolvedComparePlayer={resolvedComparePlayer}
-              />
-            </LazyBoundary>
-          )}
-
-          {/* TAB 5: STATS & CONTRACT */}
-          {activeTab === 'contract' && (
-            <LazyBoundary
-              scopeLabel="Player Contract & Stats"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Player contract and stats"
-                  heightClass="min-h-[260px]"
-                  rows={3}
-                />
-              }
-            >
-              <ContractTab player={player} analysis={analysis} />
-            </LazyBoundary>
-          )}
+      {/* TAB 5: STATS & CONTRACT */}
+      {activeTab === 'contract' && (
+        <LazyBoundary
+          scopeLabel="Player Contract & Stats"
+          fallback={
+            <WorkspaceCardSkeleton
+              label="Player contract and stats"
+              heightClass="min-h-[260px]"
+              rows={3}
+            />
+          }
+        >
+          <ContractTab player={player} analysis={analysis} />
+        </LazyBoundary>
+      )}
     </MobileSheetFrame>
   );
 };

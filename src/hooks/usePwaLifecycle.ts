@@ -16,13 +16,7 @@ import {
 
 export const PWA_INSTALL_DISMISSED_KEY = 'fm27_pwa_install_dismissed_v1';
 
-export type PwaLaunchTab =
-  | 'sync'
-  | 'tactics'
-  | 'squad'
-  | 'recruitment'
-  | 'staff'
-  | 'matches';
+export type PwaLaunchTab = 'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'matches';
 
 export interface PwaLaunchParams {
   initialTab: PwaLaunchTab | null;
@@ -95,7 +89,7 @@ export function isIosSafariUserAgent(userAgent: string): boolean {
 export function shouldShowUpdatePrompt(
   updateAvailable: boolean,
   updateDismissed: boolean,
-  isBusy: boolean
+  isBusy: boolean,
 ): boolean {
   return updateAvailable && !updateDismissed && !isBusy;
 }
@@ -154,16 +148,11 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
   const isBusy = Boolean(options?.isBusy);
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   );
-  const [isInstalled, setIsInstalled] = useState<boolean>(() =>
-    detectStandaloneMode()
-  );
-  const [installDismissed, setInstallDismissed] = useState<boolean>(() =>
-    readDismissedFlag()
-  );
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEventLike | null>(null);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => detectStandaloneMode());
+  const [installDismissed, setInstallDismissed] = useState<boolean>(() => readDismissedFlag());
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEventLike | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<boolean>(false);
   const [updateDismissed, setUpdateDismissed] = useState<boolean>(false);
   const [isCheckingForUpdate, setIsCheckingForUpdate] = useState<boolean>(false);
@@ -178,9 +167,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
   const lastUpdateCheckAtRef = useRef<number>(Number.POSITIVE_INFINITY);
 
   const isIosSafari =
-    typeof navigator !== 'undefined'
-      ? isIosSafariUserAgent(navigator.userAgent || '')
-      : false;
+    typeof navigator !== 'undefined' ? isIosSafariUserAgent(navigator.userAgent || '') : false;
 
   // 1. Online / offline tracking
   useEffect(() => {
@@ -225,10 +212,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     mediaQuery?.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
-      window.removeEventListener(
-        'beforeinstallprompt',
-        handleBeforeInstallPrompt
-      );
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
       mediaQuery?.removeEventListener?.('change', handleDisplayModeChange);
     };
@@ -256,10 +240,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       window.location.reload();
     };
 
-    navigator.serviceWorker.addEventListener(
-      'controllerchange',
-      handleControllerChange
-    );
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
     const checkForUpdateOnForeground = () => {
       if (cancelled) return;
@@ -270,11 +251,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       if (!reg) return;
       const now = Date.now();
       if (
-        !isUpdateCheckDue(
-          lastUpdateCheckAtRef.current,
-          now,
-          resolveForegroundUpdateIntervalMs()
-        )
+        !isUpdateCheckDue(lastUpdateCheckAtRef.current, now, resolveForegroundUpdateIntervalMs())
       ) {
         return;
       }
@@ -296,7 +273,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       unbindRegistration = bindRegistrationUpdateListeners(
         reg,
         () => Boolean(navigator.serviceWorker.controller),
-        (worker) => markWaiting(worker)
+        (worker) => markWaiting(worker),
       );
     };
     attachRegistrationRef.current = attachRegistration;
@@ -320,10 +297,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       cancelled = true;
       attachRegistrationRef.current = null;
       document.removeEventListener('visibilitychange', checkForUpdateOnForeground);
-      navigator.serviceWorker.removeEventListener(
-        'controllerchange',
-        handleControllerChange
-      );
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
       unbindRegistration?.();
       unbindRegistration = null;
     };
@@ -394,7 +368,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       if (!reg) {
         const lookup = await racePromiseWithTimeout(
           navigator.serviceWorker.getRegistration(),
-          MANUAL_UPDATE_CHECK_TIMEOUT_MS
+          MANUAL_UPDATE_CHECK_TIMEOUT_MS,
         );
         if (lookup.status === 'timed-out') {
           return 'timed-out';
@@ -415,7 +389,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
           setUpdateDismissed(false);
         },
         navigator.onLine !== false,
-        MANUAL_UPDATE_CHECK_TIMEOUT_MS
+        MANUAL_UPDATE_CHECK_TIMEOUT_MS,
       );
     } finally {
       setIsCheckingForUpdate(false);
@@ -430,11 +404,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     setLaunchedFmFile(null);
   }, []);
 
-  const showUpdateBanner = shouldShowUpdatePrompt(
-    updateAvailable,
-    updateDismissed,
-    isBusy
-  );
+  const showUpdateBanner = shouldShowUpdatePrompt(updateAvailable, updateDismissed, isBusy);
   const showInstallBanner = shouldShowInstallBanner({
     isInstalled,
     dismissed: installDismissed,

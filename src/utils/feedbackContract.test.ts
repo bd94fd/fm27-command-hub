@@ -79,7 +79,7 @@ test('the toast host announces errors assertively and everything else politely',
   // region and the role can disagree about urgency.
   assert.match(
     toast,
-    /role=\{isError \? 'alert' : 'status'\}\s+aria-live=\{isError \? 'assertive' : 'polite'\}\s+aria-atomic="true"/
+    /role=\{isError \? 'alert' : 'status'\}\s+aria-live=\{isError \? 'assertive' : 'polite'\}\s+aria-atomic="true"/,
   );
   assert.match(toast, /Message timer paused/);
   // Pausing on hover and focus is what keeps an undo affordance reachable.
@@ -108,7 +108,10 @@ test('motion yields to the OS reduce-motion preference', () => {
 
 test('snapshot deletion offers a real undo that writes the point back', () => {
   const panel = read('src/components/SaveSnapshotDiffPanel.tsx');
-  assert.match(panel, /const removed = snapshots\.find\(\(point\) => point\.cacheKey === cacheKey\)/);
+  assert.match(
+    panel,
+    /const removed = snapshots\.find\(\(point\) => point\.cacheKey === cacheKey\)/,
+  );
   assert.match(panel, /feedback\.undo\(/, 'deleting a snapshot must be reversible');
   assert.match(panel, /await putSaveHistoryPoint\(removed\)/);
   assert.match(panel, /feedback\.error\('Could not delete that snapshot/);
@@ -132,7 +135,10 @@ test('failures are reported as errors, not successes', () => {
   const app = read('src/App.tsx');
   assert.match(app, /tone: 'error'/);
   assert.doesNotMatch(app, /showGlobalToast\('Invalid FM27 backup file format\.'\)/);
-  assert.match(app, /showGlobalToast = useCallback\(\(msg: string, tone: FeedbackTone = 'success'\)/);
+  assert.match(
+    app,
+    /showGlobalToast = useCallback\(\(msg: string, tone: FeedbackTone = 'success'\)/,
+  );
   assert.match(app, /emitFeedback\(\{ text: msg, tone \}\)/);
 });
 
@@ -155,9 +161,18 @@ test('RecruitmentWorkspace delegates controlled shortlist toasts to feedbackBus 
   const workspace = read('src/components/RecruitmentWorkspace.tsx');
   assert.doesNotMatch(workspace, /toastMessage/);
   assert.doesNotMatch(workspace, /const showToast =/);
-  assert.doesNotMatch(workspace, /z-50 flex items-center gap-2 rounded-xl border border-emerald-500\/50/);
-  assert.match(workspace, /if \(onToggleTrackTarget\) \{\s*onToggleTrackTarget\(target\);\s*return;\s*\}/);
-  assert.match(workspace, /feedback\.info\('Compare tray holds up to 3 players — remove one first\.'\)/);
+  assert.doesNotMatch(
+    workspace,
+    /z-50 flex items-center gap-2 rounded-xl border border-emerald-500\/50/,
+  );
+  assert.match(
+    workspace,
+    /if \(onToggleTrackTarget\) \{\s*onToggleTrackTarget\(target\);\s*return;\s*\}/,
+  );
+  assert.match(
+    workspace,
+    /feedback\.info\('Compare tray holds up to 3 players — remove one first\.'\)/,
+  );
   assert.match(workspace, /feedback\.success\(`Pinned \$\{target\.name\} as Priority Target`\)/);
   assert.match(workspace, /feedback\.info\(`Unpinned \$\{target\.name\}`\)/);
 });
@@ -216,7 +231,7 @@ test('runClearAllData clears caches on success and always resumes autosave even 
       clearChatHistory: () => {},
       scheduleResume: (fn) => fn(),
       notifyError: (msg) => errors.push(msg),
-    }
+    },
   );
 
   assert.equal(ok, true);
@@ -264,7 +279,7 @@ test('runClearAllData clears caches on success and always resumes autosave even 
         notifyError: (msg) => {
           failErrors.push(msg);
         },
-      }
+      },
     );
 
     assert.equal(failed, false);
@@ -281,11 +296,11 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
   const app = read('src/App.tsx');
   assert.match(
     app,
-    /onPersisted:\s*\(\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(true\)[\s\S]{0,120}setStorageWarningOpen\(false\)/
+    /onPersisted:\s*\(\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(true\)[\s\S]{0,120}setStorageWarningOpen\(false\)/,
   );
   assert.match(
     app,
-    /onPersistFailed:\s*\(reason\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(false\)[\s\S]{0,120}setStorageWarningOpen\(true\)[\s\S]{0,120}emitFeedback\(\{ text: reason, tone: 'error' \}\)/
+    /onPersistFailed:\s*\(reason\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(false\)[\s\S]{0,120}setStorageWarningOpen\(true\)[\s\S]{0,120}emitFeedback\(\{ text: reason, tone: 'error' \}\)/,
   );
   assert.match(app, /showStorageWarning=\{storageWarningOpen\}/);
   assert.match(app, /onExportBackup=\{handleExportBackup\}/);
@@ -306,7 +321,7 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
       isIosSafari: false,
       onPromptInstall: () => {},
       onDismissInstall: () => {},
-    })
+    }),
   );
   assert.match(bannerHtml, /role="alert"/);
   assert.match(bannerHtml, /Autosave paused — browser storage is full/);
@@ -325,6 +340,9 @@ test('backup transfer, shortlist undo, and data reset hooks enforce error guardr
   assert.match(recruitment, /undoShortlistRemoval\(previous, setTrackedTargets\)/);
 
   const clearAll = read('src/hooks/useClearAllData.ts');
-  assert.match(clearAll, /try\s*\{[\s\S]*?\}\s*catch[\s\S]*?finally\s*\{[\s\S]*?scheduleResume\(resumeAutosave\)/);
+  assert.match(
+    clearAll,
+    /try\s*\{[\s\S]*?\}\s*catch[\s\S]*?finally\s*\{[\s\S]*?scheduleResume\(resumeAutosave\)/,
+  );
   assert.match(clearAll, /notifyError\(/);
 });

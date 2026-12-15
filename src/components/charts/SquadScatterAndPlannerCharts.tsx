@@ -1,13 +1,13 @@
-import React, { useId, useMemo, useState } from "react";
-import type { PlayerRecord } from "../../types/fm27";
-import { getTabPanelProps } from "../../hooks/useRovingTablist";
-import type { LastMatchTacticBlueprint, SquadPlannerSlot } from "../../types/fmSave";
-import type { PositionalSigningNeed } from "../../utils/transferAudit";
+import React, { useId, useMemo, useState } from 'react';
+import type { PlayerRecord } from '../../types/fm27';
+import { getTabPanelProps } from '../../hooks/useRovingTablist';
+import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../../types/fmSave';
+import type { PositionalSigningNeed } from '../../utils/transferAudit';
 import {
   formatSquadPlannerSeasonLabel,
   normalizeTacticPositionToPlannerCode,
   resolveSquadPlannerSlotMeta,
-} from "../../utils/squadPlannerHelper";
+} from '../../utils/squadPlannerHelper';
 import {
   classifyScatterQuadrant,
   getResponsiveChartBox,
@@ -15,22 +15,13 @@ import {
   resolveTouchTooltipSelection,
   type ChartViewMode,
   type ScatterExplorerPresetKey,
-} from "../../utils/mobileChartHelpers";
-import {
-  ChartRankedListToggle,
-  useCompactChartViewport,
-} from "../ChartRankedListToggle";
+} from '../../utils/mobileChartHelpers';
+import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
 
-import {
-  formatDynamicCurrency,
-  computeDynamicScatterScale,
-} from './chartScaleHelpers';
+import { formatDynamicCurrency, computeDynamicScatterScale } from './chartScaleHelpers';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
-import {
-  matchesPositionGroup,
-  type PositionGroupFilter,
-} from '../../utils/positionGroup';
+import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 
 export interface InteractiveScatterExplorerProps {
   players: PlayerRecord[];
@@ -98,7 +89,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const filtered = useMemo(() => {
     const byPos = players.filter((p) =>
-      matchesPositionGroup(p.position, posGroup, { multiPosition: true })
+      matchesPositionGroup(p.position, posGroup, { multiPosition: true }),
     );
     if (preset === 'attackOutput') {
       const active = byPos.filter((p) => (p.minutes || 0) >= 45);
@@ -113,19 +104,15 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           p.rating > 0 &&
           typeof p.wagePw === 'number' &&
           Number.isFinite(p.wagePw) &&
-          p.wagePw > 0
+          p.wagePw > 0,
       );
     }
     return byPos;
   }, [players, posGroup, preset]);
 
   const dynamicScale = useMemo(
-    () =>
-      computeDynamicScatterScale(
-        filtered.length > 0 ? filtered : players,
-        currencySymbol
-      ),
-    [currencySymbol, filtered, players]
+    () => computeDynamicScatterScale(filtered.length > 0 ? filtered : players, currencySymbol),
+    [currencySymbol, filtered, players],
   );
 
   const activePreset = SCATTER_PRESETS.find((p) => p.key === preset) ?? SCATTER_PRESETS[0];
@@ -158,12 +145,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       : preset === 'transitionEngine'
         ? 20
         : Math.max(0.4, ...(xValues.length ? xValues : [1])) * 1.15;
-  const minY =
-    preset === 'valueEfficiency'
-      ? 5.8
-      : preset === 'transitionEngine'
-        ? 4
-        : 0;
+  const minY = preset === 'valueEfficiency' ? 5.8 : preset === 'transitionEngine' ? 4 : 0;
   const maxY =
     preset === 'ageValue'
       ? dynamicScale.maxY
@@ -178,10 +160,14 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const mapX = (v: number) =>
     padL + ((Math.min(maxX, Math.max(minX, v)) - minX) / Math.max(0.01, maxX - minX)) * plotW;
   const mapY = (v: number) =>
-    padT + plotH - ((Math.min(maxY, Math.max(minY, v)) - minY) / Math.max(0.01, maxY - minY)) * plotH;
+    padT +
+    plotH -
+    ((Math.min(maxY, Math.max(minY, v)) - minY) / Math.max(0.01, maxY - minY)) * plotH;
 
-  const midX = xValues.length > 0 ? xValues.reduce((a, b) => a + b, 0) / xValues.length : (minX + maxX) / 2;
-  const midY = yValues.length > 0 ? yValues.reduce((a, b) => a + b, 0) / yValues.length : (minY + maxY) / 2;
+  const midX =
+    xValues.length > 0 ? xValues.reduce((a, b) => a + b, 0) / xValues.length : (minX + maxX) / 2;
+  const midY =
+    yValues.length > 0 ? yValues.reduce((a, b) => a + b, 0) / yValues.length : (minY + maxY) / 2;
 
   const formatVal = (val: number, axis: 'x' | 'y') => {
     if (preset === 'ageValue') {
@@ -201,12 +187,12 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const activePlayer = resolveTouchTooltipSelection(
     pinned && filtered.some((p) => p.id === pinned.id) ? pinned : null,
-    hovered
+    hovered,
   );
 
   const rankedRows = useMemo(
     () => rankScatterExplorerPlayers(filtered, preset, getX, getY, midX, midY),
-    [filtered, preset, midX, midY, dynamicScale.metric]
+    [filtered, preset, midX, midY, dynamicScale.metric],
   );
 
   const quadrantToneClass = (tone: 'emerald' | 'sky' | 'amber' | 'rose') => {
@@ -220,9 +206,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-white">
-            Interactive Squad Scatter Explorer
-          </h3>
+          <h3 className="text-sm font-semibold text-white">Interactive Squad Scatter Explorer</h3>
           <p className="type-body text-slate-400">
             {filtered.length} players · Dashed crosshair marks squad average
           </p>
@@ -292,9 +276,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                 </span>
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-xs font-semibold text-white truncate">
-                      {p.name}
-                    </span>
+                    <span className="text-xs font-semibold text-white truncate">{p.name}</span>
                     <span className="font-mono text-2xs text-emerald-300 shrink-0">
                       {p.position}
                     </span>
@@ -302,7 +284,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={`rounded-md border px-1.5 py-0.25 type-meta font-semibold ${quadrantToneClass(
-                        quadrantTone
+                        quadrantTone,
                       )}`}
                     >
                       {quadrantLabel}
@@ -438,47 +420,48 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           </svg>
 
           {/* Docked tap-to-inspect strip with quadrant explanation + Open Profile */}
-          {activePlayer ? (() => {
-            const xVal = getX(activePlayer);
-            const yVal = getY(activePlayer);
-            const quad = classifyScatterQuadrant(preset, xVal, yVal, midX, midY);
-            return (
-              <div className="rounded-xl border border-emerald-500/35 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-white truncate">
-                      {activePlayer.name}
-                    </span>
-                    <span className="font-mono text-micro text-emerald-300">
-                      ({activePlayer.position})
-                    </span>
-                    <span
-                      className={`rounded-md border px-1.5 py-0.25 text-2xs font-semibold ${quadrantToneClass(
-                        quad.tone
-                      )}`}
+          {activePlayer ? (
+            (() => {
+              const xVal = getX(activePlayer);
+              const yVal = getY(activePlayer);
+              const quad = classifyScatterQuadrant(preset, xVal, yVal, midX, midY);
+              return (
+                <div className="rounded-xl border border-emerald-500/35 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-white truncate">{activePlayer.name}</span>
+                      <span className="font-mono text-micro text-emerald-300">
+                        ({activePlayer.position})
+                      </span>
+                      <span
+                        className={`rounded-md border px-1.5 py-0.25 text-2xs font-semibold ${quadrantToneClass(
+                          quad.tone,
+                        )}`}
+                      >
+                        {quad.label}
+                      </span>
+                    </div>
+                    <div className="text-micro font-mono text-slate-300 tabular-nums">
+                      {activePreset.xLabel}: {formatVal(xVal, 'x')} · {activePreset.yLabel}:{' '}
+                      {formatVal(yVal, 'y')} · {activePlayer.ability.toFixed(1)}★
+                    </div>
+                  </div>
+                  {onSelectPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(activePlayer)}
+                      className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
                     >
-                      {quad.label}
-                    </span>
-                  </div>
-                  <div className="text-micro font-mono text-slate-300 tabular-nums">
-                    {activePreset.xLabel}: {formatVal(xVal, 'x')} · {activePreset.yLabel}:{' '}
-                    {formatVal(yVal, 'y')} · {activePlayer.ability.toFixed(1)}★
-                  </div>
+                      Open Profile →
+                    </button>
+                  )}
                 </div>
-                {onSelectPlayer && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayer(activePlayer)}
-                    className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    Open Profile →
-                  </button>
-                )}
-              </div>
-            );
-          })() : (
+              );
+            })()
+          ) : (
             <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-1.5 text-micro text-slate-400">
-              Tap any dot to inspect player details &amp; quadrant verdict, or switch to Ranked List.
+              Tap any dot to inspect player details &amp; quadrant verdict, or switch to Ranked
+              List.
             </div>
           )}
         </div>
@@ -500,7 +483,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
 }) => {
   const plannerSlots = useMemo(
     () => (Array.isArray(squadPlanner) ? squadPlanner : []),
-    [squadPlanner]
+    [squadPlanner],
   );
 
   // Extract distinct season offsets (FM27 stores 0 = Current, 1 = Next, 2 = +2)
@@ -531,7 +514,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
   }, [lastMatchTactic]);
 
   const [plannerScope, setPlannerScope] = useState<'xi' | 'all'>(() =>
-    activeXiCodes.size > 0 ? 'xi' : 'all'
+    activeXiCodes.size > 0 ? 'xi' : 'all',
   );
 
   // Lookup map for Next Season (+1) depth per slot index so Current Season cards
@@ -567,7 +550,8 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
       if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC')) return true;
       if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML'))) return true;
       if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM')) return true;
-      if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL'))) return true;
+      if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
+        return true;
       if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC')) return true;
       return false;
     });
@@ -575,8 +559,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
 
   const canFilterXi = xiFilteredSlots.length > 0;
   const effectiveScope: 'xi' | 'all' = canFilterXi ? plannerScope : 'all';
-  const visiblePlannerSlots =
-    effectiveScope === 'xi' ? xiFilteredSlots : seasonSlots;
+  const visiblePlannerSlots = effectiveScope === 'xi' ? xiFilteredSlots : seasonSlots;
 
   const seasonCountMap = useMemo(() => {
     const map = new Map<number, number>();
@@ -600,7 +583,8 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             Primary Positional Depth &amp; FM27 Squad Planner
           </h3>
           <p className="type-body text-slate-400">
-            Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and secondary cover
+            Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and
+            secondary cover
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-2xs text-slate-400">
@@ -631,7 +615,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             const maxBar = Math.max(
               5,
               n.idealMax + 1,
-              seniorCount + readyYouthCount + academyCount + coverCount
+              seniorCount + readyYouthCount + academyCount + coverCount,
             );
             const statusTone =
               n.status === 'Need Signing'
@@ -710,11 +694,13 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
               <div className="text-xs font-semibold text-white">
                 In-Game FM27 Squad Planner
                 <span className="ml-2 text-micro font-mono font-normal text-slate-400">
-                  ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'} positions)
+                  ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'}{' '}
+                  positions)
                 </span>
               </div>
               <p className="mt-0.5 type-body leading-relaxed text-slate-400">
-                Your in-game FM27 pecking order (1st → 2nd → 3rd choice) per pitch position across 3 seasons. Switch seasons to spot where expiring contracts thin your depth next year.
+                Your in-game FM27 pecking order (1st → 2nd → 3rd choice) per pitch position across 3
+                seasons. Switch seasons to spot where expiring contracts thin your depth next year.
               </p>
             </div>
 
@@ -778,9 +764,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   ? (nextSeasonCountBySlot.get(slot.slot) ?? 0)
                   : null;
               const isThinNextYear =
-                nextYrCount !== null &&
-                nextYrCount <= 1 &&
-                nextYrCount < slot.playerNames.length;
+                nextYrCount !== null && nextYrCount <= 1 && nextYrCount < slot.playerNames.length;
               const topChoices = slot.playerNames.slice(0, 3);
               const extraCount = Math.max(0, slot.playerNames.length - 3);
 
@@ -843,7 +827,3 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
     </div>
   );
 };
-
-
-
-

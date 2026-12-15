@@ -20,10 +20,11 @@ const sources = () => {
 
 const hits = (pattern: RegExp, classOnly = true) =>
   sources()
-    .filter(({ file, text }) => !classOnly || (/className|classNames|clsx/.test(text) && !file.endsWith('.css')))
-    .flatMap(({ file, text }) =>
-      [...text.matchAll(pattern)].map((m) => `${file}: ${m[0]}`)
-    );
+    .filter(
+      ({ file, text }) =>
+        !classOnly || (/className|classNames|clsx/.test(text) && !file.endsWith('.css')),
+    )
+    .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}: ${m[0]}`));
 
 test('type sizes come from the scale, never from a pixel literal', () => {
   assert.deepEqual(hits(/text-\[\d+(?:\.\d+)?px\]/g, false), []);
@@ -51,8 +52,12 @@ test('radius follows five roles: md, lg, xl, 2xl, full', () => {
 
 test('surfaces follow the five documented roles', () => {
   const allowed = new Set([
-    'bg-slate-950/60', 'bg-slate-950/75', 'bg-slate-950/85',
-    'bg-slate-900/70', 'bg-slate-900/50', 'bg-slate-900/95',
+    'bg-slate-950/60',
+    'bg-slate-950/75',
+    'bg-slate-950/85',
+    'bg-slate-900/70',
+    'bg-slate-900/50',
+    'bg-slate-900/95',
     'bg-slate-800/70',
   ]);
   const offenders = hits(/bg-slate-(?:950|900|800)\/\d+/g).filter((hit) => {
@@ -77,5 +82,10 @@ test('font weights come from medium, semibold, bold', () => {
 });
 
 test('spacing uses the Tailwind scale, not pixel literals', () => {
-  assert.deepEqual(hits(/(?<![\w-])(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space-y|space-x)-\[\d+(?:\.\d+)?px\]/g), []);
+  assert.deepEqual(
+    hits(
+      /(?<![\w-])(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space-y|space-x)-\[\d+(?:\.\d+)?px\]/g,
+    ),
+    [],
+  );
 });

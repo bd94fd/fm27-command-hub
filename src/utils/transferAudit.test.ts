@@ -236,7 +236,11 @@ test('Pass 1: computeDynamicSquadTierBenchmarks scales to lower-league £350/wk 
     clubCount: 16,
     byPositionGroup: {
       GK: { sampleSize: 32, medianWeeklyWage: 300, medianAttributes: { reflexes: 12 } },
-      DEF: { sampleSize: 96, medianWeeklyWage: 340, medianAttributes: { pace: 12, tackling: 13, passing: 11 } },
+      DEF: {
+        sampleSize: 96,
+        medianWeeklyWage: 340,
+        medianAttributes: { pace: 12, tackling: 13, passing: 11 },
+      },
       MID: { sampleSize: 96, medianWeeklyWage: 360, medianAttributes: { passing: 12 } },
       FWD: { sampleSize: 48, medianWeeklyWage: 400, medianAttributes: { finishing: 13 } },
     },
@@ -251,7 +255,7 @@ test('Pass 1: computeDynamicSquadTierBenchmarks scales to lower-league £350/wk 
     lowerLeagueSquad,
     '12/10/2027',
     { balanceLabel: '-£400K', wagePayrollWeekly: 9200, wageBudgetWeekly: 10200 },
-    divBenchmarks
+    divBenchmarks,
   );
   const defAdvice = audit.playerAdvice.find((a) => a.player.id === 'll-def');
   assert.ok(defAdvice);
@@ -268,7 +272,10 @@ test('Pass 1: computeDynamicScatterScale adapts dynamically to lower-league wage
   ];
   const llScale = computeDynamicScatterScale(lowerLeague);
   assert.equal(llScale.metric, 'wagePw');
-  assert.ok(llScale.maxY >= 600 && llScale.maxY <= 1000, `Expected dynamic lower-league wage ceiling <= 1000, got ${llScale.maxY}`);
+  assert.ok(
+    llScale.maxY >= 600 && llScale.maxY <= 1000,
+    `Expected dynamic lower-league wage ceiling <= 1000, got ${llScale.maxY}`,
+  );
   assert.match(llScale.formatTick(llScale.maxY), /\/wk$/);
 
   const topFlight = [
@@ -299,12 +306,12 @@ test('Squad Advice positional ranking gates on >= 15/20 familiarity so an AML (u
   assert.ok(advice);
   assert.ok(
     advice.tags.includes('#1 W'),
-    `Expected AML player to be ranked #1 W, got tags: ${advice.tags.join(', ')}`
+    `Expected AML player to be ranked #1 W, got tags: ${advice.tags.join(', ')}`,
   );
   assert.equal(
     advice.tags.some((t) => /LB$/i.test(t)),
     false,
-    `AML with WBL 10/20 must never be ranked at LB, got tags: ${advice.tags.join(', ')}`
+    `AML with WBL 10/20 must never be ranked at LB, got tags: ${advice.tags.join(', ')}`,
   );
 });
 
@@ -395,7 +402,7 @@ test('Squad Advice separates AM (AMC) from CM (MC) so an AMC:20 / MC:2 player is
   assert.equal(
     cmBucket.players.some((p) => p.id === 'amc-1'),
     false,
-    'AMC:20/MC:2 player must NOT appear in CM depth chart'
+    'AMC:20/MC:2 player must NOT appear in CM depth chart',
   );
   assert.equal(cmBucket.players[0]?.id, 'cm-1');
   assert.equal(amBucket.players[0]?.id, 'amc-1');
@@ -760,7 +767,10 @@ test('Squad-relative Current Ability: 18yo best player is treated as Core Starte
   const wBucket = audit.positionalNeeds.find((b) => b.code === 'W');
   assert.ok(wBucket);
   assert.ok(wBucket.firstTeamReadyYouthPlayers.some((p) => p.id === 'w-ready-u21'));
-  assert.equal(wBucket.firstTeamReadyYouthPlayers.some((p) => p.id === 'w-acad-16'), false);
+  assert.equal(
+    wBucket.firstTeamReadyYouthPlayers.some((p) => p.id === 'w-acad-16'),
+    false,
+  );
   assert.ok(wBucket.academyProspectPlayers.some((p) => p.id === 'w-acad-16'));
   assert.equal(byId['w-acad-16'].abilityReadinessTier, 'academy_raw');
   assert.equal(byId['w-ready-u21'].abilityReadinessTier, 'starter_level');
@@ -771,8 +781,26 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
 
   const semiProSquad: PlayerRecord[] = [
     // 2 senior GKs (idealMin = 2 -> GK senior pathway is full!)
-    makePlayer({ id: 'gk-1', name: 'Starter GK', position: 'GK', age: 26, ability: 4.0, potential: 4.0, wagePw: 280, positionRatings: { GK: 20 } }),
-    makePlayer({ id: 'gk-2', name: 'Backup GK', position: 'GK', age: 24, ability: 3.0, potential: 3.5, wagePw: 180, positionRatings: { GK: 20 } }),
+    makePlayer({
+      id: 'gk-1',
+      name: 'Starter GK',
+      position: 'GK',
+      age: 26,
+      ability: 4.0,
+      potential: 4.0,
+      wagePw: 280,
+      positionRatings: { GK: 20 },
+    }),
+    makePlayer({
+      id: 'gk-2',
+      name: 'Backup GK',
+      position: 'GK',
+      age: 24,
+      ability: 3.0,
+      potential: 3.5,
+      wagePw: 180,
+      positionRatings: { GK: 20 },
+    }),
     // Blocked 20yo developing GK (2.0★ -> 4.5★, 0 mins, non-expiring) -> Loan Out!
     makePlayer({
       id: 'gk-dev-loan',
@@ -809,9 +837,17 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
     scope: 'club_and_division',
     clubCount: 16,
     byPositionGroup: {
-      GK: { sampleSize: 32, medianWeeklyWage: 220, medianAttributes: { reflexes: 11, handling: 11 } },
+      GK: {
+        sampleSize: 32,
+        medianWeeklyWage: 220,
+        medianAttributes: { reflexes: 11, handling: 11 },
+      },
       DEF: { sampleSize: 96, medianWeeklyWage: 260, medianAttributes: { pace: 11, tackling: 11 } },
-      MID: { sampleSize: 96, medianWeeklyWage: 280, medianAttributes: { passing: 11, stamina: 11 } },
+      MID: {
+        sampleSize: 96,
+        medianWeeklyWage: 280,
+        medianAttributes: { passing: 11, stamina: 11 },
+      },
       FWD: { sampleSize: 48, medianWeeklyWage: 310, medianAttributes: { finishing: 11, pace: 12 } },
     },
   };
@@ -819,7 +855,12 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
   const semiProAudit = buildSquadTransferAudit(
     semiProSquad,
     '15/09/2027',
-    { balanceNum: -749_000, balanceLabel: '-£749K', wagePayrollWeekly: 10257, wageBudgetWeekly: 10203 },
+    {
+      balanceNum: -749_000,
+      balanceLabel: '-£749K',
+      wagePayrollWeekly: 10257,
+      wageBudgetWeekly: 10203,
+    },
     eerstenationaleBench,
     {
       competitionName: 'Eerste Nationale VV',
@@ -837,13 +878,19 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
         matchdaySubsLimit: 7,
       },
       transferWindowOpen: false,
-    }
+    },
   );
 
   assert.equal(semiProAudit.leagueLevelCalibration.competitionName, 'Eerste Nationale VV');
   assert.equal(semiProAudit.leagueLevelCalibration.starterAttrBaseline, 11);
-  assert.match(semiProAudit.leagueLevelCalibration.standingContextLabel, /#6 of 16 in Eerste Nationale VV/);
-  assert.match(semiProAudit.leagueLevelCalibration.recruitmentApproachSummary, /0%–30% wage share/i);
+  assert.match(
+    semiProAudit.leagueLevelCalibration.standingContextLabel,
+    /#6 of 16 in Eerste Nationale VV/,
+  );
+  assert.match(
+    semiProAudit.leagueLevelCalibration.recruitmentApproachSummary,
+    /0%–30% wage share/i,
+  );
 
   // Blocked 20yo developing GK gets Loan Out verdict + Regular Starter + Recall Clause guidance
   const devLoan = semiProAudit.playerAdvice.find((a) => a.player.id === 'gk-dev-loan')!;
@@ -854,7 +901,9 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
 
   // Thin positions surface Incoming Loan Priorities & surplus senior surfaces Wage-Relief Loan Fallback
   assert.ok(semiProAudit.loanAdvice.incomingLoanPriorities.some((i) => i.bucketCode === 'CB'));
-  assert.ok(semiProAudit.loanAdvice.wageReliefLoanFallbacks.some((w) => w.player.id === 'cm-surplus'));
+  assert.ok(
+    semiProAudit.loanAdvice.wageReliefLoanFallbacks.some((w) => w.player.id === 'cm-surplus'),
+  );
   assert.match(semiProAudit.loanAdvice.leagueLoanRulesNote, /U21 players are exempt/i);
 
   // Compare against an Elite Top-Flight Club -> attribute baselines & scout profiles scale UP automatically!
@@ -865,7 +914,20 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
       position: 'ST (C)',
       ability: 4.5,
       wagePw: 180_000,
-      attributes: { pace: 16, acceleration: 16, stamina: 15, jumpingReach: 14, determination: 17, passing: 15, finishing: 17, tackling: 8, firstTouch: 16, decisions: 16, workRate: 15, offTheBall: 17 },
+      attributes: {
+        pace: 16,
+        acceleration: 16,
+        stamina: 15,
+        jumpingReach: 14,
+        determination: 17,
+        passing: 15,
+        finishing: 17,
+        tackling: 8,
+        firstTouch: 16,
+        decisions: 16,
+        workRate: 15,
+        offTheBall: 17,
+      },
     }),
   ];
   const eliteAudit = buildSquadTransferAudit(
@@ -873,11 +935,11 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
     '15/09/2027',
     { balanceNum: 85_000_000, wagePayrollWeekly: 2_400_000, wageBudgetWeekly: 2_800_000 },
     null,
-    { competitionName: 'Premier League', leaguePosition: 2, totalClubs: 20 }
+    { competitionName: 'Premier League', leaguePosition: 2, totalClubs: 20 },
   );
   assert.ok(
     eliteAudit.leagueLevelCalibration.starterAttrBaseline >= 15,
-    `Expected top-flight starterAttrBaseline >= 15, got ${eliteAudit.leagueLevelCalibration.starterAttrBaseline}`
+    `Expected top-flight starterAttrBaseline >= 15, got ${eliteAudit.leagueLevelCalibration.starterAttrBaseline}`,
   );
   const semiProStProfile = semiProAudit.positionalNeeds.find((b) => b.code === 'ST')!.scoutProfile;
   const eliteStProfile = eliteAudit.positionalNeeds.find((b) => b.code === 'ST')!.scoutProfile;
@@ -898,14 +960,16 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
     contractExpiryMonths: 28,
     expires: 'Loan (30/06/2030)',
     demandedWageEur: 112,
-    attributes: { tackling: 13, marking: 12, positioning: 12, jumpingReach: 14, pace: 13, stamina: 12, decisions: 12 },
+    attributes: {
+      tackling: 13,
+      marking: 12,
+      positioning: 12,
+      jumpingReach: 14,
+      pace: 13,
+      stamina: 12,
+      decisions: 12,
+    },
   });
   assert.equal(loanContractDisplay.trialBadge, '£0 Loan Fee Target');
   assert.match(loanContractDisplay.wageLabel || '', /~£112\/wk share \(of £320\)/);
 });
-
-
-
-
-
-

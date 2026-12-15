@@ -52,7 +52,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         monthlyBurnRate: financesPanel.cash.monthlyBurnRate,
         currencySymbol: financesPanel.currencySymbol,
       }),
-    [players, saveDate, financesPanel]
+    [players, saveDate, financesPanel],
   );
 
   return (
@@ -72,8 +72,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             Club Finances
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
-            Cash, payroll &amp; sponsorship decoded from the save — the same
-            selectors the Analyst uses.
+            Cash, payroll &amp; sponsorship decoded from the save — the same selectors the Analyst
+            uses.
           </p>
         </div>
         <span
@@ -93,11 +93,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="flex items-center gap-1">
-          <SectionHeading
-            level={3}
-            scale="eyebrow"
-            className="text-slate-500 dark:text-slate-400"
-          >
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
             Cash &amp; Runway
           </SectionHeading>
           <MetricInfoPopover metricId="cash_runway" />
@@ -151,7 +147,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : 'text-emerald-600 dark:text-emerald-300'
             }
           />
-            {financesPanel.cash.scoutingBudgetLabel &&
+          {financesPanel.cash.scoutingBudgetLabel &&
             financesPanel.cash.scoutingBudgetLabel !== '--' && (
               <FinancesStat
                 label="Scouting Budget"
@@ -258,94 +254,96 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             </p>
           )}
 
-          {showFullLedger && (() => {
-            const ledgerRows = [...ledger.months].reverse();
-            const ledgerColumns: DataTableColumn<(typeof ledgerRows)[number]>[] = [
-              {
-                id: 'month',
-                header: 'Month',
-                align: 'left',
-                cellClassName: 'font-sans font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap',
-                render: (row) => (
-                  <>
-                    {row.monthLabel}
-                    {row.isLumpSumMonth && (
-                      <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 text-micro font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                        Lump sum
-                      </span>
-                    )}
-                  </>
-                ),
-              },
-              ...(ledger.hasDetailedBreakdown
-                ? ([
-                    {
-                      id: 'in',
-                      header: 'In',
-                      align: 'right',
-                      numeric: true,
-                      cellClassName: 'text-emerald-700 dark:text-emerald-300 whitespace-nowrap',
-                      render: (row) => row.totalIncomeLabel,
-                    },
-                    {
-                      id: 'out',
-                      header: 'Out',
-                      align: 'right',
-                      numeric: true,
-                      cellClassName: 'text-slate-700 dark:text-slate-300 whitespace-nowrap',
-                      render: (row) => row.totalExpenditureLabel,
-                    },
-                    {
-                      id: 'wages',
-                      header: 'Wages',
-                      align: 'right',
-                      numeric: true,
-                      cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
-                      render: (row) => row.monthlyWageBillLabel,
-                    },
-                  ] as DataTableColumn<(typeof ledgerRows)[number]>[])
-                : []),
-              {
-                id: 'net',
-                header: 'Net',
-                align: 'right',
-                numeric: true,
-                cellClassName: (row) =>
-                  `font-semibold whitespace-nowrap ${
-                    row.netCashflow < 0
-                      ? 'text-rose-600 dark:text-rose-300'
-                      : 'text-emerald-600 dark:text-emerald-300'
-                  }`,
-                render: (row) => row.netLabel,
-              },
-              {
-                id: 'balance',
-                header: 'Balance',
-                align: 'right',
-                numeric: true,
-                cellClassName: (row) =>
-                  `whitespace-nowrap ${
-                    row.balance < 0
-                      ? 'text-rose-600 dark:text-rose-300'
-                      : 'text-slate-900 dark:text-white'
-                  }`,
-                render: (row) => row.balanceLabel,
-              },
-            ];
-            return (
-              <DataTable
-                label="Monthly cashflow ledger"
-                dense
-                containerClassName="overflow-x-auto overflow-y-auto max-h-72 rounded-xl border border-slate-200 dark:border-slate-800"
-                rows={ledgerRows}
-                getRowKey={(row) => row.month}
-                rowClassName={(row) =>
-                  row.isLumpSumMonth ? 'bg-emerald-500/5 dark:bg-emerald-500/10' : ''
-                }
-                columns={ledgerColumns}
-              />
-            );
-          })()}
+          {showFullLedger &&
+            (() => {
+              const ledgerRows = [...ledger.months].reverse();
+              const ledgerColumns: DataTableColumn<(typeof ledgerRows)[number]>[] = [
+                {
+                  id: 'month',
+                  header: 'Month',
+                  align: 'left',
+                  cellClassName:
+                    'font-sans font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap',
+                  render: (row) => (
+                    <>
+                      {row.monthLabel}
+                      {row.isLumpSumMonth && (
+                        <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 text-micro font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                          Lump sum
+                        </span>
+                      )}
+                    </>
+                  ),
+                },
+                ...(ledger.hasDetailedBreakdown
+                  ? ([
+                      {
+                        id: 'in',
+                        header: 'In',
+                        align: 'right',
+                        numeric: true,
+                        cellClassName: 'text-emerald-700 dark:text-emerald-300 whitespace-nowrap',
+                        render: (row) => row.totalIncomeLabel,
+                      },
+                      {
+                        id: 'out',
+                        header: 'Out',
+                        align: 'right',
+                        numeric: true,
+                        cellClassName: 'text-slate-700 dark:text-slate-300 whitespace-nowrap',
+                        render: (row) => row.totalExpenditureLabel,
+                      },
+                      {
+                        id: 'wages',
+                        header: 'Wages',
+                        align: 'right',
+                        numeric: true,
+                        cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                        render: (row) => row.monthlyWageBillLabel,
+                      },
+                    ] as DataTableColumn<(typeof ledgerRows)[number]>[])
+                  : []),
+                {
+                  id: 'net',
+                  header: 'Net',
+                  align: 'right',
+                  numeric: true,
+                  cellClassName: (row) =>
+                    `font-semibold whitespace-nowrap ${
+                      row.netCashflow < 0
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : 'text-emerald-600 dark:text-emerald-300'
+                    }`,
+                  render: (row) => row.netLabel,
+                },
+                {
+                  id: 'balance',
+                  header: 'Balance',
+                  align: 'right',
+                  numeric: true,
+                  cellClassName: (row) =>
+                    `whitespace-nowrap ${
+                      row.balance < 0
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : 'text-slate-900 dark:text-white'
+                    }`,
+                  render: (row) => row.balanceLabel,
+                },
+              ];
+              return (
+                <DataTable
+                  label="Monthly cashflow ledger"
+                  dense
+                  containerClassName="overflow-x-auto overflow-y-auto max-h-72 rounded-xl border border-slate-200 dark:border-slate-800"
+                  rows={ledgerRows}
+                  getRowKey={(row) => row.month}
+                  rowClassName={(row) =>
+                    row.isLumpSumMonth ? 'bg-emerald-500/5 dark:bg-emerald-500/10' : ''
+                  }
+                  columns={ledgerColumns}
+                />
+              );
+            })()}
         </div>
       )}
 
@@ -379,16 +377,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="space-y-0.5">
-          <SectionHeading
-            level={3}
-            scale="eyebrow"
-            className="text-slate-500 dark:text-slate-400"
-          >
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
             Weekly Payroll Breakdown
           </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            In FM27, your Wage Budget only caps players. Backroom staff wages are paid
-            separately from club cash.
+            In FM27, your Wage Budget only caps players. Backroom staff wages are paid separately
+            from club cash.
           </p>
         </div>
         {financesPanel.payroll.combinedKnownWeeklyPayroll !== null && (
@@ -436,7 +430,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
               </div>
               <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                {projectedWageRoom.expiringReliefLabel} unbanked relief ({projectedWageRoom.expiringCount} expiring)
+                {projectedWageRoom.expiringReliefLabel} unbanked relief (
+                {projectedWageRoom.expiringCount} expiring)
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -476,11 +471,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <SectionHeading
-          level={3}
-          scale="eyebrow"
-          className="text-slate-500 dark:text-slate-400"
-        >
+        <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
           Sponsorship Deals
         </SectionHeading>
         {financesPanel.sponsorships.length === 0 ? (
@@ -503,43 +494,41 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   .filter(Boolean)
                   .join(' · ');
                 return (
-                <li
-                  key={`${deal.name}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 dark:text-white truncate">
-                      {deal.name}
-                    </div>
-                    {subtitle && (
-                      <div className="text-slate-500 dark:text-slate-400 truncate">
-                        {subtitle}
+                  <li
+                    key={`${deal.name}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                        {deal.name}
                       </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {deal.datesReordered && (
-                      <span
-                        title="fmsave reversed the stored dates of this ended contract — start and end are swapped"
-                        className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-micro font-semibold text-amber-700 dark:text-amber-300"
-                      >
-                        <AlertTriangle className="h-2.5 w-2.5" />
-                        Dates reordered
+                      {subtitle && (
+                        <div className="text-slate-500 dark:text-slate-400 truncate">
+                          {subtitle}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {deal.datesReordered && (
+                        <span
+                          title="fmsave reversed the stored dates of this ended contract — start and end are swapped"
+                          className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-micro font-semibold text-amber-700 dark:text-amber-300"
+                        >
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          Dates reordered
+                        </span>
+                      )}
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-300 tabular-nums">
+                        {deal.annualValueLabel === '--' ? '--' : `${deal.annualValueLabel}/yr`}
                       </span>
-                    )}
-                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-300 tabular-nums">
-                      {deal.annualValueLabel === '--'
-                        ? '--'
-                        : `${deal.annualValueLabel}/yr`}
-                    </span>
-                  </div>
-                </li>
+                    </div>
+                  </li>
                 );
               })}
             </ul>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Annual deals normally pay as a lump sum around their start/renewal date and
-              are already included in your bank balance.
+              Annual deals normally pay as a lump sum around their start/renewal date and are
+              already included in your bank balance.
             </p>
           </>
         )}

@@ -4,7 +4,12 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { acquireBodyScrollLock, findFocusAnchor, getFocusableElements, releaseBodyScrollLock } from '../utils/focusTrap';
+import {
+  acquireBodyScrollLock,
+  findFocusAnchor,
+  getFocusableElements,
+  releaseBodyScrollLock,
+} from '../utils/focusTrap';
 
 interface UseModalDialogOptions {
   isOpen: boolean;
@@ -23,10 +28,7 @@ interface ModalLayerEntry {
 
 const modalStack: ModalLayerEntry[] = [];
 
-export function pushModalLayer(
-  id: symbol,
-  getSurface?: () => HTMLElement | null
-): void {
+export function pushModalLayer(id: symbol, getSurface?: () => HTMLElement | null): void {
   const existingIndex = modalStack.findIndex((entry) => entry.id === id);
   if (existingIndex !== -1) {
     modalStack.splice(existingIndex, 1);
@@ -93,9 +95,7 @@ export function attachModalDialogHandlers({
     acquireBodyScrollLock(doc);
   }
 
-  const previouslyFocused = resolvedDoc
-    ? (resolvedDoc.activeElement as HTMLElement | null)
-    : null;
+  const previouslyFocused = resolvedDoc ? (resolvedDoc.activeElement as HTMLElement | null) : null;
 
   const focusInitial = () => {
     const surface = getSurface();
@@ -194,8 +194,7 @@ export function attachModalDialogHandlers({
       : null;
     const returnTarget = stillMounted
       ? previouslyFocused
-      : (nextSurfaceTarget ??
-        (doc === undefined ? findFocusAnchor() : findFocusAnchor(doc)));
+      : (nextSurfaceTarget ?? (doc === undefined ? findFocusAnchor() : findFocusAnchor(doc)));
     returnTarget?.focus?.();
   };
 }

@@ -44,7 +44,7 @@ test('a panel change reaches history through the navigation hook, not through th
 test('the section in the address bar is restored when the user presses Back', () => {
   const nav = readSrc('src/hooks/useAppNavigation.ts');
   assert.match(nav, /useSectionHistory\(navSection, \(next\) =>/);
-  assert.match(nav, /if \(tab === 'sync' && panel\) setHubPanelState/);
+  assert.match(nav, /if \(tab === 'sync' && panel\)\s+setHubPanelState/);
   assert.match(nav, /if \(tab === 'tactics' && panel\) setTacticsSubTabState/);
 });
 
@@ -58,5 +58,8 @@ test('a first load reads the tab and panel from the URL before rendering', () =>
 
 test('useSheetHistory defers history.back() so sheet-to-sheet transitions (e.g. menu -> Knowledge Base) stay open (R80 / BUG-006)', () => {
   const hook = readSrc('src/hooks/useHistoryNavigation.ts');
-  assert.match(hook, /queueMicrotask\(\(\) => \{[\s\S]*readHistoryState\(\)\[SHEET_STATE_KEY\] === layerId[\s\S]*window\.history\.back\(\)/);
+  assert.match(
+    hook,
+    /queueMicrotask\(\(\) => \{[\s\S]*readHistoryState\(\)\[SHEET_STATE_KEY\] === layerId[\s\S]*window\.history\.back\(\)/,
+  );
 });

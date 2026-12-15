@@ -186,7 +186,7 @@ test('buildLiveTacticalAnalystContext includes decoded job vacancies with real r
   });
 
   assert.ok(
-    ctx.includes('Job Centre: 1 roles (Assistant Manager @ Leicester City; may include filled)')
+    ctx.includes('Job Centre: 1 roles (Assistant Manager @ Leicester City; may include filled)'),
   );
   assert.ok(!ctx.includes('Staff at Unknown'));
 });
@@ -223,9 +223,7 @@ test('buildLiveTacticalAnalystContext quotes the same sponsorship rows as the Hu
   });
 
   assert.ok(
-    ctx.includes(
-      'Sponsors: £227K/yr (to 2030-05-23), £2K/yr (to 2032-08-31) (dates reordered)'
-    )
+    ctx.includes('Sponsors: £227K/yr (to 2030-05-23), £2K/yr (to 2032-08-31) (dates reordered)'),
   );
 });
 
@@ -265,9 +263,7 @@ test('buildConversationTranscript preserves multi-turn user and assistant tactic
       inGameDate: '15/09/2027',
       analysisMarkdown:
         'Because AMR Nathan Karinda was set to Wide Outlet Winger OOP instead of Tracking Winger OOP.',
-      immediateClicks: [
-        'Switch AMR Nathan Karinda OOP role to Tracking Winger (TW).',
-      ],
+      immediateClicks: ['Switch AMR Nathan Karinda OOP role to Tracking Winger (TW).'],
       playerUpdatesApplied: ['Nathan Karinda'],
     },
   ]);
@@ -279,20 +275,17 @@ test('buildConversationTranscript preserves multi-turn user and assistant tactic
 });
 
 test('applyAnalystPlayerUpdates updates player IP/OOP roles, status, stats, and notes from chat', () => {
-  const { updatedPlayers, matchedNames } = applyAnalystPlayerUpdates(
-    samplePlayers,
-    [
-      {
-        name: 'Karinda',
-        ipRole: 'Inside Forward (IF)',
-        oopRole: 'Tracking Winger (TW)',
-        status: 'Starter',
-        goalsAdded: 1,
-        rating: 7.45,
-        notes: 'Switched to Inside Forward IP + Tracking Winger OOP via Analyst Chat',
-      },
-    ]
-  );
+  const { updatedPlayers, matchedNames } = applyAnalystPlayerUpdates(samplePlayers, [
+    {
+      name: 'Karinda',
+      ipRole: 'Inside Forward (IF)',
+      oopRole: 'Tracking Winger (TW)',
+      status: 'Starter',
+      goalsAdded: 1,
+      rating: 7.45,
+      notes: 'Switched to Inside Forward IP + Tracking Winger OOP via Analyst Chat',
+    },
+  ]);
 
   assert.deepEqual(matchedNames, ['Nathan Karinda']);
   const karinda = updatedPlayers.find((p) => p.name === 'Nathan Karinda')!;
@@ -438,24 +431,142 @@ test('buildLiveTacticalAnalystContext exposes full season stats (G/xG/A/xA/mins)
   };
 
   const fillerStarters: PlayerRecord[] = [
-    { ...samplePlayers[0], id: 'f-gk2', name: 'Jasper Baeyens', position: 'GK', ability: 3.0, positionRatings: { GK: 20 } },
-    { ...samplePlayers[1], id: 'f-rb', name: 'Arthur Devos', position: 'D (R)', positionRatings: { DR: 20 } },
-    { ...samplePlayers[1], id: 'f-rb2', name: 'Backup RB', position: 'D (R)', ability: 3.0, positionRatings: { DR: 20 } },
-    { ...samplePlayers[1], id: 'f-cb1', name: 'Brend Leeflang', position: 'D (C)', positionRatings: { DC: 20 } },
-    { ...samplePlayers[1], id: 'f-cb2', name: 'Brendan Schoonbaert', position: 'D (C)', positionRatings: { DC: 20 } },
-    { ...samplePlayers[1], id: 'f-cb3', name: 'Tijs Temmerman', position: 'D (C)', ability: 3.0, positionRatings: { DC: 20 } },
-    { ...samplePlayers[1], id: 'f-cb4', name: 'Bjerre Verlinden', position: 'D (C)', ability: 3.0, positionRatings: { DC: 20 } },
-    { ...samplePlayers[1], id: 'f-lb', name: 'Lazarus Nkemdirim', position: 'D (L)', positionRatings: { DL: 20 } },
-    { ...samplePlayers[1], id: 'f-lb2', name: 'Backup LB', position: 'D (L)', ability: 3.0, positionRatings: { DL: 20 } },
-    { ...samplePlayers[1], id: 'f-dm', name: 'Benjamin Melkebeke', position: 'DM', positionRatings: { DM: 20 } },
-    { ...samplePlayers[1], id: 'f-dm2', name: 'Backup DM', position: 'DM', ability: 3.0, positionRatings: { DM: 20 } },
-    { ...samplePlayers[1], id: 'f-cm1', name: 'Soren Coens', position: 'M (C)', positionRatings: { MC: 20 } },
-    { ...samplePlayers[1], id: 'f-cm2', name: 'Sander Dieltjens', position: 'M (C)', positionRatings: { MC: 20 } },
-    { ...samplePlayers[1], id: 'f-cm3', name: 'Backup CM1', position: 'M (C)', ability: 3.0, positionRatings: { MC: 20 } },
-    { ...samplePlayers[1], id: 'f-cm4', name: 'Backup CM2', position: 'M (C)', ability: 3.0, positionRatings: { MC: 20 } },
-    { ...samplePlayers[1], id: 'f-lw', name: 'Matteo Polizzi', position: 'AM (L)', positionRatings: { AML: 20 } },
-    { ...samplePlayers[1], id: 'f-rw2', name: 'Jerayson Hoepel', position: 'AM (R)', ability: 3.5, positionRatings: { AMR: 20 } },
-    { ...samplePlayers[1], id: 'f-lw2', name: 'Quinten Boudry', position: 'AM (L)', ability: 3.5, positionRatings: { AML: 20 } },
+    {
+      ...samplePlayers[0],
+      id: 'f-gk2',
+      name: 'Jasper Baeyens',
+      position: 'GK',
+      ability: 3.0,
+      positionRatings: { GK: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-rb',
+      name: 'Arthur Devos',
+      position: 'D (R)',
+      positionRatings: { DR: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-rb2',
+      name: 'Backup RB',
+      position: 'D (R)',
+      ability: 3.0,
+      positionRatings: { DR: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cb1',
+      name: 'Brend Leeflang',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cb2',
+      name: 'Brendan Schoonbaert',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cb3',
+      name: 'Tijs Temmerman',
+      position: 'D (C)',
+      ability: 3.0,
+      positionRatings: { DC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cb4',
+      name: 'Bjerre Verlinden',
+      position: 'D (C)',
+      ability: 3.0,
+      positionRatings: { DC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-lb',
+      name: 'Lazarus Nkemdirim',
+      position: 'D (L)',
+      positionRatings: { DL: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-lb2',
+      name: 'Backup LB',
+      position: 'D (L)',
+      ability: 3.0,
+      positionRatings: { DL: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-dm',
+      name: 'Benjamin Melkebeke',
+      position: 'DM',
+      positionRatings: { DM: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-dm2',
+      name: 'Backup DM',
+      position: 'DM',
+      ability: 3.0,
+      positionRatings: { DM: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cm1',
+      name: 'Soren Coens',
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cm2',
+      name: 'Sander Dieltjens',
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cm3',
+      name: 'Backup CM1',
+      position: 'M (C)',
+      ability: 3.0,
+      positionRatings: { MC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-cm4',
+      name: 'Backup CM2',
+      position: 'M (C)',
+      ability: 3.0,
+      positionRatings: { MC: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-lw',
+      name: 'Matteo Polizzi',
+      position: 'AM (L)',
+      positionRatings: { AML: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-rw2',
+      name: 'Jerayson Hoepel',
+      position: 'AM (R)',
+      ability: 3.5,
+      positionRatings: { AMR: 20 },
+    },
+    {
+      ...samplePlayers[1],
+      id: 'f-lw2',
+      name: 'Quinten Boudry',
+      position: 'AM (L)',
+      ability: 3.5,
+      positionRatings: { AML: 20 },
+    },
   ];
 
   const ctx = buildLiveTacticalAnalystContext({
@@ -475,7 +586,11 @@ test('buildLiveTacticalAnalystContext exposes full season stats (G/xG/A/xA/mins)
   assert.ok(ctx.includes('TRANSFERS & SQUAD ADVICE ACTION PLAN (MUST MATCH TRANSFERS TAB)'));
   assert.ok(ctx.includes('SURPLUS TO REQUIREMENTS (Active Sale Targets'));
   assert.ok(ctx.includes('Wolf Ackx(ST (C), AM (L),£541/wk,730m,0G/1.42xG,1A)'));
-  assert.ok(ctx.includes('Wolf Ackx(ST (C), AM (L),£541/wk,IN-GAME SURPLUS, promote Mauricio Jr Ndefe [ST (C), AM (L)])'));
+  assert.ok(
+    ctx.includes(
+      'Wolf Ackx(ST (C), AM (L),£541/wk,IN-GAME SURPLUS, promote Mauricio Jr Ndefe [ST (C), AM (L)])',
+    ),
+  );
   assert.ok(ctx.includes('Promote to Backup (DO NOT LOAN OUT)'));
   assert.ok(ctx.includes('Mauricio Jr Ndefe(ST (C), AM (L),'));
   assert.ok(ctx.includes('WageRelief50-100%[Wolf Ackx(ST (C), AM (L),£541/wk)'));
@@ -486,7 +601,10 @@ test('buildLiveTacticalAnalystContext exposes full season stats (G/xG/A/xA/mins)
 
   // Non-surplus backup Ndefe beats Surplus Wolf Ackx for the B-Team ST slot
   const bTeamLine = ctx.split('\n').find((l) => l.startsWith('B-Team:')) || '';
-  assert.ok(bTeamLine.includes('ST:Mauricio Jr Ndefe'), `Expected Ndefe as B-Team ST, got: ${bTeamLine}`);
+  assert.ok(
+    bTeamLine.includes('ST:Mauricio Jr Ndefe'),
+    `Expected Ndefe as B-Team ST, got: ${bTeamLine}`,
+  );
 });
 
 test('BUG-007: transfers_action_plan and WageRelief include exact player and successor positions so forwards are never conflated with CM', () => {
@@ -557,32 +675,35 @@ test('BUG-007: transfers_action_plan and WageRelief include exact player and suc
         !line.startsWith('GK:') &&
         !line.startsWith('GK (') &&
         !line.startsWith('XI:') &&
-        !line.startsWith('B-Team:')
+        !line.startsWith('B-Team:'),
     );
   assert.ok(
     wolfActionAndProfileLines.length >= 4,
-    'Expected Wolf Ackx in Loans, Surplus, Sell, Promote, and Squad Profiles'
+    'Expected Wolf Ackx in Loans, Surplus, Sell, Promote, and Squad Profiles',
   );
   for (const line of wolfActionAndProfileLines) {
     assert.ok(
       line.includes('STC, AML') || line.includes('Promote to Backup (Wolf Ackx)'),
-      `Every Wolf Ackx action/profile line must carry his decoded position (STC, AML), got: ${line}`
+      `Every Wolf Ackx action/profile line must carry his decoded position (STC, AML), got: ${line}`,
     );
   }
   const depthLine = ctx.split('\n').find((line) => line.startsWith('GK (')) || '';
   const stDepthSegment = depthLine.split('|').find((seg) => seg.trim().startsWith('ST (')) || '';
-  assert.ok(stDepthSegment.includes('Wolf Ackx'), `Expected Wolf Ackx under ST (...) depth bucket, got: ${stDepthSegment}`);
+  assert.ok(
+    stDepthSegment.includes('Wolf Ackx'),
+    `Expected Wolf Ackx under ST (...) depth bucket, got: ${stDepthSegment}`,
+  );
   assert.ok(
     ctx.includes('WageRelief50-100%[Wolf Ackx(STC, AML,£541/wk)'),
-    'WageRelief50-100% must show Wolf Ackx position (STC, AML)'
+    'WageRelief50-100% must show Wolf Ackx position (STC, AML)',
   );
   assert.ok(
     ctx.includes('Wolf Ackx(STC, AML,£541/wk,IN-GAME SURPLUS, promote Mykhailo Dubrovnyi [STC])'),
-    'Sell / Transfer List must show both Wolf Ackx (STC, AML) and promoted successor Mykhailo Dubrovnyi [STC]'
+    'Sell / Transfer List must show both Wolf Ackx (STC, AML) and promoted successor Mykhailo Dubrovnyi [STC]',
   );
   assert.ok(
     ctx.includes('Mykhailo Dubrovnyi(STC,3.5★/4.0★,£383/wk,Promote to Backup (Wolf Ackx))'),
-    'Promote to Backup line must show successor position (STC)'
+    'Promote to Backup line must show successor position (STC)',
   );
 });
 
@@ -591,7 +712,7 @@ test('accuracy audit: userQuery surfaces player #35, dynamic staff expiry works 
   const { MAX_LIVE_ANALYST_CONTEXT_CHARS } = await import('./tacticalAnalystContext.ts');
   assert.ok(
     MAX_CONTEXT_CHARS >= MAX_LIVE_ANALYST_CONTEXT_CHARS,
-    `Server MAX_CONTEXT_CHARS (${MAX_CONTEXT_CHARS}) must be >= MAX_LIVE_ANALYST_CONTEXT_CHARS (${MAX_LIVE_ANALYST_CONTEXT_CHARS}) so SQUAD PROFILES and Journey Report are never clipped`
+    `Server MAX_CONTEXT_CHARS (${MAX_CONTEXT_CHARS}) must be >= MAX_LIVE_ANALYST_CONTEXT_CHARS (${MAX_LIVE_ANALYST_CONTEXT_CHARS}) so SQUAD PROFILES and Journey Report are never clipped`,
   );
 
   // Create 36 players so player #35 would normally be dropped by the top-26 cap
@@ -706,7 +827,10 @@ test('accuracy audit: userQuery surfaces player #35, dynamic staff expiry works 
   });
 
   // 1. Player #35 ("Kobe Vermeulen") surfaced into SQUAD PROFILES via userQuery
-  assert.ok(ctx.includes('Kobe Vermeulen[U21]'), 'Expected queried U21 player #35 to be surfaced into SQUAD PROFILES');
+  assert.ok(
+    ctx.includes('Kobe Vermeulen[U21]'),
+    'Expected queried U21 player #35 to be surfaced into SQUAD PROFILES',
+  );
 
   // 2. Staff expiry uses the shared 190-day window relative to the save date: 31/12/2030
   //    (107 days out) is flagged, 30/06/2031 (288 days) and 30/06/2033 are not.
@@ -724,9 +848,27 @@ test('accuracy audit: userQuery surfaces player #35, dynamic staff expiry works 
 
 test('accuracy audit: applyAnalystPlayerUpdates avoids shared-surname collisions', () => {
   const twins: PlayerRecord[] = [
-    { ...samplePlayers[0], id: 'dv-1', name: 'Tom De Vries', status: 'Starter', ipRole: 'Channel Forward' },
-    { ...samplePlayers[1], id: 'dv-2', name: 'Jan De Vries', status: 'Rotation', ipRole: 'Central Midfielder' },
-    { ...samplePlayers[1], id: 'u-1', name: 'Bram Peeters', status: 'Rotation', ipRole: 'Central Midfielder' },
+    {
+      ...samplePlayers[0],
+      id: 'dv-1',
+      name: 'Tom De Vries',
+      status: 'Starter',
+      ipRole: 'Channel Forward',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'dv-2',
+      name: 'Jan De Vries',
+      status: 'Rotation',
+      ipRole: 'Central Midfielder',
+    },
+    {
+      ...samplePlayers[1],
+      id: 'u-1',
+      name: 'Bram Peeters',
+      status: 'Rotation',
+      ipRole: 'Central Midfielder',
+    },
   ];
 
   // Exact name targets ONLY Tom De Vries
@@ -800,9 +942,7 @@ test('accuracy audit: findLastMatchStat never fabricates stale ratings and compu
           { date: '12/09/2027', opponent: 'KVK Ninove', rating: 7.8, goals: 1, assists: 0 },
         ],
         // Absent player only played 4 weeks earlier — must NOT appear as last-match rating vs Ninove
-        '888': [
-          { date: '15/08/2027', opponent: 'Old FC', rating: 8.4, goals: 2, assists: 0 },
-        ],
+        '888': [{ date: '15/08/2027', opponent: 'Old FC', rating: 8.4, goals: 2, assists: 0 }],
       },
       tactics: [
         {
@@ -831,23 +971,62 @@ test('accuracy audit: findLastMatchStat never fabricates stale ratings and compu
         },
       ],
     } as never,
-    [dcPlayer, absentPlayer]
+    [dcPlayer, absentPlayer],
   );
 
   assert.ok(bp);
-  assert.equal(bp!.starters[0].lastMatchRating, 7.8, 'Should match DD/MM/YYYY against ISO dateIso and pick newest match');
-  assert.equal(bp!.starters[1].lastMatchRating, null, 'Should return null rather than attributing a month-old rating when player missed last match');
-  assert.ok(bp!.tacticalEffectivenessScore >= 75, `Expected natural DC:20 & ST:20 in DCR/STCR slots to score high, got ${bp!.tacticalEffectivenessScore}`);
+  assert.equal(
+    bp!.starters[0].lastMatchRating,
+    7.8,
+    'Should match DD/MM/YYYY against ISO dateIso and pick newest match',
+  );
+  assert.equal(
+    bp!.starters[1].lastMatchRating,
+    null,
+    'Should return null rather than attributing a month-old rating when player missed last match',
+  );
+  assert.ok(
+    bp!.tacticalEffectivenessScore >= 75,
+    `Expected natural DC:20 & ST:20 in DCR/STCR slots to score high, got ${bp!.tacticalEffectivenessScore}`,
+  );
 
   // Season isolation & Europa League exclusion from domestic league summary
   const mixedMatches: MatchLogEntry[] = [
-    { ...sampleMatches[0], id: 'old-1', date: '10/04/2027', competition: 'Eerste Nationale VV', result: 'L' },
-    { ...sampleMatches[0], id: 'cur-lge', date: '12/09/2027', competition: 'Eerste Nationale VV', result: 'W' },
-    { ...sampleMatches[0], id: 'cur-uel', date: '16/09/2027', competition: 'UEFA Europa League', result: 'L' },
-    { ...sampleMatches[0], id: 'cur-pre', date: '20/07/2027', competition: 'Pre-Season Friendly', result: 'W' },
+    {
+      ...sampleMatches[0],
+      id: 'old-1',
+      date: '10/04/2027',
+      competition: 'Eerste Nationale VV',
+      result: 'L',
+    },
+    {
+      ...sampleMatches[0],
+      id: 'cur-lge',
+      date: '12/09/2027',
+      competition: 'Eerste Nationale VV',
+      result: 'W',
+    },
+    {
+      ...sampleMatches[0],
+      id: 'cur-uel',
+      date: '16/09/2027',
+      competition: 'UEFA Europa League',
+      result: 'L',
+    },
+    {
+      ...sampleMatches[0],
+      id: 'cur-pre',
+      date: '20/07/2027',
+      competition: 'Pre-Season Friendly',
+      result: 'W',
+    },
   ];
   const curSummary = computeCompetitiveSummary(mixedMatches, '18/09/2027');
-  assert.equal(curSummary.played, 1, 'Should only count 2027/28 domestic league match (excluding 2026/27, Europa League cup, and Pre-Season)');
+  assert.equal(
+    curSummary.played,
+    1,
+    'Should only count 2027/28 domestic league match (excluding 2026/27, Europa League cup, and Pre-Season)',
+  );
   assert.equal(curSummary.wins, 1);
 });
 
@@ -862,7 +1041,7 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
   assert.equal(
     SERVER_MAX_CONTEXT_CHARS,
     MAX_CONTEXT_CHARS,
-    'Client diagnostic SERVER_MAX_CONTEXT_CHARS must stay synchronized with server/config.ts MAX_CONTEXT_CHARS'
+    'Client diagnostic SERVER_MAX_CONTEXT_CHARS must stay synchronized with server/config.ts MAX_CONTEXT_CHARS',
   );
 
   const mkContract = (promisedPlayingTime: string) => ({
@@ -874,17 +1053,116 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
   });
 
   const squad11: PlayerRecord[] = [
-    { ...samplePlayers[1], id: 'd-gk', uid: 1, name: 'Rene GK', position: 'GK', positionRatings: { GK: 20 }, contractDetails: mkContract('Star Player'), minutes: 180 },
-    { ...samplePlayers[1], id: 'd-rb', uid: 2, name: 'Arthur RB', position: 'D (R)', positionRatings: { DR: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-cb1', uid: 3, name: 'Brendan CB1', position: 'D (C)', positionRatings: { DC: 20 }, contractDetails: mkContract('Important Player'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-cb2', uid: 4, name: 'Brend CB2', position: 'D (C)', positionRatings: { DC: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-lb', uid: 5, name: 'Lazarus LB', position: 'D (L)', positionRatings: { DL: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-dm', uid: 6, name: 'Benjamin DM', position: 'DM', positionRatings: { DM: 20 }, contractDetails: mkContract('Important Player'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-cm1', uid: 7, name: 'Soren CM1', position: 'M (C)', positionRatings: { MC: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-cm2', uid: 8, name: 'Sander CM2', position: 'M (C)', positionRatings: { MC: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-rw', uid: 9, name: 'Jerayson RW', position: 'AM (R)', positionRatings: { AMR: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[1], id: 'd-lw', uid: 10, name: 'Matteo LW', position: 'AM (L)', positionRatings: { AML: 20 }, contractDetails: mkContract('Regular Starter'), minutes: 450 },
-    { ...samplePlayers[0], id: 'd-st', uid: 11, name: 'Lennert ST', position: 'ST (C)', positionRatings: { ST: 20 }, contractDetails: mkContract('Star Player'), minutes: 450 },
+    {
+      ...samplePlayers[1],
+      id: 'd-gk',
+      uid: 1,
+      name: 'Rene GK',
+      position: 'GK',
+      positionRatings: { GK: 20 },
+      contractDetails: mkContract('Star Player'),
+      minutes: 180,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-rb',
+      uid: 2,
+      name: 'Arthur RB',
+      position: 'D (R)',
+      positionRatings: { DR: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-cb1',
+      uid: 3,
+      name: 'Brendan CB1',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+      contractDetails: mkContract('Important Player'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-cb2',
+      uid: 4,
+      name: 'Brend CB2',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-lb',
+      uid: 5,
+      name: 'Lazarus LB',
+      position: 'D (L)',
+      positionRatings: { DL: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-dm',
+      uid: 6,
+      name: 'Benjamin DM',
+      position: 'DM',
+      positionRatings: { DM: 20 },
+      contractDetails: mkContract('Important Player'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-cm1',
+      uid: 7,
+      name: 'Soren CM1',
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-cm2',
+      uid: 8,
+      name: 'Sander CM2',
+      position: 'M (C)',
+      positionRatings: { MC: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-rw',
+      uid: 9,
+      name: 'Jerayson RW',
+      position: 'AM (R)',
+      positionRatings: { AMR: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'd-lw',
+      uid: 10,
+      name: 'Matteo LW',
+      position: 'AM (L)',
+      positionRatings: { AML: 20 },
+      contractDetails: mkContract('Regular Starter'),
+      minutes: 450,
+    },
+    {
+      ...samplePlayers[0],
+      id: 'd-st',
+      uid: 11,
+      name: 'Lennert ST',
+      position: 'ST (C)',
+      positionRatings: { ST: 20 },
+      contractDetails: mkContract('Star Player'),
+      minutes: 450,
+    },
   ];
 
   const hydratedMock = {
@@ -900,14 +1178,59 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
       players: [],
       staff: [],
       playedMatches: [
-        { dateIso: '2027-09-12', dateDmy: '12/09/2027', competition: 'Eerste Nationale VV', opponent: 'KVK Ninove', venue: 'H', result: 'W', score: '2 - 0' },
-        { dateIso: '2027-09-05', dateDmy: '05/09/2027', competition: 'Eerste Nationale VV', opponent: 'RAEC Mons', venue: 'A', result: 'W', score: '1 - 0' },
-        { dateIso: '2027-08-29', dateDmy: '29/08/2027', competition: 'Eerste Nationale VV', opponent: 'KSC Lokeren', venue: 'H', result: 'W', score: '2 - 1' },
-        { dateIso: '2027-08-22', dateDmy: '22/08/2027', competition: 'Eerste Nationale VV', opponent: 'Knokke', venue: 'A', result: 'W', score: '3 - 1' },
-        { dateIso: '2027-08-15', dateDmy: '15/08/2027', competition: 'Eerste Nationale VV', opponent: 'Tienen', venue: 'H', result: 'L', score: '0 - 1' },
+        {
+          dateIso: '2027-09-12',
+          dateDmy: '12/09/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'KVK Ninove',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 0',
+        },
+        {
+          dateIso: '2027-09-05',
+          dateDmy: '05/09/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'RAEC Mons',
+          venue: 'A',
+          result: 'W',
+          score: '1 - 0',
+        },
+        {
+          dateIso: '2027-08-29',
+          dateDmy: '29/08/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'KSC Lokeren',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 1',
+        },
+        {
+          dateIso: '2027-08-22',
+          dateDmy: '22/08/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'Knokke',
+          venue: 'A',
+          result: 'W',
+          score: '3 - 1',
+        },
+        {
+          dateIso: '2027-08-15',
+          dateDmy: '15/08/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'Tienen',
+          venue: 'H',
+          result: 'L',
+          score: '0 - 1',
+        },
       ],
       upcomingFixtures: [
-        { dateDmy: '18/09/2027', competition: 'Eerste Nationale VV', opponent: 'Jong Cercle', venue: 'A' },
+        {
+          dateDmy: '18/09/2027',
+          competition: 'Eerste Nationale VV',
+          opponent: 'Jong Cercle',
+          venue: 'A',
+        },
       ],
       leagueStanding: {
         position: 3,
@@ -933,7 +1256,12 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
           { id: 'obj-1', title: 'Finish in Top Half', importance: 'Required', status: 'On Track' },
         ],
         clubPromises: [
-          { id: 'prm-1', subject: 'Give Rene GK more starts', targetName: 'Rene GK', status: 'At Risk' },
+          {
+            id: 'prm-1',
+            subject: 'Give Rene GK more starts',
+            targetName: 'Rene GK',
+            status: 'At Risk',
+          },
         ],
       },
       tactics: [
@@ -943,8 +1271,22 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
           inPossessionFormation: '4-3-3 DM Wide',
           outOfPossessionFormation: '4-3-3 DM Wide',
           slots: [
-            { slotIndex: 0, position: 'GK', playerUid: 1, playerName: 'Rene GK', inPossessionRole: 'No-Nonsense Goalkeeper', outOfPossessionRole: 'Line-Holding Keeper' },
-            { slotIndex: 1, position: 'ST', playerUid: 11, playerName: 'Lennert ST', inPossessionRole: 'Channel Forward', outOfPossessionRole: 'Centre Forward' },
+            {
+              slotIndex: 0,
+              position: 'GK',
+              playerUid: 1,
+              playerName: 'Rene GK',
+              inPossessionRole: 'No-Nonsense Goalkeeper',
+              outOfPossessionRole: 'Line-Holding Keeper',
+            },
+            {
+              slotIndex: 1,
+              position: 'ST',
+              playerUid: 11,
+              playerName: 'Lennert ST',
+              inPossessionRole: 'Channel Forward',
+              outOfPossessionRole: 'Centre Forward',
+            },
           ],
         },
       ],
@@ -980,10 +1322,14 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
       log: () => logCalls.push('LOG'),
       warn: (w) => logCalls.push(`WARN:${String(w)}`),
       groupEnd: () => logCalls.push('END'),
-    }
+    },
   );
 
-  assert.equal(report.passed, true, `Expected clean diagnostics pass, got warnings: ${report.warnings.join('; ')}`);
+  assert.equal(
+    report.passed,
+    true,
+    `Expected clean diagnostics pass, got warnings: ${report.warnings.join('; ')}`,
+  );
   assert.equal(report.limits.withinLiveLimit, true);
   assert.equal(report.limits.withinServerLimit, true);
   assert.equal(report.limits.wasTrimmed, false);
@@ -1019,10 +1365,8 @@ test('diagnoseTacticalAnalystPayload & logTacticalAnalystPayloadDiagnostics veri
 });
 
 test('validatePreFlightAnalystPayload flags missing or null required fields and advises re-import', async () => {
-  const {
-    validatePreFlightAnalystPayload,
-    runPreFlightAnalystValidation,
-  } = await import('./analystPayload.ts');
+  const { validatePreFlightAnalystPayload, runPreFlightAnalystValidation } =
+    await import('./analystPayload.ts');
 
   // 1. Direct payload with all 4 required fields present passes cleanly
   const okResult = validatePreFlightAnalystPayload({
@@ -1045,10 +1389,7 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
   });
   assert.equal(partialResult.valid, false);
   assert.equal(partialResult.needsReimport, true);
-  assert.deepEqual(partialResult.missingFields, [
-    'clubStanding',
-    'nextOpponent',
-  ]);
+  assert.deepEqual(partialResult.missingFields, ['clubStanding', 'nextOpponent']);
   assert.equal(partialResult.fields.squadRoleFits.present, true);
   assert.equal(partialResult.fields.clubStanding.present, false);
   assert.equal(partialResult.fields.nextOpponent.present, false);
@@ -1120,8 +1461,16 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
   const { payload, validation } = runPreFlightAnalystValidation(partialState);
   assert.ok(payload.clubStanding !== null, 'clubStanding should be extracted');
   assert.ok(payload.squadRoleFits !== null, 'squadRoleFits should be extracted');
-  assert.equal(payload.nextOpponent, null, 'nextOpponent should be null when upcomingFixtures is empty');
-  assert.equal(payload.boardPromises, null, 'boardPromises should be null when governance/promises are not exposed');
+  assert.equal(
+    payload.nextOpponent,
+    null,
+    'nextOpponent should be null when upcomingFixtures is empty',
+  );
+  assert.equal(
+    payload.boardPromises,
+    null,
+    'boardPromises should be null when governance/promises are not exposed',
+  );
   assert.equal(validation.valid, false);
   assert.equal(validation.needsReimport, true);
   assert.deepEqual(validation.missingFields, ['nextOpponent']);
@@ -1130,11 +1479,6 @@ test('validatePreFlightAnalystPayload flags missing or null required fields and 
   assert.match(validation.fields.boardPromises.detail, /None active|not exposed/i);
   assert.ok(!validation.warningMessage?.includes('Board Promises'));
 });
-
-
-
-
-
 
 test('squad profile block is the single squad source: Best Fit % and pool counts match the UI', () => {
   const ctx = buildLiveTacticalAnalystContext({
@@ -1153,11 +1497,11 @@ test('squad profile block is the single squad source: Best Fit % and pool counts
   const counts = countSquadPool(samplePlayers);
   assert.ok(
     ctx.includes(`OF ${counts.fullPool} FULL POOL`),
-    'squad header must carry the Full Pool count the Squad tab shows'
+    'squad header must carry the Full Pool count the Squad tab shows',
   );
   assert.ok(
     ctx.includes(`${counts.firstTeam} FIRST TEAM`),
-    'squad header must carry the First Team count the Squad tab shows'
+    'squad header must carry the First Team count the Squad tab shows',
   );
 
   // Every profiled player's BF% must equal the exact number PlayerDetailModal renders.
@@ -1168,7 +1512,7 @@ test('squad profile block is the single squad source: Best Fit % and pool counts
     assert.ok(line, `squad line missing for ${player.name}`);
     assert.ok(
       line.includes(expected),
-      `${player.name} BF mismatch: expected ${expected} in ${line}`
+      `${player.name} BF mismatch: expected ${expected} in ${line}`,
     );
   }
 });
@@ -1240,7 +1584,7 @@ test('staff Preferred Jobs carry the specialist-only guardrail so a 1/20 scout i
 
   assert.ok(
     ctx.includes(PREFERRED_JOB_AFFINITY_CAPTION),
-    'staff block must use the shared Preferred Job Affinity caption'
+    'staff block must use the shared Preferred Job Affinity caption',
   );
   assert.ok(ctx.includes('Bram Scout(Fit 1/GK 2/Set 1/Loan 3/Phy 1/Sci 2)'), 'job ratings missing');
 });
@@ -1316,7 +1660,7 @@ test('dense live contexts keep the staff payroll, department leads, and Preferre
   assert.ok(ctx.includes('Department Leads:'), 'department leads missing');
   assert.ok(
     ctx.includes(PREFERRED_JOB_AFFINITY_CAPTION),
-    'Preferred Job Affinity guardrail missing'
+    'Preferred Job Affinity guardrail missing',
   );
 });
 
@@ -1376,18 +1720,18 @@ test('Analyst staff ratings match the Staff tab department-first headline', () =
 
   assert.ok(
     ctx.includes(
-      'Department Ratings (shared with Staff tab): Sam Scout(scouting — Player Scouting & Recruitment 4.5★)'
+      'Department Ratings (shared with Staff tab): Sam Scout(scouting — Player Scouting & Recruitment 4.5★)',
     ),
-    'Analyst must quote the same department-first headline as the Staff card'
+    'Analyst must quote the same department-first headline as the Staff card',
   );
   assert.ok(ctx.includes('Department Leads:'), 'Analyst must see the unified matrix leads');
   assert.ok(
     ctx.includes('Scouting & Recruitment: Sam Scout (4.5★)'),
-    'Chief Scout must lead the scouting unit'
+    'Chief Scout must lead the scouting unit',
   );
   assert.ok(
     !ctx.includes('Attacking Coaching: Sam Scout'),
-    'a Chief Scout must never lead Attacking training'
+    'a Chief Scout must never lead Attacking training',
   );
 });
 
@@ -1491,18 +1835,18 @@ test('board/executive staff never lead training and partial staff payroll is lab
   // Chairperson is unpaid/non-contract, so the denominator is the 2 salaried staff.
   assert.ok(
     ctx.includes('Weekly Staff Payroll: £450/wk known (1 of 2 without wage)'),
-    'partial payroll must show the known sum instead of hiding it behind --'
+    'partial payroll must show the known sum instead of hiding it behind --',
   );
   assert.ok(
     ctx.includes('Elite Chair(board — Board / Executive (no coaching rating))'),
-    'a Chairperson must be labelled board, never shown a coaching rating'
+    'a Chairperson must be labelled board, never shown a coaching rating',
   );
   const leads = ctx.split('\n').find((line) => line.startsWith('Department Leads:'));
   assert.ok(leads?.includes('Attacking — Technical: Real Manager'));
   assert.match(
     leads ?? '',
     /Real Manager \([^)]*units overloaded\)/,
-    'the Analyst must see the same single-lead overload as the Staff matrix'
+    'the Analyst must see the same single-lead overload as the Staff matrix',
   );
   assert.ok(!leads?.includes('Elite Chair'), 'board staff must never lead a training unit');
 });

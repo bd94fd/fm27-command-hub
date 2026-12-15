@@ -84,7 +84,7 @@ test('FM27_TOUCHLINE_ROLES catalog contains both IP and OOP roles and zero retir
     assert.equal(
       RETIRED_FM24_ROLE_RE.test(role.name),
       false,
-      `Retired FM24 role leaked into catalog: ${role.name}`
+      `Retired FM24 role leaked into catalog: ${role.name}`,
     );
   }
 });
@@ -100,7 +100,7 @@ test('computeTouchlineAttributeFit weights priority 3x vs supporting 1x and retu
   // (3*20 + 1*1) / 4 = 15.25 -> ((15.25 - 1)/19)*100 = 75.0
   assert.equal(
     computeTouchlineAttributeFit(role, { pace: 20, finishing: 1 } as PlayerRecord['attributes']),
-    75
+    75,
   );
   assert.equal(computeTouchlineAttributeFit(role, {} as PlayerRecord['attributes']), null);
 });
@@ -113,7 +113,7 @@ test('scoreTouchlineRole and evaluateDualPhaseRoles alias ST <-> STC and enforce
   assert.ok(profile.bestOutOfPossession !== null);
   assert.equal(profile.bestInPossession?.eligible, true);
   assert.ok(
-    profile.bestInPossession?.position === 'ST' || profile.bestInPossession?.position === 'STC'
+    profile.bestInPossession?.position === 'ST' || profile.bestInPossession?.position === 'STC',
   );
 
   // Must NOT be eligible for a Central Midfielder role with MC: 4
@@ -157,7 +157,7 @@ test('recommendTrainingFromEffectiveness sorts weakest measured factors first an
         recommendedSession: 'None',
       },
     ],
-    2
+    2,
   );
 
   assert.equal(recs.length, 2);
@@ -178,7 +178,7 @@ function evaluateDualPhaseRolesReference(player: PlayerRecord, topN = 3) {
   }
   const sortByOverall = (
     a: { overall: number | null; fit: number },
-    b: { overall: number | null; fit: number }
+    b: { overall: number | null; fit: number },
   ) => (b.overall ?? 0) - (a.overall ?? 0) || b.fit - a.fit;
   inRoles.sort(sortByOverall);
   outRoles.sort(sortByOverall);
@@ -293,7 +293,7 @@ test('evaluateDualPhaseRoles matches per-role scoreTouchlineRole across primary 
     assert.deepEqual(
       evaluateDualPhaseRoles(player, topN),
       evaluateDualPhaseRolesReference(player, topN),
-      `Mismatch for case: ${label}`
+      `Mismatch for case: ${label}`,
     );
   }
 
@@ -304,7 +304,7 @@ test('evaluateDualPhaseRoles matches per-role scoreTouchlineRole across primary 
       positionRatings: { DL: 15, DR: 20 },
       attributes: allOnesAttributes,
     }),
-    5
+    5,
   );
   assert.ok(fitZeroProfile.bestInPossession !== null);
   assert.equal(fitZeroProfile.bestInPossession.fit, 0);
@@ -362,6 +362,6 @@ test('evaluateDualPhaseRoles hoists positionRatings lookup to once per call inst
   assert.equal(
     positionRatingsReads,
     1,
-    `Expected evaluateDualPhaseRoles to read positionRatings once per call, got ${positionRatingsReads}`
+    `Expected evaluateDualPhaseRoles to read positionRatings once per call, got ${positionRatingsReads}`,
   );
 });

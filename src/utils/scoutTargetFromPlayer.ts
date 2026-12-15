@@ -14,12 +14,12 @@ import type { RecruitmentTarget } from '../types/fmSave';
  */
 export function buildScoutTargetFromPlayer(
   player: PlayerRecord,
-  scoutPool: readonly RecruitmentTarget[]
+  scoutPool: readonly RecruitmentTarget[],
 ): RecruitmentTarget {
   const matched = scoutPool.find(
     (target) =>
       (typeof player.uid === 'number' && target.uid === player.uid) ||
-      target.name.trim().toLowerCase() === player.name.trim().toLowerCase()
+      target.name.trim().toLowerCase() === player.name.trim().toLowerCase(),
   );
   if (matched) return matched;
 
@@ -29,9 +29,7 @@ export function buildScoutTargetFromPlayer(
     age: player.age,
     nationality: formatNation(player.nation),
     primaryPosition: player.position,
-    isFreeAgent:
-      player.wagePw === 0 ||
-      (player.expires || '').toLowerCase().includes('free'),
+    isFreeAgent: player.wagePw === 0 || (player.expires || '').toLowerCase().includes('free'),
     contractExpiryMonths: player.contractExpiryMonths ?? 6,
     expires: player.expires,
     demandedWageEur: player.wagePw || 0,

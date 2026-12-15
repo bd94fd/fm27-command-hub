@@ -121,7 +121,11 @@ test('buildClubGovernanceState never fabricates board/supporter grades and deriv
     minutes: 90,
   });
 
-  const gov = buildClubGovernanceState(decoded, [underplayedStar], createSeedFm27BinaryDictionary());
+  const gov = buildClubGovernanceState(
+    decoded,
+    [underplayedStar],
+    createSeedFm27BinaryDictionary(),
+  );
 
   assert.equal(gov.managerContract.available, true);
   assert.equal(gov.managerContract.wagePw, 1200);
@@ -157,11 +161,25 @@ test('buildLastMatchTacticBlueprint returns null without tactics and never fabri
     ],
     playerMatchStats: {
       '2001': [
-        { date: '2027-10-01', opponent: 'Older FC', rating: 6.1, goals: 0, assists: 0, minutes: 90 },
+        {
+          date: '2027-10-01',
+          opponent: 'Older FC',
+          rating: 6.1,
+          goals: 0,
+          assists: 0,
+          minutes: 90,
+        },
         { date: '2027-11-12', opponent: 'RWDM', rating: 7.8, goals: 1, assists: 1, minutes: 90 },
       ],
       '2002': [
-        { date: '2027-09-15', opponent: 'Ancient FC', rating: 8.4, goals: 2, assists: 0, minutes: 90 },
+        {
+          date: '2027-09-15',
+          opponent: 'Ancient FC',
+          rating: 8.4,
+          goals: 2,
+          assists: 0,
+          minutes: 90,
+        },
       ],
     },
     tactics: [
@@ -203,7 +221,7 @@ test('buildLastMatchTacticBlueprint returns null without tactics and never fabri
     [p1, p2],
     0,
     { bySlot: {}, byFingerprint: {} },
-    createSeedFm27BinaryDictionary()
+    createSeedFm27BinaryDictionary(),
   );
 
   assert.ok(bp !== null);

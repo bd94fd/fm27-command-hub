@@ -13,10 +13,7 @@ export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
 export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
 
 export type DictionaryProvenance =
-  | 'verified_seed'
-  | 'diff_calibrated'
-  | 'user_confirmed'
-  | 'imported';
+  'verified_seed' | 'diff_calibrated' | 'user_confirmed' | 'imported';
 
 export type TeamInstructionPhase = 'in_possession' | 'in_transition' | 'out_of_possession';
 
@@ -65,17 +62,10 @@ export interface PlayerInstructionUnitMapping {
 }
 
 export type GovernanceTargetField =
-  | 'board_confidence'
-  | 'supporter_confidence'
-  | 'job_security'
-  | 'manager_wage_pw';
+  'board_confidence' | 'supporter_confidence' | 'job_security' | 'manager_wage_pw';
 
 export type GovernanceValueEncoding =
-  | 'u8_percent_0_100'
-  | 'u8_grade_0_12'
-  | 'u8_scale_0_20'
-  | 'u16_le'
-  | 'u32_le';
+  'u8_percent_0_100' | 'u8_grade_0_12' | 'u8_scale_0_20' | 'u16_le' | 'u32_le';
 
 export interface GovernanceOffsetRule {
   id: string;
@@ -301,7 +291,22 @@ export const FM27_PLAYER_INSTRUCTION_CATALOG: Record<'ip' | 'oop', string[]> = {
   ],
 };
 
-const GRADE_SCALE_0_12 = ['F', 'E', 'D-', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'];
+const GRADE_SCALE_0_12 = [
+  'F',
+  'E',
+  'D-',
+  'D',
+  'D+',
+  'C-',
+  'C',
+  'C+',
+  'B-',
+  'B',
+  'B+',
+  'A-',
+  'A',
+  'A+',
+];
 
 export function scoreToFm27LetterGrade(score: number): string {
   const s = Math.max(0, Math.min(100, Math.round(score)));
@@ -459,7 +464,7 @@ export function upsertRoleDictionaryMapping(
     roleName: string;
     provenance?: DictionaryProvenance;
     notes?: string;
-  }
+  },
 ): Fm27BinaryDictionary {
   const key = buildRoleDictionaryKey(params);
   if (!key || !params.roleName.trim()) return dict;
@@ -496,7 +501,7 @@ export function upsertTeamInstructionMapping(
     category: string;
     label: string;
     provenance?: DictionaryProvenance;
-  }
+  },
 ): Fm27BinaryDictionary {
   if (!Number.isInteger(params.byteIndex) || params.byteIndex < 0 || params.byteIndex > 18) {
     return dict;
@@ -529,7 +534,7 @@ export function upsertStyleCodeMapping(
   dict: Fm27BinaryDictionary,
   styleCode: number,
   styleName: string,
-  provenance: DictionaryProvenance = 'user_confirmed'
+  provenance: DictionaryProvenance = 'user_confirmed',
 ): Fm27BinaryDictionary {
   if (!Number.isFinite(styleCode) || !styleName.trim()) return dict;
   const key = String(Math.trunc(styleCode));
@@ -554,7 +559,7 @@ export function upsertPlayerInstructionMapping(
     unitSignature: string;
     label: string;
     provenance?: DictionaryProvenance;
-  }
+  },
 ): Fm27BinaryDictionary {
   if (!params.unitSignature.trim() || !params.label.trim()) return dict;
   const key = `${params.phase}::${params.unitSignature.trim().toLowerCase()}`;
@@ -584,7 +589,7 @@ export function upsertGovernanceOffsetRule(
     encoding: GovernanceValueEncoding;
     provenance?: DictionaryProvenance;
     notes?: string;
-  }
+  },
 ): Fm27BinaryDictionary {
   const id = `${params.targetField}::${params.section}::${params.anchorLabel}::+${params.relOffset}`;
   return saveFm27BinaryDictionary({
@@ -614,7 +619,7 @@ export function deleteDictionaryRule(
     | 'styleCodeMappings'
     | 'playerInstructionMappings'
     | 'governanceOffsetRules',
-  key: string
+  key: string,
 ): Fm27BinaryDictionary {
   const cloneTable = { ...dict[table] };
   delete (cloneTable as Record<string, unknown>)[key];
@@ -646,7 +651,7 @@ export function decodeRoleFromDictionary(
     roleBits?: string | null;
     trailBits?: string | null;
     roleCoreSignature?: string | null;
-  }
+  },
 ): DecodedRoleMatch | null {
   const exactKey = buildRoleDictionaryKey(params);
   if (exactKey && dict.roleMappings[exactKey]) {
@@ -669,7 +674,7 @@ export function decodeRoleFromDictionary(
         entry.positionBucket === bucket &&
         entry.phase === params.phase &&
         entry.roleBits &&
-        entry.roleBits.trim().toLowerCase() === normBits
+        entry.roleBits.trim().toLowerCase() === normBits,
     );
     if (candidates.length === 1) {
       return {
@@ -705,7 +710,7 @@ export function decodeTeamInstructionsFromDictionary(
   params: {
     rawBytes?: number[] | null;
     styleCode?: number | null;
-  }
+  },
 ): DecodedTeamInstructionsResult {
   const rawBytes = Array.isArray(params.rawBytes) ? params.rawBytes : [];
   const inPossession: string[] = [];
@@ -791,7 +796,7 @@ export interface DecodedPlayerInstructionsResult {
 export function decodePlayerInstructionsFromDictionary(
   dict: Fm27BinaryDictionary,
   units: RawTacticSettingUnit[] | null | undefined,
-  phase: 'ip' | 'oop'
+  phase: 'ip' | 'oop',
 ): DecodedPlayerInstructionsResult {
   if (!Array.isArray(units) || units.length === 0) {
     return { decodedLabels: [], unmappedUnits: [] };
@@ -826,11 +831,15 @@ export interface DecodedGovernanceFromDictionary {
 function readProbeValue(
   probe: BinaryGovernanceProbeWindow,
   relOffset: number,
-  encoding: GovernanceValueEncoding
+  encoding: GovernanceValueEncoding,
 ): number | null {
   const bytes = probe.u8Values;
   if (!Array.isArray(bytes) || relOffset < 0 || relOffset >= bytes.length) return null;
-  if (encoding === 'u8_percent_0_100' || encoding === 'u8_grade_0_12' || encoding === 'u8_scale_0_20') {
+  if (
+    encoding === 'u8_percent_0_100' ||
+    encoding === 'u8_grade_0_12' ||
+    encoding === 'u8_scale_0_20'
+  ) {
     return bytes[relOffset];
   }
   if (encoding === 'u16_le') {
@@ -853,7 +862,7 @@ function readProbeValue(
 function formatGovernanceRatingFromValue(
   rawVal: number,
   encoding: GovernanceValueEncoding,
-  ruleId: string
+  ruleId: string,
 ): GovernanceConfidenceGrade | null {
   if (encoding === 'u8_percent_0_100') {
     if (rawVal < 0 || rawVal > 100) return null;
@@ -893,7 +902,7 @@ function formatGovernanceRatingFromValue(
 
 export function decodeGovernanceFromDictionary(
   dict: Fm27BinaryDictionary,
-  forensics: BinaryForensicsSnapshot | null | undefined
+  forensics: BinaryForensicsSnapshot | null | undefined,
 ): DecodedGovernanceFromDictionary {
   const result: DecodedGovernanceFromDictionary = {
     boardConfidence: null,
@@ -903,7 +912,11 @@ export function decodeGovernanceFromDictionary(
     appliedRuleIds: [],
   };
 
-  if (!forensics || !Array.isArray(forensics.governanceProbes) || forensics.governanceProbes.length === 0) {
+  if (
+    !forensics ||
+    !Array.isArray(forensics.governanceProbes) ||
+    forensics.governanceProbes.length === 0
+  ) {
     return result;
   }
 
@@ -1041,7 +1054,7 @@ export interface FmBinaryDiffReport {
 
 export function computeFmBinaryDiff(
   saveA: CompactBinaryDiffSnapshot,
-  saveB: CompactBinaryDiffSnapshot
+  saveB: CompactBinaryDiffSnapshot,
 ): FmBinaryDiffReport {
   const styleCodeChanges: FmBinaryDiffReport['styleCodeChanges'] = [];
   const roleBitDiffs: RoleBitDiffItem[] = [];
@@ -1256,7 +1269,7 @@ export interface DictionaryMergePreview {
 
 export function previewDictionaryMerge(
   current: Fm27BinaryDictionary,
-  rawJson: string
+  rawJson: string,
 ): DictionaryMergePreview {
   const emptyStats = {
     newRoles: 0,
@@ -1367,11 +1380,11 @@ export function previewDictionaryMerge(
 export function applyDictionaryMerge(
   current: Fm27BinaryDictionary,
   incoming: Fm27BinaryDictionary,
-  overwriteConflicts = false
+  overwriteConflicts = false,
 ): Fm27BinaryDictionary {
   const mergeRecord = <T extends { provenance?: DictionaryProvenance }>(
     base: Record<string, T>,
-    inc: Record<string, T>
+    inc: Record<string, T>,
   ): Record<string, T> => {
     const out: Record<string, T> = { ...base };
     for (const [k, v] of Object.entries(inc)) {
@@ -1392,16 +1405,16 @@ export function applyDictionaryMerge(
     roleMappings: mergeRecord(current.roleMappings, incoming.roleMappings),
     teamInstructionMappings: mergeRecord(
       current.teamInstructionMappings,
-      incoming.teamInstructionMappings
+      incoming.teamInstructionMappings,
     ),
     styleCodeMappings: mergeRecord(current.styleCodeMappings, incoming.styleCodeMappings),
     playerInstructionMappings: mergeRecord(
       current.playerInstructionMappings,
-      incoming.playerInstructionMappings
+      incoming.playerInstructionMappings,
     ),
     governanceOffsetRules: mergeRecord(
       current.governanceOffsetRules,
-      incoming.governanceOffsetRules
+      incoming.governanceOffsetRules,
     ),
   });
 }
@@ -1459,7 +1472,7 @@ export function exportAnonymizedProbeSummary(params: {
       promiseCandidateCount: params.binaryForensics?.promiseCandidates?.length ?? 0,
     },
     null,
-    2
+    2,
   );
 }
 

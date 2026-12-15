@@ -17,7 +17,9 @@ const WINGER_SEGMENT_RE = /\b(AML|AMR|LW|RW)\b|\bAM\s*\([^)]*[LR]/;
 const MID_SEGMENT_RE = /\b(DM|MC|CM|ML|MR|AM|AMC|AML|AMR|LW|RW|MID)\b|\bM\s*\(|^M$/;
 
 function splitPositionSegments(position: string): string[] {
-  const normalized = String(position ?? '').toUpperCase().trim();
+  const normalized = String(position ?? '')
+    .toUpperCase()
+    .trim();
   if (!normalized) return [];
   return normalized
     .split(/[,/;]+/)
@@ -25,10 +27,7 @@ function splitPositionSegments(position: string): string[] {
     .filter((segment) => segment.length > 0);
 }
 
-function classifySegment(
-  segment: string,
-  wingersAsForward: boolean
-): PositionGroup | null {
+function classifySegment(segment: string, wingersAsForward: boolean): PositionGroup | null {
   if (GK_SEGMENT_RE.test(segment)) return 'GK';
   if (DEF_SEGMENT_RE.test(segment)) return 'DEF';
   if (FWD_SEGMENT_RE.test(segment)) return 'FWD';
@@ -44,7 +43,7 @@ function classifySegment(
  */
 export function classifyPositionGroup(
   position: string,
-  options?: ClassifyPositionGroupOptions
+  options?: ClassifyPositionGroupOptions,
 ): PositionGroup {
   const segments = splitPositionSegments(position);
   if (segments.length === 0) return 'MID';
@@ -64,7 +63,7 @@ export function classifyPositionGroup(
 export function matchesPositionGroup(
   position: string,
   group: PositionGroupFilter,
-  options?: MatchesPositionGroupOptions
+  options?: MatchesPositionGroupOptions,
 ): boolean {
   if (group === 'ALL') return true;
   if (!options?.multiPosition) {

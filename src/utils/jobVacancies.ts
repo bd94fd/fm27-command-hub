@@ -48,20 +48,16 @@ function readRoleCode(unknown: unknown): number | null {
  * `unknown` map. Normalize that once so the Staff directory and Analyst can show a real
  * role instead of filtering every row as a generic "Staff · Club" placeholder.
  */
-export function normalizeJobVacancy(
-  vacancy: JobVacancyEntry,
-  index = 0
-): JobVacancyEntry {
+export function normalizeJobVacancy(vacancy: JobVacancyEntry, index = 0): JobVacancyEntry {
   const raw = vacancy as Record<string, unknown>;
   const roleCode = readRoleCode(raw.unknown);
   const rawRole =
     typeof vacancy.role === 'string' && vacancy.role.trim()
       ? vacancy.role.trim()
       : typeof vacancy.role === 'number'
-        ? JOB_ROLE_LABELS[vacancy.role] ?? null
+        ? (JOB_ROLE_LABELS[vacancy.role] ?? null)
         : null;
-  const role =
-    rawRole ?? (roleCode !== null ? JOB_ROLE_LABELS[roleCode] : undefined) ?? 'Staff';
+  const role = rawRole ?? (roleCode !== null ? JOB_ROLE_LABELS[roleCode] : undefined) ?? 'Staff';
   const club =
     (typeof vacancy.club === 'string' && vacancy.club.trim()) ||
     (typeof raw.club_name === 'string' && raw.club_name.trim()) ||
@@ -76,10 +72,8 @@ export function normalizeJobVacancy(
     role,
     club,
     league,
-    advertisedDate:
-      typeof raw.advertised_date === 'string' ? raw.advertised_date : null,
-    leaguePosition:
-      typeof raw.league_position === 'number' ? raw.league_position : null,
+    advertisedDate: typeof raw.advertised_date === 'string' ? raw.advertised_date : null,
+    leaguePosition: typeof raw.league_position === 'number' ? raw.league_position : null,
     teamSlot: typeof raw.team_slot === 'number' ? raw.team_slot : null,
     roleCode,
     vacancyIndex: index,

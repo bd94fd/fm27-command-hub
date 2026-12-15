@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import {
-  buildSaveDataQualityReport,
-  formatSaveDataQualityForAnalyst,
-} from './saveDataQuality';
+import { buildSaveDataQualityReport, formatSaveDataQualityForAnalyst } from './saveDataQuality';
 
 function basePayload(): Record<string, unknown> {
   return {
@@ -86,9 +83,7 @@ function basePayload(): Record<string, unknown> {
 }
 
 test('reports missing wages, ages, contracts, staff roles and sections', () => {
-  const report = buildSaveDataQualityReport(
-    basePayload() as unknown as DecodedFmSavePayload
-  );
+  const report = buildSaveDataQualityReport(basePayload() as unknown as DecodedFmSavePayload);
 
   const squad = report.sections.find((section) => section.id === 'squad');
   const staff = report.sections.find((section) => section.id === 'staff');
@@ -118,9 +113,7 @@ test('reports missing wages, ages, contracts, staff roles and sections', () => {
 });
 
 test('formats the shared report for the Analyst without leaking player names', () => {
-  const report = buildSaveDataQualityReport(
-    basePayload() as unknown as DecodedFmSavePayload
-  );
+  const report = buildSaveDataQualityReport(basePayload() as unknown as DecodedFmSavePayload);
   const block = formatSaveDataQualityForAnalyst(report);
 
   assert.match(block, /=== SAVE DATA QUALITY/);
@@ -169,9 +162,7 @@ test('a complete payload scores 100 and has no blocking gaps', () => {
     { dateIso: '2026-11-05', dateDmy: '05/11/2026', opponent: 'Next', venue: 'H' },
   ];
   payload.tactics = [{ index: 0, name: '4-3-3', styleName: 'Counter', mentality: 'Positive' }];
-  payload.monthlyFinances = [
-    { month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 },
-  ];
+  payload.monthlyFinances = [{ month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 }];
   payload.sponsorships = [
     { name: 'Sponsor', type: 'Main', annualValue: 1000, expires: '30/06/2027' },
   ];
@@ -207,9 +198,7 @@ test('a complete payload scores 100 and has no blocking gaps', () => {
     top5: [],
   };
 
-  const report = buildSaveDataQualityReport(
-    payload as unknown as DecodedFmSavePayload
-  );
+  const report = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
   assert.equal(report.scorePct, 100);
   assert.equal(report.checks.missing, 0);
   assert.deepEqual(report.missingSections, []);
@@ -220,13 +209,10 @@ test('a complete payload scores 100 and has no blocking gaps', () => {
 });
 
 test('the Hub exposes the shared report in a Data Quality surface', () => {
-  const hub = readFileSync(
-    new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-    'utf8'
-  );
+  const hub = readFileSync(new URL('../components/AutoSyncWorkspace.tsx', import.meta.url), 'utf8');
   const panel = readFileSync(
     new URL('../components/DataQualityPanel.tsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   assert.match(hub, /mobileHubView === 'data'/);
   assert.match(hub, /<DataQualityPanel decodedSave=\{decodedSavePayload\} \/>/);

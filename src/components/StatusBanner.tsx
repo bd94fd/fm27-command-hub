@@ -18,9 +18,7 @@ export interface StatusBannerLiveProps {
  * - error / warning -> role="alert", aria-live="assertive", aria-atomic="true" (ARIA19)
  * - status / success -> role="status", aria-live="polite", aria-atomic="true" (ARIA22)
  */
-export function getStatusBannerLiveProps(
-  severity: StatusBannerSeverity
-): StatusBannerLiveProps {
+export function getStatusBannerLiveProps(severity: StatusBannerSeverity): StatusBannerLiveProps {
   if (severity === 'error' || severity === 'warning') {
     return {
       role: 'alert',

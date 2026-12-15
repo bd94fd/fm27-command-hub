@@ -58,8 +58,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   const [pickerQuery, setPickerQuery] = useState<string>('');
 
   const comparePlayerC = useMemo(
-    () => (compareCId ? players.find((p) => p.id === compareCId) ?? null : null),
-    [players, compareCId]
+    () => (compareCId ? (players.find((p) => p.id === compareCId) ?? null) : null),
+    [players, compareCId],
   );
 
   const selectedPlayers = useMemo(() => {
@@ -80,7 +80,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
   const multiDataset = useMemo(
     () => buildMultiPlayerComparison(selectedPlayers, players),
-    [selectedPlayers, players]
+    [selectedPlayers, players],
   );
 
   const h2hPair = useMemo<[PlayerRecord, PlayerRecord] | null>(() => {
@@ -107,14 +107,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   }, [pickerSlot, comparePlayerA, comparePlayerB, comparePlayerC]);
 
   const pickerGrouped = useMemo(
-    () =>
-      groupPlayersForComparePicker(
-        players,
-        pickerAnchorPosition,
-        undefined,
-        pickerQuery
-      ),
-    [players, pickerAnchorPosition, pickerQuery]
+    () => groupPlayersForComparePicker(players, pickerAnchorPosition, undefined, pickerQuery),
+    [players, pickerAnchorPosition, pickerQuery],
   );
 
   const handleOpenPicker = (slot: Exclude<PickerSlot, null>) => {
@@ -132,7 +126,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
   const handleAddThirdPlayer = () => {
     const candidate = players.find(
-      (p) => p.id !== comparePlayerA?.id && p.id !== comparePlayerB?.id
+      (p) => p.id !== comparePlayerA?.id && p.id !== comparePlayerB?.id,
     );
     if (candidate) {
       setCompareCId(candidate.id);
@@ -219,16 +213,11 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   <span className="text-xs font-bold text-sky-300 truncate">
                     {comparePlayerB?.name || 'Select Player B'}
                   </span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 text-sky-400 shrink-0"
-                  />
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                 </div>
                 {comparePlayerB && (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-mono tabular-nums text-slate-300">
-                    <span className="text-sky-200 font-semibold">
-                      {comparePlayerB.position}
-                    </span>
+                    <span className="text-sky-200 font-semibold">{comparePlayerB.position}</span>
                     <span className="text-slate-500">·</span>
                     <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : MISSING_VALUE}</span>
                     <span className="text-slate-500">·</span>
@@ -263,10 +252,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       {formatWeeklyWage(comparePlayerC.wagePw, currencySymbol)}
                     </span>
                   </div>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 text-amber-400 shrink-0"
-                  />
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                 </button>
                 <button
                   type="button"
@@ -353,11 +339,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       ))}
                     </div>
                   )}
-                  <HeadToHeadPanel
-                    model={h2hModel}
-                    hideSnapshotCards
-                    onAskAnalyst={onAskAnalyst}
-                  />
+                  <HeadToHeadPanel model={h2hModel} hideSnapshotCards onAskAnalyst={onAskAnalyst} />
                 </div>
               )}
 
@@ -597,12 +579,11 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               </div>
             )}
 
-            {pickerGrouped.samePosition.length === 0 &&
-              pickerGrouped.others.length === 0 && (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  No matching players found.
-                </div>
-              )}
+            {pickerGrouped.samePosition.length === 0 && pickerGrouped.others.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-400">
+                No matching players found.
+              </div>
+            )}
           </MobileSheetFrame>
         </>
       )}

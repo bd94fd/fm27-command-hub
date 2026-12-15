@@ -4,60 +4,60 @@ import { readFileSync } from 'node:fs';
 
 const mobileSheetFrameSource = readFileSync(
   new URL('../components/MobileSheetFrame.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const playerDetailModalSource = readFileSync(
   new URL('../components/PlayerDetailModal.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const staffDetailModalSource = readFileSync(
   new URL('../components/StaffDetailModal.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const detailEntitySwitcherSource = readFileSync(
   new URL('../components/DetailEntitySwitcherBar.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const playerModalMobileStripSource = readFileSync(
   new URL('../components/PlayerModalMobileStrip.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 
 const squadFilterDrawerSource = readFileSync(
   new URL('../components/squad/SquadFilterDrawer.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadColumnsPickerSource = readFileSync(
   new URL('../components/squad/SquadColumnsPicker.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadProgressionSource = readFileSync(
   new URL('../components/squad/SquadProgressionView.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadTrainingSource = readFileSync(
   new URL('../components/squad/SquadTrainingView.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const loanStrategySource = readFileSync(
   new URL('../components/recruitment/LoanStrategyView.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadAdviceSource = readFileSync(
   new URL('../components/recruitment/SquadAdviceView.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const compactListToolbarSource = readFileSync(
   new URL('../components/CompactListToolbar.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const shortlistViewSource = readFileSync(
   new URL('../components/recruitment/ShortlistView.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const staffDirectorySource = readFileSync(
   new URL('../components/StaffDirectory.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 
 test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
@@ -71,7 +71,10 @@ test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals en
 test('DetailEntitySwitcherBar enforces 44px touch targets on Previous, picker, and Next buttons', () => {
   const minH44Matches = detailEntitySwitcherSource.match(/min-h-\[44px\]/g) ?? [];
   const minW44Matches = detailEntitySwitcherSource.match(/min-w-\[44px\]/g) ?? [];
-  assert.ok(minH44Matches.length >= 3, 'Expected Previous, picker, and Next to enforce min-h-[44px]');
+  assert.ok(
+    minH44Matches.length >= 3,
+    'Expected Previous, picker, and Next to enforce min-h-[44px]',
+  );
   assert.ok(minW44Matches.length >= 2, 'Expected Previous and Next to enforce min-w-[44px]');
 });
 
@@ -93,14 +96,14 @@ test('SquadFilterDrawer and SquadColumnsPicker adopt target-min and responsive c
   assert.equal(
     drawerTargetMins.length,
     5,
-    'Expected target-min on position pills, status pills, availability pills, expiry select, and reset button'
+    'Expected target-min on position pills, status pills, availability pills, expiry select, and reset button',
   );
 
   const pickerTargetMins = squadColumnsPickerSource.match(/\btarget-min\b/g) ?? [];
   assert.equal(
     pickerTargetMins.length,
     2,
-    'Expected target-min on Reset Preset button and column toggle buttons'
+    'Expected target-min on Reset Preset button and column toggle buttons',
   );
   assert.match(squadColumnsPickerSource, /gap-2 lg:gap-1\.5/);
 });
@@ -111,16 +114,13 @@ test('SquadProgressionView constrains baseline selector and uses target-min on c
   const progressionTargetMins = squadProgressionSource.match(/\btarget-min\b/g) ?? [];
   assert.ok(
     progressionTargetMins.length >= 6,
-    'Expected target-min on baseline select, Clear Snapshots, filter buttons, and minor-shift toggles'
+    'Expected target-min on baseline select, Clear Snapshots, filter buttons, and minor-shift toggles',
   );
 });
 
 test('SquadTrainingView uses horizontally scrollable flex day strip with 40px min-width buttons', () => {
   assert.doesNotMatch(squadTrainingSource, /grid-cols-7 gap-1/);
-  assert.match(
-    squadTrainingSource,
-    /flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1\.5/
-  );
+  assert.match(squadTrainingSource, /flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1\.5/);
   assert.match(squadTrainingSource, /min-w-\[40px\] flex-1 min-h-\[44px\]/);
 });
 
@@ -129,14 +129,14 @@ test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on 
   assert.equal(
     loanTargetMins.length,
     4,
-    'Expected target-min inline-flex items-center on incoming loan filter link and all three player name buttons'
+    'Expected target-min inline-flex items-center on incoming loan filter link and all three player name buttons',
   );
 
   const adviceTargetMins = squadAdviceSource.match(/target-min lg:min-h-\[32px\]/g) ?? [];
   assert.equal(
     adviceTargetMins.length,
     2,
-    'Expected target-min lg:min-h-[32px] on shortlist profile and compare buttons'
+    'Expected target-min lg:min-h-[32px] on shortlist profile and compare buttons',
   );
 
   assert.match(staffDirectorySource, /<summary className="target-min py-2 /);
@@ -145,10 +145,7 @@ test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on 
 test('CompactListToolbar Row 2 and ShortlistView position select wrap cleanly on narrow viewports', () => {
   assert.match(
     compactListToolbarSource,
-    /flex flex-wrap sm:flex-nowrap items-center gap-1\.5 min-w-0 sm:shrink-0/
+    /flex flex-wrap sm:flex-nowrap items-center gap-1\.5 min-w-0 sm:shrink-0/,
   );
-  assert.match(
-    shortlistViewSource,
-    /min-w-0 flex-1 sm:flex-none min-h-\[40px\] sm:min-h-\[34px\]/
-  );
+  assert.match(shortlistViewSource, /min-w-0 flex-1 sm:flex-none min-h-\[40px\] sm:min-h-\[34px\]/);
 });

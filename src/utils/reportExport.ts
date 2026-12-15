@@ -3,11 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type {
-  MatchLogEntry,
-  PlayerRecord,
-  StaffRecord,
-} from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ClubFinancesPanelData } from './clubFinances';
 import { getRealShirtNumber } from './playerCardAnalysis';
 import { topPlayersByRating } from './shareSummary';
@@ -21,20 +17,11 @@ export {
   type ShareSummary,
 } from './shareSummary';
 import { formatClubMoney } from './clubFinances';
-import {
-  classifyStaffDepartment,
-  staffContractDaysRemaining,
-} from './staffRatings';
+import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 export type ReportKind = 'squad' | 'staff' | 'matches' | 'finances' | 'contracts';
 
-export const REPORT_KINDS: ReportKind[] = [
-  'squad',
-  'staff',
-  'matches',
-  'finances',
-  'contracts',
-];
+export const REPORT_KINDS: ReportKind[] = ['squad', 'staff', 'matches', 'finances', 'contracts'];
 
 export const REPORT_LABELS: Record<ReportKind, string> = {
   squad: 'Squad',
@@ -107,7 +94,9 @@ function staffDaysLeft(member: StaffRecord, saveDate: string): string {
   return days === null ? MISSING : String(days);
 }
 
-export function buildSquadRows(players: ReadonlyArray<PlayerRecord>): Array<Array<string | number>> {
+export function buildSquadRows(
+  players: ReadonlyArray<PlayerRecord>,
+): Array<Array<string | number>> {
   const header = [
     'No',
     'Name',
@@ -155,7 +144,7 @@ export function buildSquadRows(players: ReadonlyArray<PlayerRecord>): Array<Arra
 
 export function buildStaffRows(
   staff: ReadonlyArray<StaffRecord>,
-  saveDate = ''
+  saveDate = '',
 ): Array<Array<string | number>> {
   const header = [
     'Name',
@@ -180,7 +169,9 @@ export function buildStaffRows(
   return [header, ...rows] as Array<Array<string | number>>;
 }
 
-export function buildMatchRows(matches: ReadonlyArray<MatchLogEntry>): Array<Array<string | number>> {
+export function buildMatchRows(
+  matches: ReadonlyArray<MatchLogEntry>,
+): Array<Array<string | number>> {
   const header = [
     'Date',
     'Competition',
@@ -218,7 +209,9 @@ export function buildMatchRows(matches: ReadonlyArray<MatchLogEntry>): Array<Arr
   return [header, ...rows] as Array<Array<string | number>>;
 }
 
-export function buildFinanceRows(finances: ClubFinancesPanelData | null | undefined): Array<Array<string | number>> {
+export function buildFinanceRows(
+  finances: ClubFinancesPanelData | null | undefined,
+): Array<Array<string | number>> {
   const header = ['Section', 'Line', 'Value'];
   if (!finances) return [header];
   const rows: Array<Array<string | number>> = [
@@ -242,7 +235,7 @@ export function buildFinanceRows(finances: ClubFinancesPanelData | null | undefi
 export function buildContractRows(
   players: ReadonlyArray<PlayerRecord>,
   staff: ReadonlyArray<StaffRecord>,
-  saveDate = ''
+  saveDate = '',
 ): Array<Array<string | number>> {
   const header = ['Type', 'Name', 'Position or role', 'Wage/wk', 'Contract expires', 'Time left'];
   const playerRows = players
@@ -275,7 +268,10 @@ export function buildContractRows(
   return [header, ...playerRows, ...staffRows] as Array<Array<string | number>>;
 }
 
-export function buildReportRows(kind: ReportKind, context: ReportContext): Array<Array<string | number>> {
+export function buildReportRows(
+  kind: ReportKind,
+  context: ReportContext,
+): Array<Array<string | number>> {
   switch (kind) {
     case 'squad':
       return buildSquadRows(context.players);
@@ -305,11 +301,10 @@ function reportFileStem(context: ReportContext): string {
 export function buildReportFileName(
   kind: ReportKind,
   context: ReportContext,
-  extension: string
+  extension: string,
 ): string {
   return `${reportFileStem(context)}-${kind}.${extension}`;
 }
-
 
 export interface ReportCardModel {
   title: string;
@@ -321,10 +316,7 @@ export interface ReportCardModel {
   footer: string;
 }
 
-export function buildReportCardModel(
-  context: ReportContext,
-  kind?: ReportKind
-): ReportCardModel {
+export function buildReportCardModel(context: ReportContext, kind?: ReportKind): ReportCardModel {
   const finances = context.finances ?? null;
   const staff = context.staff ?? [];
   const matches = context.matches ?? [];
@@ -332,13 +324,13 @@ export function buildReportCardModel(
     (player) =>
       typeof player.contractExpiryMonths === 'number' &&
       Number.isFinite(player.contractExpiryMonths) &&
-      player.contractExpiryMonths <= 12
+      player.contractExpiryMonths <= 12,
   ).length;
   const expiringPlayers6m = context.players.filter(
     (player) =>
       typeof player.contractExpiryMonths === 'number' &&
       Number.isFinite(player.contractExpiryMonths) &&
-      player.contractExpiryMonths <= 6
+      player.contractExpiryMonths <= 6,
   ).length;
   const wageBill = finances?.payroll.wagePayrollWeekly ?? null;
   const wageBillLabel = wageBill === null ? '--' : `${formatClubMoney(wageBill)}/wk`;
@@ -366,17 +358,17 @@ export function buildReportCardModel(
     const losses = matches.filter((m) => m.result === 'L').length;
     const xGForTotal = matches.reduce(
       (sum, m) => sum + (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor) ? m.xGFor : 0),
-      0
+      0,
     );
     const xGAgainstTotal = matches.reduce(
       (sum, m) =>
         sum + (typeof m.xGAgainst === 'number' && Number.isFinite(m.xGAgainst) ? m.xGAgainst : 0),
-      0
+      0,
     );
     const shotsFor = matches.reduce(
       (sum, m) =>
         sum + (typeof m.shotsFor === 'number' && Number.isFinite(m.shotsFor) ? m.shotsFor : 0),
-      0
+      0,
     );
     const shotsAgainst = matches.reduce(
       (sum, m) =>
@@ -384,7 +376,7 @@ export function buildReportCardModel(
         (typeof m.shotsAgainst === 'number' && Number.isFinite(m.shotsAgainst)
           ? m.shotsAgainst
           : 0),
-      0
+      0,
     );
     headline = [
       { label: 'Matches', value: String(matches.length) },
@@ -470,25 +462,25 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   const parts: string[] = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(
-      `${model.clubName} ${model.title.toLowerCase()}`
-    )}">`
+      `${model.clubName} ${model.title.toLowerCase()}`,
+    )}">`,
   );
   parts.push('<rect width="100%" height="100%" fill="#0f172a"/>');
   parts.push(`<rect x="0" y="0" width="100%" height="10" fill="#10b981"/>`);
   parts.push(
     `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#64748b">${escapeXml(
-      `FM27 COMMAND HUB · ${model.title.toUpperCase()}`
-    )}</text>`
+      `FM27 COMMAND HUB · ${model.title.toUpperCase()}`,
+    )}</text>`,
   );
   parts.push(
     `<text x="${pad}" y="${pad + 116}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#f8fafc">${escapeXml(
-      fit(model.clubName, 24)
-    )}</text>`
+      fit(model.clubName, 24),
+    )}</text>`,
   );
   parts.push(
     `<text x="${pad}" y="${pad + 164}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="30" fill="#94a3b8">${escapeXml(
-      fit(model.saveDate, 40)
-    )}</text>`
+      fit(model.saveDate, 40),
+    )}</text>`,
   );
 
   const colWidth = (width - pad * 2 - 24) / 2;
@@ -500,41 +492,41 @@ export function buildReportCardSvg(model: ReportCardModel): string {
     const x = pad + col * (colWidth + 24);
     const y = statTop + row * (statHeight + 20);
     parts.push(
-      `<rect x="${x}" y="${y}" width="${colWidth}" height="${statHeight}" rx="18" fill="#1e293b"/>`
+      `<rect x="${x}" y="${y}" width="${colWidth}" height="${statHeight}" rx="18" fill="#1e293b"/>`,
     );
     parts.push(
       `<text x="${x + 26}" y="${y + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" letter-spacing="2" fill="#94a3b8">${escapeXml(
-        stat.label.toUpperCase()
-      )}</text>`
+        stat.label.toUpperCase(),
+      )}</text>`,
     );
     parts.push(
       `<text x="${x + 26}" y="${y + 96}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="42" font-weight="700" fill="#f8fafc">${escapeXml(
-        fit(stat.value, 16)
-      )}</text>`
+        fit(stat.value, 16),
+      )}</text>`,
     );
   });
 
   const listTop = statTop + 4 * (statHeight + 20) + 30;
   parts.push(
-    `<text x="${pad}" y="${listTop}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" letter-spacing="2" fill="#94a3b8">TOP RATED</text>`
+    `<text x="${pad}" y="${listTop}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" letter-spacing="2" fill="#94a3b8">TOP RATED</text>`,
   );
   model.topPlayers.forEach((player, index) => {
     const y = listTop + 56 + index * 52;
     parts.push(
       `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#e2e8f0">${escapeXml(
-        fit(player.name, 26)
-      )}</text>`
+        fit(player.name, 26),
+      )}</text>`,
     );
     parts.push(
       `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">${escapeXml(
-        `${player.rating} · ${player.position}`
-      )}</text>`
+        `${player.rating} · ${player.position}`,
+      )}</text>`,
     );
   });
   parts.push(
     `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#64748b">${escapeXml(
-      fit(`${model.generatedLabel}. ${model.footer}`, 92)
-    )}</text>`
+      fit(`${model.generatedLabel}. ${model.footer}`, 92),
+    )}</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
@@ -551,20 +543,17 @@ function escapeHtml(value: string): string {
 
 export function buildPrintableReportHtml(
   model: ReportCardModel,
-  rows: ReadonlyArray<ReadonlyArray<string | number>>
+  rows: ReadonlyArray<ReadonlyArray<string | number>>,
 ): PrintableReport {
   const [header, ...body] = rows.map((row) => row.map((value) => cell(value)));
   const head = (header ?? []).map((cellText) => `<th>${escapeHtml(cellText)}</th>`).join('');
   const trs = body
-    .map(
-      (row) =>
-        `<tr>${row.map((cellText) => `<td>${escapeHtml(cellText)}</td>`).join('')}</tr>`
-    )
+    .map((row) => `<tr>${row.map((cellText) => `<td>${escapeHtml(cellText)}</td>`).join('')}</tr>`)
     .join('');
   const stats = model.headline
     .map(
       (stat) =>
-        `<div class="stat"><span class="label">${escapeHtml(stat.label)}</span><span class="value">${escapeHtml(stat.value)}</span></div>`
+        `<div class="stat"><span class="label">${escapeHtml(stat.label)}</span><span class="value">${escapeHtml(stat.value)}</span></div>`,
     )
     .join('');
   return {

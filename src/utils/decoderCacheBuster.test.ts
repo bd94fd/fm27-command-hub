@@ -17,12 +17,9 @@ import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
  * MAPPER_CACHE_BUSTER in public/fm-save-mapper.py, then paste the new hashes.
  */
 const EXPECTED = {
-  'public/fm-save-worker.js':
-    'a9c17626ba86398ae47659fd18478b745393f967c5ae7a3984656689ff302fc3',
-  'public/fm-save-mapper.py':
-    'bd85bae7d042e9c45a0a2c1ac6f0dc1c173fd3f8cc77501db274770daaf3d9ec',
-  'public/fm_layout_patcher.py':
-    '27ab964860d2b13518a791f27b9a2b194b8f1d67f5b61270e27eb7d0b98063ae',
+  'public/fm-save-worker.js': 'a9c17626ba86398ae47659fd18478b745393f967c5ae7a3984656689ff302fc3',
+  'public/fm-save-mapper.py': 'bd85bae7d042e9c45a0a2c1ac6f0dc1c173fd3f8cc77501db274770daaf3d9ec',
+  'public/fm_layout_patcher.py': '27ab964860d2b13518a791f27b9a2b194b8f1d67f5b61270e27eb7d0b98063ae',
 };
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -38,7 +35,7 @@ test('decoder files match the recorded hashes, so the cache buster is current', 
     assert.equal(
       hashOf(file),
       expected,
-      `${file} changed. Bump WORKER_CACHE_BUSTER and MAPPER_CACHE_BUSTER, then update the hash for ${file}.`
+      `${file} changed. Bump WORKER_CACHE_BUSTER and MAPPER_CACHE_BUSTER, then update the hash for ${file}.`,
     );
   }
 });
@@ -50,11 +47,11 @@ test('the worker, mapper, and decoded-save cache schema versions agree', () => {
   assert.equal(
     mapperMatch[1],
     WORKER_CACHE_BUSTER,
-    'public/fm-save-mapper.py and WORKER_CACHE_BUSTER must use the same version'
+    'public/fm-save-mapper.py and WORKER_CACHE_BUSTER must use the same version',
   );
   assert.equal(
     DECODED_CACHE_SCHEMA_VERSION,
     `r15-${normalizeDecoderVersionTag(WORKER_CACHE_BUSTER)}`,
-    'DECODED_CACHE_SCHEMA_VERSION must track WORKER_CACHE_BUSTER so decoder updates automatically re-decode re-uploaded saves'
+    'DECODED_CACHE_SCHEMA_VERSION must track WORKER_CACHE_BUSTER so decoder updates automatically re-decode re-uploaded saves',
   );
 });

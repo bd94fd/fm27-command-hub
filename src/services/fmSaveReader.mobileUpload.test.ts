@@ -45,7 +45,7 @@ test('mobile upload uses 4 parallel chunk writes but only one file read at a tim
           uploadId: '11111111-2222-4333-8444-555555555555',
           supportsParallelChunks: true,
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
@@ -74,7 +74,7 @@ test('mobile upload uses 4 parallel chunk writes but only one file read at a tim
             warnings: [],
           },
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
     return new Response('{}', { status: 200 });
@@ -85,7 +85,7 @@ test('mobile upload uses 4 parallel chunk writes but only one file read at a tim
       file,
       { chunkSizeBytes: 10, pollIntervalMs: 5, enableOfflineAutoPause: false },
       () => {},
-      mockFetch
+      mockFetch,
     );
     assert.equal(result.meta.clubName, 'KVV Zelzate');
     assert.equal(file.maxActiveReads, 1, 'cloud-provider reads must never overlap');

@@ -1,10 +1,5 @@
 import React from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  GitBranch,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, GitBranch, ShieldAlert } from 'lucide-react';
 import {
   FM27_SAVE_COMPATIBILITY_MATRIX,
   type SaveCompatibilityLevel,
@@ -66,7 +61,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
         </div>
         <span
           className={`rounded-md border px-2 py-0.5 font-mono text-micro font-semibold ${levelTone(
-            compatibility.level
+            compatibility.level,
           )}`}
         >
           {LEVEL_LABEL[compatibility.level]}
@@ -86,15 +81,11 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-            Layout
-          </div>
+          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">Layout</div>
           <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
             {compatibility.layoutBase ?? '--'}
           </div>
-          <div className="mt-0.5 text-micro text-slate-400 truncate">
-            {compatibility.label}
-          </div>
+          <div className="mt-0.5 text-micro text-slate-400 truncate">{compatibility.label}</div>
         </div>
         <div className="col-span-2 sm:col-span-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
           <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
@@ -104,9 +95,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
             {compatibility.fieldsChanged.length}
           </div>
           <div className="mt-0.5 text-micro text-slate-400 truncate">
-            {compatibility.fieldsChanged.length > 0
-              ? 'listed below'
-              : 'none recorded'}
+            {compatibility.fieldsChanged.length > 0 ? 'listed below' : 'none recorded'}
           </div>
         </div>
       </div>
@@ -148,20 +137,16 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                 </span>
                 <span
                   className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs font-semibold ${levelTone(
-                    row.level
+                    row.level,
                   )}`}
                 >
                   {LEVEL_LABEL[row.level]}
                 </span>
-                <span className="text-micro text-slate-400">
-                  layout {row.layoutBase ?? '--'}
-                </span>
+                <span className="text-micro text-slate-400">layout {row.layoutBase ?? '--'}</span>
               </div>
               <p className="type-body text-slate-400">{row.note}</p>
               {row.fieldsChanged.length > 0 && (
-                <p className="type-body text-slate-400">
-                  Changed: {row.fieldsChanged.join(' · ')}
-                </p>
+                <p className="type-body text-slate-400">Changed: {row.fieldsChanged.join(' · ')}</p>
               )}
             </div>
           ))}
@@ -172,15 +157,14 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
               </span>
               <span
                 className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs font-semibold ${levelTone(
-                  'unsupported'
+                  'unsupported',
                 )}`}
               >
                 Unsupported
               </span>
             </div>
             <p className="type-body text-slate-400">
-              The Hub does not trust FM27 fields. Import a supported 27.0 or 27.1
-              save.
+              The Hub does not trust FM27 fields. Import a supported 27.0 or 27.1 save.
             </p>
           </div>
         </div>

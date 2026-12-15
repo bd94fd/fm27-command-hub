@@ -5,35 +5,35 @@ import { readFileSync } from 'node:fs';
 const indexCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
 const iconButtonSource = readFileSync(
   new URL('../components/IconButton.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const autoSyncSource = readFileSync(
   new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const analystPickerSource = readFileSync(
   new URL('../components/analyst/AnalystLevelPicker.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const metricPopoverSource = readFileSync(
   new URL('../components/MetricInfoPopover.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const governanceSource = readFileSync(
   new URL('../components/calibration/CalibrationGovernanceTab.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const squadTableSource = readFileSync(
   new URL('../components/squad/SquadDataTable.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const knowledgeBaseSource = readFileSync(
   new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
-  'utf8'
+  'utf8',
 );
 const a11yAuditSource = readFileSync(
   new URL('../../scripts/a11y-audit.mjs', import.meta.url),
-  'utf8'
+  'utf8',
 );
 
 test('src/index.css defines @utility target-min with 24px desktop and 36px touch/mobile minimums', () => {
@@ -68,7 +68,8 @@ test('all six affected components adopt IconButton or target-min with accessible
 
   // MetricInfoPopover close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
   assert.match(metricPopoverSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\/IconButton'/);
-  const popoverIconButtons = metricPopoverSource.match(/<IconButton[\s\S]*?\/>|<IconButton[\s\S]*?<\/IconButton>/g) ?? [];
+  const popoverIconButtons =
+    metricPopoverSource.match(/<IconButton[\s\S]*?\/>|<IconButton[\s\S]*?<\/IconButton>/g) ?? [];
   assert.equal(popoverIconButtons.length, 1);
   assert.match(metricPopoverSource, /<MobileSheetFrame\b/);
   for (const snippet of popoverIconButtons) {
@@ -86,7 +87,10 @@ test('all six affected components adopt IconButton or target-min with accessible
 
   // KnowledgeBasePanel position filter pills and row gap
   assert.match(knowledgeBaseSource, /className="flex flex-wrap gap-1\.5"/);
-  assert.match(knowledgeBaseSource, /target-min inline-flex items-center justify-center rounded-md/);
+  assert.match(
+    knowledgeBaseSource,
+    /target-min inline-flex items-center justify-center rounded-md/,
+  );
 });
 
 test('scripts/a11y-audit.mjs includes automated WCAG 2.2 SC 2.5.8 target-size audit and exception filters', () => {

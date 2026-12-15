@@ -35,9 +35,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
       {/* Squad Depth Audit Summary Bar */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-slate-300">
-          <span className="font-semibold text-white">
-            Squad-Relative Primary Depth
-          </span>
+          <span className="font-semibold text-white">Squad-Relative Primary Depth</span>
           <span className="text-slate-500">·</span>
           <span>
             First-Team Ready U21s (≥{' '}
@@ -48,7 +46,8 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
             <strong className="font-mono text-emerald-300">
               {audit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★
             </strong>
-            ) are separated from raw Academy prospects so 3.5★ ready players are never mixed with 1.0★ teenagers.
+            ) are separated from raw Academy prospects so 3.5★ ready players are never mixed with
+            1.0★ teenagers.
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-micro font-mono tabular-nums">
@@ -115,13 +114,15 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                   }`}
                 >
                   {b.currentCount} Senior
-                  {readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''} (Ideal {b.idealMin}–{b.idealMax})
+                  {readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''} (Ideal {b.idealMin}–
+                  {b.idealMax})
                 </span>
               </div>
 
               {isSuccessionGap && (
                 <div className="rounded-lg border border-purple-500/35 bg-purple-950/40 p-2.5 text-micro text-purple-200 leading-snug">
-                  All senior primary options are <strong>28+</strong> with <strong>no U23 cover</strong> — scout a U23 successor.
+                  All senior primary options are <strong>28+</strong> with{' '}
+                  <strong>no U23 cover</strong> — scout a U23 successor.
                 </div>
               )}
 
@@ -130,14 +131,16 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                   <div className="font-bold flex items-center gap-1 text-teal-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     <span>
-                      No External Signing Needed — Promote {readyYouthCount} First-Team Ready U21 Option{readyYouthCount === 1 ? '' : 's'}
+                      No External Signing Needed — Promote {readyYouthCount} First-Team Ready U21
+                      Option{readyYouthCount === 1 ? '' : 's'}
                     </span>
                   </div>
                   <div className="text-micro text-slate-300 leading-snug">
                     {b.firstTeamReadyYouthPlayers
                       .map((p) => `${p.name} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★)`)
                       .join(', ')}{' '}
-                    already meet your {audit.tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ First-Team standard.
+                    already meet your {audit.tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★
+                    First-Team standard.
                   </div>
                 </div>
               )}
@@ -154,72 +157,74 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                       )
                     </span>
                   </div>
-                  <div className="text-micro text-slate-300 leading-snug">
-                    {b.scoutProfile}
-                  </div>
+                  <div className="text-micro text-slate-300 leading-snug">{b.scoutProfile}</div>
                 </div>
               )}
 
               {isOver && (
                 <div className="text-micro text-amber-300 leading-snug">
-                  Senior primary depth is overstocked ({b.currentCount} vs ideal {b.idealMin}–{b.idealMax}) — review paid backups before adding wages.
+                  Senior primary depth is overstocked ({b.currentCount} vs ideal {b.idealMin}–
+                  {b.idealMax}) — review paid backups before adding wages.
                 </div>
               )}
 
               {/* Contextual In-Game Shortlist Matches for Gaps & Succession */}
-              {(isThin || isSuccessionGap) && shortlistByBucketCode && (() => {
-                const bucketMatches = (shortlistByBucketCode[b.code] || []).filter(
-                  (m) => m.isActionable || m.tier === 'monitor_budget_blocked'
-                );
-                const actionableMatches = bucketMatches.filter((m) => m.isActionable);
-                return (
-                  <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 space-y-1.5 text-micro">
-                    <div className="flex items-center justify-between gap-1.5 font-bold text-sky-200">
-                      <span className="inline-flex items-center gap-1">
-                        <Sparkles className="h-3.5 w-3.5 text-sky-300 shrink-0" />
-                        On Your In-Game Shortlist ({actionableMatches.length} Budget-Ready)
-                      </span>
-                    </div>
-                    {bucketMatches.length === 0 ? (
-                      <p className="text-slate-400 leading-snug">
-                        No matching {b.code} on your in-game shortlist yet — add a {b.code} matching the profile above in FM27 and re-sync.
-                      </p>
-                    ) : (
-                      <div className="space-y-1">
-                        {bucketMatches.slice(0, 3).map((m) => (
-                          <button
-                            key={m.target.uid}
-                            type="button"
-                            onClick={() => onOpenShortlistTarget?.(m.target)}
-                            className="w-full rounded-lg border border-slate-800 bg-slate-950/85 hover:border-emerald-500/50 px-2.5 py-1.5 text-left transition cursor-pointer"
-                          >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-semibold text-white truncate">
-                                {m.target.name}{' '}
-                                <span className="font-normal text-slate-400">
-                                  ({formatAge(m.target.age)}y · {m.bestIpRole} {m.ipRoleFitPct}%)
-                                </span>
-                              </span>
-                              <span
-                                className={`shrink-0 rounded-md px-1.5 py-0.5 type-meta font-bold ${
-                                  m.isActionable
-                                    ? 'bg-emerald-500/20 text-emerald-300'
-                                    : 'bg-amber-500/20 text-amber-300'
-                                }`}
-                              >
-                                {m.tierLabel}
-                              </span>
-                            </div>
-                            <div className="text-2xs text-slate-400 truncate mt-0.5">
-                              {m.budget.feeLabel} · {m.character.personalityLabel}
-                            </div>
-                          </button>
-                        ))}
+              {(isThin || isSuccessionGap) &&
+                shortlistByBucketCode &&
+                (() => {
+                  const bucketMatches = (shortlistByBucketCode[b.code] || []).filter(
+                    (m) => m.isActionable || m.tier === 'monitor_budget_blocked',
+                  );
+                  const actionableMatches = bucketMatches.filter((m) => m.isActionable);
+                  return (
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 space-y-1.5 text-micro">
+                      <div className="flex items-center justify-between gap-1.5 font-bold text-sky-200">
+                        <span className="inline-flex items-center gap-1">
+                          <Sparkles className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                          On Your In-Game Shortlist ({actionableMatches.length} Budget-Ready)
+                        </span>
                       </div>
-                    )}
-                  </div>
-                );
-              })()}
+                      {bucketMatches.length === 0 ? (
+                        <p className="text-slate-400 leading-snug">
+                          No matching {b.code} on your in-game shortlist yet — add a {b.code}{' '}
+                          matching the profile above in FM27 and re-sync.
+                        </p>
+                      ) : (
+                        <div className="space-y-1">
+                          {bucketMatches.slice(0, 3).map((m) => (
+                            <button
+                              key={m.target.uid}
+                              type="button"
+                              onClick={() => onOpenShortlistTarget?.(m.target)}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-950/85 hover:border-emerald-500/50 px-2.5 py-1.5 text-left transition cursor-pointer"
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-semibold text-white truncate">
+                                  {m.target.name}{' '}
+                                  <span className="font-normal text-slate-400">
+                                    ({formatAge(m.target.age)}y · {m.bestIpRole} {m.ipRoleFitPct}%)
+                                  </span>
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded-md px-1.5 py-0.5 type-meta font-bold ${
+                                    m.isActionable
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : 'bg-amber-500/20 text-amber-300'
+                                  }`}
+                                >
+                                  {m.tierLabel}
+                                </span>
+                              </div>
+                              <div className="text-2xs text-slate-400 truncate mt-0.5">
+                                {m.budget.feeLabel} · {m.character.personalityLabel}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
               {/* 1. Senior Primary Players (All rows shown cleanly, zero mid-row clipping) */}
               <div className="space-y-1.5">
@@ -238,12 +243,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                     {b.seniorPrimaryPlayers.map((p) => {
                       const isSurplus =
                         p.status === 'Surplus' ||
-                        /surplus/i.test(
-                          p.contractDetails?.promisedPlayingTime || ''
-                        );
+                        /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
                       const isTeenStarter =
-                        p.age <= 20 &&
-                        p.ability >= audit.tierBenchmarks.firstTeamStarterFloor;
+                        p.age <= 20 && p.ability >= audit.tierBenchmarks.firstTeamStarterFloor;
                       return (
                         <button
                           key={p.id}
@@ -292,8 +294,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                   </div>
                   <div className="space-y-1">
                     {b.firstTeamReadyYouthPlayers.map((p) => {
-                      const isStarterQual =
-                        p.ability >= audit.tierBenchmarks.firstTeamStarterFloor;
+                      const isStarterQual = p.ability >= audit.tierBenchmarks.firstTeamStarterFloor;
                       return (
                         <button
                           key={`rdy-${p.id}`}

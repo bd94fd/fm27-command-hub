@@ -80,7 +80,7 @@ function finiteOrNull(v: unknown): number | null {
 function wageSplitLabel(
   sharePct: number | null,
   parentWage: number | null,
-  borrowerWage: number | null
+  borrowerWage: number | null,
 ): string {
   if (sharePct === null) return 'Wage split unknown';
   const parts = [`Borrower pays ${Math.round(sharePct)}%`];
@@ -111,7 +111,7 @@ function judge(
   rating: number | null,
   monthsIn: number | null,
   fastSync: boolean,
-  minutesShare: number | null
+  minutesShare: number | null,
 ): Judged {
   if (fastSync && minutes === 0 && rating === null) {
     return {
@@ -139,8 +139,7 @@ function judge(
   if (minutes >= 270) {
     return { verdict: ok, tone: 'sky', reason: `${minutes} mins at ${ratingTxt}.` };
   }
-  const starved =
-    settled && (minutesShare === null ? minutes < 90 : minutesShare < 0.15);
+  const starved = settled && (minutesShare === null ? minutes < 90 : minutesShare < 0.15);
   if (starved) {
     return {
       verdict: bad,
@@ -195,7 +194,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
       wageSplitLabel: wageSplitLabel(
         finiteOrNull(lo.wageSharePct),
         finiteOrNull(lo.parentWagePw),
-        finiteOrNull(lo.borrowerWagePw)
+        finiteOrNull(lo.borrowerWagePw),
       ),
       apps: lo.apps || '0',
       minutes,
@@ -239,7 +238,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         wageSplitLabel: wageSplitLabel(
           finiteOrNull(ld?.wageSharePct),
           finiteOrNull(ld?.parentWagePw),
-          finiteOrNull(ld?.borrowerWagePw)
+          finiteOrNull(ld?.borrowerWagePw),
         ),
         apps: p.apps || '0',
         minutes,
@@ -279,7 +278,11 @@ function analystLine(i: LoanWatchItem): string {
   const club = i.otherClub ?? 'unknown club';
   const rel = i.direction === 'out' ? `at ${club}` : `from ${club}`;
   const ends =
-    i.loanMonthsLeft !== null ? `, ${i.loanMonthsLeft} mo left` : i.loanEnd ? `, ends ${i.loanEnd}` : '';
+    i.loanMonthsLeft !== null
+      ? `, ${i.loanMonthsLeft} mo left`
+      : i.loanEnd
+        ? `, ends ${i.loanEnd}`
+        : '';
   const rating = i.rating !== null ? i.rating.toFixed(2) : '--';
   const risk = i.contractExpiresWithLoan ? ' [parent contract ends with loan]' : '';
   return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; ${i.apps} apps, ${i.minutes} mins, rating ${rating}, ${i.goals}G ${i.assists}A → ${i.verdict}${risk}`;

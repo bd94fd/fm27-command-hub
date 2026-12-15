@@ -95,7 +95,6 @@ function runwayLabel(balance: number, months: number | null): string {
 
 /** Weekly figures stay exact to the pound, the way the payroll cards show them. */
 
-
 /**
  * Projects balance, monthly cash flow, runway and wage compliance under one user-defined
  * change. Pure and side-effect free so the UI and any test reason about the same numbers.
@@ -103,9 +102,7 @@ function runwayLabel(balance: number, months: number | null): string {
  * It refuses to answer when the save has no decoded balance or no cash flow history,
  * rather than inventing a starting point. Every figure assumes nothing else changes.
  */
-export function projectFinanceScenario(
-  input: FinanceScenarioInput
-): FinanceScenarioProjection {
+export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScenarioProjection {
   const currencySymbol = input.currencySymbol || '£';
   const deltas = input.deltas;
   // A wage rise costs cash, so it moves the monthly net down; only sponsorship income adds.
@@ -168,7 +165,9 @@ export function projectFinanceScenario(
   const runwayAfterLabel = runwayLabel(balanceAfter, runwayMonthsAfter);
   const statusAfter = runwayStatus(balanceAfter, runwayMonthsAfter);
   const basisNote =
-    hasBaselineOverride && latestMonthRunway !== null && runwayMonthsBefore !== null &&
+    hasBaselineOverride &&
+    latestMonthRunway !== null &&
+    runwayMonthsBefore !== null &&
     Math.abs(latestMonthRunway - runwayMonthsBefore) >= 0.5
       ? 'The runway card averages your losing months; this projection runs from the latest month.'
       : null;
@@ -216,26 +215,36 @@ export function projectFinanceScenario(
 
 function describeWageChange(deltas: FinanceScenarioDeltas, currencySymbol: string): string | null {
   if (deltas.wageDeltaWeekly === 0) return null;
-  const amount = formatWeeklyAmount(Math.abs(deltas.wageDeltaWeekly), currencySymbol).replace('/wk', '');
+  const amount = formatWeeklyAmount(Math.abs(deltas.wageDeltaWeekly), currencySymbol).replace(
+    '/wk',
+    '',
+  );
   return deltas.wageDeltaWeekly > 0
     ? `adding ${amount}/wk of wages`
     : `saving ${amount}/wk of wages`;
 }
 
-function describeTransferChange(deltas: FinanceScenarioDeltas, currencySymbol: string): string | null {
+function describeTransferChange(
+  deltas: FinanceScenarioDeltas,
+  currencySymbol: string,
+): string | null {
   const parts: string[] = [];
   if (deltas.transferFeeOut > 0) {
-    parts.push(`spending ${formatClubMoney(Math.abs(deltas.transferFeeOut), currencySymbol)} on fees`);
+    parts.push(
+      `spending ${formatClubMoney(Math.abs(deltas.transferFeeOut), currencySymbol)} on fees`,
+    );
   }
   if (deltas.transferFeeIn > 0) {
-    parts.push(`banking ${formatClubMoney(Math.abs(deltas.transferFeeIn), currencySymbol)} in fees`);
+    parts.push(
+      `banking ${formatClubMoney(Math.abs(deltas.transferFeeIn), currencySymbol)} in fees`,
+    );
   }
   return parts.length > 0 ? parts.join(' and ') : null;
 }
 
 function describeSponsorshipChange(
   deltas: FinanceScenarioDeltas,
-  currencySymbol: string
+  currencySymbol: string,
 ): string | null {
   if (deltas.sponsorshipDeltaAnnual === 0) return null;
   const amount = formatClubMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol);

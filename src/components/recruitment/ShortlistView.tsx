@@ -1,17 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCurrency } from '../../context/CurrencyContext';
-import {
-  MISSING_VALUE,
-  formatExactMoney,
-  formatExactWeeklyWage,
-} from '../../utils/formatting';
-import {
-  Bookmark,
-  BookmarkCheck,
-  GitCompare,
-  MessageSquare,
-  Sparkles,
-} from 'lucide-react';
+import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
+import { Bookmark, BookmarkCheck, GitCompare, MessageSquare, Sparkles } from 'lucide-react';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
   ShortlistAuditSummary,
@@ -20,11 +10,7 @@ import type {
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import { getPositionRelevantAttributes } from '../../utils/recruitmentHelpers';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
-import {
-  MOBILE_LIST_PAGE_SIZE,
-  nextWindowLimit,
-  takeLeadingWindow,
-} from '../../utils/listWindow';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import {
   getDefaultSortDir,
   SHORTLIST_SORT_OPTIONS,
@@ -45,10 +31,7 @@ import {
   formatAgentQuoteBadge,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
-import {
-  FilteredEmptyState,
-  type FilteredEmptyStateBadge,
-} from './FilteredEmptyState';
+import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
 import type { ShortlistDrilldownState } from './recruitmentTypes';
 
 const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
@@ -112,7 +95,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
-    drilldown?.tier ?? initialFilter
+    drilldown?.tier ?? initialFilter,
   );
   const [posFilter, setPosFilter] = useState<string>(drilldown?.position ?? 'ALL');
   const [search, setSearch] = useState<string>('');
@@ -148,7 +131,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         agentQuotes,
         limit: 3,
       }),
-    [shortlistAudit.items, filteredItems, tierFilter, posFilter, search, trackedTargets, agentQuotes]
+    [
+      shortlistAudit.items,
+      filteredItems,
+      tierFilter,
+      posFilter,
+      search,
+      trackedTargets,
+      agentQuotes,
+    ],
   );
 
   const handleRelaxFilter = (action: ShortlistRelaxAction) => {
@@ -165,30 +156,45 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }, [tierFilter, posFilter, search, sortBy, sortDir]);
   const visibleItems = useMemo(
     () => takeLeadingWindow(filteredItems, visibleLimit),
-    [filteredItems, visibleLimit]
+    [filteredItems, visibleLimit],
   );
 
   const quickCounts = useMemo(
     () => countShortlistQuickFilters(shortlistAudit.items),
-    [shortlistAudit.items]
+    [shortlistAudit.items],
   );
 
   const shortlistChips = useMemo(
     () =>
       [
         { id: 'ALL' as const, label: `All (${shortlistAudit.items.length})` },
-        { id: 'direct_xi_upgrade' as const, label: `Upgrades for XI (${shortlistAudit.directUpgrades.length})` },
+        {
+          id: 'direct_xi_upgrade' as const,
+          label: `Upgrades for XI (${shortlistAudit.directUpgrades.length})`,
+        },
         { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
         { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
         { id: 'ACTIONABLE' as const, label: `Budget-Ready (${shortlistAudit.actionableCount})` },
         { id: 'LOAN' as const, label: `Loans (${shortlistAudit.loanViableTargets.length})` },
-        { id: 'fills_gap_now' as const, label: `Fills Gap (${shortlistAudit.gapFillersNow.length})` },
-        { id: 'cheaper_squad_upgrade' as const, label: `Cheaper (${shortlistAudit.cheaperBackups.length})` },
-        { id: 'future_succession' as const, label: `Future U23 (${shortlistAudit.futureSuccessors.length})` },
-        { id: 'monitor_budget_blocked' as const, label: `Blocked (${shortlistAudit.budgetBlocked.length})` },
+        {
+          id: 'fills_gap_now' as const,
+          label: `Fills Gap (${shortlistAudit.gapFillersNow.length})`,
+        },
+        {
+          id: 'cheaper_squad_upgrade' as const,
+          label: `Cheaper (${shortlistAudit.cheaperBackups.length})`,
+        },
+        {
+          id: 'future_succession' as const,
+          label: `Future U23 (${shortlistAudit.futureSuccessors.length})`,
+        },
+        {
+          id: 'monitor_budget_blocked' as const,
+          label: `Blocked (${shortlistAudit.budgetBlocked.length})`,
+        },
         { id: 'PINNED' as const, label: `★ Pinned (${trackedTargets.length})` },
       ] as const,
-    [shortlistAudit, quickCounts, trackedTargets.length]
+    [shortlistAudit, quickCounts, trackedTargets.length],
   );
 
   return (
@@ -206,7 +212,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             )}
           </h3>
           <p className="type-body text-slate-400 mt-0.5">
-            Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club Budget Gate.
+            Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team Upgrades,
+            Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club
+            Budget Gate.
           </p>
         </div>
         <button
@@ -267,29 +275,31 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             No In-Game Shortlist Players Found in This Save
           </div>
           <p className="max-w-md mx-auto">
-            Add players to your Shortlist in Football Manager 27, save your game, and drop the updated `.fm` file in the Hub tab. The app will automatically scan them for Direct XI Upgrades, Gap Fillers, and Future U23 Successors.
+            Add players to your Shortlist in Football Manager 27, save your game, and drop the
+            updated `.fm` file in the Hub tab. The app will automatically scan them for Direct XI
+            Upgrades, Gap Fillers, and Future U23 Successors.
           </p>
         </div>
       ) : filteredItems.length === 0 ? (
         <FilteredEmptyState
           title="No shortlisted players match your active filters"
           description="Adjust your position, deal-type, or search filters to view available targets in your shortlist."
-          activeFilters={[
-            ...(tierFilter !== 'ALL'
-              ? [
-                  {
-                    label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
-                    tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
-                  },
-                ]
-              : []),
-            ...(posFilter !== 'ALL'
-              ? [{ label: posFilter, tone: 'slate' as const }]
-              : []),
-            ...(search.trim()
-              ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-              : []),
-          ] satisfies FilteredEmptyStateBadge[]}
+          activeFilters={
+            [
+              ...(tierFilter !== 'ALL'
+                ? [
+                    {
+                      label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
+                      tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
+                    },
+                  ]
+                : []),
+              ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
+              ...(search.trim()
+                ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                : []),
+            ] satisfies FilteredEmptyStateBadge[]
+          }
           onReset={() => {
             setTierFilter('ALL');
             setPosFilter('ALL');
@@ -372,9 +382,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       {quoteBadge.label}
                     </span>
                     {quote?.notes && (
-                      <span className="text-2xs text-slate-400 truncate">
-                        {quote.notes}
-                      </span>
+                      <span className="text-2xs text-slate-400 truncate">{quote.notes}</span>
                     )}
                   </div>
                 )}
@@ -389,41 +397,31 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <span className="text-slate-400">·</span>
                   <span className="text-amber-300">{wageLabel}</span>
                   <span className="text-slate-400">·</span>
-                  <span className="font-sans text-sky-200">
-                    {item.character.personalityLabel}
-                  </span>
+                  <span className="font-sans text-sky-200">{item.character.personalityLabel}</span>
                 </div>
 
                 {/* Desktop 4-KPI Grid (sm+) */}
                 <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">
-                      FM27 Role Fit
-                    </div>
+                    <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                     <div className="mt-0.5 font-semibold text-emerald-300 truncate">
                       {item.ipRoleFitPct}% · {item.bestIpRole}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">
-                      Personality
-                    </div>
+                    <div className="type-label text-slate-400 truncate">Personality</div>
                     <div className="mt-0.5 font-semibold text-sky-200 truncate">
                       {item.character.personalityLabel}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">
-                      Deal / Fee
-                    </div>
+                    <div className="type-label text-slate-400 truncate">Deal / Fee</div>
                     <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
                       {item.budget.feeLabel}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">
-                      Wage vs Squad
-                    </div>
+                    <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
                     <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
                       {wageLabel}
                     </div>
@@ -536,7 +534,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 Closest Near Misses ({nearMisses.length})
               </h4>
               <p className="type-body text-slate-400 mt-0.5">
-                Missed your active filter on 1 detail — tap a player to inspect or widen that filter.
+                Missed your active filter on 1 detail — tap a player to inspect or widen that
+                filter.
               </p>
             </div>
           </div>
@@ -601,39 +600,40 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         </div>
       )}
 
-      {filteredItems.length > visibleItems.length && (() => {
-        const remaining = filteredItems.length - visibleItems.length;
-        const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-        return (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-micro text-slate-400">
-              Showing {visibleItems.length} of {filteredItems.length} shortlisted players
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setVisibleLimit((prev) =>
-                    nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length)
-                  )
-                }
-                className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-              >
-                Show {nextStep} More
-              </button>
-              {remaining > SHORTLIST_PAGE_SIZE && (
+      {filteredItems.length > visibleItems.length &&
+        (() => {
+          const remaining = filteredItems.length - visibleItems.length;
+          const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-micro text-slate-400">
+                Showing {visibleItems.length} of {filteredItems.length} shortlisted players
+              </span>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setVisibleLimit(filteredItems.length)}
-                  className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                  onClick={() =>
+                    setVisibleLimit((prev) =>
+                      nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
+                    )
+                  }
+                  className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                 >
-                  Show All ({filteredItems.length})
+                  Show {nextStep} More
                 </button>
-              )}
+                {remaining > SHORTLIST_PAGE_SIZE && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(filteredItems.length)}
+                    className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                  >
+                    Show All ({filteredItems.length})
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
     </div>
   );
 };

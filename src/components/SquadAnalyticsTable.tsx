@@ -1,22 +1,9 @@
 import { feedback } from '../utils/feedbackBus';
-import React, {
-  Suspense,
-  lazy,
-  useState,
-  useMemo,
-  useDeferredValue,
-  useEffect,
-} from 'react';
+import React, { Suspense, lazy, useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
-import {
-  getMediaQuerySnapshot,
-  subscribeToMediaQuery,
-} from '../hooks/useIsMobileViewport';
-import {
-  isCompactTouchViewport,
-  mediaQueryForBreakpoint,
-} from '../utils/viewportBreakpoints';
+import { getMediaQuerySnapshot, subscribeToMediaQuery } from '../hooks/useIsMobileViewport';
+import { isCompactTouchViewport, mediaQueryForBreakpoint } from '../utils/viewportBreakpoints';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -81,22 +68,22 @@ import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 const SquadAnalyticsView = lazy(() =>
   import('./squad/SquadAnalyticsView').then((m) => ({
     default: m.SquadAnalyticsView,
-  }))
+  })),
 );
 const SquadCompareView = lazy(() =>
   import('./squad/SquadCompareView').then((m) => ({
     default: m.SquadCompareView,
-  }))
+  })),
 );
 const SquadTrainingView = lazy(() =>
   import('./squad/SquadTrainingView').then((m) => ({
     default: m.SquadTrainingView,
-  }))
+  })),
 );
 const SquadProgressionView = lazy(() =>
   import('./squad/SquadProgressionView').then((m) => ({
     default: m.SquadProgressionView,
-  }))
+  })),
 );
 
 const EMPTY_PROGRESSION_ARCHIVE: ProgressionSnapshot[] = [];
@@ -116,9 +103,7 @@ interface SquadAnalyticsTableProps {
   mentoringGroups?: DecodedMentoringGroup[];
   upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'];
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
-  onChangeImportedTrainingSchedule?: (
-    schedule: PersistedImportedTrainingSchedule | null
-  ) => void;
+  onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   nextCompetitionName?: string | null;
   isFastSync?: boolean;
   playedMatchesCount?: number;
@@ -150,12 +135,12 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onSelectPlayer,
 }) => {
   const [viewMode, setViewMode] = useState<SquadViewMode>(() =>
-    coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView'))
+    coerceSquadViewMode(readViewPreference(browserViewStorage(), 'squadView')),
   );
   useInnerTabSwipe(
     ['table', 'analytics', 'compare', 'training', 'progression'] as const,
     viewMode,
-    setViewMode
+    setViewMode,
   );
 
   useEffect(() => {
@@ -163,10 +148,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   }, [viewMode]);
   const [activePresetId, setActivePresetId] = useState<SquadViewPresetId>('overview');
   const [customColumnsMap, setCustomColumnsMap] = useState<PersistedColumnMap>(() =>
-    loadPersistedSquadColumns()
+    loadPersistedSquadColumns(),
   );
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>(() =>
-    isCompactTouchViewport() ? 'cards' : 'table'
+    isCompactTouchViewport() ? 'cards' : 'table',
   );
   const [displayManuallySet, setDisplayManuallySet] = useState(false);
 
@@ -187,11 +172,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const [compareAId, setCompareAId] = useState<string>('');
   const [compareBId, setCompareBId] = useState<string>('');
   const [baselineIdx, setBaselineIdx] = useState<number>(0);
-  const [showMinorProgressionShifts, setShowMinorProgressionShifts] =
-    useState<boolean>(false);
-  const [progressionDirection, setProgressionDirection] = useState<
-    'ALL' | 'RISERS' | 'FALLERS'
-  >('ALL');
+  const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState<boolean>(false);
+  const [progressionDirection, setProgressionDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>(
+    'ALL',
+  );
   const [expandedMinorUids, setExpandedMinorUids] = useState<Record<number, boolean>>({});
   const [progressionRefreshNonce, setProgressionRefreshNonce] = useState<number>(0);
   const [confirmClearProgression, setConfirmClearProgression] = useState<boolean>(false);
@@ -207,7 +191,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const activePreset = useMemo(
     () => SQUAD_VIEW_PRESETS.find((p) => p.id === activePresetId) || SQUAD_VIEW_PRESETS[0],
-    [activePresetId]
+    [activePresetId],
   );
 
   const activeColumns = useMemo<SquadColumnId[]>(() => {
@@ -216,7 +200,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   }, [customColumnsMap, activePresetId, activePreset]);
 
   const hasCustomColumnsForPreset = Boolean(
-    customColumnsMap[activePresetId] && customColumnsMap[activePresetId]!.length > 0
+    customColumnsMap[activePresetId] && customColumnsMap[activePresetId]!.length > 0,
   );
 
   const cardMetricColumns = useMemo<SquadColumnId[]>(() => {
@@ -263,9 +247,9 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         undefined,
         nextCompetitionName,
         divisionBenchmarks,
-        extraScoreMaps
+        extraScoreMaps,
       ),
-    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps]
+    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps],
   );
 
   const squadPoolCounts = useMemo(() => countSquadPool(players), [players]);
@@ -307,7 +291,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       availabilityFilter,
       sortBy,
       sortDir,
-    ]
+    ],
   );
 
   const defaultRowLimit = () =>
@@ -336,7 +320,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const visibleRows = useMemo(
     () => filteredRows.slice(0, visibleRowLimit),
-    [filteredRows, visibleRowLimit]
+    [filteredRows, visibleRowLimit],
   );
 
   const summary = useMemo(() => computeSquadSummary(filteredRows), [filteredRows]);
@@ -410,13 +394,11 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const needsProgression = viewMode === 'progression';
   const needsTransferAudit =
-    viewMode === 'analytics' ||
-    (viewMode === 'table' && displayMode === 'cards');
+    viewMode === 'analytics' || (viewMode === 'table' && displayMode === 'cards');
 
   const progressionArchive = useMemo(
-    () =>
-      needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE,
-    [needsProgression, players, progressionRefreshNonce]
+    () => (needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE),
+    [needsProgression, players, progressionRefreshNonce],
   );
 
   const hasFinances = finances !== null && finances !== undefined;
@@ -450,7 +432,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       financesBalanceLabel,
       financesWageSpendLabel,
       financesMonthlyBurnRate,
-    ]
+    ],
   );
 
   const captainName = governance?.captaincy?.captainName ?? null;
@@ -459,17 +441,11 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const squadTransferAudit = useMemo(
     () =>
       needsTransferAudit
-        ? buildSquadTransferAudit(
-            players,
-            saveDate,
-            normalizedFinances,
-            divisionBenchmarks,
-            {
-              captainNames: [captainName, viceCaptainName].filter(
-                (n): n is string => Boolean(n && n.trim())
-              ),
-            }
-          )
+        ? buildSquadTransferAudit(players, saveDate, normalizedFinances, divisionBenchmarks, {
+            captainNames: [captainName, viceCaptainName].filter((n): n is string =>
+              Boolean(n && n.trim()),
+            ),
+          })
         : null,
     [
       needsTransferAudit,
@@ -479,28 +455,20 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       divisionBenchmarks,
       captainName,
       viceCaptainName,
-    ]
+    ],
   );
 
   const transferVerdictById = useMemo(
     () =>
       squadTransferAudit
-        ? new Map(
-            squadTransferAudit.playerAdvice.map((item) => [
-              item.player.id,
-              item.verdict,
-            ])
-          )
+        ? new Map(squadTransferAudit.playerAdvice.map((item) => [item.player.id, item.verdict]))
         : EMPTY_TRANSFER_VERDICT_MAP,
-    [squadTransferAudit]
+    [squadTransferAudit],
   );
 
   const progressionDiff = useMemo(() => {
     if (!needsProgression || progressionArchive.length < 2) return null;
-    const safeBaselineIdx = Math.max(
-      0,
-      Math.min(baselineIdx, progressionArchive.length - 2)
-    );
+    const safeBaselineIdx = Math.max(0, Math.min(baselineIdx, progressionArchive.length - 2));
     const baseline = progressionArchive[safeBaselineIdx];
     const latest = progressionArchive[progressionArchive.length - 1];
     return computeProgressionDiff(baseline, latest);
@@ -534,17 +502,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       : 'unavailable';
 
   const [isMobileSm, setIsMobileSm] = useState(() =>
-    getMediaQuerySnapshot(mediaQueryForBreakpoint('sm'))
+    getMediaQuerySnapshot(mediaQueryForBreakpoint('sm')),
   );
   useEffect(() => {
     const query = mediaQueryForBreakpoint('sm');
     setIsMobileSm(getMediaQuerySnapshot(query));
-    return subscribeToMediaQuery(query, () =>
-      setIsMobileSm(getMediaQuerySnapshot(query))
-    );
+    return subscribeToMediaQuery(query, () => setIsMobileSm(getMediaQuerySnapshot(query)));
   }, []);
-  const sectionTitle =
-    clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
+  const sectionTitle = clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
 
   const shellHeader = (
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
@@ -577,11 +542,31 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         activeId={viewMode}
         onChange={setViewMode}
         items={[
-          { id: 'table', label: 'Players', icon: <Table2 className="w-3.5 h-3.5 hidden sm:inline" /> },
-          { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-3.5 h-3.5 hidden sm:inline" /> },
-          { id: 'compare', label: 'Compare', icon: <GitCompare className="w-3.5 h-3.5 hidden sm:inline" /> },
-          { id: 'training', label: 'Training', icon: <Calendar className="w-3.5 h-3.5 hidden sm:inline" /> },
-          { id: 'progression', label: 'Progress', icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" /> },
+          {
+            id: 'table',
+            label: 'Players',
+            icon: <Table2 className="w-3.5 h-3.5 hidden sm:inline" />,
+          },
+          {
+            id: 'analytics',
+            label: 'Analytics',
+            icon: <BarChart3 className="w-3.5 h-3.5 hidden sm:inline" />,
+          },
+          {
+            id: 'compare',
+            label: 'Compare',
+            icon: <GitCompare className="w-3.5 h-3.5 hidden sm:inline" />,
+          },
+          {
+            id: 'training',
+            label: 'Training',
+            icon: <Calendar className="w-3.5 h-3.5 hidden sm:inline" />,
+          },
+          {
+            id: 'progression',
+            label: 'Progress',
+            icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" />,
+          },
         ]}
       />
     </div>
@@ -589,149 +574,146 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
-      <WorkspaceViewShell
-        header={shellHeader}
-        contentClassName="p-2.5 sm:p-4"
-      >
+      <WorkspaceViewShell header={shellHeader} contentClassName="p-2.5 sm:p-4">
         <div {...getTabPanelProps('squad-views', viewMode)}>
-        {players.length === 0 ? (
-        <div className="py-6">
-          <EmptyStatePanel
-            copy={EMPTY_STATES.squad}
-            onRequestImport={onRequestImport}
-            icon={<Users className="h-5 w-5" />}
-            headingLevel={2}
-          />
-        </div>
-        ) : viewMode === 'analytics' && squadTransferAudit ? (
-          <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
-            <SquadAnalyticsView
+          {players.length === 0 ? (
+            <div className="py-6">
+              <EmptyStatePanel
+                copy={EMPTY_STATES.squad}
+                onRequestImport={onRequestImport}
+                icon={<Users className="h-5 w-5" />}
+                headingLevel={2}
+              />
+            </div>
+          ) : viewMode === 'analytics' && squadTransferAudit ? (
+            <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
+              <SquadAnalyticsView
+                players={players}
+                matches={matches}
+                saveDate={saveDate}
+                divisionBenchmarks={divisionBenchmarks}
+                governance={governance}
+                lastMatchTactic={lastMatchTactic}
+                squadPlanner={squadPlanner}
+                onSelectPlayer={onSelectPlayer}
+                activeRadarPlayer={activeRadarPlayer}
+                setRadarPlayerId={setRadarPlayerId}
+                squadTransferAudit={squadTransferAudit}
+                transferVerdictById={transferVerdictById}
+              />
+            </Suspense>
+          ) : viewMode === 'compare' ? (
+            <Suspense fallback={<SquadSubViewSkeleton variant="compare" />}>
+              <SquadCompareView
+                players={players}
+                comparePlayerA={comparePlayerA}
+                comparePlayerB={comparePlayerB}
+                setCompareAId={setCompareAId}
+                setCompareBId={setCompareBId}
+                onAskAnalyst={onAskAnalyst}
+              />
+            </Suspense>
+          ) : viewMode === 'training' ? (
+            <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
+              <SquadTrainingView
+                players={players}
+                mentoringGroups={mentoringGroups}
+                saveDate={saveDate}
+                upcomingFixtures={upcomingFixtures}
+                importedSchedule={importedTrainingSchedule}
+                onChangeImportedSchedule={onChangeImportedTrainingSchedule}
+                onRequestImport={onRequestImport}
+                onAskAnalyst={onAskAnalyst}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
+              />
+            </Suspense>
+          ) : viewMode === 'progression' ? (
+            <Suspense fallback={<SquadSubViewSkeleton variant="progression" />}>
+              <SquadProgressionView
+                progressionArchive={progressionArchive}
+                progressionDiff={progressionDiff}
+                baselineIdx={baselineIdx}
+                setBaselineIdx={setBaselineIdx}
+                confirmClearProgression={confirmClearProgression}
+                handleClearProgressionSnapshots={handleClearProgressionSnapshots}
+                progressionDirection={progressionDirection}
+                setProgressionDirection={setProgressionDirection}
+                showMinorProgressionShifts={showMinorProgressionShifts}
+                setShowMinorProgressionShifts={setShowMinorProgressionShifts}
+                expandedMinorUids={expandedMinorUids}
+                setExpandedMinorUids={setExpandedMinorUids}
+                players={players}
+                onSelectPlayer={onSelectPlayer}
+              />
+            </Suspense>
+          ) : (
+            /* ── MAIN SQUAD LIST VIEW ── */
+            <SquadListView
+              youthReservesCount={youthReservesCount}
+              firstTeamCount={firstTeamCount}
               players={players}
-              matches={matches}
-              saveDate={saveDate}
+              squadUnitFilter={squadUnitFilter}
+              setSquadUnitFilter={setSquadUnitFilter}
+              activePresetId={activePresetId}
+              setActivePresetId={setActivePresetId}
+              search={search}
+              setSearch={setSearch}
+              sortBy={sortBy}
+              sortDir={sortDir}
+              setSortDir={setSortDir}
+              handleSortSelect={handleSortSelect}
+              filtersOpen={filtersOpen}
+              setFiltersOpen={setFiltersOpen}
+              columnsOpen={columnsOpen}
+              setColumnsOpen={setColumnsOpen}
+              activeSecondaryFilterCount={activeSecondaryFilterCount}
+              hasCustomColumnsForPreset={hasCustomColumnsForPreset}
+              displayMode={displayMode}
+              setDisplayMode={setDisplayMode}
+              setDisplayManuallySet={setDisplayManuallySet}
+              posFilter={posFilter}
+              setPosFilter={setPosFilter}
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              availabilityFilter={availabilityFilter}
+              setAvailabilityFilter={setAvailabilityFilter}
+              availableExpiryYears={availableExpiryYears}
+              expiryYearFilter={expiryYearFilter}
+              setExpiryYearFilter={setExpiryYearFilter}
+              handleResetFilters={handleResetFilters}
+              activePreset={activePreset}
+              handleResetPresetColumns={handleResetPresetColumns}
+              activeColumns={activeColumns}
+              handleToggleColumn={handleToggleColumn}
+              summary={summary}
+              showStatsNotice={showStatsNotice}
+              statsNoticeMode={statsNoticeMode}
+              filteredRows={filteredRows}
+              visibleRows={visibleRows}
+              onSelectPlayer={onSelectPlayer}
+              onComparePlayer={(target) => {
+                setCompareAId(target.id);
+                const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
+                const samePosPeer = players.find(
+                  (other) =>
+                    other.id !== target.id &&
+                    primaryPos &&
+                    (other.position || '').split(/[/,\s(]+/)[0] === primaryPos,
+                );
+                const fallbackPeer = players.find((other) => other.id !== target.id);
+                if (samePosPeer) setCompareBId(samePosPeer.id);
+                else if (fallbackPeer) setCompareBId(fallbackPeer.id);
+                setViewMode('compare');
+              }}
               divisionBenchmarks={divisionBenchmarks}
-              governance={governance}
               lastMatchTactic={lastMatchTactic}
-              squadPlanner={squadPlanner}
-              onSelectPlayer={onSelectPlayer}
-              activeRadarPlayer={activeRadarPlayer}
-              setRadarPlayerId={setRadarPlayerId}
-              squadTransferAudit={squadTransferAudit}
+              governance={governance}
               transferVerdictById={transferVerdictById}
+              cardMetricColumns={cardMetricColumns}
+              handleHeaderSortClick={handleHeaderSortClick}
+              setVisibleRowLimit={setVisibleRowLimit}
             />
-          </Suspense>
-        ) : viewMode === 'compare' ? (
-          <Suspense fallback={<SquadSubViewSkeleton variant="compare" />}>
-            <SquadCompareView
-              players={players}
-              comparePlayerA={comparePlayerA}
-              comparePlayerB={comparePlayerB}
-              setCompareAId={setCompareAId}
-              setCompareBId={setCompareBId}
-              onAskAnalyst={onAskAnalyst}
-            />
-          </Suspense>
-        ) : viewMode === 'training' ? (
-          <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
-            <SquadTrainingView
-              players={players}
-              mentoringGroups={mentoringGroups}
-              saveDate={saveDate}
-              upcomingFixtures={upcomingFixtures}
-              importedSchedule={importedTrainingSchedule}
-              onChangeImportedSchedule={onChangeImportedTrainingSchedule}
-              onRequestImport={onRequestImport}
-              onAskAnalyst={onAskAnalyst}
-              onOpenKnowledgeBase={onOpenKnowledgeBase}
-            />
-          </Suspense>
-        ) : viewMode === 'progression' ? (
-          <Suspense fallback={<SquadSubViewSkeleton variant="progression" />}>
-            <SquadProgressionView
-              progressionArchive={progressionArchive}
-              progressionDiff={progressionDiff}
-              baselineIdx={baselineIdx}
-              setBaselineIdx={setBaselineIdx}
-              confirmClearProgression={confirmClearProgression}
-              handleClearProgressionSnapshots={handleClearProgressionSnapshots}
-              progressionDirection={progressionDirection}
-              setProgressionDirection={setProgressionDirection}
-              showMinorProgressionShifts={showMinorProgressionShifts}
-              setShowMinorProgressionShifts={setShowMinorProgressionShifts}
-              expandedMinorUids={expandedMinorUids}
-              setExpandedMinorUids={setExpandedMinorUids}
-              players={players}
-              onSelectPlayer={onSelectPlayer}
-            />
-          </Suspense>
-        ) : (
-          /* ── MAIN SQUAD LIST VIEW ── */
-          <SquadListView
-            youthReservesCount={youthReservesCount}
-            firstTeamCount={firstTeamCount}
-            players={players}
-            squadUnitFilter={squadUnitFilter}
-            setSquadUnitFilter={setSquadUnitFilter}
-            activePresetId={activePresetId}
-            setActivePresetId={setActivePresetId}
-            search={search}
-            setSearch={setSearch}
-            sortBy={sortBy}
-            sortDir={sortDir}
-            setSortDir={setSortDir}
-            handleSortSelect={handleSortSelect}
-            filtersOpen={filtersOpen}
-            setFiltersOpen={setFiltersOpen}
-            columnsOpen={columnsOpen}
-            setColumnsOpen={setColumnsOpen}
-            activeSecondaryFilterCount={activeSecondaryFilterCount}
-            hasCustomColumnsForPreset={hasCustomColumnsForPreset}
-            displayMode={displayMode}
-            setDisplayMode={setDisplayMode}
-            setDisplayManuallySet={setDisplayManuallySet}
-            posFilter={posFilter}
-            setPosFilter={setPosFilter}
-            statusFilter={statusFilter}
-            setStatusFilter={setStatusFilter}
-            availabilityFilter={availabilityFilter}
-            setAvailabilityFilter={setAvailabilityFilter}
-            availableExpiryYears={availableExpiryYears}
-            expiryYearFilter={expiryYearFilter}
-            setExpiryYearFilter={setExpiryYearFilter}
-            handleResetFilters={handleResetFilters}
-            activePreset={activePreset}
-            handleResetPresetColumns={handleResetPresetColumns}
-            activeColumns={activeColumns}
-            handleToggleColumn={handleToggleColumn}
-            summary={summary}
-            showStatsNotice={showStatsNotice}
-            statsNoticeMode={statsNoticeMode}
-            filteredRows={filteredRows}
-            visibleRows={visibleRows}
-            onSelectPlayer={onSelectPlayer}
-            onComparePlayer={(target) => {
-              setCompareAId(target.id);
-              const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
-              const samePosPeer = players.find(
-                (other) =>
-                  other.id !== target.id &&
-                  primaryPos &&
-                  (other.position || '').split(/[/,\s(]+/)[0] === primaryPos
-              );
-              const fallbackPeer = players.find((other) => other.id !== target.id);
-              if (samePosPeer) setCompareBId(samePosPeer.id);
-              else if (fallbackPeer) setCompareBId(fallbackPeer.id);
-              setViewMode('compare');
-            }}
-            divisionBenchmarks={divisionBenchmarks}
-            lastMatchTactic={lastMatchTactic}
-            governance={governance}
-            transferVerdictById={transferVerdictById}
-            cardMetricColumns={cardMetricColumns}
-            handleHeaderSortClick={handleHeaderSortClick}
-            setVisibleRowLimit={setVisibleRowLimit}
-          />
-        )}
+          )}
         </div>
       </WorkspaceViewShell>
       {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
