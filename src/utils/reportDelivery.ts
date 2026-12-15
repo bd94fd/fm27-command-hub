@@ -114,26 +114,13 @@ export function printHtmlDocument(html: string): boolean {
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator === 'undefined') return false;
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
+    if (typeof navigator.clipboard?.writeText !== 'function') {
+      return false;
     }
-  } catch {
-    // Fall through to the textarea path.
-  }
-  if (typeof document === 'undefined') return false;
-  try {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', 'true');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
     return false;
   }
