@@ -45,13 +45,34 @@ import {
   formatAgentQuoteBadge,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
+import {
+  FilteredEmptyState,
+  type FilteredEmptyStateBadge,
+} from './FilteredEmptyState';
+import type { ShortlistDrilldownState } from './recruitmentTypes';
 
 const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
+
+const SHORTLIST_TIER_LABELS: Record<ShortlistFilterKey, string> = {
+  ALL: 'All',
+  direct_xi_upgrade: 'Upgrades for XI',
+  FREE_AGENT: 'Free Agents',
+  EXPIRING_12M: 'Expiring ≤12m',
+  ACTIONABLE: 'Budget-Ready',
+  LOAN: 'Loans',
+  fills_gap_now: 'Fills Gap',
+  cheaper_squad_upgrade: 'Cheaper',
+  future_succession: 'Future U23',
+  monitor_budget_blocked: 'Blocked',
+  below_squad_level: 'Below Squad Level',
+  PINNED: '★ Pinned',
+};
 
 interface ShortlistViewProps {
   shortlistAudit: ShortlistAuditSummary;
   trackedTargets: RecruitmentTarget[];
   initialFilter?: ShortlistFilterKey;
+  drilldown?: ShortlistDrilldownState;
   agentQuotes?: ShortlistAgentQuoteMap;
   onLogAgentQuote?: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
@@ -78,6 +99,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   shortlistAudit,
   trackedTargets,
   initialFilter = 'ALL',
+  drilldown,
   agentQuotes = EMPTY_AGENT_QUOTES,
   onLogAgentQuote,
   onAskAnalyst,
@@ -89,11 +111,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   compareTrayTargets,
 }) => {
   const { currencySymbol } = useCurrency();
-  const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(initialFilter);
-  const [posFilter, setPosFilter] = useState<string>('ALL');
+  const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
+    drilldown?.tier ?? initialFilter
+  );
+  const [posFilter, setPosFilter] = useState<string>(drilldown?.position ?? 'ALL');
   const [search, setSearch] = useState<string>('');
   const [sortBy, setSortBy] = useState<ShortlistSortKey>('upgrade');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
+
+  useEffect(() => {
+    if (!drilldown || drilldown.requestId === 0) return;
+    setTierFilter(drilldown.tier);
+    setPosFilter(drilldown.position);
+    setSearch('');
+  }, [drilldown?.requestId, drilldown?.tier, drilldown?.position]);
 
   const filteredItems = useMemo(() => {
     const matching = shortlistAudit.items.filter((item) => {
@@ -240,9 +271,31 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           </p>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-xs text-slate-400">
-          No shortlisted players match the active filter. Try switching back to <strong>All</strong>.
-        </div>
+        <FilteredEmptyState
+          title="No shortlisted players match your active filters"
+          description="Adjust your position, deal-type, or search filters to view available targets in your shortlist."
+          activeFilters={[
+            ...(tierFilter !== 'ALL'
+              ? [
+                  {
+                    label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
+                    tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
+                  },
+                ]
+              : []),
+            ...(posFilter !== 'ALL'
+              ? [{ label: posFilter, tone: 'slate' as const }]
+              : []),
+            ...(search.trim()
+              ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+              : []),
+          ] satisfies FilteredEmptyStateBadge[]}
+          onReset={() => {
+            setTierFilter('ALL');
+            setPosFilter('ALL');
+            setSearch('');
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
           {visibleItems.map((item) => {

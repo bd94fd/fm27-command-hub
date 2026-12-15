@@ -23,6 +23,10 @@ import {
   SquadAdviceSortKey,
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
+import {
+  FilteredEmptyState,
+  type FilteredEmptyStateBadge,
+} from './FilteredEmptyState';
 import { verdictBadgeClass } from './recruitmentBadges';
 import type { PlayerAdviceItem } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -132,7 +136,25 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
       />
 
       {/* Player Advice Cards */}
-      <div className="space-y-2.5">
+      {filteredAdvice.length === 0 ? (
+        <FilteredEmptyState
+          title="No squad players match your active filters"
+          description="Clear or widen your verdict chip or search query to inspect the full squad audit."
+          activeFilters={[
+            ...(verdictFilter !== 'ALL'
+              ? [{ label: verdictFilter, tone: 'emerald' as const }]
+              : []),
+            ...(search.trim()
+              ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+              : []),
+          ] satisfies FilteredEmptyStateBadge[]}
+          onReset={() => {
+            setVerdictFilter('ALL');
+            setSearch('');
+          }}
+        />
+      ) : (
+        <div className="space-y-2.5">
         {visibleAdvice.map((item) => {
           const p = item.player;
           const marketValueText =
@@ -407,7 +429,8 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
             </div>
           );
         })()}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

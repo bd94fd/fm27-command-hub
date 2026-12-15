@@ -57,6 +57,8 @@ interface RecruitmentHeaderProps {
   scopedPlayerAdvice: PlayerAdviceItem[];
   expiringPlayerCount: number;
   expiringStaffCount: number;
+  /** R195: authoritative Decisions badge count from buildTransferDecisionsSummary. */
+  decisionsCount?: number;
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
   tabIdPrefix?: string;
@@ -90,6 +92,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   scopedPlayerAdvice,
   expiringPlayerCount,
   expiringStaffCount,
+  decisionsCount,
   scoutedTargets,
   trackedTargets,
   tabIdPrefix = 'transfers-views',
@@ -305,6 +308,18 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     return strategyAndMetricsBlock;
   }
 
+  const resolvedDecisionsCount =
+    decisionsCount ??
+    expiringPlayerCount +
+      expiringStaffCount +
+      audit.countsByVerdict['Sell / Transfer List'] +
+      audit.countsByVerdict['Replace Before Selling'] +
+      audit.countsByVerdict['Let Expire'] +
+      audit.loanAdvice.incomingLoanPriorities.length +
+      audit.loanAdvice.developmentLoansOut.length +
+      audit.loanAdvice.activeLoansMonitor.length +
+      audit.actionableNeedsCount;
+
   const subTabsBar = (
     <MobileSubTabBar
       idPrefix={tabIdPrefix}
@@ -315,17 +330,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       items={[
         {
           id: 'decisions',
-          label: `Decisions (${
-            expiringPlayerCount +
-            expiringStaffCount +
-            audit.countsByVerdict['Sell / Transfer List'] +
-            audit.countsByVerdict['Replace Before Selling'] +
-            audit.countsByVerdict['Let Expire'] +
-            audit.loanAdvice.incomingLoanPriorities.length +
-            audit.loanAdvice.developmentLoansOut.length +
-            audit.loanAdvice.activeLoansMonitor.length +
-            audit.actionableNeedsCount
-          })`,
+          label: `Decisions (${resolvedDecisionsCount})`,
           icon: <CalendarClock className="h-3.5 w-3.5" />,
         },
         {

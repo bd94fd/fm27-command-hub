@@ -23,6 +23,10 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
+import {
+  FilteredEmptyState,
+  type FilteredEmptyStateBadge,
+} from './FilteredEmptyState';
 
 interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
@@ -213,9 +217,28 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
           />
 
           {filteredRows.length === 0 ? (
-            <p className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-              No expiring contracts match this filter.
-            </p>
+            <FilteredEmptyState
+              title="No expiring contracts match your active filters"
+              description="Reset the players/staff filter or search query to review all contracts expiring within 12 months."
+              activeFilters={[
+                ...(kindFilter !== 'all'
+                  ? [
+                      {
+                        label: kindFilter === 'player' ? 'Players' : 'Staff',
+                        tone: 'sky' as const,
+                      },
+                    ]
+                  : []),
+                ...(search.trim()
+                  ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                  : []),
+              ] satisfies FilteredEmptyStateBadge[]}
+              onReset={() => {
+                setKindFilter('all');
+                setSearch('');
+                setExpanded(false);
+              }}
+            />
           ) : (
             <ul className="space-y-2">
               {visibleRows.map((row) => {
