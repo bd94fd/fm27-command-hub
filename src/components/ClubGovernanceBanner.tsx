@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   AlertTriangle,
   Briefcase,
@@ -35,6 +36,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 }) => {
   const [showPromises, setShowPromises] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
+  const panelIdPrefix = useId();
+  const promisesPanelId = `${panelIdPrefix}-promises`;
+  const auditPanelId = `${panelIdPrefix}-extraction-coverage`;
 
   if (!governance) return null;
 
@@ -316,30 +320,35 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {/* Expandable Playing-Time Promise Audit & Extraction Coverage */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {playerPromiseAudits.length > 0 && (
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={showPromises}
+            controlsId={promisesPanelId}
             onClick={() => setShowPromises((v) => !v)}
             className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-micro font-semibold text-slate-300 hover:text-white transition-colors"
           >
             {showPromises ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             Squad Playing-Time Audits ({playerPromiseAudits.length})
-          </button>
+          </DisclosureButton>
         )}
 
         {developerDiagnosticsEnabled && extractionManifest && (
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={showAudit}
+            controlsId={auditPanelId}
             onClick={() => setShowAudit((v) => !v)}
             className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-micro font-semibold text-slate-400 hover:text-slate-200 transition-colors"
           >
             <Database className="h-3.5 w-3.5 text-sky-400" />
             {showAudit ? 'Hide' : 'Show'} .fm Extraction Coverage
-          </button>
+          </DisclosureButton>
         )}
       </div>
 
       {showPromises && playerPromiseAudits.length > 0 && (
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs">
+        <div
+          id={promisesPanelId}
+          className="rounded-lg border border-slate-800 bg-slate-950/60 divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
+        >
           {playerPromiseAudits.map((a) => (
             <div
               key={a.playerId}
@@ -373,7 +382,10 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       )}
 
       {developerDiagnosticsEnabled && showAudit && extractionManifest && (
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div
+          id={auditPanelId}
+          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2"
+        >
           <div>Squad: {extractionManifest.totalPlayers}</div>
           <div>Matches: {extractionManifest.playedMatches}</div>
           <div>Tactics: {extractionManifest.tactics} ({extractionManifest.tacticInstructionsCount ?? 0} instr)</div>

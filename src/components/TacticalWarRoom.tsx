@@ -1,5 +1,6 @@
 import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary } from './LazyBoundary';
+import { ToggleButton } from './ToggleButton';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import {
   AlertTriangle,
@@ -381,8 +382,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
             {youthReservesCount > 0 && (
               <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={!includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(false)}
                   className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     !includeYouthInWarRoom
@@ -391,9 +392,9 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   }`}
                 >
                   First Team ({firstTeamPlayers.length})
-                </button>
-                <button
-                  type="button"
+                </ToggleButton>
+                <ToggleButton
+                  pressed={includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(true)}
                   className={`min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     includeYouthInWarRoom
@@ -402,14 +403,13 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   }`}
                 >
                   All ({players.length})
-                </button>
+                </ToggleButton>
               </div>
             )}
 
             {subTab === 'prep' && (
-              <button
-                type="button"
-                aria-pressed={companionMode}
+              <ToggleButton
+                pressed={companionMode}
                 onClick={() => setCompanionMode((v) => !v)}
                 className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
                   companionMode
@@ -419,7 +419,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
-              </button>
+              </ToggleButton>
             )}
           </div>
         </div>

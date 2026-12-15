@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
+import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import {
@@ -361,6 +363,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const [showMobileSetup, setShowMobileSetup] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
+  const disclosureIdPrefix = useId();
+  const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
+  const laneDetailPanelId = `${disclosureIdPrefix}-lane-detail`;
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
   const pitchPhaseMode: PitchPhaseMode =
     pitchLens === 'rest-defense' ? 'rest-defense' : phaseToggle;
@@ -772,10 +777,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               const active =
                 pitchLens !== 'rest-defense' && phaseToggle === phase.id;
               return (
-                <button
+                <ToggleButton
                   key={phase.id}
-                  type="button"
-                  aria-pressed={active}
+                  pressed={active}
                   onClick={() => {
                     setPhaseToggle(phase.id);
                     if (pitchLens === 'rest-defense') {
@@ -789,7 +793,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   }`}
                 >
                   {phase.label}
-                </button>
+                </ToggleButton>
               );
             })}
           </div>
@@ -829,8 +833,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {/* 3-Way Lineup Mode Switcher */}
             <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
               {savedTacticLineup ? (
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={effectiveLineupMode === 'save'}
                   onClick={() => setLineupMode('save')}
                   className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'save'
@@ -839,10 +843,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   }`}
                 >
                   Last Match XI
-                </button>
+                </ToggleButton>
               ) : customSlots.length > 0 ? (
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={effectiveLineupMode === 'custom'}
                   onClick={() => setLineupMode('custom')}
                   className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     effectiveLineupMode === 'custom'
@@ -851,10 +855,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   }`}
                 >
                   Custom XI
-                </button>
+                </ToggleButton>
               ) : null}
-              <button
-                type="button"
+              <ToggleButton
+                pressed={effectiveLineupMode === 'best'}
                 onClick={handlePreviewBestXi}
                 className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'best'
@@ -864,9 +868,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               >
                 <RefreshCw className="w-3 h-3" />
                 Best XI
-              </button>
-              <button
-                type="button"
+              </ToggleButton>
+              <ToggleButton
+                pressed={effectiveLineupMode === 'bteam'}
                 onClick={() => setLineupMode('bteam')}
                 className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'bteam'
@@ -876,7 +880,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               >
                 <Users className="w-3 h-3" />
                 B-Team
-              </button>
+              </ToggleButton>
             </div>
 
             {/* Shape Selector */}
@@ -904,8 +908,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </select>
 
             {effectiveLineupMode !== 'save' && (
-              <button
-                type="button"
+              <ToggleButton
+                pressed={sharpnessFilter}
                 onClick={() => setSharpnessFilter((v) => !v)}
                 className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                   sharpnessFilter
@@ -914,7 +918,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 }`}
               >
                 Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
-              </button>
+              </ToggleButton>
             )}
 
             <button
@@ -940,14 +944,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <span>Analyst Sandbox Only</span>
             </label>
 
-            <button
-              type="button"
+            <DisclosureButton
+              expanded={showRestDefenseGuide}
+              controlsId={restDefenseGuideId}
               onClick={() => setShowRestDefenseGuide((v) => !v)}
               className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-micro font-semibold text-emerald-300 transition cursor-pointer"
             >
               <HelpCircle className="w-3 h-3 shrink-0" />
               <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
-            </button>
+            </DisclosureButton>
           </div>
         </div>
 
@@ -1311,9 +1316,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ? 'border-amber-500/35 bg-amber-950/30 text-amber-300'
                       : 'border-rose-500/45 bg-rose-950/40 text-rose-300';
                 return (
-                  <button
+                  <DisclosureButton
                     key={lane.lane}
-                    type="button"
+                    expanded={isActiveLane}
+                    controlsId={laneDetailPanelId}
                     onClick={() =>
                       setSelectedLaneName((curr) =>
                         curr === lane.lane ? null : lane.lane
@@ -1330,7 +1336,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <div className="type-pitch-chip sm:text-2xs">
                       {lane.status} ({lane.coverageCount})
                     </div>
-                  </button>
+                  </DisclosureButton>
                 );
               })}
             </div>
@@ -1342,7 +1348,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 );
                 if (!lane) return null;
                 return (
-                  <div className="rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-2 text-micro text-slate-200 flex items-center justify-between gap-2">
+                  <div
+                    id={laneDetailPanelId}
+                    className="rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-2 text-micro text-slate-200 flex items-center justify-between gap-2"
+                  >
                     <div>
                       <strong className="text-emerald-300">{lane.lane}</strong>{' '}
                       <span className="font-mono text-slate-400">
@@ -1374,7 +1383,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
             {/* Plain-English Rest Defence Guide */}
             {showRestDefenseGuide && (
-              <div className="rounded-xl border border-emerald-500/25 bg-slate-950/85 p-3.5 space-y-2.5 text-xs text-slate-300">
+              <div
+                id={restDefenseGuideId}
+                className="rounded-xl border border-emerald-500/25 bg-slate-950/85 p-3.5 space-y-2.5 text-xs text-slate-300"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-emerald-300 flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 shrink-0" />
