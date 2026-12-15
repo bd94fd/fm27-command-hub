@@ -24,6 +24,7 @@ export const MAX_CONTEXT_CHARS = 18_000; // Matches 15.5k liveAppContext + headr
 export const MAX_CLUB_NAME_CHARS = 200;
 export const MAX_MESSAGE_CHARS = 8_000;
 export const MAX_ACTIVE_SHAPE_CHARS = 100;
+export const MAX_COMPACT_PAYLOAD_CHARS = 14_000;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 60;
 

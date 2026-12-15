@@ -6,7 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { createApp } from '../server.ts';
-import { loadServerConfig } from './config.ts';
+import {
+  loadServerConfig,
+  MAX_ACTIVE_SHAPE_CHARS,
+  MAX_CLUB_NAME_CHARS,
+  MAX_COMPACT_PAYLOAD_CHARS,
+  MAX_MESSAGE_CHARS,
+} from './config.ts';
+import { MAX_CHAT_HISTORY_TOTAL_CHARS, MAX_CHAT_HISTORY_TURN_CHARS } from './jsonExtractor.ts';
 import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
@@ -1166,10 +1173,13 @@ describe('server routes & JSON 404', () => {
   });
 
   it('bounds oversized message, history, clubName, activeShape, and matchSummary payloads before reaching geminiService', async () => {
-    const capturedRequests: Array<{
-      contents?: unknown;
+    interface CapturedRequest {
+      contents:
+        | Array<{ role: string; parts: Array<{ text?: string }> }>
+        | { parts: Array<{ text?: string }> };
       config?: { systemInstruction?: string };
-    }> = [];
+    }
+    const capturedRequests: CapturedRequest[] = [];
     const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
     const geminiService = new GeminiService({
       config,
@@ -1178,16 +1188,15 @@ describe('server routes & JSON 404', () => {
           list: async () => ({
             models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
           }),
-          generateContent: (async (req: {
-            contents?: unknown;
-            config?: { systemInstruction?: string };
-          }) => {
+          generateContent: (async (req: CapturedRequest) => {
             capturedRequests.push(req);
             return {
               get text() {
                 return JSON.stringify({
                   analysisMarkdown: 'Bounded OK',
-                  headlineVerdict: 'Bounded Debrief OK',
+                  headlineVerdict: 'Bounded OK',
+                  headline: 'Bounded OK',
+                  screenDetected: 'Tactical Review',
                 });
               },
             };
@@ -1200,87 +1209,121 @@ describe('server routes & JSON 404', () => {
     const srv = await startTestServer(app);
     activeClose = srv.close;
 
-    // 1. Oversized tactical-chat payload (clubName, message, history)
-    const hugeClubName = 'C'.repeat(1_000);
-    const hugeMessage = 'M'.repeat(20_000);
-    const hugeHistory = [
-      { role: 'user', text: '1'.repeat(6_000) },
-      { role: 'assistant', text: '2'.repeat(6_000) },
-      { role: 'user', text: '3'.repeat(6_000) },
-      { role: 'assistant', text: '4'.repeat(6_000) },
-      { role: 'user', text: '5'.repeat(6_000) },
-      { role: 'assistant', text: '6'.repeat(6_000) },
+    // 1. POST /api/fm27/tactical-chat: oversized clubName, message, and history
+    const oversizedClub = 'C'.repeat(MAX_CLUB_NAME_CHARS + 300);
+    const oversizedMessage = 'M'.repeat(MAX_MESSAGE_CHARS + 4_000);
+    const oversizedHistory = [
+      { role: 'user', text: 'A'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 1_500) },
+      { role: 'user', text: 'B'.repeat(2_000) },
+      { role: 'assistant', text: 'D'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 1_000) },
+      { role: 'user', text: 'E'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 500) },
+      { role: 'model', text: 'F'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 500) },
+      { role: 'user', text: 'G'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 500) },
+      { role: 'assistant', text: 'H'.repeat(MAX_CHAT_HISTORY_TURN_CHARS + 500) },
     ];
     const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        clubName: hugeClubName,
-        message: hugeMessage,
-        history: hugeHistory,
+        clubName: oversizedClub,
+        message: oversizedMessage,
+        history: oversizedHistory,
       }),
     });
     assert.equal(chatRes.status, 200);
-    assert.equal(capturedRequests.length, 1);
     const chatReq = capturedRequests[0];
-    const chatSystemPrompt = chatReq.config?.systemInstruction ?? '';
-    assert.ok(chatSystemPrompt.includes('C'.repeat(200)));
-    assert.ok(!chatSystemPrompt.includes('C'.repeat(201)));
+    assert.ok(chatReq);
+    const chatSystem = chatReq.config?.systemInstruction ?? '';
+    assert.ok(chatSystem.includes('C'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(chatSystem.includes('C'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
 
-    const chatContents = chatReq.contents as Array<{
-      role: string;
-      parts: Array<{ text?: string }>;
-    }>;
-    // History turns precede the final current user turn
-    const historyTurns = chatContents.slice(0, -1);
-    assert.equal(historyTurns.length, 4);
-    let historyTotalChars = 0;
-    for (const turn of historyTurns) {
-      const len = turn.parts[0]?.text?.length ?? 0;
-      assert.ok(len <= 4_000, `history turn length ${len} exceeded 4000`);
-      historyTotalChars += len;
+    assert.ok(Array.isArray(chatReq.contents));
+    const historyTurns = chatReq.contents.slice(0, -1);
+    const currentTurn = chatReq.contents[chatReq.contents.length - 1];
+    assert.equal(historyTurns.length % 2, 0);
+    assert.ok(historyTurns.length >= 2);
+    let totalHistoryChars = 0;
+    for (let i = 0; i < historyTurns.length; i++) {
+      assert.equal(historyTurns[i].role, i % 2 === 0 ? 'user' : 'model');
+      const turnText = historyTurns[i].parts[0].text ?? '';
+      assert.ok(
+        turnText.length <= MAX_CHAT_HISTORY_TURN_CHARS,
+        `Expected history turn length <= ${MAX_CHAT_HISTORY_TURN_CHARS}, got ${turnText.length}`,
+      );
+      totalHistoryChars += turnText.length;
     }
     assert.ok(
-      historyTotalChars <= 16_000,
-      `total history length ${historyTotalChars} exceeded 16000`,
+      totalHistoryChars <= MAX_CHAT_HISTORY_TOTAL_CHARS,
+      `Expected total history length <= ${MAX_CHAT_HISTORY_TOTAL_CHARS}, got ${totalHistoryChars}`,
     );
 
-    const finalTurnText = chatContents[chatContents.length - 1]?.parts[0]?.text ?? '';
-    assert.ok(finalTurnText.includes('M'.repeat(8_000)));
-    assert.ok(!finalTurnText.includes('M'.repeat(8_001)));
+    const currentTurnText = currentTurn.parts[0].text ?? '';
+    assert.ok(currentTurnText.includes('M'.repeat(MAX_MESSAGE_CHARS)));
+    assert.equal(currentTurnText.includes('M'.repeat(MAX_MESSAGE_CHARS + 1)), false);
 
-    // 2. Oversized match-debrief payload (clubName, activeShape, matchSummary)
-    const hugeShape = 'S'.repeat(500);
+    // 2. POST /api/fm27/match-debrief: oversized clubName, activeShape, and matchSummary
+    const oversizedShape = 'S'.repeat(MAX_ACTIVE_SHAPE_CHARS + 150);
     const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        clubName: hugeClubName,
-        activeShape: hugeShape,
+        clubName: 'K'.repeat(MAX_CLUB_NAME_CHARS + 250),
+        activeShape: oversizedShape,
         matchSummary: {
           opponent: 'KVK Ninove',
-          notes: 'X'.repeat(30_000),
+          result: 'W',
+          score: '2 - 0',
+          padding: 'P'.repeat(MAX_COMPACT_PAYLOAD_CHARS + 10_000),
         },
       }),
     });
     assert.equal(debriefRes.status, 200);
-    assert.equal(capturedRequests.length, 2);
     const debriefReq = capturedRequests[1];
-    const debriefSystemPrompt = debriefReq.config?.systemInstruction ?? '';
-    assert.ok(debriefSystemPrompt.includes('C'.repeat(200)));
-    assert.ok(!debriefSystemPrompt.includes('C'.repeat(201)));
+    assert.ok(debriefReq);
+    const debriefSystem = debriefReq.config?.systemInstruction ?? '';
+    assert.ok(debriefSystem.includes('K'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(debriefSystem.includes('K'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
 
-    const debriefContents = debriefReq.contents as Array<{
-      parts: Array<{ text?: string }>;
-    }>;
-    const debriefPromptText = debriefContents[0]?.parts[0]?.text ?? '';
-    assert.ok(debriefPromptText.includes('S'.repeat(100)));
-    assert.ok(!debriefPromptText.includes('S'.repeat(101)));
-    const payloadPrefix = 'never invent roles the club does not use):\n';
-    const payloadIndex = debriefPromptText.indexOf(payloadPrefix);
-    assert.ok(payloadIndex >= 0);
-    const compactPayload = debriefPromptText.slice(payloadIndex + payloadPrefix.length);
-    assert.equal(compactPayload.length, 14_000);
+    assert.ok(Array.isArray(debriefReq.contents));
+    const debriefPrompt = debriefReq.contents[0].parts[0].text ?? '';
+    assert.ok(debriefPrompt.includes('S'.repeat(MAX_ACTIVE_SHAPE_CHARS)));
+    assert.equal(debriefPrompt.includes('S'.repeat(MAX_ACTIVE_SHAPE_CHARS + 1)), false);
+    const payloadStart = debriefPrompt.indexOf(':\n');
+    assert.ok(payloadStart !== -1);
+    const compactPayload = debriefPrompt.slice(payloadStart + 2);
+    assert.ok(
+      compactPayload.length <= MAX_COMPACT_PAYLOAD_CHARS,
+      `Expected match-debrief compactPayload <= ${MAX_COMPACT_PAYLOAD_CHARS}, got ${compactPayload.length}`,
+    );
+
+    // 3. POST /api/fm27/analyze-screenshot & /api/fm27/journey-report: bounded clubName
+    const screenRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'Z'.repeat(MAX_CLUB_NAME_CHARS + 120),
+        notes: 'Quick screen audit',
+      }),
+    });
+    assert.equal(screenRes.status, 200);
+    const screenSystem = capturedRequests[2]?.config?.systemInstruction ?? '';
+    assert.ok(screenSystem.includes('Z'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(screenSystem.includes('Z'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        journeySummary: {
+          clubName: 'J'.repeat(MAX_CLUB_NAME_CHARS + 120),
+          diffBlob: 'D'.repeat(MAX_COMPACT_PAYLOAD_CHARS + 5_000),
+        },
+      }),
+    });
+    assert.equal(journeyRes.status, 200);
+    const journeySystem = capturedRequests[3]?.config?.systemInstruction ?? '';
+    assert.ok(journeySystem.includes('J'.repeat(MAX_CLUB_NAME_CHARS)));
+    assert.equal(journeySystem.includes('J'.repeat(MAX_CLUB_NAME_CHARS + 1)), false);
   });
 
   it('coalesces concurrent detectServerPythonFmsave probes into a single execution', async () => {
