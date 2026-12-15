@@ -706,7 +706,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
       <div {...getTabPanelProps('transfers-views', view)}>
       {players.length === 0 ? (
-        <EmptyStatePanel copy={EMPTY_STATES.recruitment} onRequestImport={onRequestImport} />
+        <EmptyStatePanel
+          copy={EMPTY_STATES.recruitment}
+          onRequestImport={onRequestImport}
+          headingLevel={2}
+        />
       ) : (
         <>
           {/* VIEW 1: ACTION-FIRST DECISIONS (4 collapsible queues: Expiring, Move On, Loans, Gaps) */}

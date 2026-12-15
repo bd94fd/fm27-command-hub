@@ -198,9 +198,9 @@ export function AppHeader({
             }}
             className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
           >
-            <h1 className="truncate text-sm sm:text-lg font-bold tracking-tight">
+            <span className="truncate font-display text-sm sm:text-lg font-bold tracking-tight">
               {clubName}
-            </h1>
+            </span>
           </a>
         </div>
 

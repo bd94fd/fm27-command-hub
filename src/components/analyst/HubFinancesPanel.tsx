@@ -6,7 +6,9 @@ import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
 import { MetricInfoPopover } from '../MetricInfoPopover';
-import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { DataTable, type DataTableColumn } from '../DataTable';
+import { KpiStrip, KpiTile } from '../KpiTile';
+import { SectionHeading } from '../ui/SectionHeading';
 
 const FinancesStat: React.FC<{
   label: string;
@@ -14,23 +16,13 @@ const FinancesStat: React.FC<{
   hint?: string;
   valueClassName?: string;
 }> = ({ label, value, hint, valueClassName }) => (
-  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
-    <div className="type-label text-slate-500 dark:text-slate-400 leading-tight">
-      {label}
-    </div>
-    <div
-      className={`mt-1 type-kpi-value break-words ${
-        valueClassName || 'text-slate-900 dark:text-white'
-      }`}
-    >
-      {value}
-    </div>
-    {hint && (
-      <div className="mt-0.5 type-meta text-slate-500 dark:text-slate-400 break-words">
-        {hint}
-      </div>
-    )}
-  </div>
+  <KpiTile
+    size="primary"
+    label={label}
+    value={value}
+    sublabel={hint}
+    valueClassName={valueClassName || 'text-slate-900 dark:text-white'}
+  />
 );
 
 export interface HubFinancesPanelProps {
@@ -70,13 +62,15 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3
+          <SectionHeading
+            level={2}
+            scale="section"
             id="hub-finances-heading"
-            className="type-section-title text-slate-900 dark:text-white flex items-center gap-2"
+            className="text-slate-900 dark:text-white flex items-center gap-2"
           >
             <Wallet className="h-4 w-4 text-amber-500 dark:text-amber-400 shrink-0" />
             Club Finances
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
             Cash, payroll &amp; sponsorship decoded from the save — the same
             selectors the Analyst uses.
@@ -99,12 +93,16 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="flex items-center gap-1">
-          <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <SectionHeading
+            level={3}
+            scale="eyebrow"
+            className="text-slate-500 dark:text-slate-400"
+          >
             Cash &amp; Runway
-          </h4>
+          </SectionHeading>
           <MetricInfoPopover metricId="cash_runway" />
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <KpiStrip columns={3}>
           <FinancesStat
             label="Bank Balance"
             value={financesPanel.cash.balanceLabel}
@@ -153,14 +151,14 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : 'text-emerald-600 dark:text-emerald-300'
             }
           />
-          {financesPanel.cash.scoutingBudgetLabel &&
+            {financesPanel.cash.scoutingBudgetLabel &&
             financesPanel.cash.scoutingBudgetLabel !== '--' && (
               <FinancesStat
                 label="Scouting Budget"
                 value={financesPanel.cash.scoutingBudgetLabel}
               />
             )}
-        </div>
+        </KpiStrip>
         {financesPanel.cash.runwayWarning && (
           <p
             role="status"
@@ -176,9 +174,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       {ledger.monthCount > 0 && (
         <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <SectionHeading
+              level={3}
+              scale="eyebrow"
+              className="text-slate-500 dark:text-slate-400"
+            >
               Money In vs Money Out{latest ? ` · ${latest.monthLabel}` : ''}
-            </h4>
+            </SectionHeading>
             {ledger.months.length > 1 && (
               <button
                 type="button"
@@ -256,81 +258,94 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             </p>
           )}
 
-          {showFullLedger && (
-            <ScrollableTableRegion
-              label="Monthly cashflow ledger"
-              className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"
-            >
-              <table className="w-full text-left font-mono text-xs tabular-nums">
-                <thead className="bg-slate-100 dark:bg-slate-900 text-micro uppercase text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="px-2.5 py-2">Month</th>
-                    {ledger.hasDetailedBreakdown && (
-                      <>
-                        <th className="px-2 py-2 text-right">In</th>
-                        <th className="px-2 py-2 text-right">Out</th>
-                        <th className="px-2 py-2 text-right">Wages</th>
-                      </>
+          {showFullLedger && (() => {
+            const ledgerRows = [...ledger.months].reverse();
+            const ledgerColumns: DataTableColumn<(typeof ledgerRows)[number]>[] = [
+              {
+                id: 'month',
+                header: 'Month',
+                align: 'left',
+                cellClassName: 'font-sans font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap',
+                render: (row) => (
+                  <>
+                    {row.monthLabel}
+                    {row.isLumpSumMonth && (
+                      <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 text-micro font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                        Lump sum
+                      </span>
                     )}
-                    <th className="px-2 py-2 text-right">Net</th>
-                    <th className="px-2.5 py-2 text-right">Balance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {[...ledger.months].reverse().map((row) => (
-                    <tr
-                      key={row.month}
-                      className={
-                        row.isLumpSumMonth
-                          ? 'bg-emerald-500/5 dark:bg-emerald-500/10'
-                          : undefined
-                      }
-                    >
-                      <td className="px-2.5 py-1.5 font-sans font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                        {row.monthLabel}
-                        {row.isLumpSumMonth && (
-                          <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 text-micro font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                            Lump sum
-                          </span>
-                        )}
-                      </td>
-                      {ledger.hasDetailedBreakdown && (
-                        <>
-                          <td className="px-2 py-1.5 text-right text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                            {row.totalIncomeLabel}
-                          </td>
-                          <td className="px-2 py-1.5 text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                            {row.totalExpenditureLabel}
-                          </td>
-                          <td className="px-2 py-1.5 text-right text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                            {row.monthlyWageBillLabel}
-                          </td>
-                        </>
-                      )}
-                      <td
-                        className={`px-2 py-1.5 text-right font-semibold whitespace-nowrap ${
-                          row.netCashflow < 0
-                            ? 'text-rose-600 dark:text-rose-300'
-                            : 'text-emerald-600 dark:text-emerald-300'
-                        }`}
-                      >
-                        {row.netLabel}
-                      </td>
-                      <td
-                        className={`px-2.5 py-1.5 text-right whitespace-nowrap ${
-                          row.balance < 0
-                            ? 'text-rose-600 dark:text-rose-300'
-                            : 'text-slate-900 dark:text-white'
-                        }`}
-                      >
-                        {row.balanceLabel}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollableTableRegion>
-          )}
+                  </>
+                ),
+              },
+              ...(ledger.hasDetailedBreakdown
+                ? ([
+                    {
+                      id: 'in',
+                      header: 'In',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'text-emerald-700 dark:text-emerald-300 whitespace-nowrap',
+                      render: (row) => row.totalIncomeLabel,
+                    },
+                    {
+                      id: 'out',
+                      header: 'Out',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'text-slate-700 dark:text-slate-300 whitespace-nowrap',
+                      render: (row) => row.totalExpenditureLabel,
+                    },
+                    {
+                      id: 'wages',
+                      header: 'Wages',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                      render: (row) => row.monthlyWageBillLabel,
+                    },
+                  ] as DataTableColumn<(typeof ledgerRows)[number]>[])
+                : []),
+              {
+                id: 'net',
+                header: 'Net',
+                align: 'right',
+                numeric: true,
+                cellClassName: (row) =>
+                  `font-semibold whitespace-nowrap ${
+                    row.netCashflow < 0
+                      ? 'text-rose-600 dark:text-rose-300'
+                      : 'text-emerald-600 dark:text-emerald-300'
+                  }`,
+                render: (row) => row.netLabel,
+              },
+              {
+                id: 'balance',
+                header: 'Balance',
+                align: 'right',
+                numeric: true,
+                cellClassName: (row) =>
+                  `whitespace-nowrap ${
+                    row.balance < 0
+                      ? 'text-rose-600 dark:text-rose-300'
+                      : 'text-slate-900 dark:text-white'
+                  }`,
+                render: (row) => row.balanceLabel,
+              },
+            ];
+            return (
+              <DataTable
+                label="Monthly cashflow ledger"
+                dense
+                containerClassName="overflow-x-auto overflow-y-auto max-h-72 rounded-xl border border-slate-200 dark:border-slate-800"
+                rows={ledgerRows}
+                getRowKey={(row) => row.month}
+                rowClassName={(row) =>
+                  row.isLumpSumMonth ? 'bg-emerald-500/5 dark:bg-emerald-500/10' : ''
+                }
+                columns={ledgerColumns}
+              />
+            );
+          })()}
         </div>
       )}
 
@@ -364,9 +379,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="space-y-0.5">
-          <h4 className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <SectionHeading
+            level={3}
+            scale="eyebrow"
+            className="text-slate-500 dark:text-slate-400"
+          >
             Weekly Payroll Breakdown
-          </h4>
+          </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             In FM27, your Wage Budget only caps players. Backroom staff wages are paid
             separately from club cash.
@@ -457,9 +476,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <SectionHeading
+          level={3}
+          scale="eyebrow"
+          className="text-slate-500 dark:text-slate-400"
+        >
           Sponsorship Deals
-        </h4>
+        </SectionHeading>
         {financesPanel.sponsorships.length === 0 ? (
           <p className="text-xs text-slate-500 dark:text-slate-400">
             No decoded sponsorship amounts in this save.

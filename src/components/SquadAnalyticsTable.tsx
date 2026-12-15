@@ -9,10 +9,18 @@ import React, {
 } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
-import { isCompactTouchViewport } from '../utils/viewportBreakpoints';
+import {
+  getMediaQuerySnapshot,
+  subscribeToMediaQuery,
+} from '../hooks/useIsMobileViewport';
+import {
+  isCompactTouchViewport,
+  mediaQueryForBreakpoint,
+} from '../utils/viewportBreakpoints';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type {
@@ -499,6 +507,16 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       ? 'preseason'
       : 'unavailable';
 
+  const [isMobileSm, setIsMobileSm] = useState(() =>
+    getMediaQuerySnapshot(mediaQueryForBreakpoint('sm'))
+  );
+  useEffect(() => {
+    const query = mediaQueryForBreakpoint('sm');
+    setIsMobileSm(getMediaQuerySnapshot(query));
+    return subscribeToMediaQuery(query, () =>
+      setIsMobileSm(getMediaQuerySnapshot(query))
+    );
+  }, []);
   const sectionTitle =
     clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
 
@@ -507,11 +525,19 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       <div className="p-2.5 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
     {/* Compact Header + 4-Tab Bar (Content First: sub-tabs sit at top on mobile) */}
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
-      <h2 className="sr-only sm:hidden">{sectionTitle}</h2>
-      <div className="hidden sm:flex items-center justify-between sm:justify-start gap-2 min-w-0">
-        <h2 className="text-sm sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
+      {isMobileSm && (
+        <SectionHeading level={1} scale="page" className="sr-only sm:hidden">
           {sectionTitle}
-        </h2>
+        </SectionHeading>
+      )}
+      <div className="hidden sm:flex items-center justify-between sm:justify-start gap-2 min-w-0">
+        <SectionHeading
+          level={isMobileSm ? 2 : 1}
+          scale="page"
+          className="text-slate-900 dark:text-slate-100 truncate"
+        >
+          {sectionTitle}
+        </SectionHeading>
         <div className="flex shrink-0 items-center gap-1">
           <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-2xs sm:text-micro font-mono font-semibold text-emerald-800 dark:text-emerald-300">
             {firstTeamCount} 1st Team
@@ -544,6 +570,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             copy={EMPTY_STATES.squad}
             onRequestImport={onRequestImport}
             icon={<Users className="h-5 w-5" />}
+            headingLevel={2}
           />
         </div>
         ) : viewMode === 'analytics' ? (

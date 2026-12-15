@@ -598,6 +598,7 @@ export function AppMainContent(props: AppMainContentProps) {
           <AppErrorBoundary scopeLabel="Staff Directory">
             <MobileSectionBanner
               title="Backroom Staff"
+              headingLevel={2}
               onBack={onOpenHome}
             />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>

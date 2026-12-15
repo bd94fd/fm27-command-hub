@@ -10,12 +10,14 @@ import {
   EMPTY_STATE_ACTION_HINT,
   type EmptyStateCopy,
 } from '../utils/emptyStateCopy';
+import { SectionHeading, type SectionHeadingLevel } from './ui/SectionHeading';
 
 interface EmptyStatePanelProps {
   copy: EmptyStateCopy;
   /** Takes the reader to the Hub, where the save is chosen. */
   onRequestImport?: () => void;
   icon?: React.ReactNode;
+  headingLevel?: SectionHeadingLevel;
   className?: string;
 }
 
@@ -23,6 +25,7 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
   copy,
   onRequestImport,
   icon,
+  headingLevel = 2,
   className = '',
 }) => (
   <div
@@ -31,9 +34,13 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
     <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
       {icon ?? <FolderOpen className="h-5 w-5" />}
     </div>
-    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+    <SectionHeading
+      level={headingLevel}
+      scale="card"
+      className="text-slate-900 dark:text-slate-100"
+    >
       {copy.title}
-    </h3>
+    </SectionHeading>
     <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-600 dark:text-slate-400">
       {copy.detail}
     </p>

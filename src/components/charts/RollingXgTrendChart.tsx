@@ -7,6 +7,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import type { MatchLogEntry } from '../../types/fm27';
 import {
   buildRollingXgTrend,
@@ -16,6 +17,7 @@ import {
 export interface RollingXgTrendChartProps {
   matches: readonly MatchLogEntry[];
   windowSize?: number;
+  headingLevel?: SectionHeadingLevel;
 }
 
 const DIRECTION_BADGE: Record<
@@ -83,6 +85,7 @@ function buildDominanceBands(
 export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   matches,
   windowSize = 5,
+  headingLevel = 3,
 }) => {
   const model = useMemo(
     () => buildRollingXgTrend(matches, windowSize),
@@ -168,9 +171,9 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="type-section-title text-slate-900 dark:text-white">
+            <SectionHeading level={headingLevel} scale="card" className="text-slate-900 dark:text-white">
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
-            </h3>
+            </SectionHeading>
             {model.hasEnoughData && (
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}

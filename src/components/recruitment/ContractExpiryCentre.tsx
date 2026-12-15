@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type {
   ContractCentreRow,
   ContractCentreSummary,
@@ -83,12 +84,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3
+          <SectionHeading
+            level={2}
+            scale="section"
             id="contract-centre-heading"
-            className="text-sm font-bold text-slate-900 dark:text-white"
+            className="text-slate-900 dark:text-white"
           >
             Expiring soon — players and staff
-          </h3>
+          </SectionHeading>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             {summary.rows.length === 0
               ? 'Nobody is inside the warning window in this save.'

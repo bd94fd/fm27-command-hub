@@ -2,6 +2,7 @@ import React from 'react';
 import { BookmarkPlus, ClipboardPlus, Download } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
+import { KpiStrip, KpiTile } from './KpiTile';
 import { formatPlayerPressingSummary } from '../utils/clubGovernanceAndTactics';
 import type { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type { PlayerCardAnalysis } from '../utils/playerCardAnalysis';
@@ -137,72 +138,63 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
   const bestOopPct = analysis.bestOopRole?.fitPct ?? null;
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-wider text-slate-400">
-          Season Rating
-        </div>
-        <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-300">
-          {ratingText}
-        </div>
-        <div className="text-2xs text-slate-400 truncate">{seasonSub}</div>
-      </div>
-
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
-            Club DNA Fit
-          </span>
-          <MetricInfoPopover metricId="club_dna_fit" />
-        </div>
-        <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-sky-300">
-          {dnaPct}%
-        </div>
-        <div className="text-2xs text-slate-400 truncate">
-          {analysis.clubDna.bestArchetypeLabel}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wider text-slate-400 truncate">
-            Dual-Phase Fit
-          </span>
-          <MetricInfoPopover metricId="role_fit_vs_stars" />
-        </div>
-        <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-white">
-          {bestIpPct !== null ? `${bestIpPct}%` : '—'}
-          <span className="text-xs font-normal text-slate-500"> / </span>
-          <span className="text-sky-300">
-            {bestOopPct !== null ? `${bestOopPct}%` : '—'}
-          </span>
-        </div>
-        <div className="text-2xs text-slate-400 truncate">
-          IP / OOP natural fit
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-0.5 min-w-0 flex-1 text-2xs font-semibold uppercase tracking-wider text-slate-400">
+    <KpiStrip columns={4} className="sm:grid-cols-4">
+      <KpiTile
+        size="compact"
+        label="Season Rating"
+        value={ratingText}
+        valueClassName="text-emerald-300"
+        sublabel={seasonSub}
+      />
+      <KpiTile
+        size="compact"
+        label="Club DNA Fit"
+        badge={<MetricInfoPopover metricId="club_dna_fit" />}
+        value={`${dnaPct}%`}
+        valueClassName="text-sky-300"
+        sublabel={analysis.clubDna.bestArchetypeLabel}
+      />
+      <KpiTile
+        size="compact"
+        label="Dual-Phase Fit"
+        badge={<MetricInfoPopover metricId="role_fit_vs_stars" />}
+        value={
+          <>
+            {bestIpPct !== null ? `${bestIpPct}%` : '—'}
+            <span className="text-xs font-normal text-slate-400"> / </span>
+            <span className="text-sky-300">
+              {bestOopPct !== null ? `${bestOopPct}%` : '—'}
+            </span>
+          </>
+        }
+        valueClassName="text-white"
+        sublabel="IP / OOP natural fit"
+      />
+      <KpiTile
+        size="compact"
+        label={
+          <span className="inline-flex items-center gap-0.5 min-w-0">
             <span className="truncate">Durability</span>
             <MetricInfoPopover metricId="durability" />
           </span>
+        }
+        badge={
           <span
             className={`rounded-md border px-1 py-0.25 type-meta font-semibold shrink-0 ${durabilityBadgeClass}`}
           >
             {analysis.physical.durability.tier}
           </span>
-        </div>
-        <div className="mt-0.5 text-base sm:text-lg font-bold font-mono tabular-nums text-slate-100">
-          {analysis.physical.durability.stamina}
-          <span className="text-xs font-normal text-slate-500"> / </span>
-          {analysis.physical.durability.naturalFitness ?? '—'}
-        </div>
-        <div className="text-2xs text-slate-400 truncate">
-          Stamina / Nat Fit
-        </div>
-      </div>
-    </div>
+        }
+        value={
+          <>
+            {analysis.physical.durability.stamina}
+            <span className="text-xs font-normal text-slate-400"> / </span>
+            {analysis.physical.durability.naturalFitness ?? '—'}
+          </>
+        }
+        valueClassName="text-slate-100"
+        sublabel="Stamina / Nat Fit"
+      />
+    </KpiStrip>
   );
 };

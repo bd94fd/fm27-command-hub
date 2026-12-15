@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
   Calculator,
@@ -189,10 +190,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h4 className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <SectionHeading
+            level={3}
+            scale="eyebrow"
+            className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5"
+          >
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Plan several moves
-          </h4>
+          </SectionHeading>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Stack signings, sales, releases and wage changes and see the combined effect. The
             plan is kept on this device and never changes your save.

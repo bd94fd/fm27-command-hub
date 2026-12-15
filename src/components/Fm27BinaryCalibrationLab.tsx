@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
-import { ScrollableTableRegion } from './ScrollableTableRegion';
+import { DataTable, type DataTableColumn } from './DataTable';
 import {
   DeepTacticRecord,
   RawTacticSettingUnit,
@@ -582,74 +582,24 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {PLAYER_COPY.calibration.rolesEmptyState}
                 </div>
               ) : (
-                <ScrollableTableRegion
+                <DataTable
                   label="Tactic role bindings"
-                  className="overflow-x-auto rounded-lg border border-slate-800"
-                >
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
-                      <tr>
-                        <th className="py-2.5 px-3 font-medium">Slot / Starter</th>
-                        {showTechnicalDetails && (
-                          <th className="py-2.5 px-3 font-medium">IP Core Signature</th>
-                        )}
-                        <th className="py-2.5 px-3 font-medium">In-Possession Role</th>
-                        {showTechnicalDetails && (
-                          <th className="py-2.5 px-3 font-medium">OOP Core Signature</th>
-                        )}
-                        <th className="py-2.5 px-3 font-medium">Out-of-Possession Role</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80">
-                      {activeTactic.slots.map((sl, idx) => {
-                        const ipPos = sl.position || `Slot ${idx + 1}`;
-                        const oopPos = sl.outOfPossessionPosition || ipPos;
-                        const ipCore = buildRoleCoreKey({
-                          roleBits: sl.ipRoleBits,
-                          trailBits: sl.ipTrailBits,
-                          roleCoreSignature: sl.ipRoleCoreSignature,
-                        });
-                        const oopCore = buildRoleCoreKey({
-                          roleBits: sl.oopRoleBits,
-                          trailBits: sl.oopTrailBits,
-                          roleCoreSignature: sl.oopRoleCoreSignature,
-                        });
-                        const ipDictHit = decodeRoleFromDictionary(dict, {
-                          positionCode: ipPos,
-                          phase: 'ip',
-                          roleBits: sl.ipRoleBits,
-                          trailBits: sl.ipTrailBits,
-                          roleCoreSignature: sl.ipRoleCoreSignature,
-                        });
-                        const oopDictHit = decodeRoleFromDictionary(dict, {
-                          positionCode: oopPos,
-                          phase: 'oop',
-                          roleBits: sl.oopRoleBits,
-                          trailBits: sl.oopTrailBits,
-                          roleCoreSignature: sl.oopRoleCoreSignature,
-                        });
-                        const ipNativeHit = decodeFm27RoleFromBinary({
-                          phase: 'ip',
-                          settingUnits: sl.ipSettingUnits,
-                          trailBits: sl.ipTrailBits,
-                          roleBits: sl.ipRoleBits,
-                        });
-                        const oopNativeHit = decodeFm27RoleFromBinary({
-                          phase: 'oop',
-                          settingUnits: sl.oopSettingUnits,
-                          trailBits: sl.oopTrailBits,
-                          roleBits: sl.oopRoleBits,
-                        });
-                        const resolvedIpName =
-                          ipDictHit?.roleName || ipNativeHit?.roleName || sl.inPossessionRole || '';
-                        const resolvedOopName =
-                          oopDictHit?.roleName || oopNativeHit?.roleName || sl.outOfPossessionRole || '';
-                        const validIp = getValidFm27RolesForSlot(ipPos, 'ip');
-                        const validOop = getValidFm27RolesForSlot(oopPos, 'oop');
-
-                        return (
-                          <tr key={`${sl.slotIndex}-${idx}`} className="hover:bg-slate-900/50">
-                            <td className="py-2.5 px-3 align-top">
+                  rows={activeTactic.slots}
+                  getRowKey={(sl, idx) => `${sl.slotIndex}-${idx}`}
+                  containerClassName="overflow-x-auto overflow-y-auto max-h-[70vh] rounded-lg border border-slate-800"
+                  rowClassName="hover:bg-slate-900/50"
+                  columns={
+                    [
+                      {
+                        id: 'slot',
+                        header: 'Slot / Starter',
+                        align: 'left',
+                        cellClassName: 'align-top',
+                        render: (sl, idx) => {
+                          const ipPos = sl.position || `Slot ${idx + 1}`;
+                          const oopPos = sl.outOfPossessionPosition || ipPos;
+                          return (
+                            <>
                               <div className="font-semibold text-white">
                                 {sl.playerName || `Slot ${idx + 1}`}
                               </div>
@@ -657,89 +607,227 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 IP {ipPos}
                                 {oopPos !== ipPos ? ` → OOP ${oopPos}` : ''}
                               </div>
-                            </td>
-                            {showTechnicalDetails && (
-                              <td className="py-2.5 px-3 align-top font-mono text-xs tabular-nums">
-                                <div className="text-slate-200">{ipCore || 'No bits'}</div>
-                                <div
-                                  className={
-                                    ipDictHit || ipNativeHit ? 'text-emerald-400' : 'text-slate-500'
-                                  }
-                                >
-                                  {sl.ipSettingUnits?.length ?? sl.settingCountIp ?? 0} units
-                                  {ipDictHit
-                                    ? ' · Custom Override'
-                                    : ipNativeHit
-                                      ? ` · Auto-Decoded (bit ${ipNativeHit.bitIndex})`
-                                      : ' · Unmapped'}
-                                </div>
-                              </td>
-                            )}
-                            <td className="py-2.5 px-3 align-top">
-                              <select
-                                aria-label={`Bind IP Role for ${sl.playerName || ipPos}`}
-                                value={resolvedIpName}
-                                onChange={(e) => handleBindRole(sl, 'ip', e.target.value)}
-                                disabled={!ipCore}
-                                className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none disabled:opacity-40"
-                              >
-                                <option value="">
-                                  {resolvedIpName ? resolvedIpName : 'Select FM27 IP Role…'}
-                                </option>
-                                {resolvedIpName && !validIp.some((r) => r.name === resolvedIpName) && (
+                            </>
+                          );
+                        },
+                      },
+                      ...(showTechnicalDetails
+                        ? [
+                            {
+                              id: 'ip-core',
+                              header: 'IP Core Signature',
+                              align: 'left' as const,
+                              numeric: true,
+                              cellClassName: 'align-top text-xs',
+                              render: (sl: TacticSlotAssignment, idx: number) => {
+                                const ipPos = sl.position || `Slot ${idx + 1}`;
+                                const ipCore = buildRoleCoreKey({
+                                  roleBits: sl.ipRoleBits,
+                                  trailBits: sl.ipTrailBits,
+                                  roleCoreSignature: sl.ipRoleCoreSignature,
+                                });
+                                const ipDictHit = decodeRoleFromDictionary(dict, {
+                                  positionCode: ipPos,
+                                  phase: 'ip',
+                                  roleBits: sl.ipRoleBits,
+                                  trailBits: sl.ipTrailBits,
+                                  roleCoreSignature: sl.ipRoleCoreSignature,
+                                });
+                                const ipNativeHit = decodeFm27RoleFromBinary({
+                                  phase: 'ip',
+                                  settingUnits: sl.ipSettingUnits,
+                                  trailBits: sl.ipTrailBits,
+                                  roleBits: sl.ipRoleBits,
+                                });
+                                return (
+                                  <>
+                                    <div className="text-slate-200">{ipCore || 'No bits'}</div>
+                                    <div
+                                      className={
+                                        ipDictHit || ipNativeHit
+                                          ? 'text-emerald-400'
+                                          : 'text-slate-500'
+                                      }
+                                    >
+                                      {sl.ipSettingUnits?.length ?? sl.settingCountIp ?? 0} units
+                                      {ipDictHit
+                                        ? ' · Custom Override'
+                                        : ipNativeHit
+                                          ? ` · Auto-Decoded (bit ${ipNativeHit.bitIndex})`
+                                          : ' · Unmapped'}
+                                    </div>
+                                  </>
+                                );
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        id: 'ip-role',
+                        header: 'In-Possession Role',
+                        align: 'left',
+                        cellClassName: 'align-top',
+                        render: (sl, idx) => {
+                          const ipPos = sl.position || `Slot ${idx + 1}`;
+                          const ipCore = buildRoleCoreKey({
+                            roleBits: sl.ipRoleBits,
+                            trailBits: sl.ipTrailBits,
+                            roleCoreSignature: sl.ipRoleCoreSignature,
+                          });
+                          const ipDictHit = decodeRoleFromDictionary(dict, {
+                            positionCode: ipPos,
+                            phase: 'ip',
+                            roleBits: sl.ipRoleBits,
+                            trailBits: sl.ipTrailBits,
+                            roleCoreSignature: sl.ipRoleCoreSignature,
+                          });
+                          const ipNativeHit = decodeFm27RoleFromBinary({
+                            phase: 'ip',
+                            settingUnits: sl.ipSettingUnits,
+                            trailBits: sl.ipTrailBits,
+                            roleBits: sl.ipRoleBits,
+                          });
+                          const resolvedIpName =
+                            ipDictHit?.roleName ||
+                            ipNativeHit?.roleName ||
+                            sl.inPossessionRole ||
+                            '';
+                          const validIp = getValidFm27RolesForSlot(ipPos, 'ip');
+                          return (
+                            <select
+                              aria-label={`Bind IP Role for ${sl.playerName || ipPos}`}
+                              value={resolvedIpName}
+                              onChange={(e) => handleBindRole(sl, 'ip', e.target.value)}
+                              disabled={!ipCore}
+                              className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none disabled:opacity-40"
+                            >
+                              <option value="">
+                                {resolvedIpName ? resolvedIpName : 'Select FM27 IP Role…'}
+                              </option>
+                              {resolvedIpName &&
+                                !validIp.some((r) => r.name === resolvedIpName) && (
                                   <option value={resolvedIpName}>{resolvedIpName}</option>
                                 )}
-                                {validIp.map((r) => (
-                                  <option key={r.name} value={r.name}>
-                                    {r.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            {showTechnicalDetails && (
-                              <td className="py-2.5 px-3 align-top font-mono text-xs tabular-nums">
-                                <div className="text-slate-200">{oopCore || 'No bits'}</div>
-                                <div
-                                  className={
-                                    oopDictHit || oopNativeHit ? 'text-emerald-400' : 'text-slate-500'
-                                  }
-                                >
-                                  {sl.oopSettingUnits?.length ?? sl.settingCountOop ?? 0} units
-                                  {oopDictHit
-                                    ? ' · Custom Override'
-                                    : oopNativeHit
-                                      ? ` · Auto-Decoded (bit ${oopNativeHit.bitIndex})`
-                                      : ' · Unmapped'}
-                                </div>
-                              </td>
-                            )}
-                            <td className="py-2.5 px-3 align-top">
-                              <select
-                                aria-label={`Bind OOP Role for ${sl.playerName || oopPos}`}
-                                value={resolvedOopName}
-                                onChange={(e) => handleBindRole(sl, 'oop', e.target.value)}
-                                disabled={!oopCore}
-                                className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none disabled:opacity-40"
-                              >
-                                <option value="">
-                                  {resolvedOopName ? resolvedOopName : 'Select FM27 OOP Role…'}
+                              {validIp.map((r) => (
+                                <option key={r.name} value={r.name}>
+                                  {r.name}
                                 </option>
-                                {resolvedOopName && !validOop.some((r) => r.name === resolvedOopName) && (
+                              ))}
+                            </select>
+                          );
+                        },
+                      },
+                      ...(showTechnicalDetails
+                        ? [
+                            {
+                              id: 'oop-core',
+                              header: 'OOP Core Signature',
+                              align: 'left' as const,
+                              numeric: true,
+                              cellClassName: 'align-top text-xs',
+                              render: (sl: TacticSlotAssignment, idx: number) => {
+                                const ipPos = sl.position || `Slot ${idx + 1}`;
+                                const oopPos = sl.outOfPossessionPosition || ipPos;
+                                const oopCore = buildRoleCoreKey({
+                                  roleBits: sl.oopRoleBits,
+                                  trailBits: sl.oopTrailBits,
+                                  roleCoreSignature: sl.oopRoleCoreSignature,
+                                });
+                                const oopDictHit = decodeRoleFromDictionary(dict, {
+                                  positionCode: oopPos,
+                                  phase: 'oop',
+                                  roleBits: sl.oopRoleBits,
+                                  trailBits: sl.oopTrailBits,
+                                  roleCoreSignature: sl.oopRoleCoreSignature,
+                                });
+                                const oopNativeHit = decodeFm27RoleFromBinary({
+                                  phase: 'oop',
+                                  settingUnits: sl.oopSettingUnits,
+                                  trailBits: sl.oopTrailBits,
+                                  roleBits: sl.oopRoleBits,
+                                });
+                                return (
+                                  <>
+                                    <div className="text-slate-200">{oopCore || 'No bits'}</div>
+                                    <div
+                                      className={
+                                        oopDictHit || oopNativeHit
+                                          ? 'text-emerald-400'
+                                          : 'text-slate-500'
+                                      }
+                                    >
+                                      {sl.oopSettingUnits?.length ?? sl.settingCountOop ?? 0} units
+                                      {oopDictHit
+                                        ? ' · Custom Override'
+                                        : oopNativeHit
+                                          ? ` · Auto-Decoded (bit ${oopNativeHit.bitIndex})`
+                                          : ' · Unmapped'}
+                                    </div>
+                                  </>
+                                );
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        id: 'oop-role',
+                        header: 'Out-of-Possession Role',
+                        align: 'left',
+                        cellClassName: 'align-top',
+                        render: (sl, idx) => {
+                          const ipPos = sl.position || `Slot ${idx + 1}`;
+                          const oopPos = sl.outOfPossessionPosition || ipPos;
+                          const oopCore = buildRoleCoreKey({
+                            roleBits: sl.oopRoleBits,
+                            trailBits: sl.oopTrailBits,
+                            roleCoreSignature: sl.oopRoleCoreSignature,
+                          });
+                          const oopDictHit = decodeRoleFromDictionary(dict, {
+                            positionCode: oopPos,
+                            phase: 'oop',
+                            roleBits: sl.oopRoleBits,
+                            trailBits: sl.oopTrailBits,
+                            roleCoreSignature: sl.oopRoleCoreSignature,
+                          });
+                          const oopNativeHit = decodeFm27RoleFromBinary({
+                            phase: 'oop',
+                            settingUnits: sl.oopSettingUnits,
+                            trailBits: sl.oopTrailBits,
+                            roleBits: sl.oopRoleBits,
+                          });
+                          const resolvedOopName =
+                            oopDictHit?.roleName ||
+                            oopNativeHit?.roleName ||
+                            sl.outOfPossessionRole ||
+                            '';
+                          const validOop = getValidFm27RolesForSlot(oopPos, 'oop');
+                          return (
+                            <select
+                              aria-label={`Bind OOP Role for ${sl.playerName || oopPos}`}
+                              value={resolvedOopName}
+                              onChange={(e) => handleBindRole(sl, 'oop', e.target.value)}
+                              disabled={!oopCore}
+                              className="w-full min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none disabled:opacity-40"
+                            >
+                              <option value="">
+                                {resolvedOopName ? resolvedOopName : 'Select FM27 OOP Role…'}
+                              </option>
+                              {resolvedOopName &&
+                                !validOop.some((r) => r.name === resolvedOopName) && (
                                   <option value={resolvedOopName}>{resolvedOopName}</option>
                                 )}
-                                {validOop.map((r) => (
-                                  <option key={r.name} value={r.name}>
-                                    {r.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </ScrollableTableRegion>
+                              {validOop.map((r) => (
+                                <option key={r.name} value={r.name}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        },
+                      },
+                    ] satisfies DataTableColumn<TacticSlotAssignment>[]
+                  }
+                />
               )}
             </section>
           )}
@@ -1016,60 +1104,73 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     the updated v19 decoder to populate decomposed units.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-lg border border-slate-800">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
-                        <tr>
-                          <th className="py-2 px-3 font-medium">#</th>
-                          <th className="py-2 px-3 font-medium">Unit Signature</th>
-                          <th className="py-2 px-3 font-medium">Fields (head / b1 / b2)</th>
-                          <th className="py-2 px-3 font-medium">Mapped FM27 Player Instruction</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/80">
-                        {activePiUnits.map((u) => {
-                          const decodedPi = decodePlayerInstructionsFromDictionary(
-                            dict,
-                            [u],
-                            selectedPiPhase
-                          );
-                          const currentLabel = decodedPi.decodedLabels[0] || '';
-                          return (
-                            <tr key={`${u.index}-${u.signature}`} className="hover:bg-slate-900/50">
-                              <td className="py-2 px-3 font-mono tabular-nums text-slate-400">
-                                {u.index + 1}
-                              </td>
-                              <td className="py-2 px-3 font-mono tabular-nums text-slate-100">
-                                {u.signature}
-                              </td>
-                              <td className="py-2 px-3 font-mono tabular-nums text-slate-400">
-                                {u.headHex} · b1={u.firstBits} · ({u.secondLow},{u.secondMid},
-                                {u.secondHigh})
-                              </td>
-                              <td className="py-2 px-3">
-                                <LabeledSelect
-                                  label={`Mapped FM27 ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
-                                  srOnlyLabel
-                                  value={currentLabel}
-                                  onChange={(e) =>
-                                    handleBindPiUnit(selectedPiPhase, u, e.target.value)
-                                  }
-                                  className="w-full max-w-xs min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
-                                >
-                                  <option value="">Unmapped — select FM27 PI…</option>
-                                  {FM27_PLAYER_INSTRUCTION_CATALOG[selectedPiPhase].map((pi) => (
-                                    <option key={pi} value={pi}>
-                                      {pi}
-                                    </option>
-                                  ))}
-                                </LabeledSelect>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    label="Decomposed player instruction units"
+                    rows={activePiUnits}
+                    getRowKey={(u) => `${u.index}-${u.signature}`}
+                    dense
+                    containerClassName="overflow-x-auto overflow-y-auto max-h-[70vh] rounded-lg border border-slate-800"
+                    rowClassName="hover:bg-slate-900/50"
+                    columns={
+                      [
+                        {
+                          id: 'index',
+                          header: '#',
+                          align: 'right',
+                          cellClassName: 'text-slate-400',
+                          render: (u) => u.index + 1,
+                        },
+                        {
+                          id: 'signature',
+                          header: 'Unit Signature',
+                          align: 'left',
+                          numeric: true,
+                          cellClassName: 'text-slate-100',
+                          render: (u) => u.signature,
+                        },
+                        {
+                          id: 'fields',
+                          header: 'Fields (head / b1 / b2)',
+                          align: 'left',
+                          numeric: true,
+                          cellClassName: 'text-slate-400',
+                          render: (u) =>
+                            `${u.headHex} · b1=${u.firstBits} · (${u.secondLow},${u.secondMid},${u.secondHigh})`,
+                        },
+                        {
+                          id: 'mapped',
+                          header: 'Mapped FM27 Player Instruction',
+                          align: 'left',
+                          render: (u) => {
+                            const decodedPi = decodePlayerInstructionsFromDictionary(
+                              dict,
+                              [u],
+                              selectedPiPhase
+                            );
+                            const currentLabel = decodedPi.decodedLabels[0] || '';
+                            return (
+                              <LabeledSelect
+                                label={`Mapped FM27 ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
+                                srOnlyLabel
+                                value={currentLabel}
+                                onChange={(e) =>
+                                  handleBindPiUnit(selectedPiPhase, u, e.target.value)
+                                }
+                                className="w-full max-w-xs min-h-[32px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100"
+                              >
+                                <option value="">Unmapped — select FM27 PI…</option>
+                                {FM27_PLAYER_INSTRUCTION_CATALOG[selectedPiPhase].map((pi) => (
+                                  <option key={pi} value={pi}>
+                                    {pi}
+                                  </option>
+                                ))}
+                              </LabeledSelect>
+                            );
+                          },
+                        },
+                      ] satisfies DataTableColumn<RawTacticSettingUnit>[]
+                    }
+                  />
                 )}
               </div>
             </div>
@@ -1373,58 +1474,77 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         No anchored governance bytes moved between these two saves.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto rounded-lg border border-slate-800 max-h-64 overflow-y-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
-                            <tr>
-                              <th className="py-2 px-3 font-medium">Anchor</th>
-                              <th className="py-2 px-3 font-medium">Offset</th>
-                              <th className="py-2 px-3 font-medium">Before → After</th>
-                              <th className="py-2 px-3 font-medium">Signal</th>
-                              <th className="py-2 px-3 font-medium text-right">Action</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/80">
-                            {diffReport.governanceByteDiffs.slice(0, 25).map((g, i) => (
-                              <tr key={`${g.section}-${g.anchorLabel}-${g.relOffset}-${i}`}>
-                                <td className="py-2 px-3 font-mono text-xs text-slate-200">
-                                  {g.section}.{g.anchorLabel}
-                                </td>
-                                <td className="py-2 px-3 font-mono text-xs tabular-nums text-slate-400">
-                                  +{g.relOffset}
-                                </td>
-                                <td className="py-2 px-3 font-mono text-xs tabular-nums text-slate-200">
-                                  {g.beforeU8} → {g.afterU8} ({g.delta >= 0 ? `+${g.delta}` : g.delta})
-                                </td>
-                                <td className="py-2 px-3 text-xs text-slate-400">
-                                  {g.plausibleRatingCandidate
-                                    ? 'Rating 0–100 candidate'
-                                    : g.plausibleGradeCandidate
-                                      ? 'Grade enum candidate'
-                                      : 'Raw byte delta'}
-                                </td>
-                                <td className="py-2 px-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleBindGovOffset(
-                                        g.section,
-                                        g.anchorLabel,
-                                        g.relOffset,
-                                        govBindTarget,
-                                        govBindEncoding
-                                      )
-                                    }
-                                    className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-micro font-medium text-emerald-300 hover:border-emerald-500/50"
-                                  >
-                                    Bind Offset
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                      <DataTable
+                        label="Governance byte diffs"
+                        rows={diffReport.governanceByteDiffs.slice(0, 25)}
+                        getRowKey={(g, i) => `${g.section}-${g.anchorLabel}-${g.relOffset}-${i}`}
+                        dense
+                        containerClassName="overflow-x-auto overflow-y-auto max-h-64 rounded-lg border border-slate-800"
+                        columns={
+                          [
+                            {
+                              id: 'anchor',
+                              header: 'Anchor',
+                              align: 'left',
+                              numeric: true,
+                              cellClassName: 'text-xs text-slate-200',
+                              render: (g) => `${g.section}.${g.anchorLabel}`,
+                            },
+                            {
+                              id: 'offset',
+                              header: 'Offset',
+                              align: 'right',
+                              cellClassName: 'text-xs text-slate-400',
+                              render: (g) => `+${g.relOffset}`,
+                            },
+                            {
+                              id: 'delta',
+                              header: 'Before → After',
+                              align: 'right',
+                              cellClassName: 'text-xs text-slate-200',
+                              render: (g) =>
+                                `${g.beforeU8} → ${g.afterU8} (${g.delta >= 0 ? `+${g.delta}` : g.delta})`,
+                            },
+                            {
+                              id: 'signal',
+                              header: 'Signal',
+                              align: 'left',
+                              cellClassName: 'text-xs text-slate-400',
+                              render: (g) =>
+                                g.plausibleRatingCandidate
+                                  ? 'Rating 0–100 candidate'
+                                  : g.plausibleGradeCandidate
+                                    ? 'Grade enum candidate'
+                                    : 'Raw byte delta',
+                            },
+                            {
+                              id: 'action',
+                              header: 'Action',
+                              align: 'right',
+                              numeric: false,
+                              render: (g) => (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleBindGovOffset(
+                                      g.section,
+                                      g.anchorLabel,
+                                      g.relOffset,
+                                      govBindTarget,
+                                      govBindEncoding
+                                    )
+                                  }
+                                  className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-micro font-medium text-emerald-300 hover:border-emerald-500/50"
+                                >
+                                  Bind Offset
+                                </button>
+                              ),
+                            },
+                          ] satisfies DataTableColumn<
+                            (typeof diffReport.governanceByteDiffs)[number]
+                          >[]
+                        }
+                      />
                     )}
                   </div>
                 </div>

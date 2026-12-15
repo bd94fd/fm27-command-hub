@@ -1,0 +1,159 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
+
+export interface DataTableColumn<T> {
+  id: string;
+  header: React.ReactNode;
+  align?: 'left' | 'right';
+  /** Defaults to true when align === 'right'. Applies font-mono tabular-nums text-right. */
+  numeric?: boolean;
+  /** Pins this column to the left edge during horizontal scroll (corner cell gets z-30). */
+  stickyLeft?: boolean;
+  headerTitle?: string;
+  ariaSort?: 'ascending' | 'descending' | 'none';
+  headerClassName?: string;
+  cellClassName?: string | ((row: T, index: number) => string);
+  render: (row: T, index: number) => React.ReactNode;
+}
+
+export interface DataTableProps<T> {
+  label: string;
+  caption?: string;
+  columns: ReadonlyArray<DataTableColumn<T>>;
+  rows: ReadonlyArray<T>;
+  getRowKey: (row: T, index: number) => React.Key;
+  onRowClick?: (row: T, index: number) => void;
+  onRowKeyDown?: (event: React.KeyboardEvent<HTMLTableRowElement>, row: T, index: number) => void;
+  rowClassName?: string | ((row: T, index: number) => string);
+  rowTabIndex?: number;
+  rowAriaHasPopup?: React.AriaAttributes['aria-haspopup'];
+  containerClassName?: string;
+  tableClassName?: string;
+  theadClassName?: string;
+  tbodyClassName?: string;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onScroll?: React.UIEventHandler<HTMLDivElement>;
+  /** Set true when already wrapped in a custom scroll region (e.g. SquadDataTable). */
+  bare?: boolean;
+  dense?: boolean;
+}
+
+export function DataTable<T>({
+  label,
+  caption,
+  columns,
+  rows,
+  getRowKey,
+  onRowClick,
+  onRowKeyDown,
+  rowClassName,
+  rowTabIndex,
+  rowAriaHasPopup,
+  containerClassName = 'overflow-x-auto overflow-y-auto max-h-[70vh]',
+  tableClassName = 'w-full text-left text-xs border-collapse',
+  theadClassName = 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs text-micro uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800',
+  tbodyClassName = 'divide-y divide-slate-200 dark:divide-slate-800/80',
+  scrollContainerRef,
+  onScroll,
+  bare = false,
+  dense = false,
+}: DataTableProps<T>) {
+  const padClass = dense ? 'px-2.5 py-1.5' : 'px-3 py-2.5';
+  const headPadClass = dense ? 'px-2.5 py-2' : 'px-3 py-2.5';
+
+  const tableEl = (
+    <table className={tableClassName}>
+      {caption && <caption className="sr-only">{caption}</caption>}
+      <thead className={theadClassName}>
+        <tr>
+          {columns.map((col) => {
+            const isRight = col.align === 'right';
+            const stickyCls = col.stickyLeft
+              ? 'sticky top-0 left-0 z-30 bg-slate-100/95 dark:bg-slate-900/95'
+              : 'sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-900/95';
+            return (
+              <th
+                key={col.id}
+                scope="col"
+                title={col.headerTitle}
+                aria-sort={col.ariaSort}
+                className={`${headPadClass} font-semibold whitespace-nowrap ${
+                  isRight ? 'text-right' : 'text-left'
+                } ${stickyCls} ${col.headerClassName ?? ''}`.trim()}
+              >
+                {col.header}
+              </th>
+            );
+          })}
+        </tr>
+      </thead>
+      <tbody className={tbodyClassName}>
+        {rows.map((row, rowIndex) => {
+          const resolvedRowCls =
+            typeof rowClassName === 'function'
+              ? rowClassName(row, rowIndex)
+              : (rowClassName ?? '');
+          return (
+            <tr
+              key={getRowKey(row, rowIndex)}
+              tabIndex={rowTabIndex}
+              aria-haspopup={rowAriaHasPopup}
+              onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
+              onKeyDown={
+                onRowKeyDown ? (e) => onRowKeyDown(e, row, rowIndex) : undefined
+              }
+              className={resolvedRowCls || undefined}
+            >
+              {columns.map((col) => {
+                const isRight = col.align === 'right';
+                const isNumeric = col.numeric ?? isRight;
+                const resolvedCellCls =
+                  typeof col.cellClassName === 'function'
+                    ? col.cellClassName(row, rowIndex)
+                    : (col.cellClassName ?? '');
+                const stickyCellCls = col.stickyLeft
+                  ? 'sticky left-0 z-10'
+                  : '';
+                return (
+                  <td
+                    key={col.id}
+                    className={`${padClass} ${
+                      isRight ? 'text-right' : 'text-left'
+                    } ${
+                      isNumeric ? 'font-mono tabular-nums' : ''
+                    } ${stickyCellCls} ${resolvedCellCls}`.trim()}
+                  >
+                    {col.render(row, rowIndex)}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+
+  if (bare) {
+    return (
+      <div
+        ref={scrollContainerRef}
+        onScroll={onScroll}
+        className={containerClassName}
+      >
+        {tableEl}
+      </div>
+    );
+  }
+
+  return (
+    <ScrollableTableRegion label={label} className={containerClassName}>
+      {tableEl}
+    </ScrollableTableRegion>
+  );
+}

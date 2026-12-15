@@ -16,6 +16,7 @@ import {
   useInnerTabSwipe,
 } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -241,7 +242,9 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
-      <h2 className="sr-only">{tacticsSectionTitle}</h2>
+      <SectionHeading level={1} scale="page" className="sr-only">
+        {tacticsSectionTitle}
+      </SectionHeading>
       {/* Compact Tactics Sub-Navigation & Squad Scope Bar */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 sm:p-3 space-y-2">
         <div
@@ -356,6 +359,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
             copy={EMPTY_STATES.tactics}
             onRequestImport={onRequestImport}
             icon={<Shield className="h-5 w-5" />}
+            headingLevel={2}
           />
         ) : (
           <>

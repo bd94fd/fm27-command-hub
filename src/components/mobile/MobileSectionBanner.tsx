@@ -10,12 +10,14 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
+import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 export interface MobileSectionBannerProps {
   title: string;
   backLabel?: string;
   onBack: () => void;
   rightSlot?: React.ReactNode;
+  headingLevel?: SectionHeadingLevel;
   className?: string;
 }
 
@@ -24,6 +26,7 @@ export function MobileSectionBanner({
   backLabel = CANONICAL_LABELS.hub,
   onBack,
   rightSlot,
+  headingLevel = 1,
   className = '',
 }: MobileSectionBannerProps) {
   return (
@@ -41,9 +44,13 @@ export function MobileSectionBanner({
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           <span>{backLabel}</span>
         </button>
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+        <SectionHeading
+          level={headingLevel}
+          scale="page"
+          className="text-slate-900 dark:text-white truncate"
+        >
           {title}
-        </h2>
+        </SectionHeading>
       </div>
       {rightSlot && (
         <div className="flex items-center gap-1.5 shrink-0">{rightSlot}</div>
