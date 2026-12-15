@@ -360,7 +360,7 @@ export async function getCachedDecodedSavePayload<T>(
 
 function writeSaveHistoryPointsOnce(
   db: IDBDatabase,
-  points: readonly SaveHistoryPoint[]
+  points: ReadonlyArray<SaveHistoryPoint>
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -434,12 +434,12 @@ function writeSaveHistoryPointsOnce(
 }
 
 /**
- * Persists multiple SaveHistoryPoint snapshots in a single IndexedDB connection,
- * single readwrite transaction, and single prune pass enforcing MAX_SNAPSHOT_POINTS
- * (with automatic 1-shot QuotaExceededError eviction of cached full saves).
+ * Persists a batch of SaveHistoryPoint snapshots in a single IndexedDB connection
+ * and readwrite transaction (running one prune pass to enforce MAX_SNAPSHOT_POINTS,
+ * with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
 export async function putSaveHistoryPointsBatch(
-  points: readonly SaveHistoryPoint[]
+  points: ReadonlyArray<SaveHistoryPoint>
 ): Promise<boolean> {
   if (points.length === 0) return true;
   const db = await openSaveCacheDb();

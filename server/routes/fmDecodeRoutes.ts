@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
+import { extractClientIp } from '../middleware/securityGuard.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -24,8 +25,11 @@ const SMALL_JSON_STRICT_VALIDATE_BYTES = 2 * 1024 * 1024; // Strict JSON.parse u
 const MAX_TOTAL_UPLOAD_BYTES = 1024 * 1024 * 1024; // 1024 MB (1 GB) total chunked save limit
 const MAX_TOTAL_PENDING_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB total across all concurrent pending uploads
 const PENDING_UPLOAD_TTL_MS = 15 * 60 * 1000; // 15 minutes of inactivity
+const ZERO_BYTE_UPLOAD_TTL_MS = 60 * 1000; // 60 seconds grace period before first byte arrives
+const MAX_PENDING_UPLOAD_LIFETIME_MS = 60 * 60 * 1000; // 60 minutes hard lifetime cap from creation
 const DECODE_JOB_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_PENDING_UPLOADS = 24;
+const MAX_PENDING_UPLOADS_PER_IP = 2;
 const MAX_TRACKED_JOBS = 40;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TMP_UPLOAD_FILE_RE = /^fm27-save-[0-9a-f-]{36}\.fm$/i;
@@ -140,6 +144,7 @@ interface PendingUploadEntry {
   expectedTotalBytes?: number;
   receivedChunks?: Map<number, number>;
   coveredRanges: ByteRange[];
+  clientIp: string;
   createdAt: number;
   lastActivityAt: number;
 }
@@ -151,9 +156,10 @@ interface DecodeJobEntry {
   rawPayloadJson?: string;
   rawPayloadPath?: string;
   checkpointStage?: string;
-  checkpointPayloadJson?: string;
+  checkpointPayloadPath?: string;
   checkpointDelivered?: boolean;
   checkpointSeq?: number;
+  jobTempPaths?: Set<string>;
   serverStageTimingsMs?: Record<string, number>;
   error?: string;
   errorCode?: string;
@@ -174,9 +180,19 @@ function getTotalPendingUploadBytes(excludeUploadId?: string): number {
   let total = 0;
   for (const [id, entry] of pendingUploads.entries()) {
     if (excludeUploadId && id === excludeUploadId) continue;
-    total += Math.max(entry.bytesReceived, entry.expectedTotalBytes ?? 0);
+    total += entry.bytesReceived;
   }
   return total;
+}
+
+function countPendingUploadsForIp(clientIp: string): number {
+  let count = 0;
+  for (const entry of pendingUploads.values()) {
+    if (entry.clientIp === clientIp) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 function isValidUuid(val: unknown): val is string {
@@ -247,14 +263,22 @@ async function disposePendingUpload(
 
 async function cleanupJobOutputFile(job: DecodeJobEntry): Promise<void> {
   const outPath = job.rawPayloadPath;
+  const cpPath = job.checkpointPayloadPath;
   job.rawPayloadPath = undefined;
   job.rawPayloadJson = undefined;
-  job.checkpointPayloadJson = undefined;
-  if (!outPath) return;
-  activeTempPaths.delete(outPath);
-  await fs.promises.unlink(outPath).catch(() => {
-    // ignore if already removed
-  });
+  job.checkpointPayloadPath = undefined;
+  job.checkpointDelivered = true;
+  const pathsToRemove = [outPath, cpPath].filter((p): p is string => typeof p === 'string');
+  if (pathsToRemove.length === 0) return;
+  await Promise.all(
+    pathsToRemove.map(async (p) => {
+      job.jobTempPaths?.delete(p);
+      activeTempPaths.delete(p);
+      await fs.promises.unlink(p).catch(() => {
+        // ignore if already removed
+      });
+    }),
+  );
 }
 
 /**
@@ -356,13 +380,15 @@ async function validateJsonObjectFileStreaming(filePath: string): Promise<void> 
   }
 }
 
-async function pruneExpiredUploadsAndJobs(): Promise<void> {
-  const now = Date.now();
+async function pruneExpiredUploadsAndJobs(now: number = Date.now()): Promise<void> {
   const cleanupTasks: Array<Promise<void>> = [];
 
   for (const [uploadId, entry] of pendingUploads.entries()) {
-    // Prune strictly by inactivity (lastActivityAt), never createdAt, so slow mobile uploads never expire mid-transfer
-    if (now - entry.lastActivityAt > PENDING_UPLOAD_TTL_MS) {
+    const inactivityTtlMs =
+      entry.bytesReceived === 0 ? ZERO_BYTE_UPLOAD_TTL_MS : PENDING_UPLOAD_TTL_MS;
+    const expiredByInactivity = now - entry.lastActivityAt > inactivityTtlMs;
+    const expiredByLifetime = now - entry.createdAt > MAX_PENDING_UPLOAD_LIFETIME_MS;
+    if (expiredByInactivity || expiredByLifetime) {
       cleanupTasks.push(disposePendingUpload(uploadId, entry, true));
     }
   }
@@ -421,6 +447,9 @@ export async function sweepOrphanedTempUploads(
   for (const job of decodeJobs.values()) {
     if (job.rawPayloadPath) {
       activePaths.add(path.resolve(job.rawPayloadPath));
+    }
+    if (job.checkpointPayloadPath) {
+      activePaths.add(path.resolve(job.checkpointPayloadPath));
     }
   }
 
@@ -679,6 +708,7 @@ function startAsyncNativeFmDecodeJob(
     tmpCheckpointPath,
     `${tmpCheckpointPath}.tmp`,
   ]);
+  job.jobTempPaths = jobTempPaths;
   for (const p of jobTempPaths) {
     activeTempPaths.add(p);
   }
@@ -783,8 +813,16 @@ function startAsyncNativeFmDecodeJob(
   };
 
   const releaseJobBuffers = () => {
-    job.checkpointPayloadJson = undefined;
+    const cpPath = job.checkpointPayloadPath;
+    job.checkpointPayloadPath = undefined;
     job.checkpointDelivered = true;
+    if (cpPath) {
+      jobTempPaths.delete(cpPath);
+      activeTempPaths.delete(cpPath);
+      void fs.promises.unlink(cpPath).catch(() => {
+        // ignore if already removed
+      });
+    }
   };
 
   const finalizeError = (errMessage: string) => {
@@ -864,46 +902,67 @@ function startAsyncNativeFmDecodeJob(
         activeTempPaths.add(stageCpPath);
         activeTempPaths.add(`${stageCpPath}.tmp`);
 
-        let readTargetPath = stageCpPath;
-        void fs.promises
-          .readFile(stageCpPath, 'utf8')
-          .catch((err: NodeJS.ErrnoException) => {
-            if (err && err.code === 'ENOENT') {
-              readTargetPath = tmpCheckpointPath;
-              return fs.promises.readFile(tmpCheckpointPath, 'utf8');
+        void (async () => {
+          let targetPath = stageCpPath;
+          let kept = false;
+          try {
+            try {
+              await fs.promises.access(stageCpPath, fs.constants.R_OK);
+            } catch (err: unknown) {
+              const code = (err as NodeJS.ErrnoException | null)?.code;
+              if (code === 'ENOENT') {
+                targetPath = tmpCheckpointPath;
+                await fs.promises.access(tmpCheckpointPath, fs.constants.R_OK);
+              } else {
+                throw err;
+              }
             }
-            throw err;
-          })
-          .then((rawCp) => {
-            if (settled || job.status !== 'running') return;
-            if ((job.checkpointSeq ?? 0) > cpSeq) return;
-            const trimmedCp = rawCp.trim();
-            if (!trimmedCp) return;
-            // Validate JSON integrity transiently without pinning a parsed V8 object tree in RAM
-            const validated = JSON.parse(trimmedCp) as unknown;
-            if (!validated || typeof validated !== 'object' || Array.isArray(validated)) {
+
+            if (settled || job.status !== 'running' || (job.checkpointSeq ?? 0) > cpSeq) {
               return;
             }
+
+            await validateJsonObjectFileStreaming(targetPath);
+
+            if (settled || job.status !== 'running' || (job.checkpointSeq ?? 0) > cpSeq) {
+              return;
+            }
+
+            const prevCpPath = job.checkpointPayloadPath;
+            if (prevCpPath && prevCpPath !== targetPath) {
+              jobTempPaths.delete(prevCpPath);
+              activeTempPaths.delete(prevCpPath);
+              void fs.promises.unlink(prevCpPath).catch(() => {});
+            }
+
+            jobTempPaths.add(targetPath);
+            activeTempPaths.add(targetPath);
             job.checkpointSeq = cpSeq;
             job.checkpointStage = stageName;
-            job.checkpointPayloadJson = trimmedCp;
+            job.checkpointPayloadPath = targetPath;
             job.checkpointDelivered = false;
             job.updatedAt = Date.now();
-          })
-          .catch(() => {
+            kept = true;
+          } catch {
             // Non-fatal: final payload will still arrive
-          })
-          .finally(() => {
-            activeTempPaths.delete(stageCpPath);
-            activeTempPaths.delete(`${stageCpPath}.tmp`);
-            activeTempPaths.delete(readTargetPath);
-            activeTempPaths.delete(`${readTargetPath}.tmp`);
-            jobTempPaths.delete(stageCpPath);
-            jobTempPaths.delete(`${stageCpPath}.tmp`);
-            jobTempPaths.delete(readTargetPath);
-            jobTempPaths.delete(`${readTargetPath}.tmp`);
-            void fs.promises.unlink(readTargetPath).catch(() => {});
-          });
+          } finally {
+            const stageTmpFile = `${stageCpPath}.tmp`;
+            activeTempPaths.delete(stageTmpFile);
+            jobTempPaths.delete(stageTmpFile);
+            void fs.promises.unlink(stageTmpFile).catch(() => {});
+
+            if (targetPath !== stageCpPath) {
+              activeTempPaths.delete(stageCpPath);
+              jobTempPaths.delete(stageCpPath);
+            }
+
+            if (!kept && job.checkpointPayloadPath !== targetPath) {
+              activeTempPaths.delete(targetPath);
+              jobTempPaths.delete(targetPath);
+              void fs.promises.unlink(targetPath).catch(() => {});
+            }
+          }
+        })();
       }
     }
   });
@@ -929,10 +988,9 @@ function startAsyncNativeFmDecodeJob(
       return;
     }
     clearTimeout(timer);
-    cleanupTempInputs();
     settled = true;
-    job.checkpointPayloadJson = undefined;
-    job.checkpointDelivered = true;
+    releaseJobBuffers();
+    cleanupTempInputs();
 
     // The hosting memory cgroup SIGKILLs the Python child when its limit is hit.
     // Surface that as a 507 so the client falls back to Pyodide/Fast Sync
@@ -1020,12 +1078,14 @@ export function createFmDecodeRouter(options?: {
   detectRuntime?: () => Promise<ServerPythonRuntime>;
   mapperPath?: string;
   autoTryLayout?: boolean;
+  now?: () => number;
 }): express.Router {
   const router = express.Router();
   const autoTryLayout = options?.autoTryLayout === true;
   const resolveRuntime = options?.detectRuntime ?? detectServerPythonFmsave;
   const resolvedMapperPath =
     options?.mapperPath ?? path.resolve(process.cwd(), 'public', 'fm-save-mapper.py');
+  const now = options?.now ?? (() => Date.now());
 
   router.get('/fm27/decode-status', async (_req, res) => {
     const runtime = await resolveRuntime();
@@ -1037,7 +1097,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.post('/fm27/decode-save/init', express.json({ limit: '1mb' }), async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
       return res.status(503).json({
@@ -1061,6 +1121,14 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
+    const clientIp = extractClientIp(req);
+    if (countPendingUploadsForIp(clientIp) >= MAX_PENDING_UPLOADS_PER_IP) {
+      return res.status(429).json({
+        error:
+          'Too many concurrent save uploads in progress from your connection. Please finish or cancel an existing upload before starting another.',
+      });
+    }
+
     const rawTotalBytes = (req.body as { totalBytes?: unknown } | undefined)?.totalBytes;
     let expectedTotalBytes: number | undefined;
     if (rawTotalBytes !== undefined && rawTotalBytes !== null) {
@@ -1079,7 +1147,10 @@ export function createFmDecodeRouter(options?: {
 
     const currentPendingBytes = getTotalPendingUploadBytes();
     const projectedPendingBytes = currentPendingBytes + (expectedTotalBytes ?? 0);
-    if (projectedPendingBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES) {
+    if (
+      currentPendingBytes >= MAX_TOTAL_PENDING_UPLOAD_BYTES ||
+      projectedPendingBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES
+    ) {
       return res.status(429).json({
         error:
           'Temporary upload storage limit reached on the server. Please wait a moment and try again.',
@@ -1095,7 +1166,7 @@ export function createFmDecodeRouter(options?: {
 
     try {
       const fh = await fs.promises.open(filePath, 'w+', 0o600);
-      const now = Date.now();
+      const currentMs = now();
       const supportsParallelChunks = expectedTotalBytes !== undefined;
       pendingUploads.set(uploadId, {
         filePath,
@@ -1109,8 +1180,9 @@ export function createFmDecodeRouter(options?: {
         expectedTotalBytes,
         receivedChunks: supportsParallelChunks ? new Map<number, number>() : undefined,
         coveredRanges: [],
-        createdAt: now,
-        lastActivityAt: now,
+        clientIp,
+        createdAt: currentMs,
+        lastActivityAt: currentMs,
       });
       return res.json({
         uploadId,
@@ -1168,7 +1240,7 @@ export function createFmDecodeRouter(options?: {
         }
       }
 
-      entry.lastActivityAt = Date.now();
+      entry.lastActivityAt = now();
 
       const rawOffsetHeader = req.headers['x-fm-chunk-offset'];
       const isParallelSession =
@@ -1269,7 +1341,7 @@ export function createFmDecodeRouter(options?: {
         } else {
           entry.bytesReceived = computeCoveredBytes(entry.coveredRanges);
         }
-        entry.lastActivityAt = Date.now();
+        entry.lastActivityAt = now();
         return res.json({ ok: true, bytesReceived: entry.bytesReceived });
       } catch (err: unknown) {
         return res.status(500).json({
@@ -1280,7 +1352,8 @@ export function createFmDecodeRouter(options?: {
   );
 
   router.get('/fm27/decode-save/upload/:uploadId/status', async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    const currentMs = now();
+    await pruneExpiredUploadsAndJobs(currentMs);
     const uploadId = typeof req.params.uploadId === 'string' ? req.params.uploadId.trim() : '';
     if (!isValidUuid(uploadId)) {
       return res.status(400).json({ error: 'Invalid uploadId.' });
@@ -1291,9 +1364,15 @@ export function createFmDecodeRouter(options?: {
         error: 'Upload session not found or expired.',
       });
     }
-    const now = Date.now();
-    // Refresh inactivity TTL when client checks status to resume
-    entry.lastActivityAt = now;
+    if (entry.bytesReceived > 0) {
+      // Refresh inactivity TTL only when at least one byte has been uploaded
+      entry.lastActivityAt = currentMs;
+    }
+    const inactivityTtlMs =
+      entry.bytesReceived === 0 ? ZERO_BYTE_UPLOAD_TTL_MS : PENDING_UPLOAD_TTL_MS;
+    const remainingByInactivity = inactivityTtlMs - (currentMs - entry.lastActivityAt);
+    const remainingByLifetime = MAX_PENDING_UPLOAD_LIFETIME_MS - (currentMs - entry.createdAt);
+    const holdRemainingMs = Math.max(0, Math.min(remainingByInactivity, remainingByLifetime));
     const supportsParallelChunks =
       entry.expectedTotalBytes !== undefined && entry.receivedChunks !== undefined;
     const receivedOffsets = entry.receivedChunks
@@ -1312,8 +1391,8 @@ export function createFmDecodeRouter(options?: {
       supportsParallelChunks,
       receivedOffsets,
       receivedRanges,
-      holdRemainingMs: Math.max(0, PENDING_UPLOAD_TTL_MS - (now - entry.lastActivityAt)),
-      holdTtlMs: PENDING_UPLOAD_TTL_MS,
+      holdRemainingMs,
+      holdTtlMs: inactivityTtlMs,
     });
   });
 
@@ -1330,7 +1409,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.post('/fm27/decode-save/finish', express.json({ limit: '1mb' }), async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const runtime = await resolveRuntime();
     if (!runtime.available || !runtime.pythonBin) {
       return res.status(503).json({
@@ -1423,7 +1502,7 @@ export function createFmDecodeRouter(options?: {
   });
 
   router.get('/fm27/decode-save/job/:jobId', async (req, res) => {
-    await pruneExpiredUploadsAndJobs();
+    await pruneExpiredUploadsAndJobs(now());
     const jobId = typeof req.params.jobId === 'string' ? req.params.jobId.trim() : '';
     if (!isValidUuid(jobId)) {
       return res.status(400).json({ status: 'error', error: 'Invalid jobId.' });
@@ -1507,15 +1586,47 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
-    if (job.checkpointPayloadJson && !job.checkpointDelivered) {
+    if (typeof job.checkpointPayloadPath === 'string' && !job.checkpointDelivered) {
       const cpStage = job.checkpointStage || 'stage_2_club_core';
-      const cpJson = job.checkpointPayloadJson;
+      const cpPath = job.checkpointPayloadPath;
       job.checkpointDelivered = true;
-      job.checkpointPayloadJson = undefined;
+      job.checkpointPayloadPath = undefined;
+      job.jobTempPaths?.delete(cpPath);
+
+      let unlinked = false;
+      const unlinkCheckpoint = () => {
+        if (unlinked) return;
+        unlinked = true;
+        activeTempPaths.delete(cpPath);
+        void fs.promises.unlink(cpPath).catch(() => {});
+      };
+
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.send(
-        `{"status":"running","progress":${JSON.stringify(job.progress)},"checkpointStage":${JSON.stringify(cpStage)},"checkpointPayload":${cpJson}}`,
+      res.write(
+        `{"status":"running","progress":${JSON.stringify(job.progress)},"checkpointStage":${JSON.stringify(cpStage)},"checkpointPayload":`,
       );
+
+      const readStream = fs.createReadStream(cpPath, {
+        highWaterMark: 64 * 1024,
+      });
+      res.on('close', () => {
+        readStream.destroy();
+        unlinkCheckpoint();
+      });
+      readStream.on('error', () => {
+        unlinkCheckpoint();
+        if (!res.writableEnded) {
+          res.destroy();
+        }
+      });
+      readStream.on('end', () => {
+        unlinkCheckpoint();
+        if (!res.writableEnded) {
+          res.end('}');
+        }
+      });
+      readStream.pipe(res, { end: false });
+      return;
     }
 
     return res.json({

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
 import type {
@@ -8,6 +9,7 @@ import type {
   RecruitmentTarget,
 } from '../types/fmSave.ts';
 import {
+  computeMedianSeniorSquadWage,
   computePositionPercentilePizza,
   evaluateScoutTargetCard,
   evaluateSquadPlayerCard,
@@ -546,4 +548,134 @@ test('evaluateScoutTargetCard names the active tactic when one is decoded', () =
   );
 
   assert.match(summary.tacticalFitNote, /^Fits 4-2-3-1 as /);
+});
+
+test('computeMedianSeniorSquadWage matches the senior wage median and falls back to 350', () => {
+  const normalSquad = [
+    makePlayer({ id: 's1', wagePw: 1200, teamSlot: 0 }),
+    makePlayer({ id: 's2', wagePw: 400 }), // undefined teamSlot counts as senior
+    makePlayer({ id: 's3', wagePw: 800, teamSlot: 0 }),
+    makePlayer({ id: 'trial', wagePw: 5000, onTrial: true, teamSlot: 0 }),
+    makePlayer({ id: 'u21', wagePw: 9000, teamSlot: 1 }),
+    makePlayer({ id: 'zero', wagePw: 0, teamSlot: 0 }),
+  ];
+  assert.equal(computeMedianSeniorSquadWage(normalSquad), 800);
+
+  const evenSquad = [
+    makePlayer({ id: 'e1', wagePw: 300 }),
+    makePlayer({ id: 'e2', wagePw: 700 }),
+    makePlayer({ id: 'e3', wagePw: 1100 }),
+    makePlayer({ id: 'e4', wagePw: 1500 }),
+  ];
+  assert.equal(computeMedianSeniorSquadWage(evenSquad), 1100);
+
+  const trialistOnly = [
+    makePlayer({ id: 't1', onTrial: true, wagePw: 1000 }),
+    makePlayer({ id: 't2', onTrial: true, wagePw: 1500 }),
+  ];
+  assert.equal(computeMedianSeniorSquadWage(trialistOnly), 350);
+
+  assert.equal(computeMedianSeniorSquadWage([]), 350);
+});
+
+test('evaluateSquadPlayerCard fast path (includePizza: false + medianSquadWage) matches full evaluation on card fields across all branches', () => {
+  const squad = [
+    makePlayer({ id: 'p1', uid: 1001, wagePw: 1000, status: 'Starter', attributes: makeFlatAttrs(15) }),
+    makePlayer({ id: 'p2', uid: 1002, wagePw: 1000, status: 'Rotation', attributes: makeFlatAttrs(12) }),
+    makePlayer({ id: 'p3', uid: 1003, wagePw: 1000, status: 'Rotation', age: 31, attributes: makeFlatAttrs(10) }),
+    makePlayer({ id: 'p4', uid: 1004, wagePw: 500, status: 'Rotation', attributes: makeFlatAttrs(12) }),
+    makePlayer({ id: 'p5', uid: 1005, wagePw: 2000, status: 'Rotation', attributes: makeFlatAttrs(11) }),
+    makePlayer({ id: 'p6', uid: 1006, wagePw: 0, age: 18, ability: 2.0, potential: 4.5, status: 'Rotation' }),
+    makePlayer({ id: 'p7', uid: 1007, wagePw: Number.NaN, status: 'Rotation' }),
+    makePlayer({ id: 'p8', uid: 1008, onTrial: true, wagePw: 400 }),
+    makePlayer({ id: 'p9', uid: 1009, status: 'Surplus', wagePw: 1400 }),
+    makePlayer({ id: 'p10', uid: 1010, status: 'Injured', wagePw: 900 }),
+    makePlayer({ id: 'p11', uid: 1011, status: 'Rotation', contractExpiryMonths: 4, attributes: makeFlatAttrs(11) }),
+    makePlayer({ id: 'p12', uid: 1012, status: 'Rotation', attributes: makeAttrs({ stamina: 8 }) }),
+  ];
+
+  const medianSquadWage = computeMedianSeniorSquadWage(squad);
+  const benchmarks = {
+    competitionName: 'Test Division',
+    scope: 'division',
+    clubCount: 16,
+    byPositionGroup: {
+      MID: {
+        sampleSize: 16,
+        medianWeeklyWage: 2500,
+        medianAttributes: { passing: 12 },
+      },
+    },
+  } as unknown as DivisionBenchmarks;
+
+  const optionCases = [
+    {},
+    { governance: promiseGovernance('met') },
+    { governance: promiseGovernance('at_risk') },
+    { governance: promiseGovernance('breached') },
+    { governance: promiseGovernance('on_track') },
+    { divisionBenchmarks: benchmarks },
+    { transferVerdict: 'Renew Now' as const },
+    { transferVerdict: 'Protect Youth Asset' as const },
+    { transferVerdict: 'Sell / Transfer List' as const },
+  ];
+
+  for (const player of squad) {
+    for (const opts of optionCases) {
+      const full = evaluateSquadPlayerCard(player, squad, opts);
+      const fast = evaluateSquadPlayerCard(player, squad, {
+        ...opts,
+        includePizza: false,
+        medianSquadWage,
+      });
+
+      assert.equal(fast.verdictLabel, full.verdictLabel);
+      assert.equal(fast.tone, full.tone);
+      assert.equal(fast.promiseTag, full.promiseTag);
+      assert.equal(fast.valueTag, full.valueTag);
+      assert.equal(fast.dnaFitPct, full.dnaFitPct);
+      assert.equal(fast.inlineRationale, full.inlineRationale);
+      assert.deepEqual(fast.pizzaSlices, []);
+      assert.equal(fast.topStrength, `Club DNA ${fast.dnaFitPct}%`);
+    }
+  }
+
+  // Primary risk defaults to 'Balanced profile' when includePizza is false and no override applies
+  const cleanFast = evaluateSquadPlayerCard(
+    makePlayer({ id: 'clean', uid: 2001, status: 'Rotation', contractExpiryMonths: 24 }),
+    squad,
+    { includePizza: false, medianSquadWage }
+  );
+  assert.equal(cleanFast.primaryRisk, 'Balanced profile');
+
+  // Division benchmark medianWeeklyWage still takes precedence over caller-supplied medianSquadWage
+  const divPrecedence = evaluateSquadPlayerCard(
+    makePlayer({ id: 'dp', uid: 2002, wagePw: 1200, attributes: makeFlatAttrs(13) }),
+    squad,
+    { divisionBenchmarks: benchmarks, includePizza: false, medianSquadWage: 100 }
+  );
+  assert.equal(divPrecedence.valueTag, 'High Wage Value');
+});
+
+test('SquadCardsList memoizes lightweight card evaluations with includePizza: false and medianSquadWage', () => {
+  const source = readFileSync(
+    new URL('../components/squad/SquadCardsList.tsx', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(source, /useMemo\s*\(/);
+  assert.match(source, /computeMedianSeniorSquadWage\s*\(\s*players\s*\)/);
+  assert.match(source, /includePizza:\s*false/);
+  assert.match(source, /medianSquadWage/);
+
+  const memoMatch = source.match(
+    /const\s+cardEvalById\s*=\s*useMemo\s*\([\s\S]*?\},\s*\[\s*players,\s*divisionBenchmarks,\s*lastMatchTactic,\s*governance,\s*transferVerdictById\s*,?\s*\]\s*\)/
+  );
+  assert.ok(
+    memoMatch,
+    'SquadCardsList must memoize cardEvalById on [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]'
+  );
+  assert.match(memoMatch[0], /evaluateSquadPlayerCard\(/);
+  assert.match(memoMatch[0], /includePizza:\s*false/);
+  assert.match(memoMatch[0], /medianSquadWage/);
 });

@@ -107,3 +107,23 @@ export function shouldShowPreFlightWarningBanner(options: {
   return options.dismissedSignature !== options.currentSignature;
 }
 
+/**
+ * Decides whether AutoSyncWorkspace should schedule a live pre-flight analyst
+ * validation pass. Skips hidden tabs and hidden mobile views so edits on other
+ * workspaces do not synchronously rebuild the full AI analyst context off-screen.
+ */
+export function shouldRunPreFlightAnalystValidation(options: {
+  hasLoadedSave: boolean;
+  isActive: boolean;
+  isDesktopViewport: boolean;
+  isMobileHomeOpen: boolean;
+  mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
+}): boolean {
+  if (!options.hasLoadedSave) return false;
+  if (!options.isActive) return false;
+  if (!options.isDesktopViewport && (options.isMobileHomeOpen || options.mobileHubView !== 'chat')) {
+    return false;
+  }
+  return true;
+}
+

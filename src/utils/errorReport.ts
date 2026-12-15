@@ -238,30 +238,8 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
 }
 
 export async function copyErrorReport(report: ErrorReport): Promise<boolean> {
-  const text = formatErrorReport(report);
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to the textarea fallback.
-    }
-  }
-  if (typeof document === 'undefined') return false;
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', 'true');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    return copied;
-  } catch {
-    return false;
-  }
+  const { copyTextToClipboard } = await import('./reportDelivery');
+  return copyTextToClipboard(formatErrorReport(report));
 }
 
 export function installGlobalErrorReporting(): () => void {

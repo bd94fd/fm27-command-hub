@@ -20,7 +20,6 @@ export interface TouchlineRoleDefinition {
   position_groups: string[];
   priority: string[];
   supporting: string[];
-  allowedPositions?: ReadonlySet<string>;
 }
 
 export interface DualPhaseRoleScore {
@@ -119,11 +118,15 @@ interface UnifiedRoleJsonEntry {
   touchlineSupporting: string[];
 }
 
-function buildAllowedPositions(positionGroups: readonly string[]): ReadonlySet<string> {
-  const codes = new Set<string>();
+function resolveRolePositionCodes(positionGroups: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const codes: string[] = [];
   for (const group of positionGroups) {
     for (const code of GROUP_TO_POSITIONS[group] ?? []) {
-      codes.add(code);
+      if (!seen.has(code)) {
+        seen.add(code);
+        codes.push(code);
+      }
     }
   }
   return codes;
@@ -137,8 +140,23 @@ export const FM27_TOUCHLINE_ROLES: TouchlineRoleDefinition[] = (
   position_groups: role.positionGroups,
   priority: role.touchlinePriority,
   supporting: role.touchlineSupporting,
-  allowedPositions: buildAllowedPositions(role.positionGroups),
 }));
+
+interface PrecomputedTouchlineRole {
+  role: TouchlineRoleDefinition;
+  codes: readonly string[];
+}
+
+const PRECOMPUTED_TOUCHLINE_ROLES: readonly PrecomputedTouchlineRole[] = FM27_TOUCHLINE_ROLES.map(
+  (role) => ({
+    role,
+    codes: resolveRolePositionCodes(role.position_groups),
+  })
+);
+
+const ROLE_POSITION_CODES = new Map<TouchlineRoleDefinition, readonly string[]>(
+  PRECOMPUTED_TOUCHLINE_ROLES.map(({ role, codes }) => [role, codes])
+);
 
 /**
  * Computes 0-100 attribute fit for a Touchline role (priority weight 3, supporting weight 1).
@@ -173,20 +191,24 @@ export function computeTouchlineAttributeFit(
 }
 
 function inferPositionRatings(player: PlayerRecord): Record<string, number> {
-  if (player.positionRatings && Object.keys(player.positionRatings).length > 0) {
-    const normalized: Record<string, number> = {};
-    for (const [k, v] of Object.entries(player.positionRatings)) {
-      const up = k.trim().toUpperCase();
-      if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
-      normalized[up] = Math.max(normalized[up] ?? 0, v);
-      if (up === 'ST') {
-        normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
-      } else if (up === 'STC') {
-        normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
+  const rawRatings = player.positionRatings;
+  if (rawRatings) {
+    const entries = Object.entries(rawRatings);
+    if (entries.length > 0) {
+      const normalized: Record<string, number> = {};
+      for (const [k, v] of entries) {
+        const up = k.trim().toUpperCase();
+        if (!up || typeof v !== 'number' || !Number.isFinite(v)) continue;
+        normalized[up] = Math.max(normalized[up] ?? 0, v);
+        if (up === 'ST') {
+          normalized['STC'] = Math.max(normalized['STC'] ?? 0, v);
+        } else if (up === 'STC') {
+          normalized['ST'] = Math.max(normalized['ST'] ?? 0, v);
+        }
       }
-    }
-    if (Object.keys(normalized).length > 0) {
-      return normalized;
+      if (Object.keys(normalized).length > 0) {
+        return normalized;
+      }
     }
   }
   const map: Record<string, number> = {};
@@ -212,70 +234,67 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
   return map;
 }
 
-/**
- * Scores a single player against a single FM27 Touchline role.
- */
-export function scoreTouchlineRole(
-  role: TouchlineRoleDefinition,
-  player: PlayerRecord,
-  precomputedPosRatings?: Record<string, number>,
-  eligibleOnly = false
-): DualPhaseRoleScore | null {
-  const posRatings = precomputedPosRatings ?? inferPositionRatings(player);
-  const codes = role.allowedPositions ?? buildAllowedPositions(role.position_groups);
+function hasEligiblePosition(
+  posRatings: Record<string, number>,
+  codes: readonly string[]
+): boolean {
+  for (let i = 0; i < codes.length; i++) {
+    const rating = posRatings[codes[i]];
+    if (rating !== undefined && rating >= MIN_POSITION_RATING) {
+      return true;
+    }
+  }
+  return false;
+}
 
+function buildDualPhaseRoleScore(
+  role: TouchlineRoleDefinition,
+  fit: number,
+  posRatings: Record<string, number>,
+  codes: readonly string[]
+): DualPhaseRoleScore {
+  let bestOverall: number | null = null;
   let bestPos: string | null = null;
   let bestPosRating: number | null = null;
-  let firstEligiblePos: string | null = null;
-  let firstEligibleRating: number | null = null;
 
-  for (const code of codes) {
+  for (let i = 0; i < codes.length; i++) {
+    const code = codes[i];
     const rating = posRatings[code] ?? 1;
     if (rating >= MIN_POSITION_RATING) {
-      if (firstEligibleRating === null) {
-        firstEligiblePos = code;
-        firstEligibleRating = rating;
-      }
-      if (bestPosRating === null || rating > bestPosRating) {
+      const overall = fit * (0.6 + (0.4 * rating) / 20);
+      if (bestOverall === null || overall > bestOverall) {
+        bestOverall = overall;
         bestPos = code;
         bestPosRating = rating;
       }
     }
   }
 
-  if (bestPosRating === null && eligibleOnly) {
-    return null;
-  }
-
-  const fit = computeTouchlineAttributeFit(role, player.attributes);
-  if (fit == null) return null;
-
-  if (bestPosRating === null) {
-    return {
-      name: role.name,
-      phase: role.phase,
-      fit,
-      overall: null,
-      position: null,
-      positionRating: null,
-      eligible: false,
-    };
-  }
-
-  const chosenPos = fit === 0 ? firstEligiblePos : bestPos;
-  const chosenRating = fit === 0 ? firstEligibleRating : bestPosRating;
-  const bestOverall =
-    chosenRating !== null ? fit * (0.6 + (0.4 * chosenRating) / 20) : null;
-
   return {
     name: role.name,
     phase: role.phase,
     fit,
     overall: bestOverall != null ? Number(bestOverall.toFixed(1)) : null,
-    position: chosenPos,
-    positionRating: chosenRating,
+    position: bestPos,
+    positionRating: bestPosRating,
     eligible: bestOverall != null,
   };
+}
+
+/**
+ * Scores a single player against a single FM27 Touchline role.
+ */
+export function scoreTouchlineRole(
+  role: TouchlineRoleDefinition,
+  player: PlayerRecord
+): DualPhaseRoleScore | null {
+  const fit = computeTouchlineAttributeFit(role, player.attributes);
+  if (fit == null) return null;
+
+  const posRatings = inferPositionRatings(player);
+  const codes = ROLE_POSITION_CODES.get(role) ?? resolveRolePositionCodes(role.position_groups);
+
+  return buildDualPhaseRoleScore(role, fit, posRatings, codes);
 }
 
 /**
@@ -286,13 +305,18 @@ export function evaluateDualPhaseRoles(
   player: PlayerRecord,
   topN = 3
 ): DualPhasePlayerProfile {
+  const posRatings = inferPositionRatings(player);
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
-  const posRatings = inferPositionRatings(player);
 
-  for (const role of FM27_TOUCHLINE_ROLES) {
-    const scored = scoreTouchlineRole(role, player, posRatings, true);
-    if (!scored) continue;
+  for (let i = 0; i < PRECOMPUTED_TOUCHLINE_ROLES.length; i++) {
+    const { role, codes } = PRECOMPUTED_TOUCHLINE_ROLES[i];
+    if (!hasEligiblePosition(posRatings, codes)) continue;
+
+    const fit = computeTouchlineAttributeFit(role, player.attributes);
+    if (fit == null) continue;
+
+    const scored = buildDualPhaseRoleScore(role, fit, posRatings, codes);
     if (role.phase === 'in') inRoles.push(scored);
     else outRoles.push(scored);
   }

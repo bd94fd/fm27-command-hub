@@ -1,0 +1,277 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { FM27_STORAGE_KEY } from '../services/fmStorage.ts';
+import type { PlayerRecord } from '../types/fm27.ts';
+import type { RecruitmentTarget } from '../types/fmSave.ts';
+import { useCampaignState } from './useCampaignState.ts';
+import { useSavePersistence } from './useSavePersistence.ts';
+
+interface HookDispatcher {
+  useState: <T>(initial: T | (() => T)) => [T, (next: T | ((prev: T) => T)) => void];
+  useMemo: <T>(factory: () => T, deps?: readonly unknown[]) => T;
+  useCallback: <T extends (...args: never[]) => unknown>(fn: T, deps?: readonly unknown[]) => T;
+  useRef: <T>(initial: T) => { current: T };
+  useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => void;
+}
+
+interface ReactInternals {
+  H: HookDispatcher | null;
+}
+
+function getReactInternals(): ReactInternals {
+  const rec = React as unknown as Record<string, unknown>;
+  const internals = rec.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as
+    | ReactInternals
+    | undefined;
+  if (!internals) {
+    throw new Error('React 19 client internals unavailable for hook harness');
+  }
+  return internals;
+}
+
+function depsChanged(prev: readonly unknown[] | undefined, next: readonly unknown[] | undefined): boolean {
+  if (!prev || !next || prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * Minimal synchronous React hook runner for Node unit tests (no jsdom required).
+ * Implements useState, useMemo, useCallback, useRef, and useEffect with exact
+ * Object.is dependency semantics so hook memoization and effect firing can be
+ * asserted directly across state updates.
+ */
+function createHookHarness<TResult>(renderHook: () => TResult) {
+  const slots: unknown[] = [];
+  const effectCleanups = new Map<number, (() => void) | void>();
+  let pendingEffects: Array<{ idx: number; effect: () => void | (() => void) }> = [];
+  let cursor = 0;
+  let currentResult!: TResult;
+
+  const dispatcher: HookDispatcher = {
+    useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+      const idx = cursor++;
+      if (idx >= slots.length) {
+        const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+        slots.push(value);
+      }
+      const setState = (next: T | ((prev: T) => T)) => {
+        const prev = slots[idx] as T;
+        slots[idx] = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
+      };
+      return [slots[idx] as T, setState];
+    },
+    useMemo<T>(factory: () => T, deps?: readonly unknown[]): T {
+      const idx = cursor++;
+      const existing = slots[idx] as { value: T; deps?: readonly unknown[] } | undefined;
+      if (existing && !depsChanged(existing.deps, deps)) {
+        return existing.value;
+      }
+      const value = factory();
+      slots[idx] = { value, deps };
+      return value;
+    },
+    useCallback<T extends (...args: never[]) => unknown>(fn: T, deps?: readonly unknown[]): T {
+      const idx = cursor++;
+      const existing = slots[idx] as { fn: T; deps?: readonly unknown[] } | undefined;
+      if (existing && !depsChanged(existing.deps, deps)) {
+        return existing.fn;
+      }
+      slots[idx] = { fn, deps };
+      return fn;
+    },
+    useRef<T>(initial: T): { current: T } {
+      const idx = cursor++;
+      if (idx >= slots.length) {
+        slots.push({ current: initial });
+      }
+      return slots[idx] as { current: T };
+    },
+    useEffect(effect: () => void | (() => void), deps?: readonly unknown[]) {
+      const idx = cursor++;
+      const existing = slots[idx] as { deps?: readonly unknown[] } | undefined;
+      if (!existing || depsChanged(existing.deps, deps)) {
+        slots[idx] = { deps };
+        pendingEffects.push({ idx, effect });
+      }
+    },
+  };
+
+  const render = (): TResult => {
+    const internals = getReactInternals();
+    const prevDispatcher = internals.H;
+    cursor = 0;
+    pendingEffects = [];
+    internals.H = dispatcher;
+    try {
+      currentResult = renderHook();
+    } finally {
+      internals.H = prevDispatcher;
+    }
+    for (const pending of pendingEffects) {
+      const prevCleanup = effectCleanups.get(pending.idx);
+      if (typeof prevCleanup === 'function') prevCleanup();
+      effectCleanups.set(pending.idx, pending.effect());
+    }
+    return currentResult;
+  };
+
+  const unmount = () => {
+    for (const cleanup of effectCleanups.values()) {
+      if (typeof cleanup === 'function') cleanup();
+    }
+    effectCleanups.clear();
+  };
+
+  return { render, unmount };
+}
+
+test('updating trackedTargets in useCampaignState keeps snapshot reference stable and triggers zero autosaves', async () => {
+  const storageMap = new Map<string, string>();
+  const savedKeys: string[] = [];
+  const timers = new Map<number, () => void>();
+  let nextTimerId = 1;
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const prevDocument = (globalThis as unknown as { document?: unknown }).document;
+
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        savedKeys.push(key);
+        storageMap.set(key, val);
+      },
+      removeItem: (key: string) => storageMap.delete(key),
+      clear: () => storageMap.clear(),
+    },
+    setTimeout: (fn: () => void) => {
+      const id = nextTimerId++;
+      timers.set(id, fn);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      timers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as unknown as { document: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  const flushTimers = () => {
+    const callbacks = Array.from(timers.values());
+    timers.clear();
+    for (const cb of callbacks) cb();
+  };
+
+  let persistedCallbacks = 0;
+  const harness = createHookHarness(() => {
+    const owner = useCampaignState();
+    useSavePersistence({
+      snapshot: owner.snapshot,
+      onRestore: owner.restoreSnapshot,
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCallbacks += 1;
+      },
+    });
+    return owner;
+  });
+
+  try {
+    const initial = harness.render();
+    // Allow the cold-start IndexedDB recency check microtask to open the autosave gate.
+    await new Promise((r) => setTimeout(r, 10));
+    // Re-render once with a persisted player + date edit so we establish an active baseline snapshot.
+    initial.setPlayers([
+      { id: 'p1', name: 'Mbey Epolo', position: 'ST (C)' } as unknown as PlayerRecord,
+    ]);
+    initial.setSaveDate('18/09/2027');
+    const afterBaselineEdit = harness.render();
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 10));
+
+    const baselineSnapshot = afterBaselineEdit.snapshot;
+    const savesBeforeToggle = savedKeys.filter((k) => k === FM27_STORAGE_KEY).length;
+    assert.equal(savesBeforeToggle, 1, 'persisted field edit should trigger one autosave');
+
+    const trackedTarget: RecruitmentTarget = {
+      uid: 9001,
+      name: 'Lucas Janssens',
+      age: 21,
+      nationality: 'Belgium',
+      primaryPosition: 'AMR',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 350,
+      attributes: { pace: 15, acceleration: 15 },
+    };
+
+    // Track and then untrack a scouted target.
+    afterBaselineEdit.setTrackedTargets([trackedTarget]);
+    const afterTrack = harness.render();
+    assert.equal(afterTrack.campaign.trackedTargets.length, 1);
+    assert.equal(
+      Object.is(afterTrack.snapshot, baselineSnapshot),
+      true,
+      'tracking a scout target must not change snapshot reference'
+    );
+    assert.equal(timers.size, 0, 'tracking a scout target must not schedule an autosave timer');
+
+    afterTrack.setTrackedTargets([]);
+    const afterUntrack = harness.render();
+    assert.equal(afterUntrack.campaign.trackedTargets.length, 0);
+    assert.equal(
+      Object.is(afterUntrack.snapshot, baselineSnapshot),
+      true,
+      'untracking a scout target must not change snapshot reference'
+    );
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 10));
+
+    const savesAfterToggles = savedKeys.filter((k) => k === FM27_STORAGE_KEY).length;
+    assert.equal(
+      savesAfterToggles,
+      savesBeforeToggle,
+      'toggling trackedTargets must invoke savePersistedFmState zero times'
+    );
+    assert.equal(persistedCallbacks, 1);
+
+    // Confirm a real persisted campaign edit still updates snapshot and triggers autosave.
+    afterUntrack.setSaveDate('25/09/2027');
+    const afterSecondEdit = harness.render();
+    assert.equal(Object.is(afterSecondEdit.snapshot, baselineSnapshot), false);
+    assert.equal(afterSecondEdit.snapshot.saveDate, '25/09/2027');
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(
+      savedKeys.filter((k) => k === FM27_STORAGE_KEY).length,
+      savesBeforeToggle + 1,
+      'persisted campaign edits must continue to trigger autosave'
+    );
+  } finally {
+    harness.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as unknown as { document?: unknown }).document;
+    } else {
+      (globalThis as unknown as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

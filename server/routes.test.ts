@@ -1247,4 +1247,150 @@ describe('server routes & JSON 404', () => {
       await fs.promises.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('bounds upload quota by received bytes, enforces per-IP slot caps, and caps zero-byte TTL and total upload lifetime', async () => {
+    let fakeNow = 1_700_000_000_000;
+    const decodeApp = express();
+    decodeApp.set('trust proxy', 1);
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        now: () => fakeNow,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.5',
+          checkedAtMs: fakeNow,
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+    try {
+      // 1. Two 1 GB init calls from 198.51.100.10 (0 bytes uploaded) must NOT block another IP's 1 KB init
+      const init1Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init1Res.status, 200);
+      const init1Body = (await init1Res.json()) as { uploadId: string };
+
+      const init2Res = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 * 1024 * 1024 }),
+      });
+      assert.equal(init2Res.status, 200);
+      const init2Body = (await init2Res.json()) as { uploadId: string };
+
+      // 2. Third concurrent init from the same IP is rejected with HTTP 429 (per-IP cap = 2)
+      const init3SameIpRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(init3SameIpRes.status, 429);
+
+      // 3. Another IP's 1 KB init succeeds with HTTP 200 despite 2 GB of unuploaded reservations
+      const otherIpInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.20',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(otherIpInitRes.status, 200);
+      const otherIpInitBody = (await otherIpInitRes.json()) as { uploadId: string };
+
+      // 4. Polling status on a 0-byte upload does NOT refresh lastActivityAt -> holdRemainingMs shrinks
+      fakeNow += 1_000;
+      const zeroByteStatus1 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(zeroByteStatus1.status, 200);
+      const zeroByteBody1 = (await zeroByteStatus1.json()) as {
+        bytesReceived: number;
+        holdRemainingMs: number;
+        holdTtlMs: number;
+      };
+      assert.equal(zeroByteBody1.bytesReceived, 0);
+      assert.equal(zeroByteBody1.holdTtlMs, 60_000);
+      assert.equal(zeroByteBody1.holdRemainingMs, 59_000);
+      assert.ok(zeroByteBody1.holdRemainingMs < zeroByteBody1.holdTtlMs);
+
+      // Upload 4 bytes on the other IP's session so it has bytesReceived > 0
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': otherIpInitBody.uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('FM27'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      // 5. After 61s total, 0-byte uploads expire even though status was polled, freeing 198.51.100.10's slots
+      fakeNow += 60_000;
+      const expiredZeroByteRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init1Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes.status, 404);
+      const expiredZeroByteRes2 = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${init2Body.uploadId}/status`,
+      );
+      assert.equal(expiredZeroByteRes2.status, 404);
+
+      // 198.51.100.10 can now start a fresh upload after its expired 0-byte uploads were pruned
+      const reclaimedInitRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        body: JSON.stringify({ totalBytes: 1024 }),
+      });
+      assert.equal(reclaimedInitRes.status, 200);
+      const reclaimedBody = (await reclaimedInitRes.json()) as { uploadId: string };
+      await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${reclaimedBody.uploadId}`, {
+        method: 'DELETE',
+      });
+
+      // 6. Active upload (bytesReceived > 0) refreshes inactivity TTL on status poll,
+      //    but still expires once the 60-minute hard lifetime cap from createdAt is exceeded
+      for (let i = 0; i < 4; i++) {
+        fakeNow += 14 * 60 * 1000;
+        const activeStatusRes = await fetch(
+          `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+        );
+        assert.equal(activeStatusRes.status, 200);
+        const activeStatusBody = (await activeStatusRes.json()) as {
+          holdRemainingMs: number;
+          holdTtlMs: number;
+        };
+        assert.equal(activeStatusBody.holdTtlMs, 15 * 60 * 1000);
+        assert.ok(activeStatusBody.holdRemainingMs > 0);
+      }
+
+      // Advance past the 60-minute hard cap from createdAt (even though lastActivityAt was < 15m ago)
+      fakeNow += 5 * 60 * 1000;
+      const hardCapExpiredRes = await fetch(
+        `${decodeSrv.baseUrl}/api/fm27/decode-save/upload/${otherIpInitBody.uploadId}/status`,
+      );
+      assert.equal(hardCapExpiredRes.status, 404);
+    } finally {
+      await decodeSrv.close();
+    }
+  });
 });
