@@ -295,7 +295,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="More navigation and app tools"
-      className="md:hidden fixed inset-0 z-50 flex flex-col justify-end"
+      className="desktop-shell:hidden fixed inset-0 z-50 flex flex-col justify-end"
     >
       {/* Backdrop */}
       <button

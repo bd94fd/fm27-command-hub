@@ -14,7 +14,7 @@ const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), '
 test('src/index.css enforces dual-theme @custom-variant dark, 16px mobile inputs, and prefers-reduced-motion: reduce', () => {
   const css = readSrc('src/index.css');
   assert.match(css, /@custom-variant\s+dark\s+\(&:where\(\.dark,\s*\.dark \*\)\);/);
-  assert.match(css, /@media\s*\(max-width:\s*767px\)[\s\S]*font-size:\s*16px;/);
+  assert.match(css, /@media\s*\(max-width:\s*1023px\),\s*\(pointer:\s*coarse\)[\s\S]*font-size:\s*16px;/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation-duration:\s*0\.01ms\s*!important;/);
 });
 

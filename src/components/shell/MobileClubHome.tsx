@@ -110,7 +110,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   );
 
   return (
-    <section aria-label="Club Home" className="md:hidden space-y-2.5 pb-2">
+    <section aria-label="Club Home" className="desktop-shell:hidden space-y-2.5 pb-2">
       {/* 1. Live Club Snapshot (zero truncation on Wage Bill or Standing) */}
       {hasSave ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">

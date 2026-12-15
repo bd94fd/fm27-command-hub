@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { isCompactTouchViewport } from '../utils/viewportBreakpoints';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -144,7 +145,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     loadPersistedSquadColumns()
   );
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 768 ? 'cards' : 'table'
+    isCompactTouchViewport() ? 'cards' : 'table'
   );
   const [displayManuallySet, setDisplayManuallySet] = useState(false);
 
@@ -177,7 +178,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   useEffect(() => {
     if (displayManuallySet || typeof window === 'undefined') return;
     const handleResize = () => {
-      setDisplayMode(window.innerWidth < 768 ? 'cards' : 'table');
+      setDisplayMode(isCompactTouchViewport(window) ? 'cards' : 'table');
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -204,25 +205,35 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     return activePreset.cardMetrics;
   }, [hasCustomColumnsForPreset, activeColumns, activePreset]);
 
+  const needsRoleFit = sortBy === 'roleFit';
+  const needsMetaScore = sortBy === 'metaScore';
+
   const extraScoreMaps = useMemo(() => {
     const roleFitById = new Map<string, number>();
     const metaScoreById = new Map<string, number>();
+    if (!needsRoleFit && !needsMetaScore) {
+      return { roleFitById, metaScoreById };
+    }
     for (const p of players) {
-      const dual = evaluateDualPhaseRoles(p, 1);
-      const ipFit = dual.bestInPossession?.fit;
-      const oopFit = dual.bestOutOfPossession?.fit;
-      if (typeof ipFit === 'number' && typeof oopFit === 'number') {
-        roleFitById.set(p.id, Math.round((ipFit + oopFit) / 2));
-      } else if (typeof ipFit === 'number') {
-        roleFitById.set(p.id, Math.round(ipFit));
+      if (needsRoleFit) {
+        const dual = evaluateDualPhaseRoles(p, 1);
+        const ipFit = dual.bestInPossession?.fit;
+        const oopFit = dual.bestOutOfPossession?.fit;
+        if (typeof ipFit === 'number' && typeof oopFit === 'number') {
+          roleFitById.set(p.id, Math.round((ipFit + oopFit) / 2));
+        } else if (typeof ipFit === 'number') {
+          roleFitById.set(p.id, Math.round(ipFit));
+        }
       }
-      const meta = evaluatePlayerMetaScore(p);
-      if (typeof meta.metaScore === 'number') {
-        metaScoreById.set(p.id, meta.metaScore);
+      if (needsMetaScore) {
+        const meta = evaluatePlayerMetaScore(p);
+        if (typeof meta.metaScore === 'number') {
+          metaScoreById.set(p.id, meta.metaScore);
+        }
       }
     }
     return { roleFitById, metaScoreById };
-  }, [players]);
+  }, [players, needsRoleFit, needsMetaScore]);
 
   const enrichedRows = useMemo(
     () =>

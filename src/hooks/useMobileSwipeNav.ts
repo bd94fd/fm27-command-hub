@@ -19,6 +19,7 @@ import {
   computeScrollHeaderHidden,
   stepOrderedTab,
 } from '../utils/mobileSwipeNav';
+import { isCompactTouchViewport } from '../utils/viewportBreakpoints';
 
 interface AutoHideHeaderOptions {
   isOverlayOpen: boolean;
@@ -65,7 +66,7 @@ export function useAutoHideMobileHeader({
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
         // Desktop keeps the sticky header visible at all times.
-        if (window.innerWidth >= 768) {
+        if (!isCompactTouchViewport(window)) {
           if (hiddenRef.current) {
             hiddenRef.current = false;
             setHeaderHidden(false);
@@ -201,7 +202,7 @@ export function useMobilePageSwipe({
     let tracking = false;
 
     const onTouchStart = (event: TouchEvent) => {
-      if (window.innerWidth >= 768 || event.touches.length !== 1) {
+      if (!isCompactTouchViewport(window) || event.touches.length !== 1) {
         tracking = false;
         return;
       }

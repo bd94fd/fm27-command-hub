@@ -150,7 +150,7 @@ test('R136: buildPlayerRoleChartProfile tailors verdict & key slices to position
   assert.match(fallback.headline, /attribute/i);
 });
 
-test('R136: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareDock wire 1-tap VS, retire mobile tray, and personalise charts', () => {
+test('R136/R187: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareDock wire 1-tap VS, compact mobile compare dock, virtualized mobile cards, and personalise charts', () => {
   const card = readSrc('src/components/mobile/MobilePlayerCard.tsx');
   assert.match(card, /export const MobilePlayerCard|export function MobilePlayerCard/);
   assert.match(card, /buildPlayerCardSignals/);
@@ -158,10 +158,13 @@ test('R136: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareDock w
 
   const squadCards = readSrc('src/components/squad/SquadCardsList.tsx');
   assert.match(squadCards, /MobilePlayerCard/);
-  assert.match(squadCards, /hidden sm:flex/);
+  assert.match(squadCards, /WindowVirtualizer/);
+  assert.match(squadCards, /useIsMobileViewport/);
 
   const dock = readSrc('src/components/recruitment/SelectionCompareDock.tsx');
   assert.match(dock, /hidden md:block/);
+  assert.match(dock, /md:hidden/);
+  assert.match(dock, /formatCompactPlayerSurname/);
 
   const engineTab = readSrc('src/components/player-detail/EngineTab.tsx');
   assert.match(engineTab, /buildPlayerRoleChartProfile/);

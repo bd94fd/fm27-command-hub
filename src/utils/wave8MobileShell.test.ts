@@ -15,7 +15,7 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
 
   assert.doesNotMatch(overlays, /<MobileBottomNav\b/);
   assert.doesNotMatch(baseline, /Club KPIs/);
-  assert.match(baseline, /hidden md:block/);
+  assert.match(baseline, /hidden desktop-shell:block/);
   assert.match(main, /<MobileClubHome\b/);
   assert.doesNotMatch(main, /MOBILE_SECTION_TITLES/);
   assert.match(header, /aria-controls="mobile-more-sheet"/);
@@ -59,7 +59,8 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   assert.match(staff, /sr-only">Dept Role Rating:/);
   assert.match(staffPlan, /window\.innerWidth >= 768/);
   assert.match(matches, /grid-cols-3 gap-1\.5 sm:gap-2/);
-  assert.match(advice, /sm:hidden flex flex-wrap items-center/);
+  assert.match(advice, /useIsMobileViewport\('sm'\)/);
+  assert.match(advice, /flex flex-wrap items-center/);
   assert.match(composer, /sticky bottom-0/);
   assert.match(composer, /Sync options/);
   assert.match(feed, /max-h-\[62dvh\]/);

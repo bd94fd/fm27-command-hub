@@ -31,6 +31,37 @@ const TRAY_MODE_TABS: readonly { id: TraySheetMode; label: string }[] = [
   { id: 'bars', label: 'Bars' },
 ];
 
+const SURNAME_PARTICLES = new Set([
+  'al',
+  'da',
+  'de',
+  'del',
+  'della',
+  'den',
+  'der',
+  'di',
+  'du',
+  'el',
+  'la',
+  'le',
+  'st',
+  'st.',
+  'ten',
+  'ter',
+  'van',
+  'von',
+]);
+
+export function formatCompactPlayerSurname(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? '';
+  const prev = parts[parts.length - 2].toLowerCase();
+  if (parts.length >= 2 && SURNAME_PARTICLES.has(prev)) {
+    return `${parts[parts.length - 2]} ${parts[parts.length - 1]}`;
+  }
+  return parts[parts.length - 1];
+}
+
 export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
   auditPlayers,
   onAskAnalyst,
@@ -104,44 +135,86 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
   return (
     <>
       {compareTrayTargets.length > 0 && (
-        <div className="hidden md:block">
-        <div className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span className="text-micro font-bold uppercase tracking-wider text-emerald-300">
-              Compare Tray ({compareTrayTargets.length}/3)
-            </span>
-            {compareTrayTargets.map((t) => (
-              <button
-                key={t.uid}
-                type="button"
-                onClick={() => handleToggleCompareTray(t)}
-                className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-micro text-slate-200 hover:border-rose-500/50 cursor-pointer"
-                title="Remove from tray"
-              >
-                <span className="truncate max-w-[90px]">{t.name}</span>
-                <X className="h-3 w-3 text-slate-400" />
-              </button>
-            ))}
+        <>
+          {/* Compact mobile floating compare dock (< 768px) */}
+          <aside
+            aria-label="Player comparison dock"
+            style={{
+              bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+            }}
+            className="md:hidden fixed left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md rounded-2xl border border-emerald-500/35 bg-slate-900/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
+          >
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400">
+                  Compare ({compareTrayTargets.length}/3)
+                </div>
+                <div className="truncate text-xs font-semibold text-slate-100">
+                  {compareTrayTargets
+                    .map((t) => formatCompactPlayerSurname(t.name))
+                    .join(' · ')}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => clearCompareTray()}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-700 bg-slate-800/70 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMultiCompareOpen(true)}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  <span>Compare ({compareTrayTargets.length})</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* Desktop floating compare dock (>= 768px) */}
+          <div className="hidden md:block">
+            <div className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span className="text-micro font-bold uppercase tracking-wider text-emerald-300">
+                  Compare Tray ({compareTrayTargets.length}/3)
+                </span>
+                {compareTrayTargets.map((t) => (
+                  <button
+                    key={t.uid}
+                    type="button"
+                    onClick={() => handleToggleCompareTray(t)}
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-micro text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                    title="Remove from tray"
+                  >
+                    <span className="truncate max-w-[90px]">{t.name}</span>
+                    <X className="h-3 w-3 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => clearCompareTray()}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMultiCompareOpen(true)}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <GitCompare className="h-3.5 w-3.5" />
+                  Compare ({compareTrayTargets.length})
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => clearCompareTray()}
-              className="min-h-[44px] px-3 rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsMultiCompareOpen(true)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <GitCompare className="h-3.5 w-3.5" />
-              Compare ({compareTrayTargets.length})
-            </button>
-          </div>
-        </div>
-        </div>
+        </>
       )}
 
       {/* Unified Head-to-Head + Radar / Pizza % / Bars Comparison Sheet */}
@@ -178,6 +251,34 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           ) : undefined
         }
       >
+        {/* Removable queued player chip strip inside sheet */}
+        <div
+          aria-label="Queued comparison players"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {compareTrayTargets.map((t) => (
+              <button
+                key={`sheet-${t.uid}`}
+                type="button"
+                onClick={() => handleToggleCompareTray(t)}
+                aria-label={`Remove ${t.name} from comparison`}
+                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-micro font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                title="Remove from tray"
+              >
+                <span className="truncate max-w-[120px]">{t.name}</span>
+                <X aria-hidden="true" className="h-3 w-3 text-slate-400 shrink-0" />
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => clearCompareTray()}
+            className="min-h-[36px] px-2.5 rounded-lg border border-slate-700 bg-slate-800/70 text-micro font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+          >
+            Clear
+          </button>
+        </div>
         <div
           {...trayTablist.getTablistProps()}
           className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1"

@@ -52,9 +52,10 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
         <span>{exportFeedback || 'Export PNG'}</span>
       </button>
 
-      <span className="hidden sm:inline-flex">
-        <CompareTrayToggle player={player} />
-      </span>
+      <CompareTrayToggle
+        player={player}
+        className="min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-1.5 text-xs"
+      />
 
       {!isManagedClubPlayer && (
         <button

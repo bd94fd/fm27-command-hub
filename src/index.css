@@ -43,6 +43,8 @@
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant compact-shell (@media (max-width: 1023px), (pointer: coarse) and (max-height: 500px));
+@custom-variant desktop-shell (@media (min-width: 1024px) and (min-height: 501px), (min-width: 1024px) and (pointer: fine));
 
 /*
  * WCAG 2.2 SC 2.5.8 Target Size (Minimum) via Technique C42:
@@ -161,8 +163,8 @@
   }
 }
 
-/* Mobile-first 16px minimum input font size prevents Android/iOS auto-zoom while preserving desktop typography */
-@media (max-width: 767px) {
+/* Touch-first 16px minimum input font size prevents Android/iOS auto-zoom on phones & coarse-pointer tablets while preserving desktop typography */
+@media (max-width: 1023px), (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']),
   textarea,
   select {

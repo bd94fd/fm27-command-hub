@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
@@ -119,6 +120,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onSelectStaff,
   onAskAnalyst,
 }) => {
+  const isMobileViewport = useIsMobileViewport('md');
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] =
     useState<StaffDirectoryFilter>('all');
@@ -361,10 +363,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                   Try clearing your search or department filter.
                 </p>
               </div>
-            ) : (
-              <>
-                {/* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */}
-                <div className="md:hidden space-y-2">
+            ) : isMobileViewport ? (
+              /* Mobile staff cards (< md) — individual rounded-xl cards matching Player Cards (R135) */
+              <div className="space-y-2">
                   {filtered.slice(0, mobileStaffLimit).map((s) => {
                     const headline = getStaffHeadlineDisplay(s);
                     const dept = classifyStaffDepartment(s);
@@ -456,17 +457,17 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       </div>
                     );
                   })()}
-                </div>
-
-                {/* Desktop table (md:+) */}
-                <div className="hidden md:block overflow-x-auto">
+              </div>
+            ) : (
+              /* Desktop table (md:+) */
+              <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-950/60 text-micro uppercase tracking-wider text-slate-400">
                       <tr>
                         <th className="px-4 py-3">Name</th>
                         <th className="px-4 py-3">Role / Dept</th>
                         <th className="px-4 py-3">Secondary Job</th>
-                        <th className="px-4 py-3">Department Role Rating</th>
+                        <th className="px-4 py-3">Dept Role Rating</th>
                         <th className="px-4 py-3">Weekly Wage</th>
                         <th className="px-4 py-3">Contract Expiry</th>
                       </tr>
@@ -537,7 +538,6 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                     </tbody>
                   </table>
                 </div>
-              </>
             )}
           </div>
 

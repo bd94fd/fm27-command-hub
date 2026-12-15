@@ -16,25 +16,41 @@ interface UseModalDialogOptions {
   disableEscape?: boolean;
 }
 
-const modalStack: symbol[] = [];
+interface ModalLayerEntry {
+  id: symbol;
+  getSurface?: () => HTMLElement | null;
+}
 
-export function pushModalLayer(id: symbol): void {
-  const existingIndex = modalStack.indexOf(id);
+const modalStack: ModalLayerEntry[] = [];
+
+export function pushModalLayer(
+  id: symbol,
+  getSurface?: () => HTMLElement | null
+): void {
+  const existingIndex = modalStack.findIndex((entry) => entry.id === id);
   if (existingIndex !== -1) {
     modalStack.splice(existingIndex, 1);
   }
-  modalStack.push(id);
+  modalStack.push({ id, getSurface });
 }
 
 export function removeModalLayer(id: symbol): void {
-  const index = modalStack.indexOf(id);
+  const index = modalStack.findIndex((entry) => entry.id === id);
   if (index !== -1) {
     modalStack.splice(index, 1);
   }
 }
 
 export function isTopModalLayer(id: symbol): boolean {
-  return modalStack.length > 0 && modalStack[modalStack.length - 1] === id;
+  return modalStack.length > 0 && modalStack[modalStack.length - 1].id === id;
+}
+
+export function getTopModalSurface(): HTMLElement | null {
+  for (let i = modalStack.length - 1; i >= 0; i -= 1) {
+    const surface = modalStack[i].getSurface?.() ?? null;
+    if (surface) return surface;
+  }
+  return null;
 }
 
 export function getModalStackDepth(): number {
@@ -70,7 +86,7 @@ export function attachModalDialogHandlers({
   win = typeof window !== 'undefined' ? window : null,
 }: AttachModalDialogParams): () => void {
   const resolvedDoc = doc === undefined ? (typeof document !== 'undefined' ? document : null) : doc;
-  pushModalLayer(layerId);
+  pushModalLayer(layerId, getSurface);
   if (doc === undefined) {
     acquireBodyScrollLock();
   } else {
@@ -172,11 +188,14 @@ export function attachModalDialogHandlers({
         (resolvedDoc.contains(previouslyFocused) &&
           (typeof previouslyFocused.getClientRects !== 'function' ||
             previouslyFocused.getClientRects().length > 0)));
+    const nextTopSurface = stillMounted ? null : getTopModalSurface();
+    const nextSurfaceTarget = nextTopSurface
+      ? (getFocusableElements(nextTopSurface)[0] ?? nextTopSurface)
+      : null;
     const returnTarget = stillMounted
       ? previouslyFocused
-      : doc === undefined
-        ? findFocusAnchor()
-        : findFocusAnchor(doc);
+      : (nextSurfaceTarget ??
+        (doc === undefined ? findFocusAnchor() : findFocusAnchor(doc)));
     returnTarget?.focus?.();
   };
 }

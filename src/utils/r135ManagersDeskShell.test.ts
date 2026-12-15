@@ -103,7 +103,7 @@ test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summar
   assert.match(summaryBar, /min-h-\[38px\]/);
 
   assert.match(sectionBanner, /export function MobileSectionBanner/);
-  assert.match(sectionBanner, /md:hidden/);
+  assert.match(sectionBanner, /desktop-shell:hidden/);
   assert.match(sectionBanner, /ArrowLeft/);
   assert.match(sectionBanner, /min-h-\[38px\]/);
 });
