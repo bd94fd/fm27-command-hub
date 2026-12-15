@@ -17,6 +17,7 @@ import {
   formatWeeklyWage,
 } from '../utils/squadViewHelpers';
 import { formatStaffScoutingKnowledgeSummary } from '../utils/clubGovernanceAndTactics';
+import { useCurrency } from '../context/CurrencyContext';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
@@ -84,14 +85,15 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
   onSelectStaff,
   onClose,
 }) => {
+  const { currencySymbol } = useCurrency();
   const switcherOptions = useMemo(
     () =>
       staffList.map((member) => ({
         id: member.id,
         name: member.name,
-        subtitle: `${member.role} · ${formatWeeklyWage(member.wagePw)}`,
+        subtitle: `${member.role} · ${formatWeeklyWage(member.wagePw, currencySymbol)}`,
       })),
-    [staffList]
+    [staffList, currencySymbol]
   );
 
   if (!staff) return null;
@@ -150,7 +152,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Age {formatAge(staff.age)} · {formatNation(staff.nation)} · {formatWeeklyWage(staff.wagePw)} (exp{' '}
+              Age {formatAge(staff.age)} · {formatNation(staff.nation)} · {formatWeeklyWage(staff.wagePw, currencySymbol)} (exp{' '}
               {formatContractExpiry(staff.expires)})
             </p>
           </div>

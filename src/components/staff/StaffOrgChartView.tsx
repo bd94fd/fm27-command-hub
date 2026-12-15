@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { StaffRecord } from '../../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { MISSING_VALUE } from '../../utils/formatting';
+import { useCurrency } from '../../context/CurrencyContext';
 import { formatStars, STAFF_CONTRACT_EXPIRY_WINDOW_DAYS } from '../../utils/staffRatings';
 import {
   StaffOrgChart,
@@ -38,7 +40,7 @@ const monthsLeftLabel = (person: StaffOrgPerson): string => {
 const StarsBadge: React.FC<{ stars: number | null }> = ({ stars }) =>
   stars === null ? (
     <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-400 shrink-0">
-      --
+      {MISSING_VALUE}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 shrink-0">
@@ -52,6 +54,7 @@ const PersonButton: React.FC<{
   onSelect: () => void;
   emphasis?: boolean;
 }> = ({ person, onSelect, emphasis }) => {
+  const { currencySymbol } = useCurrency();
   const expiring =
     person.daysRemaining !== null && person.daysRemaining <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
   return (
@@ -82,7 +85,7 @@ const PersonButton: React.FC<{
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-micro text-slate-400 tabular-nums">
         <span className="inline-flex items-center gap-1">
           <Wallet className="h-3 w-3" />
-          {formatWeeklyWage(person.wagePw)}
+          {formatWeeklyWage(person.wagePw, currencySymbol)}
         </span>
         <span>Exp {formatContractExpiry(person.expires)}</span>
         <span className={expiring ? 'text-amber-300' : ''}>{monthsLeftLabel(person)}</span>
@@ -96,6 +99,7 @@ const DepartmentCard: React.FC<{
   staffById: Map<string, StaffRecord>;
   onSelectStaff: (member: StaffRecord) => void;
 }> = ({ department, staffById, onSelectStaff }) => {
+  const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(false);
   const visible = expanded
     ? department.members
@@ -130,7 +134,7 @@ const DepartmentCard: React.FC<{
         </div>
         <div className="text-right shrink-0">
           <div className="font-mono text-xs font-bold text-slate-200 tabular-nums">
-            {department.headcount === 0 ? '--' : formatWeeklyWage(department.wageWeekly)}
+            {department.headcount === 0 ? MISSING_VALUE : formatWeeklyWage(department.wageWeekly, currencySymbol)}
           </div>
           <div className="text-micro uppercase tracking-wider text-slate-400">weekly</div>
         </div>
@@ -239,6 +243,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
   saveDate,
   onSelectStaff,
 }) => {
+  const { currencySymbol } = useCurrency();
   const chart: StaffOrgChart = useMemo(
     () => buildStaffOrgChart(staff, saveDate),
     [staff, saveDate]
@@ -253,7 +258,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[
           { label: 'People', value: String(chart.headcount) },
-          { label: 'Weekly wage', value: formatWeeklyWage(chart.wageWeekly) },
+          { label: 'Weekly wage', value: formatWeeklyWage(chart.wageWeekly, currencySymbol) },
           {
             label: 'Heads in place',
             value: `${chart.departments.filter((d) => d.leadSource === 'title').length}/${chart.departments.length}`,

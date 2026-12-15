@@ -10,7 +10,13 @@ import { assertNoRawCaPa, assertNoRetiredFm24Roles } from './analystEvalAssertio
 
 export interface SanityIssue {
   screen: string;
-  rule: 'raw-ca-pa' | 'retired-fm24-role' | 'broken-token' | 'empty-screen' | 'cross-tab-coherence';
+  rule:
+    | 'raw-ca-pa'
+    | 'retired-fm24-role'
+    | 'broken-token'
+    | 'empty-screen'
+    | 'cross-tab-coherence'
+    | 'formatting-contract';
   message: string;
 }
 
@@ -42,6 +48,47 @@ export function assertNoBrokenTokens(text: string): { pass: boolean; reason: str
   return { pass: true, reason: 'No broken or placeholder tokens found.' };
 }
 
+const LEGACY_PW_RE = /\d[\d.,KMBkmb]*\s*p\/w\b/;
+const LOWERCASE_M_CURRENCY_RE = /[£€$]\d+(?:\.\d+)?m\b/;
+const NA_PLACEHOLDER_RE = /\bN\/A\b/;
+const GBP_AMOUNT_RE = /£\d/;
+const EUR_AMOUNT_RE = /€\d/;
+
+/**
+ * Checks rendered screen text against the canonical formatting contract:
+ * - No mixed £ and € monetary amounts on the same screen
+ * - No legacy `p/w` wage suffixes (must use `/wk`)
+ * - No lowercase `m` currency suffix (e.g. `£300m` must be `£300M`)
+ * - No `N/A` missing-value placeholders (must use `--`)
+ */
+export function assertFormattingContract(text: string): { pass: boolean; reason: string } {
+  if (GBP_AMOUNT_RE.test(text) && EUR_AMOUNT_RE.test(text)) {
+    return {
+      pass: false,
+      reason: 'Mixed currency symbols (£ and €) rendered on the same screen.',
+    };
+  }
+  if (LEGACY_PW_RE.test(text)) {
+    return {
+      pass: false,
+      reason: 'Legacy "p/w" wage suffix rendered instead of canonical "/wk".',
+    };
+  }
+  if (LOWERCASE_M_CURRENCY_RE.test(text)) {
+    return {
+      pass: false,
+      reason: 'Lowercase "m" currency suffix rendered instead of uppercase "M".',
+    };
+  }
+  if (NA_PLACEHOLDER_RE.test(text)) {
+    return {
+      pass: false,
+      reason: 'Non-canonical "N/A" missing-value placeholder rendered instead of "--".',
+    };
+  }
+  return { pass: true, reason: 'Rendered text satisfies canonical formatting contract.' };
+}
+
 /** Audits a single rendered screen or detail sheet for text and data sanity. */
 export function auditScreenText(screen: string, text: string): SanityIssue[] {
   const issues: SanityIssue[] = [];
@@ -69,6 +116,11 @@ export function auditScreenText(screen: string, text: string): SanityIssue[] {
   const fm24 = assertNoRetiredFm24Roles(trimmed);
   if (!fm24.pass) {
     issues.push({ screen, rule: 'retired-fm24-role', message: fm24.reason });
+  }
+
+  const formatting = assertFormattingContract(trimmed);
+  if (!formatting.pass) {
+    issues.push({ screen, rule: 'formatting-contract', message: formatting.reason });
   }
 
   return issues;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assertFormattingContract,
   assertNoBrokenTokens,
   auditLoadedSaveScreens,
   auditScreenText,
@@ -49,4 +50,33 @@ test('auditLoadedSaveScreens checks cross-tab club coherence', () => {
   );
   assert.equal(missingClub.length, 1);
   assert.equal(missingClub[0].rule, 'cross-tab-coherence');
+});
+
+test('assertFormattingContract passes canonical copy and flags violations', () => {
+  assert.equal(
+    assertFormattingContract('Club Command Hub · EUR € · €248K/wk · €300M cap · Rating --').pass,
+    true,
+  );
+  assert.equal(
+    assertFormattingContract('Balance €12.4M · Wage bill £140K/wk').pass,
+    false,
+  );
+  assert.equal(
+    assertFormattingContract('Payroll: £10,257 / £10,203 p/w (-£54 p/w)').pass,
+    false,
+  );
+  assert.equal(
+    assertFormattingContract('Market value: Not for sale (£300m cap)').pass,
+    false,
+  );
+  assert.equal(
+    assertFormattingContract('Percentile rank: N/A for this player').pass,
+    false,
+  );
+
+  const issues = auditScreenText(
+    'Recruitment',
+    'Club Recruitment Hub · Balance €12.4M · Player wage £15K/wk · Shortlist',
+  );
+  assert.equal(issues.some((i) => i.rule === 'formatting-contract'), true);
 });

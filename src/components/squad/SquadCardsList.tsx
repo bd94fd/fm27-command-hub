@@ -25,6 +25,7 @@ import {
 } from '../../utils/squadViewHelpers';
 import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
 import { renderColumnValue } from './squadBadges';
+import { useCurrency } from '../../context/CurrencyContext';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { StatusPillOverflow } from '../StatusPillOverflow';
@@ -65,6 +66,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   sortBy = 'position',
 }) => {
   const isMobileViewport = useIsMobileViewport('sm');
+  const { currencySymbol } = useCurrency();
   const completeColumns = resolveCompleteCardColumns(
     cardMetricColumns,
     activePresetId
@@ -144,7 +146,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
         const marketValueText =
           p.marketValueCapped || p.marketValueState === 'capped'
             ? 'Not for sale'
-            : formatCompactCurrency(p.marketValue);
+            : formatCompactCurrency(p.marketValue, currencySymbol);
         const showAppsFooter = !completeColumns.includes('apps');
         const showGoalsFooter = !completeColumns.includes('goalsXg');
         const showValueFooter = !completeColumns.includes('value');
@@ -328,7 +330,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                         {meta.shortLabel}
                       </div>
                       <div className="mt-0.5 text-xs">
-                        {renderColumnValue(row, colId)}
+                        {renderColumnValue(row, colId, currencySymbol)}
                       </div>
                     </div>
                   );

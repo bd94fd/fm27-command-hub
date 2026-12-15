@@ -10,6 +10,7 @@ import React, { useMemo, useState } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { DivisionBenchmarks } from '../../types/fmSave';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { MISSING_VALUE } from '../../utils/formatting';
 import {
   buildPlayerOutputPizzaModel,
   type OutputPizzaBaseline,
@@ -334,7 +335,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                   <span className="text-xs font-mono font-bold text-emerald-300">
                     {activeSlice.percentile !== null
                       ? `${activeSlice.percentile}th pct`
-                      : 'N/A'}
+                      : MISSING_VALUE}
                   </span>
                 </div>
                 <div className="text-2xs text-slate-300 font-mono">

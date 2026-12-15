@@ -19,6 +19,7 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { rankSquadForFm27Role } from '../utils/fm27RoleMatcher';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
+import { useCurrency } from '../context/CurrencyContext';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import {
@@ -63,6 +64,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   players = [],
   initialQuery = '',
 }) => {
+  const { currencySymbol } = useCurrency();
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
   const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<
@@ -569,7 +571,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                                 </div>
                                 <div className="text-2xs font-mono text-slate-400">
                                   {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
-                                  {formatWeeklyWage(m.player.wagePw)}
+                                  {formatWeeklyWage(m.player.wagePw, currencySymbol)}
                                 </div>
                               </div>
                             ))}

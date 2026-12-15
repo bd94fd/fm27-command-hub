@@ -6,6 +6,7 @@ import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { PositionBucketCode } from '../../utils/transferAudit';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import type { PositionalNeed, SquadAudit } from './recruitmentTypes';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface PositionalDepthViewProps {
   audit: SquadAudit;
@@ -28,6 +29,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
   onSelectPlayer,
   onOpenShortlistTarget,
 }) => {
+  const { currencySymbol } = useCurrency();
   return (
     <div className="space-y-3">
       {/* Squad Depth Audit Summary Bar */}
@@ -257,7 +259,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               <span>Age {formatAge(p.age)}</span>
                               <span>·</span>
                               <span className="font-mono tabular-nums">
-                                {formatWeeklyWage(p.wagePw)}
+                                {formatWeeklyWage(p.wagePw, currencySymbol)}
                               </span>
                               {isTeenStarter && (
                                 <span className="rounded-md bg-emerald-500/20 px-1 type-meta font-bold text-emerald-300">
@@ -317,7 +319,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {isStarterQual ? 'Starter Level' : 'Rotation Ready'}
                               </span>
                               <span className="type-meta font-mono text-slate-400">
-                                {formatWeeklyWage(p.wagePw)}
+                                {formatWeeklyWage(p.wagePw, currencySymbol)}
                               </span>
                             </div>
                           </div>

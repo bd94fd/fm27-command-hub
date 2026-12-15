@@ -10,7 +10,9 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
 import type { LoanWatchSummary } from '../../utils/loanWatch';
-import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
+import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
+import { formatAge } from '../../utils/squadViewHelpers';
 import { LoanWatchSection } from './LoanWatchSection';
 
 interface LoanStrategyViewProps {
@@ -33,6 +35,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   loanWatch,
   onSelectPlayerById,
 }) => {
+  const { currencySymbol } = useCurrency();
   const { loanAdvice, leagueLevelCalibration, tierBenchmarks } = audit;
   const loanCandidatesCount = scoutedTargets.filter((t) => t.isLoanCandidate).length;
 
@@ -152,7 +155,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             Your core 4-3-3 positional depth is already covered internally for{' '}
             <strong>{leagueLevelCalibration.competitionName}</strong>. Only add an
             incoming loanee if a higher-tier U21 becomes available at{' '}
-            <strong>£0 fee / 0% wage share</strong> and clearly beats your{' '}
+            <strong>{formatExactMoney(0, currencySymbol)} fee / 0% wage share</strong> and clearly beats your{' '}
             <strong>
               {tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor
             </strong>{' '}
@@ -289,7 +292,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                       </span>
                     </button>
                     <span className="font-mono font-bold text-amber-300 shrink-0">
-                      {formatWeeklyWage(item.player.wagePw)}
+                      {formatWeeklyWage(item.player.wagePw, currencySymbol)}
                     </span>
                   </div>
                 ))}

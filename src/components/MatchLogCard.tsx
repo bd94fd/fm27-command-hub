@@ -13,6 +13,7 @@ import {
   formatMatchScoreBadgeLabel,
   getCupOutcomeNote,
 } from '../utils/matchScopeHelpers';
+import { MISSING_VALUE } from '../utils/formatting';
 
 interface MatchLogCardProps {
   match: MatchLogEntry;
@@ -209,7 +210,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasXg
                   ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}`
-                  : '—'}
+                  : MISSING_VALUE}
               </div>
             </div>
 
@@ -224,7 +225,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                         ? ` vs ${m.shotsAgainst}`
                         : ''
                     }`
-                  : '—'}
+                  : MISSING_VALUE}
               </div>
             </div>
 
@@ -237,7 +238,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   ? `${Number(m.possession).toFixed(
                       Number.isInteger(m.possession) ? 0 : 1
                     )}%`
-                  : '—'}
+                  : MISSING_VALUE}
               </div>
             </div>
 
@@ -246,7 +247,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 Pass Acc.
               </div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
-                {m.passCompletion !== null ? `${m.passCompletion}%` : '—'}
+                {m.passCompletion !== null ? `${m.passCompletion}%` : MISSING_VALUE}
               </div>
             </div>
           </div>

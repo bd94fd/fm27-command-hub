@@ -25,6 +25,8 @@ import {
   formatDynamicCurrency,
   computeDynamicScatterScale,
 } from './chartScaleHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
+import { MISSING_VALUE } from '../../utils/formatting';
 
 type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 
@@ -80,7 +82,7 @@ const SCATTER_PRESETS: Array<{
   {
     key: 'valueEfficiency',
     label: 'Rating vs Weekly Wage',
-    xLabel: 'Weekly Wage (£)',
+    xLabel: 'Weekly Wage',
     yLabel: 'Avg Rating',
     quadrantTopRight: 'Paid Leaders',
     quadrantBottomLeft: 'Low-Wage Underperformers',
@@ -92,6 +94,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   selectedPlayerId = null,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const isMobile = useCompactChartViewport();
   const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
   const viewTogglePrefix = useId();
@@ -122,8 +125,12 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   }, [players, posGroup, preset]);
 
   const dynamicScale = useMemo(
-    () => computeDynamicScatterScale(filtered.length > 0 ? filtered : players),
-    [filtered, players]
+    () =>
+      computeDynamicScatterScale(
+        filtered.length > 0 ? filtered : players,
+        currencySymbol
+      ),
+    [currencySymbol, filtered, players]
   );
 
   const activePreset = SCATTER_PRESETS.find((p) => p.key === preset) ?? SCATTER_PRESETS[0];
@@ -184,13 +191,15 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const formatVal = (val: number, axis: 'x' | 'y') => {
     if (preset === 'ageValue') {
       if (axis === 'x') return `${Math.round(val)}y`;
-      if (dynamicScale.metric === 'wagePw' && val <= 0) return '--';
+      if (dynamicScale.metric === 'wagePw' && val <= 0) return MISSING_VALUE;
       return dynamicScale.formatTick(val);
     }
     if (preset === 'transitionEngine') return `${Math.round(val)}`;
     if (preset === 'valueEfficiency') {
-      if (axis === 'x') return val > 0 ? formatDynamicCurrency(val, 'wagePw') : '--';
-      return val > 0 ? val.toFixed(2) : '--';
+      if (axis === 'x') {
+        return val > 0 ? formatDynamicCurrency(val, 'wagePw', currencySymbol) : MISSING_VALUE;
+      }
+      return val > 0 ? val.toFixed(2) : MISSING_VALUE;
     }
     return val.toFixed(2);
   };

@@ -21,6 +21,7 @@ import {
   TacticSlotAssignment,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { MISSING_VALUE } from '../utils/formatting';
 import {
   applyDictionaryMerge,
   buildRoleCoreKey,
@@ -294,7 +295,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       );
       const snap: CompactBinaryDiffSnapshot = {
         label: `${parsed.meta.gameDateDmy || 'Compare'} · ${file.name}`,
-        inGameDate: parsed.meta.gameDateDmy || 'Unknown',
+        inGameDate: parsed.meta.gameDateDmy || MISSING_VALUE,
         fmBuild: parsed.meta.build,
         tactics: parsed.tactics || [],
         binaryForensics: parsed.binaryForensics ?? null,

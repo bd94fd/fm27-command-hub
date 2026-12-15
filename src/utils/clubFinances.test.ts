@@ -156,6 +156,35 @@ test('computeSquadWageSubtotal labels a partial sum and never claims club payrol
 
   assert.equal(computeSquadWageSubtotal([]).label, '--');
   assert.equal(computeSquadWageSubtotal(null).label, '--');
+  assert.equal(computeSquadWageSubtotal([1200, 800], '€').label, '€2,000/wk');
+});
+
+test('parseWageSpendTriple scales K/M suffixes and supports both /wk and legacy p/w', () => {
+  const euroCompact = parseWageSpendTriple('€248K / €273.8K/wk (+€25.8K/wk)');
+  assert.equal(euroCompact.payroll, 248_000);
+  assert.equal(euroCompact.budget, 273_800);
+
+  const singleCompact = parseWageSpendTriple('€248K/wk');
+  assert.equal(singleCompact.payroll, 248_000);
+  assert.equal(singleCompact.budget, null);
+
+  const millionCompact = parseWageSpendTriple('£1.2M / £1.5M/wk');
+  assert.equal(millionCompact.payroll, 1_200_000);
+  assert.equal(millionCompact.budget, 1_500_000);
+
+  const legacyPw = parseWageSpendTriple('£10,257 / £10,203 p/w (-£54 p/w)');
+  assert.equal(legacyPw.payroll, 10_257);
+  assert.equal(legacyPw.budget, 10_203);
+
+  assert.equal(
+    formatWageComplianceSummary(248_000, 273_800, '€'),
+    '€248,000 / €273,800/wk (+€25,800/wk)'
+  );
+  assert.equal(
+    formatWageComplianceSummary(10_257, 10_203, '£'),
+    '£10,257 / £10,203/wk (-£54/wk)'
+  );
+  assert.equal(formatWageComplianceSummary(null, null, '€'), '--');
 });
 
 test('buildClubFinancesPanel assembles cash, payroll, and sponsorship rows', () => {

@@ -9,6 +9,7 @@ import {
   resolveCanonicalClubFinances,
   WageComplianceSeverity,
 } from './clubFinances';
+import { resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { formatAge, formatWeeklyWage } from './squadViewHelpers';
 import {
   parseContractDate as parseContractDateShared,
@@ -45,6 +46,7 @@ export interface ClubFinancialInput {
   balanceLabel?: string;
   wageSpendLabel?: string;
   monthlyBurnRate?: number | null;
+  currencySymbol?: CurrencySymbol;
 }
 
 export interface ClubLeagueContextInput {
@@ -579,6 +581,9 @@ export function buildSquadTransferAudit(
   );
 
   // Single canonical financial source of truth
+  const resolvedCurrency =
+    finances?.currencySymbol ??
+    resolveCurrencySymbol(finances?.balanceLabel, finances?.wageSpendLabel);
   const canonicalFinances = resolveCanonicalClubFinances({
     financesBalance: finances?.balanceNum ?? null,
     balanceLabel: finances?.balanceLabel ?? null,
@@ -596,6 +601,7 @@ export function buildSquadTransferAudit(
         : null,
     wageSpendLabel: finances?.wageSpendLabel ?? null,
     transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
+    currencySymbol: resolvedCurrency,
   });
 
   const balanceNum = canonicalFinances.balanceNum;

@@ -5,6 +5,7 @@ import type {
   SquadSummaryStats,
 } from '../../utils/squadViewHelpers';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface SquadSummaryStripProps {
   summary: SquadSummaryStats;
@@ -15,6 +16,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
   summary,
   setAvailabilityFilter,
 }) => {
+  const { currencySymbol } = useCurrency();
   return (
     <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-x-3 gap-y-1 text-micro text-slate-500 dark:text-slate-400 px-0.5">
       <div className="flex items-center gap-x-2.5 font-mono whitespace-nowrap shrink-0">
@@ -34,7 +36,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
           <span>
             Wages{' '}
             <strong className="text-slate-800 dark:text-slate-200">
-              {formatWeeklyWage(summary.totalWagePw)}
+              {formatWeeklyWage(summary.totalWagePw, currencySymbol)}
             </strong>
           </span>
         )}

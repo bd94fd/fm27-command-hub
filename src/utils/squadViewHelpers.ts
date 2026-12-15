@@ -1,9 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
-import {
-  MISSING_VALUE,
-  isPlaceholderValue,
-} from './displayValue';
-import { formatClubMoney } from './clubFinances';
+import { isPlaceholderValue } from './displayValue';
 
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
 import {
@@ -411,26 +407,10 @@ export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));
 }
 
-export function formatCompactCurrency(value?: number | null): string {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return MISSING_VALUE;
-  }
-  return formatClubMoney(value);
-}
-
-/**
- * The ONE weekly wage formatter (squad cards, detail modals, compare views and the Analyst).
- * `clubFinances.formatWeeklyWage` was deleted so this cannot drift again.
- */
-export function formatWeeklyWage(wagePw?: number | null): string {
-  if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
-    return MISSING_VALUE;
-  }
-  if (wagePw >= 1000) {
-    return `£${(wagePw / 1000).toFixed(wagePw >= 10_000 ? 1 : 2)}K/wk`;
-  }
-  return `£${Math.round(wagePw)}/wk`;
-}
+export {
+  formatCompactCurrency,
+  formatWeeklyWage,
+} from './formatting';
 
 export function parseAppsCount(apps?: string): number {
   if (!apps) return 0;

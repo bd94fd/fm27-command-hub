@@ -18,6 +18,7 @@ import { buildPlayerRoleChartProfile } from '../../utils/playerRoleChartProfile'
 import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
 import type { DivisionBenchmarks } from '../../types/fmSave';
+import { MISSING_VALUE } from '../../utils/formatting';
 
 export interface EngineTabProps {
   player: PlayerRecord;
@@ -126,7 +127,7 @@ export function EngineTab({
           label="Aerial Reach"
           value={`+${analysis.physical.jumpHeightMeters} m`}
           valueClassName="text-amber-300"
-          sublabel={`Jump ${a.jumpingReach}/20 · Head ${a.heading ?? '—'}/20`}
+          sublabel={`Jump ${a.jumpingReach}/20 · Head ${a.heading ?? MISSING_VALUE}/20`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />
         <KpiTile
@@ -144,7 +145,7 @@ export function EngineTab({
             <>
               {analysis.physical.durability.stamina}
               <span className="text-xs sm:text-sm font-normal text-slate-400"> / </span>
-              {analysis.physical.durability.naturalFitness ?? '—'}
+              {analysis.physical.durability.naturalFitness ?? MISSING_VALUE}
             </>
           }
           valueClassName="text-slate-100"

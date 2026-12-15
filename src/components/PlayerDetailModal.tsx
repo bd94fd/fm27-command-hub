@@ -32,15 +32,20 @@ import {
   formatAge,
   formatContractExpiry,
   formatNation,
-  formatWeeklyWage,
 } from '../utils/squadViewHelpers';
+import {
+  MISSING_VALUE,
+  formatCappedMarketValueLabel,
+  formatCompactMoney,
+  formatWeeklyWage,
+} from '../utils/formatting';
+import { useCurrency } from '../context/CurrencyContext';
 import {
   analyzePlayerCard,
   getPrimaryPositionCode,
   getRealShirtNumber,
 } from '../utils/playerCardAnalysis';
 import { isSuspensionActiveForCompetition } from '../utils/bestXiSolver';
-import { formatDynamicCurrency } from './charts/chartScaleHelpers';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import { MetaRatingBadge } from './meta/MetaRatingBadge';
 import { StatusPillOverflow } from './StatusPillOverflow';
@@ -124,6 +129,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onToggleTrack,
   onAddToShortlist,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const [mobileAttrGroup, setMobileAttrGroup] = useState<'all' | 'primary' | 'mental' | 'physical'>('all');
   const [selectedIpRole, setSelectedIpRole] = useState<string>('');
@@ -407,7 +413,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               items={squadPlayers.map((p) => ({
                 id: p.id,
                 name: p.name,
-                subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw)} · exp ${formatContractExpiry(p.expires)}`,
+                subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw, currencySymbol)} · exp ${formatContractExpiry(p.expires)}`,
                 badge: `${p.ability.toFixed(1)}★`,
               }))}
               currentId={player.id}
@@ -540,7 +546,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 }
 
                 if (dual.bestInPossession || dual.bestOutOfPossession) {
-                  const dualText = `IP ${dual.bestInPossession?.name ?? '--'} · OOP ${dual.bestOutOfPossession?.name ?? '--'}`;
+                  const dualText = `IP ${dual.bestInPossession?.name ?? MISSING_VALUE} · OOP ${dual.bestOutOfPossession?.name ?? MISSING_VALUE}`;
                   headerPills.push({
                     id: 'dual-phase',
                     label: dualText,
@@ -605,15 +611,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 {formatFootLabel(player)}
                 {player.heightCm ? ` · ${player.heightCm} cm` : ''}
                 <span className="hidden sm:inline"> · {player.personality}</span> ·{' '}
-                {formatWeeklyWage(player.wagePw)}
+                {formatWeeklyWage(player.wagePw, currencySymbol)}
                 <span className="hidden sm:inline">
                   {' '}
                   (exp {formatContractExpiry(player.expires)})
                 </span>
                 {player.marketValueCapped || player.marketValueState === 'capped'
-                  ? ' · £300m cap'
+                  ? ` · ${formatCappedMarketValueLabel(currencySymbol, 'short')}`
                   : typeof player.marketValue === 'number' && player.marketValue > 0
-                    ? ` · ${formatDynamicCurrency(player.marketValue, 'marketValue')}`
+                    ? ` · ${formatCompactMoney(player.marketValue, currencySymbol)}`
                     : ''}
               </p>
             </div>

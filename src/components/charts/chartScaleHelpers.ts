@@ -1,4 +1,11 @@
 import type { PlayerRecord } from '../../types/fm27';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatCompactMoney,
+  formatCompactWeeklyWage,
+  formatExactWeeklyWage,
+  type CurrencySymbol,
+} from '../../utils/formatting';
 
 export interface DynamicScatterScale {
   metric: 'marketValue' | 'wagePw';
@@ -11,18 +18,16 @@ export interface DynamicScatterScale {
 
 export function formatDynamicCurrency(
   value: number,
-  metric: 'marketValue' | 'wagePw'
+  metric: 'marketValue' | 'wagePw',
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
 ): string {
   const safe = Math.max(0, Math.round(value));
-  const suffix = metric === 'wagePw' ? '/wk' : '';
-  if (safe >= 1_000_000) {
-    return `£${(safe / 1_000_000).toFixed(safe >= 10_000_000 ? 1 : 2)}M${suffix}`;
+  if (metric === 'wagePw') {
+    return safe > 0
+      ? formatCompactWeeklyWage(safe, currencySymbol)
+      : formatExactWeeklyWage(0, currencySymbol);
   }
-  if (safe >= 1_000) {
-    const k = safe / 1_000;
-    return `£${k >= 100 ? Math.round(k) : Number(k.toFixed(1))}K${suffix}`;
-  }
-  return `£${safe.toLocaleString()}${suffix}`;
+  return formatCompactMoney(safe, currencySymbol);
 }
 
 /**
@@ -32,7 +37,8 @@ export function formatDynamicCurrency(
  * ZERO hardcoded €40M / €100M floors.
  */
 export function computeDynamicScatterScale(
-  players: PlayerRecord[]
+  players: PlayerRecord[],
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
 ): DynamicScatterScale {
   const validMarketValues = players
     .map((p) =>
@@ -76,6 +82,6 @@ export function computeDynamicScatterScale(
     minY: 0,
     maxY: cleanMax,
     ticks,
-    formatTick: (v: number) => formatDynamicCurrency(v, metric),
+    formatTick: (v: number) => formatDynamicCurrency(v, metric, currencySymbol),
   };
 }

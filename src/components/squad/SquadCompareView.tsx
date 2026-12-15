@@ -9,6 +9,8 @@ import { MobileSheetFrame } from '../MobileSheetFrame';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { MISSING_VALUE } from '../../utils/formatting';
+import { useCurrency } from '../../context/CurrencyContext';
 import { buildHeadToHeadComparison } from '../../utils/headToHeadComparison';
 import { buildMultiPlayerComparison } from '../../utils/playerComparisonEngine';
 import {
@@ -42,6 +44,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   setCompareBId,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<UnifiedCompareTab>('h2h');
   const compareTablist = useRovingTablist<UnifiedCompareTab>({
     items: COMPARE_TABS.map((tab) => tab.id),
@@ -176,12 +179,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       {comparePlayerA.position}
                     </span>
                     <span className="text-slate-500">·</span>
-                    <span>{comparePlayerA.age > 0 ? `${comparePlayerA.age}y` : '--'}</span>
+                    <span>{comparePlayerA.age > 0 ? `${comparePlayerA.age}y` : MISSING_VALUE}</span>
                     <span className="text-slate-500">·</span>
                     <span>{comparePlayerA.ability.toFixed(1)}★</span>
                     <span className="text-slate-500">·</span>
                     <span className="text-slate-200 whitespace-nowrap">
-                      {formatWeeklyWage(comparePlayerA.wagePw)}
+                      {formatWeeklyWage(comparePlayerA.wagePw, currencySymbol)}
                     </span>
                   </div>
                 )}
@@ -227,12 +230,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       {comparePlayerB.position}
                     </span>
                     <span className="text-slate-500">·</span>
-                    <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : '--'}</span>
+                    <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : MISSING_VALUE}</span>
                     <span className="text-slate-500">·</span>
                     <span>{comparePlayerB.ability.toFixed(1)}★</span>
                     <span className="text-slate-500">·</span>
                     <span className="text-slate-200 whitespace-nowrap">
-                      {formatWeeklyWage(comparePlayerB.wagePw)}
+                      {formatWeeklyWage(comparePlayerB.wagePw, currencySymbol)}
                     </span>
                   </div>
                 )}
@@ -257,7 +260,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     </span>
                     <span className="text-2xs font-mono text-slate-400 shrink-0">
                       {comparePlayerC.position} · {comparePlayerC.ability.toFixed(1)}★ ·{' '}
-                      {formatWeeklyWage(comparePlayerC.wagePw)}
+                      {formatWeeklyWage(comparePlayerC.wagePw, currencySymbol)}
                     </span>
                   </div>
                   <ChevronDown
@@ -544,8 +547,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{p.name}</div>
                           <div className="text-2xs font-mono text-slate-400">
-                            {p.position} · {p.age > 0 ? `${p.age}y` : '--'} ·{' '}
-                            {formatWeeklyWage(p.wagePw)}
+                            {p.position} · {p.age > 0 ? `${p.age}y` : MISSING_VALUE} ·{' '}
+                            {formatWeeklyWage(p.wagePw, currencySymbol)}
                           </div>
                         </div>
                         <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
@@ -580,8 +583,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{p.name}</div>
                           <div className="text-2xs font-mono text-slate-400">
-                            {p.position} · {p.age > 0 ? `${p.age}y` : '--'} ·{' '}
-                            {formatWeeklyWage(p.wagePw)}
+                            {p.position} · {p.age > 0 ? `${p.age}y` : MISSING_VALUE} ·{' '}
+                            {formatWeeklyWage(p.wagePw, currencySymbol)}
                           </div>
                         </div>
                         <span className="text-xs font-mono font-bold text-amber-300 shrink-0">

@@ -35,6 +35,7 @@ import type { PersistedCustomSlot } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
+import { MISSING_VALUE, resolveCurrencySymbol } from '../../utils/formatting';
 import type {
   ClubFinancialInput,
   ClubLeagueContextInput,
@@ -59,6 +60,10 @@ export function buildClubFinancialInput(
           null,
         monthlyBurnRate:
           hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+        currencySymbol: resolveCurrencySymbol(
+          hydratedFmSave?.balanceLabel,
+          hydratedFmSave?.wageComplianceLabel
+        ),
       }
     : null;
 }
@@ -278,7 +283,7 @@ export function AppMainContent(props: AppMainContentProps) {
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
     (summary.played > 0
       ? `${summary.played} GP · ${summary.wins}W-${summary.draws}D-${summary.losses}L · ${summary.points} Pts`
-      : '--');
+      : MISSING_VALUE);
 
   const swipeAnimClass =
     swipeTransition?.direction === 'next'

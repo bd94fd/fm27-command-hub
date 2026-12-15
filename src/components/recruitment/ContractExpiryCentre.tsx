@@ -5,7 +5,14 @@ import type {
   ContractCentreSummary,
   ContractDecision,
 } from '../../utils/contractExpiryCentre';
-import { formatCompactCurrency, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { useCurrency } from '../../context/CurrencyContext';
+import {
+  CAPPED_MARKET_VALUE_MILLIONS,
+  MISSING_VALUE,
+  formatCompactCurrency,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from '../../utils/formatting';
 import {
   CONTRACT_EXPIRY_SORT_OPTIONS,
   ContractExpiryKindFilter,
@@ -30,7 +37,8 @@ const DECISION_LABELS: Array<{ id: ContractDecision; label: string; active: stri
   { id: 'release', label: 'Release', active: 'bg-rose-500/25 text-rose-200 border-rose-400/60' },
 ];
 
-const money = (value: number): string => `${formatCompactCurrency(value)}/wk`;
+const money = (value: number, currencySymbol: CurrencySymbol): string =>
+  `${formatCompactCurrency(value, currencySymbol)}/wk`;
 
 /** A phone should not scroll past thirty rows to reach the rest of the Contracts view. */
 const COLLAPSED_ROW_COUNT = 6;
@@ -40,7 +48,7 @@ const urgencyBadge = (row: ContractCentreRow): { text: string; cls: string } => 
     return { text: 'Expired', cls: 'border-rose-500/45 bg-rose-500/15 text-rose-300' };
   }
   const months = row.monthsLeft;
-  const text = months === null ? 'Unknown' : `${months} month${months === 1 ? '' : 's'}`;
+  const text = months === null ? MISSING_VALUE : `${months} month${months === 1 ? '' : 's'}`;
   return row.urgency === 'critical'
     ? { text, cls: 'border-rose-500/45 bg-rose-500/15 text-rose-300' }
     : { text, cls: 'border-amber-500/45 bg-amber-500/15 text-amber-300' };
@@ -52,6 +60,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   onSelectPlayer,
   onClearAll,
 }) => {
+  const { currencySymbol } = useCurrency();
   const plannedCount = summary.renewedCount + summary.soldCount + summary.releasedCount;
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -146,25 +155,25 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               {
                 id: 'wage-at-risk',
                 label: 'Wage at risk',
-                value: money(summary.weeklyWageAtRisk),
+                value: money(summary.weeklyWageAtRisk, currencySymbol),
                 valueClassName: 'text-amber-600 dark:text-amber-300',
               },
               {
                 id: 'kept-renewed',
                 label: 'Kept if renewed',
-                value: money(summary.renewedWeeklyWage),
+                value: money(summary.renewedWeeklyWage, currencySymbol),
                 valueClassName: 'text-slate-800 dark:text-slate-100',
               },
               {
                 id: 'freed-sold',
                 label: 'Freed if sold or released',
-                value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage),
+                value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage, currencySymbol),
                 valueClassName: 'text-emerald-600 dark:text-emerald-300',
               },
               {
                 id: 'fees-recover',
                 label: 'Fees to recover',
-                value: formatCompactCurrency(summary.soldValue),
+                value: formatCompactCurrency(summary.soldValue, currencySymbol),
                 valueClassName: 'text-sky-600 dark:text-sky-300',
               },
             ]}
@@ -173,11 +182,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {summary.undecidedCount === 0
               ? 'Every expiring contract has a plan.'
-              : `${summary.undecidedCount} still undecided, worth ${money(summary.undecidedWeeklyWage)}.`}
+              : `${summary.undecidedCount} still undecided, worth ${money(summary.undecidedWeeklyWage, currencySymbol)}.`}
             {summary.wageUnknownCount > 0 &&
               ` ${summary.wageUnknownCount} contract${summary.wageUnknownCount === 1 ? ' has' : 's have'} no readable wage, so the totals leave ${summary.wageUnknownCount === 1 ? 'it' : 'them'} out.`}
             {summary.cappedValueCount > 0 &&
-              ` ${summary.cappedValueCount} value${summary.cappedValueCount === 1 ? ' is' : 's are'} at the save's 300m ceiling, so the fee total is a minimum.`}
+              ` ${summary.cappedValueCount} value${summary.cappedValueCount === 1 ? ' is' : 's are'} at the save's ${currencySymbol}${CAPPED_MARKET_VALUE_MILLIONS}M ceiling, so the fee total is a minimum.`}
           </p>
 
           <CompactListToolbar
@@ -255,11 +264,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                          {formatWeeklyWage(row.weeklyWage)}
+                          {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
                         {row.marketValue !== null && (
                           <div className="font-mono text-2xs text-slate-500 dark:text-slate-400 tabular-nums">
-                            {formatCompactCurrency(row.marketValue)}
+                            {formatCompactCurrency(row.marketValue, currencySymbol)}
                             {row.marketValueCapped ? '+' : ''}
                           </div>
                         )}

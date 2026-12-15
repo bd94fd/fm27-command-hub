@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatAnnualMoney,
+  formatCappedMarketValueLabel,
+  formatClubMoney,
+  formatCompactCurrency,
+  formatCompactMoney,
+  formatCompactWeeklyWage,
+  formatCurrencyBadge,
+  formatDisplayValue,
+  formatExactMoney,
+  formatExactWeeklyWage,
+  formatMarketValue,
+  formatSignedClubMoney,
+  formatSignedMoneyDelta,
+  formatSignedWeeklyWageDelta,
+  formatWeeklyAmount,
+  formatWeeklyWage,
+  getCurrencyCode,
+  resolveCurrencySymbol,
+} from './formatting';
+import { formatDynamicCurrency } from '../components/charts/chartScaleHelpers';
+
+test('resolveCurrencySymbol detects €, $, £ from save labels and falls back to £', () => {
+  assert.equal(resolveCurrencySymbol('€12.4M', '€248K/wk'), '€');
+  assert.equal(resolveCurrencySymbol('EUR 12.4M'), '€');
+  assert.equal(resolveCurrencySymbol(null, '$45K/wk'), '$');
+  assert.equal(resolveCurrencySymbol('USD 45K'), '$');
+  assert.equal(resolveCurrencySymbol('£142K'), '£');
+  assert.equal(resolveCurrencySymbol('GBP 142K'), '£');
+  assert.equal(resolveCurrencySymbol('', undefined, null, '--'), DEFAULT_CURRENCY_SYMBOL);
+});
+
+test('getCurrencyCode and formatCurrencyBadge map currency symbols cleanly', () => {
+  assert.equal(getCurrencyCode('€'), 'EUR');
+  assert.equal(getCurrencyCode('$'), 'USD');
+  assert.equal(getCurrencyCode('£'), 'GBP');
+  assert.equal(getCurrencyCode(), 'GBP');
+  assert.equal(formatCurrencyBadge('€'), 'EUR €');
+  assert.equal(formatCurrencyBadge('$'), 'USD $');
+  assert.equal(formatCurrencyBadge('£'), 'GBP £');
+  assert.equal(formatCurrencyBadge(), 'GBP £');
+});
+
+test('formatExactMoney and formatAnnualMoney format whole numbers with symbol and handle missing values', () => {
+  assert.equal(formatExactMoney(12500, '€'), '€12,500');
+  assert.equal(formatExactMoney(-12500, '£'), '-£12,500');
+  assert.equal(formatExactMoney(0, '€'), '€0');
+  assert.equal(formatExactMoney(null, '€'), MISSING_VALUE);
+  assert.equal(formatExactMoney(undefined, '€'), MISSING_VALUE);
+  assert.equal(formatExactMoney(Number.NaN, '€'), MISSING_VALUE);
+
+  assert.equal(formatAnnualMoney(520_000, '€'), '€520,000/yr');
+  assert.equal(formatAnnualMoney(null, '€'), MISSING_VALUE);
+});
+
+test('formatCompactWeeklyWage / formatWeeklyWage formats weekly wages with /wk and respects currency symbol', () => {
+  assert.equal(formatWeeklyWage(248_000, '€'), '€248.0K/wk');
+  assert.equal(formatCompactWeeklyWage(4_500, '€'), '€4.50K/wk');
+  assert.equal(formatWeeklyWage(12_500, '€'), '€12.5K/wk');
+  assert.equal(formatWeeklyWage(850, '€'), '€850/wk');
+  assert.equal(formatWeeklyWage(0, '€'), MISSING_VALUE);
+  assert.equal(formatWeeklyWage(-50, '£'), MISSING_VALUE);
+  assert.equal(formatWeeklyWage(null, '£'), MISSING_VALUE);
+  assert.equal(formatWeeklyWage(undefined), MISSING_VALUE);
+});
+
+test('formatExactWeeklyWage and formatSignedWeeklyWageDelta format exact, compact, and signed weekly amounts', () => {
+  assert.equal(formatExactWeeklyWage(10_257, '£'), '£10,257/wk');
+  assert.equal(formatExactWeeklyWage(248_000, '€'), '€248,000/wk');
+  assert.equal(formatExactWeeklyWage(0, '€'), '€0/wk');
+  assert.equal(formatExactWeeklyWage(null, '€'), MISSING_VALUE);
+
+  assert.equal(formatSignedWeeklyWageDelta(12_000, '€'), '+€12,000/wk');
+  assert.equal(formatSignedWeeklyWageDelta(-5_500, '€'), '-€5,500/wk');
+  assert.equal(formatSignedWeeklyWageDelta(12_500, '€', 'compact'), '+€12.5K/wk');
+  assert.equal(formatSignedWeeklyWageDelta(-5_500, '€', 'compact'), '-€5.50K/wk');
+  assert.equal(formatSignedWeeklyWageDelta(0, '£'), '£0/wk');
+  assert.equal(formatSignedWeeklyWageDelta(null, '£'), MISSING_VALUE);
+});
+
+test('formatCompactMoney, formatCompactCurrency, and formatSignedMoneyDelta respect currency symbol', () => {
+  assert.equal(formatCompactMoney(-749_000, '€'), '-€749K');
+  assert.equal(formatSignedMoneyDelta(-25_000, '€'), '-€25K');
+  assert.equal(formatSignedMoneyDelta(1_500_000, '£'), '+£1.50M');
+
+  assert.equal(formatCompactCurrency(12_500_000, '€'), '€12.50M');
+  assert.equal(formatCompactCurrency(1_500_000, '£'), '£1.50M');
+  assert.equal(formatCompactCurrency(450_000, '€'), '€450K');
+  assert.equal(formatCompactCurrency(750, '$'), '$750');
+  assert.equal(formatCompactCurrency(-1, '€'), MISSING_VALUE);
+  assert.equal(formatCompactCurrency(null, '£'), MISSING_VALUE);
+});
+
+test('formatCappedMarketValueLabel and formatMarketValue emit uppercase M and respect currency symbol', () => {
+  assert.equal(formatCappedMarketValueLabel('€'), 'Not for sale (€300M cap)');
+  assert.equal(formatCappedMarketValueLabel('£', 'short'), '£300M cap');
+  assert.equal(
+    formatCappedMarketValueLabel('$', 'tooltip'),
+    "Stored at FM27's $300M ceiling (Not for sale / placeholder valuation)"
+  );
+  assert.equal(formatCappedMarketValueLabel(), 'Not for sale (£300M cap)');
+
+  assert.equal(formatMarketValue(300_000_000, { capped: true, currencySymbol: '€' }), 'Not for sale (€300M cap)');
+  assert.equal(formatMarketValue(300_000_000, { capped: true, currencySymbol: '€', capVariant: 'short' }), '€300M cap');
+  assert.equal(formatMarketValue(14_250_000, { currencySymbol: '€' }), '€14.25M');
+  assert.equal(formatMarketValue(null, { currencySymbol: '€' }), MISSING_VALUE);
+  assert.equal(formatMarketValue(-5, { currencySymbol: '€' }), MISSING_VALUE);
+});
+
+test('formatDisplayValue normalizes empty and placeholder tokens to MISSING_VALUE', () => {
+  assert.equal(formatDisplayValue('  Ready  '), 'Ready');
+  assert.equal(formatDisplayValue(42), '42');
+  assert.equal(formatDisplayValue(Number.NaN), MISSING_VALUE);
+  assert.equal(formatDisplayValue(null), MISSING_VALUE);
+  assert.equal(formatDisplayValue(undefined), MISSING_VALUE);
+  assert.equal(formatDisplayValue('N/A'), MISSING_VALUE);
+  assert.equal(formatDisplayValue('—'), MISSING_VALUE);
+  assert.equal(formatDisplayValue(''), MISSING_VALUE);
+});
+
+test('formatDynamicCurrency scales chart axes with uppercase suffixes and currency symbol', () => {
+  assert.equal(formatDynamicCurrency(0, 'marketValue', '€'), '€0');
+  assert.equal(formatDynamicCurrency(5_000_000, 'marketValue', '€'), '€5.00M');
+  assert.equal(formatDynamicCurrency(2_500_000, 'marketValue', '€'), '€2.50M');
+  assert.equal(formatDynamicCurrency(750_000, 'marketValue', '€'), '€750K');
+  assert.equal(formatDynamicCurrency(500, 'marketValue', '€'), '€500');
+
+  assert.equal(formatDynamicCurrency(0, 'wagePw', '£'), '£0/wk');
+  assert.equal(formatDynamicCurrency(50_000, 'wagePw', '€'), '€50.0K/wk');
+  assert.equal(formatDynamicCurrency(2_500, 'wagePw', '€'), '€2.50K/wk');
+  assert.equal(formatDynamicCurrency(600, 'wagePw', '€'), '€600/wk');
+});
+
+test('re-exported moneyFormat helpers remain available from formatting.ts', () => {
+  assert.equal(formatClubMoney(1_500_000, '€'), '€1.50M');
+  assert.equal(formatWeeklyAmount(10_257, '£'), '£10,257/wk');
+  assert.equal(formatSignedClubMoney(-25_000, '€'), '-€25K');
+});

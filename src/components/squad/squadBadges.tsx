@@ -1,11 +1,14 @@
 import React from 'react';
 import type { EnrichedSquadRow, SquadColumnId } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/squadViewHelpers';
 import {
-  formatCompactCurrency,
-  formatAge,
-  formatWeeklyWage,
+  DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
-} from '../../utils/squadViewHelpers';
+  formatCappedMarketValueLabel,
+  formatCompactCurrency,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from '../../utils/formatting';
 import {
   getAvailabilityTone,
   getDurabilityTone,
@@ -35,7 +38,11 @@ export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): s
   }
 }
 
-export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): React.ReactNode {
+export function renderColumnValue(
+  row: EnrichedSquadRow,
+  colId: SquadColumnId,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL
+): React.ReactNode {
   const p = row.player;
   const attrs = p.attributes;
 
@@ -329,7 +336,7 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
     case 'wage':
       return (
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-          {formatWeeklyWage(p.wagePw)}
+          {formatWeeklyWage(p.wagePw, currencySymbol)}
         </span>
       );
     case 'expiry':
@@ -356,7 +363,7 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
         return (
           <span
             className="font-mono text-micro text-amber-600 dark:text-amber-300 whitespace-nowrap"
-            title="Stored at FM27's £300m ceiling (Not for sale / placeholder valuation)"
+            title={formatCappedMarketValueLabel(currencySymbol, 'tooltip')}
           >
             Not for sale
           </span>
@@ -364,7 +371,7 @@ export function renderColumnValue(row: EnrichedSquadRow, colId: SquadColumnId): 
       }
       return (
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-          {formatCompactCurrency(p.marketValue)}
+          {formatCompactCurrency(p.marketValue, currencySymbol)}
         </span>
       );
     case 'status':

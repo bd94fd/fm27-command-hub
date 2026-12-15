@@ -19,7 +19,13 @@ import type { ActiveComparison } from '../recruitment/recruitmentTypes';
 import { isScoutTargetTracked } from '../../services/fmStorage';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
-import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatAge } from '../../utils/squadViewHelpers';
+import {
+  MISSING_VALUE,
+  formatSignedWeeklyWageDelta,
+  formatWeeklyWage,
+} from '../../utils/formatting';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   buildHeadToHeadAnalystPrompt,
   buildHeadToHeadComparison,
@@ -52,6 +58,7 @@ export type QuickCompareSheetProps =
 
 export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
   const { isOpen, onClose, onAskAnalyst } = props;
+  const { currencySymbol } = useCurrency();
 
   const h2hModel = useMemo(() => {
     if (props.mode === 'squad') {
@@ -121,7 +128,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               {h2hModel.left.name}
             </div>
             <div className="mt-0.5 text-2xs font-mono text-slate-300">
-              {h2hModel.left.position} · {h2hModel.left.age ?? '--'}y ·{' '}
+              {h2hModel.left.position} · {h2hModel.left.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.left.starsLabel} · {h2hModel.left.wageLabel}
             </div>
           </div>
@@ -130,7 +137,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               {h2hModel.right.name}
             </div>
             <div className="mt-0.5 text-2xs font-mono text-slate-300">
-              {h2hModel.right.position} · {h2hModel.right.age ?? '--'}y ·{' '}
+              {h2hModel.right.position} · {h2hModel.right.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.right.starsLabel} · {h2hModel.right.wageLabel}
             </div>
           </div>
@@ -256,7 +263,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               </div>
               <div className="mt-0.5 text-2xs font-mono text-slate-300">
                 {activeComparison.target.primaryPosition} ·{' '}
-                {formatAge(activeComparison.target.age)} · {formatWeeklyWage(targetWage)}
+                {formatAge(activeComparison.target.age)} · {formatWeeklyWage(targetWage, currencySymbol)}
               </div>
             </div>
             <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
@@ -269,7 +276,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               <div className="mt-0.5 text-2xs font-mono text-slate-300">
                 {activeComparison.starter.position} ·{' '}
                 {formatAge(activeComparison.starter.age)} ·{' '}
-                {formatWeeklyWage(starterWage)}
+                {formatWeeklyWage(starterWage, currencySymbol)}
               </div>
             </div>
           </div>
@@ -304,7 +311,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
                 <div className="text-2xs text-slate-400">Weekly Wage</div>
                 <div className="font-mono font-bold text-white mt-0.5">
-                  {formatWeeklyWage(targetWage)} vs {formatWeeklyWage(starterWage)}
+                  {formatWeeklyWage(targetWage, currencySymbol)} vs {formatWeeklyWage(starterWage, currencySymbol)}
                 </div>
                 {knownBothWages ? (
                   <div
@@ -312,8 +319,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
                       wageDelta <= 0 ? 'text-emerald-300' : 'text-rose-300'
                     }`}
                   >
-                    {wageDelta > 0 ? '+' : wageDelta < 0 ? '-' : ''}£
-                    {Math.abs(wageDelta).toLocaleString()}/wk
+                    {formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'exact')}
                   </div>
                 ) : (
                   <div className="text-2xs font-mono font-semibold text-slate-400">

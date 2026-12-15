@@ -8,6 +8,7 @@ import {
   SquadViewPreset,
 } from '../../utils/squadViewHelpers';
 import { renderColumnValue } from './squadBadges';
+import { useCurrency } from '../../context/CurrencyContext';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { getAvailabilityTone, getStatusBadgeClass } from '../../design/statusTokens';
@@ -32,6 +33,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
   visibleRows,
   onSelectPlayer,
 }) => {
+  const { currencySymbol } = useCurrency();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState({
     canScrollLeft: false,
@@ -223,12 +225,12 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           <span>{meta.shortLabel}</span>
         ),
         cellClassName: 'last:pr-5 whitespace-nowrap',
-        render: (row) => renderColumnValue(row, colId),
+        render: (row) => renderColumnValue(row, colId, currencySymbol),
       };
     });
 
     return [playerColumn, ...dynamicColumns];
-  }, [activeColumns, handleHeaderSortClick, showRolesSubline, sortBy, sortDir, stickyShadowCls]);
+  }, [activeColumns, currencySymbol, handleHeaderSortClick, showRolesSubline, sortBy, sortDir, stickyShadowCls]);
 
   return (
     <div className="space-y-1.5">

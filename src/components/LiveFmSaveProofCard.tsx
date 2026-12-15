@@ -14,6 +14,7 @@ import { formatLeagueHomeAwaySplit } from '../utils/matchScopeHelpers';
 import { buildDecodedTrainingSummary } from '../utils/trainingPlanner';
 import { formatClubFacilitiesSummary } from '../utils/clubGovernanceAndTactics';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { MISSING_VALUE } from '../utils/formatting';
 
 interface LiveFmSaveProofCardProps {
   hydrated: HydratedSaveState;
@@ -86,7 +87,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             : '0',
     },
     { label: 'Staff', ok: staffCount > 0, detail: `${staffCount}` },
-    { label: 'Finances', ok: Boolean(runway || d.finances), detail: runway ? runway.status : d.finances ? 'OK' : '—' },
+    { label: 'Finances', ok: Boolean(runway || d.finances), detail: runway ? runway.status : d.finances ? 'OK' : MISSING_VALUE },
     { label: 'Recruitment', ok: targetsCount > 0, detail: targetsCount > 0 ? `${targetsCount}` : '0' },
   ];
 
@@ -435,7 +436,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
                   </span>
                   <span className="shrink-0 tabular-nums text-emerald-300">
                     {p.minutes}m · {p.goals}G/{p.assists}A ·{' '}
-                    {p.rating ? p.rating.toFixed(2) : '-'}
+                    {p.rating ? p.rating.toFixed(2) : MISSING_VALUE}
                   </span>
                 </div>
               ))}

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useCurrency } from '../context/CurrencyContext';
+import { formatExactWeeklyWage } from '../utils/formatting';
 import {
   AlertTriangle,
   Bookmark,
@@ -157,6 +159,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   onAskAnalyst,
   onClose,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DossierTab>('fit');
 
   useEffect(() => {
@@ -187,10 +190,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
     ? verifiedQuoteBadge.label
     : target.isFreeAgent
       ? knownDemandedWage > 0
-        ? `Demand £${knownDemandedWage.toLocaleString()}/wk`
+        ? `Demand ${formatExactWeeklyWage(knownDemandedWage, currencySymbol)}`
         : 'Free Agent · wage demand unverified'
       : currentClubWage > 0
-        ? `Current club wage £${currentClubWage.toLocaleString()}/wk (demand unverified)`
+        ? `Current club wage ${formatExactWeeklyWage(currentClubWage, currencySymbol)} (demand unverified)`
         : 'Wage demand unverified';
   const clubLabel = target.currentClub || 'Unattached';
   const isGk = (target.primaryPosition || '').toUpperCase().includes('GK');

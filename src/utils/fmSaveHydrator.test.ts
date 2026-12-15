@@ -304,7 +304,7 @@ test('hydrateAppFromDecodedFmSave updates squad stats/attributes, logs new match
   assert.match(hydrated.leagueStandingLabel || '', /#3 of 16 .* \+3 GD/);
   assert.match(hydrated.squadOutputLabel || '', /5 Gls \(5\.57 xG\)/);
   assert.match(hydrated.tacticHeadlineLabel || '', /4-3-3 Counter Positive/);
-  assert.match(hydrated.wageComplianceLabel || '', /£9,707 \/ £10,203 p\/w/);
+  assert.match(hydrated.wageComplianceLabel || '', /£9,707 \/ £10,203\/wk/);
 
   // Squad stats & attributes updated, relative stars computed, and raw CA/PA NEVER exposed
   const epolo = hydrated.updatedSquad.find((p) => p.name === 'Mbey Epolo');
