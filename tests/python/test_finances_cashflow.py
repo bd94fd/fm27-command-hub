@@ -17,7 +17,7 @@ MAPPER_PATH = REPO_ROOT / "public" / "fm-save-mapper.py"
 def _load_mapper():
     if "fmsave" not in sys.modules:
         stub = ModuleType("fmsave")
-        stub.__version__ = "0.14.9"  # type: ignore[attr-defined]
+        stub.__version__ = "0.18.5"  # type: ignore[attr-defined]
         sys.modules["fmsave"] = stub
     spec = importlib.util.spec_from_file_location("fm_save_mapper_cashflow_test", MAPPER_PATH)
     assert spec is not None and spec.loader is not None
