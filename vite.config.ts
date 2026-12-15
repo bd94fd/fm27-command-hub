@@ -306,6 +306,7 @@ for arg in sys.argv[1:]:
                     'compass',
                     'copy',
                     'crosshair',
+                    'database',
                     'ellipsis',
                     'eye',
                     'file-code-corner',
@@ -333,6 +334,7 @@ for arg in sys.argv[1:]:
                     'rotate-ccw-clock',
                     'send',
                     'shield',
+                    'shield-check',
                     'shield-exclamation-point',
                     'sliders-horizontal',
                     'sliders-vertical',
@@ -396,7 +398,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -452,7 +454,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|KpiTile|DataTable|StatusPillOverflow)\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|KpiTile|DataTable|StatusPillOverflow|ScrollableTableRegion|IconButton|DisclosureButton|ToggleButton|StatusBanner|InlineAiErrorBanner)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -12,7 +12,10 @@ import {
   AvailabilityFilter,
   EnrichedSquadRow,
   PositionGroupFilter,
+  SquadAttributeFilterRule,
   SquadColumnId,
+  SquadNumericRangeFilters,
+  SquadRoleMatchMode,
   SquadSortKey,
   SquadSummaryStats,
   SquadUnitFilter,
@@ -22,6 +25,7 @@ import {
 import type { ListDisplayMode } from './squadTableConfig';
 import { SquadListToolbar } from './SquadListToolbar';
 import { SquadFilterDrawer } from './SquadFilterDrawer';
+import { SquadActiveFilterChips } from './SquadActiveFilterChips';
 import { SquadColumnsPicker } from './SquadColumnsPicker';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 import { SquadStatsNotice } from './SquadStatsNotice';
@@ -62,6 +66,18 @@ interface SquadListViewProps {
   availableExpiryYears: string[];
   expiryYearFilter: string;
   setExpiryYearFilter: Dispatch<SetStateAction<string>>;
+  numericRanges: SquadNumericRangeFilters;
+  setNumericRanges: Dispatch<SetStateAction<SquadNumericRangeFilters>>;
+  ipRoleFilter: string;
+  setIpRoleFilter: Dispatch<SetStateAction<string>>;
+  oopRoleFilter: string;
+  setOopRoleFilter: Dispatch<SetStateAction<string>>;
+  roleMatchMode: SquadRoleMatchMode;
+  setRoleMatchMode: Dispatch<SetStateAction<SquadRoleMatchMode>>;
+  roleFitMinPct: number;
+  setRoleFitMinPct: Dispatch<SetStateAction<number>>;
+  attributeRules: SquadAttributeFilterRule[];
+  setAttributeRules: Dispatch<SetStateAction<SquadAttributeFilterRule[]>>;
   handleResetFilters: () => void;
   activePreset: SquadViewPreset;
   handleResetPresetColumns: () => void;
@@ -115,6 +131,18 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   availableExpiryYears,
   expiryYearFilter,
   setExpiryYearFilter,
+  numericRanges,
+  setNumericRanges,
+  ipRoleFilter,
+  setIpRoleFilter,
+  oopRoleFilter,
+  setOopRoleFilter,
+  roleMatchMode,
+  setRoleMatchMode,
+  roleFitMinPct,
+  setRoleFitMinPct,
+  attributeRules,
+  setAttributeRules,
   handleResetFilters,
   activePreset,
   handleResetPresetColumns,
@@ -174,6 +202,18 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         availableExpiryYears={availableExpiryYears}
         expiryYearFilter={expiryYearFilter}
         setExpiryYearFilter={setExpiryYearFilter}
+        numericRanges={numericRanges}
+        setNumericRanges={setNumericRanges}
+        ipRoleFilter={ipRoleFilter}
+        setIpRoleFilter={setIpRoleFilter}
+        oopRoleFilter={oopRoleFilter}
+        setOopRoleFilter={setOopRoleFilter}
+        roleMatchMode={roleMatchMode}
+        setRoleMatchMode={setRoleMatchMode}
+        roleFitMinPct={roleFitMinPct}
+        setRoleFitMinPct={setRoleFitMinPct}
+        attributeRules={attributeRules}
+        setAttributeRules={setAttributeRules}
         activeSecondaryFilterCount={activeSecondaryFilterCount}
         search={search}
         handleResetFilters={handleResetFilters}
@@ -186,6 +226,29 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         handleResetPresetColumns={handleResetPresetColumns}
         activeColumns={activeColumns}
         handleToggleColumn={handleToggleColumn}
+      />
+
+      <SquadActiveFilterChips
+        search={search}
+        setSearch={setSearch}
+        posFilter={posFilter}
+        setPosFilter={setPosFilter}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        availabilityFilter={availabilityFilter}
+        setAvailabilityFilter={setAvailabilityFilter}
+        expiryYearFilter={expiryYearFilter}
+        setExpiryYearFilter={setExpiryYearFilter}
+        numericRanges={numericRanges}
+        setNumericRanges={setNumericRanges}
+        ipRoleFilter={ipRoleFilter}
+        setIpRoleFilter={setIpRoleFilter}
+        oopRoleFilter={oopRoleFilter}
+        setOopRoleFilter={setOopRoleFilter}
+        roleMatchMode={roleMatchMode}
+        roleFitMinPct={roleFitMinPct}
+        attributeRules={attributeRules}
+        setAttributeRules={setAttributeRules}
       />
 
       <SquadSummaryStrip summary={summary} setAvailabilityFilter={setAvailabilityFilter} />
