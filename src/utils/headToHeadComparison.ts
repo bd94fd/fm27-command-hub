@@ -11,6 +11,13 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
+import {
+  extractComparisonAttributes,
+  isPlayerRecord,
+  resolveComparisonAge,
+  resolveComparisonPosition,
+  resolveComparisonWagePw,
+} from './comparisonPlayerNormalizer';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { formatWeeklyWage } from './squadViewHelpers';
@@ -71,22 +78,15 @@ function isFiniteNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function isPlayerRecord(input: PlayerRecord | RecruitmentTarget): input is PlayerRecord {
-  return 'ipRole' in input || 'status' in input;
-}
-
 function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
-  const attrs = target.attributes || {};
-  const read = (k: string): number => {
-    const val = (attrs as Record<string, unknown>)[k];
-    return isFiniteNum(val) ? val : 10;
-  };
+  const attrs = extractComparisonAttributes(target);
+  const read = (k: string): number => (isFiniteNum(attrs[k]) ? attrs[k] : 10);
   return {
     id: String(target.uid ?? target.name),
     uid: target.uid,
     number: 0,
     name: target.name,
-    position: target.primaryPosition || 'MC',
+    position: resolveComparisonPosition(target, 'MC'),
     apps: '0 (0)',
     minutes: 0,
     rating: null,
@@ -102,12 +102,12 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
     intPer90: 0,
     tckPct: 0,
     personality: target.personality || 'Unknown',
-    age: isFiniteNum(target.age) ? target.age : 0,
+    age: resolveComparisonAge(target.age) ?? 0,
     ability: 0,
     potential: 0,
     expires: target.expires || '--',
     nation: target.nationality || '--',
-    wagePw: isFiniteNum(target.currentWagePw) ? target.currentWagePw : 0,
+    wagePw: resolveComparisonWagePw(target) ?? 0,
     status: 'Rotation',
     attributes: {
       pace: read('pace'),
@@ -122,22 +122,22 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
       decisions: read('decisions'),
       workRate: read('workRate'),
       offTheBall: read('offTheBall'),
-      heading: isFiniteNum(attrs.heading) ? attrs.heading : undefined,
-      crossing: isFiniteNum(attrs.crossing) ? attrs.crossing : undefined,
-      dribbling: isFiniteNum(attrs.dribbling) ? attrs.dribbling : undefined,
-      technique: isFiniteNum(attrs.technique) ? attrs.technique : undefined,
-      marking: isFiniteNum(attrs.marking) ? attrs.marking : undefined,
-      anticipation: isFiniteNum(attrs.anticipation) ? attrs.anticipation : undefined,
-      composure: isFiniteNum(attrs.composure) ? attrs.composure : undefined,
-      concentration: isFiniteNum(attrs.concentration) ? attrs.concentration : undefined,
-      positioning: isFiniteNum(attrs.positioning) ? attrs.positioning : undefined,
-      vision: isFiniteNum(attrs.vision) ? attrs.vision : undefined,
-      strength: isFiniteNum(attrs.strength) ? attrs.strength : undefined,
-      agility: isFiniteNum(attrs.agility) ? attrs.agility : undefined,
-      balance: isFiniteNum(attrs.balance) ? attrs.balance : undefined,
-      reflexes: isFiniteNum(attrs.reflexes) ? attrs.reflexes : undefined,
-      handling: isFiniteNum(attrs.handling) ? attrs.handling : undefined,
-      aerialReach: isFiniteNum(attrs.aerialReach) ? attrs.aerialReach : undefined,
+      heading: attrs.heading,
+      crossing: attrs.crossing,
+      dribbling: attrs.dribbling,
+      technique: attrs.technique,
+      marking: attrs.marking,
+      anticipation: attrs.anticipation,
+      composure: attrs.composure,
+      concentration: attrs.concentration,
+      positioning: attrs.positioning,
+      vision: attrs.vision,
+      strength: attrs.strength,
+      agility: attrs.agility,
+      balance: attrs.balance,
+      reflexes: attrs.reflexes,
+      handling: attrs.handling,
+      aerialReach: attrs.aerialReach,
     },
     ipRole: '',
     oopRole: '',
@@ -146,9 +146,13 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
 }
 
 function buildProfile(input: PlayerRecord | RecruitmentTarget): HeadToHeadPlayerProfile {
+  const position = resolveComparisonPosition(input, '--');
+  const age = resolveComparisonAge(input.age);
+  const wagePw = resolveComparisonWagePw(input);
+  const wageLabel = wagePw !== null ? formatWeeklyWage(wagePw) : '--';
+
   if (isPlayerRecord(input)) {
     const dual = evaluateDualPhaseRoles(input, 1);
-    const wagePw = isFiniteNum(input.wagePw) && input.wagePw > 0 ? input.wagePw : null;
     const abilityStr =
       isFiniteNum(input.ability) && input.ability > 0
         ? `${input.ability.toFixed(1)}★`
@@ -156,12 +160,12 @@ function buildProfile(input: PlayerRecord | RecruitmentTarget): HeadToHeadPlayer
     return {
       id: input.id,
       name: input.name,
-      position: input.position || '--',
-      age: isFiniteNum(input.age) && input.age > 0 ? Math.round(input.age) : null,
+      position,
+      age,
       source: 'squad',
       starsLabel: abilityStr,
       wagePw,
-      wageLabel: wagePw !== null ? formatWeeklyWage(wagePw) : '--',
+      wageLabel,
       minutes: isFiniteNum(input.minutes) ? Math.max(0, Math.round(input.minutes)) : 0,
       bestIpRole: dual.bestInPossession?.name ?? (input.ipRole || null),
       bestIpFit: dual.bestInPossession?.fit ?? null,
@@ -172,21 +176,15 @@ function buildProfile(input: PlayerRecord | RecruitmentTarget): HeadToHeadPlayer
 
   const adapted = toRoleAdapter(input);
   const dual = evaluateDualPhaseRoles(adapted, 1);
-  const rawWage =
-    isFiniteNum(input.currentWagePw) && input.currentWagePw > 0
-      ? input.currentWagePw
-      : isFiniteNum(input.demandedWageEur) && input.demandedWageEur > 0
-        ? input.demandedWageEur
-        : null;
   return {
     id: String(input.uid ?? input.name),
     name: input.name,
-    position: input.primaryPosition || '--',
-    age: isFiniteNum(input.age) && input.age > 0 ? Math.round(input.age) : null,
+    position,
+    age,
     source: 'shortlist',
     starsLabel: 'Scouted',
-    wagePw: rawWage,
-    wageLabel: rawWage !== null ? formatWeeklyWage(rawWage) : '--',
+    wagePw,
+    wageLabel,
     minutes: null,
     bestIpRole: dual.bestInPossession?.name ?? null,
     bestIpFit: dual.bestInPossession?.fit ?? null,
