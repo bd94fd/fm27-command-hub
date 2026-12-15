@@ -107,6 +107,13 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-micro font-semibold text-slate-500 dark:text-slate-400">
                 <th
+                  aria-sort={
+                    sortBy === 'name'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
                   className={`sticky left-0 z-20 bg-slate-50 dark:bg-slate-950 py-2.5 pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-200 dark:border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow ${stickyShadowCls}`}
                 >
                   <button
@@ -116,7 +123,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                   >
                     <span>Player</span>
                     {sortBy === 'name' && (
-                      <span className="text-emerald-400">
+                      <span aria-hidden="true" className="text-emerald-400">
                         {sortDir === 'asc' ? '↑' : '↓'}
                       </span>
                     )}
@@ -129,6 +136,15 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                     <th
                       key={colId}
                       title={meta.label}
+                      aria-sort={
+                        meta.sortKey
+                          ? isSorted
+                            ? sortDir === 'asc'
+                              ? 'ascending'
+                              : 'descending'
+                            : 'none'
+                          : undefined
+                      }
                       className={`py-2.5 px-3 last:pr-5 whitespace-nowrap ${
                         meta.align === 'right' ? 'text-right' : 'text-left'
                       }`}
@@ -143,7 +159,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                         >
                           <span>{meta.shortLabel}</span>
                           {isSorted && (
-                            <span className="text-emerald-400">
+                            <span aria-hidden="true" className="text-emerald-400">
                               {sortDir === 'asc' ? '↑' : '↓'}
                             </span>
                           )}

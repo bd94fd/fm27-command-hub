@@ -532,30 +532,62 @@ function evaluateBudgetGate(
   };
 }
 
-function getBucketPlayersSorted(
-  bucketCode: PositionBucketCode,
-  audit: SquadTransferAuditSummary
-): {
+interface IndexedBucketAuditData {
   need: PositionalSigningNeed | null;
   activeSeniors: PlayerRecord[];
   exitCandidates: PlayerTransferAdvice[];
-} {
-  const need = audit.positionalNeeds.find((n) => n.code === bucketCode) ?? null;
-  const activeSeniors = (need?.seniorPrimaryPlayers || []).filter(
-    (p) =>
-      p.status !== 'Surplus' &&
-      !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
-  );
-  const exitCandidates = audit.playerAdvice.filter(
-    (a) =>
-      a.primaryBucketCode === bucketCode &&
-      a.squadTier === 'senior' &&
-      (a.verdict === 'Replace Before Selling' ||
-        a.verdict === 'Sell / Transfer List' ||
-        a.verdict === 'Let Expire')
-  );
-  return { need, activeSeniors, exitCandidates };
 }
+
+function buildBucketAuditIndex(
+  audit: SquadTransferAuditSummary
+): Map<PositionBucketCode, IndexedBucketAuditData> {
+  const needByBucket = new Map<PositionBucketCode, PositionalSigningNeed>();
+  for (const need of audit.positionalNeeds) {
+    if (!needByBucket.has(need.code)) {
+      needByBucket.set(need.code, need);
+    }
+  }
+
+  const exitByBucket = new Map<PositionBucketCode, PlayerTransferAdvice[]>();
+  for (const advice of audit.playerAdvice) {
+    if (
+      advice.squadTier === 'senior' &&
+      (advice.verdict === 'Replace Before Selling' ||
+        advice.verdict === 'Sell / Transfer List' ||
+        advice.verdict === 'Let Expire')
+    ) {
+      const list = exitByBucket.get(advice.primaryBucketCode);
+      if (list) list.push(advice);
+      else exitByBucket.set(advice.primaryBucketCode, [advice]);
+    }
+  }
+
+  const index = new Map<PositionBucketCode, IndexedBucketAuditData>();
+  const buckets = new Set<PositionBucketCode>([
+    ...needByBucket.keys(),
+    ...exitByBucket.keys(),
+  ]);
+  for (const bucketCode of buckets) {
+    const need = needByBucket.get(bucketCode) ?? null;
+    const activeSeniors = (need?.seniorPrimaryPlayers || []).filter(
+      (p) =>
+        p.status !== 'Surplus' &&
+        !/surplus/i.test(p.contractDetails?.promisedPlayingTime || '')
+    );
+    index.set(bucketCode, {
+      need,
+      activeSeniors,
+      exitCandidates: exitByBucket.get(bucketCode) ?? [],
+    });
+  }
+  return index;
+}
+
+const EMPTY_BUCKET_AUDIT_DATA: IndexedBucketAuditData = {
+  need: null,
+  activeSeniors: [],
+  exitCandidates: [],
+};
 
 /**
  * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
@@ -602,20 +634,47 @@ export function evaluateInGameShortlist(
     };
   }
 
-  // Pre-score squad players once so 100 shortlist comparisons stay sub-10ms
-  const squadScoreCache = new Map<string, { score: number; dna: number; ipFit: number; oopFit: number }>();
+  const bucketAuditIndex = buildBucketAuditIndex(audit);
+
+  // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
+  const squadBaseCache = new Map<
+    string,
+    { dna: number; ipFit: number; oopFit: number; charMod: number }
+  >();
+  const squadScoreCache = new Map<
+    string,
+    { score: number; dna: number; ipFit: number; oopFit: number }
+  >();
   const getSquadPlayerScore = (p: PlayerRecord, posRef: string) => {
     const key = `${p.id}::${posRef}`;
     const cached = squadScoreCache.get(key);
     if (cached) return cached;
-    const dna = evaluatePlayerClubDna(p.position, p.attributes, clubDnaWeights, divisionBenchmarks)
-      .overallDnaScore;
-    const dual = evaluateDualPhaseRoles(p, 1);
-    const ipFit = dual.bestInPossession?.fit ?? 55;
-    const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
-    const charMod = scorePlayerCharacterSimple(p);
-    const score = computeHolisticFootballScore(p, posRef, dna, ipFit, oopFit, charMod);
-    const entry = { score, dna, ipFit, oopFit };
+
+    let base = squadBaseCache.get(p.id);
+    if (!base) {
+      const dna = evaluatePlayerClubDna(
+        p.position,
+        p.attributes,
+        clubDnaWeights,
+        divisionBenchmarks
+      ).overallDnaScore;
+      const dual = evaluateDualPhaseRoles(p, 1);
+      const ipFit = dual.bestInPossession?.fit ?? 55;
+      const oopFit = dual.bestOutOfPossession?.fit ?? ipFit;
+      const charMod = scorePlayerCharacterSimple(p);
+      base = { dna, ipFit, oopFit, charMod };
+      squadBaseCache.set(p.id, base);
+    }
+
+    const score = computeHolisticFootballScore(
+      p,
+      posRef,
+      base.dna,
+      base.ipFit,
+      base.oopFit,
+      base.charMod
+    );
+    const entry = { score, dna: base.dna, ipFit: base.ipFit, oopFit: base.oopFit };
     squadScoreCache.set(key, entry);
     return entry;
   };
@@ -649,7 +708,8 @@ export function evaluateInGameShortlist(
       character.modifier
     );
 
-    const { need, activeSeniors, exitCandidates } = getBucketPlayersSorted(bucketCode, audit);
+    const { need, activeSeniors, exitCandidates } =
+      bucketAuditIndex.get(bucketCode) ?? EMPTY_BUCKET_AUDIT_DATA;
 
     // Determine primary starters in this bucket (top 2 for CB/CM/W, top 1 for GK/RB/LB/DM/AM/ST)
     const starterSlots = bucketCode === 'CB' || bucketCode === 'CM' || bucketCode === 'W' ? 2 : 1;
