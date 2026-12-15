@@ -25,9 +25,13 @@ test('getMobileSheetFrameClasses enforces bottom-anchored mobile sheet, 92dvh ca
   const paletteClasses = getMobileSheetFrameClasses({
     maxWidthClass: 'sm:max-w-xl',
     alignTopDesktop: true,
+    zIndexClass: 'z-[80]',
   });
   const paletteOverlayTokens = paletteClasses.overlayClass.split(/\s+/);
   const paletteSurfaceTokens = paletteClasses.surfaceClass.split(/\s+/);
+  assert.ok(overlayTokens.includes('z-50'));
+  assert.ok(paletteOverlayTokens.includes('z-[80]'));
+  assert.ok(!paletteOverlayTokens.includes('z-50'));
   assert.ok(paletteOverlayTokens.includes('sm:items-start'));
   assert.ok(paletteSurfaceTokens.includes('sm:max-w-xl'));
 });

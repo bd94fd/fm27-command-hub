@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   FileCode2,
@@ -46,6 +48,7 @@ import {
   upsertTeamInstructionMapping,
 } from '../utils/fm27BinaryDictionary';
 import { getValidFm27RolesForSlot } from '../utils/fm27TacticRoleInference';
+import { LabeledSelect } from './form/FormField';
 import {
   decodeFm27RoleFromBinary,
   decodeFm27TeamInstructionsFromBytes,
@@ -64,6 +67,7 @@ import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
 const CalibrationGovernanceTab = lazy(() =>
   import('./calibration/CalibrationGovernanceTab').then((m) => ({
@@ -90,13 +94,15 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   onClose,
   onDictionaryChanged,
 }) => {
-  const [activeTab, setActiveTab] = useState<CalibrationLabTab>(initialTab);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
+
+  const [activeTab, setActiveTab] = useState<CalibrationLabTab>(initialTab);
   const [dict, setDict] = useState<Fm27BinaryDictionary>(() => loadFm27BinaryDictionary());
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   // Team instruction byte binder state
   const [selectedTiByteIdx, setSelectedTiByteIdx] = useState<number | null>(null);
@@ -416,58 +422,48 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="FM27 Binary Calibration Lab"
+      aria-label={PLAYER_COPY.calibration.title}
     >
       <div
         ref={surfaceRef}
         tabIndex={-1}
         onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
-        className="flex flex-col w-full max-w-6xl max-h-[92vh] rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl focus:outline-none"
+        className="flex flex-col w-full max-w-5xl max-h-[92vh] rounded-2xl border border-slate-800/90 bg-slate-950 text-slate-100 overflow-hidden shadow-2xl focus:outline-none"
       >
         {/* Top Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/70">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 pt-5 pb-4 border-b border-slate-800/80 bg-slate-900/70">
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-semibold text-white tracking-tight">
-              FM27 Binary Calibration Lab
+              {PLAYER_COPY.calibration.title}
             </h2>
-            <p className="text-xs text-slate-400">
-              <span>Build {decodedPayload?.meta?.build || dict.fmBuild}</span>
+            <p className="mt-0.5 text-xs text-slate-400">
+              <span>FM27 Build {decodedPayload?.meta?.build || dict.fmBuild}</span>
               <span aria-hidden="true"> · </span>
-              <span className="font-mono tabular-nums">{mappingCounts.total} mapped binary rules</span>
+              <span className="tabular-nums">{mappingCounts.total} saved role rules</span>
               <span aria-hidden="true"> · </span>
-              <span>100% local .fm decoding</span>
+              <span>{PLAYER_COPY.calibration.readPrivately}</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleCopyPatchDiagnosticReport}
-              disabled={!decodedPayload}
-              title="Copy a compact patch diagnostic summary for adapting the layout to a new FM27 build"
-              aria-label="Copy Patch Diagnostic Report"
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:border-sky-500/50 hover:text-white transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Copy className="h-3.5 w-3.5 text-sky-400" /> Copy Patch Diagnostic Report
-            </button>
-            <button
-              type="button"
               onClick={() =>
                 downloadTextFile(
-                  `fm27-binary-dictionary-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                  `fm27-role-rules-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                   exportDictionaryJson(dict),
                   'application/json'
                 )
               }
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/95 px-3.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" /> Export JSON
+              <Download className="h-3.5 w-3.5 text-emerald-400" /> {PLAYER_COPY.calibration.exportRules}
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Calibration Lab"
-              className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-white hover:border-slate-700 transition-colors"
+              aria-label={PLAYER_COPY.calibration.closeAriaLabel}
+              className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
@@ -475,21 +471,21 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
         </header>
 
         {/* Segmented Tab Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-950">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-slate-900/70 border border-slate-800/80" role="tablist">
             {(
               [
-                { id: 'roles', label: 'Role IDs', icon: Shield, count: mappingCounts.roles },
+                { id: 'roles', label: PLAYER_COPY.calibration.tabs.roles, icon: Shield, count: mappingCounts.roles },
                 {
                   id: 'instructions',
-                  label: 'Team & Player Instr',
+                  label: PLAYER_COPY.calibration.tabs.instructions,
                   icon: Sliders,
                   count: mappingCounts.teamInstructions + mappingCounts.playerInstructions,
                 },
-                { id: 'diff', label: 'Save Diff Lab (.fm)', icon: GitCompare, count: null },
+                { id: 'diff', label: PLAYER_COPY.calibration.tabs.diff, icon: GitCompare, count: null },
                 {
                   id: 'governance',
-                  label: 'Governance & JSON',
+                  label: PLAYER_COPY.calibration.tabs.governance,
                   icon: FileCode2,
                   count: mappingCounts.governanceRules,
                 },
@@ -501,17 +497,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 <button
                   key={t.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setActiveTab(t.id)}
-                  className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[36px] inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap border ${
                     active
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'text-slate-400 hover:text-slate-100'
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : 'text-slate-400 hover:text-slate-100 border-transparent hover:bg-slate-800/70'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{t.label}</span>
                   {t.count !== null && (
-                    <span className="font-mono tabular-nums text-micro opacity-80">({t.count})</span>
+                    <span className="tabular-nums text-micro opacity-80">({t.count})</span>
                   )}
                 </button>
               );
@@ -567,25 +565,21 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
         {/* Main Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-6">
-          {/* TAB 1: ROLE IDs */}
+          {/* TAB 1: ROLE MAPPING */}
           {activeTab === 'roles' && (
-            <div className="space-y-4">
-              <div className="space-y-1">
+            <section className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-5 sm:p-6 space-y-5">
+              <div className="max-w-3xl space-y-1.5">
                 <h3 className="text-sm font-semibold text-white">
-                  Decoupled IP &amp; OOP Role Bitfield Table
+                  {PLAYER_COPY.calibration.rolesHeading}
                 </h3>
-                <p className="text-xs text-slate-400 max-w-3xl">
-                  Role bindings key on each slot&apos;s raw position bucket, phase, and decoupled{' '}
-                  <span className="font-mono text-slate-300">roleBits + trailBits</span>—so adding or
-                  toggling individual Player Instructions never breaks role matching across future
-                  saves.
+                <p className="text-xs leading-relaxed text-slate-400">
+                  {PLAYER_COPY.calibration.rolesDescription}
                 </p>
               </div>
 
               {!activeTactic || !activeTactic.slots?.length ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-6 text-center text-xs text-slate-400">
-                  Import a live FM27 <span className="font-mono">.fm</span> save to inspect tactic
-                  slot binary role IDs.
+                <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 px-6 py-10 text-center text-xs text-slate-400">
+                  {PLAYER_COPY.calibration.rolesEmptyState}
                 </div>
               ) : (
                 <ScrollableTableRegion
@@ -596,10 +590,14 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
                       <tr>
                         <th className="py-2.5 px-3 font-medium">Slot / Starter</th>
-                        <th className="py-2.5 px-3 font-medium">IP Core Signature</th>
-                        <th className="py-2.5 px-3 font-medium">Bind In-Possession Role</th>
-                        <th className="py-2.5 px-3 font-medium">OOP Core Signature</th>
-                        <th className="py-2.5 px-3 font-medium">Bind Out-of-Possession Role</th>
+                        {showTechnicalDetails && (
+                          <th className="py-2.5 px-3 font-medium">IP Core Signature</th>
+                        )}
+                        <th className="py-2.5 px-3 font-medium">In-Possession Role</th>
+                        {showTechnicalDetails && (
+                          <th className="py-2.5 px-3 font-medium">OOP Core Signature</th>
+                        )}
+                        <th className="py-2.5 px-3 font-medium">Out-of-Possession Role</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/80">
@@ -660,21 +658,23 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {oopPos !== ipPos ? ` → OOP ${oopPos}` : ''}
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
-                              <div className="text-slate-200">{ipCore || 'No bits'}</div>
-                              <div
-                                className={
-                                  ipDictHit || ipNativeHit ? 'text-emerald-400' : 'text-slate-500'
-                                }
-                              >
-                                {sl.ipSettingUnits?.length ?? sl.settingCountIp ?? 0} units
-                                {ipDictHit
-                                  ? ' · Custom Override'
-                                  : ipNativeHit
-                                    ? ` · Auto-Decoded (bit ${ipNativeHit.bitIndex})`
-                                    : ' · Unmapped'}
-                              </div>
-                            </td>
+                            {showTechnicalDetails && (
+                              <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
+                                <div className="text-slate-200">{ipCore || 'No bits'}</div>
+                                <div
+                                  className={
+                                    ipDictHit || ipNativeHit ? 'text-emerald-400' : 'text-slate-500'
+                                  }
+                                >
+                                  {sl.ipSettingUnits?.length ?? sl.settingCountIp ?? 0} units
+                                  {ipDictHit
+                                    ? ' · Custom Override'
+                                    : ipNativeHit
+                                      ? ` · Auto-Decoded (bit ${ipNativeHit.bitIndex})`
+                                      : ' · Unmapped'}
+                                </div>
+                              </td>
+                            )}
                             <td className="py-2.5 px-3 align-top">
                               <select
                                 aria-label={`Bind IP Role for ${sl.playerName || ipPos}`}
@@ -696,21 +696,23 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 ))}
                               </select>
                             </td>
-                            <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
-                              <div className="text-slate-200">{oopCore || 'No bits'}</div>
-                              <div
-                                className={
-                                  oopDictHit || oopNativeHit ? 'text-emerald-400' : 'text-slate-500'
-                                }
-                              >
-                                {sl.oopSettingUnits?.length ?? sl.settingCountOop ?? 0} units
-                                {oopDictHit
-                                  ? ' · Custom Override'
-                                  : oopNativeHit
-                                    ? ` · Auto-Decoded (bit ${oopNativeHit.bitIndex})`
-                                    : ' · Unmapped'}
-                              </div>
-                            </td>
+                            {showTechnicalDetails && (
+                              <td className="py-2.5 px-3 align-top font-mono text-micro tabular-nums">
+                                <div className="text-slate-200">{oopCore || 'No bits'}</div>
+                                <div
+                                  className={
+                                    oopDictHit || oopNativeHit ? 'text-emerald-400' : 'text-slate-500'
+                                  }
+                                >
+                                  {sl.oopSettingUnits?.length ?? sl.settingCountOop ?? 0} units
+                                  {oopDictHit
+                                    ? ' · Custom Override'
+                                    : oopNativeHit
+                                      ? ` · Auto-Decoded (bit ${oopNativeHit.bitIndex})`
+                                      : ' · Unmapped'}
+                                </div>
+                              </td>
+                            )}
                             <td className="py-2.5 px-3 align-top">
                               <select
                                 aria-label={`Bind OOP Role for ${sl.playerName || oopPos}`}
@@ -739,7 +741,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   </table>
                 </ScrollableTableRegion>
               )}
-            </div>
+            </section>
           )}
 
           {/* TAB 2: TEAM & PLAYER INSTRUCTIONS */}
@@ -858,9 +860,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
-                        <select
-                          aria-label="Team instruction phase"
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs items-end">
+                        <LabeledSelect
+                          label="Phase"
                           value={tiBindPhase}
                           onChange={(e) => {
                             const nextPhase = e.target.value as TeamInstructionPhase;
@@ -873,15 +875,15 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               setTiBindLabel(firstCat.options[0] || '');
                             }
                           }}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           <option value="in_possession">In Possession</option>
                           <option value="in_transition">In Transition</option>
                           <option value="out_of_possession">Out of Possession</option>
-                        </select>
+                        </LabeledSelect>
 
-                        <select
-                          aria-label="Team instruction category"
+                        <LabeledSelect
+                          label="Category"
                           value={tiBindCategory}
                           onChange={(e) => {
                             const nextCat = e.target.value;
@@ -889,40 +891,41 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             const found = categoryItemsForPhase.find((c) => c.category === nextCat);
                             if (found) setTiBindLabel(found.options[0] || '');
                           }}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           {categoryItemsForPhase.map((c) => (
                             <option key={c.category} value={c.category}>
                               {c.category}
                             </option>
                           ))}
-                        </select>
+                        </LabeledSelect>
 
-                        <select
-                          aria-label="Team instruction option"
+                        <LabeledSelect
+                          label="Instruction"
                           value={tiBindLabel}
                           onChange={(e) => setTiBindLabel(e.target.value)}
-                          className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
+                          className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2.5 text-slate-100"
                         >
                           {activeCatalogOptions.map((opt) => (
                             <option key={opt} value={opt}>
                               {opt}
                             </option>
                           ))}
-                        </select>
+                        </LabeledSelect>
 
-                        <div className="flex items-center gap-2">
-                          <select
-                            aria-label="Team instruction match type"
+                        <div className="flex items-end gap-2">
+                          <LabeledSelect
+                            label="Match type"
+                            containerClassName="flex-1 min-w-0 space-y-1"
                             value={tiBindMatchType}
                             onChange={(e) =>
                               setTiBindMatchType(e.target.value as 'exact_value' | 'bitmask')
                             }
-                            className="min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2 text-slate-200 flex-1"
+                            className="w-full min-h-[36px] rounded-md border border-slate-700 bg-slate-950 px-2 text-slate-200"
                           >
                             <option value="exact_value">Exact value</option>
                             <option value="bitmask">Bitmask</option>
-                          </select>
+                          </LabeledSelect>
                           <button
                             type="button"
                             onClick={() =>
@@ -935,7 +938,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 tiBindLabel
                               )
                             }
-                            className="min-h-[36px] rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 font-semibold text-white whitespace-nowrap"
+                            className="min-h-[36px] rounded-md bg-emerald-700 hover:bg-emerald-600 px-3 font-semibold text-white whitespace-nowrap"
                           >
                             Save Rule
                           </button>
@@ -965,8 +968,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   </div>
                   {activeTactic?.slots && activeTactic.slots.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <select
-                        aria-label="Player instructions tactical slot"
+                      <LabeledSelect
+                        label="Player slot for setting units"
+                        srOnlyLabel
                         value={selectedPiSlotIdx}
                         onChange={(e) => setSelectedPiSlotIdx(Number(e.target.value))}
                         className="min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-slate-100"
@@ -976,7 +980,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             {sl.position} · {sl.playerName || `Slot ${idx + 1}`}
                           </option>
                         ))}
-                      </select>
+                      </LabeledSelect>
                       <div className="inline-flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
                         <button
                           type="button"
@@ -1043,8 +1047,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {u.secondHigh})
                               </td>
                               <td className="py-2 px-3">
-                                <select
-                                  aria-label={`Bind ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
+                                <LabeledSelect
+                                  label={`Mapped FM27 ${selectedPiPhase.toUpperCase()} player instruction for unit ${u.signature}`}
+                                  srOnlyLabel
                                   value={currentLabel}
                                   onChange={(e) =>
                                     handleBindPiUnit(selectedPiPhase, u, e.target.value)
@@ -1057,7 +1062,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                       {pi}
                                     </option>
                                   ))}
-                                </select>
+                                </LabeledSelect>
                               </td>
                             </tr>
                           );
@@ -1105,7 +1110,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     type="button"
                     onClick={() => diffFileInputRef.current?.click()}
                     disabled={Boolean(diffLoadingMsg)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
                   >
                     <Upload className="h-3.5 w-3.5" /> Load Comparison .fm Save
                   </button>
@@ -1201,8 +1206,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {' · '}+{d.addedUnits.length}/-{d.removedUnits.length} units
                               </div>
                             </div>
-                            <select
-                              aria-label={`Bind ${d.phase.toUpperCase()} role for ${d.playerName || d.position}`}
+                            <LabeledSelect
+                              label={`Bind FM27 ${d.phase.toUpperCase()} role for ${d.position} ${d.playerName || `Slot ${d.slotIndex + 1}`}`}
+                              srOnlyLabel
                               defaultValue=""
                               onChange={(e) => {
                                 if (!e.target.value) return;
@@ -1228,7 +1234,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   {r.name}
                                 </option>
                               ))}
-                            </select>
+                            </LabeledSelect>
                           </div>
                         ))}
                       </div>
@@ -1261,8 +1267,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   : 'Pure Player Instruction toggle (role bits unchanged)'}
                               </div>
                             </div>
-                            <select
-                              aria-label={`Bind ${uDiff.phase.toUpperCase()} player instruction for unit ${uDiff.unit.signature}`}
+                            <LabeledSelect
+                              label={`Bind ${uDiff.phase.toUpperCase()} player instruction for ${uDiff.position} unit ${uDiff.unit.signature}`}
+                              srOnlyLabel
                               defaultValue=""
                               onChange={(e) =>
                                 handleBindPiUnit(uDiff.phase, uDiff.unit, e.target.value)
@@ -1275,7 +1282,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   {pi}
                                 </option>
                               ))}
-                            </select>
+                            </LabeledSelect>
                           </div>
                         ))}
                       </div>
@@ -1329,8 +1336,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         {diffReport.governanceByteDiffs.length})
                       </h4>
                       <div className="flex items-center gap-2 text-xs">
-                        <select
-                          aria-label="Governance byte diff target field"
+                        <LabeledSelect
+                          label="Governance probe target field"
+                          srOnlyLabel
                           value={govBindTarget}
                           onChange={(e) =>
                             setGovBindTarget(e.target.value as GovernanceTargetField)
@@ -1341,9 +1349,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <option value="supporter_confidence">Supporter Confidence</option>
                           <option value="job_security">Job Security</option>
                           <option value="manager_wage_pw">Manager Weekly Wage</option>
-                        </select>
-                        <select
-                          aria-label="Governance byte diff value encoding"
+                        </LabeledSelect>
+                        <LabeledSelect
+                          label="Governance probe value encoding"
+                          srOnlyLabel
                           value={govBindEncoding}
                           onChange={(e) =>
                             setGovBindEncoding(e.target.value as GovernanceValueEncoding)
@@ -1355,7 +1364,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           <option value="u8_scale_0_20">u8 (0–20)</option>
                           <option value="u16_le">u16 LE</option>
                           <option value="u32_le">u32 LE</option>
-                        </select>
+                        </LabeledSelect>
                       </div>
                     </div>
 
@@ -1457,6 +1466,67 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               />
             </Suspense>
           )}
+          {/* Collapsed Technical Details Disclosure Footer */}
+          <div className="pt-1">
+            <button
+              type="button"
+              aria-expanded={showTechnicalDetails}
+              onClick={() => setShowTechnicalDetails((prev) => !prev)}
+              className="w-full min-h-[40px] flex items-center justify-between gap-4 px-4 py-2.5 rounded-lg border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/70 hover:border-slate-700/80 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-slate-600/40 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-300">
+                {showTechnicalDetails ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                )}
+                <span>{PLAYER_COPY.calibration.technicalDetailsLabel}</span>
+              </span>
+              <span className="text-xs text-slate-500">
+                {PLAYER_COPY.calibration.technicalDetailsHint}
+              </span>
+            </button>
+
+            {showTechnicalDetails && (
+              <div className="mt-2.5 rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3 text-xs">
+                <p className="text-slate-400 leading-relaxed">
+                  Role matching uses each slot&apos;s position bucket, tactical phase, and decoupled{' '}
+                  <span className="font-mono text-slate-300">roleBits + trailBits</span> bitfield
+                  signatures.
+                  {decodedPayload?.meta?.fmsaveVersion
+                    ? ` Save decoder: ${decodedPayload.meta.fmsaveVersion}.`
+                    : ''}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyPatchDiagnosticReport}
+                    disabled={!decodedPayload}
+                    title="Copy a compact patch diagnostic summary for adapting the layout to a new FM27 build"
+                    aria-label={PLAYER_COPY.calibration.copyPatchReport}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-medium text-slate-200 hover:border-sky-500/50 hover:text-white transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-sky-400" />
+                    <span>{PLAYER_COPY.calibration.copyPatchReport}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        `fm27-binary-dictionary-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                        exportDictionaryJson(dict),
+                        'application/json'
+                      )
+                    }
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>{PLAYER_COPY.calibration.exportRawJson}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

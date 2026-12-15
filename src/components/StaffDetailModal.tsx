@@ -224,7 +224,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       {staff.jobRatings && (
         <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-            FM27 Preferred Jobs (fmsave)
+            FM27 Preferred Jobs
           </h4>
           <p className="text-xs text-slate-400 mb-2">
             {PREFERRED_JOB_AFFINITY_CAPTION}

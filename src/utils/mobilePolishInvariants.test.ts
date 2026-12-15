@@ -171,3 +171,18 @@ test('ChartRankedListToggle and PitchInspectStrip enforce >= 44px mobile hitboxe
   assert.match(stripSrc, /min-h-\[44px\]/);
   assert.doesNotMatch(stripSrc, /min-h-\[36px\]/);
 });
+
+test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px desktop hitboxes, and adoption across all three AI error surfaces', () => {
+  const bannerSrc = readSrc('src/components/InlineAiErrorBanner.tsx');
+  const workspaceSrc = readSrc('src/components/AutoSyncWorkspace.tsx');
+  const matchCardSrc = readSrc('src/components/MatchLogCard.tsx');
+  const journeySrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
+
+  assert.match(bannerSrc, /role="alert"/);
+  assert.match(bannerSrc, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
+  assert.match(bannerSrc, /min-h-\[44px\]\s+min-w-\[44px\]\s+sm:min-h-\[36px\]\s+sm:min-w-\[36px\]/);
+
+  assert.match(workspaceSrc, /<InlineAiErrorBanner/);
+  assert.match(matchCardSrc, /<InlineAiErrorBanner/);
+  assert.match(journeySrc, /<InlineAiErrorBanner/);
+});

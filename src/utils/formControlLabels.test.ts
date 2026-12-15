@@ -14,33 +14,38 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   assert.match(paletteInput[0], /\bid="[^"]+"/);
   assert.match(paletteInput[0], /\bname="[^"]+"/);
 
-  // 2. AttributesTab IP/OOP role highlight selects associated via useId()
+  // 2. AttributesTab IP/OOP role highlight selects via LabeledSelect (useId() inside FormField)
   const attrSrc = readFileSync(
     new URL('../components/player-detail/AttributesTab.tsx', import.meta.url),
     'utf8'
   );
-  assert.match(attrSrc, /\buseId\(/, 'Expected useId() in AttributesTab.tsx');
-  assert.match(attrSrc, /htmlFor=\{ipRoleSelectId\}/);
-  assert.match(attrSrc, /<select[\s\S]*?id=\{ipRoleSelectId\}[\s\S]*?value=\{effectiveIpRole\}/);
-  assert.match(attrSrc, /htmlFor=\{oopRoleSelectId\}/);
-  assert.match(attrSrc, /<select[\s\S]*?id=\{oopRoleSelectId\}[\s\S]*?value=\{effectiveOopRole\}/);
+  const ipSelect = attrSrc.match(/<LabeledSelect[\s\S]*?value=\{effectiveIpRole\}[\s\S]*?>/);
+  assert.ok(ipSelect, 'Expected LabeledSelect for IP role in AttributesTab.tsx');
+  assert.match(ipSelect[0], /\blabel="[^"]+"/);
+  const oopSelect = attrSrc.match(/<LabeledSelect[\s\S]*?value=\{effectiveOopRole\}[\s\S]*?>/);
+  assert.ok(oopSelect, 'Expected LabeledSelect for OOP role in AttributesTab.tsx');
+  assert.match(oopSelect[0], /\blabel="[^"]+"/);
 
   // 3. KnowledgeBasePanel mechanics search, accuracy checker, and role search
   const kbSrc = readFileSync(
     new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
     'utf8'
   );
-  const kbMechanicsInput = kbSrc.match(/<input[\s\S]*?value=\{query\}[\s\S]*?\/>/);
-  assert.ok(kbMechanicsInput, 'Expected mechanics search input in KnowledgeBasePanel.tsx');
-  assert.match(kbMechanicsInput[0], /\baria-label="[^"]+"/);
+  const kbMechanicsInput = kbSrc.match(/<LabeledInput[\s\S]*?value=\{query\}[\s\S]*?\/>/);
+  assert.ok(kbMechanicsInput, 'Expected mechanics search LabeledInput in KnowledgeBasePanel.tsx');
+  assert.match(kbMechanicsInput[0], /\blabel="[^"]+"/);
 
-  const kbAccuracyTextarea = kbSrc.match(/<textarea[\s\S]*?value=\{verifyInput\}[\s\S]*?\/>/);
-  assert.ok(kbAccuracyTextarea, 'Expected accuracy-checker textarea in KnowledgeBasePanel.tsx');
-  assert.match(kbAccuracyTextarea[0], /\baria-label="[^"]+"/);
+  const kbAccuracyTextarea = kbSrc.match(/<LabeledTextarea[\s\S]*?value=\{verifyInput\}[\s\S]*?\/>/);
+  assert.ok(
+    kbAccuracyTextarea,
+    'Expected accuracy-checker LabeledTextarea in KnowledgeBasePanel.tsx'
+  );
+  assert.match(kbAccuracyTextarea[0], /\blabel="[^"]+"/);
+  assert.match(kbAccuracyTextarea[0], /\blabelledById=\{accuracyCheckerHeadingId\}/);
 
-  const kbRoleInput = kbSrc.match(/<input[\s\S]*?value=\{roleSearch\}[\s\S]*?\/>/);
-  assert.ok(kbRoleInput, 'Expected role search input in KnowledgeBasePanel.tsx');
-  assert.match(kbRoleInput[0], /\baria-label="[^"]+"/);
+  const kbRoleInput = kbSrc.match(/<LabeledInput[\s\S]*?value=\{roleSearch\}[\s\S]*?\/>/);
+  assert.ok(kbRoleInput, 'Expected role search LabeledInput in KnowledgeBasePanel.tsx');
+  assert.match(kbRoleInput[0], /\blabel="[^"]+"/);
 
   // 4. Fm27BinaryCalibrationLab team-instruction binder selects
   const calLabSrc = readFileSync(
@@ -49,13 +54,16 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
   );
   for (const stateVar of ['tiBindPhase', 'tiBindCategory', 'tiBindLabel', 'tiBindMatchType']) {
     const selectTag = calLabSrc.match(
-      new RegExp(`<select[^>]*value=\\{${stateVar}\\}[^>]*>`, 's')
+      new RegExp(`<LabeledSelect[^>]*value=\\{${stateVar}\\}[^>]*>`, 's')
     );
-    assert.ok(selectTag, `Expected <select> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`);
+    assert.ok(
+      selectTag,
+      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`
+    );
     assert.match(
       selectTag[0],
-      /\baria-label="[^"]+"/,
-      `Missing aria-label on ${stateVar} <select> in Fm27BinaryCalibrationLab.tsx`
+      /\blabel="[^"]+"/,
+      `Missing label on ${stateVar} <LabeledSelect> in Fm27BinaryCalibrationLab.tsx`
     );
   }
 
@@ -64,13 +72,18 @@ test('form controls in CommandPaletteModal, AttributesTab, KnowledgeBasePanel, F
     new URL('../components/calibration/CalibrationGovernanceTab.tsx', import.meta.url),
     'utf8'
   );
-  const govTextarea = govSrc.match(/<textarea[\s\S]*?value=\{importJsonText\}[\s\S]*?\/>/);
-  assert.ok(govTextarea, 'Expected JSON dictionary textarea in CalibrationGovernanceTab.tsx');
-  assert.match(govTextarea[0], /\baria-label="[^"]+"/);
+  const govTextarea = govSrc.match(
+    /<LabeledTextarea[\s\S]*?value=\{importJsonText\}[\s\S]*?\/>/
+  );
+  assert.ok(
+    govTextarea,
+    'Expected JSON dictionary LabeledTextarea in CalibrationGovernanceTab.tsx'
+  );
+  assert.match(govTextarea[0], /\blabel="[^"]+"/);
 });
 
 interface ParsedFormControlTag {
-  tagName: 'input' | 'select' | 'textarea';
+  tagName: 'input' | 'select' | 'textarea' | 'LabeledInput' | 'LabeledSelect' | 'LabeledTextarea';
   openingTag: string;
   startIndex: number;
   line: number;
@@ -78,12 +91,12 @@ interface ParsedFormControlTag {
 
 function extractInteractiveFormControls(source: string): ParsedFormControlTag[] {
   const results: ParsedFormControlTag[] = [];
-  const tagRegex = /<(input|select|textarea)(?=[\s/>])/g;
+  const tagRegex = /<(input|select|textarea|LabeledInput|LabeledSelect|LabeledTextarea)(?=[\s/>])/g;
   let match: RegExpExecArray | null;
 
   while ((match = tagRegex.exec(source)) !== null) {
     const startIndex = match.index;
-    const tagName = match[1] as 'input' | 'select' | 'textarea';
+    const tagName = match[1] as ParsedFormControlTag['tagName'];
     let i = startIndex + match[0].length;
     let braceDepth = 0;
     let quote: '"' | "'" | '`' | null = null;
@@ -135,7 +148,12 @@ function isWrappedInLabel(source: string, index: number): boolean {
 }
 
 function hasProgrammaticAccessibleName(source: string, control: ParsedFormControlTag): boolean {
-  const { openingTag, startIndex } = control;
+  const { tagName, openingTag, startIndex } = control;
+
+  // 0. Labeled form primitives bind a required `label` prop via useId() <label htmlFor={id}>
+  if (tagName === 'LabeledInput' || tagName === 'LabeledSelect' || tagName === 'LabeledTextarea') {
+    return /\blabel=(?:"[^"]+"|\{[^}]+\})/.test(openingTag);
+  }
 
   // 1. aria-label (string literal or non-empty JSX expression)
   if (/\baria-label=(?:"[^"]+"|\{[^}]+\})/.test(openingTag)) {
@@ -183,15 +201,20 @@ test('WCAG 2.2 4.1.2: every interactive input, select, and textarea in Fm27Binar
     );
   }
 
-  // Explicitly verify the 6 PI & Diff tab selects carry descriptive aria-labels
-  const selectControls = controls.filter((c) => c.tagName === 'select');
+  // Explicitly verify the 6 PI & Diff tab selects carry descriptive labels via LabeledSelect
+  const selectControls = controls.filter(
+    (c) => c.tagName === 'select' || c.tagName === 'LabeledSelect'
+  );
   for (const stateVar of ['selectedPiSlotIdx', 'currentLabel', 'govBindTarget', 'govBindEncoding']) {
     const match = selectControls.find((c) => c.openingTag.includes(`value={${stateVar}}`));
-    assert.ok(match, `Expected <select> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`);
+    assert.ok(
+      match,
+      `Expected <LabeledSelect> bound to ${stateVar} in Fm27BinaryCalibrationLab.tsx`
+    );
     assert.match(
       match.openingTag,
-      /\baria-label=(?:"[^"]+"|\{[^}]+\})/,
-      `Missing aria-label on ${stateVar} <select>`
+      /\blabel=(?:"[^"]+"|\{[^}]+\})/,
+      `Missing label on ${stateVar} <LabeledSelect>`
     );
   }
 
@@ -201,13 +224,13 @@ test('WCAG 2.2 4.1.2: every interactive input, select, and textarea in Fm27Binar
   assert.equal(
     defaultEmptySelects.length,
     2,
-    'Expected 2 Diff tab binding <select defaultValue=""> controls'
+    'Expected 2 Diff tab binding <LabeledSelect defaultValue=""> controls'
   );
   for (const sel of defaultEmptySelects) {
     assert.match(
       sel.openingTag,
-      /\baria-label=\{`[^`]+`\}/,
-      `Missing contextual aria-label on Diff tab <select defaultValue=""> at line ${sel.line}`
+      /\blabel=\{`[\s\S]+`\}/,
+      `Missing contextual label on Diff tab <LabeledSelect defaultValue=""> at line ${sel.line}`
     );
   }
 });

@@ -16,6 +16,171 @@ interface UseModalDialogOptions {
   disableEscape?: boolean;
 }
 
+const modalStack: symbol[] = [];
+
+export function pushModalLayer(id: symbol): void {
+  const existingIndex = modalStack.indexOf(id);
+  if (existingIndex !== -1) {
+    modalStack.splice(existingIndex, 1);
+  }
+  modalStack.push(id);
+}
+
+export function removeModalLayer(id: symbol): void {
+  const index = modalStack.indexOf(id);
+  if (index !== -1) {
+    modalStack.splice(index, 1);
+  }
+}
+
+export function isTopModalLayer(id: symbol): boolean {
+  return modalStack.length > 0 && modalStack[modalStack.length - 1] === id;
+}
+
+export function getModalStackDepth(): number {
+  return modalStack.length;
+}
+
+export function resetModalStackForTests(): void {
+  modalStack.length = 0;
+}
+
+export interface AttachModalDialogParams {
+  layerId: symbol;
+  getSurface: () => HTMLElement | null;
+  getRoot: () => HTMLElement | null;
+  onClose: () => void;
+  isEscapeDisabled: () => boolean;
+  doc?: Document | null;
+  win?: Window | null;
+}
+
+/**
+ * Imperative modal dialog binding used by `useModalDialog` and directly by unit
+ * tests. Registers the layer on the topmost-modal stack so stacked modals only
+ * handle Escape and focus containment for the active top layer.
+ */
+export function attachModalDialogHandlers({
+  layerId,
+  getSurface,
+  getRoot,
+  onClose,
+  isEscapeDisabled,
+  doc,
+  win = typeof window !== 'undefined' ? window : null,
+}: AttachModalDialogParams): () => void {
+  const resolvedDoc = doc === undefined ? (typeof document !== 'undefined' ? document : null) : doc;
+  pushModalLayer(layerId);
+  if (doc === undefined) {
+    acquireBodyScrollLock();
+  } else {
+    acquireBodyScrollLock(doc);
+  }
+
+  const previouslyFocused = resolvedDoc
+    ? (resolvedDoc.activeElement as HTMLElement | null)
+    : null;
+
+  const focusInitial = () => {
+    const surface = getSurface();
+    if (!surface) return;
+    const focusable = getFocusableElements(surface);
+    (focusable[0] ?? surface).focus();
+  };
+
+  // Focus synchronously: rAF never fires while the page is hidden or
+  // occluded (background tab, headless run), which would leave focus on the
+  // page behind the sheet. The rAF pass only covers late-mounting content.
+  focusInitial();
+  const raf =
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => {
+          if (!isTopModalLayer(layerId)) return;
+          const surface = getSurface();
+          if (surface && resolvedDoc && !surface.contains(resolvedDoc.activeElement)) {
+            focusInitial();
+          }
+        })
+      : null;
+
+  const handleWindowKeyDown = (e: KeyboardEvent) => {
+    if (!isTopModalLayer(layerId)) return;
+    if (!isEscapeDisabled() && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      onClose();
+    }
+  };
+
+  // While the sheet is the topmost modal, anything outside it that grabs focus
+  // is pulled back. Stacked modals beneath it stand down until they return to
+  // the top of the stack (WCAG 2.4.3).
+  const onFocusIn = (event: FocusEvent) => {
+    if (!isTopModalLayer(layerId)) return;
+    const root = getRoot();
+    const target = event.target as Node | null;
+    if (!root || !target || (resolvedDoc && target === resolvedDoc.body)) return;
+    if (!root.contains(target)) focusInitial();
+  };
+
+  // A re-render can swap out the focused node, which drops focus to <body>
+  // without firing focusin; watch for that and pull focus back too.
+  let focusOutTimer: ReturnType<typeof setTimeout> | null = null;
+  const onFocusOut = (event: FocusEvent) => {
+    if (!isTopModalLayer(layerId)) return;
+    const root = getRoot();
+    if (!root) return;
+    const next = event.relatedTarget as Node | null;
+    if (next && root.contains(next)) return;
+    focusOutTimer = setTimeout(() => {
+      focusOutTimer = null;
+      if (!isTopModalLayer(layerId)) return;
+      const surface = getSurface();
+      if (surface && resolvedDoc && !surface.contains(resolvedDoc.activeElement)) {
+        focusInitial();
+      }
+    }, 0);
+  };
+
+  win?.addEventListener('keydown', handleWindowKeyDown);
+  resolvedDoc?.addEventListener('focusin', onFocusIn, true);
+  resolvedDoc?.addEventListener('focusout', onFocusOut, true);
+
+  return () => {
+    if (raf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(raf);
+    }
+    if (focusOutTimer !== null) {
+      clearTimeout(focusOutTimer);
+      focusOutTimer = null;
+    }
+    removeModalLayer(layerId);
+    if (doc === undefined) {
+      releaseBodyScrollLock();
+    } else {
+      releaseBodyScrollLock(doc);
+    }
+    win?.removeEventListener('keydown', handleWindowKeyDown);
+    resolvedDoc?.removeEventListener('focusin', onFocusIn, true);
+    resolvedDoc?.removeEventListener('focusout', onFocusOut, true);
+    // A hidden or unmounted opener cannot take focus back: on mobile the share
+    // and knowledge base sheets open from the More sheet, which closes behind
+    // them. Fall back to the page's own navigation instead of dropping focus.
+    const stillMounted =
+      previouslyFocused &&
+      (!resolvedDoc ||
+        (resolvedDoc.contains(previouslyFocused) &&
+          (typeof previouslyFocused.getClientRects !== 'function' ||
+            previouslyFocused.getClientRects().length > 0)));
+    const returnTarget = stillMounted
+      ? previouslyFocused
+      : doc === undefined
+        ? findFocusAnchor()
+        : findFocusAnchor(doc);
+    returnTarget?.focus?.();
+  };
+}
+
 /**
  * The keyboard contract every modal surface in the app shares: lock the page
  * behind it, put focus on the first control, keep Tab and focus inside, close on
@@ -37,81 +202,13 @@ export function useModalDialog({
 
   useEffect(() => {
     if (!isOpen) return;
-    acquireBodyScrollLock();
-
-    const previouslyFocused =
-      typeof document !== 'undefined'
-        ? (document.activeElement as HTMLElement | null)
-        : null;
-
-    const focusInitial = () => {
-      const surface = surfaceRef.current;
-      if (!surface) return;
-      const focusable = getFocusableElements(surface);
-      (focusable[0] ?? surface).focus();
-    };
-    // Focus synchronously: rAF never fires while the page is hidden or
-    // occluded (background tab, headless run), which would leave focus on the
-    // page behind the sheet. The rAF pass only covers late-mounting content.
-    focusInitial();
-    const raf =
-      typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(() => {
-            const surface = surfaceRef.current;
-            if (surface && !surface.contains(document.activeElement)) focusInitial();
-          })
-        : null;
-
-    const handleWindowKeyDown = (e: KeyboardEvent) => {
-      if (!disableEscapeRef.current && e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    // While the sheet is modal, anything outside it that grabs focus is pulled
-    // back. This also covers late-mounting content and re-renders that would
-    // otherwise leave focus on the page behind (WCAG 2.4.3).
-    const onFocusIn = (event: FocusEvent) => {
-      const root = rootRef.current;
-      const target = event.target as Node | null;
-      if (!root || !target || target === document.body) return;
-      if (!root.contains(target)) focusInitial();
-    };
-
-    // A re-render can swap out the focused node, which drops focus to <body>
-    // without firing focusin; watch for that and pull focus back too.
-    const onFocusOut = (event: FocusEvent) => {
-      const root = rootRef.current;
-      if (!root) return;
-      const next = event.relatedTarget as Node | null;
-      if (next && root.contains(next)) return;
-      setTimeout(() => {
-        const surface = surfaceRef.current;
-        if (surface && !surface.contains(document.activeElement)) focusInitial();
-      }, 0);
-    };
-
-    window.addEventListener('keydown', handleWindowKeyDown);
-    document.addEventListener('focusin', onFocusIn, true);
-    document.addEventListener('focusout', onFocusOut, true);
-    return () => {
-      if (raf !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(raf);
-      }
-      releaseBodyScrollLock();
-      window.removeEventListener('keydown', handleWindowKeyDown);
-      document.removeEventListener('focusin', onFocusIn, true);
-      document.removeEventListener('focusout', onFocusOut, true);
-      // A hidden or unmounted opener cannot take focus back: on mobile the share
-      // and knowledge base sheets open from the More sheet, which closes behind
-      // them. Fall back to the page's own navigation instead of dropping focus.
-      const stillMounted =
-        previouslyFocused &&
-        (typeof document === 'undefined' ||
-          (document.contains(previouslyFocused) &&
-            previouslyFocused.getClientRects().length > 0));
-      const returnTarget = stillMounted ? previouslyFocused : findFocusAnchor();
-      returnTarget?.focus?.();
-    };
+    const layerId = Symbol('modal-dialog');
+    return attachModalDialogHandlers({
+      layerId,
+      getSurface: () => surfaceRef.current,
+      getRoot: () => rootRef.current,
+      onClose: () => onCloseRef.current(),
+      isEscapeDisabled: () => disableEscapeRef.current,
+    });
   }, [isOpen, surfaceRef, rootRef]);
 }
