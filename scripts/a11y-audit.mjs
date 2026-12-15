@@ -223,6 +223,72 @@ async function runTargetSizeChecks(client, label, results) {
   return violations;
 }
 
+/**
+ * Checks WCAG 2.2 SC 1.3.1 / G141 heading outline: queries h1-h6 elements
+ * exposed to assistive technology (excluding display:none, visibility:hidden,
+ * and aria-hidden="true", while keeping sr-only headings) and verifies that no
+ * exposed heading increases its level by more than 1 from the previous heading.
+ */
+async function runHeadingOutlineChecks(client, label, results) {
+  const raw = await client.evaluate(`(() => {
+    const isExposedToAT = (el) => {
+      if (el.closest('[aria-hidden="true"], [inert]')) return false;
+      const ownStyle = getComputedStyle(el);
+      if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') return false;
+      for (let node = el; node; node = node.parentElement) {
+        if (getComputedStyle(node).display === 'none') return false;
+      }
+      return true;
+    };
+
+    const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+      .filter(isExposedToAT)
+      .map((el) => ({
+        level: Number(el.tagName.slice(1)),
+        tag: el.tagName.toLowerCase(),
+        text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
+      }));
+
+    const violations = [];
+    let prev = null;
+    for (const current of headings) {
+      if (prev && current.level > prev.level + 1) {
+        violations.push({
+          from: prev.tag,
+          fromText: prev.text,
+          to: current.tag,
+          toText: current.text,
+        });
+      }
+      prev = current;
+    }
+
+    return JSON.stringify({ checked: headings.length, violations });
+  })()`);
+
+  const { checked, violations } = JSON.parse(raw);
+  if (violations.length > 0) {
+    const sample = violations
+      .slice(0, 5)
+      .map((v) => `${v.from}("${v.fromText}") -> ${v.to}("${v.toText}")`)
+      .join(', ');
+    results.push({
+      profile: label.profile,
+      check: 'heading-outline: WCAG 2.2 SC 1.3.1 (no skipped heading levels)',
+      ok: false,
+      detail: `${violations.length} skipped heading transition(s) on ${label.screen} — ${sample}`,
+    });
+  } else {
+    results.push({
+      profile: label.profile,
+      check: 'heading-outline: no skipped heading levels',
+      ok: true,
+      detail: `${label.screen} (${checked} headings)`,
+    });
+  }
+  return violations;
+}
+
 /** Runs axe in the page and returns its violations, flattened for a report. */
 async function runAxe(client, label, results) {
   const raw = await client.evaluate(`(async () => {
@@ -264,7 +330,7 @@ async function runAxe(client, label, results) {
 }
 
 /** Structure and keyboard checks that axe does not cover. */
-async function runKeyboardChecks(client, results, check) {
+async function runKeyboardChecks(client, results, check, profileName) {
   const structure = await client.evaluate(`(() => {
     const focusables = [
       ...document.querySelectorAll(
@@ -313,6 +379,8 @@ async function runKeyboardChecks(client, results, check) {
     structure.hiddenFocusable.length === 0,
     structure.hiddenFocusable[0] || '',
   );
+
+  await runHeadingOutlineChecks(client, { profile: profileName, screen: 'first run' }, results);
 
   // Walk real tab stops: programmatic focus() does not trigger :focus-visible,
   // so the ring has to be measured after an actual Tab key press.
@@ -412,7 +480,7 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
   console.log(`  axe first run: done`);
   await runTargetSizeChecks(client, { profile: profile.name, screen: 'first run' }, results);
   console.log(`  target-size first run: done`);
-  await runKeyboardChecks(client, results, check);
+  await runKeyboardChecks(client, results, check, profile.name);
 }
 
 async function runLoadedSaveChecks(
@@ -435,7 +503,8 @@ async function runLoadedSaveChecks(
     const label = { profile: profile.name, screen };
     await runAxe(client, label, results);
     await runTargetSizeChecks(client, label, results);
-    console.log(`  axe + target-size ${screen}: done`);
+    await runHeadingOutlineChecks(client, label, results);
+    console.log(`  axe + target-size + heading-outline ${screen}: done`);
   };
 
   await configureProfileViewport(client, browserSend, profile);
