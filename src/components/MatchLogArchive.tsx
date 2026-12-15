@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter, Trophy } from 'lucide-react';
 import { hubAuthFetch } from '../utils/hubAuth';
+import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -210,14 +211,18 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const [loadingAiMatchId, setLoadingAiMatchId] = useState<string | null>(null);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
 
-  const handleRequestAiDebrief = async (m: MatchLogEntry) => {
-    setLoadingAiMatchId(m.id);
+  const handleDismissAiDebriefError = (matchId: string) => {
     setAiDebriefErrorByMatchId((prev) => {
-      if (!(m.id in prev)) return prev;
+      if (!(matchId in prev)) return prev;
       const next = { ...prev };
-      delete next[m.id];
+      delete next[matchId];
       return next;
     });
+  };
+
+  const handleRequestAiDebrief = async (m: MatchLogEntry) => {
+    setLoadingAiMatchId(m.id);
+    handleDismissAiDebriefError(m.id);
     try {
       const res = await hubAuthFetch('/api/fm27/match-debrief', {
         method: 'POST',
@@ -244,23 +249,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           },
         }),
       });
-      if (!res.ok) {
-        let errDetail =
-          res.status === 404
-            ? 'Live AI debrief requires the Node/Render server (not mounted on this static preview).'
-            : `AI debrief unavailable (HTTP ${res.status})`;
-        if (res.status !== 404) {
-          try {
-            const errJson = (await res.json()) as { error?: string };
-            if (errJson?.error) errDetail = errJson.error;
-          } catch {
-            // keep status fallback
-          }
-        }
-        setAiDebriefErrorByMatchId((prev) => ({ ...prev, [m.id]: errDetail }));
+      if (res.status === 404) {
+        setAiDebriefErrorByMatchId((prev) => ({
+          ...prev,
+          [m.id]: formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }),
+        }));
         return;
       }
-      const data = (await res.json()) as Partial<PostMatchDebriefData>;
+      const data = await parseJsonApiResponse<Partial<PostMatchDebriefData>>(
+        res,
+        'Live AI Match Debrief could not complete this request.'
+      );
       if (data.headlineVerdict && Array.isArray(data.primaryTacticalFlaws)) {
         setAiDebriefByMatchId((prev) => ({
           ...prev,
@@ -283,10 +282,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     } catch (err) {
       setAiDebriefErrorByMatchId((prev) => ({
         ...prev,
-        [m.id]:
-          err instanceof Error
-            ? err.message
-            : 'Could not reach AI debrief service — showing deterministic Playbook audit.',
+        [m.id]: formatAiErrorMessage(err, { surface: 'match-debrief' }),
       }));
     } finally {
       setLoadingAiMatchId(null);
@@ -930,6 +926,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   isLoadingAi={loadingAiMatchId === m.id}
                   aiError={aiDebriefErrorByMatchId[m.id]}
                   onRequestAiDebrief={() => handleRequestAiDebrief(m)}
+                  onDismissAiError={() => handleDismissAiDebriefError(m.id)}
                 />
               );
             })}

@@ -31,6 +31,8 @@ import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
   ApiResponseError,
   describeApiFailure,
+  formatAiErrorMessage,
+  isMissingAiKeyError,
   isRecoverableAnalystFailure,
   parseJsonApiResponse,
   toApiResponseError,
@@ -114,7 +116,15 @@ export interface AnalystDispatchOptions {
   wageSpend?: string;
 }
 
-export type AnalystDispatch = (params: AnalystDispatchParams) => Promise<void>;
+export type AnalystDispatchOutcome =
+  | { status: 'completed' }
+  | { status: 'offline_fallback' }
+  | { status: 'aborted'; fmFiles: AttachedFmFile[] }
+  | { status: 'failed'; errorMessage: string; fmFiles: AttachedFmFile[] };
+
+export type AnalystDispatch = (
+  params: AnalystDispatchParams
+) => Promise<AnalystDispatchOutcome>;
 
 export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDispatch {
   const {
@@ -154,7 +164,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     wageSpend,
   } = options;
 
-  return async (params: AnalystDispatchParams): Promise<void> => {
+  return async (params: AnalystDispatchParams): Promise<AnalystDispatchOutcome> => {
     const {
       promptText,
       imagesToSend,
@@ -166,10 +176,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
     const bulkMergedDiffSummaries: string[] = [];
     const bulkUpdatedPlayerNames: string[] = [];
+    const resolvedFmFiles: AttachedFmFile[] = [];
     let detectedExportDate: string | null = null;
 
     for (const fmFile of fmFilesToSend) {
       if (fmFile.kind === 'FM_SAVE_DECODED' && fmFile.hydratedSave) {
+        resolvedFmFiles.push(fmFile);
         detectedExportDate = fmFile.hydratedSave.saveDateLabel;
         for (const cp of fmFile.hydratedSave.changedPlayers) {
           if (!bulkUpdatedPlayerNames.includes(cp.name)) {
@@ -185,6 +197,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         const mergeRes =
           fmFile.initialMergeResult ??
           (await onBulkMergePlayers(fmFile.parsedExport.parsedPlayers));
+        resolvedFmFiles.push(
+          fmFile.initialMergeResult ? fmFile : { ...fmFile, initialMergeResult: mergeRes }
+        );
         if (mergeRes.changedPlayers.length > 0) {
           for (const cp of mergeRes.changedPlayers) {
             bulkUpdatedPlayerNames.push(cp.name);
@@ -200,6 +215,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         if (fmFile.parsedExport.detectedDate) {
           detectedExportDate = fmFile.parsedExport.detectedDate;
         }
+      } else {
+        resolvedFmFiles.push(fmFile);
       }
     }
 
@@ -475,7 +492,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             prev.filter((t) => t.id !== userTurn.id)
           );
           setChatFallbackNotice(null);
-          return;
+          return { status: 'aborted', fmFiles: resolvedFmFiles };
         }
         failure = toApiResponseError(firstErr);
         // Cheap transient gateway glitches are worth one same-mode retry. Real
@@ -494,7 +511,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               prev.filter((t) => t.id !== userTurn.id)
             );
             setChatFallbackNotice(null);
-            return;
+            return { status: 'aborted', fmFiles: resolvedFmFiles };
           }
           try {
             data = parseAnalystChatResponse(await postTacticalChat(effectiveReasoningMode));
@@ -505,7 +522,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
                 prev.filter((t) => t.id !== userTurn.id)
               );
               setChatFallbackNotice(null);
-              return;
+              return { status: 'aborted', fmFiles: resolvedFmFiles };
             }
             failure = toApiResponseError(retryErr);
           }
@@ -514,23 +531,21 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
       if (failure) {
         const primaryDetail = trimTrailingPeriod(describeApiFailure(failure));
-        const keyMissing = /GEMINI_API_KEY|not configured|API key/i.test(
-          failure.message
-        );
+        const keyMissing = isMissingAiKeyError(failure);
 
         if (keyMissing || failure.status === 404) {
           const isStaticMissingBackend = failure.status === 404 && !keyMissing;
           setChatFallbackNotice(
             isStaticMissingBackend
               ? 'Live AI Analyst backend is not mounted on this static preview. Showing the local offline briefing instead.'
-              : `Analyst unavailable — ${primaryDetail}. Showing the local offline briefing instead.`
+              : 'Live AI Analyst is unavailable on this server right now. Showing the local offline briefing instead.'
           );
           await appendOfflineBriefing(
             isStaticMissingBackend
               ? 'live Analyst API unavailable on this static host'
               : 'no external LLM API key configured'
           );
-          return;
+          return { status: 'offline_fallback' };
         }
 
         let fastDetail: string | null = null;
@@ -553,7 +568,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               prev.filter((t) => t.id !== userTurn.id)
             );
             setChatFallbackNotice(null);
-            return;
+            return { status: 'aborted', fmFiles: resolvedFmFiles };
           }
           try {
             data = parseAnalystChatResponse(await postTacticalChat('fast_lite'));
@@ -565,7 +580,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
                 prev.filter((t) => t.id !== userTurn.id)
               );
               setChatFallbackNotice(null);
-              return;
+              return { status: 'aborted', fmFiles: resolvedFmFiles };
             }
             const fastFailure = toApiResponseError(fastErr);
             failure = fastFailure;
@@ -581,14 +596,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
                 : `Analyst unavailable — ${primaryDetail}. Showing the local offline briefing instead.`
             );
             await appendOfflineBriefing('AI service unavailable / offline');
-            return;
+            return { status: 'offline_fallback' };
           }
+          const errorMessage = formatAiErrorMessage(failure, { surface: 'analyst' });
           updateTurnsForClub(targetClubKey, (prev) =>
             prev.filter((t) => t.id !== userTurn.id)
           );
           setChatFallbackNotice(null);
-          setChatError(`${primaryDetail}.`);
-          return;
+          setChatError(errorMessage);
+          return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
         }
 
         if (fastSucceeded) {
@@ -601,12 +617,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       const assignedEventNum = nextEventNum;
 
       if (!data) {
+        const errorMessage = 'Live AI Analyst returned no usable answer. Try again.';
         updateTurnsForClub(targetClubKey, (prev) =>
           prev.filter((t) => t.id !== userTurn.id)
         );
         setChatFallbackNotice(null);
-        setChatError('The Analyst returned no usable answer. Try again.');
-        return;
+        setChatError(errorMessage);
+        return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
 
       if (data.issues.length > 0) {
@@ -678,13 +695,14 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       };
 
       updateTurnsForClub(targetClubKey, (prev) => [...prev, assistantTurn]);
+      return { status: 'completed' };
     } catch (err: unknown) {
       if (requestAbort?.signal.aborted) {
         updateTurnsForClub(targetClubKey, (prev) =>
           prev.filter((t) => t.id !== userTurn.id)
         );
         setChatFallbackNotice(null);
-        return;
+        return { status: 'aborted', fmFiles: resolvedFmFiles };
       }
       if (err instanceof ApiResponseError) {
         const failureDetail = trimTrailingPeriod(describeApiFailure(err));
@@ -693,24 +711,23 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             `Analyst unavailable — ${failureDetail}. Showing the local offline briefing instead.`
           );
           await appendOfflineBriefing('AI service unavailable / offline');
-          return;
+          return { status: 'offline_fallback' };
         }
+        const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
         updateTurnsForClub(targetClubKey, (prev) =>
           prev.filter((t) => t.id !== userTurn.id)
         );
         setChatFallbackNotice(null);
-        setChatError(`${failureDetail}.`);
-        return;
+        setChatError(errorMessage);
+        return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
+      const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
       updateTurnsForClub(targetClubKey, (prev) =>
         prev.filter((t) => t.id !== userTurn.id)
       );
       setChatFallbackNotice(null);
-      setChatError(
-        err instanceof Error
-          ? err.message
-          : 'Error communicating with FM27 Tactical Analyst'
-      );
+      setChatError(errorMessage);
+      return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
     } finally {
       if (analystAbortRef.current === requestAbort) {
         analystAbortRef.current = null;

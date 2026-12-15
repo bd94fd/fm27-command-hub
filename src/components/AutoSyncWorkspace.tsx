@@ -1,7 +1,11 @@
 import { feedback } from '../utils/feedbackBus';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest } from '../hooks/useFmFileIngest';
-import type { AttachedFmFile } from '../hooks/useAnalystDispatch';
+import type {
+  AnalystDispatchParams,
+  AttachedFmFile,
+} from '../hooks/useAnalystDispatch';
+import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { hubAuthFetch } from '../utils/hubAuth';
 import React, {
   Suspense,
@@ -398,6 +402,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [lastFailedDispatch, setLastFailedDispatch] =
+    useState<AnalystDispatchParams | null>(null);
   const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
@@ -969,6 +975,92 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     }
   };
 
+  const restoreComposerDraft = (
+    draft: AnalystDispatchParams,
+    restoredFmFiles?: AttachedFmFile[]
+  ) => {
+    const filesToRestore = restoredFmFiles ?? draft.fmFilesToSend;
+    if (draft.promptText) {
+      setMessageInput((prev) =>
+        prev.trim().length > 0 ? prev : draft.promptText
+      );
+    }
+    if (draft.imagesToSend.length > 0) {
+      setUploadedImages((prev) =>
+        prev.length > 0 ? prev : draft.imagesToSend
+      );
+    }
+    if (filesToRestore.length > 0) {
+      setAttachedFmFiles((prev) =>
+        prev.length > 0 ? prev : filesToRestore
+      );
+    }
+  };
+
+  const formatRestoredDraftNotice = (
+    baseError: string,
+    draft: AnalystDispatchParams
+  ): string => {
+    const hasText = draft.promptText.trim().length > 0;
+    const attachmentCount =
+      draft.imagesToSend.length + draft.fmFilesToSend.length;
+    if (!hasText && attachmentCount === 0) return baseError;
+    const attachmentWord = attachmentCount === 1 ? 'attachment' : 'attachments';
+    const restoredNote =
+      hasText && attachmentCount > 0
+        ? `Your prompt and ${attachmentWord} were restored below.`
+        : hasText
+          ? 'Your prompt was restored below.'
+          : `Your ${attachmentWord} ${attachmentCount === 1 ? 'was' : 'were'} restored below.`;
+    return `${baseError} ${restoredNote}`;
+  };
+
+  const runAnalystDispatch = async (payload: AnalystDispatchParams) => {
+    const outcome = await dispatchToAnalyst(payload);
+    if (outcome.status === 'aborted') {
+      restoreComposerDraft(payload, outcome.fmFiles);
+      return;
+    }
+    if (outcome.status === 'failed') {
+      const retryPayload: AnalystDispatchParams = {
+        ...payload,
+        fmFilesToSend: outcome.fmFiles,
+      };
+      restoreComposerDraft(payload, outcome.fmFiles);
+      setLastFailedDispatch(retryPayload);
+      setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
+      return;
+    }
+    setLastFailedDispatch(null);
+  };
+
+  const handleRetryLastDispatch = async () => {
+    if (!lastFailedDispatch || isSending) return;
+    const payloadToRetry = lastFailedDispatch;
+    setChatError(null);
+    setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
+    if (
+      payloadToRetry.promptText &&
+      messageInput.trim() === payloadToRetry.promptText.trim()
+    ) {
+      setMessageInput('');
+    }
+    if (
+      payloadToRetry.imagesToSend.length > 0 &&
+      uploadedImages.length === payloadToRetry.imagesToSend.length
+    ) {
+      setUploadedImages([]);
+    }
+    if (
+      payloadToRetry.fmFilesToSend.length > 0 &&
+      attachedFmFiles.length === payloadToRetry.fmFilesToSend.length
+    ) {
+      setAttachedFmFiles([]);
+    }
+    await runAnalystDispatch(payloadToRetry);
+  };
+
   const handleSendToAnalyst = async (
     e?: React.FormEvent,
     quickPrompt?: string
@@ -988,13 +1080,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
     setChatError(null);
     setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
     const currentImages = [...uploadedImages];
     const currentFmFiles = [...attachedFmFiles];
     if (!quickPrompt) setMessageInput('');
     setUploadedImages([]);
     setAttachedFmFiles([]);
 
-    await dispatchToAnalyst({
+    await runAnalystDispatch({
       promptText: promptToSend,
       imagesToSend: currentImages,
       fmFilesToSend: currentFmFiles,
@@ -1571,23 +1664,35 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         )}
 
         {chatError && (
-          <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-400">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span className="min-w-0 break-words flex-1">{chatError}</span>
-            {offlineServerRouteFile && (
-              <button
-                type="button"
-                onClick={() => {
-                  const pending = offlineServerRouteFile;
-                  setDecodeTarget('local');
-                  void processIncomingFiles([pending], { forceLocal: true });
-                }}
-                className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-500 transition cursor-pointer shrink-0"
-              >
-                Decode on this device
-              </button>
-            )}
-          </div>
+          <InlineAiErrorBanner
+            message={chatError}
+            onRetry={
+              lastFailedDispatch
+                ? () => void handleRetryLastDispatch()
+                : undefined
+            }
+            retryDisabled={isSending}
+            secondaryAction={
+              offlineServerRouteFile ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pending = offlineServerRouteFile;
+                    setDecodeTarget('local');
+                    void processIncomingFiles([pending], { forceLocal: true });
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-500 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  Decode on this device
+                </button>
+              ) : undefined
+            }
+            onDismiss={() => {
+              setChatError(null);
+              setLastFailedDispatch(null);
+              setOfflineServerRouteFile(null);
+            }}
+          />
         )}
 
         {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
@@ -1758,7 +1863,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               }
               onAskAnalyst={(prompt) => {
                 setMobileHubView('chat');
-                void dispatchToAnalyst({
+                void runAnalystDispatch({
                   promptText: prompt,
                   imagesToSend: [],
                   fmFilesToSend: [],
@@ -1771,7 +1876,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onJourneyReportChange={onJourneyReportChange}
               onAskAnalyst={(prompt) => {
                 setMobileHubView('chat');
-                void dispatchToAnalyst({
+                void runAnalystDispatch({
                   promptText: prompt,
                   imagesToSend: [],
                   fmFilesToSend: [],
