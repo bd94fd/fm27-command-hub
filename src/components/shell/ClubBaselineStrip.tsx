@@ -16,6 +16,7 @@ export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
   isPrimaryHeading?: boolean;
   hubPanel?: HubPanel;
+  clubName?: string;
   hydrated: HydratedSaveState | null;
   hasSave: boolean;
   saveDate: string;
@@ -36,6 +37,7 @@ export function ClubBaselineStrip({
   activeTab = 'sync',
   isPrimaryHeading,
   hubPanel = 'analyst',
+  clubName,
   hydrated,
   hasSave,
   saveDate,
@@ -52,7 +54,8 @@ export function ClubBaselineStrip({
 
   const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
 
-  const clubTitle = hydrated?.decodedPayload?.meta?.clubName || 'FM27 Command Hub';
+  const clubTitle = hydrated?.decodedPayload?.meta?.clubName || clubName || 'FM27 Command Hub';
+  const displaySaveDate = !saveDate || saveDate === 'Awaiting .fm Save' ? 'View Export' : saveDate;
   const leagueSummary =
     hydrated?.leagueStandingLabel ||
     (summary.played > 0 ? leagueStandingSub : null) ||
@@ -96,7 +99,7 @@ export function ClubBaselineStrip({
           <div className="shrink-0">
             <span>Save Date: </span>
             <strong className="font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200">
-              {saveDate}
+              {displaySaveDate}
             </strong>
           </div>
 

@@ -8,10 +8,13 @@
 
 import type { NavTab } from './navigationUrl';
 
-export const ONBOARDING_TITLE = 'Start with your save file';
+export const ONBOARDING_TITLE = 'Start with your save or squad view';
 
 export const ONBOARDING_INTRO =
-  'The Hub reads your Football Manager 27 save and turns it into squad ratings, an XI builder, contract warnings and a tactical analyst. You choose whether the file is decoded on your device or on the server.';
+  'Import a Football Manager 27 .fm save or a Ctrl+P squad view (.html, .rtf, .csv) to unlock squad ratings, wages, an XI builder and tactical analysis.';
+
+export const ONBOARDING_UPLOAD_HELPER =
+  'Supports .fm saves and Ctrl+P view exports (.html, .rtf, .csv) with all 47 attributes and wages';
 
 export interface SaveFileLocation {
   platform: string;
@@ -32,6 +35,15 @@ export const SAVE_FILE_LOCATIONS: SaveFileLocation[] = [
 export const SAVE_FILE_FALLBACK =
   'Game Pass and custom installs can keep the folder somewhere else. Search your drive for files ending in .fm.';
 
+export const SQUAD_VIEW_EXPORT_STEPS: string[] = [
+  'Open your Squad or Scouting screen in Football Manager 27 and pick a view showing player attributes, wages and club.',
+  'Press Ctrl+P (or Cmd+P on Mac) and save as Web Page (.html) or Text File (.rtf), or export a .csv table.',
+  'Choose Import .fm Save or Squad View above and pick your .html, .rtf or .csv file.',
+];
+
+export const SQUAD_VIEW_EXPORT_TIP =
+  'All 47 outfield and goalkeeping attributes, weekly wages and club name are read automatically when present.';
+
 export interface OnboardingStep {
   id: 'find' | 'import' | 'wait';
   title: string;
@@ -41,13 +53,13 @@ export interface OnboardingStep {
 export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'find',
-    title: 'Find your .fm save',
-    body: 'Load the game and save it once in Football Manager 27. The usual folders are in the list above.',
+    title: 'Pick a save or view',
+    body: 'Use your .fm save or press Ctrl+P in FM27 to export your squad as HTML, RTF, or CSV.',
   },
   {
     id: 'import',
     title: 'Import it here',
-    body: 'Choose Import .fm Save File, then pick the save. A small save appears in a few seconds and a big one takes longer.',
+    body: 'Choose Import .fm Save or Squad View. View exports load instantly with attributes, wages, and club info.',
   },
   {
     id: 'wait',
