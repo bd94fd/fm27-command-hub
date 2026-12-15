@@ -17,6 +17,7 @@ import {
   type PlayerMetaEvaluation,
 } from '../../utils/metaScoreEngine';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 
 const META_TIER_LEGEND: Array<{
   tier: PlayerMetaEvaluation['tier'];
@@ -228,18 +229,17 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
     setOpen(true);
   }, []);
 
+  usePopoverDialog({
+    isOpen: open && !asSheet,
+    isNarrow: false,
+    autoFocus: pinned,
+    onClose: close,
+    triggerRef: buttonRef,
+    panelRef,
+  });
+
   useEffect(() => {
     if (!open || asSheet) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-    };
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (buttonRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      close();
-    };
     const reposition = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -249,19 +249,13 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
         left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
       });
     };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown);
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
     };
-  }, [open, asSheet, close]);
+  }, [open, asSheet]);
 
   if (meta.metaScore === null) return null;
 
@@ -313,9 +307,10 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({
             <div
               ref={panelRef}
               role="dialog"
+              tabIndex={-1}
               aria-label="About the Meta rating"
               style={{ position: 'fixed', top: position.top, left: position.left, width }}
-              className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-emerald-500/35 bg-slate-900 shadow-2xl p-3.5"
+              className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-emerald-500/35 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
             >
               <MetaExplainer
                 player={player}

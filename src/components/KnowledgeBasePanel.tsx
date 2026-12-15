@@ -216,6 +216,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                   <input
                     type="text"
+                    aria-label="Search FM27 mechanics"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.0, corners, SCR, fatigue)…"
@@ -247,6 +248,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 </div>
                 <textarea
                   rows={2}
+                  aria-label="FM27 Accuracy Checker input"
                   value={verifyInput}
                   onChange={(e) => setVerifyInput(e.target.value)}
                   placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
@@ -395,6 +397,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                   <input
                     type="text"
+                    aria-label="Search FM27 roles or key attributes"
                     value={roleSearch}
                     onChange={(e) => setRoleSearch(e.target.value)}
                     placeholder={`Search ${FM27_ROLE_CATALOG.length} FM27 IP/OOP roles or key attributes (e.g. Tracking Winger, Pressing, Pace)…`}
@@ -438,13 +441,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {POSITION_GROUPS.map((grp) => (
                     <button
                       key={grp}
                       type="button"
                       onClick={() => setPosGroupFilter(grp)}
-                      className={`rounded-md px-2 py-0.5 text-2xs font-mono font-semibold border transition cursor-pointer ${
+                      className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 text-2xs font-mono font-semibold border transition cursor-pointer ${
                         posGroupFilter === grp
                           ? 'bg-slate-100 text-slate-900 border-white'
                           : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
