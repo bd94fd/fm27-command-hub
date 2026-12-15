@@ -200,3 +200,90 @@ test('buildMultiPlayerComparison mixes squad players and targets without changin
   assert.equal(dataset.players[0].subtitle, 'Starter · GK');
   assert.equal(dataset.players[1].id, 'target-7');
 });
+
+test('normalizePlayerForComparison prefers positive currentWagePw, falls back to demandedWageEur, and returns 0 when missing or invalid', () => {
+  const baseTarget: RecruitmentTarget = {
+    uid: 201,
+    name: 'Wage Scout',
+    age: 24,
+    nationality: 'BEL',
+    primaryPosition: 'MC',
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 900,
+    attributes: {},
+  };
+
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: 650 }).wagePw,
+    650
+  );
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0 }).wagePw,
+    900
+  );
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: -100 }).wagePw,
+    900
+  );
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: Number.NaN }).wagePw,
+    900
+  );
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: Number.POSITIVE_INFINITY }).wagePw,
+    900
+  );
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0, demandedWageEur: 0 }).wagePw,
+    0
+  );
+  assert.equal(
+    normalizePlayerForComparison({
+      ...baseTarget,
+      currentWagePw: null,
+      demandedWageEur: -250,
+    }).wagePw,
+    0
+  );
+  assert.equal(
+    normalizePlayerForComparison({
+      ...baseTarget,
+      currentWagePw: undefined,
+      demandedWageEur: Number.NaN,
+    }).wagePw,
+    0
+  );
+});
+
+test('normalizePlayerForComparison keeps explicit standard attributes ahead of key* fallbacks and normalizes missing bio fields', () => {
+  const target: RecruitmentTarget = {
+    uid: 202,
+    name: 'Precedence Scout',
+    age: -5,
+    nationality: 'FRA',
+    primaryPosition: ' ',
+    isFreeAgent: true,
+    contractExpiryMonths: 0,
+    demandedWageEur: 0,
+    attributes: {
+      pace: 12,
+      vision: 11,
+      decisions: 10,
+      stamina: 9,
+      keyPace: 18,
+      keyVision: 18,
+      keyDecision: 18,
+      keyStamina: 18,
+    },
+  };
+
+  const normalized = normalizePlayerForComparison(target);
+  assert.equal(normalized.position, '\u2014');
+  assert.equal(normalized.age, 0);
+  assert.equal(normalized.wagePw, 0);
+  assert.equal(normalized.attributes.pace, 12);
+  assert.equal(normalized.attributes.vision, 11);
+  assert.equal(normalized.attributes.decisions, 10);
+  assert.equal(normalized.attributes.stamina, 9);
+});

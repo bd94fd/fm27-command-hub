@@ -142,4 +142,92 @@ describe('headToHeadComparison (R117)', () => {
     assert.equal(model.right.wageLabel, '--');
     assert.ok(model.edges.some((e) => e.category === 'Age & Headroom' && e.winner === 'right'));
   });
+
+  it('applies RecruitmentTarget key* fallbacks to dual-phase role fit instead of defaulting to 10', () => {
+    const baselineTarget: RecruitmentTarget = {
+      uid: 1001,
+      name: 'Baseline Target',
+      age: 22,
+      nationality: 'BEL',
+      primaryPosition: 'MC',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 400,
+      attributes: {},
+    };
+    const keyAttrTarget: RecruitmentTarget = {
+      ...baselineTarget,
+      uid: 1002,
+      name: 'Key Attr Target',
+      attributes: {
+        keyPace: 18,
+        keyVision: 18,
+        keyDecision: 18,
+        keyStamina: 18,
+      },
+    };
+
+    const model = buildHeadToHeadComparison(keyAttrTarget, baselineTarget);
+    assert.equal(model.mode, 'shortlist_vs_shortlist');
+    assert.ok(model.left.bestIpFit !== null && model.right.bestIpFit !== null);
+    assert.ok(model.left.bestOopFit !== null && model.right.bestOopFit !== null);
+    assert.ok(
+      model.left.bestIpFit > model.right.bestIpFit,
+      `Expected key* fallbacks to raise IP fit (${model.left.bestIpFit} vs ${model.right.bestIpFit})`
+    );
+    assert.ok(
+      model.left.bestOopFit > model.right.bestOopFit,
+      `Expected key* fallbacks to raise OOP fit (${model.left.bestOopFit} vs ${model.right.bestOopFit})`
+    );
+  });
+
+  it('keeps explicit standard attributes ahead of key* fallbacks and treats invalid wages/ages as missing', () => {
+    const explicitLow: RecruitmentTarget = {
+      uid: 2001,
+      name: 'Explicit Low',
+      age: Number.NaN,
+      nationality: 'BEL',
+      primaryPosition: '  ',
+      currentWagePw: Number.POSITIVE_INFINITY,
+      isFreeAgent: false,
+      contractExpiryMonths: 12,
+      demandedWageEur: -50,
+      attributes: {
+        pace: 6,
+        vision: 6,
+        decisions: 6,
+        stamina: 6,
+        keyPace: 19,
+        keyVision: 19,
+        keyDecision: 19,
+        keyStamina: 19,
+      },
+    };
+    const fallbackHigh: RecruitmentTarget = {
+      uid: 2002,
+      name: 'Fallback High',
+      age: 23,
+      nationality: 'BEL',
+      primaryPosition: 'MC',
+      currentWagePw: 750,
+      isFreeAgent: false,
+      contractExpiryMonths: 12,
+      demandedWageEur: 1200,
+      attributes: {
+        keyPace: 19,
+        keyVision: 19,
+        keyDecision: 19,
+        keyStamina: 19,
+      },
+    };
+
+    const model = buildHeadToHeadComparison(explicitLow, fallbackHigh);
+    assert.equal(model.left.position, '--');
+    assert.equal(model.left.age, null);
+    assert.equal(model.left.wagePw, null);
+    assert.equal(model.left.wageLabel, '--');
+    assert.equal(model.right.wagePw, 750);
+    assert.ok(model.left.bestIpFit !== null && model.right.bestIpFit !== null);
+    assert.ok(model.left.bestIpFit < model.right.bestIpFit);
+  });
 });

@@ -5,6 +5,13 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
+import {
+  extractComparisonAttributes,
+  isPlayerRecord,
+  resolveComparisonAge,
+  resolveComparisonPosition,
+  resolveComparisonWagePw,
+} from './comparisonPlayerNormalizer';
 
 export type ComparisonChartMode = 'radar' | 'pizza' | 'bars';
 
@@ -77,55 +84,38 @@ export function computeRelativePercentile(
   return Math.min(99, Math.max(5, Math.round(((below + equal * 0.5) / vals.length) * 100)));
 }
 
-function isPlayerRecord(input: PlayerRecord | RecruitmentTarget): input is PlayerRecord {
-  return 'ipRole' in input || 'status' in input;
-}
-
 export function normalizePlayerForComparison(
   input: PlayerRecord | RecruitmentTarget
 ): ComparablePlayer {
+  const attributes = extractComparisonAttributes(input);
+  const position = resolveComparisonPosition(input, '\u2014');
+  const age = resolveComparisonAge(input.age) ?? 0;
+  const wagePw = resolveComparisonWagePw(input) ?? 0;
+
   if (isPlayerRecord(input)) {
-    const attrs: Record<string, number> = {};
-    for (const [k, v] of Object.entries(input.attributes || {})) {
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        attrs[k] = v;
-      }
-    }
     return {
       id: input.id,
       name: input.name,
-      position: input.position || '—',
-      age: Number(input.age) || 0,
-      wagePw: Number(input.wagePw) || 0,
+      position,
+      age,
+      wagePw,
       subtitle: `${input.status} · ${input.position}`,
       source: 'squad',
-      attributes: attrs,
+      attributes,
     };
   }
-
-  const raw = input.attributes || {};
-  const attrs: Record<string, number> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (typeof v === 'number' && Number.isFinite(v)) {
-      attrs[k] = v;
-    }
-  }
-  if (attrs.pace == null && typeof raw.keyPace === 'number') attrs.pace = raw.keyPace;
-  if (attrs.vision == null && typeof raw.keyVision === 'number') attrs.vision = raw.keyVision;
-  if (attrs.decisions == null && typeof raw.keyDecision === 'number') attrs.decisions = raw.keyDecision;
-  if (attrs.stamina == null && typeof raw.keyStamina === 'number') attrs.stamina = raw.keyStamina;
 
   return {
     id: `target-${input.uid}`,
     name: input.name,
-    position: input.primaryPosition || '—',
-    age: Number(input.age) || 0,
-    wagePw: Number(input.demandedWageEur) || 0,
+    position,
+    age,
+    wagePw,
     subtitle: input.isFreeAgent
       ? `Free Agent · ${input.primaryPosition}`
       : `${input.currentClub || 'Scouted'} · ${input.primaryPosition}`,
     source: 'target',
-    attributes: attrs,
+    attributes,
   };
 }
 
