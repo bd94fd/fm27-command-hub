@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Fast, read-only staged-file pre-commit runner invoked by `.githooks/pre-commit`.
+ * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
+ * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), and the UI formatting contract check
+ * on matching staged files without mutating the working tree.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const REPO_ROOT = process.cwd();
+const PYCACHE_DIR = '/tmp/fm27-pycache';
+const PRETTIER_ROOT_FILES = new Set([
+  'package.json',
+  'tsconfig.json',
+  'vercel.json',
+  'server.ts',
+  'vite.config.ts',
+]);
+
+function getStagedFiles() {
+  const result = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  if (result.error) {
+    console.error(`pre-commit: failed to run git: ${result.error.message}`);
+    process.exit(1);
+  }
+  if (result.status !== 0) {
+    if (result.stderr) console.error(result.stderr.trimEnd());
+    process.exit(result.status ?? 1);
+  }
+  return (result.stdout || '')
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => file.replace(/\\/g, '/'));
+}
+
+function isOxlintFile(file) {
+  return /^(?:src|server|scripts)\/.*\.(?:ts|tsx|js|mjs)$/.test(file);
+}
+
+function isPrettierFile(file) {
+  if (PRETTIER_ROOT_FILES.has(file)) return true;
+  if (/^\.github\/.*\.yml$/.test(file)) return true;
+  if (/^scripts\/.*\.mjs$/.test(file)) return true;
+  if (/^server\/.*\.ts$/.test(file)) return true;
+  if (/^src\/.*\.(?:ts|tsx|css)$/.test(file)) return true;
+  return false;
+}
+
+function isPublicPythonFile(file) {
+  return /^public\/[^/]+\.py$/.test(file);
+}
+
+function isComponentContractFile(file) {
+  return (
+    /^src\/components\/.*\.(?:ts|tsx)$/.test(file) &&
+    !file.endsWith('.test.ts') &&
+    !file.endsWith('.test.tsx')
+  );
+}
+
+function runCheck(label, command, args, env = process.env) {
+  const result = spawnSync(command, args, {
+    cwd: REPO_ROOT,
+    env,
+    stdio: 'inherit',
+  });
+  if (result.error) {
+    console.error(`pre-commit: failed to launch ${label} (${command}): ${result.error.message}`);
+    return false;
+  }
+  if (result.status !== 0) {
+    console.error(`pre-commit: ${label} failed (exit code ${result.status ?? 1}).`);
+    return false;
+  }
+  return true;
+}
+
+function main() {
+  const stagedFiles = getStagedFiles();
+  if (stagedFiles.length === 0) {
+    process.exit(0);
+  }
+
+  const oxlintFiles = stagedFiles.filter(isOxlintFile);
+  const prettierFiles = stagedFiles.filter(isPrettierFile);
+  const pythonFiles = stagedFiles.filter(isPublicPythonFile);
+  const needsFormattingContract = stagedFiles.some(isComponentContractFile);
+
+  if (
+    oxlintFiles.length === 0 &&
+    prettierFiles.length === 0 &&
+    pythonFiles.length === 0 &&
+    !needsFormattingContract
+  ) {
+    process.exit(0);
+  }
+
+  let ok = true;
+
+  if (oxlintFiles.length > 0) {
+    console.log(`pre-commit: oxlint (${oxlintFiles.length} file(s))`);
+    if (!runCheck('oxlint', 'npx', ['--no-install', 'oxlint', ...oxlintFiles])) {
+      ok = false;
+    }
+  }
+
+  if (prettierFiles.length > 0) {
+    console.log(`pre-commit: prettier --check (${prettierFiles.length} file(s))`);
+    if (
+      !runCheck('prettier --check', 'npx', [
+        '--no-install',
+        'prettier',
+        '--check',
+        ...prettierFiles,
+      ])
+    ) {
+      ok = false;
+    }
+  }
+
+  if (pythonFiles.length > 0) {
+    mkdirSync(PYCACHE_DIR, { recursive: true });
+    console.log(`pre-commit: python3 -m py_compile (${pythonFiles.length} file(s))`);
+    const pyEnv = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
+    if (
+      !runCheck('python3 -m py_compile', 'python3', ['-m', 'py_compile', ...pythonFiles], pyEnv)
+    ) {
+      ok = false;
+    }
+  }
+
+  if (needsFormattingContract) {
+    console.log('pre-commit: check-formatting-contract');
+    if (!runCheck('check-formatting-contract', 'node', ['scripts/check-formatting-contract.mjs'])) {
+      ok = false;
+    }
+  }
+
+  if (!ok) {
+    console.error(
+      'pre-commit: one or more staged checks failed. Fix the issues above and re-stage before committing.',
+    );
+    process.exit(1);
+  }
+}
+
+main();
