@@ -34,6 +34,9 @@ A production-ready Football Manager 27 web application unifying:
 | `VITE_SENTRY_DSN` | No | Optional public Sentry DSN for client-side error tracking (`@sentry/react` is dynamically imported only when set). |
 | `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for usage analytics, session replay, and autocapture/heatmaps (`posthog-js` is dynamically imported only when set). |
 | `VITE_POSTHOG_HOST` | No | Optional PostHog ingestion host (defaults to `https://us.i.posthog.com` when `VITE_POSTHOG_KEY` is set). |
+| `POSTHOG_API_KEY` | No | Optional PostHog project API key for server-side LLM Analytics / AI Observability (`@posthog/ai` + `posthog-node` wrapping Gemini calls; automatically falls back to `VITE_POSTHOG_KEY` if set, no-op when unset). |
+| `POSTHOG_HOST` | No | Optional PostHog ingestion host for server-side AI Observability (falls back to `VITE_POSTHOG_HOST`, defaults to `https://us.i.posthog.com`). |
+| `POSTHOG_AI_PRIVACY_MODE` | No | Set to `true` to redact prompt/completion text from PostHog `$ai_generation` events while still tracking model, latency, tokens, and cost (defaults to `false`). |
 
 ---
 

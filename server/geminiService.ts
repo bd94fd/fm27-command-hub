@@ -1,4 +1,15 @@
-import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  type GenerateContentParameters,
+  type GenerateContentResponse,
+  type ThinkingConfig,
+} from '@google/genai';
+import {
+  createAiObservabilityRuntime,
+  type AiObservabilityRuntime,
+  type AiTraceContext,
+} from './aiObservability.ts';
 import { FALLBACK_GEMINI_MODEL, loadServerConfig, type ServerConfig } from './config.ts';
 
 export const MODEL_DISCOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -229,7 +240,10 @@ function isTimeoutLike(err: unknown): boolean {
 }
 
 export interface GeminiModelsClient {
-  generateContent: GoogleGenAI['models']['generateContent'];
+  generateContent: (
+    params: GenerateContentParameters,
+    trace?: AiTraceContext,
+  ) => Promise<GenerateContentResponse>;
   list?: () => Promise<AsyncIterable<{ name?: string }> | { models?: Array<{ name?: string }> }>;
 }
 
@@ -237,14 +251,16 @@ export interface GeminiClientLike {
   models: GeminiModelsClient;
 }
 
+export const GEMINI_HTTP_OPTIONS = {
+  headers: {
+    'User-Agent': 'aistudio-build',
+  },
+} as const;
+
 export function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+    httpOptions: GEMINI_HTTP_OPTIONS,
   });
 }
 
@@ -256,6 +272,7 @@ interface DiscoveryCacheEntry {
 export interface GeminiServiceOptions {
   config?: ServerConfig;
   clientFactory?: (apiKey: string) => GeminiClientLike;
+  observability?: AiObservabilityRuntime;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -264,6 +281,7 @@ export const OVERLOAD_RETRY_DELAYS_MS = [1500, 3000] as const;
 
 export class GeminiService {
   private readonly config: ServerConfig;
+  private readonly observability: AiObservabilityRuntime | null;
   private readonly clientFactory: (apiKey: string) => GeminiClientLike;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -272,7 +290,21 @@ export class GeminiService {
 
   constructor(options: GeminiServiceOptions = {}) {
     this.config = options.config ?? loadServerConfig();
-    this.clientFactory = options.clientFactory ?? createGeminiClient;
+    this.observability =
+      options.observability ??
+      (options.clientFactory
+        ? null
+        : createAiObservabilityRuntime({
+            apiKey: this.config.posthogApiKey,
+            host: this.config.posthogHost,
+            privacyMode: this.config.posthogAiPrivacyMode,
+          }));
+    this.clientFactory =
+      options.clientFactory ??
+      ((apiKey: string) =>
+        this.observability
+          ? this.observability.createGeminiClient(apiKey, { httpOptions: GEMINI_HTTP_OPTIONS })
+          : createGeminiClient(apiKey));
     this.now = options.now ?? (() => Date.now());
     this.sleep =
       options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -280,6 +312,16 @@ export class GeminiService {
 
   getConfig(): ServerConfig {
     return this.config;
+  }
+
+  isAiObservabilityEnabled(): boolean {
+    return Boolean(this.observability?.enabled);
+  }
+
+  async shutdown(): Promise<void> {
+    if (this.observability) {
+      await this.observability.shutdown();
+    }
   }
 
   getLastUpstreamFailure(): UpstreamFailureDiagnostic | null {
@@ -431,6 +473,7 @@ export class GeminiService {
       reasoningMode?: ReasoningMode;
       requestedModel?: string;
       timeoutMs?: number;
+      trace?: Omit<AiTraceContext, 'reasoningMode' | 'isFailover'>;
     },
   ) {
     const client = this.getClient();
@@ -468,7 +511,7 @@ export class GeminiService {
           baseConfig.thinkingConfig !== undefined
             ? baseConfig.thinkingConfig
             : resolveThinkingConfig(model, options?.reasoningMode, isFailover);
-        const callPromise = client.models.generateContent({
+        const requestParams: GenerateContentParameters = {
           ...params,
           model,
           config: {
@@ -476,7 +519,14 @@ export class GeminiService {
             ...(resolvedThinking ? { thinkingConfig: resolvedThinking } : {}),
             abortSignal,
           },
-        });
+        };
+        const callPromise = this.observability?.enabled
+          ? client.models.generateContent(requestParams, {
+              ...options?.trace,
+              reasoningMode: options?.reasoningMode,
+              isFailover,
+            })
+          : client.models.generateContent(requestParams);
         // Prevent Node unhandledRejection if timeoutPromise settles first and callPromise rejects later
         callPromise.catch(() => {});
 

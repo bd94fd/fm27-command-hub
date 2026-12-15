@@ -1,0 +1,280 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { GenerateContentParameters, GenerateContentResponse } from '@google/genai';
+import {
+  buildPostHogMonitoringArgs,
+  createAiObservabilityRuntime,
+  DEFAULT_AI_DISTINCT_ID,
+  type PostHogMonitoringArgs,
+} from './aiObservability.ts';
+import { DEFAULT_POSTHOG_HOST, loadServerConfig } from './config.ts';
+import { GeminiService } from './geminiService.ts';
+
+test('loadServerConfig loads optional PostHog AI observability settings with safe defaults', () => {
+  const unset = loadServerConfig({});
+  assert.equal(unset.posthogApiKey, null);
+  assert.equal(unset.posthogHost, DEFAULT_POSTHOG_HOST);
+  assert.equal(unset.posthogAiPrivacyMode, false);
+
+  const explicit = loadServerConfig({
+    POSTHOG_API_KEY: '  phc_server_key  ',
+    POSTHOG_HOST: ' https://eu.i.posthog.com ',
+    POSTHOG_AI_PRIVACY_MODE: 'true',
+    VITE_POSTHOG_KEY: 'phc_client_key',
+  });
+  assert.equal(explicit.posthogApiKey, 'phc_server_key');
+  assert.equal(explicit.posthogHost, 'https://eu.i.posthog.com');
+  assert.equal(explicit.posthogAiPrivacyMode, true);
+
+  const fallback = loadServerConfig({
+    VITE_POSTHOG_KEY: 'phc_shared_key',
+    VITE_POSTHOG_HOST: 'https://eu.i.posthog.com',
+  });
+  assert.equal(fallback.posthogApiKey, 'phc_shared_key');
+  assert.equal(fallback.posthogHost, 'https://eu.i.posthog.com');
+  assert.equal(fallback.posthogAiPrivacyMode, false);
+});
+
+test('buildPostHogMonitoringArgs populates trace, route, reasoning mode, failover, and privacy flags', () => {
+  const minimal = buildPostHogMonitoringArgs(undefined, false);
+  assert.deepEqual(minimal, {
+    posthogDistinctId: DEFAULT_AI_DISTINCT_ID,
+    posthogPrivacyMode: false,
+    posthogProperties: { app: 'fm27-command-hub' },
+  });
+
+  const full = buildPostHogMonitoringArgs(
+    {
+      route: ' /api/fm27/tactical-chat ',
+      traceId: ' req-123 ',
+      distinctId: ' manager-1 ',
+      reasoningMode: 'deep_high',
+      isFailover: true,
+    },
+    true,
+  );
+  assert.deepEqual(full, {
+    posthogDistinctId: 'manager-1',
+    posthogTraceId: 'req-123',
+    posthogPrivacyMode: true,
+    posthogProperties: {
+      app: 'fm27-command-hub',
+      route: '/api/fm27/tactical-chat',
+      reasoning_mode: 'deep_high',
+      is_failover: true,
+    },
+  });
+});
+
+test('createAiObservabilityRuntime is a strict no-op when apiKey is unset', async () => {
+  let posthogCreated = 0;
+  let plainCreated = 0;
+  const receivedParams: GenerateContentParameters[] = [];
+
+  const runtime = createAiObservabilityRuntime(
+    { apiKey: '   ' },
+    {
+      createPostHogClient: () => {
+        posthogCreated += 1;
+        return { shutdown: async () => {} };
+      },
+      createPlainGeminiClient: () => {
+        plainCreated += 1;
+        return {
+          models: {
+            generateContent: async (params) => {
+              receivedParams.push(params);
+              return { text: '{}' } as GenerateContentResponse;
+            },
+          },
+        };
+      },
+    },
+  );
+
+  assert.equal(runtime.enabled, false);
+  const client = runtime.createGeminiClient('gemini-key');
+  await client.models.generateContent(
+    { model: 'gemini-3.5-flash-lite', contents: 'hello' },
+    { route: '/api/fm27/tactical-chat', traceId: 'req-1' },
+  );
+  await runtime.shutdown();
+
+  assert.equal(posthogCreated, 0);
+  assert.equal(plainCreated, 1);
+  assert.equal(receivedParams.length, 1);
+  assert.equal('posthogTraceId' in receivedParams[0], false);
+});
+
+test('createAiObservabilityRuntime wraps Gemini with PostHog monitoring, preserves list(), and flushes cleanly', async () => {
+  const posthogCreations: Array<{ apiKey: string; host: string }> = [];
+  const observedCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  let shutdownCalls = 0;
+  let listCalls = 0;
+
+  const runtime = createAiObservabilityRuntime(
+    {
+      apiKey: 'phc_test_key',
+      host: 'https://eu.i.posthog.com',
+      privacyMode: true,
+    },
+    {
+      createPostHogClient: (apiKey, host) => {
+        posthogCreations.push({ apiKey, host });
+        return {
+          shutdown: async () => {
+            shutdownCalls += 1;
+          },
+        };
+      },
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            observedCalls.push(params);
+            return { text: '{"ok":true}' } as GenerateContentResponse;
+          },
+        },
+      }),
+      createPlainGeminiClient: () => ({
+        models: {
+          generateContent: async () => ({ text: '{}' }) as GenerateContentResponse,
+          list: async () => {
+            listCalls += 1;
+            return { models: [{ name: 'models/gemini-3.6-flash' }] };
+          },
+        },
+      }),
+    },
+  );
+
+  assert.equal(runtime.enabled, true);
+  assert.equal(runtime.host, 'https://eu.i.posthog.com');
+  assert.equal(runtime.privacyMode, true);
+  // Lazy: PostHog client is not created until a Gemini client is requested
+  assert.equal(posthogCreations.length, 0);
+
+  const clientA = runtime.createGeminiClient('gemini-key');
+  const clientB = runtime.createGeminiClient('gemini-key');
+  assert.equal(posthogCreations.length, 1);
+  assert.deepEqual(posthogCreations[0], {
+    apiKey: 'phc_test_key',
+    host: 'https://eu.i.posthog.com',
+  });
+
+  await clientA.models.generateContent(
+    { model: 'gemini-3.6-flash', contents: 'audit tactic' },
+    {
+      route: '/api/fm27/tactical-chat',
+      traceId: 'trace-abc',
+      reasoningMode: 'deep_high',
+      isFailover: false,
+    },
+  );
+
+  assert.equal(observedCalls.length, 1);
+  assert.equal(observedCalls[0].model, 'gemini-3.6-flash');
+  assert.equal(observedCalls[0].posthogTraceId, 'trace-abc');
+  assert.equal(observedCalls[0].posthogDistinctId, DEFAULT_AI_DISTINCT_ID);
+  assert.equal(observedCalls[0].posthogPrivacyMode, true);
+  assert.deepEqual(observedCalls[0].posthogProperties, {
+    app: 'fm27-command-hub',
+    route: '/api/fm27/tactical-chat',
+    reasoning_mode: 'deep_high',
+    is_failover: false,
+  });
+
+  const listResult = await clientB.models.list?.();
+  assert.equal(listCalls, 1);
+  assert.deepEqual(listResult, { models: [{ name: 'models/gemini-3.6-flash' }] });
+
+  // Second list call reuses lazy plain client
+  await clientB.models.list?.();
+  assert.equal(listCalls, 2);
+
+  // Shutdown is idempotent
+  await runtime.shutdown();
+  await runtime.shutdown();
+  assert.equal(shutdownCalls, 1);
+});
+
+test('createAiObservabilityRuntime tolerates shutdown errors and missing plain list()', async () => {
+  const runtime = createAiObservabilityRuntime(
+    { apiKey: 'phc_test_key' },
+    {
+      createPostHogClient: () => ({
+        shutdown: async () => {
+          throw new Error('network unreachable');
+        },
+      }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async () => ({ text: '{}' }) as GenerateContentResponse,
+        },
+      }),
+      createPlainGeminiClient: () => ({
+        models: {
+          generateContent: async () => ({ text: '{}' }) as GenerateContentResponse,
+        },
+      }),
+    },
+  );
+
+  const client = runtime.createGeminiClient('gemini-key');
+  const listResult = await client.models.list?.();
+  assert.deepEqual(listResult, { models: [] });
+  await assert.doesNotReject(() => runtime.shutdown());
+});
+
+test('GeminiService forwards trace context to PostHog observability and flushes on shutdown', async () => {
+  const observedCalls: Array<GenerateContentParameters & PostHogMonitoringArgs> = [];
+  let shutdownCalled = false;
+
+  const observability = createAiObservabilityRuntime(
+    { apiKey: 'phc_live_key' },
+    {
+      createPostHogClient: () => ({
+        shutdown: async () => {
+          shutdownCalled = true;
+        },
+      }),
+      createPostHogGeminiClient: () => ({
+        models: {
+          generateContent: async (params) => {
+            observedCalls.push(params);
+            return { text: '{"analysisMarkdown":"OK"}' } as GenerateContentResponse;
+          },
+        },
+      }),
+    },
+  );
+
+  const service = new GeminiService({
+    config: loadServerConfig({ GEMINI_API_KEY: 'test-gemini-key' }),
+    observability,
+  });
+
+  assert.equal(service.isAiObservabilityEnabled(), true);
+
+  await service.generateContent(
+    { contents: 'Match debrief prompt' },
+    {
+      reasoningMode: 'fast_lite',
+      trace: {
+        route: '/api/fm27/match-debrief',
+        traceId: 'req-debrief-42',
+      },
+    },
+  );
+
+  assert.equal(observedCalls.length, 1);
+  assert.equal(observedCalls[0].posthogTraceId, 'req-debrief-42');
+  assert.deepEqual(observedCalls[0].posthogProperties, {
+    app: 'fm27-command-hub',
+    route: '/api/fm27/match-debrief',
+    reasoning_mode: 'fast_lite',
+    is_failover: false,
+  });
+
+  await service.shutdown();
+  assert.equal(shutdownCalled, true);
+});

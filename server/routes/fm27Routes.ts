@@ -279,6 +279,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         },
         {
           reasoningMode: 'deep_high',
+          trace: {
+            route: '/api/fm27/analyze-screenshot',
+            traceId: res.locals.requestId as string | undefined,
+          },
         },
       );
 
@@ -404,6 +408,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         },
         {
           reasoningMode: reasoningMode ?? 'deep_high',
+          trace: {
+            route: '/api/fm27/tactical-chat',
+            traceId: res.locals.requestId as string | undefined,
+          },
         },
       );
 
@@ -478,6 +486,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         },
         {
           reasoningMode: 'fast_lite',
+          trace: {
+            route: '/api/fm27/match-debrief',
+            traceId: res.locals.requestId as string | undefined,
+          },
         },
       );
 
@@ -554,6 +566,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         },
         {
           reasoningMode: 'deep_high',
+          trace: {
+            route: '/api/fm27/journey-report',
+            traceId: res.locals.requestId as string | undefined,
+          },
         },
       );
 
