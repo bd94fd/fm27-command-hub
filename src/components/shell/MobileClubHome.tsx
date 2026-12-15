@@ -122,7 +122,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+              <div className="type-label font-mono text-emerald-600 dark:text-emerald-400">
                 Live Save · {saveDate}
               </div>
               <SectionHeading
@@ -149,13 +149,11 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               onClick={() => onOpenSection('matches')}
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
-              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Standing
-              </div>
+              <div className="type-label text-slate-600 dark:text-slate-400">Standing</div>
               <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 leading-snug">
                 {leagueRecordLabel || '--'}
               </div>
-              <div className="text-2xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
+              <div className="type-meta text-slate-600 dark:text-slate-400 truncate mt-0.5">
                 {leagueStandingSub || '--'}
               </div>
             </button>
@@ -165,13 +163,11 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               onClick={() => onOpenSection('tactics')}
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
-              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Active Tactic
-              </div>
+              <div className="type-label text-slate-600 dark:text-slate-400">Active Tactic</div>
               <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300 mt-0.5 leading-snug">
                 {activeShape}
               </div>
-              <div className="text-2xs text-slate-600 dark:text-slate-400 mt-0.5">
+              <div className="type-meta text-slate-600 dark:text-slate-400 mt-0.5">
                 {players.length} players · {staff.length} staff
               </div>
             </button>
@@ -181,9 +177,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               onClick={() => onOpenSection('sync', 'finances')}
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
-              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Balance
-              </div>
+              <div className="type-label text-slate-600 dark:text-slate-400">Balance</div>
               <div className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
                 {balance || '--'}
               </div>
@@ -194,9 +188,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               onClick={() => onOpenSection('sync', 'finances')}
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
-              <div className="text-2xs uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Wage Bill
-              </div>
+              <div className="type-label text-slate-600 dark:text-slate-400">Wage Bill</div>
               {(() => {
                 const raw = (wageSpend || '--').trim();
                 const parenIdx = raw.indexOf(' (');
@@ -214,7 +206,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                     <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-snug whitespace-nowrap truncate">
                       {mainPart}
                     </div>
-                    <div className="text-2xs font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap truncate">
+                    <div className="type-meta font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap truncate">
                       {notePart}
                     </div>
                   </div>
@@ -226,7 +218,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
       ) : (
         <div className="rounded-xl border border-emerald-500/30 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
           <div>
-            <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+            <div className="type-label font-mono text-emerald-600 dark:text-emerald-400">
               Awaiting .fm Save
             </div>
             <SectionHeading
@@ -260,7 +252,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                <div className="flex items-center gap-1.5 type-label font-mono text-emerald-600 dark:text-emerald-400">
                   <Calendar className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {summary?.nextMatch
@@ -272,7 +264,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   {summary?.nextMatch ? summary.nextMatch.opponentName : nextFixture}
                 </div>
                 {summary?.nextMatch && (
-                  <div className="text-micro text-slate-600 dark:text-slate-400 mt-0.5">
+                  <div className="type-meta text-slate-600 dark:text-slate-400 mt-0.5">
                     {summary.nextMatch.competition}
                     {summary.nextMatch.opponentStandingLabel
                       ? ` · ${summary.nextMatch.opponentStandingLabel}`
@@ -298,7 +290,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 onClick={() => onOpenSection('matches')}
                 className="w-full min-h-[36px] pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
               >
-                <span className="text-2xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 shrink-0">
+                <span className="type-label text-slate-600 dark:text-slate-400 shrink-0">
                   Last {summary.recentForm.length}
                 </span>
                 <span className="flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -306,7 +298,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                     <span
                       key={m.id}
                       title={`${m.date}: ${m.venue} vs ${m.opponent} (${m.score})`}
-                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums shrink-0 ${FORM_BADGE_TONES[m.result]}`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold tabular-nums shrink-0 ${FORM_BADGE_TONES[m.result]}`}
                     >
                       <span>{m.result}</span>
                       <span className="font-normal opacity-90">{m.score}</span>
@@ -326,7 +318,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Needs Attention
             </h2>
-            <span className="text-2xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+            <span className="type-meta font-mono text-slate-600 dark:text-slate-400 tabular-nums">
               {summary.alerts.length} active
             </span>
           </div>
@@ -344,7 +336,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-bold leading-tight">{alert.title}</div>
-                    <div className="text-micro opacity-90 leading-snug line-clamp-2 mt-0.5">
+                    <div className="type-meta opacity-90 leading-snug line-clamp-2 mt-0.5">
                       {alert.detail}
                     </div>
                   </div>
@@ -367,7 +359,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <button
               type="button"
               onClick={() => onOpenSection('squad')}
-              className="min-h-[36px] px-2 text-micro font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
+              className="min-h-[36px] px-2 type-meta font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
             >
               Full Squad →
             </button>
@@ -384,7 +376,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                     {player.name}
                   </div>
-                  <div className="text-2xs text-slate-600 dark:text-slate-400 truncate">
+                  <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
                     {player.position} · {outputLabel}
                   </div>
                 </div>
@@ -433,7 +425,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile.tone)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 truncate">
+                    <span className="inline-flex items-center gap-1.5 type-label text-slate-600 dark:text-slate-400 truncate">
                       {tileIcon(tile.id)}
                       <span className="truncate">{tile.label}</span>
                     </span>
@@ -446,7 +438,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                     <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">
                       {tile.headline}
                     </div>
-                    <div className="text-2xs text-slate-600 dark:text-slate-400 truncate">
+                    <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
                       {tile.sublabel}
                     </div>
                   </div>

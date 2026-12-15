@@ -194,7 +194,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     type="button"
                     onClick={handleAddThirdPlayer}
                     aria-label="Add 3rd player to comparison"
-                    className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 text-2xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 type-meta font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <Plus aria-hidden="true" className="h-3 w-3" />
                     3rd

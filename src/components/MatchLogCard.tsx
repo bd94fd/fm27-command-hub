@@ -79,7 +79,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-micro text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta text-slate-600 dark:text-slate-400">
             <span className="font-mono tabular-nums">{m.date}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-slate-700 dark:text-slate-300">{seasonLabel}</span>
@@ -101,16 +101,16 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             <span className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
               vs {m.opponent}
             </span>
-            <span className="text-micro font-medium text-slate-500 dark:text-slate-400">
+            <span className="type-meta font-medium text-slate-500 dark:text-slate-400">
               {m.venue === 'H' ? 'Home' : 'Away'}
             </span>
             {xgDelta !== null && (
               <>
-                <span aria-hidden="true" className="text-micro text-slate-400 dark:text-slate-400">
+                <span aria-hidden="true" className="type-meta text-slate-400 dark:text-slate-400">
                   ·
                 </span>
                 <span
-                  className={`text-micro font-mono font-bold tabular-nums ${
+                  className={`type-meta font-mono font-bold tabular-nums ${
                     xgDelta >= 0.35
                       ? 'text-emerald-800 dark:text-emerald-300'
                       : xgDelta <= -0.35
@@ -134,7 +134,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       </div>
 
       {cupOutcomeNote && (
-        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 text-micro text-sky-900 dark:text-sky-200 leading-snug">
+        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 type-meta text-sky-900 dark:text-sky-200 leading-snug">
           {cupOutcomeNote}
         </div>
       )}
@@ -143,7 +143,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {hasMetrics ? (
         <>
           <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-600 dark:text-slate-300 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 min-w-0">
               {hasXg && (
                 <span>
                   xG{' '}
@@ -182,7 +182,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               expanded={isDebriefOpen}
               controlsId={debriefPanelId}
               onClick={onToggleDebrief}
-              className={`min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 text-micro font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 isDebriefOpen
                   ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
@@ -201,18 +201,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           {/* Desktop (sm+): Complete 4-column Match Stat Grid */}
           <div className="hidden sm:grid sm:grid-cols-4 gap-1.5">
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                xG Battle
-              </div>
+              <div className="type-label text-slate-500 dark:text-slate-400">xG Battle</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasXg ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}` : MISSING_VALUE}
               </div>
             </div>
 
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Shots
-              </div>
+              <div className="type-label text-slate-500 dark:text-slate-400">Shots</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasShots
                   ? `${m.shotsFor}${
@@ -223,9 +219,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Possession
-              </div>
+              <div className="type-label text-slate-500 dark:text-slate-400">Possession</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {m.possession !== null
                   ? `${Number(m.possession).toFixed(Number.isInteger(m.possession) ? 0 : 1)}%`
@@ -234,9 +228,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
-              <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Pass Acc.
-              </div>
+              <div className="type-label text-slate-500 dark:text-slate-400">Pass Acc.</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {m.passCompletion !== null ? `${m.passCompletion}%` : MISSING_VALUE}
               </div>
@@ -245,14 +237,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         </>
       ) : (
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
-          <span className="text-micro text-slate-600 dark:text-slate-400 truncate">
+          <span className="type-meta text-slate-600 dark:text-slate-400 truncate">
             Scoreline recorded · Detailed stats unavailable in save
           </span>
           <DisclosureButton
             expanded={isDebriefOpen}
             controlsId={debriefPanelId}
             onClick={onToggleDebrief}
-            className="sm:hidden min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 text-micro font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
+            className="sm:hidden min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
           >
             <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
           </DisclosureButton>
@@ -292,12 +284,12 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <div className="font-bold text-emerald-800 dark:text-emerald-300">
                 {debrief.headlineVerdict}
               </div>
-              <div className="text-micro font-mono text-slate-600 dark:text-slate-400 mt-0.5">
+              <div className="type-meta font-mono text-slate-600 dark:text-slate-400 mt-0.5">
                 {debrief.xgAndExecutionAudit}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-2xs font-mono text-slate-500 dark:text-slate-400">
+              <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
                 {debrief.source}
               </span>
               {!hasAiDebrief && (
@@ -324,10 +316,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
-              <div className="text-2xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+              <div className="type-label text-rose-700 dark:text-rose-300">
                 Primary Tactical Flaws
               </div>
-              <ul className="list-disc pl-4 space-y-1 text-micro text-slate-700 dark:text-slate-300">
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.primaryTacticalFlaws.map((f, idx) => (
                   <li key={idx}>{f}</li>
                 ))}
@@ -335,10 +327,8 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
-              <div className="text-2xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                Dual-Phase Role Audit
-              </div>
-              <ul className="list-disc pl-4 space-y-1 text-micro text-slate-700 dark:text-slate-300">
+              <div className="type-label text-sky-700 dark:text-sky-300">Dual-Phase Role Audit</div>
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.subOptimalRoleCombinations.map((r, idx) => (
                   <li key={idx}>{r}</li>
                 ))}
@@ -346,10 +336,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
 
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
-              <div className="text-2xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+              <div className="type-label text-emerald-800 dark:text-emerald-300">
                 In-Game Adjustments
               </div>
-              <ul className="list-disc pl-4 space-y-1 text-micro text-slate-700 dark:text-slate-300">
+              <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.inGameAdjustmentRecommendations.map((adj, idx) => (
                   <li key={idx}>{adj}</li>
                 ))}

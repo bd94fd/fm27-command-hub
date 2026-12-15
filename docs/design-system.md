@@ -8,24 +8,32 @@ able to say why. They are now a small named scale.
 
 ## Type
 
-Tailwind's scale stops at `text-xs` (12px), but most of this app's labels sit
-below it: 9, 10 and 11px. Those were written as `text-[10px]` in 870 places.
-Three named tokens replace them, defined in `@theme` in `src/index.css`.
+R187 introduced semantic `type-*` utility classes in `src/index.css` as the
+primary typography standard, establishing a 12px (`0.75rem`) floor for all
+standard headings, body copy, labels, and metadata.
 
-| Token | Size | Line height | Use |
+Earlier R26 named tokens (`text-3xs`, `text-2xs`, `text-micro`) remain defined
+in `@theme` in `src/index.css` for backwards compatibility with legacy dense
+badges and pitch-canvas elements, but they are **legacy or pitch-scoped
+tokens** and must not be used for new or migrated labels, headings, metadata,
+or controls.
+
+| Token | Size | Line height | Status & Use |
 | --- | --- | --- | --- |
-| `text-3xs` | 9px | 12px | Pitch canvas labels, chips inside fixed-width cards, chart axis ticks |
-| `text-2xs` | 10px | 14px | Dense table cells, badge text, chart callouts |
-| `text-micro` | 11px | 16px | Uppercase section labels, helper lines, meta rows |
-| `text-xs` | 12px | 16px | Body text in dense panels (Tailwind default) |
-| `text-sm` | 14px | 20px | Default body (Tailwind default) |
-| `text-base` | 16px | 24px | Headings, mobile inputs, article copy |
-| `text-lg` and up | | | Screen titles and headline numbers |
+| `text-3xs` | 9px | 12px | **Pitch-scoped / reserved.** Forbidden outside pitch canvas files (`InteractivePitchBuilder.tsx`, `PitchBenchRail.tsx`). |
+| `text-2xs` | 10px | 14px | **Legacy / pitch-scoped.** Do not use for standard labels, metadata, or controls; prefer `type-label`, `type-meta`, or `type-pitch-chip` (pitch canvas only). |
+| `text-micro` | 11px | 16px | **Legacy.** Retained only for unmigrated dense badges; do not use for new or migrated labels, helper lines, or metadata (use `type-label` / `type-meta`). |
+| `text-xs` | 12px | 16px | Minimum standard UI scale (Tailwind default). |
+| `text-sm` | 14px | 20px | Default body (Tailwind default). |
+| `text-base` | 16px | 24px | Headings, mobile inputs, article copy. |
+| `text-lg` and up | | | Screen titles and headline numbers. |
 
 Rules:
 
-- No `text-[13px]`, no `text-[9.5px]`. If a size is not in the table, use the nearest one.
-- `text-3xs` is reserved. If you reach for it on a normal button, the button is too crowded.
+- Prefer the semantic `type-*` utilities below for all new and migrated UI.
+- No `text-[13px]`, no `text-[9.5px]`. Pixel-literal font sizes are banned.
+- `text-3xs` is forbidden outside `InteractivePitchBuilder.tsx` and `PitchBenchRail.tsx`.
+- Sub-12px tokens (`text-3xs`, `text-2xs`, `text-micro`) are banned on `h1`–`h4`, `p`, and `td` everywhere, and on `th`, `dt`, `label`, and `button` outside pitch canvas files (enforced by `npm run verify:gate`).
 - Inputs are forced to 16px below 768px so Android and iOS do not zoom on focus. That rule lives in `index.css` and is not part of the scale.
 
 ## Surfaces
@@ -69,23 +77,24 @@ other heading.
 
 ## Type roles
 
-The scale gives sizes; these roles say which size carries which job. They are
-deliberately close, because this is an Operate surface where scanability beats
-drama.
+Use the R187 semantic `type-*` utility classes defined in `src/index.css` as the
+primary typography standard. Each role pairs font family, size, weight, and
+line height so headings, KPI figures, body copy, labels, and metadata maintain
+a clear visual hierarchy at a 12px minimum floor:
 
-| Role | Classes | Use |
-| --- | --- | --- |
-| Page title | `text-base sm:text-lg font-bold` | The one `h2` at the top of a section |
-| Panel title | `text-sm font-bold` | A card or sheet title above its content |
-| Sub-section heading | `text-xs font-bold uppercase tracking-wider` | A block inside a dense workspace, such as player attributes or a staff detail section |
-| Panel or stat label | `text-micro font-bold uppercase tracking-wider` | A label above a value, KPI or small group |
-| Dense label | `text-2xs uppercase tracking-wider` | A label inside a fixed-width card, table cell or badge |
-| Metadata | `text-micro text-slate-400` | Helper lines, footnotes and secondary facts |
-| Body | `text-xs` or `text-sm` | Explanations, empty-state copy and prose |
+| Role | Utility | Spec | Use |
+| --- | --- | --- | --- |
+| Section title | `type-section-title` | Outfit, 16px (`sm:` 18px), bold, leading 1.35 | Top-level section `h2` headings |
+| Card title | `type-card-title` | Outfit, 14px, bold, leading 1.35 | Card, panel, and sheet titles |
+| KPI value | `type-kpi-value` | JetBrains Mono (tabular), 18px (`sm:` 20px), bold, leading 1.2 | Primary KPI figures and headline stats |
+| Body | `type-body` | Plus Jakarta Sans, 13px (`sm:` 14px), leading 1.5 | Explanations, onboarding copy, and prose |
+| Label | `type-label` | 12px, leading 16px, semibold, uppercase, tracking `0.05em` | KPI labels, table headers (`th`), definition terms (`dt`), form labels, and sub-section eyebrows |
+| Metadata | `type-meta` | 12px, leading 16px | Helper lines, sublabels, badges, status pills, compact buttons, and secondary facts |
+| Pitch chip | `type-pitch-chip` | JetBrains Mono (tabular), 10px, leading 13px | **Pitch canvas only.** Strictly scoped to fixed-width pitch markers in `InteractivePitchBuilder.tsx` and `PitchBenchRail.tsx` |
 
-Two label sizes are intentional, not drift: 12px marks a block heading, while
-11px and 10px mark labels above values or inside dense cards. Keep a label on
-one row of this table when you touch it.
+Legacy `text-micro` and `text-2xs` classes must not be used for standard labels
+or metadata when writing new UI or migrating existing components. Keep standard
+labels on `type-label` and metadata/helper copy on `type-meta`.
 
 ## Spacing
 

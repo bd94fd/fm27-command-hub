@@ -104,7 +104,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           <>
             <div className="flex items-center gap-1.5 flex-wrap">
               {row.shirtNumber !== null && (
-                <span className="font-mono text-2xs text-slate-400">#{row.shirtNumber}</span>
+                <span className="font-mono type-meta text-slate-400">#{row.shirtNumber}</span>
               )}
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {p.name}
@@ -166,13 +166,13 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
               <CompareTrayToggle player={p} iconOnly className="ml-auto" />
             </div>
             {showRolesSubline && (p.ipRole || p.oopRole) && (
-              <div className="text-micro leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5">
+              <div className="type-meta leading-snug text-slate-500 dark:text-slate-400 truncate mt-0.5 pb-0.5">
                 {p.ipRole}
                 {p.oopRole ? ` / ${p.oopRole}` : ''}
               </div>
             )}
             {row.cleanNote && (
-              <div className="text-2xs leading-snug text-slate-400 truncate">{row.cleanNote}</div>
+              <div className="type-meta leading-snug text-slate-400 truncate">{row.cleanNote}</div>
             )}
           </>
         );
@@ -231,14 +231,14 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 text-2xs font-mono text-slate-400 px-0.5">
+      <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-400 px-0.5">
         <span className="truncate">
           {activePreset.label} ({activeColumns.length} cols)
         </span>
         {(scrollState.canScrollLeft || scrollState.canScrollRight) && (
           <span
             data-testid="squad-table-scroll-cue"
-            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-2xs font-semibold text-slate-600 dark:text-slate-300"
+            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
           >
             {scrollHintLabel}
           </span>
@@ -265,7 +265,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           onScroll={updateScrollCue}
           containerClassName="overflow-x-auto overflow-y-auto max-h-[75vh]"
           tableClassName="w-full text-left border-collapse"
-          theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs text-micro font-semibold text-slate-600 dark:text-slate-400"
+          theadClassName="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-slate-900/95 backdrop-blur-xs type-label text-slate-600 dark:text-slate-400"
           tbodyClassName="divide-y divide-slate-200 dark:divide-slate-800 text-xs"
           rowTabIndex={onSelectPlayer ? 0 : undefined}
           rowAriaHasPopup={onSelectPlayer ? 'dialog' : undefined}

@@ -57,7 +57,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
     className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 sm:p-3.5 min-w-0 flex flex-col justify-between ${className}`.trim()}
   >
     <div className="flex items-center justify-between gap-1.5 min-w-0">
-      <div className="flex items-center gap-1.5 min-w-0 flex-1 text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
+      <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-500 dark:text-slate-400 leading-tight">
         {icon && <span className="shrink-0">{icon}</span>}
         <span className="truncate">{label}</span>
       </div>
@@ -69,7 +69,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       {value}
     </div>
     {sublabel !== undefined && sublabel !== null && (
-      <div className={`mt-1 text-micro leading-snug break-words ${sublabelClassName}`.trim()}>
+      <div className={`mt-1 type-meta leading-snug break-words ${sublabelClassName}`.trim()}>
         {sublabel}
       </div>
     )}

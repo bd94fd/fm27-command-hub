@@ -174,7 +174,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           <SectionHeading level={2} scale="eyebrow" className="text-slate-600 dark:text-slate-300">
             Club Strategy &amp; Finances
           </SectionHeading>
-          <span className="text-2xs font-mono text-slate-500 dark:text-slate-400">{saveDate}</span>
+          <span className="type-meta font-mono text-slate-500 dark:text-slate-400">{saveDate}</span>
         </div>
       )}
 
@@ -196,7 +196,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               {clubProfile.strategyHeadline}
             </span>
           </div>
-          <ul className="space-y-0.5 text-micro text-slate-600 dark:text-slate-300">
+          <ul className="space-y-0.5 type-meta text-slate-600 dark:text-slate-300">
             {clubProfile.strategyBullets.map((b, idx) => (
               <li key={idx} className="flex items-start gap-1.5">
                 <span className="text-slate-500">•</span>
@@ -218,7 +218,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {transferWindows && typeof transferWindows.isOpen === 'boolean' && (
             <span
-              className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold ${
+              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold ${
                 transferWindows.isOpen
                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -230,14 +230,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           {activeOffersSummary && (
             <span
               title={activeOffersSummary}
-              className="rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
+              className="rounded-md border px-2 py-0.5 type-meta font-mono font-semibold bg-amber-500/15 text-amber-300 border-amber-500/40"
             >
               Active Bids ({activeTransferOffers.length})
             </span>
           )}
           {financialRunway && (
             <span
-              className={`inline-flex rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold tabular-nums ${
+              className={`inline-flex rounded-md border px-2 py-0.5 type-meta font-mono font-semibold tabular-nums ${
                 financialRunway.status === 'Critical'
                   ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
                   : financialRunway.status === 'Warning'
@@ -261,7 +261,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       {competitionRules && registrationCheck && hasPlayers && (
         <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-            <span className="uppercase tracking-wider text-2xs text-slate-500 dark:text-slate-400">
+            <span className="type-label text-slate-500 dark:text-slate-400">
               Registration · {competitionRules.competitionName || 'League'}
             </span>
             {competitionRules.maxSquadSize !== null && (
@@ -276,7 +276,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               OVER LIMIT — trim or loan senior squad before registration lock
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs font-mono text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
             {competitionRules.minHomegrownClub !== null && (
               <span>Min HGC: {competitionRules.minHomegrownClub}</span>
             )}
@@ -366,7 +366,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(false)}
-                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -377,7 +377,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(true)}
-                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -393,7 +393,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 type="button"
                 onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                 aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                className="min-h-[36px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[36px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <BookOpen className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span>FM27 Why</span>
@@ -510,7 +510,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 type="button"
                 onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                 aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                className="min-h-[38px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 text-xs sm:text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>FM27 Why</span>
@@ -521,7 +521,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(false)}
-                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -532,7 +532,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(true)}
-                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md text-xs sm:text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
