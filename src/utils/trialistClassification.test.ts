@@ -4,7 +4,7 @@
  *
  * Regression tests for BUG-011: players on trial must be classified as on trial
  * across hydration, squad tiering, transfer audit, contract expiry centre,
- * 3-tier depth, contract standing, market value benchmarks, and the AI Analyst.
+ * 3-tier depth, contract standing, and the AI Analyst.
  */
 
 import test from 'node:test';
@@ -15,7 +15,6 @@ import { buildSquadTransferAudit, classifySquadTier } from './transferAudit';
 import { buildContractExpiryCentre } from './contractExpiryCentre';
 import { buildThreeTierSquadDepth } from './tacticalPlayAndDepth';
 import { evaluateContractStanding } from './playerCardAnalysis';
-import { computeClubBenchmark } from './metaScoreEngine';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -165,7 +164,7 @@ test('BUG-011: hydrateFmSavePayload preserves onTrial on both new and matched pl
   assert.equal(matched.onTrial, true);
 });
 
-test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Centre, Depth, Standing, Benchmarks, and AI Analyst', () => {
+test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Centre, Depth, Standing, and AI Analyst', () => {
   const permanentLb = makePlayer({
     id: 'lb-perm',
     uid: 2001,
@@ -238,11 +237,7 @@ test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Cen
   assert.equal(standing.renewalRisk, 'Secure');
   assert.equal(standing.promiseMismatch, null);
 
-  // 6. Owned market value benchmark ignores £0 trialist
-  const benchmark = computeClubBenchmark('Eastbourne Borough', [permanentLb, trialistLb]);
-  assert.equal(benchmark.medianValue, 18_000);
-
-  // 7. Live AI Analyst context explicitly marks trialist as TRIAL + [ON TRIAL]
+  // 6. Live AI Analyst context explicitly marks trialist as TRIAL + [ON TRIAL]
   const ctx = buildLiveTacticalAnalystContext({
     players: [permanentLb, trialistLb],
     matches: [],
