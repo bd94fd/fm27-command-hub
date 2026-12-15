@@ -14,9 +14,9 @@ import {
   BookOpen,
   Calendar,
   ChevronRight,
+  ClipboardCheck,
   MessageSquare,
   Share2,
-  ShieldCheck,
   Sparkles,
   Trophy,
   Upload,
@@ -384,7 +384,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         </div>
       )}
 
-      {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Save Diagnostics) + Quick Tools */}
+      {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Tactics) + Quick Tools */}
       {(() => {
         const adminTiles = buildTodayAdminTiles({
           hasSave,
@@ -398,7 +398,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           if (id === 'finances') return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
           if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
           if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
-          return <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+          return <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
         };
         const tileToneBorder = (tone: TodayAdminTile['tone']) => {
           if (tone === 'rose') return 'border-rose-500/35';

@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R192 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R193 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -55,4 +55,5 @@ Archived roadmaps:
 - **R190** — Done. Added centralized player copy catalog (`src/utils/playerCopyCatalog.ts`) with progressive `Technical details` disclosures across save import, club status, save proof, and `Tactic Role Calibration` modal; routed `public/fm-save-worker.js` and `src/services/fmSaveReader.ts` through structured stage/error codes with separate technical diagnostics; replaced internal labels across `MobileMoreSheet`, `StaffDetailModal`, and `MatchLogArchive`; locked with denylist guardrail tests in `src/utils/playerCopyCatalog.test.ts`.
 - **R191** — Done. Scoped baseline cards to desktop Hub sub-tabs (`Analyst`, `Finances`, `Journey`, `Data & Save`) bound to `?tab=sync&panel=`, replaced the stacked desktop baseline strip with a compact single-row club context bar linking to `Data & Save`, moved lazy-loaded `ClubGovernanceBanner` into `Finances` and `LiveFmSaveProofCard` into `Data & Save`, scoped `HubOnboardingCard` to `Analyst`, and collapsed desktop decode/Fast Sync toggles behind `Sync options` in `AnalystComposer`.
 - **R192** — Done. Promoted Tactics to a 5-tab mobile navigation bar (`Hub`, `Tactics`, `Matches`, `Squad`, `Transfers`), removed the mobile-only `Matchday views` wrapper so `TacticalWarRoom` renders `Pitch XI`, `Match Prep`, and `Set Pieces` on both mobile and desktop, centralized canonical destination labels (`Hub`, `Tactics`, `Matches`, `Diagnostics`, `FM27 KB`) in `src/utils/sectionLabels.ts`, updated `MobileMoreSheet` with distinct `Tactics` and `Matches` tiles plus a compact storage summary, and aligned empty-state copy (`Open Hub to import`) with zero 390px truncation.
+- **R193** — Done. Gated developer diagnostics behind an opt-in `developerDiagnosticsEnabled` preference (`localStorage`, default `false`, session-enablable via `?dev=1`) with toggle controls in `Storage & Privacy` and the Command Palette; hid `LiveFmSaveProofCard`, `.fm` extraction coverage, Hub diagnostics (`DataQualityPanel`, `SaveCompatibilityPanel`, `Fm27BinaryCalibrationLab`), and healthy `Sync Status · OK` controls unless enabled (or pre-flight validation fails); redirected `?tab=sync&panel=quality` to `analyst` when off; replaced `Diagnostics` with `Tactics` on Mobile Today and kept a 9-section 3×3 Jump To menu.
 - **Next up:** None — roadmap complete (`0` open items).

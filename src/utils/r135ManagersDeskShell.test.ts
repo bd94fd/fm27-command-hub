@@ -36,13 +36,11 @@ test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in s
     'staff',
     'finances',
     'journey',
-    'diagnostics',
   ]);
   assert.equal(MOBILE_SECTION_DESTINATIONS.hub.label, 'Hub');
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.label, 'Tactics');
   assert.equal(MOBILE_SECTION_DESTINATIONS.matches.label, 'Matches');
-  assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.label, 'Diagnostics');
-  assert.equal(MOBILE_SECTION_ORDER.length, 10);
+  assert.equal(MOBILE_SECTION_ORDER.length, 9);
   assert.equal(isPrimaryMobileSectionId('hub'), true);
   assert.equal(isPrimaryMobileSectionId('tactics'), true);
   assert.equal(isPrimaryMobileSectionId('analyst'), false);
@@ -123,7 +121,7 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(emptyTiles.length, 4);
   assert.deepEqual(
     emptyTiles.map((t) => t.id),
-    ['finances', 'staff', 'journey', 'diagnostics']
+    ['finances', 'staff', 'journey', 'tactics']
   );
   for (const tile of emptyTiles) {
     assert.equal(tile.headline, '--');
@@ -157,9 +155,11 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(populatedTiles[1].headline, '1 staff');
   assert.equal(populatedTiles[2].headline, '1W-1D-0L');
   assert.match(populatedTiles[2].sublabel, /2\.00 PPG/);
-  assert.equal(populatedTiles[3].label, 'Diagnostics');
-  assert.equal(populatedTiles[3].headline, '18/10/2027');
-  assert.equal(populatedTiles[3].sublabel, 'FM 27.1.1');
+  assert.equal(populatedTiles[3].id, 'tactics');
+  assert.equal(populatedTiles[3].label, 'Tactics');
+  assert.equal(populatedTiles[3].tab, 'tactics');
+  assert.equal(populatedTiles[3].headline, 'Tactical Plan');
+  assert.equal(populatedTiles[3].sublabel, 'Formation, roles & prep');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
   assert.match(header, /grid grid-cols-5/);

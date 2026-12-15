@@ -49,6 +49,11 @@ import {
   trackFeatureOpen,
   trackSectionView,
 } from './utils/usageSignals';
+import {
+  isDeveloperDiagnosticsEnabled,
+  setDeveloperDiagnosticsEnabled as writeDeveloperDiagnosticsEnabled,
+  subscribeDeveloperDiagnosticsPreference,
+} from './utils/developerDiagnostics';
 import type { UsageSection } from './types/usageSignals';
 import { PwaStatusBanners } from './components/PwaStatusBanners';
 import { FmHubPersistedState } from './services/fmStorage';
@@ -70,8 +75,11 @@ const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
 
 
 export default function App() {
+  const [developerDiagnosticsEnabled, setDeveloperDiagnosticsEnabledState] = useState<boolean>(
+    () => isDeveloperDiagnosticsEnabled()
+  );
   const overlaysOpenRef = useRef(false);
-  const nav = useAppNavigation(() => overlaysOpenRef.current);
+  const nav = useAppNavigation(() => overlaysOpenRef.current, developerDiagnosticsEnabled);
   const {
     activeTab,
     hubPanel,
@@ -230,6 +238,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    return subscribeDeveloperDiagnosticsPreference(() => {
+      setDeveloperDiagnosticsEnabledState(isDeveloperDiagnosticsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!developerDiagnosticsEnabled && calibrationLabOpen) {
+      setCalibrationLabOpen(false);
+    }
+  }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
+
+  useEffect(() => {
     if (selectedPlayer) trackFeatureOpen('player_detail_open');
   }, [selectedPlayer?.id]);
 
@@ -385,11 +405,21 @@ export default function App() {
 
   const handleOpenCalibrationLab = useCallback(
     (tab?: CalibrationLabTab) => {
+      if (!developerDiagnosticsEnabled) return;
       trackFeatureOpen('calibration_open');
       openCalibrationLab(tab);
     },
-    [openCalibrationLab]
+    [developerDiagnosticsEnabled, openCalibrationLab]
   );
+
+  const handleToggleDeveloperDiagnostics = useCallback(() => {
+    const next = !developerDiagnosticsEnabled;
+    writeDeveloperDiagnosticsEnabled(next);
+    setDeveloperDiagnosticsEnabledState(next);
+    if (!next && calibrationLabOpen) {
+      setCalibrationLabOpen(false);
+    }
+  }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
 
   const handleToggleUsageSignals = useCallback(() => {
     writeUsageSignalsEnabled(!isUsageSignalsEnabled());
@@ -696,6 +726,7 @@ export default function App() {
           onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
           onSubTabChange={handleTacticsSubTabChange}
           onAskAnalystPrompt={handleAskAnalystPrompt}
+          developerDiagnosticsEnabled={developerDiagnosticsEnabled}
           onOpenCalibrationLab={handleOpenCalibrationLab}
           onToggleTrackTarget={handleToggleTrackTarget}
           onAddCase={handleAddRecruitmentCase}
@@ -754,6 +785,8 @@ export default function App() {
         hasBackupableData={players.length > 0 || recruitmentCases.length > 0}
         usageSignalsEnabled={usageSignalsEnabled}
         onToggleUsageSignals={handleToggleUsageSignals}
+        developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+        onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
         onSetMoreOpen={setShowMoreSheet}
         onSetShareOpen={handleSetShareOpen}
         onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}

@@ -27,20 +27,19 @@ export const MOBILE_PRIMARY_SECTION_ORDER = [
 ] as const;
 
 /**
- * AI Analyst (1 tap in top header) plus club administration and diagnostic
- * sections kept 1 tap away via live Hub cards and the Menu drawer.
+ * AI Analyst (1 tap in top header) plus club administration sections
+ * kept 1 tap away via live Hub cards and the Menu drawer (R135/R192/R193).
  */
 export const MOBILE_SECONDARY_SECTION_ORDER = [
   'analyst',
   'staff',
   'finances',
   'journey',
-  'diagnostics',
 ] as const;
 
 /**
- * Full 10-section mobile quick-jump order (5 everyday + Analyst + 4 club admin/tools)
- * rendered inside MobileMoreSheet.
+ * Full 9-section mobile quick-jump order (5 everyday + Analyst + 3 club admin)
+ * rendered as a tidy 3x3 grid inside MobileMoreSheet.
  */
 export const MOBILE_SECTION_ORDER = [
   ...MOBILE_PRIMARY_SECTION_ORDER,
@@ -70,12 +69,6 @@ export const MOBILE_SECTION_DESTINATIONS: Readonly<
   staff: { id: 'staff', label: CANONICAL_LABELS.staff, tab: 'staff' },
   finances: { id: 'finances', label: CANONICAL_LABELS.finances, tab: 'sync', hubPanel: 'finances' },
   journey: { id: 'journey', label: CANONICAL_LABELS.journey, tab: 'sync', hubPanel: 'journey' },
-  diagnostics: {
-    id: 'diagnostics',
-    label: CANONICAL_LABELS.diagnostics,
-    tab: 'sync',
-    hubPanel: 'quality',
-  },
 };
 
 export function isPrimaryMobileSectionId(
@@ -94,7 +87,6 @@ export function resolveActiveMobileSectionId(
   if (activeTab === 'sync') {
     if (hubPanel === 'finances') return 'finances';
     if (hubPanel === 'journey') return 'journey';
-    if (hubPanel === 'quality') return 'diagnostics';
     return 'analyst';
   }
   if (activeTab === 'tactics' || activeTab === 'setpieces') {

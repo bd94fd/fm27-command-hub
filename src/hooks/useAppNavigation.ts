@@ -9,6 +9,7 @@ import {
   hasExplicitNavigationTarget,
   isValidPanel,
   parseNavigationParams,
+  resolveHubPanelForDiagnostics,
   type HubPanel,
   type TacticsPanel,
 } from '../utils/navigationUrl';
@@ -39,7 +40,10 @@ export interface NavSection {
 }
 
 /** Reads the tab and panels a cold start should open from `?tab=`, `?panel=` and PWA shortcuts. */
-export function resolveInitialSection(search: string): {
+export function resolveInitialSection(
+  search: string,
+  developerDiagnosticsEnabled = false
+): {
   tab: ActiveTab;
   hubPanel: HubPanel;
   tacticsSubTab: TacticsPanel;
@@ -47,9 +51,10 @@ export function resolveInitialSection(search: string): {
   const nav = parseNavigationParams(search);
   const launchTab = parsePwaLaunchParams(search).initialTab as ActiveTab | null;
   const panel = nav.panel;
+  const rawHubPanel = (panel && isValidPanel('sync', panel) ? panel : 'analyst') as HubPanel;
   return {
     tab: (nav.tab as ActiveTab | null) ?? launchTab ?? 'sync',
-    hubPanel: (panel && isValidPanel('sync', panel) ? panel : 'analyst') as HubPanel,
+    hubPanel: resolveHubPanelForDiagnostics(rawHubPanel, developerDiagnosticsEnabled),
     tacticsSubTab: (panel && isValidPanel('tactics', panel) ? panel : 'pitch') as TacticsPanel,
   };
 }
@@ -84,9 +89,15 @@ export interface AppNavigation {
  * recent-views list in step with it. `isOverlayOpen` decides whether a tab
  * change replaces the overlay's history entry or stacks a new one.
  */
-export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
+export function useAppNavigation(
+  isOverlayOpen: () => boolean,
+  developerDiagnosticsEnabled = false
+): AppNavigation {
   const [initial] = useState(() =>
-    resolveInitialSection(typeof window === 'undefined' ? '' : window.location.search)
+    resolveInitialSection(
+      typeof window === 'undefined' ? '' : window.location.search,
+      developerDiagnosticsEnabled
+    )
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>(initial.tab);
   const [hubPanel, setHubPanelState] = useState<HubPanel>(initial.hubPanel);
@@ -141,23 +152,36 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
   const applySection = useCallback(
     (tab: ActiveTab, panel: string | null, mobileHome?: boolean) => {
       setActiveTab(tab);
-      if (tab === 'sync' && panel) setHubPanelState(panel as HubPanel);
+      if (tab === 'sync' && panel) setHubPanelState(resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled));
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
       if (typeof mobileHome === 'boolean') setMobileHomeOpen(mobileHome);
       scrollToTop();
     },
-    [scrollToTop]
+    [developerDiagnosticsEnabled, scrollToTop]
   );
 
   const { pushSection, replaceSection } = useSectionHistory(navSection, (next) =>
     applySection(next.tab as ActiveTab, next.panel, next.mobileHome)
   );
 
+  useEffect(() => {
+    if (!developerDiagnosticsEnabled && hubPanel === 'quality') {
+      setHubPanelState('analyst');
+      if (activeTab === 'sync') {
+        replaceSection({ tab: 'sync', panel: 'analyst', mobileHome: mobileHomeOpen });
+      }
+    }
+  }, [activeTab, developerDiagnosticsEnabled, hubPanel, mobileHomeOpen, replaceSection]);
+
   const selectTab = useCallback(
     (tab: ActiveTab, overridePanel?: HubPanel) => {
-      const nextHubPanel = tab === 'sync' && overridePanel ? overridePanel : hubPanel;
-      if (tab === 'sync' && overridePanel) {
-        setHubPanelState(overridePanel);
+      const requestedHubPanel = tab === 'sync' && overridePanel ? overridePanel : hubPanel;
+      const nextHubPanel = resolveHubPanelForDiagnostics(
+        requestedHubPanel,
+        developerDiagnosticsEnabled
+      );
+      if (tab === 'sync' && (overridePanel || nextHubPanel !== hubPanel)) {
+        setHubPanelState(nextHubPanel);
       }
       const target: NavSection = {
         ...resolveTabTarget(tab, nextHubPanel),
@@ -179,7 +203,7 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
       setActiveTab(target.tab as ActiveTab);
       scrollToTop();
     },
-    [hubPanel, pushSection, replaceSection, scrollToTop]
+    [developerDiagnosticsEnabled, hubPanel, pushSection, replaceSection, scrollToTop]
   );
 
   const openMobileHome = useCallback(() => {
@@ -197,27 +221,37 @@ export function useAppNavigation(isOverlayOpen: () => boolean): AppNavigation {
       const { tab, panel } = parseNavigationParams(href);
       if (!tab) return;
       const nextTab = tab as ActiveTab;
+      const resolvedPanel =
+        nextTab === 'sync' && panel
+          ? resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled)
+          : panel;
       setMobileHomeOpen(false);
       setActiveTab(nextTab);
-      if (nextTab === 'sync' && panel) setHubPanelState(panel as HubPanel);
-      if (nextTab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
+      if (nextTab === 'sync' && resolvedPanel) setHubPanelState(resolvedPanel as HubPanel);
+      if (nextTab === 'tactics' && resolvedPanel) {
+        setTacticsSubTabState(resolvedPanel as TacticsPanel);
+      }
       pushSection({
         tab: nextTab,
-        panel: panel ?? defaultPanelForTab(nextTab),
+        panel: resolvedPanel ?? defaultPanelForTab(nextTab),
         mobileHome: false,
       });
       scrollToTop();
     },
-    [pushSection, scrollToTop]
+    [developerDiagnosticsEnabled, pushSection, scrollToTop]
   );
 
   const changeHubPanel = useCallback(
-    (panel: HubPanel) => {
+    (requestedPanel: HubPanel) => {
+      const panel = resolveHubPanelForDiagnostics(
+        requestedPanel,
+        developerDiagnosticsEnabled
+      );
       setMobileHomeOpen(false);
       setHubPanelState(panel);
       pushSection({ tab: 'sync', panel });
     },
-    [pushSection]
+    [developerDiagnosticsEnabled, pushSection]
   );
 
   const changeTacticsSubTab = useCallback(

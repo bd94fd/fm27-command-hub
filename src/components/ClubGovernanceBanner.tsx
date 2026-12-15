@@ -22,6 +22,7 @@ import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
   extractionManifest?: FmExtractionManifest | null;
+  developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
 }
@@ -29,6 +30,7 @@ interface ClubGovernanceBannerProps {
 export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   governance,
   extractionManifest = null,
+  developerDiagnosticsEnabled = false,
   onAskAnalyst,
 }) => {
   const [showPromises, setShowPromises] = useState(false);
@@ -147,7 +149,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 Not exposed in this FM27 save
               </div>
               <div className="text-2xs text-slate-500">
-                Not available in this save file
+                Not recorded in this save
               </div>
             </>
           )}
@@ -178,7 +180,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 Not exposed in this FM27 save
               </div>
               <div className="text-2xs text-slate-500">
-                Not available in this save file
+                Not recorded in this save
               </div>
             </>
           )}
@@ -324,7 +326,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           </button>
         )}
 
-        {extractionManifest && (
+        {developerDiagnosticsEnabled && extractionManifest && (
           <button
             type="button"
             onClick={() => setShowAudit((v) => !v)}
@@ -370,7 +372,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         </div>
       )}
 
-      {showAudit && extractionManifest && (
+      {developerDiagnosticsEnabled && showAudit && extractionManifest && (
         <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div>Squad: {extractionManifest.totalPlayers}</div>
           <div>Matches: {extractionManifest.playedMatches}</div>

@@ -102,6 +102,8 @@ export interface AppOverlaysProps {
   hasBackupableData: boolean;
   usageSignalsEnabled: boolean;
   onToggleUsageSignals: () => void;
+  developerDiagnosticsEnabled: boolean;
+  onToggleDeveloperDiagnostics: () => void;
   onSetMoreOpen: (open: boolean) => void;
   onSetShareOpen: (open: boolean) => void;
   onSetKnowledgeBaseOpen: (open: boolean) => void;
@@ -167,6 +169,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     hasBackupableData,
     usageSignalsEnabled,
     onToggleUsageSignals,
+    developerDiagnosticsEnabled,
+    onToggleDeveloperDiagnostics,
     onSetMoreOpen,
     onSetShareOpen,
     onSetKnowledgeBaseOpen,
@@ -223,6 +227,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             hasBackupableData={hasBackupableData}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={onToggleUsageSignals}
+            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+            onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
             clubName={clubName}
             saveDate={saveDate}
             isOnline={pwa.isOnline}
@@ -401,11 +407,13 @@ export function AppOverlays(props: AppOverlaysProps) {
             onOpenKnowledgeBase={() => onSetKnowledgeBaseOpen(true)}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={onToggleUsageSignals}
+            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+            onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
           />
         </OverlayBoundary>
       )}
 
-      {calibrationLabOpen && (
+      {developerDiagnosticsEnabled && calibrationLabOpen && (
         <OverlayBoundary
           scopeLabel="Binary Calibration Lab"
           size="lg"

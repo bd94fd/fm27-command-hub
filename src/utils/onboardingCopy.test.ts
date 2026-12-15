@@ -133,7 +133,7 @@ test('user-facing status and sync copy avoids internal decoder and QA jargon', (
     /UID-first hydration|Decode Timings|No players extracted for club UID|Raw decoded output from local fmsave/i
   );
 
-  assert.match(governance, /Not available in this save file/);
+  assert.match(governance, /Not recorded in this save/);
   assert.doesNotMatch(governance, /Strict auto-extract mode/i);
 
   assert.match(workspace, /Save Data Check:/);

@@ -266,6 +266,7 @@ interface AutoSyncWorkspaceProps {
   externalFmFile?: File | null;
   onClearExternalFmFile?: () => void;
   onBusyStateChange?: (busy: boolean) => void;
+  developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onOpenHome?: () => void;
 }
@@ -309,6 +310,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   externalFmFile = null,
   onClearExternalFmFile,
   onBusyStateChange,
+  developerDiagnosticsEnabled = false,
   onOpenCalibrationLab,
   onOpenHome,
 }) => {
@@ -385,6 +387,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     // Follow the address bar only; the view stays the local source of truth.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel]);
+
+  useEffect(() => {
+    if (!developerDiagnosticsEnabled && mobileHubView === 'data') {
+      setMobileHubViewLocal('chat');
+    }
+  }, [developerDiagnosticsEnabled, mobileHubView]);
   const [clearChatArmed, setClearChatArmed] = useState<boolean>(false);
   const clearChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [importScope] = useState<FmImportScope>('club_and_division');
@@ -1159,7 +1167,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     dismissedSignature: dismissedPreFlightSignature,
     currentSignature: preFlightSignature,
   });
-  const showSyncStatusControl = hasLoadedSave || hasTimingOrNotes;
+  const hasPreFlightFailure = Boolean(
+    activePreFlightValidation && !activePreFlightValidation.valid
+  );
+  const showSyncStatusControl =
+    (developerDiagnosticsEnabled || hasPreFlightFailure) &&
+    (hasLoadedSave || hasTimingOrNotes);
   const localDecodeLabel =
     typeof navigator !== 'undefined' && isMobileUserAgent(navigator.userAgent)
       ? 'On this phone'
@@ -1447,7 +1460,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 className="min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 text-xs sm:text-micro font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer transition whitespace-nowrap"
               >
                 <Upload className="w-3 h-3 shrink-0" />
-                <span>Re-import .fm</span>
+                <span>Re-import .fm Save</span>
               </label>
               <button
                 type="button"
@@ -1969,7 +1982,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       )}
 
       {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
-      {mobileHubView === 'data' && (
+      {developerDiagnosticsEnabled && mobileHubView === 'data' && (
         <div
           role="tabpanel"
           id="hub-panel-quality"

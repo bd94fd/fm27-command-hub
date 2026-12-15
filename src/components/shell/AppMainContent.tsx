@@ -182,6 +182,7 @@ export interface AppMainContentProps {
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
   onAskAnalystPrompt: (prompt: string) => void;
+  developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
@@ -258,6 +259,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onChangeApplyToAnalystOnly,
     onSubTabChange,
     onAskAnalystPrompt,
+    developerDiagnosticsEnabled = false,
     onOpenCalibrationLab,
     onToggleTrackTarget,
     onAddCase,
@@ -269,6 +271,9 @@ export function AppMainContent(props: AppMainContentProps) {
   } = props;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
+  const gatedOpenCalibrationLab = developerDiagnosticsEnabled
+    ? onOpenCalibrationLab
+    : undefined;
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
     (summary.played > 0
@@ -419,7 +424,11 @@ export function AppMainContent(props: AppMainContentProps) {
           summary={summary}
           leagueStandingSub={leagueStandingSub}
           hasManualMatches={hasManualMatches}
-          onOpenDataAndSave={() => onOpenMobileSection('sync', 'quality')}
+          onOpenDataAndSave={
+            developerDiagnosticsEnabled
+              ? () => onOpenMobileSection('sync', 'quality')
+              : undefined
+          }
         />
 
         {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
@@ -466,7 +475,8 @@ export function AppMainContent(props: AppMainContentProps) {
                 externalFmFile={externalFmFile}
                 onClearExternalFmFile={onClearExternalFmFile}
                 onBusyStateChange={onBusyStateChange}
-                onOpenCalibrationLab={onOpenCalibrationLab}
+                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                onOpenCalibrationLab={gatedOpenCalibrationLab}
                 onOpenHome={onOpenHome}
               />
             </Suspense>
@@ -498,7 +508,8 @@ export function AppMainContent(props: AppMainContentProps) {
                 onSelectPlayer={onSelectPlayer}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 dictionaryVersion={dictionaryVersion}
-                onOpenCalibrationLab={onOpenCalibrationLab}
+                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                onOpenCalibrationLab={gatedOpenCalibrationLab}
               />
             </Suspense>
           </AppErrorBoundary>

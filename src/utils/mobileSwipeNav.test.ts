@@ -27,7 +27,6 @@ test('R185: 5-tab mobile top strip promotes Tactics alongside Hub, Matches, Squa
     'staff',
     'finances',
     'journey',
-    'diagnostics',
   ]);
   assert.deepEqual(MOBILE_SECTION_ORDER, [
     'hub',
@@ -39,26 +38,24 @@ test('R185: 5-tab mobile top strip promotes Tactics alongside Hub, Matches, Squa
     'staff',
     'finances',
     'journey',
-    'diagnostics',
   ]);
   for (const id of MOBILE_SECTION_ORDER) {
     assert.equal(MOBILE_SECTION_DESTINATIONS[id].id, id);
   }
   assert.equal(MOBILE_SECTION_DESTINATIONS.hub.label, 'Hub');
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.label, 'Tactics');
+  assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.tab, 'tactics');
   assert.equal(MOBILE_SECTION_DESTINATIONS.matches.label, 'Matches');
-  assert.equal(MOBILE_SECTION_DESTINATIONS.diagnostics.label, 'Diagnostics');
   assert.equal(isPrimaryMobileSectionId('hub'), true);
   assert.equal(isPrimaryMobileSectionId('tactics'), true);
   assert.equal(isPrimaryMobileSectionId('matches'), true);
   assert.equal(isPrimaryMobileSectionId('analyst'), false);
-  assert.equal(isPrimaryMobileSectionId('diagnostics'), false);
 });
 
-test('R185: resolveActiveMobileSectionId maps all app states cleanly across Hub, Tactics, Matches, Analyst, and Diagnostics', () => {
+test('R185: resolveActiveMobileSectionId maps all app states cleanly across Hub, Tactics, Matches, Analyst, and Hub panels', () => {
   assert.equal(resolveActiveMobileSectionId(true, 'squad', 'analyst'), 'hub');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'analyst'), 'analyst');
-  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'diagnostics');
+  assert.equal(resolveActiveMobileSectionId(false, 'sync', 'quality'), 'analyst');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'finances'), 'finances');
   assert.equal(resolveActiveMobileSectionId(false, 'sync', 'journey'), 'journey');
   assert.equal(resolveActiveMobileSectionId(false, 'matches', 'analyst'), 'matches');
@@ -80,7 +77,7 @@ test('R185: stepMobileSection glides across the 5 primary tabs and returns null 
   assert.equal(stepMobileSection('transfers', 'next'), null);
   assert.equal(stepMobileSection('analyst', 'next'), null);
   assert.equal(stepMobileSection('finances', 'next'), null);
-  assert.equal(stepMobileSection('diagnostics', 'prev'), null);
+  assert.equal(stepMobileSection('journey', 'prev'), null);
 });
 
 test('R118: stepOrderedTab steps inner tabs and returns null at boundaries or unknown tab', () => {

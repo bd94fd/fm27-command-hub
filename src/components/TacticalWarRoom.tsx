@@ -81,6 +81,7 @@ interface TacticalWarRoomProps {
   onChangeApplyToAnalystOnly?: (val: boolean) => void;
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
   dictionaryVersion?: number;
+  developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onAskAnalyst?: (prompt: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
@@ -110,6 +111,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onChangeApplyToAnalystOnly,
   onSolvedLineupChange,
   dictionaryVersion = 0,
+  developerDiagnosticsEnabled = false,
   onOpenCalibrationLab,
   onAskAnalyst,
   onSelectPlayer,
@@ -483,7 +485,10 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                           defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
                           players={players}
                           dictionaryVersion={dictionaryVersion}
-                          onOpenCalibrationLab={onOpenCalibrationLab}
+                          developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                          onOpenCalibrationLab={
+                            developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
+                          }
                           onAskAnalyst={onAskAnalyst}
                         />
                       </LazyBoundary>
