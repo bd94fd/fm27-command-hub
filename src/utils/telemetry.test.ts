@@ -201,7 +201,7 @@ test('initTelemetry isolates loader or init failures without breaking the other 
   assert.deepEqual(posthogFail, { sentry: false, posthog: false });
 });
 
-test('telemetry uses dynamic imports and main.tsx wires Vercel Analytics and SpeedInsights', () => {
+test('telemetry uses dynamic imports and main.tsx wires SpeedInsights without Vercel Web Analytics', () => {
   const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
   const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
 
@@ -210,9 +210,9 @@ test('telemetry uses dynamic imports and main.tsx wires Vercel Analytics and Spe
   assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
   assert.match(telemetrySource, /import\(['"]posthog-js['"]\)/);
 
-  assert.match(mainSource, /from\s+['"]@vercel\/analytics\/react['"]/);
+  assert.doesNotMatch(mainSource, /@vercel\/analytics/);
+  assert.doesNotMatch(mainSource, /<Analytics\b/);
   assert.match(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
-  assert.match(mainSource, /<Analytics\s*\/>/);
   assert.match(mainSource, /<SpeedInsights\s*\/>/);
   assert.match(mainSource, /initClientTelemetry\(\)/);
 });

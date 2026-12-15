@@ -1,4 +1,3 @@
-import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
@@ -15,7 +14,6 @@ void initClientTelemetry();
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary scopeLabel="FM27 Command Hub Shell">
     <App />
-    <Analytics />
     <SpeedInsights />
   </AppErrorBoundary>
 );
