@@ -3,14 +3,20 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   DEFAULT_RATE_LIMIT_MAX_REQUESTS,
   DEFAULT_RATE_LIMIT_WINDOW_MS,
+  MAX_ACTIVE_SHAPE_CHARS,
+  MAX_CLUB_NAME_CHARS,
   MAX_CONTEXT_CHARS,
   MAX_IMAGE_BYTES,
+  MAX_MESSAGE_CHARS,
 } from '../config.ts';
 
 export interface SecurityGuardOptions {
   hubAccessToken?: string | null;
   maxImageBytes?: number;
   maxContextChars?: number;
+  maxClubNameChars?: number;
+  maxMessageChars?: number;
+  maxActiveShapeChars?: number;
   rateLimitWindowMs?: number;
   rateLimitMaxRequests?: number;
   now?: () => number;
@@ -64,6 +70,9 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
   const hubAccessToken = options.hubAccessToken ?? null;
   const maxImageBytes = options.maxImageBytes ?? MAX_IMAGE_BYTES;
   const maxContextChars = options.maxContextChars ?? MAX_CONTEXT_CHARS;
+  const maxClubNameChars = options.maxClubNameChars ?? MAX_CLUB_NAME_CHARS;
+  const maxMessageChars = options.maxMessageChars ?? MAX_MESSAGE_CHARS;
+  const maxActiveShapeChars = options.maxActiveShapeChars ?? MAX_ACTIVE_SHAPE_CHARS;
   const windowMs = options.rateLimitWindowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS;
   const maxRequests = options.rateLimitMaxRequests ?? DEFAULT_RATE_LIMIT_MAX_REQUESTS;
   const now = options.now ?? (() => Date.now());
@@ -152,10 +161,19 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
         }
       }
 
-      // 10k-char context cap (trim gracefully if over cap so large live contexts still succeed safely)
-      for (const field of ['liveAppContext', 'importedFileContext', 'notes'] as const) {
-        if (typeof body[field] === 'string' && body[field].length > maxContextChars) {
-          body[field] = body[field].slice(0, maxContextChars);
+      // Per-field character caps (trim gracefully if over cap so oversized payloads cannot exhaust quota)
+      const fieldCaps: ReadonlyArray<readonly [string, number]> = [
+        ['liveAppContext', maxContextChars],
+        ['importedFileContext', maxContextChars],
+        ['notes', maxContextChars],
+        ['clubName', maxClubNameChars],
+        ['message', maxMessageChars],
+        ['activeShape', maxActiveShapeChars],
+      ];
+      for (const [field, cap] of fieldCaps) {
+        const value = body[field];
+        if (typeof value === 'string' && value.length > cap) {
+          body[field] = value.slice(0, cap);
         }
       }
     }
