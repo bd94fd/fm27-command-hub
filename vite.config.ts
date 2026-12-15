@@ -323,7 +323,6 @@ for arg in sys.argv[1:]:
                     'layout-list',
                     'link-horizontal',
                     'list-ordered',
-                    'loader-circle',
                     'message-square-quote',
                     'network',
                     'pause',
@@ -369,7 +368,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:fm27AccuracyCheck|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:fm27AccuracyCheck|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|goalkeeperHelpers)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

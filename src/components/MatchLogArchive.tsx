@@ -1,5 +1,7 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { lazy, useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter, Trophy } from 'lucide-react';
+import { LazyBoundary } from './LazyBoundary';
+import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -664,7 +666,16 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       )}
 
       <div className={mobileSection === 'trends' ? 'space-y-4' : 'hidden md:block space-y-4'}>
-      <Suspense fallback={null}>
+      <LazyBoundary
+        scopeLabel="Match xG Charts"
+        fallback={
+          <ChartStackSkeleton
+            label="Match xG charts"
+            cards={matches.length >= 2 ? 2 : 1}
+            showRibbon
+          />
+        }
+      >
         <MatchdayXgPulseRibbon matches={matches} />
         <RollingXgTrendChart matches={matches} />
         {matches.length >= 2 && (
@@ -679,7 +690,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             hideRankedListToggle
           />
         )}
-      </Suspense>
+      </LazyBoundary>
 
       {momentumSummary && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
