@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PlayerRecord, StaffRecord } from '../types/fm27';
 import type { CalibrationLabTab } from '../components/Fm27BinaryCalibrationLab';
+import type { ReportKind } from '../utils/reportExport';
 import { useSheetHistory } from './useHistoryNavigation';
 
 /**
@@ -16,6 +17,7 @@ import { useSheetHistory } from './useHistoryNavigation';
 export function useOverlayState() {
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [shareModalInitialKind, setShareModalInitialKind] = useState<ReportKind>('squad');
   const [showKnowledgeBase, setShowKnowledgeBase] = useState(false);
   const [knowledgeBaseQuery, setKnowledgeBaseQuery] = useState('');
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -37,6 +39,11 @@ export function useOverlayState() {
   const openKnowledgeBase = useCallback((initialQuery = '') => {
     setKnowledgeBaseQuery(typeof initialQuery === 'string' ? initialQuery : '');
     setShowKnowledgeBase(true);
+  }, []);
+
+  const openShareModal = useCallback((kind: ReportKind = 'squad') => {
+    setShareModalInitialKind(kind);
+    setShowShareModal(true);
   }, []);
 
   const anyOverlayOpen =
@@ -73,6 +80,8 @@ export function useOverlayState() {
     setShowMoreSheet,
     showShareModal,
     setShowShareModal,
+    shareModalInitialKind,
+    openShareModal,
     showKnowledgeBase,
     setShowKnowledgeBase,
     knowledgeBaseQuery,

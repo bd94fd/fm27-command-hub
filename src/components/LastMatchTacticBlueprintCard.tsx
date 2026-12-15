@@ -28,6 +28,8 @@ interface LastMatchTacticBlueprintCardProps {
   decodedPayload?: DecodedFmSavePayload | null;
   defaultBlueprint?: LastMatchTacticBlueprint | null;
   players: PlayerRecord[];
+  selectedTacticIdx?: number;
+  onSelectTacticIdx?: (idx: number) => void;
   dictionaryVersion?: number;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
@@ -72,10 +74,17 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   decodedPayload = null,
   defaultBlueprint = null,
   players,
+  selectedTacticIdx: controlledTacticIdx,
+  onSelectTacticIdx,
   dictionaryVersion = 0,
   onAskAnalyst,
 }) => {
-  const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
+  const [internalTacticIdx, setInternalTacticIdx] = useState(0);
+  const selectedTacticIdx = controlledTacticIdx ?? internalTacticIdx;
+  const setSelectedTacticIdx = (idx: number) => {
+    setInternalTacticIdx(idx);
+    onSelectTacticIdx?.(idx);
+  };
   const [phaseView, setPhaseView] = useState<'ip' | 'oop'>('ip');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [overrideNonce, setOverrideNonce] = useState(0);

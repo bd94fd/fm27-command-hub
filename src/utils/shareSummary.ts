@@ -7,6 +7,17 @@
  * shared link without loading them.
  */
 
+export interface ShareTacticSummary {
+  /** Formation shape, e.g. "4-3-3 DM Wide". */
+  f: string;
+  /** Active preset or tactic name, e.g. "Home". */
+  p?: string;
+  /** Mentality label, e.g. "Positive". */
+  m?: string;
+  /** Rest-Defence stability score (0-100). */
+  rd: number | null;
+}
+
 export interface ShareSummary {
   v: 1;
   club: string;
@@ -18,6 +29,7 @@ export interface ShareSummary {
   balance: number | null;
   runway: string;
   top: Array<{ n: string; p: string; r: string }>;
+  tactic?: ShareTacticSummary;
   created: string;
 }
 
@@ -50,6 +62,13 @@ function safeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+export interface ShareSummaryTacticSource {
+  formation: string;
+  presetName?: string;
+  mentality?: string;
+  restDefenseScore?: number | null;
+}
+
 export interface ShareSummarySources {
   clubName: string;
   saveDate: string;
@@ -59,12 +78,32 @@ export interface ShareSummarySources {
     payroll: { wagePayrollWeekly: number | null; wageBudgetWeekly: number | null };
     cash: { balanceAmount: number | null; runwayLabel: string };
   } | null;
+  tactic?: ShareSummaryTacticSource | null;
   generatedAt?: Date;
+}
+
+function normalizeTacticSource(
+  source: ShareSummaryTacticSource | null | undefined,
+): ShareTacticSummary | undefined {
+  if (!source) return undefined;
+  const f = safeText(source.formation, 24);
+  if (!f) return undefined;
+  const p = safeText(source.presetName, 24);
+  const m = safeText(source.mentality, 20);
+  const rawRd = safeNumber(source.restDefenseScore);
+  const rd = rawRd === null ? null : Math.max(0, Math.min(100, Math.round(rawRd)));
+  return {
+    f,
+    ...(p ? { p } : {}),
+    ...(m ? { m } : {}),
+    rd,
+  };
 }
 
 export function buildShareSummary(context: ShareSummarySources): ShareSummary {
   const finances = context.finances ?? null;
   const generated = context.generatedAt ?? new Date();
+  const tactic = normalizeTacticSource(context.tactic);
   return {
     v: SHARE_VERSION,
     club: safeText(context.clubName, 60) || 'FM27 save',
@@ -80,6 +119,7 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
       p: safeText(player.position, 6),
       r: player.rating,
     })),
+    ...(tactic ? { tactic } : {}),
     created: generated.toISOString().slice(0, 10),
   };
 }
@@ -145,6 +185,23 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
         })
         .filter((item) => item.n)
     : [];
+  let tactic: ShareTacticSummary | undefined;
+  if (raw.tactic && typeof raw.tactic === 'object' && !Array.isArray(raw.tactic)) {
+    const rawTac = raw.tactic as Record<string, unknown>;
+    const f = safeText(rawTac.f, 24);
+    if (f) {
+      const p = safeText(rawTac.p, 24);
+      const m = safeText(rawTac.m, 20);
+      const rawRd = safeNumber(rawTac.rd);
+      const rd = rawRd === null ? null : Math.max(0, Math.min(100, Math.round(rawRd)));
+      tactic = {
+        f,
+        ...(p ? { p } : {}),
+        ...(m ? { m } : {}),
+        rd,
+      };
+    }
+  }
   return {
     v: SHARE_VERSION,
     club,
@@ -156,6 +213,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
     balance: safeNumber(raw.balance),
     runway: safeText(raw.runway, 40),
     top,
+    ...(tactic ? { tactic } : {}),
     created: safeText(raw.created, 10),
   };
 }
@@ -167,6 +225,15 @@ export function describeShareSummary(summary: ShareSummary): string[] {
     `Squad and staff counts (${summary.squad} players, ${summary.staff} staff)`,
     'Wage bill, wage budget, balance and runway',
   ];
+  if (summary.tactic) {
+    const parts = [
+      summary.tactic.f,
+      summary.tactic.p ? `preset ${summary.tactic.p}` : null,
+      summary.tactic.m ? `${summary.tactic.m} mentality` : null,
+      summary.tactic.rd !== null ? `Rest-Defence ${summary.tactic.rd}/100` : null,
+    ].filter(Boolean);
+    lines.push(`Active tactic overview (${parts.join(', ')})`);
+  }
   if (summary.top.length > 0) {
     lines.push(`Your ${summary.top.length} highest rated players and their ratings`);
   }

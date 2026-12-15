@@ -5,7 +5,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { FmHubPersistedState } from '../services/fmStorage';
+import {
+  createDefaultTacticPresets,
+  normalizeCustomTacticPresets,
+  resolveActiveTacticPresetId,
+  type FmHubPersistedState,
+} from '../services/fmStorage';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import { campaignFromBackup, restorePersistedCampaign, type CampaignState } from './campaignState';
@@ -54,6 +59,18 @@ function referenceRestore(current: CampaignState, saved: FmHubPersistedState): C
   if (saved.importedTrainingSchedule !== undefined) {
     next.importedTrainingSchedule = saved.importedTrainingSchedule ?? null;
   }
+  if (Array.isArray(saved.customTacticPresets) && saved.customTacticPresets.length > 0) {
+    const normalized = normalizeCustomTacticPresets(
+      saved.customTacticPresets,
+      next.activeShape,
+      next.customSlots,
+    );
+    next.customTacticPresets = normalized;
+    next.activeTacticPresetId = resolveActiveTacticPresetId(
+      normalized,
+      saved.activeTacticPresetId ?? current.activeTacticPresetId,
+    );
+  }
   if (typeof saved.applyToAnalystOnly === 'boolean') {
     next.applyToAnalystOnly = saved.applyToAnalystOnly;
   }
@@ -87,6 +104,16 @@ function referenceBackup(current: CampaignState, imported: FmHubPersistedState):
     delete importedByShape[next.activeShape];
   }
   next.customSlotsByShape = importedByShape;
+  const importedPresets = normalizeCustomTacticPresets(
+    imported.customTacticPresets,
+    next.activeShape,
+    next.customSlots,
+  );
+  next.customTacticPresets = importedPresets;
+  next.activeTacticPresetId = resolveActiveTacticPresetId(
+    importedPresets,
+    imported.activeTacticPresetId,
+  );
   next.importedTrainingSchedule = imported.importedTrainingSchedule ?? null;
   next.applyToAnalystOnly = Boolean(imported.applyToAnalystOnly);
   return next;
@@ -116,6 +143,10 @@ const current: CampaignState = {
   customSlotsByShape: {
     '4-3-3 DM Wide': [{ slot: 'ST' }] as unknown as CampaignState['customSlots'],
   },
+  customTacticPresets: createDefaultTacticPresets('4-3-3 DM Wide', [
+    { slot: 'ST' } as unknown as CampaignState['customSlots'][number],
+  ]),
+  activeTacticPresetId: 'home',
   importedTrainingSchedule: null,
   applyToAnalystOnly: true,
 };

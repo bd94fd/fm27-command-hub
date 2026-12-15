@@ -14,10 +14,15 @@ import {
   campaignFromBackup,
   campaignPersistSnapshot,
   clearedCampaignState,
+  duplicateTacticPreset,
   initialCampaignState,
+  renameTacticPreset,
   restorePersistedCampaign,
+  selectTacticPresetState,
+  syncActiveTacticPreset,
   type CampaignState,
 } from './campaignState';
+import { MAX_CUSTOM_TACTIC_PRESETS } from '../services/fmStorage';
 
 const player = (uid: string, name: string): PlayerRecord =>
   ({ uid, name, position: 'MC' }) as unknown as PlayerRecord;
@@ -255,4 +260,96 @@ test('campaignFromBackup replaces trackedTargets when restored targets are provi
 test('a campaign with no save writes no club name', () => {
   const written = campaignPersistSnapshot(campaign({ hydratedFmSave: null }));
   assert.equal(written.clubName, undefined);
+});
+
+test('selectTacticPresetState syncs outgoing preset edits and loads target shape and slots', () => {
+  const opening = initialCampaignState();
+  assert.deepEqual(
+    opening.customTacticPresets.map((p) => p.name),
+    ['Home', 'Away', 'Hold Lead'],
+  );
+  assert.equal(opening.activeTacticPresetId, 'home');
+
+  const homeSlots = [
+    {
+      slotId: 'ST',
+      ipRole: 'Channel Forward',
+      oopRole: 'Central Outlet Centre Forward',
+      playerId: 'p-st',
+    },
+  ];
+  const switchedToAway = selectTacticPresetState(
+    {
+      activeShape: '4-2-3-1 DM AM Wide',
+      customSlots: homeSlots,
+      customSlotsByShape: { '4-2-3-1 DM AM Wide': homeSlots },
+      customTacticPresets: opening.customTacticPresets,
+      activeTacticPresetId: 'home',
+    },
+    'away',
+  );
+
+  assert.equal(switchedToAway.activeTacticPresetId, 'away');
+  assert.equal(switchedToAway.activeShape, '4-3-3 DM Wide');
+  assert.deepEqual(switchedToAway.customSlots, []);
+  const savedHome = switchedToAway.customTacticPresets.find((p) => p.id === 'home');
+  assert.equal(savedHome?.shape, '4-2-3-1 DM AM Wide');
+  assert.deepEqual(savedHome?.slots, homeSlots);
+
+  const switchedBack = selectTacticPresetState(switchedToAway, 'home');
+  assert.equal(switchedBack.activeTacticPresetId, 'home');
+  assert.equal(switchedBack.activeShape, '4-2-3-1 DM AM Wide');
+  assert.deepEqual(switchedBack.customSlots, homeSlots);
+});
+
+test('renameTacticPreset trims whitespace and ignores empty names', () => {
+  const presets = initialCampaignState().customTacticPresets;
+  const renamed = renameTacticPreset(presets, 'away', '  European   Away  ');
+  assert.equal(renamed.find((p) => p.id === 'away')?.name, 'European Away');
+
+  const unchanged = renameTacticPreset(renamed, 'away', '   ');
+  assert.equal(unchanged.find((p) => p.id === 'away')?.name, 'European Away');
+});
+
+test('duplicateTacticPreset creates unique copies and respects MAX_CUSTOM_TACTIC_PRESETS', () => {
+  let presets = initialCampaignState().customTacticPresets;
+  const { presets: afterFirst, created: firstCopy } = duplicateTacticPreset(presets, 'home');
+  assert.ok(firstCopy);
+  assert.equal(firstCopy.name, 'Home Copy');
+  assert.equal(afterFirst.length, presets.length + 1);
+
+  presets = afterFirst;
+  while (presets.length < MAX_CUSTOM_TACTIC_PRESETS) {
+    const res = duplicateTacticPreset(presets, 'home');
+    assert.ok(res.created);
+    presets = res.presets;
+  }
+  const capped = duplicateTacticPreset(presets, 'home');
+  assert.equal(capped.created, null);
+  assert.equal(capped.presets.length, MAX_CUSTOM_TACTIC_PRESETS);
+
+  const missing = duplicateTacticPreset(initialCampaignState().customTacticPresets, 'missing-id');
+  assert.equal(missing.created, null);
+});
+
+test('syncActiveTacticPreset and campaignPersistSnapshot keep active preset in sync', () => {
+  const opening = initialCampaignState();
+  const customSlots = [
+    { slotId: 'GK', ipRole: 'Goalkeeper', oopRole: 'Goalkeeper', playerId: 'p1' },
+  ];
+  const synced = syncActiveTacticPreset(opening.customTacticPresets, 'home', '4-4-2', customSlots);
+  assert.equal(synced[0].shape, '4-4-2');
+  assert.deepEqual(synced[0].slots, customSlots);
+
+  const persisted = campaignPersistSnapshot(
+    campaign({
+      activeShape: '4-4-2',
+      customSlots,
+      customTacticPresets: opening.customTacticPresets,
+      activeTacticPresetId: 'home',
+    }),
+  );
+  assert.equal(persisted.activeTacticPresetId, 'home');
+  assert.equal(persisted.customTacticPresets?.[0].shape, '4-4-2');
+  assert.deepEqual(persisted.customTacticPresets?.[0].slots, customSlots);
 });

@@ -318,11 +318,83 @@ test('fmStorage v2 migrates v1 state and persists customSlots, activeShape, appl
 
   const imported = await importFmStateBackupJson(exported);
   assert.ok(imported);
-  assert.equal(imported.schemaVersion, 2);
+  assert.equal(imported.schemaVersion, CURRENT_SCHEMA_VERSION);
   assert.equal(imported.activeShape, '4-2-3-1 DM AM Wide');
   assert.equal(imported.customSlots?.length, 1);
   assert.equal(imported.applyToAnalystOnly, true);
   assert.equal(imported.archivedSaveSnapshots?.length, 1);
+});
+
+test('fmStorage v1 and v2 -> v3 migration preserves customSlotsByShape and seeds Home/Away/Hold Lead presets', () => {
+  const customSlotsByShape = {
+    '4-2-3-1 DM AM Wide': [
+      {
+        slotId: 'ST',
+        playerId: samplePlayer.id,
+        ipRole: 'Channel Forward',
+        oopRole: 'Central Outlet Centre Forward',
+      },
+    ],
+  };
+
+  const migratedV2 = migratePersistedState({
+    schemaVersion: 2,
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    activeShape: '4-2-3-1 DM AM Wide',
+    customSlots: customSlotsByShape['4-2-3-1 DM AM Wide'],
+    customSlotsByShape,
+  });
+
+  assert.ok(migratedV2);
+  assert.equal(migratedV2.schemaVersion, CURRENT_SCHEMA_VERSION);
+  assert.deepEqual(migratedV2.customSlotsByShape, customSlotsByShape);
+  assert.equal(migratedV2.activeTacticPresetId, 'home');
+  assert.deepEqual(
+    migratedV2.customTacticPresets?.map((p) => p.name),
+    ['Home', 'Away', 'Hold Lead'],
+  );
+  assert.equal(migratedV2.customTacticPresets?.[0].shape, '4-2-3-1 DM AM Wide');
+  assert.deepEqual(
+    migratedV2.customTacticPresets?.[0].slots,
+    customSlotsByShape['4-2-3-1 DM AM Wide'],
+  );
+
+  const migratedV1 = migratePersistedState({
+    version: 1,
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+  });
+  assert.ok(migratedV1);
+  assert.equal(migratedV1.schemaVersion, CURRENT_SCHEMA_VERSION);
+  assert.equal(migratedV1.customTacticPresets?.length, 3);
+  assert.equal(migratedV1.activeTacticPresetId, 'home');
+});
+
+test('fmStorage validateStateSchema rejects malformed customTacticPresets and activeTacticPresetId', () => {
+  const badPresets = validateStateSchema({
+    players: [],
+    matches: [],
+    customTacticPresets: [{ id: '', name: 'Home', shape: '9-9-9', slots: 'bad' }],
+  });
+  assert.equal(badPresets.valid, false);
+
+  const badActiveId = validateStateSchema({
+    players: [],
+    matches: [],
+    activeTacticPresetId: 123,
+  });
+  assert.equal(badActiveId.valid, false);
 });
 
 test('fmStorage validateStateSchema and importFmStateBackupJson reject malformed payloads cleanly', async () => {

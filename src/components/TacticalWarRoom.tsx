@@ -9,6 +9,7 @@ import {
   ChevronUp,
   ClipboardList,
   Crosshair,
+  Share2,
   Shield,
   Smartphone,
 } from 'lucide-react';
@@ -27,7 +28,12 @@ import {
   isSuspensionActiveForCompetition,
   solveBestXi,
 } from '../utils/bestXiSolver';
-import { PersistedCustomSlot, type PersistedCustomSlotsByShape } from '../services/fmStorage';
+import {
+  type CustomTacticPreset,
+  type PersistedCustomSlot,
+  type PersistedCustomSlotsByShape,
+} from '../services/fmStorage';
+import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
 import {
   buildMatchdayFixtureKey,
@@ -80,6 +86,13 @@ interface TacticalWarRoomProps {
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
   customSlotsByShape?: PersistedCustomSlotsByShape;
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
+  selectedSavedTacticIndex?: number;
+  onSelectSavedTacticIndex?: (index: number) => void;
+  onSelectTacticPreset?: (presetId: string) => void;
+  onRenameTacticPreset?: (presetId: string, nextName: string) => void;
+  onDuplicateTacticPreset?: (sourcePresetId: string) => void;
   applyToAnalystOnly?: boolean;
   initialSubTab?: TacticsSubTab;
   onSubTabChange?: (tab: TacticsSubTab) => void;
@@ -87,6 +100,7 @@ interface TacticalWarRoomProps {
   onChangeCustomSlots?: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly?: (val: boolean) => void;
   onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
+  onOpenShareTactics?: () => void;
   dictionaryVersion?: number;
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
@@ -111,6 +125,13 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   activeShape: controlledShape,
   customSlots: controlledCustomSlots,
   customSlotsByShape: controlledCustomSlotsByShape,
+  customTacticPresets = [],
+  activeTacticPresetId = 'home',
+  selectedSavedTacticIndex: controlledSavedTacticIndex,
+  onSelectSavedTacticIndex,
+  onSelectTacticPreset,
+  onRenameTacticPreset,
+  onDuplicateTacticPreset,
   applyToAnalystOnly: controlledApplyOnly,
   initialSubTab = 'pitch',
   onSubTabChange,
@@ -118,6 +139,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onChangeCustomSlots,
   onChangeApplyToAnalystOnly,
   onSolvedLineupChange,
+  onOpenShareTactics,
   dictionaryVersion = 0,
   developerDiagnosticsEnabled = false,
   onOpenCalibrationLab,
@@ -149,6 +171,30 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const [localCustomSlotsByShape, setLocalCustomSlotsByShape] =
     useState<PersistedCustomSlotsByShape>({});
   const [localApplyOnly, setLocalApplyOnly] = useState<boolean>(false);
+  const [internalSavedTacticIndex, setInternalSavedTacticIndex] = useState<number>(0);
+  const savedTacticsList = useMemo(
+    () => hydratedFmSave?.decodedPayload?.tactics ?? [],
+    [hydratedFmSave?.decodedPayload?.tactics],
+  );
+  const activeSavedTacticIndex = useMemo(
+    () =>
+      resolveActiveSavedTacticIndex(
+        savedTacticsList,
+        controlledSavedTacticIndex ?? internalSavedTacticIndex,
+      ),
+    [controlledSavedTacticIndex, internalSavedTacticIndex, savedTacticsList],
+  );
+  const handleSelectSavedTacticIndex = useCallback(
+    (nextIdx: number) => {
+      const clamped = resolveActiveSavedTacticIndex(savedTacticsList, nextIdx);
+      if (onSelectSavedTacticIndex) {
+        onSelectSavedTacticIndex(clamped);
+      } else {
+        setInternalSavedTacticIndex(clamped);
+      }
+    },
+    [onSelectSavedTacticIndex, savedTacticsList],
+  );
   const [solvedSlots, setSolvedSlots] = useState<SolvedSlot[]>([]);
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
@@ -383,6 +429,17 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               </div>
             )}
 
+            {onOpenShareTactics && (
+              <button
+                type="button"
+                onClick={onOpenShareTactics}
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+              >
+                <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Export Tactic</span>
+              </button>
+            )}
+
             {subTab === 'prep' && (
               <ToggleButton
                 pressed={companionMode}
@@ -495,19 +552,30 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     (hydratedFmSave.decodedPayload?.tactics?.length ?? 0) > 0) &&
                   (() => {
                     const lmt = hydratedFmSave.lastMatchTactic;
-                    const fallbackTac = hydratedFmSave.decodedPayload?.tactics?.[0];
-                    const lastMatchSummary = lmt
-                      ? [
-                          lmt.tacticName,
-                          lmt.inPossessionFormation,
-                          lmt.mentality,
-                          typeof lmt.tacticalEffectivenessScore === 'number'
-                            ? `${lmt.tacticalEffectivenessScore}/100`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : fallbackTac?.name || 'Active Save Tactic';
+                    const fallbackTac =
+                      hydratedFmSave.decodedPayload?.tactics?.[activeSavedTacticIndex] ??
+                      hydratedFmSave.decodedPayload?.tactics?.[0];
+                    const lastMatchSummary =
+                      activeSavedTacticIndex > 0 && fallbackTac
+                        ? [
+                            fallbackTac.name,
+                            fallbackTac.inPossessionFormation,
+                            fallbackTac.mentality,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : lmt
+                          ? [
+                              lmt.tacticName,
+                              lmt.inPossessionFormation,
+                              lmt.mentality,
+                              typeof lmt.tacticalEffectivenessScore === 'number'
+                                ? `${lmt.tacticalEffectivenessScore}/100`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : fallbackTac?.name || 'Active Save Tactic';
 
                     return (
                       <div className="order-2 md:order-1 space-y-2 md:space-y-0">
@@ -555,6 +623,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                               decodedPayload={hydratedFmSave.decodedPayload}
                               defaultBlueprint={hydratedFmSave.lastMatchTactic ?? null}
                               players={players}
+                              selectedTacticIdx={activeSavedTacticIndex}
+                              onSelectTacticIdx={handleSelectSavedTacticIndex}
                               dictionaryVersion={dictionaryVersion}
                               developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                               onOpenCalibrationLab={
@@ -577,9 +647,16 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null
                     }
                     savedTactics={hydratedFmSave?.decodedPayload?.tactics}
+                    selectedSavedTacticIndex={activeSavedTacticIndex}
+                    onSelectSavedTacticIndex={handleSelectSavedTacticIndex}
                     activeShape={activeShape}
                     customSlots={customSlots}
                     customSlotsByShape={customSlotsByShape}
+                    customTacticPresets={customTacticPresets}
+                    activeTacticPresetId={activeTacticPresetId}
+                    onSelectTacticPreset={onSelectTacticPreset}
+                    onRenameTacticPreset={onRenameTacticPreset}
+                    onDuplicateTacticPreset={onDuplicateTacticPreset}
                     applyToAnalystOnly={applyToAnalystOnly}
                     onChangeShape={handleShapeChange}
                     onChangeCustomSlots={handleCustomSlotsChange}

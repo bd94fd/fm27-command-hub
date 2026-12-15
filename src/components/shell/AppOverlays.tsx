@@ -28,7 +28,8 @@ import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '
 import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
-import { isScoutTargetTracked } from '../../services/fmStorage';
+import { isScoutTargetTracked, type PersistedCustomSlot } from '../../services/fmStorage';
+import type { ReportKind } from '../../utils/reportExport';
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { BackgroundSyncStatus } from './backgroundSync';
 
@@ -72,6 +73,7 @@ export interface AppOverlaysProps {
   isKeyboardOpen: boolean;
   showMoreSheet: boolean;
   showShareModal: boolean;
+  shareModalInitialKind?: ReportKind;
   showKnowledgeBase: boolean;
   knowledgeBaseQuery?: string;
   showCommandPalette: boolean;
@@ -97,6 +99,9 @@ export interface AppOverlaysProps {
   balanceLabel: string;
   wageSpendLabel: string;
   activeShape: FormationPresetKey;
+  customSlots?: PersistedCustomSlot[];
+  activePresetName?: string;
+  selectedSavedTacticIndex?: number;
   recentViews: RecentView[];
   shareToken: string | null;
   sharedSummary: ComponentProps<typeof SharedReportViewComponent>['summary'];
@@ -144,6 +149,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     isKeyboardOpen,
     showMoreSheet,
     showShareModal,
+    shareModalInitialKind = 'squad',
     showKnowledgeBase,
     knowledgeBaseQuery = '',
     showCommandPalette,
@@ -169,6 +175,9 @@ export function AppOverlays(props: AppOverlaysProps) {
     balanceLabel,
     wageSpendLabel,
     activeShape,
+    customSlots = [],
+    activePresetName,
+    selectedSavedTacticIndex = 0,
     recentViews,
     shareToken,
     sharedSummary,
@@ -293,6 +302,11 @@ export function AppOverlays(props: AppOverlaysProps) {
             hydratedFmSave={hydratedFmSave}
             balanceLabel={balanceLabel}
             wageSpendLabel={wageSpendLabel}
+            initialKind={shareModalInitialKind}
+            activeShape={activeShape}
+            customSlots={customSlots}
+            activePresetName={activePresetName}
+            selectedSavedTacticIndex={selectedSavedTacticIndex}
             onToast={onToast}
           />
         </OverlayBoundary>

@@ -21,7 +21,7 @@ import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPla
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 export const BACKUP_FORMAT_VERSION = 2;
 
 export interface PersistedCustomSlot {
@@ -34,6 +34,33 @@ export interface PersistedCustomSlot {
 export type PersistedCustomSlotsByShape = Partial<
   Record<FormationPresetKey, PersistedCustomSlot[]>
 >;
+
+export interface CustomTacticPreset {
+  id: string;
+  name: string;
+  shape: FormationPresetKey;
+  slots: PersistedCustomSlot[];
+}
+
+export const MAX_CUSTOM_TACTIC_PRESETS = 8;
+
+export const DEFAULT_TACTIC_PRESET_SPECS: ReadonlyArray<{ id: string; name: string }> = [
+  { id: 'home', name: 'Home' },
+  { id: 'away', name: 'Away' },
+  { id: 'hold-lead', name: 'Hold Lead' },
+];
+
+export function createDefaultTacticPresets(
+  shape: FormationPresetKey = '4-3-3 DM Wide',
+  activeSlots: PersistedCustomSlot[] = [],
+): CustomTacticPreset[] {
+  return DEFAULT_TACTIC_PRESET_SPECS.map((spec, index) => ({
+    id: spec.id,
+    name: spec.name,
+    shape,
+    slots: index === 0 ? activeSlots.map((slot) => ({ ...slot })) : [],
+  }));
+}
 
 export interface PersistedImportedTrainingSchedule {
   days: WeeklyTrainingDay[];
@@ -69,6 +96,9 @@ export interface FmHubPersistedState {
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
   customSlotsByShape?: PersistedCustomSlotsByShape;
+  // Pass 3 (v3) additive named tactic presets
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly?: boolean;
   archivedSaveSnapshots?: ArchivedSaveSnapshot[];
@@ -132,6 +162,65 @@ function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
     candidate.slots.length === 3 &&
     candidate.slots.every(isValidTrainingSlot)
   );
+}
+
+function isValidCustomTacticPreset(preset: unknown): preset is CustomTacticPreset {
+  if (!preset || typeof preset !== 'object' || Array.isArray(preset)) return false;
+  const candidate = preset as Partial<CustomTacticPreset>;
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.name === 'string' &&
+    candidate.name.trim().length > 0 &&
+    typeof candidate.shape === 'string' &&
+    VALID_SHAPES.has(candidate.shape) &&
+    Array.isArray(candidate.slots) &&
+    candidate.slots.every(isValidPersistedCustomSlot)
+  );
+}
+
+export function normalizeCustomTacticPresets(
+  raw: unknown,
+  fallbackShape: FormationPresetKey = '4-3-3 DM Wide',
+  fallbackSlots: PersistedCustomSlot[] = [],
+): CustomTacticPreset[] {
+  if (!Array.isArray(raw)) {
+    return createDefaultTacticPresets(fallbackShape, fallbackSlots);
+  }
+  const seenIds = new Set<string>();
+  const cleaned: CustomTacticPreset[] = [];
+  for (const entry of raw) {
+    if (!isValidCustomTacticPreset(entry)) continue;
+    const id = entry.id.trim().slice(0, 48);
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    cleaned.push({
+      id,
+      name: entry.name.trim().slice(0, 32),
+      shape: entry.shape,
+      slots: entry.slots.map((slot) => ({
+        slotId: slot.slotId,
+        ipRole: slot.ipRole,
+        oopRole: slot.oopRole,
+        ...(slot.playerId !== undefined ? { playerId: slot.playerId } : {}),
+      })),
+    });
+    if (cleaned.length >= MAX_CUSTOM_TACTIC_PRESETS) break;
+  }
+  return cleaned.length > 0 ? cleaned : createDefaultTacticPresets(fallbackShape, fallbackSlots);
+}
+
+export function resolveActiveTacticPresetId(
+  presets: ReadonlyArray<CustomTacticPreset>,
+  rawActiveId: unknown,
+): string {
+  if (typeof rawActiveId === 'string') {
+    const trimmed = rawActiveId.trim();
+    if (trimmed && presets.some((preset) => preset.id === trimmed)) {
+      return trimmed;
+    }
+  }
+  return presets[0]?.id ?? 'home';
 }
 
 export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsByShape {
@@ -262,6 +351,26 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
       }
     }
   }
+  if (obj.customTacticPresets !== undefined) {
+    if (!Array.isArray(obj.customTacticPresets)) {
+      errors.push('"customTacticPresets" must be an array');
+    } else {
+      for (const preset of obj.customTacticPresets) {
+        if (!isValidCustomTacticPreset(preset)) {
+          errors.push(
+            'Each entry in "customTacticPresets" must have non-empty string id and name, supported shape, and valid slots array',
+          );
+          break;
+        }
+      }
+    }
+  }
+  if (
+    obj.activeTacticPresetId !== undefined &&
+    (typeof obj.activeTacticPresetId !== 'string' || obj.activeTacticPresetId.trim().length === 0)
+  ) {
+    errors.push('"activeTacticPresetId" must be a non-empty string');
+  }
   if (obj.importedTrainingSchedule !== undefined && obj.importedTrainingSchedule !== null) {
     if (
       typeof obj.importedTrainingSchedule !== 'object' ||
@@ -295,8 +404,8 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
 }
 
 /**
- * Migrates v1 (or partial v2) persisted state cleanly to schemaVersion 2
- * without losing any existing fields.
+ * Migrates v1 or v2 (or partial v3) persisted state cleanly to schemaVersion 3
+ * without losing any existing fields including customSlotsByShape.
  */
 export function migratePersistedState(raw: unknown): FmHubPersistedState | null {
   const validation = validateStateSchema(raw);
@@ -319,6 +428,16 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
   if (customSlots.length > 0) {
     customSlotsByShape[activeShape] = customSlots;
   }
+
+  const customTacticPresets = normalizeCustomTacticPresets(
+    parsed.customTacticPresets,
+    activeShape,
+    customSlots,
+  );
+  const activeTacticPresetId = resolveActiveTacticPresetId(
+    customTacticPresets,
+    parsed.activeTacticPresetId,
+  );
 
   const importedTrainingSchedule = normalizeImportedTrainingSchedule(
     parsed.importedTrainingSchedule,
@@ -352,6 +471,8 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     activeShape,
     customSlots,
     ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),
+    customTacticPresets,
+    activeTacticPresetId,
     ...(importedTrainingSchedule ? { importedTrainingSchedule } : {}),
     applyToAnalystOnly: Boolean(parsed.applyToAnalystOnly),
     archivedSaveSnapshots,
@@ -452,12 +573,23 @@ export async function savePersistedFmState(
     } else {
       delete normalizedByShape[resolvedShape];
     }
+    const normalizedPresets = normalizeCustomTacticPresets(
+      state.customTacticPresets,
+      resolvedShape,
+      resolvedCustomSlots,
+    );
+    const resolvedActivePresetId = resolveActiveTacticPresetId(
+      normalizedPresets,
+      state.activeTacticPresetId,
+    );
     const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
 
     const baseState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = {
       ...state,
     };
     delete baseState.customSlotsByShape;
+    delete baseState.customTacticPresets;
+    delete baseState.activeTacticPresetId;
     delete baseState.importedTrainingSchedule;
 
     return {
@@ -471,6 +603,8 @@ export async function savePersistedFmState(
       ...(Object.keys(normalizedByShape).length > 0
         ? { customSlotsByShape: normalizedByShape }
         : {}),
+      customTacticPresets: normalizedPresets,
+      activeTacticPresetId: resolvedActivePresetId,
       ...(normalizedTraining ? { importedTrainingSchedule: normalizedTraining } : {}),
       applyToAnalystOnly: Boolean(state.applyToAnalystOnly),
       archivedSaveSnapshots: Array.isArray(state.archivedSaveSnapshots)

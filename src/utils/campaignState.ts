@@ -4,11 +4,16 @@
  */
 
 import { EMPTY_CLUB_META, SQUAD_PLAYERS } from '../data/squadData';
-import type {
-  PersistedCustomSlot,
-  PersistedCustomSlotsByShape,
-  PersistedImportedTrainingSchedule,
-  FmHubPersistedState,
+import {
+  createDefaultTacticPresets,
+  MAX_CUSTOM_TACTIC_PRESETS,
+  normalizeCustomTacticPresets,
+  resolveActiveTacticPresetId,
+  type CustomTacticPreset,
+  type PersistedCustomSlot,
+  type PersistedCustomSlotsByShape,
+  type PersistedImportedTrainingSchedule,
+  type FmHubPersistedState,
 } from '../services/fmStorage';
 import type {
   MatchLogEntry,
@@ -43,6 +48,8 @@ export interface CampaignState {
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
   customSlotsByShape: PersistedCustomSlotsByShape;
+  customTacticPresets: CustomTacticPreset[];
+  activeTacticPresetId: string;
   importedTrainingSchedule: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
 }
@@ -68,8 +75,139 @@ export function setCustomSlotsForShape(
   return next;
 }
 
+/**
+ * Updates the active preset in `presets` with the latest `shape` and `slots`.
+ */
+export function syncActiveTacticPreset(
+  presets: ReadonlyArray<CustomTacticPreset>,
+  activePresetId: string,
+  shape: FormationPresetKey,
+  slots: PersistedCustomSlot[],
+): CustomTacticPreset[] {
+  const base = presets.length > 0 ? presets : createDefaultTacticPresets(shape, slots);
+  const resolvedId = resolveActiveTacticPresetId(base, activePresetId);
+  return base.map((preset) =>
+    preset.id === resolvedId
+      ? {
+          ...preset,
+          shape,
+          slots: slots.map((slot) => ({ ...slot })),
+        }
+      : preset,
+  );
+}
+
+/**
+ * Selects a named preset by ID, saving the current shape/slots into the
+ * outgoing preset and loading the target preset's shape and slots while
+ * keeping `customSlotsByShape` synchronized.
+ */
+export function selectTacticPresetState(
+  current: Pick<
+    CampaignState,
+    | 'activeShape'
+    | 'customSlots'
+    | 'customSlotsByShape'
+    | 'customTacticPresets'
+    | 'activeTacticPresetId'
+  >,
+  targetPresetId: string,
+): Pick<
+  CampaignState,
+  | 'activeShape'
+  | 'customSlots'
+  | 'customSlotsByShape'
+  | 'customTacticPresets'
+  | 'activeTacticPresetId'
+> {
+  const syncedPresets = syncActiveTacticPreset(
+    current.customTacticPresets,
+    current.activeTacticPresetId,
+    current.activeShape,
+    current.customSlots,
+  );
+  const target = syncedPresets.find((preset) => preset.id === targetPresetId);
+  if (!target || target.id === current.activeTacticPresetId) {
+    return {
+      activeShape: current.activeShape,
+      customSlots: current.customSlots,
+      customSlotsByShape: current.customSlotsByShape,
+      customTacticPresets: syncedPresets,
+      activeTacticPresetId: resolveActiveTacticPresetId(
+        syncedPresets,
+        current.activeTacticPresetId,
+      ),
+    };
+  }
+  const withOutgoing = setCustomSlotsForShape(
+    current.customSlotsByShape,
+    current.activeShape,
+    current.customSlots,
+  );
+  const nextSlots = target.slots.map((slot) => ({ ...slot }));
+  const nextByShape = setCustomSlotsForShape(withOutgoing, target.shape, nextSlots);
+  return {
+    activeShape: target.shape,
+    customSlots: nextSlots,
+    customSlotsByShape: nextByShape,
+    customTacticPresets: syncedPresets,
+    activeTacticPresetId: target.id,
+  };
+}
+
+/**
+ * Renames a custom tactic preset. Empty or whitespace-only names are ignored.
+ */
+export function renameTacticPreset(
+  presets: ReadonlyArray<CustomTacticPreset>,
+  presetId: string,
+  nextName: string,
+): CustomTacticPreset[] {
+  const trimmed = nextName.replace(/\s+/g, ' ').trim().slice(0, 32);
+  if (!trimmed) return [...presets];
+  return presets.map((preset) => (preset.id === presetId ? { ...preset, name: trimmed } : preset));
+}
+
+/**
+ * Duplicates a custom tactic preset with a unique ID and name, bounded by
+ * MAX_CUSTOM_TACTIC_PRESETS so localStorage payloads stay compact.
+ */
+export function duplicateTacticPreset(
+  presets: ReadonlyArray<CustomTacticPreset>,
+  sourcePresetId: string,
+  customName?: string,
+): { presets: CustomTacticPreset[]; created: CustomTacticPreset | null } {
+  if (presets.length >= MAX_CUSTOM_TACTIC_PRESETS) {
+    return { presets: [...presets], created: null };
+  }
+  const source = presets.find((preset) => preset.id === sourcePresetId);
+  if (!source) {
+    return { presets: [...presets], created: null };
+  }
+  const existingIds = new Set(presets.map((preset) => preset.id));
+  const baseSlug = source.id.replace(/-\d+$/, '') || 'preset';
+  let suffix = 2;
+  let nextId = `${baseSlug}-${suffix}`;
+  while (existingIds.has(nextId)) {
+    suffix += 1;
+    nextId = `${baseSlug}-${suffix}`;
+  }
+  const rawName = (customName ?? `${source.name} Copy`).replace(/\s+/g, ' ').trim().slice(0, 32);
+  const created: CustomTacticPreset = {
+    id: nextId,
+    name: rawName || `Preset ${presets.length + 1}`,
+    shape: source.shape,
+    slots: source.slots.map((slot) => ({ ...slot })),
+  };
+  return {
+    presets: [...presets, created],
+    created,
+  };
+}
+
 /** The demo squad the Hub opens with before any save is imported. */
 export function initialCampaignState(): CampaignState {
+  const defaultPresets = createDefaultTacticPresets(DEFAULT_ACTIVE_SHAPE, []);
   return {
     players: SQUAD_PLAYERS,
     matches: EMPTY_MATCH_LOGS,
@@ -86,6 +224,8 @@ export function initialCampaignState(): CampaignState {
     activeShape: DEFAULT_ACTIVE_SHAPE,
     customSlots: [],
     customSlotsByShape: {},
+    customTacticPresets: defaultPresets,
+    activeTacticPresetId: defaultPresets[0].id,
     importedTrainingSchedule: null,
     applyToAnalystOnly: false,
   };
@@ -138,6 +278,23 @@ export function restorePersistedCampaign(
     );
   }
 
+  const hasSavedPresets =
+    Array.isArray(saved.customTacticPresets) && saved.customTacticPresets.length > 0;
+  const nextPresets = hasSavedPresets
+    ? normalizeCustomTacticPresets(saved.customTacticPresets, nextShape, nextCustomSlots)
+    : syncActiveTacticPreset(
+        current.customTacticPresets,
+        current.activeTacticPresetId,
+        nextShape,
+        nextCustomSlots,
+      );
+  const nextActivePresetId = hasSavedPresets
+    ? resolveActiveTacticPresetId(nextPresets, saved.activeTacticPresetId)
+    : resolveActiveTacticPresetId(
+        nextPresets,
+        saved.activeTacticPresetId ?? current.activeTacticPresetId,
+      );
+
   return {
     players: Array.isArray(saved.players) ? saved.players : current.players,
     matches: Array.isArray(saved.matches) ? saved.matches : current.matches,
@@ -154,6 +311,8 @@ export function restorePersistedCampaign(
     activeShape: nextShape,
     customSlots: nextCustomSlots,
     customSlotsByShape: nextCustomSlotsByShape,
+    customTacticPresets: hasSavedPresets ? nextPresets : current.customTacticPresets,
+    activeTacticPresetId: hasSavedPresets ? nextActivePresetId : current.activeTacticPresetId,
     importedTrainingSchedule:
       saved.importedTrainingSchedule !== undefined
         ? (saved.importedTrainingSchedule ?? null)
@@ -189,6 +348,16 @@ export function campaignFromBackup(
     nextCustomSlots,
   );
 
+  const nextCustomTacticPresets = normalizeCustomTacticPresets(
+    imported.customTacticPresets,
+    nextShape,
+    nextCustomSlots,
+  );
+  const nextActiveTacticPresetId = resolveActiveTacticPresetId(
+    nextCustomTacticPresets,
+    imported.activeTacticPresetId,
+  );
+
   return {
     players: imported.players,
     matches: imported.matches,
@@ -205,6 +374,8 @@ export function campaignFromBackup(
     activeShape: nextShape,
     customSlots: nextCustomSlots,
     customSlotsByShape: nextCustomSlotsByShape,
+    customTacticPresets: nextCustomTacticPresets,
+    activeTacticPresetId: nextActiveTacticPresetId,
     importedTrainingSchedule: imported.importedTrainingSchedule ?? null,
     applyToAnalystOnly: Boolean(imported.applyToAnalystOnly),
   };
@@ -216,6 +387,16 @@ export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTarge
     state.customSlotsByShape,
     state.activeShape,
     state.customSlots,
+  );
+  const customTacticPresets = syncActiveTacticPreset(
+    state.customTacticPresets,
+    state.activeTacticPresetId,
+    state.activeShape,
+    state.customSlots,
+  );
+  const activeTacticPresetId = resolveActiveTacticPresetId(
+    customTacticPresets,
+    state.activeTacticPresetId,
   );
   return {
     saveDate: state.saveDate,
@@ -233,6 +414,8 @@ export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTarge
     activeShape: state.activeShape,
     customSlots: state.customSlots,
     customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
     importedTrainingSchedule: state.importedTrainingSchedule,
     applyToAnalystOnly: state.applyToAnalystOnly,
   };

@@ -32,6 +32,7 @@ import type {
   StaffRecord,
 } from '../../types/fm27';
 import type {
+  CustomTacticPreset,
   PersistedCustomSlot,
   PersistedCustomSlotsByShape,
   PersistedImportedTrainingSchedule,
@@ -147,6 +148,9 @@ export interface AppMainContentProps {
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
   customSlotsByShape?: PersistedCustomSlotsByShape;
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
+  selectedSavedTacticIndex?: number;
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
   tacticsSubTab: TacticsPanel;
@@ -182,6 +186,11 @@ export interface AppMainContentProps {
   >['onBackgroundSyncStatusChange'];
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
+  onSelectSavedTacticIndex?: (index: number) => void;
+  onSelectTacticPreset?: (presetId: string) => void;
+  onRenameTacticPreset?: (presetId: string, name: string) => void;
+  onDuplicateTacticPreset?: (presetId: string) => void;
+  onOpenShareTactics?: () => void;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
@@ -230,6 +239,9 @@ export function AppMainContent(props: AppMainContentProps) {
     activeShape,
     customSlots,
     customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
+    selectedSavedTacticIndex,
     importedTrainingSchedule,
     applyToAnalystOnly,
     tacticsSubTab,
@@ -263,6 +275,11 @@ export function AppMainContent(props: AppMainContentProps) {
     onBackgroundSyncStatusChange,
     onChangeShape,
     onChangeCustomSlots,
+    onSelectSavedTacticIndex,
+    onSelectTacticPreset,
+    onRenameTacticPreset,
+    onDuplicateTacticPreset,
+    onOpenShareTactics,
     onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
     onSubTabChange,
@@ -504,6 +521,14 @@ export function AppMainContent(props: AppMainContentProps) {
                 activeShape={activeShape}
                 customSlots={customSlots}
                 customSlotsByShape={customSlotsByShape}
+                customTacticPresets={customTacticPresets}
+                activeTacticPresetId={activeTacticPresetId}
+                selectedSavedTacticIndex={selectedSavedTacticIndex}
+                onSelectSavedTacticIndex={onSelectSavedTacticIndex}
+                onSelectTacticPreset={onSelectTacticPreset}
+                onRenameTacticPreset={onRenameTacticPreset}
+                onDuplicateTacticPreset={onDuplicateTacticPreset}
+                onOpenShareTactics={onOpenShareTactics}
                 applyToAnalystOnly={applyToAnalystOnly}
                 initialSubTab={tacticsSubTab}
                 onSubTabChange={onSubTabChange}
