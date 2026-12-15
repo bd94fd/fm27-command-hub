@@ -1027,6 +1027,144 @@ describe('server routes & JSON 404', () => {
     assert.equal(blockedRes.status, 401);
   });
 
+  it('redacts raw Python tracebacks, server paths, and spawn errors from save decode job responses while keeping friendly decoder errors', async () => {
+    const { cleanupAllPendingUploadsAndJobs } = await import('./routes/fmDecodeRoutes.ts');
+    const { redactSensitiveText } = await import('../src/utils/errorRedaction.ts');
+
+    // 1. Verify redactSensitiveText strips server absolute paths without breaking URLs or API routes
+    const redactedText = redactSensitiveText(
+      [
+        'File "/app/public/fm-save-mapper.py", line 42',
+        "open '/tmp/fm27-save-11111111-2222-4333-8444-555555555555.fm'",
+        'venv=/opt/fmsave-venv/lib/python3.13/site-packages/fmsave',
+        'log=/var/log/fm27/error.log',
+        'url=https://example.com/app/dashboard',
+        'route=/api/fm27/decode-save/init',
+      ].join(' '),
+    );
+    assert.doesNotMatch(redactedText, /\/app\/public\/fm-save-mapper\.py/);
+    assert.doesNotMatch(redactedText, /\/tmp\/fm27-save-/);
+    assert.doesNotMatch(redactedText, /\/opt\/fmsave-venv/);
+    assert.doesNotMatch(redactedText, /\/var\/log\/fm27/);
+    assert.match(redactedText, /<server-path>/);
+    assert.match(redactedText, /https:\/\/example\.com\/app\/dashboard/);
+    assert.match(redactedText, /route=\/api\/fm27\/decode-save\/init/);
+
+    const runDecodeJob = async (opts: { pythonBin?: string; scriptBody: string }) => {
+      const stubPath = path.join(
+        os.tmpdir(),
+        `fm27-test-stub-${Date.now()}-${Math.random().toString(16).slice(2)}.py`,
+      );
+      await fs.promises.writeFile(stubPath, opts.scriptBody, 'utf8');
+      const decodeApp = express();
+      decodeApp.use(
+        '/api',
+        createFmDecodeRouter({
+          mapperPath: stubPath,
+          detectRuntime: async () => ({
+            available: true,
+            pythonBin: opts.pythonBin ?? 'python3',
+            pythonVersion: '3.12.0',
+            fmsaveVersion: '0.18.5',
+            checkedAtMs: Date.now(),
+          }),
+        }),
+      );
+      const decodeSrv = await startTestServer(decodeApp);
+      try {
+        const initRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 18 }),
+        });
+        assert.equal(initRes.status, 200);
+        const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+        const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': uploadId,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.from('INERT-SAVE-PAYLOAD'),
+        });
+        assert.equal(chunkRes.status, 200);
+
+        const finishRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'test.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline) {
+          const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          const body = (await pollRes.json()) as { status?: string; error?: string };
+          if (body.status === 'error' || body.status === 'done') {
+            return body;
+          }
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        throw new Error('Timed out polling decode job');
+      } finally {
+        await decodeSrv.close();
+        await cleanupAllPendingUploadsAndJobs();
+        await fs.promises.unlink(stubPath).catch(() => {});
+      }
+    };
+
+    // 2. Unexpected Python traceback with server paths must return generic error only
+    const tracebackResult = await runDecodeJob({
+      scriptBody: [
+        'import sys',
+        'sys.stderr.write("Traceback (most recent call last):\\n")',
+        'sys.stderr.write("  File \\"/app/public/fm-save-mapper.py\\", line 123, in main\\n")',
+        'sys.stderr.write("RuntimeError: failed reading /tmp/fm27-save-11111111-2222-4333-8444-555555555555.fm\\n")',
+        'sys.exit(1)',
+      ].join('\n'),
+    });
+    assert.equal(tracebackResult.status, 'error');
+    const errText = String(tracebackResult.error || '');
+    assert.match(errText, /Server \.fm decode failed/i);
+    assert.doesNotMatch(errText, /Traceback/i);
+    assert.doesNotMatch(errText, /\/app\/public\/fm-save-mapper\.py/);
+    assert.doesNotMatch(errText, /fm27-save-[0-9a-f-]{36}\.fm/i);
+    assert.doesNotMatch(errText, /RuntimeError/);
+
+    // 3. Explicit friendly mappings remain intact
+    const notFmResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("NotAFmSaveError: bad header\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(notFmResult.status, 'error');
+    assert.match(String(notFmResult.error || ''), /not a valid Football Manager/i);
+
+    const unsupportedResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("UnsupportedGameError: FM24\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(unsupportedResult.status, 'error');
+    assert.match(String(unsupportedResult.error || ''), /unsupported Football Manager/i);
+
+    const corruptResult = await runDecodeJob({
+      scriptBody: 'import sys\nsys.stderr.write("CorruptSaveError: truncated\\n")\nsys.exit(1)\n',
+    });
+    assert.equal(corruptResult.status, 'error');
+    assert.match(String(corruptResult.error || ''), /incomplete or still being written/i);
+
+    // 4. Spawn error must not leak binary path or ENOENT details
+    const spawnErrResult = await runDecodeJob({
+      pythonBin: '/tmp/nonexistent-python-binary-for-fm27-test',
+      scriptBody: 'print("{}")\n',
+    });
+    assert.equal(spawnErrResult.status, 'error');
+    const spawnErrText = String(spawnErrResult.error || '');
+    assert.match(spawnErrText, /Server \.fm decode failed/i);
+    assert.doesNotMatch(spawnErrText, /nonexistent-python-binary/);
+    assert.doesNotMatch(spawnErrText, /ENOENT/);
+  });
+
   it('bounds oversized message, history, clubName, activeShape, and matchSummary payloads before reaching geminiService', async () => {
     const capturedRequests: Array<{
       contents?: unknown;
