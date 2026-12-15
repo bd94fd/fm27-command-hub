@@ -173,6 +173,8 @@ export interface AppMainContentProps {
   onSelectStaff: (staff: StaffRecord | null) => void;
   onBusyStateChange: ComponentProps<typeof AutoSyncWorkspace>['onBusyStateChange'];
   onAddMatch: ComponentProps<typeof AutoSyncWorkspace>['onAddMatch'];
+  onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
+  onDeleteMatch?: (matchId: string) => void;
   onApplyPlayerUpdates: ComponentProps<typeof AutoSyncWorkspace>['onApplyPlayerUpdates'];
   onBulkMergePlayers: ComponentProps<typeof AutoSyncWorkspace>['onBulkMergePlayers'];
   onApplyDecodedFmSave: ComponentProps<typeof AutoSyncWorkspace>['onApplyDecodedFmSave'];
@@ -262,6 +264,8 @@ export function AppMainContent(props: AppMainContentProps) {
     onSelectStaff,
     onBusyStateChange,
     onAddMatch,
+    onUpdateMatch,
+    onDeleteMatch,
     onApplyPlayerUpdates,
     onBulkMergePlayers,
     onApplyDecodedFmSave,
@@ -645,6 +649,8 @@ export function AppMainContent(props: AppMainContentProps) {
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
                 matches={matches}
+                onUpdateMatch={onUpdateMatch}
+                onDeleteMatch={onDeleteMatch}
                 liveLeagueRecord={hydratedFmSave?.leagueRecordLabel || null}
                 liveSaveFileName={
                   hydratedFmSave?.decodedPayload?.meta?.fileName ||

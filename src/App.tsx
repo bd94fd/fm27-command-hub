@@ -6,10 +6,16 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   emitFeedback,
+  feedback,
   subscribeFeedback,
   type FeedbackMessage,
   type FeedbackTone,
 } from './utils/feedbackBus';
+import {
+  removeMatchFromList,
+  restoreMatchAtIndex,
+  updateMatchInList,
+} from './utils/matchScopeHelpers';
 import { CompareTrayProvider } from './context/CompareTrayContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { resolveCurrencySymbol } from './utils/formatting';
@@ -558,6 +564,20 @@ export default function App() {
     }
   };
 
+  const handleUpdateMatch = (updatedMatch: MatchLogEntry) => {
+    setMatches((prev) => updateMatchInList(prev, updatedMatch));
+    feedback.success(`Updated match vs ${updatedMatch.opponent}`);
+  };
+
+  const handleDeleteMatch = (matchId: string) => {
+    const { next, removed, index } = removeMatchFromList(matches, matchId);
+    if (!removed) return;
+    setMatches(next);
+    feedback.undo(`Deleted match vs ${removed.opponent}`, () => {
+      setMatches((prev) => restoreMatchAtIndex(prev, removed, index));
+    });
+  };
+
   const handleBackgroundSyncStatusChange = useCallback(
     (
       status: {
@@ -774,6 +794,8 @@ export default function App() {
             onSelectStaff={setSelectedStaff}
             onBusyStateChange={setWorkspaceBusy}
             onAddMatch={handleAddMatch}
+            onUpdateMatch={handleUpdateMatch}
+            onDeleteMatch={handleDeleteMatch}
             onApplyPlayerUpdates={handleApplyPlayerUpdates}
             onBulkMergePlayers={handleBulkMergePlayers}
             onApplyDecodedFmSave={handleApplyDecodedFmSave}
