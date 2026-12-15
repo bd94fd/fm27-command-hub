@@ -370,6 +370,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       [updateTurnsForClub]
     );
   const lastSnapshotResetNonceRef = useRef<number>(snapshotResetNonce);
+  const [mobileOnboardingExpanded, setMobileOnboardingExpanded] = useState(false);
   const [mobileHubView, setMobileHubViewLocal] = useState<MobileHubView>(() =>
     panel ? HUB_PANEL_TO_VIEW[panel] : 'chat'
   );
@@ -1173,6 +1174,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       onDragLeave={() => setIsDraggingFile(false)}
       onDrop={handleDropFiles}
       className={`rounded-2xl border bg-white dark:bg-slate-900 overflow-hidden transition-colors ${
+        mobileHubView === 'chat'
+          ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-auto md:min-h-0 md:block'
+          : ''
+      } ${
         isDraggingFile
           ? 'border-emerald-500 ring-2 ring-emerald-500/30'
           : 'border-slate-200 dark:border-slate-800'
@@ -1222,27 +1227,84 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         })}
       </div>
 
-      {/* FIRST-ENTRY HERO (shown cleanly on Analyst tab when no save & no chat yet) */}
+      {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
       {!hasLoadedSave && turns.length === 0 && !fmDecodeStage ? (
-        <HubOnboardingCard
-          mobileHubView={mobileHubView}
-          welcomeFileInputRef={welcomeFileInputRef}
-          onWelcomeImportClick={handleWelcomeImportClick}
-          onFilesSelected={handleFilesSelected}
-          decodeTarget={decodeTarget}
-          onChangeDecodeTarget={setDecodeTarget}
-          localDecodeLabel={localDecodeLabel}
-          isDeviceOnline={isDeviceOnline}
-          fastSync={fastSync}
-          onToggleFastSync={(checked) => {
-            fastSyncManuallyToggledRef.current = true;
-            setFastSync(checked);
-          }}
-        />
+        <>
+          {mobileHubView === 'chat' && (
+            <div
+              data-mobile-onboarding-banner="true"
+              className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-2.5 py-2 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white truncate">
+                  Import your .fm save
+                </p>
+                <p className="text-xs text-slate-300 truncate">
+                  Or ask a tactical question below
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleWelcomeImportClick}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Import .fm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileOnboardingExpanded((prev) => !prev)}
+                  aria-expanded={mobileOnboardingExpanded}
+                  aria-controls="mobile-onboarding-details"
+                  aria-label={
+                    mobileOnboardingExpanded
+                      ? 'Hide save import guide'
+                      : 'Show save import guide'
+                  }
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <span className="hidden min-[360px]:inline">
+                    {mobileOnboardingExpanded ? 'Hide' : 'Guide'}
+                  </span>
+                  {mobileOnboardingExpanded ? (
+                    <ChevronUp aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+          <div
+            id="mobile-onboarding-details"
+            className={
+              mobileOnboardingExpanded
+                ? 'block shrink-0 max-h-[55dvh] overflow-y-auto border-b border-slate-200 dark:border-slate-800 md:max-h-none md:overflow-visible md:border-b-0'
+                : 'hidden md:block'
+            }
+          >
+            <HubOnboardingCard
+              mobileHubView={mobileHubView}
+              welcomeFileInputRef={welcomeFileInputRef}
+              onWelcomeImportClick={handleWelcomeImportClick}
+              onFilesSelected={handleFilesSelected}
+              decodeTarget={decodeTarget}
+              onChangeDecodeTarget={setDecodeTarget}
+              localDecodeLabel={localDecodeLabel}
+              isDeviceOnline={isDeviceOnline}
+              fastSync={fastSync}
+              onToggleFastSync={(checked) => {
+                fastSyncManuallyToggledRef.current = true;
+                setFastSync(checked);
+              }}
+            />
+          </div>
+        </>
       ) : mobileHubView === 'chat' ? (
         /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
         <>
-          <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
+          <div className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
             <MobileSectionBanner
               title="AI Analyst"
               onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
@@ -1270,7 +1332,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       aria-label="Chat tools and sync status"
                       aria-expanded={showMobileHeaderActions || clearChatArmed}
                       onClick={() => setShowMobileHeaderActions((prev) => !prev)}
-                      className="relative min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                      className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
                     >
                       <MoreHorizontal className="w-4 h-4" />
                       {activePreFlightValidation && !activePreFlightValidation.valid && (
@@ -1664,9 +1726,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         role="tabpanel"
         id="hub-panel-analyst"
         aria-labelledby="hub-tab-analyst"
-        className={mobileHubView === 'chat' ? 'block' : 'hidden'}
+        className={mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col md:block' : 'hidden'}
       >
-        <div className="p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
         {/* Dismissible Post-Import Quick-Start Strip */}
         {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
@@ -1853,29 +1915,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Compact Composer Bar */}
-        <AnalystComposer
-          messageInput={messageInput}
-          onMessageInputChange={setMessageInput}
-          onSubmit={handleSendToAnalyst}
-          isSending={isSending}
-          isDecoding={Boolean(fmDecodeStage)}
-          hasLoadedSave={hasLoadedSave}
-          decodeTarget={decodeTarget}
-          onDecodeTargetChange={setDecodeTarget}
-          fastSync={fastSync}
-          onFastSyncToggle={(checked) => {
-            fastSyncManuallyToggledRef.current = true;
-            setFastSync(checked);
-          }}
-          onFilesSelected={handleFilesSelected}
-          onPasteButtonClick={handlePasteButtonClick}
-          onTextareaPaste={handleTextareaPaste}
-          syncStatusLabel={composerSyncStatus.label}
-          syncStatusWarning={composerSyncStatus.warning}
-        />
-      </div>
-
         {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
         {(() => {
           const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
@@ -1884,8 +1923,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             <div
               className={
                 turns.length === 0
-                  ? 'block px-3.5 pb-3.5 md:px-5 md:pb-5'
-                  : 'hidden md:block md:px-5 md:pb-5'
+                  ? 'block pt-1 md:pt-0'
+                  : 'hidden md:block md:pt-0'
               }
             >
               <LazyBoundary
@@ -1909,6 +1948,31 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
           );
         })()}
+        </div>
+
+        {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
+        <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
+          <AnalystComposer
+            messageInput={messageInput}
+            onMessageInputChange={setMessageInput}
+            onSubmit={handleSendToAnalyst}
+            isSending={isSending}
+            isDecoding={Boolean(fmDecodeStage)}
+            hasLoadedSave={hasLoadedSave}
+            decodeTarget={decodeTarget}
+            onDecodeTargetChange={setDecodeTarget}
+            fastSync={fastSync}
+            onFastSyncToggle={(checked) => {
+              fastSyncManuallyToggledRef.current = true;
+              setFastSync(checked);
+            }}
+            onFilesSelected={handleFilesSelected}
+            onPasteButtonClick={handlePasteButtonClick}
+            onTextareaPaste={handleTextareaPaste}
+            syncStatusLabel={composerSyncStatus.label}
+            syncStatusWarning={composerSyncStatus.warning}
+          />
+        </div>
       </div>
 
       {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}

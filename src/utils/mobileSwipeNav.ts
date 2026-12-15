@@ -208,14 +208,16 @@ export interface ScrollHeaderStateInput {
 }
 
 /**
- * Computes whether the mobile sticky header should hide on scroll-down or
- * reveal on scroll-up for maximum reading space.
+ * Computes whether the mobile sticky header should hide on scroll-down,
+ * collapse while the virtual keyboard is open (unless an overlay is active),
+ * or reveal on scroll-up for maximum reading space.
  */
 export function computeScrollHeaderHidden(
   input: ScrollHeaderStateInput
 ): boolean {
   const { scrollY, prevScrollY, currentlyHidden, isOverlayOpen, isKeyboardOpen } = input;
-  if (isOverlayOpen || isKeyboardOpen) return false;
+  if (isOverlayOpen) return false;
+  if (isKeyboardOpen) return true;
   if (!Number.isFinite(scrollY) || scrollY <= 48) return false;
 
   const delta = scrollY - prevScrollY;

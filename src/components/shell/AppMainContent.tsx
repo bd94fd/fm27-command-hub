@@ -376,7 +376,7 @@ export function AppMainContent(props: AppMainContentProps) {
         tabIndex={-1}
         data-active-tab={activeTab}
         data-swipe-nonce={swipeTransition?.nonce ?? 0}
-        className={`flex-1 max-w-[1400px] w-full mx-auto px-2.5 sm:px-6 pt-2 sm:pt-5 ${
+        className={`flex-1 max-w-[1400px] w-full mx-auto pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pt-2 sm:pt-5 ${
           isKeyboardOpen
             ? 'pb-3'
             : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'

@@ -1,0 +1,114 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AnalystComposer } from '../components/analyst/AnalystComposer';
+
+const ROOT = process.cwd();
+const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+
+test('R189: AppHeader and shared mobile primitives enforce 44px mobile touch targets while keeping 5-tab bar and compact desktop heights', () => {
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  const subTab = readSrc('src/components/mobile/MobileSubTabBar.tsx');
+  const summary = readSrc('src/components/mobile/MobileSummaryBar.tsx');
+  const banner = readSrc('src/components/mobile/MobileSectionBanner.tsx');
+  const playerCard = readSrc('src/components/mobile/MobilePlayerCard.tsx');
+
+  // Preserve 5-tab mobile bar intact
+  assert.match(header, /grid grid-cols-5/);
+  assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
+
+  // No remaining 40px mobile touch targets in AppHeader, and 5-tab mobile bar uses 44px
+  assert.doesNotMatch(header, /(?<![a-z]:)min-h-\[40px\]/);
+  assert.doesNotMatch(header, /(?<![a-z]:)min-w-\[40px\]/);
+  assert.match(header, /aria-label="Mobile sections"[\s\S]*?min-h-\[44px\]/);
+  assert.match(header, /desktop-shell:min-h-\[36px\]/);
+  assert.match(header, /desktop-shell:min-h-\[38px\]/);
+
+  // Shared mobile primitives use 44px on mobile and keep md+ compact where applicable
+  assert.match(subTab, /min-h-\[44px\]\s+md:min-h-\[36px\]/);
+  assert.doesNotMatch(subTab, /38px\+/);
+  assert.match(summary, /min-h-\[44px\]/);
+  assert.match(banner, /min-h-\[44px\]/);
+
+  // Both lower action buttons in MobilePlayerCard use 44px minimum height
+  assert.doesNotMatch(playerCard, /min-h-\[36px\]/);
+  assert.match(playerCard, /min-h-\[44px\]\s+min-w-\[44px\]/);
+});
+
+test('R189: root wrapper uses min-h-[100dvh] and header/main apply horizontal safe-area insets', () => {
+  const app = readSrc('src/App.tsx');
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  const main = readSrc('src/components/shell/AppMainContent.tsx');
+
+  assert.match(app, /min-h-\[100dvh\]/);
+  assert.doesNotMatch(app, /min-h-screen/);
+
+  assert.match(header, /env\(safe-area-inset-left,0px\)/);
+  assert.match(header, /env\(safe-area-inset-right,0px\)/);
+  assert.match(main, /env\(safe-area-inset-left,0px\)/);
+  assert.match(main, /env\(safe-area-inset-right,0px\)/);
+});
+
+test('R189: useAutoHideMobileHeader hides on keyboard open strictly below 768px and restores when closed or overlay open', () => {
+  const hook = readSrc('src/hooks/useMobileSwipeNav.ts');
+  assert.match(hook, /MOBILE_MD_MAX_WIDTH/);
+  assert.match(hook, /isKeyboardOpen && !isOverlayOpen && isPhoneViewport/);
+  assert.match(hook, /setHeaderHidden\(true\)/);
+});
+
+test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 16px textarea and Send, keeping desktop inline buttons', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(AnalystComposer, {
+      messageInput: '',
+      onMessageInputChange: () => undefined,
+      onSubmit: () => undefined,
+      isSending: false,
+      isDecoding: false,
+      hasLoadedSave: true,
+      decodeTarget: 'local',
+      onDecodeTargetChange: () => undefined,
+      fastSync: false,
+      onFastSyncToggle: () => undefined,
+      onFilesSelected: () => undefined,
+      onPasteButtonClick: () => undefined,
+      onTextareaPaste: () => undefined,
+      syncStatusLabel: 'On-device Sync Selected',
+      syncStatusWarning: false,
+    })
+  );
+
+  // Mobile attach menu trigger with ARIA attributes and 44x44px target
+  assert.match(html, /aria-label="Attach \.fm save, image, or paste"/);
+  assert.match(html, /aria-haspopup="menu"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-controls="analyst-composer-attach-menu"/);
+
+  // Textarea preserves 16px mobile font size to prevent iOS Safari focus zoom
+  assert.match(html, /id="analyst-chat-input"/);
+  assert.match(html, /text-base md:text-xs/);
+
+  // Desktop (sm+) keeps inline Import and Paste buttons
+  assert.match(html, /hidden sm:inline-flex[^>]*aria-label="Import \.fm \/ Image"|aria-label="Import \.fm \/ Image"[^>]*hidden sm:inline-flex/);
+  assert.match(html, /hidden sm:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden sm:inline-flex/);
+
+  // Escape & click-outside dismissal wired in source
+  const src = readSrc('src/components/analyst/AnalystComposer.tsx');
+  assert.match(src, /event\.key === 'Escape'/);
+  assert.match(src, /!attachContainerRef\.current\.contains\(target\)/);
+});
+
+test('R189: AutoSyncWorkspace bounds mobile chat to 100dvh flex column with collapsible mobile onboarding banner', () => {
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(workspace, /100dvh-var\(--app-header-offset/);
+  assert.match(workspace, /flex-1 min-h-0 overflow-y-auto/);
+  assert.match(workspace, /data-mobile-onboarding-banner="true"/);
+  assert.match(workspace, /aria-controls="mobile-onboarding-details"/);
+});

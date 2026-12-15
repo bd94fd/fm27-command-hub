@@ -174,7 +174,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
           <button
             type="button"
             onClick={() => onSelect(p)}
-            className="flex-1 min-w-0 min-h-[36px] text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-micro cursor-pointer"
+            className="flex-1 min-w-0 min-h-[44px] text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-micro cursor-pointer"
           >
             {activeSortBadge && (
               <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 whitespace-nowrap">
@@ -199,7 +199,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               onClick={() => onCompare(p)}
               aria-label={`VS — Compare ${p.name}`}
               title={`Compare ${p.name} head-to-head`}
-              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[36px] min-w-[44px] px-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-2xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ArrowLeftRight aria-hidden="true" className="w-3 h-3 shrink-0" />
               <span>VS</span>

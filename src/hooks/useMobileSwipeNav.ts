@@ -19,7 +19,7 @@ import {
   computeScrollHeaderHidden,
   stepOrderedTab,
 } from '../utils/mobileSwipeNav';
-import { isCompactTouchViewport } from '../utils/viewportBreakpoints';
+import { isCompactTouchViewport, MOBILE_MD_MAX_WIDTH } from '../utils/viewportBreakpoints';
 
 interface AutoHideHeaderOptions {
   isOverlayOpen: boolean;
@@ -28,9 +28,10 @@ interface AutoHideHeaderOptions {
 }
 
 /**
- * Hides the mobile top header when scrolling down to maximise reading space,
- * and reveals it as soon as the user scrolls up, switches sections, opens an
- * overlay, or focuses a header control.
+ * Hides the mobile top header when scrolling down or when the virtual keyboard
+ * is open on phone viewports (< 768px) without an active overlay, and reveals
+ * it automatically when the keyboard closes, the user scrolls up, switches
+ * sections, opens an overlay, or focuses a header control.
  */
 export function useAutoHideMobileHeader({
   isOverlayOpen,
@@ -49,13 +50,27 @@ export function useAutoHideMobileHeader({
     setHeaderHidden(false);
   }, []);
 
-  // Always show header when switching sections or opening overlays/keyboard.
+  // Always show header when switching sections.
   useEffect(() => {
     revealHeader();
     if (typeof window !== 'undefined') {
       prevScrollYRef.current = window.scrollY;
     }
-  }, [resetKey, isOverlayOpen, isKeyboardOpen, revealHeader]);
+  }, [resetKey, revealHeader]);
+
+  // Collapse header while the virtual keyboard is open on < 768px viewports
+  // (when no overlay is active), and restore immediately when closed or >= 768px.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    prevScrollYRef.current = window.scrollY;
+    const isPhoneViewport = window.innerWidth <= MOBILE_MD_MAX_WIDTH;
+    if (isKeyboardOpen && !isOverlayOpen && isPhoneViewport) {
+      hiddenRef.current = true;
+      setHeaderHidden(true);
+      return;
+    }
+    revealHeader();
+  }, [isOverlayOpen, isKeyboardOpen, revealHeader]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -75,12 +90,14 @@ export function useAutoHideMobileHeader({
           return;
         }
         const scrollY = window.scrollY;
+        const effectiveKeyboardOpen =
+          isKeyboardOpen && window.innerWidth <= MOBILE_MD_MAX_WIDTH;
         const nextHidden = computeScrollHeaderHidden({
           scrollY,
           prevScrollY: prevScrollYRef.current,
           currentlyHidden: hiddenRef.current,
           isOverlayOpen,
-          isKeyboardOpen,
+          isKeyboardOpen: effectiveKeyboardOpen,
         });
         prevScrollYRef.current = scrollY;
         if (nextHidden !== hiddenRef.current) {

@@ -170,7 +170,7 @@ export function AppHeader({
         }`}
       >
         <div
-          className="flex items-center justify-between gap-x-2 sm:gap-x-4 px-2.5 sm:px-6 pb-1.5 sm:pb-3"
+          className="flex items-center justify-between gap-x-2 sm:gap-x-4 pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-1.5 sm:pb-3"
           style={{
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
@@ -182,7 +182,7 @@ export function AppHeader({
             aria-label="Open navigation menu"
             aria-expanded={isMenuOpen}
             aria-controls="mobile-more-sheet"
-            className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isSecondaryMobileSection
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -196,7 +196,7 @@ export function AppHeader({
               e.preventDefault();
               onOpenHome();
             }}
-            className="min-h-[40px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
+            className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
           >
             <h1 className="truncate text-sm sm:text-lg font-bold tracking-tight">
               {clubName}
@@ -258,7 +258,7 @@ export function AppHeader({
             className="hidden"
           />
 
-          {/* Always-visible Sync .fm CTA, 40px on touch and compact on desktop */}
+          {/* Always-visible Sync .fm CTA, 44px on touch and compact on desktop */}
           <button
             type="button"
             onClick={onQuickSync}
@@ -267,7 +267,7 @@ export function AppHeader({
                 ? 'View active .fm save upload progress'
                 : 'Pick a .fm save file to sync immediately'
             }
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] desktop-shell:min-h-[38px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               backgroundSync
                 ? backgroundSync.paused
                   ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
@@ -300,7 +300,7 @@ export function AppHeader({
             onClick={() => onOpenMobileSection('sync', 'analyst')}
             aria-label="Ask AI Analyst"
             aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
-            className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               activeMobileSectionId === 'analyst'
                 ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
                 : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
@@ -315,7 +315,7 @@ export function AppHeader({
             onClick={() => onOpenSearch()}
             aria-label="Quick Search players, staff, and scout targets"
             title="Quick Search players, staff, and scout targets"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl desktop-shell:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <Search className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden desktop-shell:inline">Search</span>
@@ -502,7 +502,7 @@ export function AppHeader({
         {/* 5-tab everyday mobile section bar (Hub · Tactics · Matches · Squad · Transfers) */}
         <nav
           aria-label="Mobile sections"
-          className="desktop-shell:hidden grid grid-cols-5 gap-1 px-2 py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="desktop-shell:hidden grid grid-cols-5 gap-1 pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] py-1 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -511,7 +511,7 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`min-w-0 inline-flex items-center justify-center min-h-[38px] px-1 py-1 rounded-lg text-micro sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-w-0 inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-micro sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'

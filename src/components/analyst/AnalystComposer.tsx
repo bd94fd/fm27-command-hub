@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ClipboardPaste, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
+import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 
 export interface AnalystComposerProps {
   messageInput: string;
@@ -39,7 +39,10 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const attachContainerRef = useRef<HTMLDivElement | null>(null);
+  const attachTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [showSyncOptions, setShowSyncOptions] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -47,6 +50,38 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
     el.style.height = 'auto';
     el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 128)}px`;
   }, [messageInput]);
+
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setAttachMenuOpen(false);
+        attachTriggerRef.current?.focus();
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (
+        attachContainerRef.current &&
+        target instanceof Node &&
+        !attachContainerRef.current.contains(target)
+      ) {
+        setAttachMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [attachMenuOpen]);
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
@@ -61,16 +96,6 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
       className="sticky bottom-0 z-10 md:static bg-white/95 dark:bg-slate-900/95 md:bg-transparent md:dark:bg-transparent backdrop-blur md:backdrop-blur-none pt-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] md:p-0 space-y-1.5 md:space-y-2"
     >
       <div className="flex items-end gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          onClick={handleImportClick}
-          aria-label="Import .fm / Image"
-          title="Import .fm save or attach a screenshot"
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
-        >
-          <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span className="hidden sm:inline">Import .fm / Image</span>
-        </button>
         <input
           ref={fileInputRef}
           id="chat-multi-file-upload"
@@ -83,12 +108,86 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           className="hidden"
         />
 
+        {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / Image + Paste */}
+        <div ref={attachContainerRef} className="relative sm:hidden shrink-0">
+          <button
+            ref={attachTriggerRef}
+            type="button"
+            onClick={() => setAttachMenuOpen((prev) => !prev)}
+            aria-label="Attach .fm save, image, or paste"
+            title="Attach .fm save, image, or paste"
+            aria-haspopup="menu"
+            aria-expanded={attachMenuOpen}
+            aria-controls="analyst-composer-attach-menu"
+            className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              attachMenuOpen
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            <Plus
+              aria-hidden="true"
+              className={`w-5 h-5 transition-transform ${
+                attachMenuOpen ? 'rotate-45 text-emerald-600 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            />
+          </button>
+
+          {attachMenuOpen && (
+            <div
+              id="analyst-composer-attach-menu"
+              role="menu"
+              aria-label="Attach or paste"
+              className="absolute left-0 bottom-full mb-2 z-50 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-black/20 dark:shadow-black/60 p-1.5 space-y-1"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  handleImportClick();
+                }}
+                aria-label="Import .fm / Image"
+                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Upload aria-hidden="true" className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Import .fm / Image</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  onPasteButtonClick();
+                }}
+                aria-label="Paste text or screenshot"
+                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <ClipboardPaste aria-hidden="true" className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span>Paste</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Tablet & Desktop (sm+): inline Import .fm / Image + Paste buttons */}
+        <button
+          type="button"
+          onClick={handleImportClick}
+          aria-label="Import .fm / Image"
+          title="Import .fm save or attach a screenshot"
+          className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+        >
+          <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span>Import .fm / Image</span>
+        </button>
+
         <button
           type="button"
           onClick={onPasteButtonClick}
           aria-label="Paste text or screenshot"
           title="Paste text or a screenshot from your clipboard"
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
+          className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
           <ClipboardPaste className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           <span className="hidden md:inline">Paste</span>
@@ -111,7 +210,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           type="submit"
           aria-label="Send message"
           disabled={isSending || isDecoding}
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer shrink-0 disabled:opacity-50"
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer shrink-0 disabled:opacity-50"
         >
           <Send className="w-4 h-4" />
           <span className="hidden sm:inline">Send</span>
@@ -126,7 +225,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
               onClick={() => setShowSyncOptions((prev) => !prev)}
               aria-expanded={showSyncOptions}
               aria-controls="analyst-composer-sync-options"
-              className="inline-flex items-center gap-1.5 min-h-[36px] md:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
@@ -145,7 +244,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <label
                 htmlFor="fm-ondevice-composer-toggle"
-                className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
               >
                 <input
                   id="fm-ondevice-composer-toggle"
@@ -160,7 +259,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
               </label>
               <label
                 htmlFor="fm-fast-sync-composer-toggle"
-                className="inline-flex min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
               >
                 <input
                   id="fm-fast-sync-composer-toggle"
