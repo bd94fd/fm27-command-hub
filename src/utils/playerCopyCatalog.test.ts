@@ -213,32 +213,23 @@ test('R185: default rendered views hide technical details and contain zero prohi
   assert.match(uploadHtml, /aria-expanded="false"/);
   assert.deepEqual(findProhibitedPlayerCopyTerms(uploadHtml), []);
 
-  // 2. ClubBaselineStrip shows Saved on device instead of MEMORY ACTIVE
+  // 2. ClubBaselineStrip renders compact single-row context with zero prohibited terms
   const baselineHtml = renderToStaticMarkup(
     React.createElement(ClubBaselineStrip, {
       activeTab: 'sync',
+      hubPanel: 'analyst',
       hydrated: null,
       hasSave: true,
       saveDate: '14/03/2027',
       nextFixture: 'vs Liverpool (H)',
-      managerName: 'Mikel Arteta',
-      balance: '£84.50M',
       wageSpend: '£142K/wk',
-      squadSize: 25,
-      playerBasicWeekly: 142000,
       summary: computeCompetitiveSummary([]),
       leagueStandingSub: '1st · Premier League · 68 pts',
       hasManualMatches: false,
-      manualMatchCount: 0,
-      isRestoredFromMemory: true,
-      showMobileDetails: false,
-      liveGovernance: null,
-      onToggleMobileDetails: () => {},
-      onAskAnalystPrompt: () => {},
-      onOpenCalibrationLab: () => {},
+      onOpenDataAndSave: () => {},
     })
   );
-  assert.match(baselineHtml, /Saved on device/);
+  assert.match(baselineHtml, /Data &amp; Save/);
   assert.deepEqual(findProhibitedPlayerCopyTerms(baselineHtml), []);
 
   // 3. LiveFmSaveProofCard shows Save synced locally and collapsed Technical details
