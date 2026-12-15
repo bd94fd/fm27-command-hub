@@ -7,10 +7,11 @@ FROM node:26-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm install --include=dev --legacy-peer-deps
+RUN npm ci --legacy-peer-deps
 
 COPY . .
 RUN npm run build
+RUN npm prune --omit=dev
 
 # Stage 2: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.5)
 FROM node:26-slim AS runtime
