@@ -127,8 +127,8 @@ export interface AppMainContentProps {
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
-  onAskAnalystPrompt: ComponentProps<typeof ClubBaselineStrip>['onAskAnalystPrompt'];
-  onOpenCalibrationLab: ComponentProps<typeof ClubBaselineStrip>['onOpenCalibrationLab'];
+  onAskAnalystPrompt: (prompt: string) => void;
+  onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
@@ -156,12 +156,12 @@ export function AppMainContent(props: AppMainContentProps) {
     leagueStandingSub,
     balance,
     wageSpend,
-    playerBasicWeekly,
+    playerBasicWeekly: _playerBasicWeekly,
     summary,
     hasManualMatches,
-    manualMatchCount,
-    isRestoredFromMemory,
-    showMobileDetails,
+    manualMatchCount: _manualMatchCount,
+    isRestoredFromMemory: _isRestoredFromMemory,
+    showMobileDetails: _showMobileDetails,
     players,
     staff,
     matches,
@@ -190,7 +190,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onUpdateSaveDate,
     onClearPendingPrompt,
     onClearExternalFmFile,
-    onToggleMobileDetails,
+    onToggleMobileDetails: _onToggleMobileDetails,
     onSelectPlayer,
     onSelectStaff,
     onBusyStateChange,
@@ -356,25 +356,16 @@ export function AppMainContent(props: AppMainContentProps) {
 
         <ClubBaselineStrip
           activeTab={activeTab}
+          hubPanel={hubPanel}
           hydrated={hydratedFmSave}
           hasSave={hasSave}
           saveDate={saveDate}
           nextFixture={nextFixture}
-          managerName={managerName}
-          balance={balance}
           wageSpend={wageSpend}
-          squadSize={players.length}
-          playerBasicWeekly={playerBasicWeekly}
           summary={summary}
           leagueStandingSub={leagueStandingSub}
           hasManualMatches={hasManualMatches}
-          manualMatchCount={manualMatchCount}
-          isRestoredFromMemory={isRestoredFromMemory}
-          showMobileDetails={showMobileDetails}
-          liveGovernance={liveGovernance}
-          onToggleMobileDetails={onToggleMobileDetails}
-          onAskAnalystPrompt={onAskAnalystPrompt}
-          onOpenCalibrationLab={onOpenCalibrationLab}
+          onOpenDataAndSave={() => onOpenMobileSection('sync', 'quality')}
         />
 
         {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}

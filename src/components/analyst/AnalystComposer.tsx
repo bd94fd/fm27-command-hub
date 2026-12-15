@@ -39,7 +39,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [showMobileOptions, setShowMobileOptions] = useState(false);
+  const [showSyncOptions, setShowSyncOptions] = useState(false);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -120,15 +120,16 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 
       {hasLoadedSave && (
         <div className="space-y-1.5">
-          <div className="flex md:hidden items-center justify-between gap-2 text-micro">
+          <div className="flex items-center justify-between gap-2 text-micro">
             <button
               type="button"
-              onClick={() => setShowMobileOptions((prev) => !prev)}
-              aria-expanded={showMobileOptions}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+              onClick={() => setShowSyncOptions((prev) => !prev)}
+              aria-expanded={showSyncOptions}
+              aria-controls="analyst-composer-sync-options"
+              className="inline-flex items-center gap-1.5 min-h-[36px] md:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>{showMobileOptions ? 'Hide sync options' : 'Sync options'}</span>
+              <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
             </button>
             <span className={`truncate ${syncStatusWarning ? 'text-amber-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
               {syncStatusLabel}
@@ -136,8 +137,9 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           </div>
 
           <div
+            id="analyst-composer-sync-options"
             className={`${
-              showMobileOptions ? 'flex' : 'hidden md:flex'
+              showSyncOptions ? 'flex' : 'hidden'
             } flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400`}
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -171,9 +173,6 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                 <span>Fast Sync on next .fm upload</span>
               </label>
             </div>
-            <span className={`hidden md:inline ${syncStatusWarning ? 'text-amber-300 font-medium' : ''}`}>
-              {syncStatusLabel}
-            </span>
           </div>
         </div>
       )}
