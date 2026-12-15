@@ -8,6 +8,9 @@ import {
   evaluatePlayerClubDna,
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
+import { isGoalkeeperPosition } from './goalkeeperHelpers';
+
+export { isGoalkeeperPosition };
 
 export const FM27_PROGRESSION_ARCHIVE_KEY =
   'fm27_command_hub_progression_archive_v1';
@@ -120,11 +123,6 @@ export function formatAttributeLabel(attrKey: string): string {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/\b\w/g, (c) => c.toUpperCase())
     .trim();
-}
-
-export function isGoalkeeperPosition(position: string): boolean {
-  const upper = (position || '').toUpperCase().trim();
-  return upper === 'GK' || /\bGK\b/.test(upper);
 }
 
 /**
