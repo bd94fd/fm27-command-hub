@@ -64,9 +64,12 @@ import type {
 } from '../services/fmSaveReader';
 import { useUploadWakeLock } from '../hooks/useUploadWakeLock';
 import {
+  InlineControlSkeleton,
   JourneyPanelSkeleton,
   UploadProgressSkeleton,
+  WorkspaceCardSkeleton,
 } from './WorkspaceSkeletons';
+import { LazyBoundary } from './LazyBoundary';
 import {
   ChatTurnPayload,
   clearClubChatHistory,
@@ -1103,12 +1106,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 className="border-0 bg-transparent dark:bg-transparent p-0"
                 rightSlot={
                   <>
-                    <Suspense fallback={null}>
+                    <LazyBoundary
+                      scopeLabel="Analyst Level"
+                      fallback={
+                        <InlineControlSkeleton
+                          label="Analyst level picker"
+                          widthClass="w-24"
+                          heightClass="h-9"
+                        />
+                      }
+                    >
                       <AnalystLevelPicker
                         value={reasoningMode}
                         onChange={(next) => setReasoningMode(next)}
                       />
-                    </Suspense>
+                    </LazyBoundary>
                     {(showSyncStatusControl || turns.length > 0) && (
                       <button
                         type="button"
@@ -1154,12 +1166,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
 
             <div className="hidden md:flex items-center gap-1.5 shrink-0">
-              <Suspense fallback={null}>
+              <LazyBoundary
+                scopeLabel="Analyst Level"
+                fallback={
+                  <InlineControlSkeleton
+                    label="Analyst level picker"
+                    widthClass="w-36"
+                    heightClass="h-8"
+                  />
+                }
+              >
                 <AnalystLevelPicker
                   value={reasoningMode}
                   onChange={(next) => setReasoningMode(next)}
                 />
-              </Suspense>
+              </LazyBoundary>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
@@ -1589,7 +1610,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
 
         {(turns.length > 0 || isSending) && (
-          <Suspense fallback={null}>
+          <LazyBoundary
+            scopeLabel="Analyst Chat Feed"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Analyst conversation"
+                heightClass="min-h-[220px]"
+                rows={3}
+              />
+            }
+          >
             <AnalystChatFeed
               turns={turns}
               isSending={isSending}
@@ -1600,7 +1630,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
               onCancel={() => analystAbortRef.current?.abort()}
             />
-          </Suspense>
+          </LazyBoundary>
         )}
 
         {chatFallbackNotice && (
@@ -1703,7 +1733,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 : 'hidden md:block md:px-0'
             }
           >
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Next Match Briefing"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Next match briefing"
+                  heightClass="min-h-[160px]"
+                  rows={2}
+                />
+              }
+            >
               <NextMatchBriefingCard
                 briefing={nextBriefing}
                 onAskAnalyst={(prompt) => {
@@ -1711,7 +1750,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   void handleSendToAnalyst(undefined, prompt);
                 }}
               />
-            </Suspense>
+            </LazyBoundary>
           </div>
         );
       })()}
@@ -1724,9 +1763,18 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           }
         >
           {financesPanel && (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Club Finances"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Club finances"
+                  heightClass="min-h-[220px]"
+                  rows={3}
+                />
+              }
+            >
               <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
-            </Suspense>
+            </LazyBoundary>
           )}
         </div>
       )}
@@ -1741,10 +1789,19 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           }
         >
           {decodedSavePayload ? (
-            <Suspense fallback={null}>
+            <LazyBoundary
+              scopeLabel="Save Diagnostics"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Save diagnostics"
+                  heightClass="min-h-[200px]"
+                  rows={3}
+                />
+              }
+            >
               <DataQualityPanel decodedSave={decodedSavePayload} />
               <SaveCompatibilityPanel compatibility={saveCompatibility} />
-            </Suspense>
+            </LazyBoundary>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
