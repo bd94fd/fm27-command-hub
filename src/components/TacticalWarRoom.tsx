@@ -32,7 +32,19 @@ import {
   isSuspensionActiveForCompetition,
   solveBestXi,
 } from '../utils/bestXiSolver';
-import { PersistedCustomSlot } from '../services/fmStorage';
+import {
+  PersistedCustomSlot,
+  type PersistedCustomSlotsByShape,
+} from '../services/fmStorage';
+import { setCustomSlotsForShape } from '../utils/campaignState';
+import {
+  buildMatchdayFixtureKey,
+  clearMatchdayChecklistForFixture,
+  loadMatchdayCompanionState,
+  saveMatchdayCompanionState,
+  toggleMatchdayChecklistItem,
+  type PersistedMatchdayCompanionState,
+} from '../utils/matchdayCompanionState';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
@@ -75,6 +87,7 @@ interface TacticalWarRoomProps {
   hydratedFmSave?: HydratedSaveState | null;
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
+  customSlotsByShape?: PersistedCustomSlotsByShape;
   applyToAnalystOnly?: boolean;
   initialSubTab?: TacticsSubTab;
   onSubTabChange?: (tab: TacticsSubTab) => void;
@@ -105,6 +118,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   hydratedFmSave = null,
   activeShape: controlledShape,
   customSlots: controlledCustomSlots,
+  customSlotsByShape: controlledCustomSlotsByShape,
   applyToAnalystOnly: controlledApplyOnly,
   initialSubTab = 'pitch',
   onSubTabChange,
@@ -124,6 +138,10 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+  const [companionMode, setCompanionMode] = useState<boolean>(false);
+  const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(
+    () => loadMatchdayCompanionState()
+  );
   useAutoCenterActiveChip(subTabNavRef, subTab);
   useInnerTabSwipe(
     ['pitch', 'prep', 'setpieces'] as const,
@@ -131,17 +149,55 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     (next) => {
       setSubTab(next);
       onSubTabChange?.(next);
-    }
+    },
+    !companionMode
   );
   const [localShape, setLocalShape] = useState<FormationPresetKey>('4-3-3 DM Wide');
   const [localCustomSlots, setLocalCustomSlots] = useState<PersistedCustomSlot[]>([]);
+  const [localCustomSlotsByShape, setLocalCustomSlotsByShape] =
+    useState<PersistedCustomSlotsByShape>({});
   const [localApplyOnly, setLocalApplyOnly] = useState<boolean>(false);
   const [solvedSlots, setSolvedSlots] = useState<SolvedSlot[]>([]);
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
-  const [companionMode, setCompanionMode] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
   const [showMobileLastMatch, setShowMobileLastMatch] = useState<boolean>(false);
   const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
+
+  const matchdayFixtureKey = useMemo(
+    () => buildMatchdayFixtureKey(saveDate, nextFixture),
+    [saveDate, nextFixture]
+  );
+  const companionCheckedItems = companionState.checkedByFixture[matchdayFixtureKey] ?? {};
+
+  const handleToggleCompanionCheck = useCallback(
+    (itemId: string) => {
+      setCompanionState((prev) => {
+        const next = toggleMatchdayChecklistItem(prev, matchdayFixtureKey, itemId);
+        saveMatchdayCompanionState(next);
+        return next;
+      });
+    },
+    [matchdayFixtureKey]
+  );
+
+  const handleResetCompanionChecklist = useCallback(() => {
+    setCompanionState((prev) => {
+      const next = clearMatchdayChecklistForFixture(prev, matchdayFixtureKey);
+      saveMatchdayCompanionState(next);
+      return next;
+    });
+  }, [matchdayFixtureKey]);
+
+  const handleCompanionWakeLockChange = useCallback((enabled: boolean) => {
+    setCompanionState((prev) => {
+      const next: PersistedMatchdayCompanionState = {
+        ...prev,
+        wakeLockEnabled: enabled,
+      };
+      saveMatchdayCompanionState(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     setShowMobileLastMatch(false);
@@ -150,21 +206,43 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
   const activeShape = controlledShape ?? localShape;
   const customSlots = controlledCustomSlots ?? localCustomSlots;
+  const customSlotsByShape = controlledCustomSlotsByShape ?? localCustomSlotsByShape;
   const applyToAnalystOnly = controlledApplyOnly ?? localApplyOnly;
 
   const handleShapeChange = useCallback(
     (shape: FormationPresetKey) => {
-      setLocalShape(shape);
+      if (controlledShape === undefined && controlledCustomSlots === undefined) {
+        const updatedMap = setCustomSlotsForShape(
+          localCustomSlotsByShape,
+          localShape,
+          localCustomSlots
+        );
+        setLocalCustomSlotsByShape(updatedMap);
+        setLocalShape(shape);
+        setLocalCustomSlots(updatedMap[shape] ?? []);
+      } else {
+        setLocalShape(shape);
+      }
       onChangeShape?.(shape);
     },
-    [onChangeShape]
+    [
+      controlledShape,
+      controlledCustomSlots,
+      localCustomSlotsByShape,
+      localShape,
+      localCustomSlots,
+      onChangeShape,
+    ]
   );
   const handleCustomSlotsChange = useCallback(
     (slots: PersistedCustomSlot[]) => {
       setLocalCustomSlots(slots);
+      setLocalCustomSlotsByShape((prev) =>
+        setCustomSlotsForShape(prev, activeShape, slots)
+      );
       onChangeCustomSlots?.(slots);
     },
-    [onChangeCustomSlots]
+    [activeShape, onChangeCustomSlots]
   );
   const handleApplyOnlyChange = useCallback(
     (val: boolean) => {
@@ -517,6 +595,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   savedTactics={hydratedFmSave?.decodedPayload?.tactics}
                   activeShape={activeShape}
                   customSlots={customSlots}
+                  customSlotsByShape={customSlotsByShape}
                   applyToAnalystOnly={applyToAnalystOnly}
                   onChangeShape={handleShapeChange}
                   onChangeCustomSlots={handleCustomSlotsChange}
@@ -596,27 +675,48 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       </div>
 
       {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
-      {subTab === 'prep' && (
-        <LazyBoundary
-          scopeLabel="Match Prep"
-          fallback={
-            <WorkspaceCardSkeleton
-              label="Match Prep"
-              heightClass="min-h-[360px]"
-              rows={4}
-            />
-          }
-        >
-          <div className="space-y-4">
-            {hasSquad && companionMode && effectiveSolvedSlots.length > 0 ? (
-              <MatchdayCompanionView
-                clubName={displayClub}
-                nextFixture={nextFixture}
-                activeShape={activeShape}
-                slots={effectiveSolvedSlots}
-                allPlayers={scopedPlayers}
+      {/* Keep MatchdayCompanionView mounted (hidden via CSS) while companionMode is active so checklist & wake lock survive tab switches */}
+      {hasSquad && companionMode && effectiveSolvedSlots.length > 0 && (
+        <div className={subTab === 'prep' ? 'space-y-4' : 'hidden'}>
+          <LazyBoundary
+            scopeLabel="Matchday Touchline Companion"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Matchday Touchline Companion"
+                heightClass="min-h-[360px]"
+                rows={4}
               />
-            ) : (
+            }
+          >
+            <MatchdayCompanionView
+              clubName={displayClub}
+              nextFixture={nextFixture}
+              activeShape={activeShape}
+              slots={effectiveSolvedSlots}
+              allPlayers={scopedPlayers}
+              checkedItems={companionCheckedItems}
+              onToggleCheckItem={handleToggleCompanionCheck}
+              onResetChecklist={handleResetCompanionChecklist}
+              wakeLockEnabled={companionState.wakeLockEnabled}
+              onWakeLockEnabledChange={handleCompanionWakeLockChange}
+            />
+          </LazyBoundary>
+        </div>
+      )}
+
+      {subTab === 'prep' &&
+        !(hasSquad && companionMode && effectiveSolvedSlots.length > 0) && (
+          <LazyBoundary
+            scopeLabel="Match Prep"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Match Prep"
+                heightClass="min-h-[360px]"
+                rows={4}
+              />
+            }
+          >
+            <div className="space-y-4">
               <MatchPrepCard
                 players={scopedPlayers}
                 activeSlots={effectiveSolvedSlots}
@@ -625,26 +725,25 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 clubName={clubName}
                 onRequestImport={onRequestImport}
               />
-            )}
-            {!companionMode && (
-              <div className="md:hidden">
-                <SetPiecesAndTraining
-                  players={scopedPlayers}
-                  allPlayers={players}
-                  mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-                  setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-                  saveDate={saveDate}
-                  upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
-                  clubName={clubName}
-                  onRequestImport={onRequestImport}
-                  onAskAnalyst={onAskAnalyst}
-                  onOpenKnowledgeBase={onOpenKnowledgeBase}
-                />
-              </div>
-            )}
-          </div>
-        </LazyBoundary>
-      )}
+              {!companionMode && (
+                <div className="md:hidden">
+                  <SetPiecesAndTraining
+                    players={scopedPlayers}
+                    allPlayers={players}
+                    mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+                    setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+                    saveDate={saveDate}
+                    upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                    clubName={clubName}
+                    onRequestImport={onRequestImport}
+                    onAskAnalyst={onAskAnalyst}
+                    onOpenKnowledgeBase={onOpenKnowledgeBase}
+                  />
+                </div>
+              )}
+            </div>
+          </LazyBoundary>
+        )}
 
       {/* SUB-TAB 3: SET PIECES (CORNERS) */}
       {subTab === 'setpieces' && (

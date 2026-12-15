@@ -19,6 +19,7 @@ import {
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
 import type { PlayerRecord } from '../../types/fm27';
+import type { PersistedImportedTrainingSchedule } from '../../services/fmStorage';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildDynamicTrainingSchedule } from '../../utils/fmSyncEngine';
 import {
@@ -26,7 +27,6 @@ import {
   parseFm27TrainerSchedule,
   summarizeWeeklyTrainingLoad,
   type TrainingSlotCategory,
-  type WeeklyTrainingDay,
 } from '../../utils/trainingPlanner';
 import { MentoringOptimizerCard } from '../MentoringOptimizerCard';
 import type { DecodedMentoringGroup } from '../../utils/mentoringOptimizer';
@@ -82,6 +82,8 @@ export interface SquadTrainingViewProps {
   mentoringGroups?: DecodedMentoringGroup[];
   saveDate: string;
   upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
+  importedSchedule?: PersistedImportedTrainingSchedule | null;
+  onChangeImportedSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onRequestImport?: () => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
@@ -92,6 +94,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   mentoringGroups = [],
   saveDate,
   upcomingFixtures,
+  importedSchedule: controlledImportedSchedule,
+  onChangeImportedSchedule,
   onRequestImport,
   onAskAnalyst,
   onOpenKnowledgeBase,
@@ -102,11 +106,23 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   );
 
   const [selectedMobileDay, setSelectedMobileDay] = useState<number>(0);
-  const [importedSchedule, setImportedSchedule] = useState<{
-    days: WeeklyTrainingDay[];
-    sourceLabel: string;
-  } | null>(null);
+  const [localImportedSchedule, setLocalImportedSchedule] =
+    useState<PersistedImportedTrainingSchedule | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const importedSchedule =
+    controlledImportedSchedule !== undefined
+      ? controlledImportedSchedule
+      : localImportedSchedule;
+
+  const updateImportedSchedule = (
+    next: PersistedImportedTrainingSchedule | null
+  ) => {
+    if (controlledImportedSchedule === undefined) {
+      setLocalImportedSchedule(next);
+    }
+    onChangeImportedSchedule?.(next);
+  };
 
   const autoWeeklyDays = useMemo(
     () => buildWeeklyPlannerFromDynamicSchedule(trainingSchedule),
@@ -133,7 +149,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         return;
       }
       setImportError(null);
-      setImportedSchedule({
+      updateImportedSchedule({
         days: parsed.days,
         sourceLabel: `${parsed.sourceLabel} (${file.name})`,
       });
@@ -169,9 +185,16 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           <div className="flex items-start gap-2.5">
             <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                7-Day Training Planner &amp; Recovery ({saveDate})
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                  7-Day Training Planner &amp; Recovery ({saveDate})
+                </h3>
+                {importedSchedule && (
+                  <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    Saved to Campaign
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {importedSchedule
                   ? `Active Custom Schedule: ${importedSchedule.sourceLabel}`
@@ -200,7 +223,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setImportedSchedule(null);
+                  updateImportedSchedule(null);
                   setImportError(null);
                 }}
                 className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"

@@ -30,6 +30,7 @@ import type {
   SquadPlannerSlot,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import type { PersistedImportedTrainingSchedule } from '../services/fmStorage';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 import {
   buildSquadTransferAudit,
@@ -109,6 +110,10 @@ interface SquadAnalyticsTableProps {
   squadPlanner?: SquadPlannerSlot[] | null;
   mentoringGroups?: DecodedMentoringGroup[];
   upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'];
+  importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
+  onChangeImportedTrainingSchedule?: (
+    schedule: PersistedImportedTrainingSchedule | null
+  ) => void;
   nextCompetitionName?: string | null;
   isFastSync?: boolean;
   playedMatchesCount?: number;
@@ -132,6 +137,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   squadPlanner = null,
   mentoringGroups = [],
   upcomingFixtures = [],
+  importedTrainingSchedule,
+  onChangeImportedTrainingSchedule,
   nextCompetitionName = null,
   isFastSync = false,
   playedMatchesCount,
@@ -615,6 +622,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               mentoringGroups={mentoringGroups}
               saveDate={saveDate}
               upcomingFixtures={upcomingFixtures}
+              importedSchedule={importedTrainingSchedule}
+              onChangeImportedSchedule={onChangeImportedTrainingSchedule}
               onRequestImport={onRequestImport}
               onAskAnalyst={onAskAnalyst}
               onOpenKnowledgeBase={onOpenKnowledgeBase}

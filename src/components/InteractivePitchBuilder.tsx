@@ -13,10 +13,13 @@ import {
   ChevronUp,
   HelpCircle,
   RefreshCw,
+  RotateCcw,
   Shield,
   SlidersHorizontal,
   Sparkles,
+  Undo2,
   Users,
+  X,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import {
@@ -41,7 +44,10 @@ import {
   solveBestXi,
   SolvedSlot,
 } from '../utils/bestXiSolver';
-import { PersistedCustomSlot } from '../services/fmStorage';
+import {
+  PersistedCustomSlot,
+  type PersistedCustomSlotsByShape,
+} from '../services/fmStorage';
 import {
   analyzeRestDefenseMatrix,
   getRestDefenseRoleExplanation,
@@ -245,6 +251,7 @@ export interface InteractivePitchBuilderProps {
   savedTactics?: DeepTacticRecord[];
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
+  customSlotsByShape?: PersistedCustomSlotsByShape;
   applyToAnalystOnly: boolean;
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
@@ -306,6 +313,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   savedTactics = EMPTY_SAVED_TACTICS,
   activeShape,
   customSlots,
+  customSlotsByShape = {},
   applyToAnalystOnly,
   onChangeShape,
   onChangeCustomSlots,
@@ -316,10 +324,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onAskAnalyst,
 }) => {
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
+  const [undoResetDraft, setUndoResetDraft] = useState<{
+    shape: FormationPresetKey;
+    slots: PersistedCustomSlot[];
+  } | null>(null);
   const hasSavedTactic =
     savedTactics.length > 0 && (savedTactics[0].slots?.length || 0) >= 5;
-  const [lineupMode, setLineupMode] = useState<'save' | 'best' | 'bteam'>(
-    () => (hasSavedTactic ? 'save' : 'best')
+  const [lineupMode, setLineupMode] = useState<'save' | 'custom' | 'best' | 'bteam'>(
+    () => (hasSavedTactic ? 'save' : customSlots.length > 0 ? 'custom' : 'best')
   );
   const prevHasSavedTacticRef = React.useRef<boolean>(hasSavedTactic);
   useEffect(() => {
@@ -328,6 +340,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     }
     prevHasSavedTacticRef.current = hasSavedTactic;
   }, [hasSavedTactic]);
+  useEffect(() => {
+    setUndoResetDraft(null);
+  }, [activeShape]);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('ST');
   const [pitchLens, setPitchLens] = useState<PitchLensMode>('roles');
   const pitchLensTabs: readonly { id: PitchLensMode; label: string }[] = [
@@ -360,8 +375,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     [savedTactics, players, activeShape, customSlots, activeSuspensions, nextCompetitionName]
   );
 
-  const effectiveLineupMode: 'save' | 'best' | 'bteam' =
-    lineupMode === 'save' && !savedTacticLineup ? 'best' : lineupMode;
+  const effectiveLineupMode: 'save' | 'custom' | 'best' | 'bteam' =
+    lineupMode === 'save' && !savedTacticLineup
+      ? customSlots.length > 0
+        ? 'custom'
+        : 'best'
+      : lineupMode === 'custom' && customSlots.length === 0
+        ? savedTacticLineup
+          ? 'save'
+          : 'best'
+        : lineupMode;
 
   const solved = useMemo(() => {
     if (!sharpnessFilter && preSolvedResult) {
@@ -386,7 +409,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     preSolvedResult,
   ]);
 
-  // Merge manual player overrides from customSlots onto the active XI
+  // Merge manual player overrides from customSlots onto Custom / Last Match XI.
+  // Best XI mode is a non-destructive preview of the solver lineup without erasing customSlots.
   const activeSlots: SolvedSlot[] = useMemo(() => {
     const base =
       effectiveLineupMode === 'bteam'
@@ -394,7 +418,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         : effectiveLineupMode === 'save' && savedTacticLineup
           ? savedTacticLineup.slots
           : solved.startingXI;
-    if (effectiveLineupMode === 'bteam') return base;
+    if (effectiveLineupMode === 'bteam' || effectiveLineupMode === 'best') {
+      return base;
+    }
 
     const playerById = new Map(players.map((p) => [p.id, p]));
     const customMap = new Map(customSlots.map((c) => [c.slotId, c]));
@@ -609,19 +635,46 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       ...customSlots.filter((c) => c.slotId !== slotId),
       updated,
     ];
+    setUndoResetDraft(null);
     onChangeCustomSlots(next);
+    if (effectiveLineupMode === 'best') {
+      setLineupMode(savedTacticLineup ? 'save' : 'custom');
+    }
   };
 
-  const handleAutoPick = () => {
-    // Keep custom IP/OOP roles, clear manual playerId locks so solver picks best XI
-    const cleared = customSlots.map((c) => ({
-      slotId: c.slotId,
-      ipRole: c.ipRole,
-      oopRole: c.oopRole,
-      playerId: null,
-    }));
-    onChangeCustomSlots(cleared);
+  const handlePreviewBestXi = () => {
     setLineupMode('best');
+  };
+
+  const handleApplyBestXiToCustom = () => {
+    const applied: PersistedCustomSlot[] = solved.startingXI.map((slot) => ({
+      slotId: slot.slotId,
+      ipRole: slot.ipRole,
+      oopRole: slot.oopRole,
+      playerId: slot.player?.id ?? null,
+    }));
+    setUndoResetDraft(null);
+    onChangeCustomSlots(applied);
+    setLineupMode(savedTacticLineup ? 'save' : 'custom');
+  };
+
+  const handleReturnToCustomXi = () => {
+    setLineupMode(savedTacticLineup ? 'save' : 'custom');
+  };
+
+  const handleResetSlots = () => {
+    if (customSlots.length === 0) return;
+    setUndoResetDraft({
+      shape: activeShape,
+      slots: customSlots,
+    });
+    onChangeCustomSlots([]);
+  };
+
+  const handleUndoResetSlots = () => {
+    if (!undoResetDraft || undoResetDraft.shape !== activeShape) return;
+    onChangeCustomSlots(undoResetDraft.slots);
+    setUndoResetDraft(null);
   };
 
   const ipOptionsForSelected = useMemo(() => {
@@ -690,6 +743,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
             {restDefenseMatrix.stabilityScore}
           </span>
+          {customSlots.length > 0 && (
+            <span className="inline-flex items-center rounded-md border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 text-2xs font-semibold text-sky-700 dark:text-sky-300">
+              {customSlots.length} Custom {customSlots.length === 1 ? 'Slot' : 'Slots'} Saved
+            </span>
+          )}
           {guardrails.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-2xs font-semibold text-amber-700 dark:text-amber-300">
               <AlertTriangle aria-hidden="true" className="w-3 h-3 shrink-0" />
@@ -760,15 +818,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {effectiveLineupMode === 'save'
               ? `Live .fm save lineup (${savedTactics[0]?.name || 'Active Tactic'}) — tap any player to inspect roles or cover.`
-              : effectiveLineupMode === 'bteam'
-                ? 'Rotated B-Team XI for cup fixtures and double-gameweek rotation.'
-                : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
+              : effectiveLineupMode === 'custom'
+                ? `Custom ${activeShape} lineup with ${customSlots.length} saved slot ${customSlots.length === 1 ? 'edit' : 'edits'} — tap any player to adjust roles or overrides.`
+                : effectiveLineupMode === 'bteam'
+                  ? 'Rotated B-Team XI for cup fixtures and double-gameweek rotation.'
+                  : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* 3-Way Lineup Mode Switcher */}
             <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
-              {savedTacticLineup && (
+              {savedTacticLineup ? (
                 <button
                   type="button"
                   onClick={() => setLineupMode('save')}
@@ -780,10 +840,22 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 >
                   Last Match XI
                 </button>
-              )}
+              ) : customSlots.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setLineupMode('custom')}
+                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                    effectiveLineupMode === 'custom'
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Custom XI
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={handleAutoPick}
+                onClick={handlePreviewBestXi}
                 className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   effectiveLineupMode === 'best'
                     ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
@@ -814,16 +886,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               onChange={(e) => {
                 const nextShape = e.target.value as FormationPresetKey;
                 onChangeShape(nextShape);
-                onChangeCustomSlots([]);
                 setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
               }}
               className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
             >
-              {PRESET_KEYS.map((key) => (
-                <option key={key} value={key}>
-                  {key}
-                </option>
-              ))}
+              {PRESET_KEYS.map((key) => {
+                const savedCount =
+                  key === activeShape
+                    ? customSlots.length
+                    : customSlotsByShape[key]?.length ?? 0;
+                return (
+                  <option key={key} value={key}>
+                    {savedCount > 0 ? `${key} (${savedCount} saved)` : key}
+                  </option>
+                );
+              })}
             </select>
 
             {effectiveLineupMode !== 'save' && (
@@ -839,6 +916,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleResetSlots}
+              disabled={customSlots.length === 0}
+              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Reset Slots</span>
+            </button>
 
             <label
               title="Test role or player changes with the AI Analyst without changing your saved club roles"
@@ -921,6 +1008,66 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </div>
         )}
       </div>
+
+      {/* Slim Sky-Tinted Non-Destructive Best XI Preview Bar */}
+      {effectiveLineupMode === 'best' && customSlots.length > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/35"
+        >
+          <p className="text-xs text-sky-800 dark:text-sky-300">
+            Previewing Best XI. Your {customSlots.length} custom{' '}
+            {customSlots.length === 1 ? 'slot' : 'slots'} for {activeShape} remain saved.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleApplyBestXiToCustom}
+              className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
+            >
+              Apply Best XI to Custom
+            </button>
+            <button
+              type="button"
+              onClick={handleReturnToCustomXi}
+              className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+            >
+              Return to Custom XI
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click Undo Banner after explicit Reset Slots */}
+      {undoResetDraft && undoResetDraft.shape === activeShape && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35"
+        >
+          <p className="text-xs text-amber-800 dark:text-amber-200">
+            Cleared {undoResetDraft.slots.length} custom{' '}
+            {undoResetDraft.slots.length === 1 ? 'slot' : 'slots'} for {undoResetDraft.shape}.
+          </p>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndoResetSlots}
+              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
+            >
+              <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss reset notice"
+              onClick={() => setUndoResetDraft(null)}
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-md text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
+            >
+              <X aria-hidden="true" className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

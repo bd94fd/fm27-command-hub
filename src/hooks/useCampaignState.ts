@@ -27,11 +27,16 @@ import {
   clearedCampaignState,
   initialCampaignState,
   restorePersistedCampaign,
+  setCustomSlotsForShape,
   type CampaignPersistSnapshot,
   type CampaignState,
 } from '../utils/campaignState';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type {
+  PersistedCustomSlot,
+  PersistedCustomSlotsByShape,
+  PersistedImportedTrainingSchedule,
+} from '../services/fmStorage';
 
 export interface CampaignStateOwner {
   campaign: CampaignState;
@@ -55,6 +60,10 @@ export interface CampaignStateOwner {
   setHydratedFmSave: Dispatch<SetStateAction<HydratedSaveState | null>>;
   setActiveShape: Dispatch<SetStateAction<FormationPresetKey>>;
   setCustomSlots: Dispatch<SetStateAction<PersistedCustomSlot[]>>;
+  setCustomSlotsByShape: Dispatch<SetStateAction<PersistedCustomSlotsByShape>>;
+  setImportedTrainingSchedule: Dispatch<
+    SetStateAction<PersistedImportedTrainingSchedule | null>
+  >;
   setApplyToAnalystOnly: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -84,8 +93,13 @@ export function useCampaignState(): CampaignStateOwner {
   const [hydratedFmSave, setHydratedFmSave] = useState<HydratedSaveState | null>(
     opening.hydratedFmSave
   );
-  const [activeShape, setActiveShape] = useState<FormationPresetKey>(opening.activeShape);
-  const [customSlots, setCustomSlots] = useState<PersistedCustomSlot[]>(opening.customSlots);
+  const [activeShape, setActiveShapeRaw] = useState<FormationPresetKey>(opening.activeShape);
+  const [customSlots, setCustomSlotsRaw] = useState<PersistedCustomSlot[]>(opening.customSlots);
+  const [customSlotsByShape, setCustomSlotsByShape] = useState<PersistedCustomSlotsByShape>(
+    opening.customSlotsByShape
+  );
+  const [importedTrainingSchedule, setImportedTrainingSchedule] =
+    useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
   const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(
     opening.applyToAnalystOnly
   );
@@ -106,6 +120,8 @@ export function useCampaignState(): CampaignStateOwner {
       hydratedFmSave,
       activeShape,
       customSlots,
+      customSlotsByShape,
+      importedTrainingSchedule,
       applyToAnalystOnly,
     }),
     [
@@ -123,6 +139,8 @@ export function useCampaignState(): CampaignStateOwner {
       hydratedFmSave,
       activeShape,
       customSlots,
+      customSlotsByShape,
+      importedTrainingSchedule,
       applyToAnalystOnly,
     ]
   );
@@ -130,6 +148,44 @@ export function useCampaignState(): CampaignStateOwner {
   // The write callbacks are stable, so they read the newest campaign through a ref.
   const campaignRef = useRef(campaign);
   campaignRef.current = campaign;
+
+  const setActiveShape = useCallback<Dispatch<SetStateAction<FormationPresetKey>>>(
+    (nextOrUpdater) => {
+      const current = campaignRef.current;
+      const nextShape =
+        typeof nextOrUpdater === 'function'
+          ? nextOrUpdater(current.activeShape)
+          : nextOrUpdater;
+      if (nextShape === current.activeShape) return;
+
+      const updatedMap = setCustomSlotsForShape(
+        current.customSlotsByShape,
+        current.activeShape,
+        current.customSlots
+      );
+      const incomingSlots = updatedMap[nextShape] ?? [];
+
+      setCustomSlotsByShape(updatedMap);
+      setActiveShapeRaw(nextShape);
+      setCustomSlotsRaw(incomingSlots);
+    },
+    []
+  );
+
+  const setCustomSlots = useCallback<Dispatch<SetStateAction<PersistedCustomSlot[]>>>(
+    (nextOrUpdater) => {
+      const current = campaignRef.current;
+      const nextSlots =
+        typeof nextOrUpdater === 'function'
+          ? nextOrUpdater(current.customSlots)
+          : nextOrUpdater;
+      setCustomSlotsRaw(nextSlots);
+      setCustomSlotsByShape((prevMap) =>
+        setCustomSlotsForShape(prevMap, current.activeShape, nextSlots)
+      );
+    },
+    []
+  );
 
   const applyCampaign = useCallback((next: CampaignState) => {
     setPlayers(next.players);
@@ -144,8 +200,10 @@ export function useCampaignState(): CampaignStateOwner {
     setWageSpend(next.wageSpend);
     setBalance(next.balance);
     setHydratedFmSave(next.hydratedFmSave);
-    setActiveShape(next.activeShape);
-    setCustomSlots(next.customSlots);
+    setActiveShapeRaw(next.activeShape);
+    setCustomSlotsRaw(next.customSlots);
+    setCustomSlotsByShape(next.customSlotsByShape);
+    setImportedTrainingSchedule(next.importedTrainingSchedule);
     setApplyToAnalystOnly(next.applyToAnalystOnly);
   }, []);
 
@@ -183,6 +241,8 @@ export function useCampaignState(): CampaignStateOwner {
         hydratedFmSave,
         activeShape,
         customSlots,
+        customSlotsByShape,
+        importedTrainingSchedule,
         applyToAnalystOnly,
       }),
     [
@@ -199,6 +259,8 @@ export function useCampaignState(): CampaignStateOwner {
       hydratedFmSave,
       activeShape,
       customSlots,
+      customSlotsByShape,
+      importedTrainingSchedule,
       applyToAnalystOnly,
     ]
   );
@@ -223,6 +285,8 @@ export function useCampaignState(): CampaignStateOwner {
     setHydratedFmSave,
     setActiveShape,
     setCustomSlots,
+    setCustomSlotsByShape,
+    setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   };
 }

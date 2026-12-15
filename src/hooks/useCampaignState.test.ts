@@ -27,15 +27,17 @@ interface ReactInternals {
 function getReactInternals(): ReactInternals {
   const rec = React as unknown as Record<string, unknown>;
   const internals = rec.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as
-    | ReactInternals
-    | undefined;
+    ReactInternals | undefined;
   if (!internals) {
     throw new Error('React 19 client internals unavailable for hook harness');
   }
   return internals;
 }
 
-function depsChanged(prev: readonly unknown[] | undefined, next: readonly unknown[] | undefined): boolean {
+function depsChanged(
+  prev: readonly unknown[] | undefined,
+  next: readonly unknown[] | undefined,
+): boolean {
   if (!prev || !next || prev.length !== next.length) return true;
   for (let i = 0; i < prev.length; i += 1) {
     if (!Object.is(prev[i], next[i])) return true;
@@ -226,7 +228,7 @@ test('updating trackedTargets in useCampaignState keeps snapshot reference stabl
     assert.equal(
       Object.is(afterTrack.snapshot, baselineSnapshot),
       true,
-      'tracking a scout target must not change snapshot reference'
+      'tracking a scout target must not change snapshot reference',
     );
     assert.equal(timers.size, 0, 'tracking a scout target must not schedule an autosave timer');
 
@@ -236,7 +238,7 @@ test('updating trackedTargets in useCampaignState keeps snapshot reference stabl
     assert.equal(
       Object.is(afterUntrack.snapshot, baselineSnapshot),
       true,
-      'untracking a scout target must not change snapshot reference'
+      'untracking a scout target must not change snapshot reference',
     );
     flushTimers();
     await new Promise((r) => setTimeout(r, 10));
@@ -245,7 +247,7 @@ test('updating trackedTargets in useCampaignState keeps snapshot reference stabl
     assert.equal(
       savesAfterToggles,
       savesBeforeToggle,
-      'toggling trackedTargets must invoke savePersistedFmState zero times'
+      'toggling trackedTargets must invoke savePersistedFmState zero times',
     );
     assert.equal(persistedCallbacks, 1);
 
@@ -259,7 +261,7 @@ test('updating trackedTargets in useCampaignState keeps snapshot reference stabl
     assert.equal(
       savedKeys.filter((k) => k === FM27_STORAGE_KEY).length,
       savesBeforeToggle + 1,
-      'persisted campaign edits must continue to trigger autosave'
+      'persisted campaign edits must continue to trigger autosave',
     );
   } finally {
     harness.unmount();
@@ -273,5 +275,51 @@ test('updating trackedTargets in useCampaignState keeps snapshot reference stabl
     } else {
       (globalThis as unknown as { document?: unknown }).document = prevDocument;
     }
+  }
+});
+
+test('R196: useCampaignState preserves per-formation customSlotsByShape across formation switches', () => {
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+    assert.equal(initial.campaign.activeShape, '4-3-3 DM Wide');
+    assert.deepEqual(initial.campaign.customSlots, []);
+
+    const slots433 = [
+      { slotId: 'ST', playerId: 'p12', ipRole: 'Poacher', oopRole: 'Tracking Centre Forward' },
+    ];
+    initial.setCustomSlots(slots433);
+    const after433Edit = harness.render();
+    assert.deepEqual(after433Edit.campaign.customSlots, slots433);
+    assert.deepEqual(after433Edit.campaign.customSlotsByShape['4-3-3 DM Wide'], slots433);
+
+    // Switch to 4-2-3-1 DM AM Wide: starts empty, preserves 4-3-3 DM Wide draft
+    after433Edit.setActiveShape('4-2-3-1 DM AM Wide');
+    const afterSwitch4231 = harness.render();
+    assert.equal(afterSwitch4231.campaign.activeShape, '4-2-3-1 DM AM Wide');
+    assert.deepEqual(afterSwitch4231.campaign.customSlots, []);
+    assert.deepEqual(afterSwitch4231.campaign.customSlotsByShape['4-3-3 DM Wide'], slots433);
+
+    const slots4231 = [
+      {
+        slotId: 'AMC',
+        playerId: 'p8',
+        ipRole: 'Advanced Playmaker',
+        oopRole: 'Tracking Attacking Midfielder',
+      },
+    ];
+    afterSwitch4231.setCustomSlots(slots4231);
+    const after4231Edit = harness.render();
+    assert.deepEqual(after4231Edit.campaign.customSlots, slots4231);
+    assert.deepEqual(after4231Edit.campaign.customSlotsByShape['4-2-3-1 DM AM Wide'], slots4231);
+
+    // Switch back to 4-3-3 DM Wide: restores 4-3-3 DM Wide custom slots intact
+    after4231Edit.setActiveShape('4-3-3 DM Wide');
+    const backTo433 = harness.render();
+    assert.equal(backTo433.campaign.activeShape, '4-3-3 DM Wide');
+    assert.deepEqual(backTo433.campaign.customSlots, slots433);
+    assert.deepEqual(backTo433.campaign.customSlotsByShape['4-2-3-1 DM AM Wide'], slots4231);
+  } finally {
+    harness.unmount();
   }
 });

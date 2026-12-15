@@ -140,6 +140,7 @@ export default function App() {
     setHydratedFmSave,
     setActiveShape,
     setCustomSlots,
+    setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   } = campaignOwner;
   const {
@@ -157,6 +158,8 @@ export default function App() {
     hydratedFmSave,
     activeShape,
     customSlots,
+    customSlotsByShape,
+    importedTrainingSchedule,
     applyToAnalystOnly,
   } = campaign;
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
@@ -700,6 +703,8 @@ export default function App() {
           trackedTargets={trackedTargets}
           activeShape={activeShape}
           customSlots={customSlots}
+          customSlotsByShape={customSlotsByShape}
+          importedTrainingSchedule={importedTrainingSchedule}
           applyToAnalystOnly={applyToAnalystOnly}
           tacticsSubTab={tacticsSubTab}
           dictionaryVersion={dictionaryVersion}
@@ -737,6 +742,7 @@ export default function App() {
           onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
           onChangeShape={setActiveShape}
           onChangeCustomSlots={setCustomSlots}
+          onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
           onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
           onSubTabChange={handleTacticsSubTabChange}
           onAskAnalystPrompt={handleAskAnalystPrompt}

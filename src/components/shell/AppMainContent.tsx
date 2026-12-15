@@ -31,7 +31,11 @@ import type {
   ShortlistRecord,
   StaffRecord,
 } from '../../types/fm27';
-import type { PersistedCustomSlot } from '../../services/fmStorage';
+import type {
+  PersistedCustomSlot,
+  PersistedCustomSlotsByShape,
+  PersistedImportedTrainingSchedule,
+} from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
@@ -153,6 +157,8 @@ export interface AppMainContentProps {
   trackedTargets: RecruitmentTarget[];
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
+  customSlotsByShape?: PersistedCustomSlotsByShape;
+  importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
   tacticsSubTab: TacticsPanel;
   dictionaryVersion: number;
@@ -184,6 +190,9 @@ export interface AppMainContentProps {
   onBackgroundSyncStatusChange: ComponentProps<typeof AutoSyncWorkspace>['onBackgroundSyncStatusChange'];
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
+  onChangeImportedTrainingSchedule?: (
+    schedule: PersistedImportedTrainingSchedule | null
+  ) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
   onSubTabChange: (tab: TacticsPanel) => void;
   onAskAnalystPrompt: (prompt: string) => void;
@@ -230,6 +239,8 @@ export function AppMainContent(props: AppMainContentProps) {
     trackedTargets,
     activeShape,
     customSlots,
+    customSlotsByShape,
+    importedTrainingSchedule,
     applyToAnalystOnly,
     tacticsSubTab,
     dictionaryVersion,
@@ -261,6 +272,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onBackgroundSyncStatusChange,
     onChangeShape,
     onChangeCustomSlots,
+    onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
     onSubTabChange,
     onAskAnalystPrompt,
@@ -503,6 +515,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 hydratedFmSave={hydratedFmSave}
                 activeShape={activeShape}
                 customSlots={customSlots}
+                customSlotsByShape={customSlotsByShape}
                 applyToAnalystOnly={applyToAnalystOnly}
                 initialSubTab={tacticsSubTab}
                 onSubTabChange={onSubTabChange}
@@ -537,6 +550,8 @@ export function AppMainContent(props: AppMainContentProps) {
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
                 mentoringGroups={hydratedFmSave?.decodedPayload?.mentoring ?? EMPTY_ARRAY}
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? EMPTY_ARRAY}
+                importedTrainingSchedule={importedTrainingSchedule}
+                onChangeImportedTrainingSchedule={onChangeImportedTrainingSchedule}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 nextCompetitionName={
                   hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ??
