@@ -27,6 +27,7 @@ export interface AnalystMatchFields {
   competition: string | null;
   venue: 'H' | 'A';
   result: 'W' | 'D' | 'L';
+  formation: string | null;
   xGFor: number | null;
   xGAgainst: number | null;
   possession: number | null;
@@ -117,6 +118,7 @@ function parseMatchFields(value: unknown): AnalystMatchFields | null {
     competition: optionalText(value.competition),
     venue: venue === 'H' ? 'H' : 'A',
     result: result === 'W' || result === 'L' ? result : 'D',
+    formation: optionalText(value.formation),
     xGFor: finite(value.xGFor),
     xGAgainst: finite(value.xGAgainst),
     possession: finite(value.possession),

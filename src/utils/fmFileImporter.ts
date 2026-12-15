@@ -2,7 +2,7 @@ import { PlayerRecord } from '../types/fm27';
 import { clampAttributeValue } from '../types/fmSave';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { normalizePlayerName } from './displayValue';
-import { MISSING_VALUE } from './squadViewHelpers';
+import { formatWeeklyWage, MISSING_VALUE } from './squadViewHelpers';
 
 export interface ParsedPlayerDelta {
   name: string;
@@ -40,6 +40,9 @@ export interface ParsedFmExportResult {
   parsedPlayers: ParsedPlayerDelta[];
   rawPreviewLines: string[];
   detectedDate: string | null;
+  detectedClubName: string | null;
+  attributeCoverageCount: number;
+  hasWagesSynced: boolean;
   promptContext: string;
 }
 
@@ -177,6 +180,150 @@ function toNumber(val: string | undefined): number | undefined {
 }
 
 /**
+ * Parses FM27 wage strings (`£1,200 p/w`, `€52K p/a`, `$4,000 p/m`, `£1.5M/yr`)
+ * into a weekly integer wage (`wagePw`), or `undefined` when absent/unparseable.
+ */
+export function parseWageToWeekly(
+  raw: string | undefined,
+  headerHint?: string,
+): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === '-' ||
+    trimmed === '—' ||
+    /^(?:n\/a|none|free|amateur|youth|unattached)$/i.test(trimmed)
+  ) {
+    return undefined;
+  }
+  if (/^-/.test(trimmed)) return undefined;
+
+  const annualRe = /(?:p\/a|\/yr|\/year|\bpa\b|\bper\s+year\b|\bper\s+annum\b|\bannual\b)/i;
+  const monthlyRe = /(?:p\/m|\/mo|\/month|\bpm\b|\bper\s+month\b|\bmonthly\b)/i;
+  const weeklyRe = /(?:p\/w|\/wk|\/week|\bpw\b|\bper\s+week\b|\bweekly\b)/i;
+
+  let period: 'week' | 'month' | 'year' = 'week';
+  if (annualRe.test(trimmed)) period = 'year';
+  else if (monthlyRe.test(trimmed)) period = 'month';
+  else if (weeklyRe.test(trimmed)) period = 'week';
+  else if (headerHint && annualRe.test(headerHint)) period = 'year';
+  else if (headerHint && monthlyRe.test(headerHint)) period = 'month';
+
+  const stripped = trimmed.replace(/[£€$]/g, '').replace(/\b(?:gbp|eur|usd)\b/gi, '');
+  const match = stripped.match(/([0-9][0-9,]*(?:\.[0-9]+)?)\s*([km])?(?:\s|$|\/|p)/i);
+  if (!match) return undefined;
+
+  const base = Number(match[1].replace(/,/g, ''));
+  if (!Number.isFinite(base) || base < 0) return undefined;
+
+  const suffix = (match[2] || '').toLowerCase();
+  const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
+  const amount = base * multiplier;
+
+  if (period === 'year') return Math.round(amount / 52);
+  if (period === 'month') return Math.round((amount * 12) / 52);
+  return Math.round(amount);
+}
+
+/**
+ * Zero Raw CA/PA Guarantee: accepts only 1.0–5.0 star ratings and rejects raw 1–200 CA/PA integers.
+ */
+function parseStarRating(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.replace(/[★⭐\s]|stars?/gi, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned.toLowerCase() === 'n/a') return undefined;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 1.0 || num > 5.0) return undefined;
+  return num;
+}
+
+type AttributeKey = keyof PlayerRecord['attributes'];
+
+// Compact [attributeKey, ...exactOrLongAliases] table for all 47 FM27 attributes
+const FM27_ATTRIBUTE_SPECS: ReadonlyArray<readonly [AttributeKey, ...string[]]> = [
+  // Technical (14)
+  ['corners', 'corners', 'cor'],
+  ['crossing', 'crossing', 'cro'],
+  ['dribbling', 'dribbling', 'dri'],
+  ['finishing', 'finishing', 'fin'],
+  ['firstTouch', 'first touch', 'fir'],
+  ['freeKicks', 'free kick taking', 'free kicks', 'fre'],
+  ['heading', 'heading', 'hea'],
+  ['longShots', 'long shots', 'lon'],
+  ['longThrows', 'long throws', 'l th', 'lth'],
+  ['marking', 'marking', 'mar'],
+  ['passing', 'passing', 'pas'],
+  ['penalties', 'penalty taking', 'penalties', 'pen'],
+  ['tackling', 'tackling', 'tck'],
+  ['technique', 'technique', 'tec'],
+  // Mental (14)
+  ['aggression', 'aggression', 'agg'],
+  ['anticipation', 'anticipation', 'ant'],
+  ['bravery', 'bravery', 'bra'],
+  ['composure', 'composure', 'cmp'],
+  ['concentration', 'concentration', 'cnt'],
+  ['decisions', 'decisions', 'dec'],
+  ['determination', 'determination', 'det'],
+  ['flair', 'flair', 'fla'],
+  ['leadership', 'leadership', 'ldr'],
+  ['offTheBall', 'off the ball', 'otb'],
+  ['positioning', 'positioning', 'psn', 'pos'],
+  ['teamwork', 'teamwork', 'team work', 'tea'],
+  ['vision', 'vision', 'vis'],
+  ['workRate', 'work rate', 'wor'],
+  // Physical (8)
+  ['acceleration', 'acceleration', 'acc'],
+  ['agility', 'agility', 'agi'],
+  ['balance', 'balance', 'bal'],
+  ['jumpingReach', 'jumping reach', 'jum'],
+  ['naturalFitness', 'natural fitness', 'nat'],
+  ['pace', 'pace', 'pac'],
+  ['stamina', 'stamina', 'sta'],
+  ['strength', 'strength', 'str'],
+  // Goalkeeping (11)
+  ['aerialReach', 'aerial reach', 'aer'],
+  ['commandOfArea', 'command of area', 'cmd'],
+  ['communication', 'communication', 'com'],
+  ['eccentricity', 'eccentricity', 'ecc'],
+  ['handling', 'handling', 'han'],
+  ['kicking', 'kicking', 'kic'],
+  ['oneOnOnes', 'one on ones', '1 on 1s', '1v1', 'ono'],
+  ['punching', 'punching (tendency)', 'punching', 'pun'],
+  ['reflexes', 'reflexes', 'ref'],
+  ['rushingOut', 'rushing out (tendency)', 'rushing out', 'tro'],
+  ['throwing', 'throwing', 'thr'],
+];
+
+const IGNORED_CLUB_VALUES = new Set(['', '-', '—', 'n/a', 'none', 'unattached', 'free agent']);
+
+function isNumericAttributeColumn(dataRows: string[][], idx: number): boolean {
+  let sampled = 0;
+  let numericInRange = 0;
+  for (const row of dataRows.slice(0, 25)) {
+    const raw = row[idx]?.trim();
+    if (!raw || raw === '-' || raw === '—' || raw.toLowerCase() === 'n/a') continue;
+    sampled++;
+    if (/^\d{1,2}$/.test(raw)) {
+      const n = Number(raw);
+      if (n >= 1 && n <= 20) numericInRange++;
+    }
+  }
+  return sampled > 0 && numericInRange / sampled >= 0.7;
+}
+
+function columnContainsRawCaPa(dataRows: string[][], idx: number): boolean {
+  if (idx === -1) return false;
+  for (const row of dataRows) {
+    const raw = row[idx]?.replace(/[★⭐\s]|stars?/gi, '').trim();
+    if (!raw || raw === '-' || raw.toLowerCase() === 'n/a') continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 5.0) return true;
+  }
+  return false;
+}
+
+/**
  * Parses any FM27 structured export (.csv, .html, .rtf, .txt) into typed player deltas & prompt context.
  */
 export function parseFmStructuredExport(content: string, fileName: string): ParsedFmExportResult {
@@ -236,13 +383,77 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   };
 
   const nameIdx = colIndex(['player', 'name']);
-  const posIdx = colIndex(['position', 'pos', 'best pos', 'nat pos']);
 
-  // Detect export type
-  const hasAttributes =
-    colIndex(['pace', 'pac']) !== -1 &&
-    colIndex(['stamina', 'sta']) !== -1 &&
-    colIndex(['passing', 'pas']) !== -1;
+  // Disambiguate Position ('pos') and Nationality ('nat') from numeric Positioning / Natural Fitness columns
+  const findTextColumn = (preferred: string[], ambiguousShort: string): number => {
+    const pref = colIndex(preferred);
+    if (pref !== -1) return pref;
+    for (let i = 0; i < lowerHeaders.length; i++) {
+      if (lowerHeaders[i] === ambiguousShort && !isNumericAttributeColumn(dataRows, i)) {
+        return i;
+      }
+    }
+    return -1;
+  };
+
+  const posIdx = findTextColumn(['position', 'best pos', 'nat pos'], 'pos');
+  const natIdx = findTextColumn(['nation', 'nationality'], 'nat');
+
+  // Club / Team column (exact match so attributes like "Team Work" or "Home-Grown Club" never collide)
+  const findClubColumn = (): number => {
+    for (const exactName of ['club', 'team', 'current club', 'club name', 'team name']) {
+      const exact = lowerHeaders.findIndex((h) => h === exactName);
+      if (exact !== -1) return exact;
+    }
+    return -1;
+  };
+  const clubIdx = findClubColumn();
+  const wageIdx = colIndex(['wage p/w', 'wage p/m', 'wage p/a', 'wage', 'salary']);
+
+  // Resolve all 47 FM27 attributes (36 outfield + 11 goalkeeping)
+  const attrIndices = new Map<AttributeKey, number>();
+  for (const [key, ...aliases] of FM27_ATTRIBUTE_SPECS) {
+    const disambiguate = key === 'positioning' || key === 'naturalFitness';
+    let matched = -1;
+    for (const candidate of aliases) {
+      const idx = lowerHeaders.findIndex((h, i) => {
+        if (h !== candidate) return false;
+        if (disambiguate && (i === posIdx || i === natIdx)) return false;
+        if (
+          disambiguate &&
+          (candidate === 'pos' || candidate === 'nat') &&
+          dataRows.length > 0 &&
+          !isNumericAttributeColumn(dataRows, i)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (idx !== -1) {
+        matched = idx;
+        break;
+      }
+    }
+    if (matched === -1) {
+      for (const alias of aliases) {
+        if (alias.length < 4) continue;
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const boundaryRe = new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9/])`);
+        const idx = lowerHeaders.findIndex((h) => boundaryRe.test(h));
+        if (idx !== -1) {
+          matched = idx;
+          break;
+        }
+      }
+    }
+    if (matched !== -1) {
+      attrIndices.set(key, matched);
+    }
+  }
+
+  // Detect export type: >= 3 recognized attribute headers qualifies as an attribute table
+  // (supports GK-only and partial-attribute views without requiring Pace + Stamina + Passing).
+  const hasAttributes = attrIndices.size >= 3;
   const hasSeasonStats =
     colIndex(['rating', 'av rat', 'avr', 'avg rat']) !== -1 ||
     colIndex(['xg/90', 'xg']) !== -1 ||
@@ -255,8 +466,11 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   else if (hasSchedule) exportType = 'FM_SCHEDULE_TABLE';
 
   const parsedPlayers: ParsedPlayerDelta[] = [];
+  const populatedAttrKeys = new Set<AttributeKey>();
+  let hasWagesSynced = false;
+  const clubCounts = new Map<string, number>();
 
-  if ((hasAttributes || hasSeasonStats) && nameIdx !== -1) {
+  if ((hasAttributes || hasSeasonStats || wageIdx !== -1) && nameIdx !== -1) {
     const appsIdx = colIndex(['apps', 'app']);
     const minsIdx = colIndex(['minutes', 'mins', 'mlg']);
     const ratingIdx = colIndex(['rating', 'av rat', 'avr', 'avg rat']);
@@ -273,28 +487,23 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
     const tckRIdx = colIndex(['tck r', 'tck %', 'tck%']);
     const persIdx = colIndex(['personality', 'pers']);
     const ageIdx = colIndex(['age']);
-    const abilIdx = colIndex(['ability', 'ca']);
-    const potIdx = colIndex(['potential', 'pa']);
+    const rawAbilIdx = colIndex(['ability', 'current ability', 'ca']);
+    const rawPotIdx = colIndex(['potential', 'potential ability', 'pa']);
+    const abilIdx = columnContainsRawCaPa(dataRows, rawAbilIdx) ? -1 : rawAbilIdx;
+    const potIdx = columnContainsRawCaPa(dataRows, rawPotIdx) ? -1 : rawPotIdx;
     const expIdx = colIndex(['expires', 'exp']);
-    const natIdx = colIndex(['nation', 'nat']);
-
-    // Attribute indices
-    const paceIdx = colIndex(['pace', 'pac']);
-    const accIdx = colIndex(['acceleration', 'acc']);
-    const staIdx = colIndex(['stamina', 'sta']);
-    const jrIdx = colIndex(['jumping reach', 'jum']);
-    const detIdx = colIndex(['determination', 'det']);
-    const pasIdx = colIndex(['passing', 'pas']);
-    const finIdx = colIndex(['finishing', 'fin']);
-    const tckIdx = colIndex(['tackling', 'tck']);
-    const firIdx = colIndex(['first touch', 'fir']);
-    const decIdx = colIndex(['decisions', 'dec']);
-    const worIdx = colIndex(['work rate', 'wor']);
-    const otbIdx = colIndex(['off the ball', 'otb']);
+    const wageHeader = wageIdx !== -1 ? headers[wageIdx] : undefined;
 
     for (const row of dataRows) {
       const playerName = row[nameIdx]?.trim();
       if (!playerName) continue;
+
+      if (clubIdx !== -1) {
+        const clubVal = row[clubIdx]?.trim() || '';
+        if (!IGNORED_CLUB_VALUES.has(clubVal.toLowerCase())) {
+          clubCounts.set(clubVal, (clubCounts.get(clubVal) || 0) + 1);
+        }
+      }
 
       const delta: ParsedPlayerDelta = { name: playerName };
       if (posIdx !== -1 && row[posIdx]) delta.position = row[posIdx];
@@ -317,43 +526,48 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       if (tckRIdx !== -1) delta.tckPct = toNumber(row[tckRIdx]);
       if (persIdx !== -1 && row[persIdx]) delta.personality = row[persIdx];
       if (ageIdx !== -1) delta.age = toNumber(row[ageIdx]);
-      if (abilIdx !== -1) delta.ability = toNumber(row[abilIdx]);
-      if (potIdx !== -1) delta.potential = toNumber(row[potIdx]);
+      if (abilIdx !== -1) {
+        const star = parseStarRating(row[abilIdx]);
+        if (star !== undefined) delta.ability = star;
+      }
+      if (potIdx !== -1) {
+        const star = parseStarRating(row[potIdx]);
+        if (star !== undefined) delta.potential = star;
+      }
       if (expIdx !== -1 && row[expIdx]) delta.expires = row[expIdx];
       if (natIdx !== -1 && row[natIdx]) delta.nation = row[natIdx];
+      if (wageIdx !== -1) {
+        const weeklyWage = parseWageToWeekly(row[wageIdx], wageHeader);
+        if (weeklyWage !== undefined) {
+          delta.wagePw = weeklyWage;
+          hasWagesSynced = true;
+        }
+      }
 
       if (hasAttributes) {
         const attrs: Partial<PlayerRecord['attributes']> = {};
-        const p = toNumber(row[paceIdx]);
-        if (p !== undefined) attrs.pace = clampAttributeValue(p);
-        const ac = toNumber(row[accIdx]);
-        if (ac !== undefined) attrs.acceleration = clampAttributeValue(ac);
-        const st = toNumber(row[staIdx]);
-        if (st !== undefined) attrs.stamina = clampAttributeValue(st);
-        const jr = toNumber(row[jrIdx]);
-        if (jr !== undefined) attrs.jumpingReach = clampAttributeValue(jr);
-        const dt = toNumber(row[detIdx]);
-        if (dt !== undefined) attrs.determination = clampAttributeValue(dt);
-        const ps = toNumber(row[pasIdx]);
-        if (ps !== undefined) attrs.passing = clampAttributeValue(ps);
-        const fn = toNumber(row[finIdx]);
-        if (fn !== undefined) attrs.finishing = clampAttributeValue(fn);
-        const tk = toNumber(row[tckIdx]);
-        if (tk !== undefined) attrs.tackling = clampAttributeValue(tk);
-        const ft = toNumber(row[firIdx]);
-        if (ft !== undefined) attrs.firstTouch = clampAttributeValue(ft);
-        const dc = toNumber(row[decIdx]);
-        if (dc !== undefined) attrs.decisions = clampAttributeValue(dc);
-        const wr = toNumber(row[worIdx]);
-        if (wr !== undefined) attrs.workRate = clampAttributeValue(wr);
-        const ob = toNumber(row[otbIdx]);
-        if (ob !== undefined) attrs.offTheBall = clampAttributeValue(ob);
+        for (const [key, idx] of attrIndices.entries()) {
+          const parsedVal = toNumber(row[idx]);
+          if (parsedVal !== undefined) {
+            attrs[key] = clampAttributeValue(parsedVal);
+            populatedAttrKeys.add(key);
+          }
+        }
         if (Object.keys(attrs).length > 0) {
           delta.attributes = attrs;
         }
       }
 
       parsedPlayers.push(delta);
+    }
+  }
+
+  let detectedClubName: string | null = null;
+  let bestClubCount = 0;
+  for (const [club, count] of clubCounts.entries()) {
+    if (count > bestClubCount) {
+      bestClubCount = count;
+      detectedClubName = club;
     }
   }
 
@@ -376,6 +590,9 @@ ${rawPreviewLines.join('\n')}`;
     parsedPlayers,
     rawPreviewLines,
     detectedDate,
+    detectedClubName,
+    attributeCoverageCount: populatedAttrKeys.size,
+    hasWagesSynced,
     promptContext,
   };
 }
@@ -545,16 +762,27 @@ export function mergeParsedPlayersIntoSquad(
     }
     if (delta.expires !== undefined) next.expires = delta.expires;
     if (delta.nation !== undefined) next.nation = delta.nation;
+    if (
+      typeof delta.wagePw === 'number' &&
+      Number.isFinite(delta.wagePw) &&
+      delta.wagePw !== player.wagePw
+    ) {
+      changes.push(`Wage ${formatWeeklyWage(player.wagePw)}→${formatWeeklyWage(delta.wagePw)}`);
+      next.wagePw = delta.wagePw;
+    }
 
     if (delta.attributes) {
       const attrKeys = Object.keys(delta.attributes) as Array<keyof PlayerRecord['attributes']>;
       for (const k of attrKeys) {
         const nextVal = delta.attributes[k];
         if (nextVal !== undefined && nextVal !== player.attributes[k]) {
-          changes.push(`${k} ${player.attributes[k]}→${nextVal}`);
+          changes.push(`${k} ${player.attributes[k] ?? '-'}→${nextVal}`);
           next.attributes[k] = nextVal;
         }
       }
+      const inferred = inferFm27Roles(next.position || 'UTL', next.attributes);
+      next.ipRole = inferred.ipRole;
+      next.oopRole = inferred.oopRole;
     }
 
     if (changes.length > 0) {

@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MatchLogEntry } from '../types/fm27.ts';
 import {
+  buildFormationSplits,
+  buildVenueSplits,
   classifyMatchCompetitionBucket,
   classifyMatchEntryBucket,
   deriveFootballSeasonLabel,
+  extractMatchFormations,
   extractMatchSeasons,
   formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
@@ -16,8 +19,15 @@ import {
   getCupOutcomeNote,
   isKnockoutCupDraw,
   matchesEntryCompetitionFilter,
+  matchesFormationFilter,
+  matchesVenueFilter,
+  normalizeMatchFormation,
   parseScoreGoals,
+  removeMatchFromList,
+  restoreMatchAtIndex,
   summarizeMatchesByScope,
+  UNTAGGED_FORMATION,
+  updateMatchInList,
 } from './matchScopeHelpers.ts';
 import { buildDecodedTrainingSummary } from './trainingPlanner.ts';
 
@@ -461,5 +471,202 @@ test('R199: WeakMap cup index scales linearly over 1,200 matches without quadrat
   assert.ok(
     domesticCupDateReads <= 2000,
     `expected linear date reads (<= 2000), got ${domesticCupDateReads}`,
+  );
+});
+
+test('R220: buildVenueSplits computes Home and Away records, Win%, PPG, goals, and per-match/total xG', () => {
+  const matches: MatchLogEntry[] = [
+    makeMatch({
+      id: 'h1',
+      venue: 'H',
+      result: 'W',
+      score: '2 - 1',
+      xGFor: 2.1,
+      xGAgainst: 0.9,
+    }),
+    makeMatch({
+      id: 'h2',
+      venue: 'H',
+      result: 'D',
+      score: '1 - 1',
+      xGFor: 1.5,
+      xGAgainst: 1.1,
+    }),
+    makeMatch({
+      id: 'a1',
+      venue: 'A',
+      result: 'L',
+      score: '0 - 2',
+      xGFor: null,
+      xGAgainst: null,
+    }),
+  ];
+
+  const [home, away] = buildVenueSplits(matches);
+  assert.equal(home.venue, 'H');
+  assert.equal(home.label, 'Home');
+  assert.equal(home.played, 2);
+  assert.equal(home.won, 1);
+  assert.equal(home.drawn, 1);
+  assert.equal(home.lost, 0);
+  assert.equal(home.winPct, 50);
+  assert.equal(home.ppg, 2);
+  assert.equal(home.goalsFor, 3);
+  assert.equal(home.goalsAgainst, 2);
+  assert.equal(home.xgFor, 3.6);
+  assert.equal(home.xgAgainst, 2);
+  assert.equal(home.xgDiff, 1.6);
+  assert.equal(home.xgForPerMatch, 1.8);
+  assert.equal(home.xgAgainstPerMatch, 1);
+  assert.equal(home.xgDiffPerMatch, 0.8);
+
+  assert.equal(away.venue, 'A');
+  assert.equal(away.label, 'Away');
+  assert.equal(away.played, 1);
+  assert.equal(away.lost, 1);
+  assert.equal(away.winPct, 0);
+  assert.equal(away.ppg, 0);
+  assert.equal(away.xgMatchesCount, 0);
+  assert.equal(away.xgFor, null);
+  assert.equal(away.xgAgainst, null);
+  assert.equal(away.xgDiff, null);
+  assert.equal(away.xgForPerMatch, null);
+  assert.equal(away.xgAgainstPerMatch, null);
+  assert.equal(away.xgDiffPerMatch, null);
+});
+
+test('R220: buildFormationSplits groups tagged formations and Untagged without inventing defaults', () => {
+  const matches: MatchLogEntry[] = [
+    makeMatch({
+      id: 'f1',
+      formation: '4-3-3 DM Wide',
+      result: 'W',
+      score: '3-0',
+      xGFor: 2.2,
+      xGAgainst: 0.6,
+    }),
+    makeMatch({
+      id: 'f2',
+      formation: ' 4-3-3 DM Wide ',
+      result: 'W',
+      score: '2-1',
+      xGFor: 1.8,
+      xGAgainst: 1.0,
+    }),
+    makeMatch({
+      id: 'f3',
+      formation: '4-2-3-1',
+      result: 'D',
+      score: '1-1',
+      xGFor: 1.1,
+      xGAgainst: 1.1,
+    }),
+    makeMatch({
+      id: 'f4',
+      formation: '3-5-2',
+      result: 'W',
+      score: '2-0',
+      xGFor: 1.9,
+      xGAgainst: 0.7,
+    }),
+    makeMatch({
+      id: 'f5',
+      formation: '4-4-2',
+      result: 'D',
+      score: '0-0',
+      xGFor: 0.5,
+      xGAgainst: 0.5,
+    }),
+    makeMatch({
+      id: 'u1',
+      formation: undefined,
+      result: 'L',
+      score: '0-1',
+      xGFor: null,
+      xGAgainst: null,
+    }),
+    makeMatch({
+      id: 'u2',
+      formation: '   ',
+      result: 'D',
+      score: '1-1',
+      xGFor: null,
+      xGAgainst: null,
+    }),
+  ];
+
+  const splits = buildFormationSplits(matches);
+  assert.deepEqual(
+    splits.map((s) => s.formation),
+    ['4-3-3 DM Wide', '3-5-2', '4-2-3-1', '4-4-2', UNTAGGED_FORMATION],
+  );
+  assert.equal(splits[0].played, 2);
+  assert.equal(splits[0].winPct, 100);
+  assert.equal(splits[0].ppg, 3);
+  assert.equal(splits[0].xgDiffPerMatch, 1.2);
+
+  const untagged = splits[splits.length - 1];
+  assert.equal(untagged.isUntagged, true);
+  assert.equal(untagged.played, 2);
+  assert.equal(untagged.winPct, 0);
+  assert.equal(untagged.ppg, 0.5);
+  assert.equal(untagged.xgDiffPerMatch, null);
+
+  const extracted = extractMatchFormations(matches);
+  assert.deepEqual(extracted.formations, ['4-3-3 DM Wide', '3-5-2', '4-2-3-1', '4-4-2']);
+  assert.equal(extracted.hasUntagged, true);
+});
+
+test('R220: normalizeMatchFormation, venue/formation filters, and list update/delete/undo helpers behave accurately', () => {
+  assert.equal(normalizeMatchFormation('  4-3-3 DM Wide  '), '4-3-3 DM Wide');
+  assert.equal(normalizeMatchFormation(''), undefined);
+  assert.equal(normalizeMatchFormation('Untagged'), undefined);
+  assert.equal(normalizeMatchFormation(null), undefined);
+
+  const m1 = makeMatch({ id: 'm1', opponent: 'RWDM', venue: 'H', formation: '4-3-3 DM Wide' });
+  const m2 = makeMatch({ id: 'm2', opponent: 'Lommel SK', venue: 'A', formation: undefined });
+  const m3 = makeMatch({ id: 'm3', opponent: 'Beerschot', venue: 'H', formation: '4-2-3-1' });
+
+  assert.equal(matchesVenueFilter(m1, 'all'), true);
+  assert.equal(matchesVenueFilter(m1, 'H'), true);
+  assert.equal(matchesVenueFilter(m1, 'A'), false);
+
+  assert.equal(matchesFormationFilter(m1, 'all'), true);
+  assert.equal(matchesFormationFilter(m1, '4-3-3 DM Wide'), true);
+  assert.equal(matchesFormationFilter(m1, UNTAGGED_FORMATION), false);
+  assert.equal(matchesFormationFilter(m2, UNTAGGED_FORMATION), true);
+  assert.equal(matchesFormationFilter(m2, '4-3-3 DM Wide'), false);
+
+  const list = [m1, m2, m3];
+  const updatedList = updateMatchInList(list, { ...m2, score: '2 - 2', formation: '4-2-3-1' });
+  assert.equal(updatedList[1].score, '2 - 2');
+  assert.equal(updatedList[1].formation, '4-2-3-1');
+
+  const missingRemove = removeMatchFromList(list, 'missing-id');
+  assert.equal(missingRemove.removed, null);
+  assert.equal(missingRemove.index, -1);
+  assert.equal(missingRemove.next.length, 3);
+
+  const removedResult = removeMatchFromList(list, 'm2');
+  assert.equal(removedResult.index, 1);
+  assert.equal(removedResult.removed?.id, 'm2');
+  assert.deepEqual(
+    removedResult.next.map((m) => m.id),
+    ['m1', 'm3'],
+  );
+
+  const restored = restoreMatchAtIndex(
+    removedResult.next,
+    removedResult.removed!,
+    removedResult.index,
+  );
+  assert.deepEqual(
+    restored.map((m) => m.id),
+    ['m1', 'm2', 'm3'],
+  );
+  // Restoring an already-present entry is idempotent
+  assert.deepEqual(
+    restoreMatchAtIndex(restored, removedResult.removed!, removedResult.index).map((m) => m.id),
+    ['m1', 'm2', 'm3'],
   );
 });

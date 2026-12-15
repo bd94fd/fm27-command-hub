@@ -293,3 +293,110 @@ test('structured AI_KEY_MISSING response triggers offline briefing fallback with
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R220: screenshot match logging populates formation only when parsed from analyst response', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const addedMatches: import('../types/fm27.ts').MatchLogEntry[] = [];
+  const originalFetch = globalThis.fetch;
+
+  const responses = [
+    {
+      screenDetected: 'Match Result',
+      inGameDate: '15/09/2027',
+      analysisMarkdown: 'Strong win.',
+      immediateClicks: [],
+      followUpQuestions: [],
+      isMatchResult: true,
+      chronicleTitle: 'vs RWDM',
+      chronicleOutcomeMetric: 'W 2-1',
+      playerUpdates: [],
+      matchFields: {
+        opponent: 'RWDM',
+        score: '2 - 1',
+        competition: 'Challenger Pro League',
+        venue: 'H',
+        result: 'W',
+        formation: '4-3-3 DM Wide',
+        xGFor: 2.14,
+        xGAgainst: 0.85,
+        possession: 58,
+        passCompletion: 87,
+        shotsFor: '16',
+        shotsAgainst: '7',
+        cccFor: 2,
+        cccAgainst: 0,
+        goalTimeline: '12m, 64m',
+        potm: 'Test Player',
+        defensiveWatchpoints: 'None',
+        tacticalAudit: 'Controlled transitions',
+      },
+      sourceCitations: [],
+    },
+    {
+      screenDetected: 'Match Result',
+      inGameDate: '22/09/2027',
+      analysisMarkdown: 'Tight draw.',
+      immediateClicks: [],
+      followUpQuestions: [],
+      isMatchResult: true,
+      chronicleTitle: 'vs Lommel SK',
+      chronicleOutcomeMetric: 'D 1-1',
+      playerUpdates: [],
+      matchFields: {
+        opponent: 'Lommel SK',
+        score: '1 - 1',
+        competition: 'Challenger Pro League',
+        venue: 'A',
+        result: 'D',
+        xGFor: 1.1,
+        xGAgainst: 1.0,
+        possession: 51,
+        passCompletion: 82,
+        shotsFor: '11',
+        shotsAgainst: '9',
+        cccFor: 1,
+        cccAgainst: 1,
+        goalTimeline: '30m',
+        potm: 'Test Player',
+        defensiveWatchpoints: 'None',
+        tacticalAudit: 'Even match',
+      },
+      sourceCitations: [],
+    },
+  ];
+  let callIdx = 0;
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(responses[callIdx++]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        onAddMatch: (match) => {
+          addedMatches.push(match);
+        },
+      }),
+    );
+
+    await dispatch({
+      promptText: 'Log this match',
+      imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'match1.png' }],
+      fmFilesToSend: [],
+    });
+    await dispatch({
+      promptText: 'Log this second match',
+      imagesToSend: [{ base64: 'BBB', mimeType: 'image/png', name: 'match2.png' }],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(addedMatches.length, 2);
+    assert.equal(addedMatches[0].formation, '4-3-3 DM Wide');
+    assert.equal('formation' in addedMatches[1], false);
+    assert.equal(addedMatches[1].formation, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

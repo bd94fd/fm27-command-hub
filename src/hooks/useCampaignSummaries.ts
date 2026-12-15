@@ -13,6 +13,7 @@ interface CampaignSummaryOptions {
   matches: MatchLogEntry[];
   saveDate: string;
   hydratedFmSave: HydratedSaveState | null;
+  importedClubName?: string;
 }
 
 /**
@@ -25,11 +26,18 @@ export function useCampaignSummaries({
   matches,
   saveDate,
   hydratedFmSave,
+  importedClubName,
 }: CampaignSummaryOptions) {
   const summary = useMemo(() => computeCompetitiveSummary(matches, saveDate), [matches, saveDate]);
 
   const playerBasicWeekly = useMemo(
-    () => players.reduce((sum, player) => sum + (player.wagePw || 0), 0),
+    () =>
+      players.reduce(
+        (sum, player) =>
+          sum +
+          (typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) ? player.wagePw : 0),
+        0,
+      ),
     [players],
   );
 
@@ -40,7 +48,10 @@ export function useCampaignSummaries({
     [matches],
   );
 
-  const clubName = hydratedFmSave?.decodedPayload?.meta?.clubName || 'FM27 Command Hub';
+  const clubName =
+    hydratedFmSave?.decodedPayload?.meta?.clubName ||
+    importedClubName ||
+    (players.length > 0 ? 'Imported Squad' : 'FM27 Command Hub');
   const managerName = hydratedFmSave?.decodedPayload?.meta?.managerName || '--';
 
   return {
