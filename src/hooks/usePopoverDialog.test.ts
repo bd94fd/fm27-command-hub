@@ -424,17 +424,19 @@ test('MetricInfoPopover, AnalystLevelPicker, and MetaRatingBadge wire shared pop
   const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
   const metricInfo = read('src/components/MetricInfoPopover.tsx');
-  assert.match(metricInfo, /usePopoverDialog\(\{/);
+  assert.match(metricInfo, /useAnchoredPopover\(\{/);
+  assert.match(metricInfo, /<MobileSheetFrame/);
   assert.match(metricInfo, /aria-haspopup="dialog"/);
-  assert.match(metricInfo, /role="dialog"\s+aria-modal="true"\s+tabIndex=\{-1\}/);
-  assert.match(metricInfo, /role="dialog"\s+tabIndex=\{-1\}/);
+  assert.match(metricInfo, /role="dialog"/);
+  assert.match(metricInfo, /tabIndex=\{-1\}/);
 
   const analystPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
-  assert.match(analystPicker, /usePopoverDialog\(\{/);
+  assert.match(analystPicker, /useAnchoredPopover\(\{/);
+  assert.match(analystPicker, /<MobileSheetFrame/);
   assert.match(analystPicker, /aria-haspopup="dialog"/);
   assert.doesNotMatch(analystPicker, /aria-haspopup="listbox"/);
-  assert.match(analystPicker, /role="dialog"\s+aria-modal="true"\s+tabIndex=\{-1\}/);
-  assert.match(analystPicker, /role="dialog"\s+tabIndex=\{-1\}/);
+  assert.match(analystPicker, /role="dialog"/);
+  assert.match(analystPicker, /tabIndex=\{-1\}/);
 
   const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
   assert.match(metaBadge, /usePopoverDialog\(\{/);

@@ -21,6 +21,119 @@ export function shouldOmitKey(key: string): boolean {
   return OMITTED_KEY_PATTERN.test(key.replace(/[_-]/g, ''));
 }
 
+const SECRET_ASSIGNMENT_KEY_PATTERN =
+  /(?:api[_-]?key|apikey|token|secret|password|passwd|authorization|credential|private[_-]?key)/i;
+
+const EMAIL_PATTERN =
+  /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+
+const REDACTION_HEADROOM = 1024;
+const MAX_PRE_REDACTION_LENGTH = 16_384;
+
+function isKeyChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // _
+    code === 46 || // .
+    code === 45 // -
+  );
+}
+
+function isWhitespaceChar(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11;
+}
+
+function isSecretValueChar(code: number): boolean {
+  return (
+    !isWhitespaceChar(code) &&
+    code !== 34 && // "
+    code !== 39 && // '
+    code !== 44 && // ,
+    code !== 59 && // ;
+    code !== 125 // }
+  );
+}
+
+/**
+ * Linear-time scanner for key[:=]value secret assignments. Scans from each
+ * `:` / `=` delimiter so non-secret prefixes (e.g. `Error: GEMINI_API_KEY=...`)
+ * never swallow a following secret assignment and adversarial punctuation
+ * inputs cannot trigger quadratic regex backtracking.
+ */
+function redactKeyValueSecrets(text: string): string {
+  const len = text.length;
+  let result = '';
+  let lastEmit = 0;
+  let i = 0;
+
+  while (i < len) {
+    const ch = text.charCodeAt(i);
+    if (ch !== 58 && ch !== 61) {
+      i += 1;
+      continue;
+    }
+
+    let keyEnd = i;
+    while (keyEnd > lastEmit && isWhitespaceChar(text.charCodeAt(keyEnd - 1))) {
+      keyEnd -= 1;
+    }
+    let keyStart = keyEnd;
+    while (keyStart > lastEmit && isKeyChar(text.charCodeAt(keyStart - 1))) {
+      keyStart -= 1;
+    }
+
+    if (keyStart === keyEnd) {
+      i += 1;
+      continue;
+    }
+
+    const key = text.slice(keyStart, keyEnd);
+    if (!SECRET_ASSIGNMENT_KEY_PATTERN.test(key)) {
+      i += 1;
+      continue;
+    }
+
+    let valPos = i + 1;
+    while (valPos < len && isWhitespaceChar(text.charCodeAt(valPos))) {
+      valPos += 1;
+    }
+    if (valPos >= len) {
+      i += 1;
+      continue;
+    }
+
+    const firstValCode = text.charCodeAt(valPos);
+    const quote = firstValCode === 34 ? '"' : firstValCode === 39 ? "'" : '';
+    const valStart = quote ? valPos + 1 : valPos;
+    let valEnd = valStart;
+    while (valEnd < len && isSecretValueChar(text.charCodeAt(valEnd))) {
+      valEnd += 1;
+    }
+
+    if (valEnd - valStart < 4) {
+      i += 1;
+      continue;
+    }
+
+    let matchEnd = valEnd;
+    if (quote) {
+      if (valEnd >= len || text.charCodeAt(valEnd) !== firstValCode) {
+        i += 1;
+        continue;
+      }
+      matchEnd = valEnd + 1;
+    }
+
+    result += `${text.slice(lastEmit, keyStart)}${key}=${quote}[redacted]${quote}`;
+    lastEmit = matchEnd;
+    i = matchEnd;
+  }
+
+  return lastEmit === 0 ? text : result + text.slice(lastEmit);
+}
+
 /**
  * Redacts secrets and identifying save data from free text. It is deliberately
  * conservative: it is better to lose a little diagnostic detail than to copy a
@@ -29,17 +142,23 @@ export function shouldOmitKey(key: string): boolean {
 export function redactSensitiveText(input: string, maxLength = 4000): string {
   if (typeof input !== 'string' || input.length === 0) return '';
 
-  let text = input;
+  const boundedMaxLength = Number.isFinite(maxLength)
+    ? Math.max(0, Math.floor(maxLength))
+    : 4000;
+  if (boundedMaxLength === 0) return '';
+
+  const preRedactionLimit = Math.min(
+    boundedMaxLength + REDACTION_HEADROOM,
+    MAX_PRE_REDACTION_LENGTH
+  );
+  let text = input.slice(0, preRedactionLimit);
 
   text = text.replace(
     /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
     '$1 [redacted]'
   );
 
-  text = text.replace(
-    /\b([A-Za-z0-9_.-]*(?:api[_-]?key|apikey|token|secret|password|passwd|authorization|credential|private[_-]?key)[A-Za-z0-9_.-]*)\s*[:=]\s*(["']?)([^\s"',;}]{4,})\2/gi,
-    '$1=$2[redacted]$2'
-  );
+  text = redactKeyValueSecrets(text);
 
   text = text
     .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[redacted-key]')
@@ -51,10 +170,7 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
       '[redacted-jwt]'
     );
 
-  text = text.replace(
-    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
-    '[redacted-email]'
-  );
+  text = text.replace(EMAIL_PATTERN, '[redacted-email]');
 
   text = text.replace(
     /\b[\w.'()-]{1,120}\.fm\b/gi,
@@ -78,7 +194,7 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
 
   text = text.replace(/\b[A-Za-z0-9+/]{200,}={0,2}\b/g, '[redacted-blob]');
 
-  return text.slice(0, maxLength);
+  return text.slice(0, boundedMaxLength);
 }
 
 /**

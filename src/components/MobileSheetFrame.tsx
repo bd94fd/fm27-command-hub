@@ -22,6 +22,7 @@ export {
 export interface MobileSheetFrameClassOptions {
   maxWidthClass?: string;
   alignTopDesktop?: boolean;
+  zIndexClass?: string;
 }
 
 export function getMobileSheetFrameClasses(
@@ -31,14 +32,18 @@ export function getMobileSheetFrameClasses(
   surfaceClass: string;
   closeButtonClass: string;
 } {
-  const { maxWidthClass = 'sm:max-w-2xl', alignTopDesktop = false } = options;
+  const {
+    maxWidthClass = 'sm:max-w-2xl',
+    alignTopDesktop = false,
+    zIndexClass = 'z-50',
+  } = options;
 
   const desktopAlignClass = alignTopDesktop
     ? 'sm:items-start sm:pt-16 md:pt-20'
     : 'sm:items-center';
 
   return {
-    overlayClass: `fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 backdrop-blur-sm p-0 sm:p-4 ${desktopAlignClass}`,
+    overlayClass: `fixed inset-0 ${zIndexClass} flex items-end justify-center bg-slate-950/85 backdrop-blur-sm p-0 sm:p-4 ${desktopAlignClass}`,
     surfaceClass: `relative z-10 w-full ${maxWidthClass} max-h-[92dvh] sm:max-h-[90dvh] rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-700/90 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden`,
     closeButtonClass:
       'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800/70 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0',
@@ -49,8 +54,11 @@ export interface MobileSheetFrameProps {
   isOpen: boolean;
   onClose: () => void;
   ariaLabel: string;
+  id?: string;
+  ariaLabelledBy?: string;
   maxWidthClass?: string;
   alignTopDesktop?: boolean;
+  zIndexClass?: string;
   /** Standard sticky header content rendered alongside the built-in 44px close button. */
   header?: React.ReactNode;
   /** Optional action controls placed next to the sticky 44px close button. */
@@ -73,8 +81,11 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   isOpen,
   onClose,
   ariaLabel,
+  id,
+  ariaLabelledBy,
   maxWidthClass = 'sm:max-w-2xl',
   alignTopDesktop = false,
+  zIndexClass = 'z-50',
   header,
   headerActions,
   customHeader,
@@ -98,6 +109,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
     getMobileSheetFrameClasses({
       maxWidthClass,
       alignTopDesktop,
+      zIndexClass,
     });
 
   const handleSurfaceKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -108,11 +120,16 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   return (
     <div
       ref={rootRef}
+      id={id}
       role="dialog"
       aria-modal="true"
-      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-label={ariaLabelledBy ? undefined : ariaLabel}
       className={overlayClass}
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <div
         ref={surfaceRef}

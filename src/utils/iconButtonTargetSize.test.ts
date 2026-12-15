@@ -60,15 +60,17 @@ test('all six affected components adopt IconButton or target-min with accessible
   assert.match(autoSyncSource, /<IconButton[\s\S]*?aria-label=\{`Remove \$\{fmFile\.name\}`\}/);
   assert.match(autoSyncSource, /<IconButton[\s\S]*?aria-label=\{`Remove \$\{img\.name\}`\}/);
 
-  // AnalystLevelPicker close buttons
+  // AnalystLevelPicker close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
   assert.match(analystPickerSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\.\/IconButton'/);
   const pickerIconButtons = analystPickerSource.match(/<IconButton\b/g) ?? [];
-  assert.equal(pickerIconButtons.length, 2);
+  assert.equal(pickerIconButtons.length, 1);
+  assert.match(analystPickerSource, /<MobileSheetFrame\b/);
 
-  // MetricInfoPopover close buttons
+  // MetricInfoPopover close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
   assert.match(metricPopoverSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\/IconButton'/);
   const popoverIconButtons = metricPopoverSource.match(/<IconButton[\s\S]*?\/>|<IconButton[\s\S]*?<\/IconButton>/g) ?? [];
-  assert.equal(popoverIconButtons.length, 2);
+  assert.equal(popoverIconButtons.length, 1);
+  assert.match(metricPopoverSource, /<MobileSheetFrame\b/);
   for (const snippet of popoverIconButtons) {
     assert.doesNotMatch(snippet, /focus-visible:outline-none/);
   }
