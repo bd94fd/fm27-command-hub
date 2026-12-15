@@ -271,10 +271,6 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     };
   }, [dict, activeTactic, nativeTi]);
 
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
-
   if (!isOpen) return null;
 
   const handleLoadComparisonFmSave = async (file: File) => {
