@@ -110,3 +110,48 @@ test('the description states what is shared and what is left out', () => {
   assert.match(text, /4 players, 2 staff/);
   assert.match(text, /no player list/);
 });
+
+test('compact tactic summary round-trips within SHARE_TOKEN_MAX_LENGTH and clamps fields', () => {
+  const summary = buildShareSummary({
+    ...sources,
+    tactic: {
+      formation: '4-2-3-1 DM AM Wide',
+      presetName: 'European Away',
+      mentality: 'Positive',
+      restDefenseScore: 84,
+    },
+  });
+  assert.deepEqual(summary.tactic, {
+    f: '4-2-3-1 DM AM Wide',
+    p: 'European Away',
+    m: 'Positive',
+    rd: 84,
+  });
+
+  const token = encodeShareSummary(summary);
+  assert.ok(token);
+  assert.ok(token!.length <= SHARE_TOKEN_MAX_LENGTH);
+
+  const decoded = decodeShareSummary(token);
+  assert.deepEqual(decoded?.tactic, summary.tactic);
+
+  const desc = describeShareSummary(summary).join(' | ');
+  assert.match(desc, /Active tactic overview \(4-2-3-1 DM AM Wide/);
+  assert.match(desc, /Rest-Defence 84\/100/);
+
+  const clampedToken = encodeShareSummary({
+    ...summary,
+    tactic: {
+      f: '4-3-3 '.repeat(20),
+      p: 'Preset '.repeat(20),
+      m: 'Attacking '.repeat(20),
+      rd: 140,
+    },
+  })!;
+  const clampedDecoded = decodeShareSummary(clampedToken);
+  assert.ok(clampedDecoded?.tactic);
+  assert.equal(clampedDecoded!.tactic!.f.length, 24);
+  assert.equal(clampedDecoded!.tactic!.p?.length, 24);
+  assert.equal(clampedDecoded!.tactic!.m?.length, 20);
+  assert.equal(clampedDecoded!.tactic!.rd, 100);
+});

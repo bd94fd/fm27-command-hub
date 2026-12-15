@@ -87,6 +87,36 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           ))}
         </section>
 
+        {summary.tactic && (
+          <section aria-label="Active tactic" className="space-y-2">
+            <h2 className="type-card-title uppercase tracking-wider text-slate-400">
+              Active tactic
+            </h2>
+            <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white">
+                  {summary.tactic.f}
+                  {summary.tactic.p ? (
+                    <span className="ml-2 text-xs font-medium text-emerald-300">
+                      {summary.tactic.p}
+                    </span>
+                  ) : null}
+                </div>
+                {summary.tactic.m && (
+                  <p className="text-xs text-slate-400 mt-0.5">{summary.tactic.m}</p>
+                )}
+              </div>
+              {summary.tactic.rd !== null && (
+                <div className="text-right shrink-0">
+                  <div className="text-xs font-semibold text-emerald-300 tabular-nums">
+                    Rest-Defence {summary.tactic.rd}/100
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
         {summary.top.length > 0 && (
           <section aria-label="Highest rated players" className="space-y-2">
             <h2 className="type-card-title uppercase tracking-wider text-slate-400">

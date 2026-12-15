@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, FileText, Image as ImageIcon, Link2, Printer, Share2 } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { FormationPresetKey } from '../utils/bestXiSolver';
+import type { PersistedCustomSlot } from '../services/fmStorage';
+import { buildTacticsReportData } from '../utils/pitchTacticHelpers';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
 import {
   REPORT_KINDS,
@@ -46,6 +49,11 @@ interface ShareReportModalProps {
   balanceLabel?: string;
   wageSpendLabel?: string;
   finances?: ClubFinancesPanelData | null;
+  initialKind?: ReportKind;
+  activeShape?: FormationPresetKey;
+  customSlots?: PersistedCustomSlot[];
+  activePresetName?: string;
+  selectedSavedTacticIndex?: number;
   onToast?: (message: string, tone?: FeedbackTone) => void;
 }
 
@@ -55,6 +63,7 @@ const REPORT_HINTS: Record<ReportKind, string> = {
   matches: 'Every match with result, xG, shots and player of the match.',
   finances: 'Balance, monthly net, runway, wages and sponsorships.',
   contracts: 'Players and staff sorted by the soonest expiry.',
+  tactics: 'Active formation, Rest-Defence stability score, and all 11 IP/OOP role assignments.',
 };
 
 const actionClass =
@@ -72,11 +81,22 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   balanceLabel = '--',
   wageSpendLabel = '--',
   finances,
+  initialKind = 'squad',
+  activeShape = '4-3-3 DM Wide',
+  customSlots = [],
+  activePresetName,
+  selectedSavedTacticIndex = 0,
   onToast,
 }) => {
-  const [kind, setKind] = useState<ReportKind>('squad');
+  const [kind, setKind] = useState<ReportKind>(initialKind);
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setKind(initialKind);
+    }
+  }, [isOpen, initialKind]);
 
   const resolvedFinances = useMemo(
     () =>
@@ -92,9 +112,33 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel],
   );
 
+  const tacticsReport = useMemo(
+    () =>
+      buildTacticsReportData({
+        players,
+        activeShape,
+        customSlots,
+        presetName: activePresetName,
+        savedTactics: hydratedFmSave?.decodedPayload?.tactics,
+        selectedSavedTacticIndex,
+        activeSuspensions: hydratedFmSave?.activeSuspensions,
+        nextCompetitionName:
+          hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null,
+      }),
+    [players, activeShape, customSlots, activePresetName, hydratedFmSave, selectedSavedTacticIndex],
+  );
+
   const context: ReportContext = useMemo(
-    () => ({ clubName, saveDate, players, staff, matches, finances: resolvedFinances }),
-    [clubName, saveDate, players, staff, matches, resolvedFinances],
+    () => ({
+      clubName,
+      saveDate,
+      players,
+      staff,
+      matches,
+      finances: resolvedFinances,
+      tactics: tacticsReport,
+    }),
+    [clubName, saveDate, players, staff, matches, resolvedFinances, tacticsReport],
   );
 
   const cardModel = useMemo(() => buildReportCardModel(context, kind), [context, kind]);
@@ -103,7 +147,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
     [cardSvg],
   );
-  const shareSummary = useMemo(() => buildShareSummary(context), [context]);
+  const shareSummary = useMemo(
+    () =>
+      buildShareSummary({
+        ...context,
+        tactic: {
+          formation: tacticsReport.formation,
+          presetName: tacticsReport.presetName,
+          mentality: tacticsReport.mentality,
+          restDefenseScore: tacticsReport.restDefenseScore,
+        },
+      }),
+    [context, tacticsReport],
+  );
   const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
 
   const notify = (message: string, tone: FeedbackTone = 'success') => onToast?.(message, tone);

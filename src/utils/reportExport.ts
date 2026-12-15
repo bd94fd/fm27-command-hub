@@ -19,9 +19,16 @@ export {
 import { formatClubMoney } from './clubFinances';
 import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
-export type ReportKind = 'squad' | 'staff' | 'matches' | 'finances' | 'contracts';
+export type ReportKind = 'squad' | 'staff' | 'matches' | 'finances' | 'contracts' | 'tactics';
 
-export const REPORT_KINDS: ReportKind[] = ['squad', 'staff', 'matches', 'finances', 'contracts'];
+export const REPORT_KINDS: ReportKind[] = [
+  'squad',
+  'staff',
+  'matches',
+  'finances',
+  'contracts',
+  'tactics',
+];
 
 export const REPORT_LABELS: Record<ReportKind, string> = {
   squad: 'Squad',
@@ -29,7 +36,31 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   matches: 'Matches',
   finances: 'Finances',
   contracts: 'Contracts',
+  tactics: 'Tactics',
 };
+
+export interface TacticsReportSlotRow {
+  slotId: string;
+  label: string;
+  playerName: string;
+  position: string;
+  ipRole: string;
+  oopRole: string;
+  ipFitPct: number | null;
+  oopFitPct: number | null;
+  combinedFitPct: number | null;
+  abilityStars: number | null;
+}
+
+export interface TacticsReportData {
+  formation: string;
+  presetName: string;
+  mentality: string;
+  restDefenseStructure: string;
+  restDefenseScore: number | null;
+  avgFitPct: number | null;
+  slots: TacticsReportSlotRow[];
+}
 
 export interface ReportContext {
   clubName: string;
@@ -38,6 +69,7 @@ export interface ReportContext {
   staff?: ReadonlyArray<StaffRecord>;
   matches?: ReadonlyArray<MatchLogEntry>;
   finances?: ClubFinancesPanelData | null;
+  tactics?: TacticsReportData | null;
   generatedAt?: Date;
 }
 
@@ -268,6 +300,45 @@ export function buildContractRows(
   return [header, ...playerRows, ...staffRows] as Array<Array<string | number>>;
 }
 
+export function buildTacticsRows(
+  tactics: TacticsReportData | null | undefined,
+): Array<Array<string | number>> {
+  const header = [
+    'Slot',
+    'Player',
+    'Pos',
+    'Formation',
+    'Preset',
+    'Rest-Defence',
+    'IP Role',
+    'OOP Role',
+    'IP Fit %',
+    'OOP Fit %',
+    'Role Fit %',
+    'Stars',
+  ];
+  if (!tactics || tactics.slots.length === 0) return [header];
+  const restDefLabel =
+    tactics.restDefenseScore !== null
+      ? `${tactics.restDefenseStructure} (${tactics.restDefenseScore}/100)`
+      : tactics.restDefenseStructure;
+  const rows = tactics.slots.map((slot) => [
+    slot.label,
+    slot.playerName || 'Unassigned',
+    slot.position || MISSING,
+    tactics.formation,
+    tactics.presetName,
+    restDefLabel,
+    slot.ipRole,
+    slot.oopRole,
+    num(slot.ipFitPct),
+    num(slot.oopFitPct),
+    num(slot.combinedFitPct),
+    slot.abilityStars !== null ? `${num(slot.abilityStars, 1)}★` : MISSING,
+  ]);
+  return [header, ...rows] as Array<Array<string | number>>;
+}
+
 export function buildReportRows(
   kind: ReportKind,
   context: ReportContext,
@@ -283,6 +354,8 @@ export function buildReportRows(
       return buildFinanceRows(context.finances);
     case 'contracts':
       return buildContractRows(context.players, context.staff ?? [], context.saveDate);
+    case 'tactics':
+      return buildTacticsRows(context.tactics);
     default:
       return [['Report']];
   }
@@ -388,6 +461,13 @@ export interface ReportCardModel {
   generatedLabel: string;
   headline: Array<{ label: string; value: string }>;
   topPlayers: Array<{ name: string; position: string; rating: string }>;
+  tacticSlots?: Array<{
+    slot: string;
+    player: string;
+    ipRole: string;
+    oopRole: string;
+    fit: string;
+  }>;
   footer: string;
 }
 
@@ -485,6 +565,30 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
       { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
       { label: 'Runway', value: finances?.cash.runwayLabel ?? '--' },
     ];
+  } else if (kind === 'tactics') {
+    const tac = context.tactics ?? null;
+    const assignedCount = tac
+      ? tac.slots.filter((s) => s.playerName && s.playerName !== 'Unassigned').length
+      : 0;
+    headline = [
+      { label: 'Formation', value: tac?.formation || '--' },
+      { label: 'Preset', value: tac?.presetName || 'Home' },
+      {
+        label: 'Rest-Defence',
+        value: tac && tac.restDefenseScore !== null ? `${tac.restDefenseScore}/100` : '--',
+      },
+      {
+        label: 'Structure',
+        value: tac?.restDefenseStructure?.replace('Rest-Defense', 'Rest Def') || '--',
+      },
+      { label: 'Mentality', value: tac?.mentality || 'Balanced' },
+      {
+        label: 'Avg XI Fit',
+        value: tac && tac.avgFitPct !== null ? `${tac.avgFitPct}%` : '--',
+      },
+      { label: 'Assigned XI', value: `${assignedCount}/11` },
+      { label: 'Squad', value: String(context.players.length) },
+    ];
   } else {
     headline = [
       { label: 'Squad', value: String(context.players.length) },
@@ -499,6 +603,16 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
   }
 
   const generated = context.generatedAt ?? new Date();
+  const tacticSlots =
+    kind === 'tactics' && context.tactics?.slots.length
+      ? context.tactics.slots.slice(0, 11).map((slot) => ({
+          slot: slot.label,
+          player: slot.playerName || 'Unassigned',
+          ipRole: slot.ipRole,
+          oopRole: slot.oopRole,
+          fit: slot.combinedFitPct !== null ? `${slot.combinedFitPct}%` : '--',
+        }))
+      : undefined;
   return {
     title: kind ? `${REPORT_LABELS[kind]} report` : 'Club report',
     clubName: context.clubName || 'FM27 save',
@@ -506,6 +620,7 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
     generatedLabel: `Exported ${generated.toISOString().slice(0, 10)}`,
     headline,
     topPlayers: topPlayersByRating(context.players),
+    ...(tacticSlots ? { tacticSlots } : {}),
     footer: 'Made with FM27 Command Hub. Figures come from your save file.',
   };
 }
@@ -558,46 +673,80 @@ export function buildReportCardSvg(model: ReportCardModel): string {
     )}</text>`,
   );
 
+  const isTacticsCard = Boolean(model.tacticSlots && model.tacticSlots.length > 0);
   const colWidth = (width - pad * 2 - 24) / 2;
-  const statTop = pad + 220;
-  const statHeight = 132;
+  const statTop = pad + (isTacticsCard ? 200 : 220);
+  const statHeight = isTacticsCard ? 96 : 132;
+  const statGap = isTacticsCard ? 12 : 20;
   model.headline.forEach((stat, index) => {
     const col = index % 2;
     const row = Math.floor(index / 2);
     const x = pad + col * (colWidth + 24);
-    const y = statTop + row * (statHeight + 20);
+    const y = statTop + row * (statHeight + statGap);
     parts.push(
       `<rect x="${x}" y="${y}" width="${colWidth}" height="${statHeight}" rx="18" fill="#1e293b"/>`,
     );
     parts.push(
-      `<text x="${x + 26}" y="${y + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" letter-spacing="2" fill="#94a3b8">${escapeXml(
+      `<text x="${x + 26}" y="${y + (isTacticsCard ? 34 : 44)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 19 : 22}" letter-spacing="2" fill="#94a3b8">${escapeXml(
         stat.label.toUpperCase(),
       )}</text>`,
     );
     parts.push(
-      `<text x="${x + 26}" y="${y + 96}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="42" font-weight="700" fill="#f8fafc">${escapeXml(
-        fit(stat.value, 16),
+      `<text x="${x + 26}" y="${y + (isTacticsCard ? 74 : 96)}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="${isTacticsCard ? 32 : 42}" font-weight="700" fill="#f8fafc">${escapeXml(
+        fit(stat.value, 18),
       )}</text>`,
     );
   });
 
-  const listTop = statTop + 4 * (statHeight + 20) + 30;
-  parts.push(
-    `<text x="${pad}" y="${listTop}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" letter-spacing="2" fill="#94a3b8">TOP RATED</text>`,
-  );
-  model.topPlayers.forEach((player, index) => {
-    const y = listTop + 56 + index * 52;
+  const statRows = Math.ceil(model.headline.length / 2);
+  const listTop = statTop + statRows * (statHeight + statGap) + 22;
+  if (isTacticsCard && model.tacticSlots) {
     parts.push(
-      `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#e2e8f0">${escapeXml(
-        fit(player.name, 26),
-      )}</text>`,
+      `<text x="${pad}" y="${listTop}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" letter-spacing="2" fill="#94a3b8">STARTING XI · IP / OOP ROLES</text>`,
     );
+    const rowStep = 40;
+    model.tacticSlots.slice(0, 11).forEach((slot, index) => {
+      const y = listTop + 38 + index * rowStep;
+      const rolePair = `${slot.ipRole} / ${slot.oopRole}`;
+      parts.push(
+        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#34d399">${escapeXml(
+          fit(slot.slot, 6),
+        )}</text>`,
+      );
+      parts.push(
+        `<text x="${pad + 86}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#f8fafc">${escapeXml(
+          fit(slot.player, 18),
+        )}</text>`,
+      );
+      parts.push(
+        `<text x="${pad + 340}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="20" fill="#94a3b8">${escapeXml(
+          fit(rolePair, 38),
+        )}</text>`,
+      );
+      parts.push(
+        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#38bdf8">${escapeXml(
+          slot.fit,
+        )}</text>`,
+      );
+    });
+  } else {
     parts.push(
-      `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">${escapeXml(
-        `${player.rating} · ${player.position}`,
-      )}</text>`,
+      `<text x="${pad}" y="${listTop}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" letter-spacing="2" fill="#94a3b8">TOP RATED</text>`,
     );
-  });
+    model.topPlayers.forEach((player, index) => {
+      const y = listTop + 56 + index * 52;
+      parts.push(
+        `<text x="${pad}" y="${y}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" fill="#e2e8f0">${escapeXml(
+          fit(player.name, 26),
+        )}</text>`,
+      );
+      parts.push(
+        `<text x="${width - pad}" y="${y}" text-anchor="end" font-family="Inter, Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">${escapeXml(
+          `${player.rating} · ${player.position}`,
+        )}</text>`,
+      );
+    });
+  }
   parts.push(
     `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#64748b">${escapeXml(
       fit(`${model.generatedLabel}. ${model.footer}`, 92),

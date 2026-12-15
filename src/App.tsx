@@ -102,6 +102,8 @@ export default function App() {
     setShowMoreSheet,
     showShareModal,
     setShowShareModal,
+    shareModalInitialKind,
+    openShareModal,
     showKnowledgeBase,
     setShowKnowledgeBase,
     knowledgeBaseQuery,
@@ -142,6 +144,9 @@ export default function App() {
     setHydratedFmSave,
     setActiveShape,
     setCustomSlots,
+    selectTacticPreset,
+    renameTacticPreset,
+    duplicateTacticPreset,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   } = campaignOwner;
@@ -162,9 +167,12 @@ export default function App() {
     activeShape,
     customSlots,
     customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
     importedTrainingSchedule,
     applyToAnalystOnly,
   } = campaign;
+  const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
@@ -352,10 +360,24 @@ export default function App() {
 
   const handleSetShareOpen = useCallback(
     (open: boolean) => {
-      if (open) trackFeatureOpen('share_open');
-      setShowShareModal(open);
+      if (open) {
+        trackFeatureOpen('share_open');
+        openShareModal('squad');
+      } else {
+        setShowShareModal(false);
+      }
     },
-    [setShowShareModal],
+    [openShareModal, setShowShareModal],
+  );
+
+  const handleOpenShareTactics = useCallback(() => {
+    trackFeatureOpen('share_open');
+    openShareModal('tactics');
+  }, [openShareModal]);
+
+  const activeTacticPresetName = useMemo(
+    () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId)?.name,
+    [customTacticPresets, activeTacticPresetId],
   );
 
   const handleSetKnowledgeBaseOpen = useCallback(
@@ -789,6 +811,9 @@ export default function App() {
             activeShape={activeShape}
             customSlots={customSlots}
             customSlotsByShape={customSlotsByShape}
+            customTacticPresets={customTacticPresets}
+            activeTacticPresetId={activeTacticPresetId}
+            selectedSavedTacticIndex={selectedSavedTacticIndex}
             importedTrainingSchedule={importedTrainingSchedule}
             applyToAnalystOnly={applyToAnalystOnly}
             tacticsSubTab={tacticsSubTab}
@@ -831,6 +856,11 @@ export default function App() {
             onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
             onChangeShape={setActiveShape}
             onChangeCustomSlots={setCustomSlots}
+            onSelectSavedTacticIndex={setSelectedSavedTacticIndex}
+            onSelectTacticPreset={selectTacticPreset}
+            onRenameTacticPreset={renameTacticPreset}
+            onDuplicateTacticPreset={duplicateTacticPreset}
+            onOpenShareTactics={handleOpenShareTactics}
             onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
             onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
             onSubTabChange={handleTacticsSubTabChange}
@@ -864,6 +894,7 @@ export default function App() {
             isKeyboardOpen={isKeyboardOpen}
             showMoreSheet={showMoreSheet}
             showShareModal={showShareModal}
+            shareModalInitialKind={shareModalInitialKind}
             showKnowledgeBase={showKnowledgeBase}
             knowledgeBaseQuery={knowledgeBaseQuery}
             showCommandPalette={showCommandPalette}
@@ -889,6 +920,9 @@ export default function App() {
             balanceLabel={balance}
             wageSpendLabel={wageSpend}
             activeShape={activeShape}
+            customSlots={customSlots}
+            activePresetName={activeTacticPresetName}
+            selectedSavedTacticIndex={selectedSavedTacticIndex}
             recentViews={recentViews}
             shareToken={shareToken}
             sharedSummary={sharedSummary}

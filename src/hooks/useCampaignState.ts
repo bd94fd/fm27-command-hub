@@ -18,14 +18,19 @@ import {
   campaignFromBackup,
   campaignPersistSnapshot,
   clearedCampaignState,
+  duplicateTacticPreset as duplicateTacticPresetHelper,
   initialCampaignState,
+  renameTacticPreset as renameTacticPresetHelper,
   restorePersistedCampaign,
+  selectTacticPresetState,
   setCustomSlotsForShape,
+  syncActiveTacticPreset,
   type CampaignPersistSnapshot,
   type CampaignState,
 } from '../utils/campaignState';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type {
+  CustomTacticPreset,
   PersistedCustomSlot,
   PersistedCustomSlotsByShape,
   PersistedImportedTrainingSchedule,
@@ -55,6 +60,9 @@ export interface CampaignStateOwner {
   setActiveShape: Dispatch<SetStateAction<FormationPresetKey>>;
   setCustomSlots: Dispatch<SetStateAction<PersistedCustomSlot[]>>;
   setCustomSlotsByShape: Dispatch<SetStateAction<PersistedCustomSlotsByShape>>;
+  selectTacticPreset: (presetId: string) => void;
+  renameTacticPreset: (presetId: string, nextName: string) => void;
+  duplicateTacticPreset: (sourcePresetId: string, customName?: string) => void;
   setImportedTrainingSchedule: Dispatch<SetStateAction<PersistedImportedTrainingSchedule | null>>;
   setApplyToAnalystOnly: Dispatch<SetStateAction<boolean>>;
 }
@@ -91,6 +99,12 @@ export function useCampaignState(): CampaignStateOwner {
   const [customSlotsByShape, setCustomSlotsByShape] = useState<PersistedCustomSlotsByShape>(
     opening.customSlotsByShape,
   );
+  const [customTacticPresets, setCustomTacticPresets] = useState<CustomTacticPreset[]>(
+    opening.customTacticPresets,
+  );
+  const [activeTacticPresetId, setActiveTacticPresetId] = useState<string>(
+    opening.activeTacticPresetId,
+  );
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
   const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(opening.applyToAnalystOnly);
@@ -113,6 +127,8 @@ export function useCampaignState(): CampaignStateOwner {
       activeShape,
       customSlots,
       customSlotsByShape,
+      customTacticPresets,
+      activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
     }),
@@ -133,6 +149,8 @@ export function useCampaignState(): CampaignStateOwner {
       activeShape,
       customSlots,
       customSlotsByShape,
+      customTacticPresets,
+      activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
     ],
@@ -159,6 +177,9 @@ export function useCampaignState(): CampaignStateOwner {
       setCustomSlotsByShape(updatedMap);
       setActiveShapeRaw(nextShape);
       setCustomSlotsRaw(incomingSlots);
+      setCustomTacticPresets((prevPresets) =>
+        syncActiveTacticPreset(prevPresets, current.activeTacticPresetId, nextShape, incomingSlots),
+      );
     },
     [],
   );
@@ -172,9 +193,57 @@ export function useCampaignState(): CampaignStateOwner {
       setCustomSlotsByShape((prevMap) =>
         setCustomSlotsForShape(prevMap, current.activeShape, nextSlots),
       );
+      setCustomTacticPresets((prevPresets) =>
+        syncActiveTacticPreset(
+          prevPresets,
+          current.activeTacticPresetId,
+          current.activeShape,
+          nextSlots,
+        ),
+      );
     },
     [],
   );
+
+  const selectTacticPreset = useCallback((presetId: string) => {
+    const current = campaignRef.current;
+    const next = selectTacticPresetState(current, presetId);
+    setCustomTacticPresets(next.customTacticPresets);
+    setActiveTacticPresetId(next.activeTacticPresetId);
+    setActiveShapeRaw(next.activeShape);
+    setCustomSlotsRaw(next.customSlots);
+    setCustomSlotsByShape(next.customSlotsByShape);
+  }, []);
+
+  const renameTacticPreset = useCallback((presetId: string, nextName: string) => {
+    setCustomTacticPresets((prevPresets) =>
+      renameTacticPresetHelper(prevPresets, presetId, nextName),
+    );
+  }, []);
+
+  const duplicateTacticPreset = useCallback((sourcePresetId: string, customName?: string) => {
+    const current = campaignRef.current;
+    const synced = syncActiveTacticPreset(
+      current.customTacticPresets,
+      current.activeTacticPresetId,
+      current.activeShape,
+      current.customSlots,
+    );
+    const { presets: nextPresets, created } = duplicateTacticPresetHelper(
+      synced,
+      sourcePresetId,
+      customName,
+    );
+    setCustomTacticPresets(nextPresets);
+    if (created) {
+      setActiveTacticPresetId(created.id);
+      setActiveShapeRaw(created.shape);
+      setCustomSlotsRaw(created.slots);
+      setCustomSlotsByShape((prevMap) =>
+        setCustomSlotsForShape(prevMap, created.shape, created.slots),
+      );
+    }
+  }, []);
 
   const applyCampaign = useCallback((next: CampaignState) => {
     setPlayers(next.players);
@@ -193,6 +262,8 @@ export function useCampaignState(): CampaignStateOwner {
     setActiveShapeRaw(next.activeShape);
     setCustomSlotsRaw(next.customSlots);
     setCustomSlotsByShape(next.customSlotsByShape);
+    setCustomTacticPresets(next.customTacticPresets);
+    setActiveTacticPresetId(next.activeTacticPresetId);
     setImportedTrainingSchedule(next.importedTrainingSchedule);
     setApplyToAnalystOnly(next.applyToAnalystOnly);
   }, []);
@@ -233,6 +304,8 @@ export function useCampaignState(): CampaignStateOwner {
         activeShape,
         customSlots,
         customSlotsByShape,
+        customTacticPresets,
+        activeTacticPresetId,
         importedTrainingSchedule,
         applyToAnalystOnly,
       }),
@@ -252,6 +325,8 @@ export function useCampaignState(): CampaignStateOwner {
       activeShape,
       customSlots,
       customSlotsByShape,
+      customTacticPresets,
+      activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
     ],
@@ -279,6 +354,9 @@ export function useCampaignState(): CampaignStateOwner {
     setActiveShape,
     setCustomSlots,
     setCustomSlotsByShape,
+    selectTacticPreset,
+    renameTacticPreset,
+    duplicateTacticPreset,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   };

@@ -401,6 +401,7 @@ test('every report kind produces a header row and one row per record', () => {
     matches: matches.length + 1,
     contracts: 4,
     finances: 10 + 1 + 1,
+    tactics: 1,
   };
   for (const kind of REPORT_KINDS) {
     const rows = buildReportRows(kind, context);
@@ -608,6 +609,66 @@ test('buildReportCardModel and SVG reflect every selected report kind (R56)', ()
       `${kind} PNG filename should end with -${kind}.png`,
     );
   }
+});
+
+test('tactics report exports active formation, Rest-Defence score, and 11 IP/OOP slots in CSV, SVG, and print HTML (R219)', () => {
+  const tacticSlots = Array.from({ length: 11 }, (_, idx) => ({
+    slotId: `S${idx + 1}`,
+    label: idx === 0 ? 'GK' : idx === 10 ? 'ST' : `P${idx + 1}`,
+    playerName: idx === 0 ? '=EVIL(1)' : `Player ${idx + 1}`,
+    position: idx === 0 ? 'GK' : 'MC',
+    ipRole: idx === 0 ? 'Goalkeeper' : 'Channel Forward',
+    oopRole: idx === 0 ? 'Goalkeeper' : 'Pressing Forward',
+    ipFitPct: 84,
+    oopFitPct: 80,
+    combinedFitPct: 82,
+    isNaturalPosition: true,
+    abilityStars: 3.5,
+  }));
+
+  const tacticsContext: ReportContext = {
+    ...context,
+    tactics: {
+      formation: '4-3-3 DM Wide',
+      presetName: 'Home',
+      mentality: 'Positive',
+      restDefenseStructure: '3-2 Box',
+      restDefenseScore: 86,
+      avgFitPct: 82,
+      slots: tacticSlots,
+    },
+  };
+
+  const rows = buildReportRows('tactics', tacticsContext);
+  assert.equal(rows.length, 12);
+  const headers = rows[0].map(String);
+  assert.ok(headers.includes('IP Role'));
+  assert.ok(headers.includes('OOP Role'));
+  assert.equal(headers.includes('CA'), false);
+  assert.equal(headers.includes('PA'), false);
+
+  const csv = buildReportCsv('tactics', tacticsContext);
+  assert.ok(
+    csv.includes("'=EVIL(1)"),
+    'CSV should neutralize formula prefix in tactics player names',
+  );
+  assert.ok(csv.includes('Channel Forward'));
+  assert.ok(csv.includes('Pressing Forward'));
+
+  const model = buildReportCardModel(tacticsContext, 'tactics');
+  assert.equal(model.headline[0].value, '4-3-3 DM Wide');
+  assert.equal(model.headline[2].value, '86/100');
+  assert.equal(model.tacticSlots?.length, 11);
+
+  const svg = buildReportCardSvg(model);
+  assert.ok(svg.includes('width="1080" height="1350"'));
+  assert.ok(svg.includes('4-3-3 DM Wide'));
+  assert.ok(svg.includes('86/100'));
+  assert.ok(svg.includes('STARTING XI · IP / OOP ROLES'));
+
+  const printable = buildPrintableReportHtml(model, rows);
+  assert.ok(printable.html.includes('4-3-3 DM Wide'));
+  assert.ok(printable.html.includes('Pressing Forward'));
 });
 
 test('buildShortlistCsv sanitizes formula prefixes, quotes RFC 4180 cells, and never exposes raw CA/PA (R222)', () => {
