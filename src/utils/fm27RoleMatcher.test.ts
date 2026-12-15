@@ -285,3 +285,172 @@ test('natural-position OOP role filtering restricts STC players to Striker OOP r
   );
 });
 
+test('getRolePositionFamiliarity matches between standalone scan and pre-indexed uppercase map across all groups and edge cases', async () => {
+  const { getRolePositionFamiliarity, indexPositionRatingsUpper } = await import(
+    './fm27RoleMatcher'
+  );
+
+  const cases: Array<{
+    ratings?: Record<string, number>;
+    groups: Array<{ group: string; flank?: 'L' | 'C' | 'R' }>;
+  }> = [
+    {
+      ratings: { gk: 20, dc: 14, dl: 18, dr: 11, wbl: 16, wbr: 15, dm: 17, mc: 19, ml: 13, mr: 12, amc: 15, aml: 14, amr: 18, st: 16 },
+      groups: [
+        { group: 'Goalkeeper' },
+        { group: 'Centre-Back' },
+        { group: 'Full-Back', flank: 'L' },
+        { group: 'Full-Back', flank: 'R' },
+        { group: 'Full-Back' },
+        { group: 'Wing-Back', flank: 'L' },
+        { group: 'Wing-Back', flank: 'R' },
+        { group: 'Wing-Back' },
+        { group: 'Defensive Midfielder' },
+        { group: 'Central Midfielder' },
+        { group: 'Wide Midfielder', flank: 'L' },
+        { group: 'Wide Midfielder', flank: 'R' },
+        { group: 'Wide Midfielder' },
+        { group: 'Attacking Midfielder' },
+        { group: 'Winger', flank: 'L' },
+        { group: 'Winger', flank: 'R' },
+        { group: 'Winger' },
+        { group: 'Striker' },
+        { group: 'Unknown Group' },
+      ],
+    },
+    {
+      // Striker omitted from positionRatings should return null to trigger text fallback
+      ratings: { DC: 18, MC: 10 },
+      groups: [{ group: 'Striker' }, { group: 'Centre-Back' }, { group: 'Goalkeeper' }],
+    },
+    {
+      // Non-finite or empty ratings should return null
+      ratings: { DC: Number.NaN, MC: Number.POSITIVE_INFINITY },
+      groups: [{ group: 'Centre-Back' }],
+    },
+    {
+      ratings: undefined,
+      groups: [{ group: 'Centre-Back' }],
+    },
+  ];
+
+  for (const c of cases) {
+    const player = {
+      position: 'M (C)',
+      secondaryPositions: [],
+      positionRatings: c.ratings,
+    };
+    const indexed = indexPositionRatingsUpper(c.ratings);
+    for (const { group, flank } of c.groups) {
+      const standalone = getRolePositionFamiliarity(player, group, flank);
+      const fromIndex = getRolePositionFamiliarity(player, group, flank, indexed);
+      assert.equal(
+        standalone,
+        fromIndex,
+        `Mismatch for group="${group}" flank="${flank ?? ''}" ratings=${JSON.stringify(c.ratings)}`
+      );
+    }
+  }
+});
+
+test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entries calls on catalog roles and handles ad-hoc roles', async () => {
+  const { scorePlayerForFm27Role, indexPositionRatingsUpper } = await import(
+    './fm27RoleMatcher'
+  );
+
+  const player = {
+    id: 'p-precompiled',
+    number: 8,
+    name: 'Precompiled Midfielder',
+    position: 'M (C)',
+    apps: '10',
+    minutes: 900,
+    rating: 7.2,
+    goals: 2,
+    xG: 1.5,
+    xGPer90: 0.15,
+    assists: 4,
+    xA: 3.1,
+    xAPer90: 0.31,
+    drbPer90: 1.2,
+    prPassesPer90: 5.0,
+    hdrPct: 48,
+    intPer90: 1.4,
+    tckPct: 78,
+    personality: 'Professional',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2028-06-30',
+    nation: 'Belgium',
+    wagePw: 800,
+    status: 'Starter' as const,
+    positionRatings: { MC: 20, DM: 16 },
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 15,
+      jumpingReach: 11,
+      determination: 14,
+      passing: 16,
+      finishing: 11,
+      tackling: 13,
+      firstTouch: 15,
+      decisions: 15,
+      workRate: 15,
+      offTheBall: 14,
+      vision: 15,
+      technique: 15,
+      composure: 14,
+    },
+    ipRole: 'Box-to-Box Midfielder',
+    oopRole: 'Pressing Central Midfielder',
+    notes: '',
+  };
+
+  const indexed = indexPositionRatingsUpper(player.positionRatings);
+  const origEntries = Object.entries;
+  let entriesCalls = 0;
+  Object.entries = ((target: object) => {
+    entriesCalls++;
+    return origEntries(target);
+  }) as typeof Object.entries;
+
+  try {
+    for (const role of IN_POSSESSION_ROLES) {
+      const s1 = scorePlayerForFm27Role(player, role);
+      const s2 = scorePlayerForFm27Role(player, role, {
+        positionGroup: role.positionGroup,
+        indexedPositionRatings: indexed,
+      });
+      assert.equal(s1, s2);
+    }
+  } finally {
+    Object.entries = origEntries;
+  }
+
+  assert.equal(
+    entriesCalls,
+    0,
+    'Scoring catalog roles must not invoke Object.entries on role.priorities or positionRatings'
+  );
+
+  // Ad-hoc roles (empty priorities and unknown priority keys) remain supported
+  const emptyRole = {
+    positionGroup: 'Central Midfielder',
+    name: 'Empty Role',
+    phase: 'In Possession' as const,
+    priorities: {},
+  };
+  assert.equal(scorePlayerForFm27Role(player, emptyRole), 50);
+
+  const customRole = {
+    positionGroup: 'Central Midfielder',
+    name: 'Custom Role',
+    phase: 'In Possession' as const,
+    priorities: { passing: 'primary', unknown_attr_key: 'secondary' },
+  };
+  const customScore = scorePlayerForFm27Role(player, customRole);
+  assert.ok(customScore >= 1 && customScore <= 99);
+});
+

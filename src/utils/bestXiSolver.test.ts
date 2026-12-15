@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   solveBestXi,
+  evaluatePlayerForSlot,
   FORMATION_PRESETS,
+  type FormationPresetKey,
   isSuspensionActiveForCompetition,
   buildLineupFromSavedTactic,
   computeDurabilityProfile,
@@ -413,5 +415,222 @@ test('solveBestXi prefers adjacent DM/FB cover at CB instead of putting a pure s
     cbIds.includes('st-youth'),
     false,
     `Pure striker must not be placed at CB when DM/FB cover exists, got ${cbIds.join(', ')}`
+  );
+});
+
+function buildDeterministicSquad(size: number): PlayerRecord[] {
+  const posPool: Array<{ pos: string; ratings?: Record<string, number> }> = [
+    { pos: 'GK', ratings: { GK: 20, DC: 1, MC: 1 } },
+    { pos: 'DR', ratings: { DR: 20, WBR: 17, DL: 10, DC: 8, GK: 1 } },
+    { pos: 'DL', ratings: { DL: 20, WBL: 17, DR: 10, DC: 8, GK: 1 } },
+    { pos: 'DC', ratings: { DC: 20, DM: 13, DR: 9, DL: 9, GK: 1 } },
+    { pos: 'DM', ratings: { DM: 20, MC: 17, DC: 13, GK: 1 } },
+    { pos: 'MC', ratings: { MC: 20, DM: 15, AMC: 14, GK: 1 } },
+    { pos: 'AMC', ratings: { AMC: 20, MC: 14, AMR: 15, AML: 15, ST: 13, GK: 1 } },
+    { pos: 'AMR', ratings: { AMR: 20, MR: 18, AML: 14, GK: 1 } },
+    { pos: 'AML', ratings: { AML: 20, ML: 18, AMR: 14, GK: 1 } },
+    { pos: 'ST', ratings: { ST: 20, AMC: 12, AMR: 11, AML: 11, GK: 1 } },
+    { pos: 'D/WB (R)', ratings: { DR: 18, WBR: 20 } }, // omits DL/WBL to exercise fallback
+    { pos: 'M (C)', ratings: undefined }, // omits positionRatings to exercise text fallback
+  ];
+
+  const players: PlayerRecord[] = [];
+  for (let i = 0; i < size; i++) {
+    const tpl = i < 3 ? posPool[0] : posPool[(i % (posPool.length - 1)) + 1];
+    const base = 10 + ((i * 7) % 9);
+    const ratings = tpl.ratings ? { ...tpl.ratings } : undefined;
+    players.push(
+      makePlayer(`sq-${size}-${i + 1}`, `Squad Player ${i + 1}`, tpl.pos, {
+        ability: Number((2.0 + ((i * 13) % 30) / 10).toFixed(1)),
+        condition: 75 + ((i * 5) % 25),
+        sharpness: 55 + ((i * 11) % 45),
+        status: i % 17 === 0 ? 'Surplus' : i % 23 === 0 ? 'Injured' : 'Starter',
+        positionRatings: ratings,
+        attributes: {
+          pace: base,
+          acceleration: base,
+          stamina: 11 + (i % 7),
+          jumpingReach: 10 + (i % 8),
+          determination: 12 + (i % 6),
+          passing: 11 + ((i * 3) % 8),
+          finishing: 10 + ((i * 5) % 9),
+          tackling: 10 + ((i * 2) % 8),
+          firstTouch: 12 + (i % 6),
+          decisions: 12 + ((i * 3) % 6),
+          workRate: 11 + (i % 7),
+          offTheBall: 11 + ((i * 4) % 7),
+          handling: tpl.pos === 'GK' ? 14 + (i % 5) : 2,
+          reflexes: tpl.pos === 'GK' ? 15 + (i % 4) : 2,
+          aerialReach: tpl.pos === 'GK' ? 14 + (i % 4) : 2,
+          commandOfArea: tpl.pos === 'GK' ? 13 + (i % 5) : 2,
+          communication: tpl.pos === 'GK' ? 13 + (i % 5) : 2,
+          positioning: 11 + (i % 7),
+          concentration: 11 + (i % 6),
+          agility: 11 + (i % 7),
+        },
+      })
+    );
+  }
+  return players;
+}
+
+test('solveBestXi maintains exact slot score parity and deterministic outputs across all 4 formations and 25 to 120 player squads', () => {
+  const shapes = Object.keys(FORMATION_PRESETS) as FormationPresetKey[];
+  for (const size of [25, 60, 120]) {
+    const squad = buildDeterministicSquad(size);
+    for (const shape of shapes) {
+      const res1 = solveBestXi(squad, { shape, minCondition: 80 });
+      const res2 = solveBestXi(squad, { shape, minCondition: 80 });
+
+      assert.deepEqual(
+        res1.startingXI.map((s) => ({
+          slotId: s.slotId,
+          id: s.player?.id ?? null,
+          ip: s.ipFitPct,
+          oop: s.oopFitPct,
+          comb: s.combinedFitPct,
+          nat: s.isNaturalPosition,
+        })),
+        res2.startingXI.map((s) => ({
+          slotId: s.slotId,
+          id: s.player?.id ?? null,
+          ip: s.ipFitPct,
+          oop: s.oopFitPct,
+          comb: s.combinedFitPct,
+          nat: s.isNaturalPosition,
+        }))
+      );
+      assert.deepEqual(
+        res1.rotatedBTeam.map((s) => s.player?.id ?? null),
+        res2.rotatedBTeam.map((s) => s.player?.id ?? null)
+      );
+      assert.deepEqual(
+        res1.excludedPlayers.map((e) => e.player.id),
+        res2.excludedPlayers.map((e) => e.player.id)
+      );
+      assert.equal(res1.averageFitPct, res2.averageFitPct);
+
+      // Every assigned slot must match a fresh standalone evaluatePlayerForSlot call
+      for (const slot of [...res1.startingXI, ...res1.rotatedBTeam]) {
+        if (!slot.player) continue;
+        const standalone = evaluatePlayerForSlot(
+          slot.player,
+          slot.positionGroup,
+          slot.ipRole,
+          slot.oopRole,
+          slot.flank
+        );
+        assert.equal(slot.ipFitPct, standalone.ipFitPct);
+        assert.equal(slot.oopFitPct, standalone.oopFitPct);
+        assert.equal(slot.combinedFitPct, standalone.combinedFitPct);
+        assert.equal(slot.isNaturalPosition, standalone.isNaturalPosition);
+      }
+    }
+  }
+});
+
+test('evaluatePlayerForSlot preserves getFlankAwareFamiliarity fallback when flank key is absent vs explicitly low', () => {
+  const omittedLeftKey = makePlayer('fb-omit', 'Omitted Left', 'DR', {
+    positionRatings: { DR: 20 },
+  });
+  const explicitLowLeft = makePlayer('fb-low', 'Low Left', 'DR', {
+    positionRatings: { DR: 20, DL: 1 },
+  });
+
+  const omitScore = evaluatePlayerForSlot(
+    omittedLeftKey,
+    'Full-Back / Wing-Back',
+    'Full-Back',
+    'Holding Full-Back',
+    'L'
+  );
+  const lowScore = evaluatePlayerForSlot(
+    explicitLowLeft,
+    'Full-Back / Wing-Back',
+    'Full-Back',
+    'Holding Full-Back',
+    'L'
+  );
+
+  // When DL/WBL is omitted, getFlankAwareFamiliarity falls back to un-flanked group familiarity (20/20 -> natural)
+  assert.equal(omitScore.isNaturalPosition, true);
+  // When DL is explicitly 1/20, flank-aware lookup returns 1/20 -> not natural
+  assert.equal(lowScore.isNaturalPosition, false);
+});
+
+test('solveBestXi indexes positionRatings at most once per player and memoizes (player, slot) evaluations across the swap loop', () => {
+  const baseSquad = buildDeterministicSquad(40);
+  const ratingOwnKeysCounts = new Map<string, number>();
+  const attrReadCounts = new Map<string, number>();
+
+  const instrumentedSquad = baseSquad.map((player) => {
+    const wrappedRatings = player.positionRatings
+      ? new Proxy(player.positionRatings, {
+          ownKeys(target) {
+            ratingOwnKeysCounts.set(
+              player.id,
+              (ratingOwnKeysCounts.get(player.id) ?? 0) + 1
+            );
+            return Reflect.ownKeys(target);
+          },
+        })
+      : undefined;
+
+    const wrappedAttrs = new Proxy(player.attributes, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string') {
+          attrReadCounts.set(player.id, (attrReadCounts.get(player.id) ?? 0) + 1);
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    return {
+      ...player,
+      positionRatings: wrappedRatings,
+      attributes: wrappedAttrs,
+    };
+  });
+
+  const result = solveBestXi(instrumentedSquad, { shape: '4-2-3-1 DM AM Wide' });
+  assert.equal(result.startingXI.length, 11);
+  assert.equal(result.rotatedBTeam.length, 11);
+
+  // Each player's positionRatings object must be enumerated at most once across both XI and B-Team passes
+  for (const player of instrumentedSquad) {
+    const scans = ratingOwnKeysCounts.get(player.id) ?? 0;
+    assert.ok(
+      scans <= 1,
+      `Expected <= 1 positionRatings scan for ${player.id}, got ${scans}`
+    );
+  }
+
+  // With 11 slots and memoized (player, slot) scoring, even if a player were evaluated
+  // against every single slot once (IP + OOP roles, ~25 attrs/slot + durability reads),
+  // attribute reads stay strictly bounded well below an unmemoized 20-pass swap loop.
+  for (const player of instrumentedSquad) {
+    const reads = attrReadCounts.get(player.id) ?? 0;
+    assert.ok(
+      reads <= 400,
+      `Expected memoized attribute reads <= 400 for ${player.id}, got ${reads}`
+    );
+  }
+});
+
+test('solveBestXi caches are strictly ephemeral per call and reflect mutated PlayerRecord inputs immediately', () => {
+  const squad = buildFullSquad();
+  const res1 = solveBestXi(squad, { shape: '4-3-3 DM Wide' });
+  assert.equal(res1.startingXI.find((s) => s.slotId === 'ST')?.player?.id, 'p12');
+
+  // Mutate p12 in place to become Surplus with low ST familiarity and verify next solve reflects it
+  const striker = squad.find((p) => p.id === 'p12')!;
+  striker.status = 'Surplus';
+  striker.positionRatings = { ST: 1, DC: 20 };
+
+  const res2 = solveBestXi(squad, { shape: '4-3-3 DM Wide' });
+  assert.equal(
+    res2.startingXI.find((s) => s.slotId === 'ST')?.player?.id,
+    'p22',
+    'Mutated PlayerRecord must not read stale data from prior solveBestXi calls'
   );
 });
