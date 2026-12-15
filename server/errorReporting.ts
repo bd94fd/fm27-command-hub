@@ -11,15 +11,13 @@ import { randomUUID } from 'node:crypto';
 import {
   normalizeErrorDetails,
   redactForLog,
-  safeText,
   sanitizeErrorContext,
+  sanitizeErrorPath,
+  sanitizeErrorText,
+  type SanitizedErrorDetails,
 } from '../src/utils/errorRedaction.ts';
 
-export interface ErrorDetails {
-  name: string;
-  message: string;
-  stack?: string;
-}
+export type ErrorDetails = SanitizedErrorDetails;
 
 export interface ServerErrorEvent {
   type: 'server' | 'client';
@@ -53,18 +51,14 @@ interface ClientErrorMeta {
   path?: string;
 }
 
-function requestPath(value: unknown): string {
-  return safeText(value, 240).split(/[?#]/)[0] || '/';
-}
-
 export function buildServerErrorEvent(input: ServerErrorInput): ServerErrorEvent {
   return {
     type: 'server',
     requestId: input.requestId || randomUUID(),
     createdAtIso: new Date().toISOString(),
     appVersion: process.env.npm_package_version || 'unknown',
-    method: safeText(input.method, 16) || 'UNKNOWN',
-    path: requestPath(input.path),
+    method: sanitizeErrorText(input.method, 16) || 'UNKNOWN',
+    path: sanitizeErrorPath(input.path, 240, '/'),
     ...(typeof input.status === 'number' ? { status: input.status } : {}),
     ...(typeof input.durationMs === 'number'
       ? { durationMs: Math.max(0, Math.round(input.durationMs)) }
@@ -89,12 +83,12 @@ export function buildClientErrorEvent(
     type: 'client',
     requestId: meta.requestId || randomUUID(),
     createdAtIso: new Date().toISOString(),
-    appVersion: safeText(app.version, 40) || 'unknown',
-    method: safeText(meta.method, 16) || 'POST',
-    path: requestPath(meta.path || '/api/fm27/client-error'),
-    scope: safeText(record.scope, 80) || 'unknown',
-    route: requestPath(record.route),
-    userAgent: safeText(record.userAgent, 300),
+    appVersion: sanitizeErrorText(app.version, 40) || 'unknown',
+    method: sanitizeErrorText(meta.method, 16) || 'POST',
+    path: sanitizeErrorPath(meta.path || '/api/fm27/client-error', 240, '/'),
+    scope: sanitizeErrorText(record.scope, 80) || 'unknown',
+    route: sanitizeErrorPath(record.route, 240, '/'),
+    userAgent: sanitizeErrorText(record.userAgent, 300),
     error: normalizeErrorDetails(record.error),
     ...(context ? { context } : {}),
   };
