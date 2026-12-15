@@ -18,6 +18,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
+import { FIRST_TASKS } from '../utils/onboardingCopy';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -29,6 +30,7 @@ import {
   ShieldCheck,
   Zap,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
@@ -418,6 +420,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [hasOpenedJourneyPanel, setHasOpenedJourneyPanel] = useState<boolean>(
     false
   );
+  const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(false);
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
@@ -445,6 +448,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setChatState({ clubKey: chatClubKey, turns: [] });
       setChatError(null);
       setChatFallbackNotice(null);
+      setDismissedFirstTasks(false);
       return;
     }
     if (chatState.clubKey !== chatClubKey) {
@@ -891,7 +895,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   }, [chatClubKey, setTurns, disarmClearChat]);
 
   const financesPanel = useMemo(() => {
-    if (!isDesktopViewport && mobileHubView !== 'finances') return null;
+    if (isDesktopViewport ? !hasLoadedSave : mobileHubView !== 'finances') {
+      return null;
+    }
     return buildFinancesPanelFromSave({
       hydratedSave: hydratedFmSave,
       players,
@@ -899,7 +905,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       balanceLabel: balance,
       wageSpendLabel: wageSpend,
     });
-  }, [hydratedFmSave, balance, wageSpend, staff, players, isDesktopViewport, mobileHubView]);
+  }, [hydratedFmSave, balance, wageSpend, staff, players, isDesktopViewport, hasLoadedSave, mobileHubView]);
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
 
@@ -1085,7 +1091,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             fastSyncManuallyToggledRef.current = true;
             setFastSync(checked);
           }}
-          onNavigate={onNavigate}
         />
       ) : (
         /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
@@ -1497,6 +1502,44 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           mobileHubView === 'chat' ? 'block' : 'hidden md:block'
         } p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5`}
       >
+        {/* Dismissible Post-Import Quick-Start Strip */}
+        {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Start with your squad
+              </h3>
+              <IconButton
+                aria-label="Dismiss quick-start tasks"
+                onClick={() => setDismissedFirstTasks(true)}
+                className="rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {FIRST_TASKS.map((task) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => onNavigate?.(task.tab)}
+                  className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {task.label}
+                    </span>
+                    <span className="block text-micro leading-snug text-slate-600 dark:text-slate-400">
+                      {task.hint}
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
         <div
           className={`${
@@ -1673,8 +1716,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         );
       })()}
 
-      {/* CLUB FINANCES PANEL — mobile sub-tab, always visible on desktop */}
-      {(isDesktopViewport || mobileHubView === 'finances') && (
+      {/* CLUB FINANCES PANEL — mobile sub-tab, visible on desktop once a save is loaded */}
+      {(isDesktopViewport ? hasLoadedSave : mobileHubView === 'finances') && (
         <div
           className={
             mobileHubView === 'finances' ? 'block p-3.5 md:p-0' : 'hidden md:block'
@@ -1689,7 +1732,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       )}
 
       {/* SAVE DIAGNOSTICS PANEL (Data Quality, Save Compatibility & Binary Calibration Lab) */}
-      {(isDesktopViewport || mobileHubView === 'data') && (decodedSavePayload || mobileHubView === 'data' || onOpenCalibrationLab) && (
+      {(isDesktopViewport ? hasLoadedSave : mobileHubView === 'data') && (decodedSavePayload || mobileHubView === 'data' || onOpenCalibrationLab) && (
         <div
           className={
             mobileHubView === 'data'
@@ -1736,8 +1779,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (lazy-loaded; deferred on mobile until Journey tab opened) */}
-      {(isDesktopViewport || mobileHubView === 'journey' || hasOpenedJourneyPanel) && (
+      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (lazy-loaded; deferred on mobile until Journey tab opened, gated on desktop until save loaded) */}
+      {(isDesktopViewport ? hasLoadedSave : mobileHubView === 'journey' || hasOpenedJourneyPanel) && (
         <div
           className={
             mobileHubView === 'journey' ? 'space-y-4 p-3.5 md:p-0' : 'hidden md:block space-y-4'
