@@ -11,6 +11,7 @@ import {
   computeCoveredBytes,
   createFmDecodeRouter,
   isContiguousRangeCovered,
+  killDecodeProcessTree,
   mergeByteRanges,
   sweepOrphanedTempUploads,
 } from './routes/fmDecodeRoutes.ts';
@@ -866,6 +867,198 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       assert.equal(terminal.body.status, 'done');
     } finally {
       await abortSrv.close();
+    }
+  });
+
+  it('kills grandchild Python workers in --auto-try-layout process groups and removes job-scoped auto-try temp dirs on shutdown', async () => {
+    const pidFile = path.join(os.tmpdir(), `fm27-grandchild-pid-${crypto.randomUUID()}.txt`);
+    const mockAutoTryMapper = path.join(
+      os.tmpdir(),
+      `fm27-stress-auto-try-${crypto.randomUUID()}.py`,
+    );
+    tempScripts.push(pidFile, mockAutoTryMapper);
+
+    await fs.promises.writeFile(
+      mockAutoTryMapper,
+      [
+        'import argparse, os, subprocess, sys, time',
+        'p = argparse.ArgumentParser()',
+        'p.add_argument("--file", required=True)',
+        'p.add_argument("--scope", default="club_only")',
+        'p.add_argument("--fast-sync", default="0")',
+        'p.add_argument("--filename", default="auto-try.fm")',
+        'p.add_argument("--checkpoint-file", default="")',
+        'p.add_argument("--club-hint", default="")',
+        'p.add_argument("--auto-try-layout", action="store_true")',
+        'args = p.parse_args()',
+        'assert args.auto_try_layout',
+        'auto_dir = os.environ.get("FM27_AUTO_TRY_TEMP_DIR")',
+        'assert auto_dir',
+        'os.makedirs(auto_dir, exist_ok=True)',
+        'with open(os.path.join(auto_dir, "first.json"), "w", encoding="utf-8") as fh:',
+        '    fh.write("{}")',
+        `grandchild_code = f"import os, time; open({${JSON.stringify(pidFile)}!r}, 'w').write(str(os.getpid())); time.sleep(30)"`,
+        'proc = subprocess.Popen([sys.executable, "-c", grandchild_code])',
+        'proc.wait()',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const app = express();
+    app.use(
+      '/api',
+      createFmDecodeRouter({
+        autoTryLayout: true,
+        mapperPath: mockAutoTryMapper,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12.0',
+          fmsaveVersion: '0.18.5-test',
+          checkedAtMs: Date.now(),
+        }),
+      }),
+    );
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    let grandchildPid = 0;
+    let autoTryDir = '';
+    try {
+      const initRes = await fetch(`${baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 8 }),
+      });
+      assert.equal(initRes.status, 200);
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+      const chunkRes = await fetch(`${baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.alloc(8, 0x01),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      const finishRes = await fetch(`${baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId }),
+      });
+      assert.equal(finishRes.status, 200);
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+      autoTryDir = path.resolve(os.tmpdir(), `fm27-auto-try-${jobId}`);
+
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        if (fs.existsSync(pidFile) && fs.existsSync(autoTryDir)) {
+          const raw = (await fs.promises.readFile(pidFile, 'utf8')).trim();
+          if (/^\d+$/.test(raw)) {
+            grandchildPid = Number(raw);
+            break;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(
+        grandchildPid > 0,
+        'grandchild Python worker must have started and written its PID',
+      );
+      assert.equal(fs.existsSync(autoTryDir), true, 'auto-try temp directory must exist');
+
+      // Confirm grandchild is alive before shutdown cleanup
+      process.kill(grandchildPid, 0);
+
+      await cleanupAllPendingUploadsAndJobs();
+
+      // Wait briefly for OS process table to reap the killed grandchild
+      let stillAlive = true;
+      const reapDeadline = Date.now() + 3_000;
+      while (Date.now() < reapDeadline) {
+        try {
+          process.kill(grandchildPid, 0);
+          await new Promise((r) => setTimeout(r, 25));
+        } catch (err: unknown) {
+          const code = (err as NodeJS.ErrnoException | null)?.code;
+          if (code === 'ESRCH') {
+            stillAlive = false;
+            break;
+          }
+          throw err;
+        }
+      }
+      assert.equal(
+        stillAlive,
+        false,
+        'grandchild Python worker must be killed with its process group',
+      );
+      assert.equal(
+        fs.existsSync(autoTryDir),
+        false,
+        'job-scoped fm27-auto-try-* temp dir must be removed on cleanup',
+      );
+    } finally {
+      if (grandchildPid > 0) {
+        try {
+          process.kill(grandchildPid, 'SIGKILL');
+        } catch {
+          // already dead
+        }
+      }
+      if (autoTryDir) {
+        await fs.promises.rm(autoTryDir, { recursive: true, force: true }).catch(() => {});
+      }
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
+  });
+
+  it('sweeps stale fm27-auto-try-* directories while preserving fresh ones and non-directory files', async () => {
+    const tmpDir = path.resolve(os.tmpdir());
+    const staleDir = path.join(tmpDir, `fm27-auto-try-stale-${crypto.randomUUID().slice(0, 8)}`);
+    const freshDir = path.join(tmpDir, `fm27-auto-try-fresh-${crypto.randomUUID().slice(0, 8)}`);
+    const nonDirFile = path.join(tmpDir, `fm27-auto-try-file-${crypto.randomUUID().slice(0, 8)}`);
+
+    try {
+      await fs.promises.mkdir(staleDir, { recursive: true });
+      await fs.promises.writeFile(path.join(staleDir, 'first.json'), '{"stale":true}', 'utf8');
+      const past = new Date(Date.now() - 10_000);
+      await fs.promises.utimes(staleDir, past, past);
+
+      await fs.promises.mkdir(freshDir, { recursive: true });
+      await fs.promises.writeFile(path.join(freshDir, 'first.json'), '{"fresh":true}', 'utf8');
+
+      await fs.promises.writeFile(nonDirFile, 'not a dir', 'utf8');
+      await fs.promises.utimes(nonDirFile, past, past);
+
+      const removed = await sweepOrphanedTempUploads(2_000);
+      assert.ok(removed >= 1, 'must sweep stale fm27-auto-try-* directory');
+      assert.equal(fs.existsSync(staleDir), false, 'stale auto-try directory must be deleted');
+      assert.equal(fs.existsSync(freshDir), true, 'fresh auto-try directory must be preserved');
+      assert.equal(
+        fs.existsSync(nonDirFile),
+        true,
+        'non-directory file matching fm27-auto-try-* must not be removed by dir sweep',
+      );
+
+      // killDecodeProcessTree must safely ignore already-exited PIDs (ESRCH)
+      const fakeExitedChild = {
+        pid: 999_999_999,
+        kill: () => false,
+      } as unknown as Parameters<typeof killDecodeProcessTree>[0];
+      assert.doesNotThrow(() => killDecodeProcessTree(fakeExitedChild));
+    } finally {
+      await fs.promises.rm(staleDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.rm(freshDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.rm(nonDirFile, { force: true }).catch(() => {});
     }
   });
 

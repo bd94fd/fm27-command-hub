@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=52"
+MAPPER_CACHE_BUSTER = "?v=53"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -10913,6 +10913,14 @@ def choose_better_layout_compat(first: Any, second: Any) -> bool:
     return _layout_compat_penalty(second) < _layout_compat_penalty(first)
 
 
+class _AutoTryTerminated(BaseException):
+    """Raised on SIGTERM so auto-try layout terminates its grandchild and cleans temp dirs."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(f"Terminated by signal {signum}")
+        self.signum = signum
+
+
 def _run_layout_attempt(
     base_cmd: list[str],
     layout_base: str | None,
@@ -10938,13 +10946,25 @@ def _run_layout_attempt(
             encoding="utf-8",
             errors="replace",
         )
-        assert proc.stderr is not None
-        for line in proc.stderr:
-            if not relay_checkpoints and line.startswith("CHECKPOINT:"):
-                continue
-            sys.stderr.write(line)
-            sys.stderr.flush()
-        return proc.wait()
+        try:
+            assert proc.stderr is not None
+            for line in proc.stderr:
+                if not relay_checkpoints and line.startswith("CHECKPOINT:"):
+                    continue
+                sys.stderr.write(line)
+                sys.stderr.flush()
+            return proc.wait()
+        finally:
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                except Exception:
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
 
 
 def _read_compat_file(path: str) -> dict[str, Any] | None:
@@ -10989,97 +11009,133 @@ def _run_auto_try_layout_cli(
     checkpoint_file: str = "",
 ) -> int:
     """Decode normally, then try the other 27.x base only when fallbacks or gaps remain."""
+    import contextlib
     import shutil
+    import signal
     import tempfile
 
-    with tempfile.TemporaryDirectory(prefix="fm27-auto-try-") as tmp_dir:
-        base_cmd = [
-            sys.executable,
-            os.path.abspath(__file__),
-            "--file",
-            parsed_args.file,
-            "--scope",
-            norm_scope,
-            "--fast-sync",
-            "1" if use_fast else "0",
-            "--filename",
-            display_name,
-        ]
-        if parsed_args.club_hint:
-            base_cmd.extend(["--club-hint", parsed_args.club_hint])
+    @contextlib.contextmanager
+    def _managed_auto_try_dir() -> Any:
+        custom_dir = (os.environ.get("FM27_AUTO_TRY_TEMP_DIR") or "").strip()
+        if custom_dir:
+            os.makedirs(custom_dir, mode=0o700, exist_ok=True)
+            try:
+                yield custom_dir
+            finally:
+                shutil.rmtree(custom_dir, ignore_errors=True)
+        else:
+            with tempfile.TemporaryDirectory(prefix="fm27-auto-try-") as auto_dir:
+                yield auto_dir
 
-        first_out = os.path.join(tmp_dir, "first.json")
-        first_compat_path = os.path.join(tmp_dir, "first-compat.json")
-        first_started = time.monotonic()
-        first_code = _run_layout_attempt(
-            base_cmd,
-            parsed_args.layout_base,
-            first_out,
-            first_compat_path,
-            checkpoint_file=checkpoint_file or None,
-        )
-        if first_code != 0:
-            return first_code
-        first_elapsed = time.monotonic() - first_started
-
-        chosen_out = first_out
-        chosen_base = parsed_args.layout_base or "default"
-        first_compat = _read_compat_file(first_compat_path)
-        if first_compat:
-            chosen_base = str(first_compat.get("layoutBase") or chosen_base)
-            penalty = _layout_compat_penalty(first_compat)
-            if should_try_alternate_layout(first_compat):
-                if first_elapsed >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC:
-                    sys.stderr.write(
-                        "PROGRESS: First decode used the time budget; kept "
-                        f"{chosen_base} base without a second attempt\n"
-                    )
-                    sys.stderr.flush()
-                    alternate_base = None
-                else:
-                    alternate_base = "27.0" if chosen_base != "27.0" else "27.1"
-                if alternate_base is not None:
-                    second_out = os.path.join(tmp_dir, "second.json")
-                    second_compat_path = os.path.join(tmp_dir, "second-compat.json")
-                    second_checkpoint = os.path.join(tmp_dir, "second-cp.json")
-                    second_code = _run_layout_attempt(
-                        base_cmd,
-                        alternate_base,
-                        second_out,
-                        second_compat_path,
-                        checkpoint_file=second_checkpoint,
-                        relay_checkpoints=False,
-                    )
-                    second_compat = _read_compat_file(second_compat_path)
-                    if second_code == 0 and second_compat:
-                        if choose_better_layout_compat(first_compat, second_compat):
-                            chosen_out = second_out
-                            chosen_base = alternate_base
-                            penalty = _layout_compat_penalty(second_compat)
-                            if checkpoint_file:
-                                for stage in _copy_stage_checkpoints(
-                                    second_checkpoint, checkpoint_file
-                                ):
-                                    sys.stderr.write(f"CHECKPOINT: {stage}\n")
-                                    sys.stderr.flush()
-                        sys.stderr.write(
-                            "PROGRESS: Auto-tried 27.0 and 27.1 layouts; kept "
-                            f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
-                        )
-                        sys.stderr.flush()
-                    else:
-                        sys.stderr.write(
-                            "PROGRESS: Alternate layout attempt failed; kept the first result\n"
-                        )
-                        sys.stderr.flush()
+    prev_sigterm: Any = None
+    sigterm_installed = False
+    if hasattr(signal, "SIGTERM"):
+        def _handle_sigterm(signum: int, _frame: Any) -> None:
+            raise _AutoTryTerminated(signum)
 
         try:
-            with open(chosen_out, "rb") as fh:
-                shutil.copyfileobj(fh, sys.stdout.buffer)
-            sys.stdout.buffer.flush()
-        except Exception:
-            return 1
-        return 0
+            prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
+            sigterm_installed = True
+        except (AttributeError, ValueError, OSError):
+            sigterm_installed = False
+
+    try:
+        with _managed_auto_try_dir() as tmp_dir:
+            base_cmd = [
+                sys.executable,
+                os.path.abspath(__file__),
+                "--file",
+                parsed_args.file,
+                "--scope",
+                norm_scope,
+                "--fast-sync",
+                "1" if use_fast else "0",
+                "--filename",
+                display_name,
+            ]
+            if parsed_args.club_hint:
+                base_cmd.extend(["--club-hint", parsed_args.club_hint])
+
+            first_out = os.path.join(tmp_dir, "first.json")
+            first_compat_path = os.path.join(tmp_dir, "first-compat.json")
+            first_started = time.monotonic()
+            first_code = _run_layout_attempt(
+                base_cmd,
+                parsed_args.layout_base,
+                first_out,
+                first_compat_path,
+                checkpoint_file=checkpoint_file or None,
+            )
+            if first_code != 0:
+                return first_code
+            first_elapsed = time.monotonic() - first_started
+
+            chosen_out = first_out
+            chosen_base = parsed_args.layout_base or "default"
+            first_compat = _read_compat_file(first_compat_path)
+            if first_compat:
+                chosen_base = str(first_compat.get("layoutBase") or chosen_base)
+                penalty = _layout_compat_penalty(first_compat)
+                if should_try_alternate_layout(first_compat):
+                    if first_elapsed >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC:
+                        sys.stderr.write(
+                            "PROGRESS: First decode used the time budget; kept "
+                            f"{chosen_base} base without a second attempt\n"
+                        )
+                        sys.stderr.flush()
+                        alternate_base = None
+                    else:
+                        alternate_base = "27.0" if chosen_base != "27.0" else "27.1"
+                    if alternate_base is not None:
+                        second_out = os.path.join(tmp_dir, "second.json")
+                        second_compat_path = os.path.join(tmp_dir, "second-compat.json")
+                        second_checkpoint = os.path.join(tmp_dir, "second-cp.json")
+                        second_code = _run_layout_attempt(
+                            base_cmd,
+                            alternate_base,
+                            second_out,
+                            second_compat_path,
+                            checkpoint_file=second_checkpoint,
+                            relay_checkpoints=False,
+                        )
+                        second_compat = _read_compat_file(second_compat_path)
+                        if second_code == 0 and second_compat:
+                            if choose_better_layout_compat(first_compat, second_compat):
+                                chosen_out = second_out
+                                chosen_base = alternate_base
+                                penalty = _layout_compat_penalty(second_compat)
+                                if checkpoint_file:
+                                    for stage in _copy_stage_checkpoints(
+                                        second_checkpoint, checkpoint_file
+                                    ):
+                                        sys.stderr.write(f"CHECKPOINT: {stage}\n")
+                                        sys.stderr.flush()
+                            sys.stderr.write(
+                                "PROGRESS: Auto-tried 27.0 and 27.1 layouts; kept "
+                                f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
+                            )
+                            sys.stderr.flush()
+                        else:
+                            sys.stderr.write(
+                                "PROGRESS: Alternate layout attempt failed; kept the first result\n"
+                            )
+                            sys.stderr.flush()
+
+            try:
+                with open(chosen_out, "rb") as fh:
+                    shutil.copyfileobj(fh, sys.stdout.buffer)
+                sys.stdout.buffer.flush()
+            except Exception:
+                return 1
+            return 0
+    except _AutoTryTerminated as exc:
+        return 128 + exc.signum
+    finally:
+        if sigterm_installed and hasattr(signal, "SIGTERM"):
+            try:
+                signal.signal(signal.SIGTERM, prev_sigterm)
+            except (AttributeError, ValueError, OSError):
+                pass
 
 
 def _run_cli(argv: list[str] | None = None) -> int:

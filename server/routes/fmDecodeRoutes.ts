@@ -36,6 +36,7 @@ const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const TMP_UPLOAD_FILE_RE = /^fm27-save-[0-9a-f-]{36}\.fm$/i;
 const TMP_CHECKPOINT_FILE_RE = /^fm27-cp-[0-9a-f-]{36}(?:-[a-z0-9_-]+)?\.json(?:\.tmp)?$/i;
 const TMP_OUTPUT_FILE_RE = /^fm27-out-[0-9a-f-]{36}\.json$/i;
+const TMP_AUTO_TRY_DIR_RE = /^fm27-auto-try-[a-z0-9_-]+$/i;
 const ORPHAN_SWEEP_MIN_AGE_MS = PENDING_UPLOAD_TTL_MS;
 
 export interface ByteRange {
@@ -269,13 +270,24 @@ async function cleanupJobOutputFile(job: DecodeJobEntry): Promise<void> {
   job.rawPayloadJson = undefined;
   job.checkpointPayloadPath = undefined;
   job.checkpointDelivered = true;
-  const pathsToRemove = [outPath, cpPath].filter((p): p is string => typeof p === 'string');
-  if (pathsToRemove.length === 0) return;
+  const pathsToRemove = new Set<string>();
+  if (typeof outPath === 'string') {
+    pathsToRemove.add(outPath);
+  }
+  if (typeof cpPath === 'string') {
+    pathsToRemove.add(cpPath);
+  }
+  if (job.jobTempPaths) {
+    for (const p of job.jobTempPaths) {
+      pathsToRemove.add(p);
+    }
+    job.jobTempPaths.clear();
+  }
+  if (pathsToRemove.size === 0) return;
   await Promise.all(
-    pathsToRemove.map(async (p) => {
-      job.jobTempPaths?.delete(p);
+    Array.from(pathsToRemove).map(async (p) => {
       activeTempPaths.delete(p);
-      await fs.promises.unlink(p).catch(() => {
+      await fs.promises.rm(p, { recursive: true, force: true }).catch(() => {
         // ignore if already removed
       });
     }),
@@ -408,13 +420,33 @@ async function pruneExpiredUploadsAndJobs(now: number = Date.now()): Promise<voi
   }
 }
 
+/**
+ * Terminates a Python decode child and any grandchild workers spawned in its
+ * POSIX process group (e.g. under `--auto-try-layout`), guarding against ESRCH
+ * and falling back to `child.kill('SIGKILL')` on Windows or non-ESRCH errors.
+ */
+export function killDecodeProcessTree(child: ReturnType<typeof spawn>): void {
+  if (process.platform !== 'win32' && typeof child.pid === 'number' && child.pid > 0) {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+      return;
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code === 'ESRCH') {
+        return;
+      }
+    }
+  }
+  try {
+    child.kill('SIGKILL');
+  } catch {
+    // ignore
+  }
+}
+
 export async function cleanupAllPendingUploadsAndJobs(): Promise<void> {
   for (const child of activeDecodeChildren) {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      // ignore
-    }
+    killDecodeProcessTree(child);
   }
   activeDecodeChildren.clear();
 
@@ -432,10 +464,10 @@ export async function cleanupAllPendingUploadsAndJobs(): Promise<void> {
 }
 
 /**
- * Removes temp .fm uploads, checkpoint files, and decoded output files left behind
- * by a crash or an interrupted mobile upload. Only files older than
- * ORPHAN_SWEEP_MIN_AGE_MS are touched so a concurrent process's in-flight upload
- * is never deleted.
+ * Removes temp .fm uploads, checkpoint files, decoded output files, and
+ * auto-try temporary directories left behind by a crash or an interrupted
+ * mobile upload. Only entries older than ORPHAN_SWEEP_MIN_AGE_MS are touched
+ * so a concurrent process's in-flight upload or decode is never deleted.
  */
 export async function sweepOrphanedTempUploads(
   maxAgeMs: number = ORPHAN_SWEEP_MIN_AGE_MS,
@@ -452,6 +484,11 @@ export async function sweepOrphanedTempUploads(
     if (job.checkpointPayloadPath) {
       activePaths.add(path.resolve(job.checkpointPayloadPath));
     }
+    if (job.jobTempPaths) {
+      for (const tempPath of job.jobTempPaths) {
+        activePaths.add(path.resolve(tempPath));
+      }
+    }
   }
 
   let names: string[];
@@ -465,18 +502,26 @@ export async function sweepOrphanedTempUploads(
   let removed = 0;
   await Promise.all(
     names.map(async (name) => {
-      if (
-        !TMP_UPLOAD_FILE_RE.test(name) &&
-        !TMP_CHECKPOINT_FILE_RE.test(name) &&
-        !TMP_OUTPUT_FILE_RE.test(name)
-      ) {
+      const isTempFile =
+        TMP_UPLOAD_FILE_RE.test(name) ||
+        TMP_CHECKPOINT_FILE_RE.test(name) ||
+        TMP_OUTPUT_FILE_RE.test(name);
+      const isAutoTryDir = TMP_AUTO_TRY_DIR_RE.test(name);
+      if (!isTempFile && !isAutoTryDir) {
         return;
       }
       const fullPath = path.resolve(tmpDir, name);
       if (activePaths.has(fullPath) || activeTempPaths.has(fullPath)) return;
       try {
         const stat = await fs.promises.stat(fullPath);
-        if (!stat.isFile() || now - stat.mtimeMs < maxAgeMs) return;
+        if (now - stat.mtimeMs < maxAgeMs) return;
+        if (isAutoTryDir) {
+          if (!stat.isDirectory()) return;
+          await fs.promises.rm(fullPath, { recursive: true, force: true });
+          removed += 1;
+          return;
+        }
+        if (!stat.isFile()) return;
         await fs.promises.unlink(fullPath);
         removed += 1;
       } catch {
@@ -725,9 +770,14 @@ function startAsyncNativeFmDecodeJob(
   if (args.clubHint) {
     cliArgs.push('--club-hint', args.clubHint);
   }
+  const useAutoTryLayout =
+    args.layoutBase !== '27.0' && args.layoutBase !== '27.1' && args.autoTryLayout;
+  const tmpAutoTryDir = useAutoTryLayout
+    ? path.resolve(tmpBaseDir, `fm27-auto-try-${jobId}`)
+    : null;
   if (args.layoutBase === '27.0' || args.layoutBase === '27.1') {
     cliArgs.push('--layout-base', args.layoutBase);
-  } else if (args.autoTryLayout) {
+  } else if (useAutoTryLayout) {
     cliArgs.push('--auto-try-layout');
   }
 
@@ -735,6 +785,7 @@ function startAsyncNativeFmDecodeJob(
     tmpSavePath,
     tmpCheckpointPath,
     `${tmpCheckpointPath}.tmp`,
+    ...(tmpAutoTryDir ? [tmpAutoTryDir] : []),
   ]);
   job.jobTempPaths = jobTempPaths;
   for (const p of jobTempPaths) {
@@ -748,7 +799,7 @@ function startAsyncNativeFmDecodeJob(
     cleanedUp = true;
     for (const p of jobTempPaths) {
       activeTempPaths.delete(p);
-      void fs.promises.unlink(p).catch(() => {
+      void fs.promises.rm(p, { recursive: true, force: true }).catch(() => {
         // ignore if already removed
       });
     }
@@ -810,10 +861,15 @@ function startAsyncNativeFmDecodeJob(
 
   let child: ReturnType<typeof spawn>;
   try {
+    const childEnv = buildPythonSubprocessEnv();
+    if (tmpAutoTryDir) {
+      childEnv.FM27_AUTO_TRY_TEMP_DIR = tmpAutoTryDir;
+    }
     child = spawn(pythonBin, cliArgs, {
       shell: false,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: buildPythonSubprocessEnv(),
+      env: childEnv,
     });
   } catch (err: unknown) {
     cleanupTempInputs();
@@ -845,11 +901,7 @@ function startAsyncNativeFmDecodeJob(
   let settled = false;
 
   const killChild = () => {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      // ignore
-    }
+    killDecodeProcessTree(child);
   };
 
   const releaseJobBuffers = () => {

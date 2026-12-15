@@ -1205,6 +1205,111 @@ class TestR158LoanWatchDecoder(unittest.TestCase):
         self.assertNotIn("pa", out_entry)
 
 
+class AutoTryLayoutCleanupTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX SIGTERM process cleanup test")
+    def test_sigterm_terminates_grandchild_and_removes_auto_try_temp_dir(self) -> None:
+        import signal
+        import subprocess
+        import tempfile
+        import time
+
+        with tempfile.TemporaryDirectory(prefix="fm27-sigterm-test-") as root:
+            tmp_root = os.path.join(root, "tmp")
+            stub_dir = os.path.join(root, "stub")
+            os.makedirs(tmp_root, exist_ok=True)
+            os.makedirs(stub_dir, exist_ok=True)
+
+            pid_file = os.path.join(root, "grandchild.pid")
+            save_file = os.path.join(root, "dummy.fm")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM27TEST")
+
+            with open(os.path.join(stub_dir, "fmsave.py"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "import builtins, os, time\n"
+                    "__version__ = '0.18.5-stub'\n"
+                    "def open(*args, **kwargs):\n"
+                    f"    with builtins.open({pid_file!r}, 'w', encoding='utf-8') as pf:\n"
+                    "        pf.write(str(os.getpid()))\n"
+                    "    time.sleep(30)\n"
+                )
+
+            env = os.environ.copy()
+            env["TMPDIR"] = tmp_root
+            env["PYTHONPATH"] = stub_dir + (
+                os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+            )
+            env.pop("FM27_AUTO_TRY_TEMP_DIR", None)
+
+            mapper_path = os.path.join(PUBLIC_DIR, "fm-save-mapper.py")
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    mapper_path,
+                    "--file",
+                    save_file,
+                    "--scope",
+                    "club_only",
+                    "--auto-try-layout",
+                ],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            grandchild_pid = 0
+            try:
+                deadline = time.monotonic() + 10.0
+                auto_dirs: list[str] = []
+                while time.monotonic() < deadline:
+                    if os.path.exists(pid_file):
+                        with open(pid_file, "r", encoding="utf-8") as pf:
+                            raw = pf.read().strip()
+                        if raw.isdigit():
+                            grandchild_pid = int(raw)
+                    auto_dirs = [
+                        name
+                        for name in os.listdir(tmp_root)
+                        if name.startswith("fm27-auto-try-")
+                    ]
+                    if grandchild_pid > 0 and auto_dirs:
+                        break
+                    time.sleep(0.05)
+
+                self.assertGreater(grandchild_pid, 0, "grandchild worker did not start")
+                self.assertTrue(auto_dirs, "fm27-auto-try-* directory was not created")
+
+                proc.send_signal(signal.SIGTERM)
+                rc = proc.wait(timeout=10)
+                self.assertNotEqual(rc, 0)
+
+                reap_deadline = time.monotonic() + 3.0
+                alive = True
+                while time.monotonic() < reap_deadline:
+                    try:
+                        os.kill(grandchild_pid, 0)
+                        time.sleep(0.05)
+                    except ProcessLookupError:
+                        alive = False
+                        break
+                self.assertFalse(alive, "grandchild process survived SIGTERM")
+
+                remaining = [
+                    name
+                    for name in os.listdir(tmp_root)
+                    if name.startswith("fm27-auto-try-")
+                ]
+                self.assertEqual(remaining, [], f"leaked auto-try temp dirs: {remaining}")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if grandchild_pid > 0:
+                    try:
+                        os.kill(grandchild_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+
 if __name__ == "__main__":
     unittest.main()
 
