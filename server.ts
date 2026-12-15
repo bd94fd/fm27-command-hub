@@ -51,7 +51,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   const config = options.config ?? loadServerConfig();
   const geminiService = options.geminiService ?? new GeminiService({ config });
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   const csp = buildContentSecurityPolicy(config.nodeEnv);
   app.use(

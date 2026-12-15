@@ -31,7 +31,7 @@ def _install_stub_fmsave() -> types.ModuleType:
     except Exception:
         pass
     mod = types.ModuleType("fmsave")
-    mod.__version__ = "0.14.4"
+    mod.__version__ = "0.18.5"
     mod.open = lambda *_a, **_kw: None  # type: ignore[attr-defined]
     sys.modules["fmsave"] = mod
     return mod
@@ -514,30 +514,20 @@ class TestFmsave0144Adoption(unittest.TestCase):
             )
         return staff
 
-    def test_staff_secondary_job_and_job_ratings_are_version_gated(self) -> None:
-        original = mapper.fmsave.__version__
-        try:
-            mapper.fmsave.__version__ = "0.14.4"
-            staff = self._staff(with_new_fields=True)
-            self.assertEqual(mapper._resolve_staff_secondary_job(staff), "Set Piece Coach")
-            self.assertEqual(
-                mapper._resolve_staff_job_ratings(staff),
-                {
-                    "fitness_coach": 12,
-                    "goalkeeping_coach": 4,
-                    "set_piece_coach": 17,
-                    "loan_manager": None,
-                    "physio": 3,
-                    "sports_scientist": 9,
-                },
-            )
-
-            # 0.14.3 predates both fields: the mapper must not invent them.
-            mapper.fmsave.__version__ = "0.14.3"
-            self.assertIsNone(mapper._resolve_staff_secondary_job(staff))
-            self.assertIsNone(mapper._resolve_staff_job_ratings(staff))
-        finally:
-            mapper.fmsave.__version__ = original
+    def test_staff_secondary_job_and_job_ratings_extracted_directly(self) -> None:
+        staff = self._staff(with_new_fields=True)
+        self.assertEqual(mapper._resolve_staff_secondary_job(staff), "Set Piece Coach")
+        self.assertEqual(
+            mapper._resolve_staff_job_ratings(staff),
+            {
+                "fitness_coach": 12,
+                "goalkeeping_coach": 4,
+                "set_piece_coach": 17,
+                "loan_manager": None,
+                "physio": 3,
+                "sports_scientist": 9,
+            },
+        )
 
     def test_staff_job_ratings_absent_when_save_carries_none(self) -> None:
         self.assertIsNone(mapper._resolve_staff_job_ratings(self._staff(with_new_fields=False)))

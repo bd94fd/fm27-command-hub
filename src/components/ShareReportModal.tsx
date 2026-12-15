@@ -41,6 +41,7 @@ import {
   printHtmlDocument,
   shareReportLink,
 } from '../utils/reportDelivery';
+import type { FeedbackTone } from '../utils/feedbackBus';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 interface ShareReportModalProps {
@@ -55,7 +56,7 @@ interface ShareReportModalProps {
   balanceLabel?: string;
   wageSpendLabel?: string;
   finances?: ClubFinancesPanelData | null;
-  onToast?: (message: string) => void;
+  onToast?: (message: string, tone?: FeedbackTone) => void;
 }
 
 const REPORT_HINTS: Record<ReportKind, string> = {
@@ -115,24 +116,28 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const shareSummary = useMemo(() => buildShareSummary(context), [context]);
   const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
 
-  const notify = (message: string) => onToast?.(message);
+  const notify = (message: string, tone: FeedbackTone = 'success') => onToast?.(message, tone);
 
   const handleCsv = () => {
     const csv = buildReportCsv(kind, context);
     const filename = buildReportFileName(kind, context, 'csv');
     const ok = downloadTextFile(filename, csv, 'text/csv');
-    notify(ok ? `${REPORT_LABELS[kind]} CSV saved.` : 'Could not save the CSV in this browser.');
+    if (ok) {
+      notify(`${REPORT_LABELS[kind]} CSV saved.`);
+    } else {
+      notify('Could not save the CSV in this browser.', 'error');
+    }
   };
 
   const handlePng = async () => {
     setBusy('png');
     try {
       const ok = await downloadReportCardPng(cardSvg, buildReportFileName(kind, context, 'png'));
-      notify(
-        ok
-          ? `${REPORT_LABELS[kind]} card saved as PNG.`
-          : 'Could not build the PNG in this browser.'
-      );
+      if (ok) {
+        notify(`${REPORT_LABELS[kind]} card saved as PNG.`);
+      } else {
+        notify('Could not build the PNG in this browser.', 'error');
+      }
     } finally {
       setBusy(null);
     }
@@ -141,11 +146,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const handlePrint = () => {
     const report = buildPrintableReportHtml(cardModel, buildReportRows(kind, context));
     const ok = printHtmlDocument(report.html);
-    notify(
-      ok
-        ? 'Print sheet ready. Choose Save as PDF to keep a copy.'
-        : 'This browser would not open the print sheet.'
-    );
+    if (ok) {
+      notify('Print sheet ready. Choose Save as PDF to keep a copy.');
+    } else {
+      notify('This browser would not open the print sheet.', 'error');
+    }
   };
 
   const handleShareLink = async () => {
@@ -153,7 +158,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     try {
       const token = encodeShareSummary(shareSummary);
       if (!token) {
-        notify('This summary is too large to put in a link.');
+        notify('This summary is too large to put in a link.', 'error');
         return;
       }
       const url = buildShareUrl(window.location.origin, window.location.pathname, token);
@@ -165,7 +170,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       });
       if (outcome === 'shared') notify('Club summary link shared.');
       else if (outcome === 'copied') notify('Read-only club summary link copied to your clipboard.');
-      else if (outcome === 'failed') notify('Could not copy the link. Select it below instead.');
+      else if (outcome === 'failed')
+        notify('Could not copy the link. Select it below instead.', 'error');
     } finally {
       setBusy(null);
     }
@@ -174,7 +180,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const handleCopyAgain = async () => {
     if (!shareUrl) return;
     const ok = await copyTextToClipboard(shareUrl);
-    notify(ok ? 'Link copied.' : 'Could not copy the link. Select it instead.');
+    if (ok) {
+      notify('Link copied.');
+    } else {
+      notify('Could not copy the link. Select it instead.', 'error');
+    }
   };
 
   return (

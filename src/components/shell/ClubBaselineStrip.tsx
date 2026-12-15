@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Suspense, lazy, useState } from 'react';
+import { lazy, useState } from 'react';
 import { Database } from 'lucide-react';
+import { LazyBoundary } from '../LazyBoundary';
+import { WorkspaceCardSkeleton } from '../WorkspaceSkeletons';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { ClubGovernanceState } from '../../types/fmSave';
@@ -243,12 +245,30 @@ export function ClubBaselineStrip({
 
               {/* Live .fm Save Verification Receipt & Club Governance Banner */}
               {developerDiagnosticsEnabled && hydrated && (
-                <Suspense fallback={null}>
+                <LazyBoundary
+                  scopeLabel="Save Verification"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Save verification"
+                      heightClass="min-h-[84px]"
+                      compact
+                    />
+                  }
+                >
                   <LiveFmSaveProofCard hydrated={hydrated} />
-                </Suspense>
+                </LazyBoundary>
               )}
               {hydrated && liveGovernance && (
-                <Suspense fallback={null}>
+                <LazyBoundary
+                  scopeLabel="Club Governance"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Club governance"
+                      heightClass="min-h-[84px]"
+                      compact
+                    />
+                  }
+                >
                   <ClubGovernanceBanner
                     governance={liveGovernance}
                     extractionManifest={hydrated?.decodedPayload?.extractionManifest ?? null}
@@ -258,7 +278,7 @@ export function ClubBaselineStrip({
                       developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
                     }
                   />
-                </Suspense>
+                </LazyBoundary>
               )}
             </>
           ) : (
@@ -364,12 +384,30 @@ export function ClubBaselineStrip({
                   </div>
 
                   {developerDiagnosticsEnabled && hydrated && (
-                    <Suspense fallback={null}>
+                    <LazyBoundary
+                      scopeLabel="Save Verification"
+                      fallback={
+                        <WorkspaceCardSkeleton
+                          label="Save verification"
+                          heightClass="min-h-[84px]"
+                          compact
+                        />
+                      }
+                    >
                       <LiveFmSaveProofCard hydrated={hydrated} />
-                    </Suspense>
+                    </LazyBoundary>
                   )}
                   {hydrated && liveGovernance && (
-                    <Suspense fallback={null}>
+                    <LazyBoundary
+                      scopeLabel="Club Governance"
+                      fallback={
+                        <WorkspaceCardSkeleton
+                          label="Club governance"
+                          heightClass="min-h-[84px]"
+                          compact
+                        />
+                      }
+                    >
                       <ClubGovernanceBanner
                         governance={liveGovernance}
                         extractionManifest={hydrated?.decodedPayload?.extractionManifest ?? null}
@@ -379,7 +417,7 @@ export function ClubBaselineStrip({
                           developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined
                         }
                       />
-                    </Suspense>
+                    </LazyBoundary>
                   )}
                 </div>
               )}

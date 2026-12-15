@@ -285,13 +285,19 @@ test('R185: diagnostic surfaces and calibration lab remain strictly gated behind
   const warRoom = readSrc('src/components/TacticalWarRoom.tsx');
   const moreSheet = readSrc('src/components/MobileMoreSheet.tsx');
 
-  assert.match(baseline, /developerDiagnosticsEnabled && hydrated && \(\s*<Suspense fallback=\{null\}>\s*<LiveFmSaveProofCard/);
+  assert.match(
+    baseline,
+    /developerDiagnosticsEnabled && hydrated && \(\s*<LazyBoundary[\s\S]*?<LiveFmSaveProofCard/
+  );
   assert.match(overlays, /developerDiagnosticsEnabled && calibrationLabOpen && \(/);
   assert.match(
     autoSync,
     /const showSyncStatusControl =\s*\(developerDiagnosticsEnabled \|\| hasPreFlightFailure\)/
   );
-  assert.match(autoSync, /\{developerDiagnosticsEnabled &&\s*\(isDesktopViewport \|\| mobileHubView === 'data'\)/);
+  assert.match(
+    autoSync,
+    /\{developerDiagnosticsEnabled &&\s*\(isDesktopViewport \? hasLoadedSave : mobileHubView === 'data'\)/
+  );
   assert.match(warRoom, /developerDiagnosticsEnabled \? onOpenCalibrationLab : undefined/);
   assert.match(moreSheet, /Developer diagnostics/);
   assert.match(moreSheet, /Show save verification cards and calibration lab/);

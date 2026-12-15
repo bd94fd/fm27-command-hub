@@ -4,7 +4,12 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { emitFeedback, subscribeFeedback, type FeedbackMessage } from './utils/feedbackBus';
+import {
+  emitFeedback,
+  subscribeFeedback,
+  type FeedbackMessage,
+  type FeedbackTone,
+} from './utils/feedbackBus';
 import { CompareTrayProvider } from './context/CompareTrayContext';
 import { MatchLogEntry } from './types/fm27';
 import {
@@ -181,8 +186,8 @@ export default function App() {
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const showGlobalToast = useCallback((msg: string) => {
-    emitFeedback({ text: msg, tone: 'success' });
+  const showGlobalToast = useCallback((msg: string, tone: FeedbackTone = 'success') => {
+    emitFeedback({ text: msg, tone });
   }, []);
 
   const journeyPromiseRef = useRef<Promise<DeepJourneyReport | null> | null>(null);
@@ -454,7 +459,7 @@ export default function App() {
     hydratedFmSave,
   });
 
-  const { confirmResetPending, requestClear } = useClearAllData({
+  const { confirmResetPending, isClearing, requestClear } = useClearAllData({
     pauseAutosave: persistence.pauseAutosave,
     cancelPendingRestore: persistence.cancelPendingRestore,
     resumeAutosave: persistence.resumeAutosave,
@@ -469,7 +474,7 @@ export default function App() {
     showToast: showGlobalToast,
   });
 
-  const { exportBackup, importBackup } = useBackupTransfer({
+  const { isExporting, exportBackup, importBackup } = useBackupTransfer({
     snapshot: snapshotToPersist,
     onExported: () => showGlobalToast('Campaign JSON backup exported'),
     onImport: (imported) => {
@@ -596,6 +601,8 @@ export default function App() {
         isMenuOpen={showMoreSheet}
         backgroundSync={backgroundSyncStatus}
         confirmResetPending={confirmResetPending}
+        isExportingBackup={isExporting}
+        isClearingMemory={isClearing}
         quickFmInputRef={quickFmFileInputRef}
         backupInputRef={backupFileInputRef}
         onSelectTab={handleSelectTab}

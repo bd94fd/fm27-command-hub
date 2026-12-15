@@ -8,6 +8,7 @@
  * player, save, prompt or file name. Events are batched in memory only.
  */
 
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { hubAuthFetch } from './hubAuth';
 import {
   USAGE_SIGNAL_VERSION,
@@ -28,11 +29,7 @@ const APP_VERSION =
   (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
     ?.VITE_APP_VERSION || '1.0.0';
 
-export interface UsageStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
+export type UsageStorage = StorageLike;
 
 export type UsageSignalInput =
   | { name: 'section_view'; section: UsageSection }
@@ -45,11 +42,6 @@ let lastTrackedSection: UsageSection | null = null;
 let queue: UsageSignal[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 const preferenceListeners = new Set<() => void>();
-
-function browserStorage(): UsageStorage | null {
-  if (typeof localStorage === 'undefined') return null;
-  return localStorage;
-}
 
 export function hasPrivacyOptOutSignal(): boolean {
   const nav =
@@ -68,7 +60,7 @@ export function hasPrivacyOptOutSignal(): boolean {
 }
 
 export function isUsageSignalsEnabled(
-  storage: UsageStorage | null = browserStorage()
+  storage: UsageStorage | null = resolveBrowserStorage()
 ): boolean {
   if (hasPrivacyOptOutSignal()) return false;
   if (!storage) return false;
@@ -85,7 +77,7 @@ function notifyPreferenceListeners(): void {
 
 export function setUsageSignalsEnabled(
   enabled: boolean,
-  storage: UsageStorage | null = browserStorage()
+  storage: UsageStorage | null = resolveBrowserStorage()
 ): void {
   try {
     storage?.setItem(USAGE_PREFERENCE_STORAGE_KEY, enabled ? 'on' : 'off');

@@ -8,10 +8,11 @@
  * callbacks down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy } from 'react';
+import { lazy } from 'react';
 import type { ComponentProps } from 'react';
 import type { SharedReportView as SharedReportViewComponent } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
+import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
@@ -29,7 +30,7 @@ import type {
   ShortlistRecord,
   StaffRecord,
 } from '../../types/fm27';
-import type { FeedbackMessage } from '../../utils/feedbackBus';
+import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
 import { isScoutTargetTracked } from '../../services/fmStorage';
@@ -119,7 +120,7 @@ export interface AppOverlaysProps {
   onClearMemory: () => void;
   onOpenOwnHub: () => void;
   onDismissToast: (id: number) => void;
-  onToast: (message: string) => void;
+  onToast: (message: string, tone?: FeedbackTone) => void;
   onTrackPlayer: (player: PlayerRecord) => void;
   onToggleTrack: ComponentProps<typeof PlayerDetailModal>['onToggleTrack'];
   onAddToShortlist: ComponentProps<typeof PlayerDetailModal>['onAddToShortlist'];
@@ -203,7 +204,11 @@ export function AppOverlays(props: AppOverlaysProps) {
     <>
       {/* Slide-Up Mobile Quick-Switcher Drawer (opened from top-left Menu button; zero bottom tab bar) */}
       {showMoreSheet && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Quick Switcher"
+          size="compact"
+          onClose={() => onSetMoreOpen(false)}
+        >
           <MobileMoreSheet
             isOpen={showMoreSheet}
             onClose={() => onSetMoreOpen(false)}
@@ -254,12 +259,16 @@ export function AppOverlays(props: AppOverlaysProps) {
               void onClearMemory();
             }}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {/* Share & export sheet (lazy-loaded when opened) */}
       {showShareModal && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Share & Export"
+          size="md"
+          onClose={() => onSetShareOpen(false)}
+        >
           <ShareReportModal
             isOpen={showShareModal}
             onClose={() => onSetShareOpen(false)}
@@ -273,18 +282,22 @@ export function AppOverlays(props: AppOverlaysProps) {
             wageSpendLabel={wageSpendLabel}
             onToast={onToast}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {/* Read-only view for a link someone shared. Never reads or writes the local save. */}
       {shareToken && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Shared Report"
+          size="lg"
+          onClose={onOpenOwnHub}
+        >
           <SharedReportView
             summary={sharedSummary}
             rawToken={shareToken}
             onOpenOwnHub={onOpenOwnHub}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {/* Global Floating Toast Notification */}
@@ -295,7 +308,11 @@ export function AppOverlays(props: AppOverlaysProps) {
 
       {/* Global Modals & Drawers */}
       {selectedPlayer && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Player Profile"
+          size="lg"
+          onClose={() => onSetSelectedPlayer(null)}
+        >
           <PlayerDetailModal
             player={selectedPlayer}
             squadPlayers={players}
@@ -327,33 +344,45 @@ export function AppOverlays(props: AppOverlaysProps) {
             onToggleTrack={onToggleTrack}
             onAddToShortlist={onAddToShortlist}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {selectedStaff && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Staff Profile"
+          size="md"
+          onClose={() => onSetSelectedStaff(null)}
+        >
           <StaffDetailModal
             staff={selectedStaff}
             staffList={staff}
             onSelectStaff={onSetSelectedStaff}
             onClose={() => onSetSelectedStaff(null)}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {showKnowledgeBase && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="FM27 Knowledge Base"
+          size="drawer"
+          onClose={() => onSetKnowledgeBaseOpen(false)}
+        >
           <KnowledgeBasePanel
             isOpen={showKnowledgeBase}
             onClose={() => onSetKnowledgeBaseOpen(false)}
             players={players}
             initialQuery={knowledgeBaseQuery}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {showCommandPalette && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Command Palette"
+          size="palette"
+          onClose={() => onSetCommandPaletteOpen(false)}
+        >
           <CommandPaletteModal
             isOpen={showCommandPalette}
             onClose={() => onSetCommandPaletteOpen(false)}
@@ -381,11 +410,15 @@ export function AppOverlays(props: AppOverlaysProps) {
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}
             onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
 
       {developerDiagnosticsEnabled && calibrationLabOpen && (
-        <Suspense fallback={null}>
+        <OverlayBoundary
+          scopeLabel="Binary Calibration Lab"
+          size="lg"
+          onClose={() => onSetCalibrationLabOpen(false)}
+        >
           <Fm27BinaryCalibrationLab
             isOpen={calibrationLabOpen}
             initialTab={calibrationLabTab}
@@ -394,7 +427,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onClose={() => onSetCalibrationLabOpen(false)}
             onDictionaryChanged={onDictionaryChanged}
           />
-        </Suspense>
+        </OverlayBoundary>
       )}
     </>
   );

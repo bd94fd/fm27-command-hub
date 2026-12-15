@@ -59,7 +59,7 @@ each of the six sections:
 - scans the whole section for controls that answer a pointer but not the keyboard, ignoring SVG chart marks (a chart's bars sit beside real buttons for the same selection) and the `<label>` that wraps a focusable input;
 - clicks each alternate view inside the section (Squad's presets, Matches' list, Transfers' Sign/Sell/Release and so on, six per section) and repeats the scan, so a screen the other gate never opens cannot hide a gap;
 - opens the player profile from a squad row on desktop and from a squad card on mobile with Enter alone, then Escape, and requires focus back on the player control;
-- opens the share sheet, the knowledge base and the command palette (the last two from the More sheet on mobile), and requires each to be a named dialog that takes focus, keeps Tab inside, closes on Escape and hands focus back to the page.
+- opens the share sheet, the knowledge base, the command palette and the calibration lab (from the More sheet / Save Diagnostics view on mobile), and requires each to be a named dialog that takes focus, keeps Tab inside, closes on Escape and hands focus back to the page.
 
 A clean run is 151 checks. It takes about four minutes with a save because it
 imports once per profile; run it on its own, like the other browser gates.

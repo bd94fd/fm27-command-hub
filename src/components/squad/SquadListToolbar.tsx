@@ -26,6 +26,7 @@ import {
 } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 
 interface SquadListToolbarProps {
   youthReservesCount: number;
@@ -50,6 +51,7 @@ interface SquadListToolbarProps {
   displayMode: ListDisplayMode;
   setDisplayMode: Dispatch<SetStateAction<ListDisplayMode>>;
   setDisplayManuallySet: Dispatch<SetStateAction<boolean>>;
+  presetTabIdPrefix?: string;
 }
 
 export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
@@ -75,6 +77,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   displayMode,
   setDisplayMode,
   setDisplayManuallySet,
+  presetTabIdPrefix = 'squad-view-presets',
 }) => {
   const presetStripRef = useRef<HTMLDivElement | null>(null);
   const sortCategoryStripRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +86,14 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
 
   useAutoCenterActiveChip(presetStripRef, activePresetId);
   useAutoCenterActiveChip(sortCategoryStripRef, activeSortCategory);
+
+  const presetTablist = useRovingTablist({
+    items: SQUAD_VIEW_PRESETS.map((preset) => preset.id),
+    activeId: activePresetId,
+    onChange: setActivePresetId,
+    ariaLabel: 'Squad view presets',
+    idPrefix: presetTabIdPrefix,
+  });
 
   const handleSortCategoryClick = (categoryId: SquadSortCategoryId) => {
     if (categoryId === activeSortCategory) return;
@@ -302,23 +313,19 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
         {/* View Preset Tabs (table-only on mobile, inline on lg+ desktop) */}
         <div
           ref={presetStripRef}
-          role="tablist"
-          aria-label="Squad view presets"
+          {...presetTablist.getTablistProps()}
           className={`${
             displayMode === 'cards' ? 'hidden sm:flex' : 'flex'
           } w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 sm:gap-1.5`}
         >
-          {SQUAD_VIEW_PRESETS.map((preset) => {
+          {SQUAD_VIEW_PRESETS.map((preset, index) => {
             const isActive = preset.id === activePresetId;
             return (
               <button
                 key={preset.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
+                {...presetTablist.getTabProps(preset.id, index)}
                 data-active-chip={isActive ? 'true' : undefined}
                 title={preset.description}
-                onClick={() => setActivePresetId(preset.id)}
                 className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs sm:text-micro font-semibold rounded-lg border transition whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-emerald-600/15 dark:bg-emerald-600/20 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'

@@ -11,6 +11,9 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+
+export { isGoalkeeperPlayer };
 
 export const FM_ARENA_OUTFIELD_META_WEIGHTS: Partial<
   Record<keyof PlayerRecord['attributes'], number>
@@ -52,12 +55,6 @@ export interface PlayerMetaEvaluation {
   paMetaScore: number | null; // projected meta score at full potential
   isGoalkeeper: boolean;
   tier: 'Elite' | 'Strong' | 'Solid' | 'Below Par' | 'Unrated';
-}
-
-export function isGoalkeeperPlayer(player: PlayerRecord): boolean {
-  const pos = player.position.toUpperCase();
-  if (pos === 'GK' || pos.startsWith('GK ')) return true;
-  return (player.positionRatings?.GK ?? 0) >= 15;
 }
 
 /**

@@ -9,6 +9,7 @@
 
 import React, { useRef } from 'react';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 
 export interface MobileSubTabItem<T extends string = string> {
   readonly id: T;
@@ -21,6 +22,8 @@ export interface MobileSubTabBarProps<T extends string = string> {
   activeId: T;
   onChange: (id: T) => void;
   ariaLabel: string;
+  /** Optional deterministic prefix so parent panel containers can share matching IDs. */
+  idPrefix?: string;
   /** 'scroll' = horizontal scrollable pill strip (default); 'grid3' = equal 3-column bar on mobile. */
   layout?: 'scroll' | 'grid3';
   /** Optional extra container classes (e.g. responsive visibility or order classes). */
@@ -32,11 +35,19 @@ export function MobileSubTabBar<T extends string = string>({
   activeId,
   onChange,
   ariaLabel,
+  idPrefix,
   layout = 'scroll',
   className = '',
 }: MobileSubTabBarProps<T>) {
   const navRef = useRef<HTMLDivElement | null>(null);
   useAutoCenterActiveChip(navRef, activeId);
+  const { getTablistProps, getTabProps } = useRovingTablist({
+    items: items.map((item) => item.id),
+    activeId,
+    onChange,
+    ariaLabel,
+    idPrefix,
+  });
 
   const containerCls =
     layout === 'grid3'
@@ -46,20 +57,20 @@ export function MobileSubTabBar<T extends string = string>({
   return (
     <div
       ref={navRef}
+      {...getTablistProps()}
       role="tablist"
       aria-label={ariaLabel}
       className={`${containerCls} ${className}`.trim()}
     >
-      {items.map((item) => {
+      {items.map((item, index) => {
         const isActive = item.id === activeId;
+        const tabProps = getTabProps(item.id, index);
         return (
           <button
             key={item.id}
-            type="button"
-            role="tab"
+            {...tabProps}
             aria-selected={isActive}
             data-active-chip={isActive ? 'true' : undefined}
-            onClick={() => onChange(item.id)}
             className={`${
               layout === 'grid3' ? 'min-w-0 px-2' : 'shrink-0 px-3'
             } inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
