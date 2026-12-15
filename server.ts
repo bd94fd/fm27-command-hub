@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { loadServerConfig, type ServerConfig } from './server/config.ts';
-import { GeminiService } from './server/geminiService.ts';
+import { GeminiService, shutdownAiObservability } from './server/geminiService.ts';
 import { createFm27Router } from './server/routes/fm27Routes.ts';
 import {
   cleanupAllPendingUploadsAndJobs,
@@ -19,6 +19,7 @@ import {
   extractProvidedHubToken,
   verifyHubAccessToken,
 } from './server/middleware/securityGuard.ts';
+import { emitPostHogLog, shutdownPostHogLogs } from './server/posthogLogs.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
 import { buildServerErrorEvent, logServerError } from './server/errorReporting.ts';
 import { redactSensitiveText } from './src/utils/errorRedaction.ts';
@@ -228,6 +229,11 @@ async function startServer() {
 
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`FM27 Command Hub running on http://localhost:${config.port}`);
+    emitPostHogLog('info', 'FM27 Command Hub server started', {
+      port: config.port,
+      node_env: config.nodeEnv,
+      hub_access_token_required: Boolean(config.hubAccessToken),
+    });
   });
 
   warmServerPythonRuntime();
@@ -237,15 +243,19 @@ async function startServer() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`Received ${signal}, shutting down FM27 Command Hub gracefully...`);
+    emitPostHogLog('info', 'FM27 Command Hub server shutting down', { signal });
     const forceTimer = setTimeout(() => {
       process.exit(0);
     }, 8_000);
     forceTimer.unref();
 
     server.close(() => {
-      void cleanupAllPendingUploadsAndJobs().finally(() => {
-        process.exit(0);
-      });
+      void cleanupAllPendingUploadsAndJobs()
+        .finally(() => shutdownAiObservability())
+        .finally(() => shutdownPostHogLogs())
+        .finally(() => {
+          process.exit(0);
+        });
     });
   };
 

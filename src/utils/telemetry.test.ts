@@ -123,6 +123,11 @@ test('initTelemetry initializes PostHog with default host and replay/heatmap opt
         capture_pageleave: true,
         enable_heatmaps: true,
         disable_session_recording: false,
+        capture_exceptions: {
+          capture_unhandled_errors: true,
+          capture_unhandled_rejections: true,
+          capture_console_errors: false,
+        },
       },
     },
   ]);

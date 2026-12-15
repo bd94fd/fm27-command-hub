@@ -37,10 +37,16 @@ export interface PostHogInitOptions {
   capture_pageleave: boolean;
   enable_heatmaps: boolean;
   disable_session_recording: boolean;
+  capture_exceptions: {
+    capture_unhandled_errors: boolean;
+    capture_unhandled_rejections: boolean;
+    capture_console_errors: boolean;
+  };
 }
 
 export interface PostHogClientLike {
   init: (apiKey: string, options?: PostHogInitOptions) => unknown;
+  capture?: (event: string, properties?: Record<string, unknown>) => unknown;
 }
 
 export interface TelemetryLoaders {
@@ -55,6 +61,21 @@ export interface TelemetryInitResult {
 
 let sentryInitialized = false;
 let posthogInitialized = false;
+let posthogClient: PostHogClientLike | null = null;
+
+/**
+ * Capture a product-analytics event. A silent no-op until PostHog has been
+ * configured and initialised, so call sites never need to guard it and
+ * analytics can never break the app's own work.
+ */
+export function captureEvent(event: string, properties?: Record<string, unknown>): void {
+  if (!posthogInitialized || !posthogClient?.capture) return;
+  try {
+    posthogClient.capture(event, properties);
+  } catch {
+    // Analytics must never interrupt the user's action.
+  }
+}
 
 export function normalizeEnvValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -101,7 +122,14 @@ async function initPostHogIfConfigured(
       capture_pageleave: true,
       enable_heatmaps: true,
       disable_session_recording: false,
+      // Error tracking: autocapture uncaught errors and unhandled promise rejections.
+      capture_exceptions: {
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+        capture_console_errors: false,
+      },
     });
+    posthogClient = posthog;
     posthogInitialized = true;
     return true;
   } catch {
@@ -163,4 +191,5 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
 export function resetTelemetryStateForTests(): void {
   sentryInitialized = false;
   posthogInitialized = false;
+  posthogClient = null;
 }

@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
+import { GoogleGenAI as PostHogGoogleGenAI } from '@posthog/ai/gemini';
+import { PostHog } from 'posthog-node';
 import { FALLBACK_GEMINI_MODEL, loadServerConfig, type ServerConfig } from './config.ts';
 
 export const MODEL_DISCOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -237,15 +240,52 @@ export interface GeminiClientLike {
   models: GeminiModelsClient;
 }
 
-export function createGeminiClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({
+// Created lazily: server.ts loads .env (dotenv) after this module is imported.
+// Reuses the project's existing PostHog env names (VITE_POSTHOG_KEY / VITE_POSTHOG_HOST).
+let posthogAiClient: PostHog | null | undefined;
+
+function getPostHogAiClient(): PostHog | null {
+  if (posthogAiClient !== undefined) return posthogAiClient;
+  const token = process.env.VITE_POSTHOG_KEY?.trim();
+  if (!token) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn(
+        'VITE_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_KEY is configured',
+      );
+    }
+    posthogAiClient = null;
+    return null;
+  }
+  posthogAiClient = new PostHog(token, {
+    host: process.env.VITE_POSTHOG_HOST?.trim() || undefined,
+    privacyMode: false,
+  });
+  return posthogAiClient;
+}
+
+/** Flushes buffered AI Observability events on shutdown (bounded wait, never throws). */
+export async function shutdownAiObservability(): Promise<void> {
+  try {
+    await posthogAiClient?.shutdown(3000);
+  } catch {
+    // Analytics must never block or fail shutdown.
+  }
+}
+
+export function createGeminiClient(apiKey: string): GeminiClientLike {
+  const options = {
     apiKey,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
       },
     },
-  });
+  };
+  const posthog = getPostHogAiClient();
+  if (posthog) {
+    return new PostHogGoogleGenAI({ ...options, posthog }) as unknown as GeminiClientLike;
+  }
+  return new GoogleGenAI(options);
 }
 
 interface DiscoveryCacheEntry {
@@ -269,6 +309,8 @@ export class GeminiService {
   private readonly sleep: (ms: number) => Promise<void>;
   private discoveryCache: DiscoveryCacheEntry | null = null;
   private lastUpstreamFailure: UpstreamFailureDiagnostic | null = null;
+  // No conversation id reaches the server, so one server run is one AI session.
+  private readonly aiSessionId = randomUUID();
 
   constructor(options: GeminiServiceOptions = {}) {
     this.config = options.config ?? loadServerConfig();
@@ -447,6 +489,14 @@ export class GeminiService {
     const fallbackModel = this.config.fallbackModel || FALLBACK_GEMINI_MODEL;
     const fastModel = this.getFastModelId();
     const deadline = this.now() + timeoutMs;
+    // One trace per analyst turn: retries and model failovers share it.
+    const aiTraceId = randomUUID();
+    const posthogParams = getPostHogAiClient()
+      ? {
+          posthogTraceId: aiTraceId,
+          posthogProperties: { $ai_session_id: this.aiSessionId },
+        }
+      : {};
 
     const invoke = async (model: string, capDeadline = deadline, isFailover = false) => {
       const remainingMs = Math.min(deadline, capDeadline) - this.now();
@@ -470,6 +520,7 @@ export class GeminiService {
             : resolveThinkingConfig(model, options?.reasoningMode, isFailover);
         const callPromise = client.models.generateContent({
           ...params,
+          ...posthogParams,
           model,
           config: {
             ...baseConfig,

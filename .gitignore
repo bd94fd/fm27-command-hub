@@ -29,3 +29,4 @@ __pycache__/
 # Playwright skill install artifacts
 .agents/skills/*/node_modules/
 .agents/skills/*/package-lock.json
+.env

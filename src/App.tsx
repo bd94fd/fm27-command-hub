@@ -51,6 +51,7 @@ import {
   trackFeatureOpen,
   trackSectionView,
 } from './utils/usageSignals';
+import { captureEvent } from './utils/telemetry';
 import {
   isDeveloperDiagnosticsEnabled,
   setDeveloperDiagnosticsEnabled as writeDeveloperDiagnosticsEnabled,
@@ -477,6 +478,7 @@ export default function App() {
     cancelPendingRestore: persistence.cancelPendingRestore,
     resumeAutosave: persistence.resumeAutosave,
     onCleared: () => {
+      captureEvent('all_data_cleared');
       clearCampaign();
       clearJourneyReport();
       setIsRestoredFromMemory(false);
@@ -490,16 +492,24 @@ export default function App() {
 
   const { isExporting, exportBackup, importBackup } = useBackupTransfer({
     snapshot: snapshotToPersist,
-    onExported: () => showGlobalToast('Campaign JSON backup exported'),
+    onExported: () => {
+      captureEvent('campaign_backup_exported');
+      showGlobalToast('Campaign JSON backup exported');
+    },
     onImport: (imported) => {
+      captureEvent('campaign_backup_restored', {
+        player_count: imported.players.length,
+      });
       restoreBackup(imported);
       setIsRestoredFromMemory(true);
       showGlobalToast(
         `Restored campaign snapshot (${imported.players.length} players)`
       );
     },
-    onImportFailed: () =>
-      emitFeedback({ text: 'Invalid FM27 backup file format.', tone: 'error' }),
+    onImportFailed: () => {
+      captureEvent('campaign_backup_restore_failed');
+      emitFeedback({ text: 'Invalid FM27 backup file format.', tone: 'error' });
+    },
   });
   const handleExportBackup = useCallback(() => {
     trackFeatureOpen('backup_export');
@@ -515,6 +525,7 @@ export default function App() {
   );
 
   const handleAddMatch = (newMatch: MatchLogEntry) => {
+    captureEvent('match_logged', { source: newMatch.source ?? 'MANUAL' });
     setMatches((prev) => [newMatch, ...prev]);
     if (newMatch.date) {
       setSaveDate(newMatch.date);

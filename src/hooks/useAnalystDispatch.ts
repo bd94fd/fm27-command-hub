@@ -47,6 +47,7 @@ import {
 } from '../utils/fmSaveUiHelpers';
 import type { ParsedFmExportResult, ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
 import { hubAuthFetch } from '../utils/hubAuth';
+import { captureEvent } from '../utils/telemetry';
 import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
@@ -429,6 +430,14 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         }
       );
 
+      captureEvent('analyst_prompt_submitted', {
+        reasoning_mode: effectiveReasoningMode,
+        image_count: imagesToSend.length,
+        fm_file_count: fmFilesToSend.length,
+        is_fm_save_import: isFmSaveImportTurn,
+        is_journey_comparison: Boolean(isJourneyComparison),
+      });
+
       const requestPayload = {
         message: finalPrompt,
         history: historyForApi,
@@ -695,6 +704,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       };
 
       updateTurnsForClub(targetClubKey, (prev) => [...prev, assistantTurn]);
+      captureEvent('analyst_response_received', {
+        reasoning_mode: effectiveReasoningMode,
+        player_updates_applied: appliedPlayerNames.length,
+        is_match_result: Boolean(data.isMatchResult),
+      });
       return { status: 'completed' };
     } catch (err: unknown) {
       if (requestAbort?.signal.aborted) {
