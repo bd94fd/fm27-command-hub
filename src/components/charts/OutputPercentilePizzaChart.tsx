@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { DivisionBenchmarks } from '../../types/fmSave';
+import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
   buildPlayerOutputPizzaModel,
   type OutputPizzaBaseline,
@@ -79,6 +80,12 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
   highlightKeys = [],
 }) => {
   const [baseline, setBaseline] = useState<OutputPizzaBaseline>(defaultBaseline);
+  const cohortTablist = useRovingTablist<OutputPizzaBaseline>({
+    items: ['squad', 'position_group'],
+    activeId: baseline,
+    onChange: setBaseline,
+    ariaLabel: 'Output percentile comparison cohort',
+  });
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const highlightSet = useMemo(() => new Set(highlightKeys), [highlightKeys]);
@@ -128,15 +135,11 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
         </div>
 
         <div
-          role="tablist"
-          aria-label="Output percentile comparison cohort"
+          {...cohortTablist.getTablistProps()}
           className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-0.5 gap-0.5 shrink-0"
         >
           <button
-            type="button"
-            role="tab"
-            aria-selected={baseline === 'squad'}
-            onClick={() => setBaseline('squad')}
+            {...cohortTablist.getTabProps('squad', 0)}
             className={`min-h-[38px] sm:min-h-[32px] px-2.5 rounded-lg text-micro font-semibold transition cursor-pointer ${
               baseline === 'squad'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -146,10 +149,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
             Squad
           </button>
           <button
-            type="button"
-            role="tab"
-            aria-selected={baseline === 'position_group'}
-            onClick={() => setBaseline('position_group')}
+            {...cohortTablist.getTabProps('position_group', 1)}
             className={`min-h-[38px] sm:min-h-[32px] px-2.5 rounded-lg text-micro font-semibold transition cursor-pointer ${
               baseline === 'position_group'
                 ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
@@ -161,6 +161,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
         </div>
       </div>
 
+      <div {...cohortTablist.getPanelProps(baseline)} className="space-y-3">
       {model.baselineFallbackReason && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-2xs text-amber-200">
           {model.baselineFallbackReason}
@@ -391,6 +392,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

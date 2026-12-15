@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -511,6 +512,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       </div>
 
       <MobileSubTabBar
+        idPrefix="squad-views"
         ariaLabel="Squad views"
         activeId={viewMode}
         onChange={setViewMode}
@@ -524,6 +526,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       />
     </div>
 
+        <div {...getTabPanelProps('squad-views', viewMode)}>
         {players.length === 0 ? (
         <div className="py-6">
           <EmptyStatePanel
@@ -659,6 +662,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
             setVisibleRowLimit={setVisibleRowLimit}
           />
         )}
+        </div>
       </div>
       {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
       <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />

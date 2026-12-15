@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -328,6 +329,18 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   }, [hasSavedTactic]);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('ST');
   const [pitchLens, setPitchLens] = useState<PitchLensMode>('roles');
+  const pitchLensTabs: readonly { id: PitchLensMode; label: string }[] = [
+    { id: 'roles', label: 'Roles' },
+    { id: 'status', label: 'Status' },
+    { id: 'rest-defense', label: 'Rest Def' },
+    { id: 'form', label: 'Form' },
+  ];
+  const pitchLensTablist = useRovingTablist<PitchLensMode>({
+    items: pitchLensTabs.map((lens) => lens.id),
+    activeId: pitchLens,
+    onChange: setPitchLens,
+    ariaLabel: 'Pitch view lens',
+  });
   const [phaseToggle, setPhaseToggle] = useState<PitchPhaseToggle>('ip');
   const [showMobileSetup, setShowMobileSetup] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
@@ -854,26 +867,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         <div className="lg:col-span-7 space-y-2.5">
           {/* 4-Mode Pitch Lens Bar directly above the grass */}
           <div
-            role="tablist"
-            aria-label="Pitch view lens"
+            {...pitchLensTablist.getTablistProps()}
             className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800"
           >
-            {(
-              [
-                { id: 'roles', label: 'Roles' },
-                { id: 'status', label: 'Status' },
-                { id: 'rest-defense', label: 'Rest Def' },
-                { id: 'form', label: 'Form' },
-              ] as const
-            ).map((lens) => {
+            {pitchLensTabs.map((lens, index) => {
               const active = pitchLens === lens.id;
               return (
                 <button
                   key={lens.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setPitchLens(lens.id)}
+                  {...pitchLensTablist.getTabProps(lens.id, index)}
                   className={`min-h-[40px] sm:min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
@@ -886,7 +888,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })}
           </div>
 
-          <div className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none">
+          <div
+            {...pitchLensTablist.getPanelProps(pitchLens)}
+            className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none"
+          >
             {/* Pitch Markings */}
             <div className="absolute inset-3 border border-emerald-400/25 rounded-lg pointer-events-none">
               <div className="absolute top-1/2 left-0 right-0 h-px bg-emerald-400/25" />
