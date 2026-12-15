@@ -94,6 +94,40 @@ export function isContiguousRangeCovered(
   );
 }
 
+const SAFE_PYTHON_SUBPROCESS_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'LANG',
+  'LC_ALL',
+  'VIRTUAL_ENV',
+  'SSL_CERT_FILE',
+  'SYSTEMROOT',
+] as const;
+
+/**
+ * Builds a minimal, allow-listed environment for Python decoder subprocesses
+ * so server secrets (e.g. GEMINI_API_KEY, HUB_ACCESS_TOKEN) are never exposed
+ * to child processes (CWE-526).
+ */
+export function buildPythonSubprocessEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUNBUFFERED: '1',
+  };
+  for (const key of SAFE_PYTHON_SUBPROCESS_ENV_KEYS) {
+    const value = sourceEnv[key];
+    if (typeof value === 'string' && value.length > 0) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
 interface PendingUploadEntry {
   filePath: string;
   fileHandle: fs.promises.FileHandle | null;
@@ -117,9 +151,10 @@ interface DecodeJobEntry {
   rawPayloadJson?: string;
   rawPayloadPath?: string;
   checkpointStage?: string;
-  checkpointPayloadJson?: string;
+  checkpointPayloadPath?: string;
   checkpointDelivered?: boolean;
   checkpointSeq?: number;
+  jobTempPaths?: Set<string>;
   serverStageTimingsMs?: Record<string, number>;
   error?: string;
   errorCode?: string;
@@ -212,14 +247,22 @@ async function disposePendingUpload(
 
 async function cleanupJobOutputFile(job: DecodeJobEntry): Promise<void> {
   const outPath = job.rawPayloadPath;
+  const cpPath = job.checkpointPayloadPath;
   job.rawPayloadPath = undefined;
   job.rawPayloadJson = undefined;
-  job.checkpointPayloadJson = undefined;
-  if (!outPath) return;
-  activeTempPaths.delete(outPath);
-  await fs.promises.unlink(outPath).catch(() => {
-    // ignore if already removed
-  });
+  job.checkpointPayloadPath = undefined;
+  job.checkpointDelivered = true;
+  const pathsToRemove = [outPath, cpPath].filter((p): p is string => typeof p === 'string');
+  if (pathsToRemove.length === 0) return;
+  await Promise.all(
+    pathsToRemove.map(async (p) => {
+      job.jobTempPaths?.delete(p);
+      activeTempPaths.delete(p);
+      await fs.promises.unlink(p).catch(() => {
+        // ignore if already removed
+      });
+    }),
+  );
 }
 
 /**
@@ -387,6 +430,9 @@ export async function sweepOrphanedTempUploads(
     if (job.rawPayloadPath) {
       activePaths.add(path.resolve(job.rawPayloadPath));
     }
+    if (job.checkpointPayloadPath) {
+      activePaths.add(path.resolve(job.checkpointPayloadPath));
+    }
   }
 
   let names: string[];
@@ -463,7 +509,7 @@ async function detectServerPythonFmsave(forceRefresh = false): Promise<ServerPyt
           '-c',
           'import sys, json, fmsave; print(json.dumps({"py": sys.version.split()[0], "fm": getattr(fmsave, "__version__", "installed")}))',
         ],
-        { timeout: 20_000, maxBuffer: 64 * 1024 },
+        { timeout: 20_000, maxBuffer: 64 * 1024, env: buildPythonSubprocessEnv() },
       );
       const parsed = JSON.parse((stdout || '').trim()) as {
         py?: string;
@@ -616,6 +662,7 @@ function startAsyncNativeFmDecodeJob(
     tmpCheckpointPath,
     `${tmpCheckpointPath}.tmp`,
   ]);
+  job.jobTempPaths = jobTempPaths;
   for (const p of jobTempPaths) {
     activeTempPaths.add(p);
   }
@@ -686,11 +733,7 @@ function startAsyncNativeFmDecodeJob(
     child = spawn(pythonBin, cliArgs, {
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        PYTHONIOENCODING: 'utf-8',
-        PYTHONUNBUFFERED: '1',
-      },
+      env: buildPythonSubprocessEnv(),
     });
   } catch (err: unknown) {
     cleanupTempInputs();
@@ -724,8 +767,16 @@ function startAsyncNativeFmDecodeJob(
   };
 
   const releaseJobBuffers = () => {
-    job.checkpointPayloadJson = undefined;
+    const cpPath = job.checkpointPayloadPath;
+    job.checkpointPayloadPath = undefined;
     job.checkpointDelivered = true;
+    if (cpPath) {
+      jobTempPaths.delete(cpPath);
+      activeTempPaths.delete(cpPath);
+      void fs.promises.unlink(cpPath).catch(() => {
+        // ignore if already removed
+      });
+    }
   };
 
   const finalizeError = (errMessage: string) => {
@@ -805,46 +856,67 @@ function startAsyncNativeFmDecodeJob(
         activeTempPaths.add(stageCpPath);
         activeTempPaths.add(`${stageCpPath}.tmp`);
 
-        let readTargetPath = stageCpPath;
-        void fs.promises
-          .readFile(stageCpPath, 'utf8')
-          .catch((err: NodeJS.ErrnoException) => {
-            if (err && err.code === 'ENOENT') {
-              readTargetPath = tmpCheckpointPath;
-              return fs.promises.readFile(tmpCheckpointPath, 'utf8');
+        void (async () => {
+          let targetPath = stageCpPath;
+          let kept = false;
+          try {
+            try {
+              await fs.promises.access(stageCpPath, fs.constants.R_OK);
+            } catch (err: unknown) {
+              const code = (err as NodeJS.ErrnoException | null)?.code;
+              if (code === 'ENOENT') {
+                targetPath = tmpCheckpointPath;
+                await fs.promises.access(tmpCheckpointPath, fs.constants.R_OK);
+              } else {
+                throw err;
+              }
             }
-            throw err;
-          })
-          .then((rawCp) => {
-            if (settled || job.status !== 'running') return;
-            if ((job.checkpointSeq ?? 0) > cpSeq) return;
-            const trimmedCp = rawCp.trim();
-            if (!trimmedCp) return;
-            // Validate JSON integrity transiently without pinning a parsed V8 object tree in RAM
-            const validated = JSON.parse(trimmedCp) as unknown;
-            if (!validated || typeof validated !== 'object' || Array.isArray(validated)) {
+
+            if (settled || job.status !== 'running' || (job.checkpointSeq ?? 0) > cpSeq) {
               return;
             }
+
+            await validateJsonObjectFileStreaming(targetPath);
+
+            if (settled || job.status !== 'running' || (job.checkpointSeq ?? 0) > cpSeq) {
+              return;
+            }
+
+            const prevCpPath = job.checkpointPayloadPath;
+            if (prevCpPath && prevCpPath !== targetPath) {
+              jobTempPaths.delete(prevCpPath);
+              activeTempPaths.delete(prevCpPath);
+              void fs.promises.unlink(prevCpPath).catch(() => {});
+            }
+
+            jobTempPaths.add(targetPath);
+            activeTempPaths.add(targetPath);
             job.checkpointSeq = cpSeq;
             job.checkpointStage = stageName;
-            job.checkpointPayloadJson = trimmedCp;
+            job.checkpointPayloadPath = targetPath;
             job.checkpointDelivered = false;
             job.updatedAt = Date.now();
-          })
-          .catch(() => {
+            kept = true;
+          } catch {
             // Non-fatal: final payload will still arrive
-          })
-          .finally(() => {
-            activeTempPaths.delete(stageCpPath);
-            activeTempPaths.delete(`${stageCpPath}.tmp`);
-            activeTempPaths.delete(readTargetPath);
-            activeTempPaths.delete(`${readTargetPath}.tmp`);
-            jobTempPaths.delete(stageCpPath);
-            jobTempPaths.delete(`${stageCpPath}.tmp`);
-            jobTempPaths.delete(readTargetPath);
-            jobTempPaths.delete(`${readTargetPath}.tmp`);
-            void fs.promises.unlink(readTargetPath).catch(() => {});
-          });
+          } finally {
+            const stageTmpFile = `${stageCpPath}.tmp`;
+            activeTempPaths.delete(stageTmpFile);
+            jobTempPaths.delete(stageTmpFile);
+            void fs.promises.unlink(stageTmpFile).catch(() => {});
+
+            if (targetPath !== stageCpPath) {
+              activeTempPaths.delete(stageCpPath);
+              jobTempPaths.delete(stageCpPath);
+            }
+
+            if (!kept && job.checkpointPayloadPath !== targetPath) {
+              activeTempPaths.delete(targetPath);
+              jobTempPaths.delete(targetPath);
+              void fs.promises.unlink(targetPath).catch(() => {});
+            }
+          }
+        })();
       }
     }
   });
@@ -870,10 +942,9 @@ function startAsyncNativeFmDecodeJob(
       return;
     }
     clearTimeout(timer);
-    cleanupTempInputs();
     settled = true;
-    job.checkpointPayloadJson = undefined;
-    job.checkpointDelivered = true;
+    releaseJobBuffers();
+    cleanupTempInputs();
 
     // The hosting memory cgroup SIGKILLs the Python child when its limit is hit.
     // Surface that as a 507 so the client falls back to Pyodide/Fast Sync
@@ -1448,15 +1519,47 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
-    if (job.checkpointPayloadJson && !job.checkpointDelivered) {
+    if (typeof job.checkpointPayloadPath === 'string' && !job.checkpointDelivered) {
       const cpStage = job.checkpointStage || 'stage_2_club_core';
-      const cpJson = job.checkpointPayloadJson;
+      const cpPath = job.checkpointPayloadPath;
       job.checkpointDelivered = true;
-      job.checkpointPayloadJson = undefined;
+      job.checkpointPayloadPath = undefined;
+      job.jobTempPaths?.delete(cpPath);
+
+      let unlinked = false;
+      const unlinkCheckpoint = () => {
+        if (unlinked) return;
+        unlinked = true;
+        activeTempPaths.delete(cpPath);
+        void fs.promises.unlink(cpPath).catch(() => {});
+      };
+
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.send(
-        `{"status":"running","progress":${JSON.stringify(job.progress)},"checkpointStage":${JSON.stringify(cpStage)},"checkpointPayload":${cpJson}}`,
+      res.write(
+        `{"status":"running","progress":${JSON.stringify(job.progress)},"checkpointStage":${JSON.stringify(cpStage)},"checkpointPayload":`,
       );
+
+      const readStream = fs.createReadStream(cpPath, {
+        highWaterMark: 64 * 1024,
+      });
+      res.on('close', () => {
+        readStream.destroy();
+        unlinkCheckpoint();
+      });
+      readStream.on('error', () => {
+        unlinkCheckpoint();
+        if (!res.writableEnded) {
+          res.destroy();
+        }
+      });
+      readStream.on('end', () => {
+        unlinkCheckpoint();
+        if (!res.writableEnded) {
+          res.end('}');
+        }
+      });
+      readStream.pipe(res, { end: false });
+      return;
     }
 
     return res.json({

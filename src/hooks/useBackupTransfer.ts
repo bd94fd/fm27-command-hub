@@ -35,7 +35,7 @@ export interface BackupExportDeps {
   loadSaveHistory?: () => Promise<Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>>;
   buildJson?: typeof buildFmStateBackupJson;
   loadTrackedTargets?: typeof loadTrackedScoutTargets;
-  downloadFile?: (json: string, fileName: string) => void;
+  downloadFile?: (json: string, fileName: string) => unknown;
   notifyFeedback?: typeof emitFeedback;
 }
 
@@ -52,14 +52,9 @@ export async function runBackupExport(
         .catch(() => []),
     buildJson = buildFmStateBackupJson,
     loadTrackedTargets = loadTrackedScoutTargets,
-    downloadFile = (json: string, fileName: string) => {
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
+    downloadFile = async (json: string, fileName: string) => {
+      const { downloadTextFile } = await import('../utils/reportDelivery');
+      return downloadTextFile(fileName, json, 'application/json');
     },
     notifyFeedback = emitFeedback,
   } = deps;
@@ -77,7 +72,14 @@ export async function runBackupExport(
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return false;
     }
-    downloadFile(json, backupFileName(current.saveDate));
+    const downloaded = await downloadFile(json, backupFileName(current.saveDate));
+    if (downloaded === false) {
+      notifyFeedback({
+        text: 'Could not export campaign backup. Please try again.',
+        tone: 'error',
+      });
+      return false;
+    }
     onExported();
     return true;
   } catch (err) {

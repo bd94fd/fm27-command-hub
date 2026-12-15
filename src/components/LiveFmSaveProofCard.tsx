@@ -454,7 +454,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
       {showRawInspector && (
         <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
           <div className="text-micro font-mono text-slate-400">
-            Decoded save data (loaded locally in your browser · no hidden CA/PA ratings shown):
+            Decoded save data (loaded locally in your browser):
           </div>
           <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200/90 leading-relaxed whitespace-pre-wrap break-words">
             {JSON.stringify(

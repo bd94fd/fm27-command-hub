@@ -97,6 +97,25 @@ test('runBackupExport emits info toast when no save data exists and succeeds whe
   assert.deepEqual(downloads, [
     { json: '{"version":1}', fileName: 'fm27-hub-backup-11-08-2027.json' },
   ]);
+
+  const failedDownloadNotices: Array<{ text: string; tone?: string }> = [];
+  const failedDownload = await runBackupExport(
+    emptySnapshot(),
+    () => {
+      exportedCount += 1;
+    },
+    {
+      exportStoredJson: async () => '{"version":1}',
+      downloadFile: async () => false,
+      notifyFeedback: (input) => {
+        failedDownloadNotices.push(input);
+        return { id: 3, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+      },
+    }
+  );
+  assert.equal(failedDownload, false);
+  assert.equal(exportedCount, 1);
+  assert.equal(failedDownloadNotices[0]?.tone, 'error');
 });
 
 test('runBackupImportFile calls onImportFailed on FileReader.onerror', () => {

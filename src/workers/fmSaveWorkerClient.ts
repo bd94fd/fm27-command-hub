@@ -1,11 +1,11 @@
-import { FmImportScope, Pass0ExtractionPayload } from '../types/fmSave';
+import { FmImportScope } from '../types/fmSave';
 import { DecodedFmSavePayload, WORKER_CACHE_BUSTER } from '../utils/fmSaveHydrator';
 
 // Worker bundle uses WORKER_CACHE_BUSTER ('?v=39') from fmSaveHydrator.ts
 export const WORKER_INACTIVITY_TIMEOUT_MS = 150_000;
 export const WORKER_HARD_CEILING_MS = 480_000;
 
-export type FmSavePayloadUnion = Pass0ExtractionPayload | DecodedFmSavePayload;
+export type FmSavePayloadUnion = DecodedFmSavePayload;
 
 export interface CheckpointSnapshot<T extends FmSavePayloadUnion = FmSavePayloadUnion> {
   stage: string;
