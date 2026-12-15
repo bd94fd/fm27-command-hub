@@ -18,6 +18,7 @@ import {
   UserMinus,
 } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
+import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
   buildDeepJourneyReport,
@@ -296,7 +297,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   };
 
   if (loading) {
-    return null;
+    return <JourneyPanelSkeleton />;
   }
 
   if (snapshots.length === 0) {

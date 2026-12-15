@@ -23,7 +23,7 @@ import {
   MATCH_DEBRIEF_SCHEMA,
   TACTICAL_CHAT_SCHEMA,
 } from '../schemas.ts';
-import { MAX_CLUB_NAME_CHARS } from '../config.ts';
+import { MAX_CLUB_NAME_CHARS, MAX_COMPACT_PAYLOAD_CHARS } from '../config.ts';
 import { createSecurityGuard } from '../middleware/securityGuard.ts';
 import { buildClientErrorEvent, buildServerErrorEvent, logServerError } from '../errorReporting.ts';
 import {
@@ -385,7 +385,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         },
         null,
         2,
-      ).slice(0, 14_000);
+      ).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
 
       const response = await gemini.generateContent(
         {
@@ -455,7 +455,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
       const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
       const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
-      const compactPayload = JSON.stringify(journeySummary).slice(0, 14000);
+      const compactPayload = JSON.stringify(journeySummary).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
 
       const response = await gemini.generateContent(
         {

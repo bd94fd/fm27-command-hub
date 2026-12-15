@@ -6,6 +6,15 @@
  * not part of the save state blob, so clearing filters can never touch save data.
  */
 
+import {
+  resolveBrowserStorage,
+  type ReadonlyStorage,
+  type WritableStorage,
+} from './browserStorage';
+
+export type { ReadonlyStorage, WritableStorage };
+export { resolveBrowserStorage as browserViewStorage };
+
 export const VIEW_PREFS_KEY = 'fm27_view_prefs_v1';
 export const RECENT_VIEWS_KEY = 'fm27_recent_views_v1';
 export const RECENT_VIEW_LIMIT = 6;
@@ -30,14 +39,6 @@ export interface RecentView {
   href: string;
   label: string;
   visitedAt: number;
-}
-
-export interface ReadonlyStorage {
-  getItem(key: string): string | null;
-}
-
-export interface WritableStorage extends ReadonlyStorage {
-  setItem(key: string, value: string): void;
 }
 
 const isPreferenceKey = (value: string): value is ViewPreferenceKey =>
@@ -154,15 +155,5 @@ export function writeRecentViews(
     storage.setItem(RECENT_VIEWS_KEY, JSON.stringify(views.slice(0, RECENT_VIEW_LIMIT)));
   } catch {
     // ignore
-  }
-}
-
-/** Browser storage, or null when it is unavailable (private mode, tests). */
-export function browserViewStorage(): WritableStorage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
   }
 }

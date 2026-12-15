@@ -10,6 +10,7 @@ import {
   isSuspensionActiveForCompetition,
   type SolvedSlot,
 } from './bestXiSolver';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import type { SquadColumnId, SquadViewPresetId } from './squadViewHelpers';
 
 export interface MobilePitchCoord {
@@ -159,11 +160,6 @@ function isPlayerSurplus(p: PlayerRecord): boolean {
   if (p.status === 'Surplus') return true;
   const promised = p.contractDetails?.promisedPlayingTime || '';
   return /surplus/i.test(promised);
-}
-
-function isGoalkeeperPlayer(p: PlayerRecord): boolean {
-  const pos = (p.position || '').toUpperCase();
-  return pos === 'GK' || pos.startsWith('GK ') || pos.startsWith('GK/');
 }
 
 /**
