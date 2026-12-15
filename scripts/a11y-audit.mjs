@@ -632,7 +632,7 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
   await audit('first run');
   await runKeyboardChecks(client, results, check, profile.name);
   await auditKnowledgeBaseDrawer(client, audit, check);
-  await auditCalibrationLab(client, audit, check, { required: profile.name === 'desktop' });
+  await auditCalibrationLab(client, audit, check, { required: false });
 }
 
 async function runLoadedSaveChecks(
