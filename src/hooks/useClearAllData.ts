@@ -5,7 +5,7 @@
 
 import { useRef, useState } from 'react';
 import { clearPersistedFmState } from '../services/fmStorage';
-import { feedback } from '../utils/feedbackBus';
+import { feedback, type FeedbackTone } from '../utils/feedbackBus';
 
 export interface ClearAllDataOptions {
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
@@ -14,11 +14,14 @@ export interface ClearAllDataOptions {
   resumeAutosave: () => void;
   onCleared: () => void;
   onResetNonce: () => void;
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: FeedbackTone) => void;
 }
 
 export interface ClearAllDataDeps {
   clearPersisted?: () => Promise<void>;
+  clearProgression?: () => Promise<void> | void;
+  clearSaveCache?: () => Promise<void>;
+  clearChatHistory?: () => Promise<void> | void;
   loadClearModules?: () => Promise<
     [
       { clearProgressionArchive: () => void },
@@ -26,14 +29,22 @@ export interface ClearAllDataDeps {
       { clearAllChatHistory: () => void },
     ]
   >;
-  notifyError?: (message: string) => void;
-  scheduleResume?: (resume: () => void) => void;
+  scheduleResume?: (fn: () => void) => void;
+  notifyError?: (text: string) => void;
 }
 
 const CONFIRM_WINDOW_MS = 5000;
 
-export async function executeClearAllData(
-  options: ClearAllDataOptions,
+export async function runClearAllData(
+  callbacks: Pick<
+    ClearAllDataOptions,
+    | 'pauseAutosave'
+    | 'cancelPendingRestore'
+    | 'resumeAutosave'
+    | 'onCleared'
+    | 'onResetNonce'
+    | 'showToast'
+  >,
   deps: ClearAllDataDeps = {}
 ): Promise<boolean> {
   const {
@@ -43,19 +54,22 @@ export async function executeClearAllData(
     onCleared,
     onResetNonce,
     showToast,
-  } = options;
+  } = callbacks;
   const {
     clearPersisted = clearPersistedFmState,
+    clearProgression,
+    clearSaveCache,
+    clearChatHistory,
     loadClearModules = () =>
       Promise.all([
         import('../utils/progressionDiff'),
         import('../services/saveCache'),
         import('../services/chatStorage'),
       ]),
-    notifyError = feedback.error,
     scheduleResume = (fn) => {
       globalThis.setTimeout(fn, 0);
     },
+    notifyError = (text) => feedback.error(text),
   } = deps;
 
   // Block auto-save while the reset is applied, and stop an in-flight IndexedDB
@@ -64,11 +78,17 @@ export async function executeClearAllData(
   cancelPendingRestore();
   try {
     await clearPersisted();
-    const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
-      await loadClearModules();
-    clearProgressionArchive();
-    clearAllChatHistory();
-    await clearAllSaveCache();
+    if (clearProgression && clearSaveCache && clearChatHistory) {
+      await clearProgression();
+      await clearChatHistory();
+      await clearSaveCache();
+    } else {
+      const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
+        await loadClearModules();
+      await (clearProgression ? clearProgression() : clearProgressionArchive());
+      await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
+      await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
+    }
     // A late auto-save IndexedDB write may land after the wipe; clear once more.
     await clearPersisted();
     onCleared();
@@ -76,8 +96,8 @@ export async function executeClearAllData(
     showToast('All saved data and cached snapshots cleared.');
     return true;
   } catch (err) {
-    console.warn('Failed to clear FM27 saved data:', err);
-    notifyError('Could not clear all saved data. Please try again.');
+    console.warn('Failed to clear FM27 data:', err);
+    notifyError('Could not clear saved data. Please try again.');
     return false;
   } finally {
     scheduleResume(resumeAutosave);
@@ -98,6 +118,8 @@ export function useClearAllData({
   showToast,
 }: ClearAllDataOptions) {
   const [confirmResetPending, setConfirmResetPending] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const clearingRef = useRef(false);
   const confirmTimeoutRef = useRef<number | null>(null);
 
   const clearConfirmTimer = () => {
@@ -108,6 +130,8 @@ export function useClearAllData({
   };
 
   const requestClear = async () => {
+    if (clearingRef.current) return;
+
     if (!confirmResetPending) {
       setConfirmResetPending(true);
       clearConfirmTimer();
@@ -118,17 +142,24 @@ export function useClearAllData({
       return;
     }
 
+    clearingRef.current = true;
+    setIsClearing(true);
     setConfirmResetPending(false);
     clearConfirmTimer();
-    await executeClearAllData({
-      pauseAutosave,
-      cancelPendingRestore,
-      resumeAutosave,
-      onCleared,
-      onResetNonce,
-      showToast,
-    });
+    try {
+      await runClearAllData({
+        pauseAutosave,
+        cancelPendingRestore,
+        resumeAutosave,
+        onCleared,
+        onResetNonce,
+        showToast,
+      });
+    } finally {
+      clearingRef.current = false;
+      setIsClearing(false);
+    }
   };
 
-  return { confirmResetPending, requestClear };
+  return { confirmResetPending, isClearing, requestClear };
 }

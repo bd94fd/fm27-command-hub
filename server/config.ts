@@ -1,3 +1,5 @@
+export type TrustProxySetting = boolean | number | string;
+
 export interface ServerConfig {
   port: number;
   nodeEnv: string;
@@ -13,6 +15,7 @@ export interface ServerConfig {
   maxContextChars: number;
   rateLimitWindowMs: number;
   rateLimitMaxRequests: number;
+  trustProxy: TrustProxySetting;
 }
 
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -24,8 +27,36 @@ export const MAX_CONTEXT_CHARS = 18_000; // Matches 15.5k liveAppContext + headr
 export const MAX_CLUB_NAME_CHARS = 200;
 export const MAX_MESSAGE_CHARS = 8_000;
 export const MAX_ACTIVE_SHAPE_CHARS = 100;
+export const MAX_COMPACT_PAYLOAD_CHARS = 14_000;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 60;
+
+/**
+ * Parses the optional TRUST_PROXY env var for Express `app.set('trust proxy', ...)`.
+ * Defaults to `false` (fail-safe for direct deployments) and accepts non-negative
+ * integer hop counts or Express-supported boolean/subnet values.
+ */
+export function parseTrustProxy(rawValue: string | undefined): TrustProxySetting {
+  const trimmed = (rawValue || '').trim();
+  if (!trimmed) {
+    return false;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false') {
+    return false;
+  }
+  if (lower === 'true') {
+    return true;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number.parseInt(trimmed, 10);
+    return Number.isSafeInteger(hops) ? hops : false;
+  }
+  if (/^-\d+$/.test(trimmed)) {
+    return false;
+  }
+  return trimmed;
+}
 
 /**
  * Loads strictly server-side configuration.
@@ -61,5 +92,6 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     maxContextChars: MAX_CONTEXT_CHARS,
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS) || DEFAULT_RATE_LIMIT_MAX_REQUESTS,
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
   };
 }

@@ -251,7 +251,7 @@ export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
  * - Strips trailing unanswered `'user'` turns so appending the current user
  *   turn ALWAYS yields strict `user -> model -> ... -> user` alternation
  * - Caps output to at most `maxTurns` (preserving even-length completed pairs)
- *   and at most `maxTotalChars` combined characters across all retained turns
+ * - Caps total combined history length to `maxTotalChars` while keeping the newest pairs
  */
 export function normalizeTacticalChatHistory(
   history: unknown,
@@ -288,18 +288,16 @@ export function normalizeTacticalChatHistory(
       continue;
     }
 
+    const boundedText = text.length > maxTurnChars ? text.slice(0, maxTurnChars) : text;
     const prev = normalized[normalized.length - 1];
     if (prev && prev.role === role) {
-      if (prev.parts[0].text.length < maxTurnChars) {
-        const combined = `${prev.parts[0].text}\n\n${text}`;
+      if (prev.parts[0].text.length + 2 < maxTurnChars) {
+        const merged = `${prev.parts[0].text}\n\n${boundedText}`;
         prev.parts[0].text =
-          combined.length > maxTurnChars ? combined.slice(0, maxTurnChars) : combined;
+          merged.length > maxTurnChars ? merged.slice(0, maxTurnChars).trimEnd() : merged;
       }
     } else {
-      normalized.push({
-        role,
-        parts: [{ text: text.length > maxTurnChars ? text.slice(0, maxTurnChars) : text }],
-      });
+      normalized.push({ role, parts: [{ text: boundedText }] });
     }
   }
 
@@ -323,20 +321,28 @@ export function normalizeTacticalChatHistory(
     bounded.pop();
   }
 
-  // Enforce combined character budget across retained turns while preserving recent user->model pairs
+  // Enforce total combined history character budget (dropping oldest pairs first)
   let totalChars = bounded.reduce((sum, turn) => sum + turn.parts[0].text.length, 0);
   while (bounded.length > 2 && totalChars > maxTotalChars) {
-    const droppedUser = bounded.shift();
-    const droppedModel = bounded.shift();
-    totalChars -=
-      (droppedUser?.parts[0].text.length ?? 0) + (droppedModel?.parts[0].text.length ?? 0);
+    totalChars -= bounded[0].parts[0].text.length + bounded[1].parts[0].text.length;
+    bounded.splice(0, 2);
   }
 
   if (bounded.length === 2 && totalChars > maxTotalChars) {
-    const userBudget = Math.floor(maxTotalChars / 2);
-    const modelBudget = maxTotalChars - userBudget;
-    bounded[0].parts[0].text = bounded[0].parts[0].text.slice(0, userBudget);
-    bounded[1].parts[0].text = bounded[1].parts[0].text.slice(0, modelBudget);
+    const half = Math.floor(maxTotalChars / 2);
+    const userLen = bounded[0].parts[0].text.length;
+    const modelLen = bounded[1].parts[0].text.length;
+    const userBudget = modelLen <= half ? maxTotalChars - modelLen : half;
+    const modelBudget = userLen <= half ? maxTotalChars - userLen : maxTotalChars - userBudget;
+    if (userLen > userBudget) {
+      bounded[0].parts[0].text = bounded[0].parts[0].text.slice(0, userBudget).trimEnd();
+    }
+    if (modelLen > modelBudget) {
+      bounded[1].parts[0].text = bounded[1].parts[0].text.slice(0, modelBudget).trimEnd();
+    }
+    if (!bounded[0].parts[0].text || !bounded[1].parts[0].text) {
+      return [];
+    }
   }
 
   return bounded;

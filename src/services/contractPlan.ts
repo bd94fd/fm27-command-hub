@@ -1,18 +1,13 @@
+import type { ReadonlyStorage, WritableStorage } from '../utils/browserStorage';
 import type { ContractDecision } from '../utils/contractExpiryCentre';
+
+export type { ReadonlyStorage as ReadableStorage, WritableStorage };
 
 export const CONTRACT_PLAN_STORAGE_KEY = 'fm27_contract_plan_v1';
 export const CONTRACT_PLAN_MAX_CLUBS = 12;
 export const CONTRACT_PLAN_MAX_ROWS = 250;
 
 export type ContractPlanDecisions = Record<string, ContractDecision>;
-
-export interface ReadableStorage {
-  getItem(key: string): string | null;
-}
-
-export interface WritableStorage extends ReadableStorage {
-  setItem(key: string, value: string): void;
-}
 
 interface StoredPlan {
   v: 1;
@@ -63,7 +58,7 @@ export function parseContractPlan(raw: string | null): StoredPlan {
 }
 
 export function readContractPlan(
-  storage: ReadableStorage | null,
+  storage: ReadonlyStorage | null,
   clubKey: string
 ): ContractPlanDecisions {
   if (!storage || !isClubKey(clubKey)) return {};

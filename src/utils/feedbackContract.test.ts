@@ -14,6 +14,7 @@ import {
   UNDO_DURATION_MS,
   type FeedbackMessage,
 } from './feedbackBus';
+import { runClearAllData } from '../hooks/useClearAllData';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -131,6 +132,149 @@ test('failures are reported as errors, not successes', () => {
   const app = read('src/App.tsx');
   assert.match(app, /tone: 'error'/);
   assert.doesNotMatch(app, /showGlobalToast\('Invalid FM27 backup file format\.'\)/);
+  assert.match(app, /showGlobalToast = useCallback\(\(msg: string, tone: FeedbackTone = 'success'\)/);
+  assert.match(app, /emitFeedback\(\{ text: msg, tone \}\)/);
+});
+
+test('ShareReportModal propagates error tone for CSV, PNG, print, oversized link, and clipboard failures', () => {
+  const overlays = read('src/components/shell/AppOverlays.tsx');
+  assert.match(overlays, /onToast: \(message: string, tone\?: FeedbackTone\) => void;/);
+
+  const modal = read('src/components/ShareReportModal.tsx');
+  assert.match(modal, /onToast\?: \(message: string, tone\?: FeedbackTone\) => void;/);
+  assert.match(modal, /notify = \(message: string, tone: FeedbackTone = 'success'\)/);
+  assert.match(modal, /notify\('Could not save the CSV in this browser\.', 'error'\)/);
+  assert.match(modal, /notify\('Could not build the PNG in this browser\.', 'error'\)/);
+  assert.match(modal, /notify\('This browser would not open the print sheet\.', 'error'\)/);
+  assert.match(modal, /notify\('This summary is too large to put in a link\.', 'error'\)/);
+  assert.match(modal, /notify\('Could not copy the link\. Select it below instead\.', 'error'\)/);
+  assert.match(modal, /notify\('Could not copy the link\. Select it instead\.', 'error'\)/);
+});
+
+test('RecruitmentWorkspace delegates controlled shortlist toasts to feedbackBus without a duplicate local toast overlay', () => {
+  const workspace = read('src/components/RecruitmentWorkspace.tsx');
+  assert.doesNotMatch(workspace, /toastMessage/);
+  assert.doesNotMatch(workspace, /const showToast =/);
+  assert.doesNotMatch(workspace, /z-50 flex items-center gap-2 rounded-xl border border-emerald-500\/50/);
+  assert.match(workspace, /if \(onToggleTrackTarget\) \{\s*onToggleTrackTarget\(target\);\s*return;\s*\}/);
+  assert.match(workspace, /feedback\.info\('Compare tray holds up to 3 players — remove one first\.'\)/);
+  assert.match(workspace, /feedback\.success\(`Pinned \$\{target\.name\} as Priority Target`\)/);
+  assert.match(workspace, /feedback\.info\(`Unpinned \$\{target\.name\}`\)/);
+});
+
+test('AppHeader exposes disabled and aria-busy states with Loader2 spinners for Backup and Reset', () => {
+  const app = read('src/App.tsx');
+  assert.match(app, /isExportingBackup=\{isExporting\}/);
+  assert.match(app, /isClearingMemory=\{isClearing\}/);
+
+  const header = read('src/components/shell/AppHeader.tsx');
+  assert.match(header, /isExportingBackup\?: boolean;/);
+  assert.match(header, /isClearingMemory\?: boolean;/);
+  assert.match(header, /disabled=\{isExportingBackup\}/);
+  assert.match(header, /aria-busy=\{isExportingBackup \|\| undefined\}/);
+  assert.match(header, /disabled=\{isClearingMemory\}/);
+  assert.match(header, /aria-busy=\{isClearingMemory \|\| undefined\}/);
+  assert.match(header, /Backing up…/);
+  assert.match(header, /Clearing…/);
+  assert.match(header, /<Loader2/);
+});
+
+test('runClearAllData clears caches on success and always resumes autosave even when storage fails', async () => {
+  let paused = 0;
+  let cancelled = 0;
+  let resumed = 0;
+  let cleared = 0;
+  let resetNonce = 0;
+  const toasts: string[] = [];
+  const errors: string[] = [];
+
+  const ok = await runClearAllData(
+    {
+      pauseAutosave: () => {
+        paused += 1;
+      },
+      cancelPendingRestore: () => {
+        cancelled += 1;
+      },
+      resumeAutosave: () => {
+        resumed += 1;
+      },
+      onCleared: () => {
+        cleared += 1;
+      },
+      onResetNonce: () => {
+        resetNonce += 1;
+      },
+      showToast: (msg) => {
+        toasts.push(msg);
+      },
+    },
+    {
+      clearPersisted: async () => {},
+      clearProgression: () => {},
+      clearSaveCache: async () => {},
+      clearChatHistory: () => {},
+      scheduleResume: (fn) => fn(),
+      notifyError: (msg) => errors.push(msg),
+    }
+  );
+
+  assert.equal(ok, true);
+  assert.equal(paused, 1);
+  assert.equal(cancelled, 1);
+  assert.equal(resumed, 1);
+  assert.equal(cleared, 1);
+  assert.equal(resetNonce, 1);
+  assert.deepEqual(toasts, ['All saved data and cached snapshots cleared.']);
+  assert.deepEqual(errors, []);
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const failErrors: string[] = [];
+    const failed = await runClearAllData(
+      {
+        pauseAutosave: () => {
+          paused += 1;
+        },
+        cancelPendingRestore: () => {
+          cancelled += 1;
+        },
+        resumeAutosave: () => {
+          resumed += 1;
+        },
+        onCleared: () => {
+          cleared += 1;
+        },
+        onResetNonce: () => {
+          resetNonce += 1;
+        },
+        showToast: (msg) => {
+          toasts.push(msg);
+        },
+      },
+      {
+        clearPersisted: async () => {
+          throw new Error('IndexedDB locked');
+        },
+        clearProgression: () => {},
+        clearSaveCache: async () => {},
+        clearChatHistory: () => {},
+        scheduleResume: (fn) => fn(),
+        notifyError: (msg) => {
+          failErrors.push(msg);
+        },
+      }
+    );
+
+    assert.equal(failed, false);
+    assert.equal(resumed, 2, 'resumeAutosave must still run in finally when clearing fails');
+    assert.equal(cleared, 1, 'onCleared must not fire on storage failure');
+    assert.equal(failErrors.length, 1);
+    assert.match(failErrors[0], /Could not clear saved data/i);
+  } finally {
+    console.warn = originalWarn;
+  }
 });
 
 test('autosave persistence failure clears memory badge, shows dismissible storage warning banner with Export Backup, and recovers on save', () => {

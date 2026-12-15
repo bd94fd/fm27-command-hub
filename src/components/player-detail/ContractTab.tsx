@@ -4,6 +4,7 @@
  */
 
 import { formatDynamicCurrency } from '../charts/chartScaleHelpers';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import {
   formatContractClauseSummary,
@@ -388,7 +389,10 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
           ))}
         </div>
         {/* Desktop table (sm:+) */}
-        <div className="hidden sm:block overflow-x-auto">
+        <ScrollableTableRegion
+          label="Career season history"
+          className="hidden sm:block overflow-x-auto"
+        >
           <table className="w-full text-xs text-left text-slate-300">
             <thead className="bg-slate-900/95 text-2xs uppercase text-slate-400">
               <tr>
@@ -417,7 +421,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollableTableRegion>
       </div>
     )}
   </div>

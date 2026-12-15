@@ -10,6 +10,7 @@
  */
 
 import type { RecruitmentTarget } from '../types/fmSave';
+import { resolveBrowserStorage } from './browserStorage';
 import { formatClubMoney } from './clubFinances';
 import { formatWeeklyWage } from './squadViewHelpers';
 
@@ -91,15 +92,6 @@ function parseSingleQuote(raw: unknown): ShortlistAgentQuote | null {
     notes,
     updatedAt,
   };
-}
-
-function resolveBrowserStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function readShortlistAgentQuotes(

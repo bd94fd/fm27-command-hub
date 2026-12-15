@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { executeClearAllData } from './useClearAllData.ts';
+import { runClearAllData } from './useClearAllData.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
   type FeedbackMessage,
 } from '../utils/feedbackBus.ts';
 
-test('executeClearAllData wipes all stores, notifies success, and resumes autosave', async () => {
+test('runClearAllData wipes all stores, notifies success, and resumes autosave', async () => {
   const events: string[] = [];
   const toasts: string[] = [];
 
-  const ok = await executeClearAllData(
+  const ok = await runClearAllData(
     {
       pauseAutosave: () => events.push('pause'),
       cancelPendingRestore: () => events.push('cancelRestore'),
@@ -53,7 +53,7 @@ test('executeClearAllData wipes all stores, notifies success, and resumes autosa
   assert.deepEqual(toasts, ['All saved data and cached snapshots cleared.']);
 });
 
-test('executeClearAllData always resumes autosave and emits an error toast when clearing fails', async () => {
+test('runClearAllData always resumes autosave and emits an error toast when clearing fails', async () => {
   __resetFeedbackBusForTests();
   const feedbackEvents: FeedbackMessage[] = [];
   const off = subscribeFeedback((m) => feedbackEvents.push(m));
@@ -66,7 +66,7 @@ test('executeClearAllData always resumes autosave and emits an error toast when 
     let cleared = false;
     let toastShown = false;
 
-    const ok = await executeClearAllData(
+    const ok = await runClearAllData(
       {
         pauseAutosave: () => {
           paused = true;
@@ -98,21 +98,21 @@ test('executeClearAllData always resumes autosave and emits an error toast when 
     assert.equal(toastShown, false);
     assert.equal(feedbackEvents.length, 1);
     assert.equal(feedbackEvents[0]?.tone, 'error');
-    assert.match(feedbackEvents[0]?.text ?? '', /Could not clear all saved data/i);
+    assert.match(feedbackEvents[0]?.text ?? '', /Could not clear saved data/i);
   } finally {
     console.warn = originalWarn;
     off();
   }
 });
 
-test('executeClearAllData resumes autosave when dynamic module or saveCache wipe rejects', async () => {
+test('runClearAllData resumes autosave when dynamic module or saveCache wipe rejects', async () => {
   const errors: string[] = [];
   let resumed = false;
   const originalWarn = console.warn;
   console.warn = () => {};
 
   try {
-    const ok = await executeClearAllData(
+    const ok = await runClearAllData(
       {
         pauseAutosave: () => {},
         cancelPendingRestore: () => {},
@@ -142,7 +142,7 @@ test('executeClearAllData resumes autosave when dynamic module or saveCache wipe
     assert.equal(ok, false);
     assert.equal(resumed, true);
     assert.equal(errors.length, 1);
-    assert.match(errors[0] ?? '', /Could not clear all saved data/i);
+    assert.match(errors[0] ?? '', /Could not clear saved data/i);
   } finally {
     console.warn = originalWarn;
   }

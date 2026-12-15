@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useRef, type ChangeEvent } from 'react';
+import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import {
   buildFmStateBackupJson,
   exportFmStateBackupJson,
@@ -26,6 +26,7 @@ export interface BackupTransferOptions {
 }
 
 export interface BackupTransfer {
+  isExporting: boolean;
   exportBackup: () => Promise<void>;
   importBackup: (event: ChangeEvent<HTMLInputElement>) => void;
 }
@@ -142,6 +143,23 @@ export function runBackupImportFile(
   reader.readAsText(file);
 }
 
+export function createGuardedAsyncRunner(
+  onBusyChange: (busy: boolean) => void
+): <T>(task: () => Promise<T>) => Promise<T | undefined> {
+  let active = false;
+  return async <T,>(task: () => Promise<T>): Promise<T | undefined> => {
+    if (active) return undefined;
+    active = true;
+    onBusyChange(true);
+    try {
+      return await task();
+    } finally {
+      active = false;
+      onBusyChange(false);
+    }
+  };
+}
+
 /**
  * Campaign backup out and back in. The export reads stored state first and only
  * falls back to the live snapshot when a large save lives in IndexedDB alone.
@@ -152,12 +170,19 @@ export function useBackupTransfer({
   onExported,
   onImportFailed,
 }: BackupTransferOptions): BackupTransfer {
+  const [isExporting, setIsExporting] = useState(false);
+  const runGuardedExportRef = useRef<ReturnType<typeof createGuardedAsyncRunner> | null>(null);
+  if (runGuardedExportRef.current === null) {
+    runGuardedExportRef.current = createGuardedAsyncRunner(setIsExporting);
+  }
   const depsRef = useRef({ snapshot, onImport, onExported, onImportFailed });
   depsRef.current = { snapshot, onImport, onExported, onImportFailed };
 
   const exportBackup = useCallback(async () => {
-    const { snapshot: current, onExported: notify } = depsRef.current;
-    await runBackupExport(current, notify);
+    await runGuardedExportRef.current?.(async () => {
+      const { snapshot: current, onExported: notify } = depsRef.current;
+      await runBackupExport(current, notify);
+    });
   }, []);
 
   const importBackup = useCallback((event: ChangeEvent<HTMLInputElement>) => {
@@ -171,5 +196,5 @@ export function useBackupTransfer({
     event.target.value = '';
   }, []);
 
-  return { exportBackup, importBackup };
+  return { isExporting, exportBackup, importBackup };
 }

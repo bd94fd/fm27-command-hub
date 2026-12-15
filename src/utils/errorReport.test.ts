@@ -151,4 +151,44 @@ describe('error report redaction', () => {
       }
     }
   });
+
+  it('returns false when copying an error report fails or clipboard is unavailable', async () => {
+    const report = buildErrorReport({
+      error: new Error('clipboard failure test'),
+      scope: 'Hub',
+      context: { tab: 'Hub' },
+    });
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    try {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          clipboard: {
+            writeText: async () => {
+              throw new Error('Permission denied');
+            },
+          },
+        },
+      });
+      assert.equal(await copyErrorReport(report), false);
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {},
+      });
+      assert.equal(await copyErrorReport(report), false);
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: undefined,
+      });
+      assert.equal(await copyErrorReport(report), false);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'navigator', originalDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).navigator;
+      }
+    }
+  });
 });
