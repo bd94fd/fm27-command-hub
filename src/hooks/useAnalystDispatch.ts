@@ -624,6 +624,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           venue: mf.venue,
           result: mf.result,
           score: mf.score,
+          ...(mf.formation ? { formation: mf.formation } : {}),
           xGFor: mf.xGFor,
           xGAgainst: mf.xGAgainst,
           possession: mf.possession,

@@ -9,7 +9,7 @@ import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { MatchLogEntry, PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -30,14 +30,22 @@ import {
   loadProgressionArchive,
   type ProgressionSnapshot,
 } from '../utils/progressionDiff';
-import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
+import {
+  FM27_TOUCHLINE_ROLES,
+  evaluateDualPhaseRoles,
+  scoreTouchlineRole,
+} from '../utils/dualPhaseRoleEngine';
 import { evaluatePlayerMetaScore } from '../utils/metaScoreEngine';
 import {
   AvailabilityFilter,
+  EMPTY_SQUAD_NUMERIC_RANGES,
   PersistedColumnMap,
   PositionGroupFilter,
   SQUAD_VIEW_PRESETS,
+  SquadAttributeFilterRule,
   SquadColumnId,
+  SquadNumericRangeFilters,
+  SquadRoleMatchMode,
   SquadSortKey,
   SquadUnitFilter,
   SquadViewPresetId,
@@ -110,12 +118,22 @@ interface SquadAnalyticsTableProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
+  shortlists?: ShortlistRecord[];
+  onCreateShortlist?: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
+  onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
 }
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
   onAskAnalyst,
   onOpenKnowledgeBase,
+  shortlists = [],
+  onCreateShortlist,
+  onAddPlayersToShortlist,
   players,
   matches = [],
   clubName,
@@ -162,6 +180,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const [posFilter, setPosFilter] = useState<PositionGroupFilter>('ALL');
   const [expiryYearFilter, setExpiryYearFilter] = useState<string>('ALL');
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('ALL');
+  const [numericRanges, setNumericRanges] = useState<SquadNumericRangeFilters>(
+    EMPTY_SQUAD_NUMERIC_RANGES,
+  );
+  const [ipRoleFilter, setIpRoleFilter] = useState<string>('ALL');
+  const [oopRoleFilter, setOopRoleFilter] = useState<string>('ALL');
+  const [roleMatchMode, setRoleMatchMode] = useState<SquadRoleMatchMode>('assigned');
+  const [roleFitMinPct, setRoleFitMinPct] = useState<number>(75);
+  const [attributeRules, setAttributeRules] = useState<SquadAttributeFilterRule[]>([]);
   const [sortBy, setSortBy] = useState<SquadSortKey>('position');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -269,6 +295,38 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     return Array.from(years).sort();
   }, [players]);
 
+  const needsIpRoleFit = roleMatchMode === 'fit' && ipRoleFilter !== 'ALL';
+  const needsOopRoleFit = roleMatchMode === 'fit' && oopRoleFilter !== 'ALL';
+
+  const roleFilterFitMaps = useMemo(() => {
+    const ipRoleFitById = new Map<string, number>();
+    const oopRoleFitById = new Map<string, number>();
+    if (!needsIpRoleFit && !needsOopRoleFit) {
+      return { ipRoleFitById, oopRoleFitById };
+    }
+    const ipRoleDef = needsIpRoleFit
+      ? FM27_TOUCHLINE_ROLES.find((r) => r.phase === 'in' && r.name === ipRoleFilter)
+      : undefined;
+    const oopRoleDef = needsOopRoleFit
+      ? FM27_TOUCHLINE_ROLES.find((r) => r.phase === 'out' && r.name === oopRoleFilter)
+      : undefined;
+    for (const p of players) {
+      if (ipRoleDef) {
+        const scored = scoreTouchlineRole(ipRoleDef, p);
+        if (scored && Number.isFinite(scored.fit)) {
+          ipRoleFitById.set(p.id, scored.fit);
+        }
+      }
+      if (oopRoleDef) {
+        const scored = scoreTouchlineRole(oopRoleDef, p);
+        if (scored && Number.isFinite(scored.fit)) {
+          oopRoleFitById.set(p.id, scored.fit);
+        }
+      }
+    }
+    return { ipRoleFitById, oopRoleFitById };
+  }, [players, needsIpRoleFit, needsOopRoleFit, ipRoleFilter, oopRoleFilter]);
+
   const filteredRows = useMemo(
     () =>
       filterAndSortSquadRows(enrichedRows, {
@@ -278,6 +336,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         status: statusFilter,
         expiryYear: expiryYearFilter,
         availability: availabilityFilter,
+        ranges: numericRanges,
+        ipRole: ipRoleFilter,
+        oopRole: oopRoleFilter,
+        roleMatchMode,
+        roleFitMinPct,
+        ipRoleFitById: roleFilterFitMaps.ipRoleFitById,
+        oopRoleFitById: roleFilterFitMaps.oopRoleFitById,
+        attributeRules,
         sortKey: sortBy,
         sortDir,
       }),
@@ -289,6 +355,13 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       statusFilter,
       expiryYearFilter,
       availabilityFilter,
+      numericRanges,
+      ipRoleFilter,
+      oopRoleFilter,
+      roleMatchMode,
+      roleFitMinPct,
+      roleFilterFitMaps,
+      attributeRules,
       sortBy,
       sortDir,
     ],
@@ -314,6 +387,12 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     statusFilter,
     expiryYearFilter,
     availabilityFilter,
+    numericRanges,
+    ipRoleFilter,
+    oopRoleFilter,
+    roleMatchMode,
+    roleFitMinPct,
+    attributeRules,
     sortBy,
     sortDir,
   ]);
@@ -330,6 +409,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     status: statusFilter,
     expiryYear: expiryYearFilter,
     availability: availabilityFilter,
+    ranges: numericRanges,
+    ipRole: ipRoleFilter,
+    oopRole: oopRoleFilter,
+    attributeRules,
   });
 
   const handleSortSelect = (nextKey: SquadSortKey) => {
@@ -372,6 +455,12 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     setStatusFilter('ALL');
     setExpiryYearFilter('ALL');
     setAvailabilityFilter('ALL');
+    setNumericRanges(EMPTY_SQUAD_NUMERIC_RANGES);
+    setIpRoleFilter('ALL');
+    setOopRoleFilter('ALL');
+    setRoleMatchMode('assigned');
+    setRoleFitMinPct(75);
+    setAttributeRules([]);
     setSearch('');
   };
 
@@ -680,6 +769,18 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               availableExpiryYears={availableExpiryYears}
               expiryYearFilter={expiryYearFilter}
               setExpiryYearFilter={setExpiryYearFilter}
+              numericRanges={numericRanges}
+              setNumericRanges={setNumericRanges}
+              ipRoleFilter={ipRoleFilter}
+              setIpRoleFilter={setIpRoleFilter}
+              oopRoleFilter={oopRoleFilter}
+              setOopRoleFilter={setOopRoleFilter}
+              roleMatchMode={roleMatchMode}
+              setRoleMatchMode={setRoleMatchMode}
+              roleFitMinPct={roleFitMinPct}
+              setRoleFitMinPct={setRoleFitMinPct}
+              attributeRules={attributeRules}
+              setAttributeRules={setAttributeRules}
               handleResetFilters={handleResetFilters}
               activePreset={activePreset}
               handleResetPresetColumns={handleResetPresetColumns}
@@ -712,6 +813,10 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               cardMetricColumns={cardMetricColumns}
               handleHeaderSortClick={handleHeaderSortClick}
               setVisibleRowLimit={setVisibleRowLimit}
+              clubName={clubName}
+              shortlists={shortlists}
+              onCreateShortlist={onCreateShortlist}
+              onAddPlayersToShortlist={onAddPlayersToShortlist}
             />
           )}
         </div>

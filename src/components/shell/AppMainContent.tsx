@@ -170,6 +170,7 @@ export interface AppMainContentProps {
   onPanelChange: (panel: HubPanel) => void;
   onJourneyReportChange: (report: DeepJourneyReport | null) => void;
   onUpdateSaveDate: (date: string) => void;
+  onApplyExportMetadata?: ComponentProps<typeof AutoSyncWorkspace>['onApplyExportMetadata'];
   onClearPendingPrompt: () => void;
   onClearExternalFmFile: () => void;
   onToggleMobileDetails: () => void;
@@ -177,6 +178,8 @@ export interface AppMainContentProps {
   onSelectStaff: (staff: StaffRecord | null) => void;
   onBusyStateChange: ComponentProps<typeof AutoSyncWorkspace>['onBusyStateChange'];
   onAddMatch: ComponentProps<typeof AutoSyncWorkspace>['onAddMatch'];
+  onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
+  onDeleteMatch?: (matchId: string) => void;
   onApplyPlayerUpdates: ComponentProps<typeof AutoSyncWorkspace>['onApplyPlayerUpdates'];
   onBulkMergePlayers: ComponentProps<typeof AutoSyncWorkspace>['onBulkMergePlayers'];
   onApplyDecodedFmSave: ComponentProps<typeof AutoSyncWorkspace>['onApplyDecodedFmSave'];
@@ -198,12 +201,18 @@ export interface AppMainContentProps {
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
+  onSetTargetsTrackedBulk?: ComponentProps<typeof RecruitmentWorkspace>['onSetTargetsTrackedBulk'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
   onDeleteCase: ComponentProps<typeof RecruitmentWorkspace>['onDeleteCase'];
   onCreateShortlist: ComponentProps<typeof RecruitmentWorkspace>['onCreateShortlist'];
   onDeleteShortlist: ComponentProps<typeof RecruitmentWorkspace>['onDeleteShortlist'];
+  onAddToShortlist?: ComponentProps<typeof RecruitmentWorkspace>['onAddToShortlist'];
+  onAddPlayersToShortlist?: ComponentProps<typeof RecruitmentWorkspace>['onAddPlayersToShortlist'];
   onRemoveFromShortlist: ComponentProps<typeof RecruitmentWorkspace>['onRemoveFromShortlist'];
+  onRemovePlayersFromShortlist?: ComponentProps<
+    typeof RecruitmentWorkspace
+  >['onRemovePlayersFromShortlist'];
 }
 
 export function AppMainContent(props: AppMainContentProps) {
@@ -261,6 +270,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onPanelChange,
     onJourneyReportChange,
     onUpdateSaveDate,
+    onApplyExportMetadata,
     onClearPendingPrompt,
     onClearExternalFmFile,
     onToggleMobileDetails: _onToggleMobileDetails,
@@ -268,6 +278,8 @@ export function AppMainContent(props: AppMainContentProps) {
     onSelectStaff,
     onBusyStateChange,
     onAddMatch,
+    onUpdateMatch,
+    onDeleteMatch,
     onApplyPlayerUpdates,
     onBulkMergePlayers,
     onApplyDecodedFmSave,
@@ -287,12 +299,16 @@ export function AppMainContent(props: AppMainContentProps) {
     developerDiagnosticsEnabled = false,
     onOpenCalibrationLab,
     onToggleTrackTarget,
+    onSetTargetsTrackedBulk,
     onAddCase,
     onUpdateCase,
     onDeleteCase,
     onCreateShortlist,
     onDeleteShortlist,
+    onAddToShortlist,
+    onAddPlayersToShortlist,
     onRemoveFromShortlist,
+    onRemovePlayersFromShortlist,
   } = props;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
@@ -431,6 +447,7 @@ export function AppMainContent(props: AppMainContentProps) {
       <ClubBaselineStrip
         activeTab={activeTab}
         hubPanel={hubPanel}
+        clubName={clubName}
         hydrated={hydratedFmSave}
         hasSave={hasSave}
         saveDate={saveDate}
@@ -471,7 +488,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 getLatestJourneyReportAsync={getLatestJourneyReportAsync}
                 snapshotResetNonce={snapshotResetNonce}
                 currentSaveDate={saveDate}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubName={clubName}
                 managerName={managerName}
                 nextFixture={nextFixture}
                 leagueStandingSub={leagueStandingSub}
@@ -484,6 +501,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 liveGovernance={liveGovernance}
                 liveLastMatchTactic={liveLastMatchTactic}
                 onUpdateSaveDate={onUpdateSaveDate}
+                onApplyExportMetadata={onApplyExportMetadata}
                 onAddMatch={onAddMatch}
                 onApplyPlayerUpdates={onApplyPlayerUpdates}
                 onBulkMergePlayers={onBulkMergePlayers}
@@ -574,6 +592,9 @@ export function AppMainContent(props: AppMainContentProps) {
                   hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length
                 }
                 onSelectPlayer={onSelectPlayer}
+                shortlists={shortlists}
+                onCreateShortlist={onCreateShortlist}
+                onAddPlayersToShortlist={onAddPlayersToShortlist}
               />
             </Suspense>
           </AppErrorBoundary>
@@ -614,6 +635,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 }
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
+                onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
                 onAskAnalyst={onAskAnalystPrompt}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 onAddCase={onAddCase}
@@ -621,7 +643,10 @@ export function AppMainContent(props: AppMainContentProps) {
                 onDeleteCase={onDeleteCase}
                 onCreateShortlist={onCreateShortlist}
                 onDeleteShortlist={onDeleteShortlist}
+                onAddToShortlist={onAddToShortlist}
+                onAddPlayersToShortlist={onAddPlayersToShortlist}
                 onRemoveFromShortlist={onRemoveFromShortlist}
+                onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
               />
             </Suspense>
@@ -653,6 +678,8 @@ export function AppMainContent(props: AppMainContentProps) {
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
                 matches={matches}
+                onUpdateMatch={onUpdateMatch}
+                onDeleteMatch={onDeleteMatch}
                 liveLeagueRecord={hydratedFmSave?.leagueRecordLabel || null}
                 liveSaveFileName={
                   hydratedFmSave?.decodedPayload?.meta?.fileName ||

@@ -309,3 +309,20 @@ test('R96: buildMatchLog detects wentToExtraTime from playerMatchStats >= 100 mi
   assert.equal(genk?.wentToExtraTime, undefined);
   assert.equal(anderlecht?.wentToExtraTime, true);
 });
+
+test('R220: user-assigned formation tags survive .fm save merges while new .fm matches leave formation unset', () => {
+  const { matches } = buildMatchLog({
+    decoded: decodedWith(
+      withFillers(played({ opponent: 'Club Brugge', score: '2-1', xGFor: 1.9, xGAgainst: 0.8 })),
+    ),
+    currentMatches: [logEntry({ formation: '4-3-3 DM Wide' })],
+  });
+
+  const merged = matches.find((m) => m.id === 'match-1');
+  assert.ok(merged);
+  assert.equal(merged.formation, '4-3-3 DM Wide');
+
+  const newlyHydrated = matches.find((m) => m.opponent === 'Filler One');
+  assert.ok(newlyHydrated);
+  assert.equal(newlyHydrated.formation, undefined);
+});

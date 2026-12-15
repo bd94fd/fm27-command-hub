@@ -34,6 +34,7 @@ function referenceRestore(current: CampaignState, saved: FmHubPersistedState): C
   if (saved.leagueStandingSub) next.leagueStandingSub = saved.leagueStandingSub;
   if (saved.wageSpend) next.wageSpend = saved.wageSpend;
   if (saved.balance) next.balance = saved.balance;
+  if (saved.clubName) next.clubName = saved.clubName;
   if (saved.hydratedFmSave) next.hydratedFmSave = saved.hydratedFmSave;
   if (saved.activeShape) next.activeShape = saved.activeShape;
   const hasByShape =
@@ -89,6 +90,7 @@ function referenceBackup(current: CampaignState, imported: FmHubPersistedState):
   next.leagueStandingSub = imported.leagueStandingSub;
   next.wageSpend = imported.wageSpend;
   next.balance = imported.balance;
+  next.clubName = imported.clubName;
   next.hydratedFmSave = imported.hydratedFmSave;
   if (imported.activeShape) next.activeShape = imported.activeShape;
   const importedByShape =
@@ -137,6 +139,7 @@ const current: CampaignState = {
   leagueStandingSub: '4th',
   wageSpend: '£10K',
   balance: '£900K',
+  clubName: 'Current FC',
   hydratedFmSave: save('Current FC'),
   activeShape: '4-3-3 DM Wide',
   customSlots: [{ slot: 'ST' }] as unknown as CampaignState['customSlots'],

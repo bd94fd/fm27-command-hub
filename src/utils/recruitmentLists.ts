@@ -39,8 +39,10 @@ export function appendShortlist(
   description: string,
   id: string,
   createdAt: string,
+  initialPlayerIds: readonly string[] = [],
 ): ShortlistRecord[] {
-  return [{ id, name, description, playerIds: [], createdAt }, ...shortlists];
+  const playerIds = Array.from(new Set(initialPlayerIds.filter(Boolean)));
+  return [{ id, name, description, playerIds, createdAt }, ...shortlists];
 }
 
 export function removeShortlist(
@@ -72,4 +74,39 @@ export function removePlayerFromShortlist(
       ? { ...list, playerIds: list.playerIds.filter((id) => id !== playerId) }
       : list,
   );
+}
+
+export function addPlayersToShortlist(
+  shortlists: readonly ShortlistRecord[],
+  shortlistId: string,
+  playerIds: readonly string[],
+): ShortlistRecord[] {
+  if (playerIds.length === 0) return [...shortlists];
+  return shortlists.map((list) => {
+    if (list.id !== shortlistId) return list;
+    const existing = new Set(list.playerIds);
+    const additions: string[] = [];
+    for (const id of playerIds) {
+      if (id && !existing.has(id)) {
+        existing.add(id);
+        additions.push(id);
+      }
+    }
+    if (additions.length === 0) return list;
+    return { ...list, playerIds: [...list.playerIds, ...additions] };
+  });
+}
+
+export function removePlayersFromShortlist(
+  shortlists: readonly ShortlistRecord[],
+  shortlistId: string,
+  playerIds: readonly string[],
+): ShortlistRecord[] {
+  if (playerIds.length === 0) return [...shortlists];
+  const toRemove = new Set(playerIds);
+  return shortlists.map((list) => {
+    if (list.id !== shortlistId) return list;
+    const nextIds = list.playerIds.filter((id) => !toRemove.has(id));
+    return nextIds.length === list.playerIds.length ? list : { ...list, playerIds: nextIds };
+  });
 }

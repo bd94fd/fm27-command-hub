@@ -68,9 +68,58 @@ test('a file the app cannot read is named in the message instead of being ignore
 
   assert.equal(
     captured.errors.filter((entry) => entry !== null).at(-1),
-    'Unsupported file "notes.pdf". Drop a .fm save file or screenshot image.',
+    'Unsupported file "notes.pdf". Drop a .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot image.',
   );
   assert.equal(captured.offline.at(-1), null);
+});
+
+test('R223: structured view export enriches FM_EXPORT badge and forwards club, date, and weekly wage metadata', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const attached: Array<{ badgeLabel: string; kind: string }> = [];
+  const metaUpdates: Array<{
+    clubName: string | null;
+    detectedDate: string | null;
+    weeklyWageTotal: number | null;
+  }> = [];
+
+  const csvContent = [
+    'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin',
+    'Alex Mercer,ST (C),KVV Zelzate,"£1,200 p/w",14,13,11,15',
+    'Lukas Weber,M (C),KVV Zelzate,€52K p/a,12,15,14,10',
+  ].join('\n');
+  const csvFile = new File([csvContent], 'squad-view.csv', { type: 'text/csv' });
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async (parsedPlayers) => {
+        const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter.ts');
+        return mergeParsedPlayersIntoSquad([], parsedPlayers);
+      },
+      onApplyExportMetadata: (meta) => {
+        metaUpdates.push(meta);
+      },
+      setAttachedFmFiles: (updater) => {
+        const next = typeof updater === 'function' ? updater([]) : updater;
+        for (const item of next) {
+          attached.push({ badgeLabel: item.badgeLabel, kind: item.kind });
+        }
+      },
+    }),
+  );
+
+  await ingest([csvFile]);
+
+  assert.equal(captured.errors.filter(Boolean).length, 0);
+  assert.equal(attached.length, 1);
+  assert.equal(attached[0].kind, 'FM_EXPORT');
+  assert.equal(attached[0].badgeLabel, 'squad-view.csv (2 players · 4/47 attrs · wages synced)');
+  assert.deepEqual(metaUpdates, [
+    {
+      clubName: 'KVV Zelzate',
+      detectedDate: null,
+      weeklyWageTotal: 2200,
+    },
+  ]);
 });
 
 test('an empty drop changes nothing', async () => {

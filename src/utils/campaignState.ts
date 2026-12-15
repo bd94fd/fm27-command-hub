@@ -44,6 +44,7 @@ export interface CampaignState {
   leagueStandingSub: string;
   wageSpend: string;
   balance: string;
+  clubName?: string;
   hydratedFmSave: HydratedSaveState | null;
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
@@ -220,6 +221,7 @@ export function initialCampaignState(): CampaignState {
     leagueStandingSub: '--',
     wageSpend: EMPTY_CLUB_META.wageSpend,
     balance: EMPTY_CLUB_META.balance,
+    clubName: undefined,
     hydratedFmSave: null,
     activeShape: DEFAULT_ACTIVE_SHAPE,
     customSlots: [],
@@ -302,6 +304,7 @@ export function restorePersistedCampaign(
     leagueStandingSub: saved.leagueStandingSub || current.leagueStandingSub,
     wageSpend: saved.wageSpend || current.wageSpend,
     balance: saved.balance || current.balance,
+    clubName: saved.clubName || current.clubName,
     hydratedFmSave: saved.hydratedFmSave || current.hydratedFmSave,
     activeShape: nextShape,
     customSlots: nextCustomSlots,
@@ -365,6 +368,7 @@ export function campaignFromBackup(
     leagueStandingSub: imported.leagueStandingSub,
     wageSpend: imported.wageSpend,
     balance: imported.balance,
+    clubName: imported.clubName,
     hydratedFmSave: imported.hydratedFmSave,
     activeShape: nextShape,
     customSlots: nextCustomSlots,
@@ -399,7 +403,7 @@ export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTarge
     leagueStandingSub: state.leagueStandingSub,
     wageSpend: state.wageSpend,
     balance: state.balance,
-    clubName: state.hydratedFmSave?.decodedPayload?.meta?.clubName,
+    clubName: state.hydratedFmSave?.decodedPayload?.meta?.clubName || state.clubName,
     players: state.players,
     matches: state.matches,
     staff: state.staff,

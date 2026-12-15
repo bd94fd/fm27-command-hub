@@ -138,6 +138,7 @@ export function buildMatchLog({
         competition: nextComp,
         score: safeScore,
         result: pm.result,
+        ...(existing.formation ? { formation: existing.formation } : {}),
         wentToExtraTime: wentToExtraTime ?? existing.wentToExtraTime,
         xGFor: existing.xGFor ?? enrichedXgFor,
         xGAgainst: existing.xGAgainst ?? enrichedXgAgainst,

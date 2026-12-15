@@ -55,6 +55,7 @@ export interface CampaignStateOwner {
   setLeagueStandingSub: Dispatch<SetStateAction<string>>;
   setWageSpend: Dispatch<SetStateAction<string>>;
   setBalance: Dispatch<SetStateAction<string>>;
+  setClubName: Dispatch<SetStateAction<string | undefined>>;
   setHydratedFmSave: Dispatch<SetStateAction<HydratedSaveState | null>>;
   setActiveShape: Dispatch<SetStateAction<FormationPresetKey>>;
   setCustomSlots: Dispatch<SetStateAction<PersistedCustomSlot[]>>;
@@ -89,6 +90,7 @@ export function useCampaignState(): CampaignStateOwner {
   const [leagueStandingSub, setLeagueStandingSub] = useState<string>(opening.leagueStandingSub);
   const [wageSpend, setWageSpend] = useState<string>(opening.wageSpend);
   const [balance, setBalance] = useState<string>(opening.balance);
+  const [clubName, setClubName] = useState<string | undefined>(opening.clubName);
   const [hydratedFmSave, setHydratedFmSave] = useState<HydratedSaveState | null>(
     opening.hydratedFmSave,
   );
@@ -120,6 +122,7 @@ export function useCampaignState(): CampaignStateOwner {
       leagueStandingSub,
       wageSpend,
       balance,
+      clubName,
       hydratedFmSave,
       activeShape,
       customSlots,
@@ -141,6 +144,7 @@ export function useCampaignState(): CampaignStateOwner {
       leagueStandingSub,
       wageSpend,
       balance,
+      clubName,
       hydratedFmSave,
       activeShape,
       customSlots,
@@ -253,6 +257,7 @@ export function useCampaignState(): CampaignStateOwner {
     setLeagueStandingSub(next.leagueStandingSub);
     setWageSpend(next.wageSpend);
     setBalance(next.balance);
+    setClubName(next.clubName);
     setHydratedFmSave(next.hydratedFmSave);
     setActiveShapeRaw(next.activeShape);
     setCustomSlotsRaw(next.customSlots);
@@ -294,6 +299,7 @@ export function useCampaignState(): CampaignStateOwner {
         leagueStandingSub,
         wageSpend,
         balance,
+        clubName,
         hydratedFmSave,
         activeShape,
         customSlots,
@@ -314,6 +320,7 @@ export function useCampaignState(): CampaignStateOwner {
       leagueStandingSub,
       wageSpend,
       balance,
+      clubName,
       hydratedFmSave,
       activeShape,
       customSlots,
@@ -342,6 +349,7 @@ export function useCampaignState(): CampaignStateOwner {
     setLeagueStandingSub,
     setWageSpend,
     setBalance,
+    setClubName,
     setHydratedFmSave,
     setActiveShape,
     setCustomSlots,

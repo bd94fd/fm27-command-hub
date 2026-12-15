@@ -12,10 +12,12 @@ import { feedback } from '../utils/feedbackBus';
 import { saveTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { buildScoutTargetFromPlayer } from '../utils/scoutTargetFromPlayer';
 import {
+  addPlayersToShortlist as addPlayersToList,
   addPlayerToShortlist as addPlayerToList,
   appendRecruitmentCase,
   appendShortlist,
   patchRecruitmentCase,
+  removePlayersFromShortlist as removePlayersFromList,
   removePlayerFromShortlist as removePlayerFromList,
   removeRecruitmentCase,
   removeShortlist,
@@ -42,11 +44,18 @@ export interface RecruitmentActions {
   trackPlayer: (player: PlayerRecord) => void;
   updateCase: (id: string, patch: Partial<RecruitmentCase>) => void;
   deleteCase: (id: string) => void;
-  createShortlist: (name: string, description: string) => void;
+  createShortlist: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
   deleteShortlist: (id: string) => void;
   addPlayerToShortlist: (shortlistId: string, playerId: string) => void;
+  addPlayersToShortlist: (shortlistId: string, playerIds: readonly string[]) => void;
   removePlayerFromShortlist: (shortlistId: string, playerId: string) => void;
+  removePlayersFromShortlist: (shortlistId: string, playerIds: readonly string[]) => void;
   toggleTrackTarget: (target: RecruitmentTarget) => boolean;
+  setTargetsTrackedBulk: (targets: readonly RecruitmentTarget[], track: boolean) => void;
   toggleTrackPlayerFromModal: (player: PlayerRecord) => void;
 }
 
@@ -73,10 +82,150 @@ export function undoShortlistRemoval(
   return saved;
 }
 
+export function deleteCaseWithUndo(
+  previous: RecruitmentCase[],
+  id: string,
+  setRecruitmentCases: (next: RecruitmentCase[]) => void,
+): RecruitmentCase[] {
+  const target = previous.find((entry) => entry.id === id);
+  const next = removeRecruitmentCase(previous, id);
+  if (!target) return next;
+  setRecruitmentCases(next);
+  feedback.undo(`Deleted recruitment case for ${target.playerName}`, () => {
+    setRecruitmentCases(previous);
+  });
+  return next;
+}
+
+export function deleteShortlistWithUndo(
+  previous: ShortlistRecord[],
+  id: string,
+  setShortlists: (next: ShortlistRecord[]) => void,
+): ShortlistRecord[] {
+  const target = previous.find((list) => list.id === id);
+  const next = removeShortlist(previous, id);
+  if (!target) return next;
+  setShortlists(next);
+  feedback.undo(`Deleted shortlist "${target.name}"`, () => {
+    setShortlists(previous);
+  });
+  return next;
+}
+
+export function removePlayerFromShortlistWithUndo(
+  previous: ShortlistRecord[],
+  shortlistId: string,
+  playerId: string,
+  setShortlists: (next: ShortlistRecord[]) => void,
+): ShortlistRecord[] {
+  const list = previous.find((entry) => entry.id === shortlistId);
+  if (!list || !list.playerIds.includes(playerId)) return previous;
+  const next = removePlayerFromList(previous, shortlistId, playerId);
+  setShortlists(next);
+  feedback.undo(`Removed player from "${list.name}"`, () => {
+    setShortlists(previous);
+  });
+  return next;
+}
+
+export function removePlayersFromShortlistWithUndo(
+  previous: ShortlistRecord[],
+  shortlistId: string,
+  playerIds: readonly string[],
+  setShortlists: (next: ShortlistRecord[]) => void,
+): ShortlistRecord[] {
+  const list = previous.find((entry) => entry.id === shortlistId);
+  if (!list || playerIds.length === 0) return previous;
+  const toRemove = new Set(playerIds);
+  const removedCount = list.playerIds.filter((id) => toRemove.has(id)).length;
+  if (removedCount === 0) return previous;
+  const next = removePlayersFromList(previous, shortlistId, playerIds);
+  setShortlists(next);
+  const noun = removedCount === 1 ? 'player' : 'players';
+  feedback.undo(`Removed ${removedCount} ${noun} from "${list.name}"`, () => {
+    setShortlists(previous);
+  });
+  return next;
+}
+
+export function setTargetsTrackedBulkWithUndo(
+  previous: RecruitmentTarget[],
+  targets: readonly RecruitmentTarget[],
+  track: boolean,
+  setTrackedTargets: (next: RecruitmentTarget[]) => void,
+  deps: ShortlistUndoDeps = {},
+): RecruitmentTarget[] {
+  if (targets.length === 0) return previous;
+  const { saveTargets = saveTrackedScoutTargets, notifyError = feedback.error } = deps;
+  const keyOf = (t: RecruitmentTarget) =>
+    t.uid > 0 ? `uid:${t.uid}` : `name:${t.name.trim().toLowerCase()}`;
+
+  let next: RecruitmentTarget[];
+  let changedCount = 0;
+
+  if (track) {
+    const existingKeys = new Set(previous.map(keyOf));
+    const additions: RecruitmentTarget[] = [];
+    for (const target of targets) {
+      const k = keyOf(target);
+      if (!existingKeys.has(k)) {
+        existingKeys.add(k);
+        additions.push(target);
+      }
+    }
+    changedCount = additions.length;
+    if (changedCount === 0) return previous;
+    next = [...additions, ...previous];
+  } else {
+    const removeKeys = new Set(targets.map(keyOf));
+    next = previous.filter((entry) => !removeKeys.has(keyOf(entry)));
+    changedCount = previous.length - next.length;
+    if (changedCount === 0) return previous;
+  }
+
+  setTrackedTargets(next);
+  const saved = saveTargets(next);
+  if (!saved) {
+    notifyError('Updated pinned targets in memory, but could not save to browser storage.');
+  }
+
+  const noun = changedCount === 1 ? 'target' : 'targets';
+  if (track) {
+    feedback.success(`Pinned ${changedCount} ${noun}`);
+  } else {
+    feedback.undo(`Unpinned ${changedCount} ${noun}`, () => {
+      undoShortlistRemoval(previous, setTrackedTargets, deps);
+    });
+  }
+  return next;
+}
+
+export function addPlayersToShortlistWithFeedback(
+  previous: ShortlistRecord[],
+  shortlistId: string,
+  playerIds: readonly string[],
+  setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>>,
+): number {
+  const list = previous.find((entry) => entry.id === shortlistId);
+  if (!list || playerIds.length === 0) return 0;
+  const existing = new Set(list.playerIds);
+  const uniqueNewIds = new Set(playerIds.filter((id) => Boolean(id) && !existing.has(id)));
+  const newCount = uniqueNewIds.size;
+  setShortlists((prev) => addPlayersToList(prev, shortlistId, playerIds));
+  if (newCount > 0) {
+    const noun = newCount === 1 ? 'player' : 'players';
+    feedback.success(`Added ${newCount} ${noun} to "${list.name}"`);
+  } else {
+    feedback.info(`Selected players are already in "${list.name}"`);
+  }
+  return newCount;
+}
+
 export function useRecruitmentState(options: UseRecruitmentStateOptions): RecruitmentActions {
   const {
     recruitmentCases,
     setRecruitmentCases,
+    shortlists,
     setShortlists,
     trackedTargets,
     setTrackedTargets,
@@ -94,26 +243,75 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     setRecruitmentCases((prev) => patchRecruitmentCase(prev, id, patch, new Date().toISOString()));
   };
 
-  const deleteCase = (id: string) => {
-    setRecruitmentCases((prev) => removeRecruitmentCase(prev, id));
-  };
+  const deleteCase = useCallback(
+    (id: string) => {
+      deleteCaseWithUndo(recruitmentCases, id, setRecruitmentCases);
+    },
+    [recruitmentCases, setRecruitmentCases],
+  );
 
-  const createShortlist = (name: string, description: string) => {
-    const id = `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setShortlists((prev) => appendShortlist(prev, name, description, id, new Date().toISOString()));
-  };
+  const createShortlist = useCallback(
+    (name: string, description: string, initialPlayerIds?: readonly string[]) => {
+      const trimmedName = name.trim();
+      if (!trimmedName) return;
+      const id = `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const uniqueInitial = initialPlayerIds
+        ? Array.from(new Set(initialPlayerIds.filter(Boolean)))
+        : [];
+      setShortlists((prev) =>
+        appendShortlist(
+          prev,
+          trimmedName,
+          description.trim(),
+          id,
+          new Date().toISOString(),
+          uniqueInitial,
+        ),
+      );
+      if (uniqueInitial.length > 0) {
+        const noun = uniqueInitial.length === 1 ? 'player' : 'players';
+        feedback.success(`Created "${trimmedName}" with ${uniqueInitial.length} ${noun}`);
+      } else {
+        feedback.success(`Created shortlist "${trimmedName}"`);
+      }
+    },
+    [setShortlists],
+  );
 
-  const deleteShortlist = (id: string) => {
-    setShortlists((prev) => removeShortlist(prev, id));
-  };
+  const deleteShortlist = useCallback(
+    (id: string) => {
+      deleteShortlistWithUndo(shortlists, id, setShortlists);
+    },
+    [shortlists, setShortlists],
+  );
 
-  const addPlayerToShortlist = (shortlistId: string, playerId: string) => {
-    setShortlists((prev) => addPlayerToList(prev, shortlistId, playerId));
-  };
+  const addPlayerToShortlist = useCallback(
+    (shortlistId: string, playerId: string) => {
+      setShortlists((prev) => addPlayerToList(prev, shortlistId, playerId));
+    },
+    [setShortlists],
+  );
 
-  const removePlayerFromShortlist = (shortlistId: string, playerId: string) => {
-    setShortlists((prev) => removePlayerFromList(prev, shortlistId, playerId));
-  };
+  const addPlayersToShortlist = useCallback(
+    (shortlistId: string, playerIds: readonly string[]) => {
+      addPlayersToShortlistWithFeedback(shortlists, shortlistId, playerIds, setShortlists);
+    },
+    [shortlists, setShortlists],
+  );
+
+  const removePlayerFromShortlist = useCallback(
+    (shortlistId: string, playerId: string) => {
+      removePlayerFromShortlistWithUndo(shortlists, shortlistId, playerId, setShortlists);
+    },
+    [shortlists, setShortlists],
+  );
+
+  const removePlayersFromShortlist = useCallback(
+    (shortlistId: string, playerIds: readonly string[]) => {
+      removePlayersFromShortlistWithUndo(shortlists, shortlistId, playerIds, setShortlists);
+    },
+    [shortlists, setShortlists],
+  );
 
   const toggleTrackTarget = useCallback(
     (target: RecruitmentTarget): boolean => {
@@ -128,6 +326,13 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
         });
       }
       return tracked;
+    },
+    [trackedTargets, setTrackedTargets],
+  );
+
+  const setTargetsTrackedBulk = useCallback(
+    (targets: readonly RecruitmentTarget[], track: boolean) => {
+      setTargetsTrackedBulkWithUndo(trackedTargets, targets, track, setTrackedTargets);
     },
     [trackedTargets, setTrackedTargets],
   );
@@ -173,8 +378,11 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     createShortlist,
     deleteShortlist,
     addPlayerToShortlist,
+    addPlayersToShortlist,
     removePlayerFromShortlist,
+    removePlayersFromShortlist,
     toggleTrackTarget,
+    setTargetsTrackedBulk,
     toggleTrackPlayerFromModal,
   };
 }
