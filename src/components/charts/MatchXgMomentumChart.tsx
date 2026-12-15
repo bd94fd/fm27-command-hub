@@ -234,7 +234,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-micro text-slate-400 mt-0.5">
+            <p className="type-body text-slate-400 mt-0.5">
               {totals.gp} matches · {totals.ppg.toFixed(2)} PPG · xG{' '}
               <span className="font-mono tabular-nums text-emerald-300">
                 {totals.xgf.toFixed(2)}
@@ -545,7 +545,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           </svg>
 
           {plotMatches.length < xgMatches.length && (
-            <p className="pt-1 text-micro text-slate-400">
+            <p className="pt-1 type-body text-slate-400">
               Chart plots the latest {plotMatches.length} of {xgMatches.length} matches in scope. Totals above and the Match List cover all of them.
             </p>
           )}
@@ -567,7 +567,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-slate-200 min-w-0">
-                    <span className={`rounded-md border px-1.5 py-0.5 font-mono text-3xs font-bold shrink-0 ${bucketBadgeClass}`}>
+                    <span className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${bucketBadgeClass}`}>
                       {formatCompetitionBucketTag(selBucket)}
                     </span>
                     <span className="font-mono text-slate-400 shrink-0">{selectedMatch.date}</span>

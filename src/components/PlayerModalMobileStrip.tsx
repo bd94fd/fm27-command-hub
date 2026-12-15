@@ -189,7 +189,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
             <MetricInfoPopover metricId="durability" />
           </span>
           <span
-            className={`rounded-md border px-1 py-0.25 text-3xs font-semibold shrink-0 ${durabilityBadgeClass}`}
+            className={`rounded-md border px-1 py-0.25 type-meta font-semibold shrink-0 ${durabilityBadgeClass}`}
           >
             {analysis.physical.durability.tier}
           </span>

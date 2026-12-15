@@ -94,7 +94,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                 <p className="text-xs text-slate-200 leading-relaxed">
                   {entry.short}
                 </p>
-                <p className="text-micro text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
+                <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
                   {entry.howToRead}
                 </p>
               </MobileSheetFrame>
@@ -129,10 +129,10 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
-                <p className="text-micro text-slate-200 leading-relaxed">
+                <p className="type-body text-slate-200 leading-relaxed">
                   {entry.short}
                 </p>
-                <p className="text-micro text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
+                <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
                   {entry.howToRead}
                 </p>
               </div>

@@ -101,8 +101,8 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = size * 0.32;
-  const pad = 36;
+  const maxR = size * 0.31;
+  const pad = 44;
   const radialBox = { viewBox: `${-pad} ${-pad} ${size + pad * 2} ${size + pad * 2}` };
   const sliceCount = Math.max(1, model.slices.length);
   const sliceAngle = (Math.PI * 2) / sliceCount;
@@ -123,12 +123,12 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-bold text-slate-100">
+          <div className="type-card-title text-slate-100">
             Season Output Percentiles ({model.position})
           </div>
-          <div className="text-2xs text-slate-400 mt-0.5">{model.cohortLabel}</div>
+          <div className="type-meta text-slate-400 mt-0.5">{model.cohortLabel}</div>
           {model.divisionContextLabel && (
-            <div className="text-3xs text-slate-500 mt-0.5">
+            <div className="type-meta text-slate-400 mt-0.5">
               {model.divisionContextLabel}
             </div>
           )}
@@ -173,7 +173,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           <div className="text-xs font-semibold text-slate-200">
             Not enough match minutes yet
           </div>
-          <p className="text-2xs text-slate-400 max-w-sm mx-auto">{model.verdict}</p>
+          <p className="type-body text-slate-400 max-w-sm mx-auto">{model.verdict}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
@@ -264,7 +264,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                     <text
                       x={lx}
                       y={ly}
-                      fontSize={9}
+                      fontSize={10}
                       textAnchor={anchor}
                       dominantBaseline="middle"
                       className={`font-semibold ${
@@ -275,9 +275,9 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                     </text>
                     {hasData && (
                       <text
-                        x={cx + Math.min(maxR - 10, Math.max(18, radius * 0.68)) * Math.cos(midAngle)}
-                        y={cy + Math.min(maxR - 10, Math.max(18, radius * 0.68)) * Math.sin(midAngle)}
-                        fontSize={8.5}
+                        x={cx + Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.cos(midAngle)}
+                        y={cy + Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.sin(midAngle)}
+                        fontSize={10}
                         textAnchor="middle"
                         dominantBaseline="middle"
                         className="font-mono font-bold fill-slate-950"
@@ -292,7 +292,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
               <circle
                 cx={cx}
                 cy={cy}
-                r={14}
+                r={17}
                 fill="#0f172a"
                 stroke="#334155"
                 strokeWidth={1.1}
@@ -300,7 +300,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
               <text
                 x={cx}
                 y={cy}
-                fontSize={8}
+                fontSize={10}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 className="font-mono font-bold fill-slate-200"
@@ -313,7 +313,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
               {uniqueDomains.map((domain) => (
                 <span
                   key={domain}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-3xs font-semibold ${DOMAIN_COLORS[domain].badge}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${DOMAIN_COLORS[domain].badge}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${DOMAIN_COLORS[domain].dot}`} />
                   {domain}
@@ -323,7 +323,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
           </div>
 
           <div className="md:col-span-6 space-y-2.5 min-w-0">
-            <div className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-micro text-slate-200 leading-snug">
+            <div className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 type-body text-slate-200">
               {model.verdict}
             </div>
 
@@ -372,7 +372,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
                       <span className="truncate">{slice.label}</span>
                       {isRoleKey && (
-                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 text-3xs font-semibold text-emerald-300 shrink-0">
+                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1 py-0.5 type-meta font-semibold text-emerald-300 shrink-0">
                           Role Key
                         </span>
                       )}

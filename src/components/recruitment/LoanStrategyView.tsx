@@ -174,7 +174,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     {item.reason}
                   </span>
                 </div>
-                <p className="text-micro text-slate-300 leading-relaxed">
+                <p className="type-body text-slate-300 leading-relaxed">
                   {item.rationale}
                 </p>
                 <div className="text-micro font-mono text-emerald-300">
@@ -241,7 +241,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     {item.player.ability.toFixed(1)}★/{item.player.potential.toFixed(1)}★
                   </span>
                 </div>
-                <p className="text-micro text-slate-300 leading-relaxed">
+                <p className="type-body text-slate-300 leading-relaxed">
                   {item.rationale}
                 </p>
                 <div className="text-micro text-emerald-300 font-medium">
@@ -265,7 +265,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             </p>
           ) : (
             <div className="space-y-2">
-              <p className="text-micro text-slate-300">
+              <p className="type-body text-slate-300">
                 At <strong>{leagueLevelCalibration.clubTierLabel}</strong> level,
                 rival clubs often hesitate to pay cash fees. If permanent bids do
                 not land for these transfer-listed/surplus earners, offer via{' '}
@@ -305,7 +305,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           </h3>
           {loanAdvice.doNotLoanGuardrails.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-micro text-slate-300">
+              <p className="type-body text-slate-300">
                 Keep these U21 players in your first-team squad — they already
                 start or cover senior departures:
               </p>

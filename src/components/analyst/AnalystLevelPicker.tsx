@@ -129,7 +129,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 )}
               </div>
             </div>
-            <p className="mt-1 text-micro text-slate-300 leading-snug">
+            <p className="mt-1 type-body text-slate-300 leading-snug">
               {opt.detail}
             </p>
           </button>
@@ -179,7 +179,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                       <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                       Analyst Reasoning Level
                     </h3>
-                    <p className="text-micro text-slate-400 mt-0.5">
+                    <p className="type-body text-slate-400 mt-0.5">
                       Pick speed vs depth for your next question.
                     </p>
                   </div>
@@ -205,7 +205,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({
                 <div className="flex items-center justify-between gap-2 px-0.5">
                   <h3
                     id={headingId}
-                    className="text-micro font-bold uppercase tracking-wider text-slate-300"
+                    className="type-label font-bold uppercase tracking-wider text-slate-300"
                   >
                     Analyst Reasoning Level
                   </h3>

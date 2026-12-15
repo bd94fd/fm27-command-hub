@@ -77,7 +77,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
             </h3>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             Hollow dot = Expected ({expectedLabel}) · Solid dot = Actual ({actualLabel})
           </p>
         </div>
@@ -117,7 +117,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             No {mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet
           </p>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.
           </p>
         </div>

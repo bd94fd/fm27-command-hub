@@ -15,18 +15,18 @@ const FinancesStat: React.FC<{
   valueClassName?: string;
 }> = ({ label, value, hint, valueClassName }) => (
   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
-    <div className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
+    <div className="type-label text-slate-500 dark:text-slate-400 leading-tight">
       {label}
     </div>
     <div
-      className={`mt-0.5 font-mono text-sm font-bold break-words tabular-nums ${
+      className={`mt-1 type-kpi-value break-words ${
         valueClassName || 'text-slate-900 dark:text-white'
       }`}
     >
       {value}
     </div>
     {hint && (
-      <div className="text-xs text-slate-500 dark:text-slate-400 break-words">
+      <div className="mt-0.5 type-meta text-slate-500 dark:text-slate-400 break-words">
         {hint}
       </div>
     )}
@@ -72,12 +72,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         <div className="min-w-0">
           <h3
             id="hub-finances-heading"
-            className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"
+            className="type-section-title text-slate-900 dark:text-white flex items-center gap-2"
           >
             <Wallet className="h-4 w-4 text-amber-500 dark:text-amber-400 shrink-0" />
             Club Finances
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
             Cash, payroll &amp; sponsorship decoded from the save — the same
             selectors the Analyst uses.
           </p>
@@ -99,7 +99,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="flex items-center gap-1">
-          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Cash &amp; Runway
           </h4>
           <MetricInfoPopover metricId="cash_runway" />
@@ -165,7 +165,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <p
             role="status"
             aria-live="polite"
-            className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 text-micro text-amber-700 dark:text-amber-200"
+            className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 type-body text-amber-700 dark:text-amber-200"
           >
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <span>{financesPanel.cash.runwayWarning}</span>
@@ -176,7 +176,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       {ledger.monthCount > 0 && (
         <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Money In vs Money Out{latest ? ` · ${latest.monthLabel}` : ''}
             </h4>
             {ledger.months.length > 1 && (
@@ -364,7 +364,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="space-y-0.5">
-          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <h4 className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Weekly Payroll Breakdown
           </h4>
           <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -449,7 +449,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : ''}
               </div>
             )}
-            <p className="text-2xs text-slate-500 dark:text-slate-400">
+            <p className="type-body text-slate-500 dark:text-slate-400">
               {projectedWageRoom.unbankedNote}
             </p>
           </div>
@@ -457,7 +457,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <h4 className="type-card-title uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Sponsorship Deals
         </h4>
         {financesPanel.sponsorships.length === 0 ? (

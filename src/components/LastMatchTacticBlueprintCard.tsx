@@ -291,7 +291,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 ))}
               </ul>
             ) : (
-              <p className="text-micro text-slate-500">Balanced / Standard in-possession defaults</p>
+              <p className="type-body text-slate-500">Balanced / Standard in-possession defaults</p>
             )}
           </div>
 
@@ -309,7 +309,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 ))}
               </ul>
             ) : (
-              <p className="text-micro text-slate-500">Standard transition &amp; distribution defaults</p>
+              <p className="type-body text-slate-500">Standard transition &amp; distribution defaults</p>
             )}
           </div>
 
@@ -327,7 +327,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                 ))}
               </ul>
             ) : (
-              <p className="text-micro text-slate-500">Standard mid-block pressing defaults</p>
+              <p className="type-body text-slate-500">Standard mid-block pressing defaults</p>
             )}
           </div>
         </div>
@@ -484,7 +484,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                         In Possession · {ipPos}
                       </div>
                       <span
-                        className={`rounded-md border px-1.5 py-0.5 font-mono text-3xs font-semibold ${ipBadge.className}`}
+                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${ipBadge.className}`}
                       >
                         {ipBadge.label}
                       </span>
@@ -492,7 +492,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
 
                     <div className="text-sm font-semibold text-white">{ipRole}</div>
                     {activeStarter.ipRoleReasoning && (
-                      <p className="text-2xs text-slate-400 leading-snug">
+                      <p className="type-body text-slate-400 leading-snug">
                         {activeStarter.ipRoleReasoning}
                       </p>
                     )}
@@ -520,7 +520,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                           Confirm / Change IP Role ({ipPos})
                         </span>
                         {activeStarter.ipBinaryFingerprint && (
-                          <span className="font-mono text-3xs text-slate-500">
+                          <span className="font-mono type-meta text-slate-500">
                             FP {activeStarter.ipBinaryFingerprint}
                           </span>
                         )}
@@ -589,7 +589,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                         Out of Possession · {oopPos}
                       </div>
                       <span
-                        className={`rounded-md border px-1.5 py-0.5 font-mono text-3xs font-semibold ${oopBadge.className}`}
+                        className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${oopBadge.className}`}
                       >
                         {oopBadge.label}
                       </span>
@@ -597,7 +597,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
 
                     <div className="text-sm font-semibold text-white">{oopRole}</div>
                     {activeStarter.oopRoleReasoning && (
-                      <p className="text-2xs text-slate-400 leading-snug">
+                      <p className="type-body text-slate-400 leading-snug">
                         {activeStarter.oopRoleReasoning}
                       </p>
                     )}
@@ -625,7 +625,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                           Confirm / Change OOP Role ({oopPos})
                         </span>
                         {activeStarter.oopBinaryFingerprint && (
-                          <span className="font-mono text-3xs text-slate-500">
+                          <span className="font-mono type-meta text-slate-500">
                             FP {activeStarter.oopBinaryFingerprint}
                           </span>
                         )}

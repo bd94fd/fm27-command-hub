@@ -472,7 +472,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   );
                 })()}
               </div>
-              <p className="text-micro sm:text-xs text-slate-400 leading-snug">
+              <p className="type-body sm:text-xs text-slate-400 leading-snug">
                 Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
                 {formatFootLabel(player)}
                 {player.heightCm ? ` · ${player.heightCm} cm` : ''}

@@ -21,7 +21,7 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <Calendar className="h-3.5 w-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
             <span>Next Match</span>
-            <span className="text-slate-400 dark:text-slate-600">·</span>
+            <span className="text-slate-400 dark:text-slate-400">·</span>
             <span className="truncate">{briefing.competition}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -41,7 +41,7 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
         <button
           type="button"
           onClick={() => onAskAnalyst(briefing.suggestedPrompt)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2.5 min-h-[44px] sm:min-h-[38px] shrink-0 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold px-3 py-2.5 min-h-[44px] sm:min-h-[38px] shrink-0 transition-colors cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Build Match Plan

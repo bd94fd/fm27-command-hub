@@ -61,10 +61,72 @@
 }
 
 /*
- * Design tokens. The app is dense: most labels sit between 9px and 12px, and
- * Tailwind's default scale stops at text-xs (12px). These three named sizes
- * replace ad-hoc pixel-literal text sizes so the micro range has one spelling each.
- * 3xs is reserved for pitch-canvas labels and chips inside fixed-width cards.
+ * Semantic typography roles (R187).
+ * Each role pairs font family, size, weight, and line height so headings, KPI
+ * figures, body copy, labels, and metadata maintain clear visual hierarchy.
+ */
+@utility type-section-title {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  @media (min-width: 640px) {
+    font-size: 1.125rem;
+  }
+}
+
+@utility type-card-title {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+@utility type-kpi-value {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  font-weight: 700;
+  @media (min-width: 640px) {
+    font-size: 1.25rem;
+  }
+}
+
+@utility type-body {
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  @media (min-width: 640px) {
+    font-size: 0.875rem;
+  }
+}
+
+@utility type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+@utility type-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* Strictly scoped to fixed-width pitch-canvas markers in InteractivePitchBuilder & PitchBenchRail */
+@utility type-pitch-chip {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.625rem;
+  line-height: 0.8125rem;
+}
+
+/*
+ * Legacy compact tokens kept only for non-heading, non-body dense badges.
+ * New and migrated UI should use the semantic `type-*` roles above.
  */
 @theme {
   --text-3xs: 0.5625rem;
@@ -128,6 +190,11 @@
  * each call site.
  */
 .dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+.dark .placeholder\:text-slate-500::placeholder,
+.dark .placeholder\:text-slate-600::placeholder {
   color: #94a3b8;
 }
 

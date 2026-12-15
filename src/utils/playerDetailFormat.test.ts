@@ -12,7 +12,7 @@ import {
 import type { PlayerRecord } from '../types/fm27';
 
 test('attribute colours step at 16, 13 and 10', () => {
-  assert.equal(attrColorClass(null), 'text-slate-600');
+  assert.equal(attrColorClass(null), 'text-slate-400');
   assert.match(attrColorClass(16), /emerald/);
   assert.match(attrColorClass(13), /lime/);
   assert.match(attrColorClass(10), /amber/);

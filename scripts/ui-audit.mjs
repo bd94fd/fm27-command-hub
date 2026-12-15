@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { findChromeBinary } from './lib/browser.mjs';
 
 const MIN_TAP_PX = 36;
+const MIN_TYPOGRAPHY_PX = 12;
 const TABS = ['Hub & Analyst', 'Squad', 'Tactics & Corners', 'Transfers', 'Matches', 'Staff'];
 const VIEWPORTS = [
   {
@@ -192,10 +193,26 @@ const PROBE = `(() => {
     });
   }
 
+  const smallTypography = [];
+  for (const el of document.querySelectorAll('h1, h2, h3, h4, p, td')) {
+    if (!isVisible(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+    const fontSize = parseFloat(getComputedStyle(el).fontSize);
+    if (Number.isFinite(fontSize) && fontSize < ${MIN_TYPOGRAPHY_PX} - 0.05) {
+      smallTypography.push({
+        tag: el.tagName.toLowerCase(),
+        fontSize: Number(fontSize.toFixed(1)),
+        text: text.slice(0, 48),
+      });
+    }
+  }
+
   return JSON.stringify({
     viewportWidth: window.innerWidth,
     overflowX: document.documentElement.scrollWidth - window.innerWidth,
     smallTargets: small,
+    smallTypography,
   });
 })()`;
 
@@ -237,8 +254,13 @@ async function clickTab(evaluate, label) {
     const nav = document.querySelector('nav[aria-label="Primary sections"]');
     const scope = nav && isVisible(nav) ? nav : null;
     if (!scope) return '';
-    const button = [...scope.querySelectorAll('button')]
-      .find((b) => isVisible(b) && b.textContent.trim().startsWith(wanted));
+    const button =
+      [...scope.querySelectorAll('button')].find(
+        (b) => isVisible(b) && b.textContent.trim().startsWith(wanted),
+      ) ||
+      [...scope.querySelectorAll('button')].find(
+        (b) => isVisible(b) && b.textContent.trim().startsWith(${JSON.stringify(shortLabel)}),
+      );
     if (!button) return '';
     button.click();
     return 'desktop-nav';
@@ -374,6 +396,14 @@ async function main() {
             `${viewport.name}/${tab}: ${result.smallTargets.length} target(s) under ${MIN_TAP_PX}px`,
           );
         }
+        if (result.smallTypography && result.smallTypography.length > 0) {
+          report.violations.push(
+            `${viewport.name}/${tab}: ${result.smallTypography.length} heading/body/cell element(s) under ${MIN_TYPOGRAPHY_PX}px (${result.smallTypography
+              .slice(0, 3)
+              .map((t) => `<${t.tag}> ${t.fontSize}px "${t.text}"`)
+              .join(', ')})`,
+          );
+        }
       }
       report.viewports[viewport.name] = tabs;
     }
@@ -422,8 +452,9 @@ async function main() {
           const targets = result.smallTargets.length
             ? `  <-- ${result.smallTargets.map((t) => `${t.height}px ${t.label}`).join(', ')}`
             : '';
+          const sub12 = result.smallTypography?.length ?? 0;
           console.log(
-            `  ${tab.padEnd(18)} overflowX=${String(result.overflowX).padStart(3)}px  under${MIN_TAP_PX}px=${result.smallTargets.length}${targets}`,
+            `  ${tab.padEnd(18)} overflowX=${String(result.overflowX).padStart(3)}px  under${MIN_TAP_PX}px=${result.smallTargets.length}  sub${MIN_TYPOGRAPHY_PX}px=${sub12}${targets}`,
           );
         }
       }

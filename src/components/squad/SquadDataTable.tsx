@@ -206,7 +206,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                         {row.isBanned && (
                           <span
                             title={row.activeBanTooltip || 'Suspended'}
-                            className="rounded-md bg-rose-500/20 border border-rose-500/50 px-1 py-0.2 text-3xs font-bold uppercase text-rose-300"
+                            className="rounded-md bg-rose-500/20 border border-rose-500/50 px-1 py-0.2 type-meta font-bold uppercase text-rose-300"
                           >
                             BAN {row.activeBanMatches}m
                           </span>
@@ -214,23 +214,23 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
                         {!row.isBanned && row.hasOtherCompBan && (
                           <span
                             title={row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
-                            className="rounded-md bg-amber-500/15 border border-amber-500/45 px-1 py-0.2 text-3xs font-bold uppercase text-amber-300"
+                            className="rounded-md bg-amber-500/15 border border-amber-500/45 px-1 py-0.2 type-meta font-bold uppercase text-amber-300"
                           >
                             CUP BAN {row.activeBanMatches}m
                           </span>
                         )}
                         {row.isInjured && (
-                          <span className="rounded-md bg-amber-500/20 border border-amber-500/50 px-1 py-0.2 text-3xs font-bold uppercase text-amber-300">
+                          <span className="rounded-md bg-amber-500/20 border border-amber-500/50 px-1 py-0.2 type-meta font-bold uppercase text-amber-300">
                             INJ
                           </span>
                         )}
                         {p.onLoan && (
-                          <span className="rounded-md bg-indigo-500/20 border border-indigo-500/45 px-1 py-0.2 text-3xs font-bold uppercase text-indigo-300">
+                          <span className="rounded-md bg-indigo-500/20 border border-indigo-500/45 px-1 py-0.2 type-meta font-bold uppercase text-indigo-300">
                             LOAN
                           </span>
                         )}
                         {p.onTrial && (
-                          <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1 py-0.2 text-3xs font-bold uppercase text-cyan-300">
+                          <span className="rounded-md bg-cyan-500/20 border border-cyan-500/45 px-1 py-0.2 type-meta font-bold uppercase text-cyan-300">
                             TRIAL
                           </span>
                         )}

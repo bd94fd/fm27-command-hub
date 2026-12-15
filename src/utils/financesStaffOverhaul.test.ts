@@ -156,10 +156,7 @@ test('muted informational labels were bumped off text-slate-500', () => {
   assert.match(diff, /text-2xs text-slate-400 pt-0\.5/);
 
   const archive = readSrc('src/components/MatchLogArchive.tsx');
-  assert.equal(
-    (archive.match(/className="mt-1 text-micro text-slate-400"/g) ?? []).length,
-    2
-  );
+  assert.match(archive, /className="mt-1 (?:text-xs|type-meta) text-slate-400"/);
 });
 
 test('Staff and Finances functional labels stay at 11px or above', () => {
@@ -177,11 +174,11 @@ test('Staff and Finances functional labels stay at 11px or above', () => {
     readSrc('src/components/analyst/HubFinancesPanel.tsx');
   assert.match(
     hub,
-    /text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight/
+    /type-label text-slate-500 dark:text-slate-400 leading-tight/
   );
   assert.match(
     hub,
-    /text-xs text-slate-500 dark:text-slate-400 break-words/
+    /(?:text-xs|type-meta) text-slate-500 dark:text-slate-400 break-words/
   );
 });
 

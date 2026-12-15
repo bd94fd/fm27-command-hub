@@ -126,7 +126,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               {patchCompat.summary}
             </p>
             {buildProfile && (
-              <p className="text-micro text-slate-400">
+              <p className="type-body text-slate-400">
                 {priorBuildRuns > 0
                   ? `Seen ${buildProfile.seenCount} times`
                   : 'First run for this build'}
@@ -242,7 +242,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}
             placeholder="Paste a shared FM27 Binary Dictionary JSON here to preview and merge rules…"
-            className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
           />
 
           {mergePreview && (
@@ -277,7 +277,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     <button
                       type="button"
                       onClick={onApplyImportMerge}
-                      className="min-h-[34px] rounded-md bg-emerald-700 hover:bg-emerald-600 px-3 font-semibold text-white"
+                      className="min-h-[34px] rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3 font-semibold text-white dark:text-slate-950"
                     >
                       Apply Merge
                     </button>
