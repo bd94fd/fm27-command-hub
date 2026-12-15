@@ -639,6 +639,30 @@ async function runLoadedSaveChecks(
     await audit(tab);
   }
 
+  // Audit the Set Pieces table view directly so narrow-viewport scrollable tables are covered
+  const setPiecesUrl = new URL('?tab=tactics&panel=setpieces', args.url).toString();
+  await client.navigate(setPiecesUrl, 1500);
+  await client.evaluate(axeSource);
+  await audit('setpieces');
+
+  // Audit the Club Finances view and expand the monthly cashflow ledger table if collapsed
+  const financesUrl = new URL('?tab=sync&panel=finances', args.url).toString();
+  await client.navigate(financesUrl, 1500);
+  await client.evaluate(axeSource);
+  const expandedLedger = await client.evaluate(`(() => {
+    const scope = document.querySelector('main') || document;
+    const toggle = [...scope.querySelectorAll('button[aria-expanded="false"]')].find((b) =>
+      /Show\\s+\\d+-month ledger/i.test((b.textContent || '').trim()),
+    );
+    if (!toggle) return false;
+    toggle.click();
+    return true;
+  })()`);
+  if (expandedLedger) {
+    await sleep(400);
+  }
+  await audit('finances');
+
   // The mobile menu drawer (aria-controls="mobile-more-sheet"); audit it while open.
   if (profile.name === 'mobile') {
     const morePressed = await client.evaluate(`(() => {

@@ -407,6 +407,7 @@ export default function App() {
     onRestore: applyPersistedSnapshot,
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => setIsRestoredFromMemory(true),
+    onPersistFailed: (reason) => emitFeedback({ text: reason, tone: 'error' }),
   });
 
   const {
