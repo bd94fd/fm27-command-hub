@@ -110,6 +110,7 @@ import {
 } from '../utils/analystFeedHelpers';
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
+import { SectionHeading } from './ui/SectionHeading';
 import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
 
 const AnalystChatFeed = lazy(() =>
@@ -370,6 +371,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       [updateTurnsForClub]
     );
   const lastSnapshotResetNonceRef = useRef<number>(snapshotResetNonce);
+  const isCompactShell = useIsMobileViewport('compact');
+  const isMobileMd = useIsMobileViewport('md');
+  const ownsPrimaryHeading = isActive && (!isMobileHomeOpen || !isCompactShell);
+
   const [mobileOnboardingExpanded, setMobileOnboardingExpanded] = useState(false);
   const [mobileHubView, setMobileHubViewLocal] = useState<MobileHubView>(() =>
     panel ? HUB_PANEL_TO_VIEW[panel] : 'chat'
@@ -1236,9 +1241,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-2.5 py-2 flex items-center justify-between gap-2"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-white truncate">
+                <SectionHeading
+                  level={ownsPrimaryHeading && isMobileMd ? 1 : 2}
+                  scale="page"
+                  className="text-white truncate"
+                >
                   Import your .fm save
-                </p>
+                </SectionHeading>
                 <p className="text-xs text-slate-300 truncate">
                   Or ask a tactical question below
                 </p>
@@ -1294,6 +1303,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               localDecodeLabel={localDecodeLabel}
               isDeviceOnline={isDeviceOnline}
               fastSync={fastSync}
+              headingLevel={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
               onToggleFastSync={(checked) => {
                 fastSyncManuallyToggledRef.current = true;
                 setFastSync(checked);
@@ -1307,6 +1317,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           <div className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
             <MobileSectionBanner
               title="AI Analyst"
+              headingLevel={ownsPrimaryHeading && isMobileMd ? 1 : 2}
               onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
               className="border-0 bg-transparent dark:bg-transparent p-0"
               rightSlot={
@@ -1358,9 +1369,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             <div className="hidden md:flex items-center gap-2 min-w-0 flex-1">
               <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                <SectionHeading
+                  level={ownsPrimaryHeading && !isMobileMd && !hasLoadedSave ? 1 : 2}
+                  scale="section"
+                  className="text-slate-900 dark:text-white truncate"
+                >
                   AI Tactical Analyst
-                </h2>
+                </SectionHeading>
                 <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
                   {players.length > 0
                     ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`

@@ -17,6 +17,7 @@ import {
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
 } from '../../utils/onboardingCopy';
+import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 interface HubOnboardingCardProps {
   mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
@@ -29,6 +30,7 @@ interface HubOnboardingCardProps {
   isDeviceOnline: boolean;
   fastSync: boolean;
   onToggleFastSync: (enabled: boolean) => void;
+  headingLevel?: SectionHeadingLevel;
 }
 
 export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
@@ -42,6 +44,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   isDeviceOnline,
   fastSync,
   onToggleFastSync,
+  headingLevel = 1,
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(
@@ -57,6 +60,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const activeDecodeSummary = `${
     decodeTarget === 'local' ? localDecodeLabel : 'Server backup'
   } · ${fastSync ? 'Fast Sync' : 'Standard sync'}`;
+  const subHeadingLevel: SectionHeadingLevel = headingLevel === 1 ? 2 : 3;
 
   return (
     <div
@@ -71,9 +75,13 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          <SectionHeading
+            level={headingLevel}
+            scale="page"
+            className="text-white"
+          >
             {ONBOARDING_TITLE}
-          </h2>
+          </SectionHeading>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl mx-auto">
             {ONBOARDING_INTRO}
           </p>
@@ -120,7 +128,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </details>
 
         <div className="space-y-1.5 text-left">
-          <h3 className="text-xs font-bold text-slate-300">What happens next</h3>
+          <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
+            What happens next
+          </SectionHeading>
           <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {ONBOARDING_STEPS.map((step, index) => (
               <li
@@ -235,9 +245,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
         <div className="space-y-1.5 text-left">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-bold text-slate-300">
+            <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
               After it loads, start with
-            </h3>
+            </SectionHeading>
             <span className="text-micro font-medium text-slate-400">
               Unlocks after import
             </span>

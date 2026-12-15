@@ -15,7 +15,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { CompactListToolbar } from './CompactListToolbar';
+import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { KpiStrip, KpiTile } from './KpiTile';
+import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { StaffRecord } from '../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
@@ -65,50 +68,42 @@ const FILTER_ORDER: StaffDirectoryFilter[] = [
 ];
 
 const StaffKpiStrip: React.FC<{ kpi: StaffKpiSummary }> = ({ kpi }) => (
-  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2.5">
-    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3.5 min-w-0">
-      <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
-        <UserCheck className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-        <span>Total Staff</span>
-      </div>
-      <div className="mt-0.5 sm:mt-1 font-mono text-base sm:text-xl font-bold text-white tabular-nums">
-        {kpi.totalStaff}
-      </div>
-    </div>
-    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3.5 min-w-0">
-      <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
-        <Wallet className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-        <span>Weekly Staff Payroll</span>
-      </div>
-      <div className="mt-0.5 sm:mt-1 font-mono text-xs sm:text-sm font-bold text-emerald-300 break-words tabular-nums">
-        {kpi.weeklyPayrollLabel}
-      </div>
-      {kpi.excludedBoardCount > 0 && (
-        <div className="text-micro text-slate-400">
-          Excl. {kpi.excludedBoardCount} unpaid board {kpi.excludedBoardCount === 1 ? 'member' : 'members'}
-        </div>
-      )}
-    </div>
-    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3.5 min-w-0">
-      <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
-        <Clock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-        <span>Expiring Soon</span>
-      </div>
-      <div className="mt-0.5 sm:mt-1 font-mono text-base sm:text-xl font-bold text-amber-300 tabular-nums">
-        {kpi.expiringSoonCount}
-      </div>
-      <div className="text-micro text-slate-400">≤ 190 days</div>
-    </div>
-    <div className="rounded-xl sm:rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3.5 min-w-0">
-      <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
-        <Star className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-        <span>Avg Staff Rating</span>
-      </div>
-      <div className="mt-0.5 sm:mt-1 font-mono text-base sm:text-xl font-bold text-amber-300 tabular-nums">
-        {kpi.averageHeadlineLabel}
-      </div>
-    </div>
-  </div>
+  <KpiStrip columns={4} className="grid grid-cols-2 sm:grid-cols-4">
+    <KpiTile
+      label="Total Staff"
+      icon={<UserCheck className="h-3.5 w-3.5 text-sky-400" />}
+      value={kpi.totalStaff}
+      valueClassName="text-white"
+      className="bg-slate-900/70"
+    />
+    <KpiTile
+      label="Weekly Staff Payroll"
+      icon={<Wallet className="h-3.5 w-3.5 text-emerald-400" />}
+      value={kpi.weeklyPayrollLabel}
+      valueClassName="text-emerald-300"
+      sublabel={
+        kpi.excludedBoardCount > 0
+          ? `Excl. ${kpi.excludedBoardCount} unpaid board ${kpi.excludedBoardCount === 1 ? 'member' : 'members'}`
+          : undefined
+      }
+      className="bg-slate-900/70"
+    />
+    <KpiTile
+      label="Expiring Soon"
+      icon={<Clock className="h-3.5 w-3.5 text-amber-400" />}
+      value={kpi.expiringSoonCount}
+      valueClassName="text-amber-300"
+      sublabel="≤ 190 days"
+      className="bg-slate-900/70"
+    />
+    <KpiTile
+      label="Avg Staff Rating"
+      icon={<Star className="h-3.5 w-3.5 text-amber-400" />}
+      value={kpi.averageHeadlineLabel}
+      valueClassName="text-amber-300"
+      className="bg-slate-900/70"
+    />
+  </KpiStrip>
 );
 
 export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
@@ -239,14 +234,25 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     return [...byLead.values()];
   }, [unifiedMatrix]);
 
+  const staffPageTitle =
+    clubName && clubName !== '--' ? `${clubName} · Backroom Staff` : 'Backroom Staff';
+
   if (!staff || staff.length === 0) {
     return (
       <div className="space-y-4">
+        <SectionHeading
+          level={1}
+          scale="page"
+          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
+        >
+          {staffPageTitle}
+        </SectionHeading>
         <StaffKpiStrip kpi={kpi} />
         <EmptyStatePanel
           copy={EMPTY_STATES.staff}
           onRequestImport={onRequestImport}
           icon={<UserCheck className="h-5 w-5" />}
+          headingLevel={2}
         />
       </div>
     );
@@ -261,8 +267,103 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     expiring: `Expiring Soon (${counts.expiring})`,
   };
 
+  const staffTableColumns: ReadonlyArray<DataTableColumn<StaffRecord>> = useMemo(
+    () => [
+      {
+        id: 'name',
+        header: 'Name',
+        align: 'left',
+        cellClassName: 'font-semibold text-white whitespace-nowrap',
+        render: (s) => s.name,
+      },
+      {
+        id: 'role',
+        header: 'Role / Dept',
+        align: 'left',
+        cellClassName: 'whitespace-nowrap',
+        render: (s) => (
+          <>
+            <div className="text-sky-300">{s.role}</div>
+            <div className="text-micro uppercase tracking-wider text-slate-400">
+              {classifyStaffDepartment(s)}
+            </div>
+          </>
+        ),
+      },
+      {
+        id: 'secondaryJob',
+        header: 'Secondary Job',
+        align: 'left',
+        cellClassName: 'text-slate-400 whitespace-nowrap',
+        render: (s) => s.secondaryJob || '--',
+      },
+      {
+        id: 'rating',
+        header: 'Dept Role Rating',
+        align: 'right',
+        numeric: false,
+        cellClassName: 'whitespace-nowrap',
+        render: (s) => {
+          const headline = getStaffHeadlineDisplay(s);
+          return (
+            <div className="flex flex-col items-end gap-0.5">
+              <div className="text-slate-300">{headline.label}</div>
+              {headline.stars === null ? (
+                <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono tabular-nums font-bold text-slate-400">
+                  --
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono tabular-nums font-bold text-amber-300">
+                  <Star className="h-3 w-3" />
+                  {formatStars(headline.stars)}
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'wage',
+        header: 'Weekly Wage',
+        align: 'right',
+        numeric: true,
+        cellClassName: 'text-slate-300 whitespace-nowrap',
+        render: (s) => formatWeeklyWage(s.wagePw),
+      },
+      {
+        id: 'expiry',
+        header: 'Contract Expiry',
+        align: 'right',
+        numeric: true,
+        cellClassName: 'text-slate-300 whitespace-nowrap',
+        render: (s) => {
+          const expiringSoon = isStaffContractExpiringSoon(s.expires, saveDate);
+          return (
+            <div className="inline-flex items-center justify-end gap-1.5">
+              <span>{formatContractExpiry(s.expires)}</span>
+              {expiringSoon && (
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-micro font-sans font-semibold text-amber-300">
+                  <Clock className="h-2.5 w-2.5" />
+                  Expiring
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [saveDate]
+  );
+
   return (
     <div className="flex flex-col gap-2.5 sm:gap-4">
+      <SectionHeading
+        level={1}
+        scale="page"
+        className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
+      >
+        {staffPageTitle}
+      </SectionHeading>
       {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
       <MobileSummaryBar
         className="order-2"
@@ -460,84 +561,21 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
               </div>
             ) : (
               /* Desktop table (md:+) */
-              <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950/60 text-micro uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3">Name</th>
-                        <th className="px-4 py-3">Role / Dept</th>
-                        <th className="px-4 py-3">Secondary Job</th>
-                        <th className="px-4 py-3">Dept Role Rating</th>
-                        <th className="px-4 py-3">Weekly Wage</th>
-                        <th className="px-4 py-3">Contract Expiry</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/70">
-                      {filtered.map((s) => {
-                        const headline = getStaffHeadlineDisplay(s);
-                        const dept = classifyStaffDepartment(s);
-                        const expiringSoon = isStaffContractExpiringSoon(
-                          s.expires,
-                          saveDate
-                        );
-                        return (
-                          <tr
-                            key={s.id}
-                            tabIndex={0}
-                            onClick={() => onSelectStaff(s)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                onSelectStaff(s);
-                              }
-                            }}
-                            className="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                          >
-                            <td className="px-4 py-3 font-semibold text-white whitespace-nowrap">
-                              {s.name}
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <div className="text-sky-300">{s.role}</div>
-                              <div className="text-micro uppercase tracking-wider text-slate-400">
-                                {dept}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
-                              {s.secondaryJob || '--'}
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <div className="text-slate-300">{headline.label}</div>
-                              {headline.stars === null ? (
-                                <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono font-bold text-slate-400">
-                                  --
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono font-bold text-amber-300">
-                                  <Star className="h-3 w-3" />
-                                  {formatStars(headline.stars)}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap tabular-nums">
-                              {formatWeeklyWage(s.wagePw)}
-                            </td>
-                            <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span>{formatContractExpiry(s.expires)}</span>
-                                {expiringSoon && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-micro font-sans font-semibold text-amber-300">
-                                    <Clock className="h-2.5 w-2.5" />
-                                    Expiring
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+              <DataTable
+                label="Staff directory"
+                columns={staffTableColumns}
+                rows={filtered}
+                getRowKey={(s) => s.id}
+                rowTabIndex={0}
+                onRowClick={(s) => onSelectStaff(s)}
+                onRowKeyDown={(e, s) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectStaff(s);
+                  }
+                }}
+                rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              />
             )}
           </div>
 

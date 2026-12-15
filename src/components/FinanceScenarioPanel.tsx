@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SectionHeading } from './ui/SectionHeading';
 import { Calculator, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
 import { formatClubMoney } from '../utils/clubFinances';
 import {
@@ -166,10 +167,14 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
     <div className="space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h4 className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <SectionHeading
+            level={3}
+            scale="eyebrow"
+            className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5"
+          >
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             What if…
-          </h4>
+          </SectionHeading>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             One change at a time, on top of your latest month (which includes staff wages
             and club running costs, so player wage cuts alone will not clear a non-player

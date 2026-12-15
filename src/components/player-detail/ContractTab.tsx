@@ -4,7 +4,7 @@
  */
 
 import { formatDynamicCurrency } from '../charts/chartScaleHelpers';
-import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { DataTable } from '../DataTable';
 import { formatContractExpiry, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import {
   formatContractClauseSummary,
@@ -389,39 +389,59 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
           ))}
         </div>
         {/* Desktop table (sm:+) */}
-        <ScrollableTableRegion
+        <DataTable
           label="Career season history"
-          className="hidden sm:block overflow-x-auto"
-        >
-          <table className="w-full text-xs text-left text-slate-300">
-            <thead className="bg-slate-900/95 text-2xs uppercase text-slate-400">
-              <tr>
-                <th className="px-2.5 py-2">Season</th>
-                <th className="px-2.5 py-2">Club</th>
-                <th className="px-2.5 py-2">Apps</th>
-                <th className="px-2.5 py-2">Goals</th>
-                <th className="px-2.5 py-2">Assists</th>
-                <th className="px-2.5 py-2">Avg Rating</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {seasonHistory.map((h, i) => (
-                <tr key={`${h.season}-${h.club}-${i}`}>
-                  <td className="px-2.5 py-1.5 font-mono font-medium text-white">
-                    {h.season}
-                  </td>
-                  <td className="px-2.5 py-1.5">{h.club}</td>
-                  <td className="px-2.5 py-1.5 font-mono">{h.apps}</td>
-                  <td className="px-2.5 py-1.5 font-mono">{h.goals}</td>
-                  <td className="px-2.5 py-1.5 font-mono">{h.assists}</td>
-                  <td className="px-2.5 py-1.5 font-mono font-semibold text-emerald-300">
-                    {h.avgRating.toFixed(2)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollableTableRegion>
+          dense
+          containerClassName="hidden sm:block overflow-x-auto overflow-y-auto max-h-72 rounded-lg border border-slate-800"
+          tableClassName="w-full text-xs text-left text-slate-300 border-collapse"
+          rows={seasonHistory}
+          getRowKey={(h, i) => `${h.season}-${h.club}-${i}`}
+          columns={[
+            {
+              id: 'season',
+              header: 'Season',
+              align: 'left',
+              numeric: true,
+              cellClassName: 'font-medium text-white whitespace-nowrap',
+              render: (h) => h.season,
+            },
+            {
+              id: 'club',
+              header: 'Club',
+              align: 'left',
+              render: (h) => h.club,
+            },
+            {
+              id: 'apps',
+              header: 'Apps',
+              align: 'right',
+              numeric: true,
+              render: (h) => h.apps,
+            },
+            {
+              id: 'goals',
+              header: 'Goals',
+              align: 'right',
+              numeric: true,
+              render: (h) => h.goals,
+            },
+            {
+              id: 'assists',
+              header: 'Assists',
+              align: 'right',
+              numeric: true,
+              render: (h) => h.assists,
+            },
+            {
+              id: 'avgRating',
+              header: 'Avg Rating',
+              align: 'right',
+              numeric: true,
+              cellClassName: 'font-semibold text-emerald-300',
+              render: (h) => h.avgRating.toFixed(2),
+            },
+          ]}
+        />
       </div>
     )}
   </div>

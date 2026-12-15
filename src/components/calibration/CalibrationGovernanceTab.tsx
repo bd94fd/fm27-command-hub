@@ -12,7 +12,7 @@ import {
 } from '../../utils/fm27BinaryDictionary';
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
 import { LabeledTextarea } from '../form/FormField';
-import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { DataTable } from '../DataTable';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
   clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -385,33 +385,40 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               the archive section inventory.
             </div>
           ) : (
-            <ScrollableTableRegion
+            <DataTable
               label="Archive section inventory"
-              className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto"
-            >
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
-                  <tr>
-                    <th className="py-2 px-3 font-medium">Section</th>
-                    <th className="py-2 px-3 font-medium text-right">Schema</th>
-                    <th className="py-2 px-3 font-medium text-right">Size</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70 font-mono text-micro tabular-nums">
-                  {forensics.sections.map((sec) => (
-                    <tr key={sec.name}>
-                      <td className="py-1.5 px-3 text-slate-200">{sec.name}</td>
-                      <td className="py-1.5 px-3 text-right text-slate-400">
-                        {sec.schema ?? '--'}
-                      </td>
-                      <td className="py-1.5 px-3 text-right text-slate-400">
-                        {formatBytes(sec.sizeBytes)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollableTableRegion>
+              dense
+              containerClassName="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto"
+              tbodyClassName="divide-y divide-slate-800/70 text-micro"
+              rows={forensics.sections}
+              getRowKey={(sec) => sec.name}
+              columns={[
+                {
+                  id: 'section',
+                  header: 'Section',
+                  align: 'left',
+                  numeric: true,
+                  cellClassName: 'text-slate-200',
+                  render: (sec) => sec.name,
+                },
+                {
+                  id: 'schema',
+                  header: 'Schema',
+                  align: 'right',
+                  numeric: true,
+                  cellClassName: 'text-slate-400',
+                  render: (sec) => sec.schema ?? '--',
+                },
+                {
+                  id: 'size',
+                  header: 'Size',
+                  align: 'right',
+                  numeric: true,
+                  cellClassName: 'text-slate-400',
+                  render: (sec) => formatBytes(sec.sizeBytes),
+                },
+              ]}
+            />
           )}
         </div>
 

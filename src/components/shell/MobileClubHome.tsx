@@ -31,8 +31,11 @@ import {
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 export interface MobileClubHomeProps {
+  headingLevel?: SectionHeadingLevel;
   clubName: string;
   saveDate: string;
   hasSave: boolean;
@@ -75,6 +78,7 @@ const FORM_BADGE_TONES = {
 } as const;
 
 export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
+  headingLevel,
   clubName,
   saveDate,
   hasSave,
@@ -95,6 +99,9 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   onOpenKnowledgeBase,
   onOpenShare,
 }) => {
+  const isCompactShell = useIsMobileViewport('compact');
+  const resolvedHeadingLevel: SectionHeadingLevel =
+    headingLevel ?? (isCompactShell ? 1 : 2);
   const summary = useMemo(
     () =>
       hasSave
@@ -119,9 +126,13 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
                 Live Save · {saveDate}
               </div>
-              <div className="text-base font-bold text-slate-900 dark:text-white truncate">
+              <SectionHeading
+                level={resolvedHeadingLevel}
+                scale="page"
+                className="text-slate-900 dark:text-white truncate"
+              >
                 {clubName}
-              </div>
+              </SectionHeading>
             </div>
             <button
               type="button"
@@ -219,9 +230,13 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <div className="text-2xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
               Awaiting .fm Save
             </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+            <SectionHeading
+              level={resolvedHeadingLevel}
+              scale="page"
+              className="text-slate-900 dark:text-white mt-0.5"
+            >
               Import your FM27 save to unlock your club briefing
-            </h2>
+            </SectionHeading>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               Decodes directly on your phone with zero fake data. Use the top bar to open AI Analyst or the FM27 Playbook anytime.
             </p>

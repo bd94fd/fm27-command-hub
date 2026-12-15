@@ -183,8 +183,54 @@ test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics an
   assert.match(palette, /aria-selected=\{isSelected\}/);
 
   const table = read('src/components/squad/SquadDataTable.tsx');
-  const ariaSortMatches = table.match(/aria-sort=/g) ?? [];
-  assert.equal(ariaSortMatches.length, 2, 'Both pinned Player th and dynamic sortable th must declare aria-sort');
+  const dataTable = read('src/components/DataTable.tsx');
+  const ariaSortMatches = table.match(/ariaSort:/g) ?? [];
+  assert.equal(ariaSortMatches.length, 2, 'Both pinned Player column and dynamic sortable columns must declare ariaSort');
+  assert.match(dataTable, /aria-sort=\{col\.ariaSort\}/, 'DataTable must forward col.ariaSort onto th elements');
   const hiddenArrowMatches = table.match(/<span aria-hidden="true" className="text-emerald-400">/g) ?? [];
   assert.equal(hiddenArrowMatches.length, 2, 'Both sort arrow spans must be hidden from assistive tech');
+});
+
+test('R191 visual hierarchy: Outfit Variable covers h1-h6, 4 heading-scale utilities exist, and tabular-nums is decoupled from font-mono', () => {
+  const css = read('src/index.css');
+  assert.match(css, /h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6,\s*\.font-display/);
+  assert.match(css, /@utility heading-page\b/);
+  assert.match(css, /@utility heading-section\b/);
+  assert.match(css, /@utility heading-card\b/);
+  assert.match(css, /@utility heading-eyebrow\b/);
+
+  const tabularBlockMatch = css.match(/\.tabular-nums\s*\{([^}]*)\}/);
+  assert.ok(tabularBlockMatch, 'index.css must define a standalone .tabular-nums rule');
+  assert.match(tabularBlockMatch[1], /font-variant-numeric:\s*tabular-nums/);
+  assert.doesNotMatch(
+    tabularBlockMatch[1],
+    /font-family:/,
+    '.tabular-nums must not force monospace font-family onto mixed prose'
+  );
+});
+
+test('R191 visual hierarchy: AppHeader has no h1, EmptyStatePanel supports headingLevel, and shared SectionHeading/KpiTile/DataTable primitives enforce structure', () => {
+  const appHeader = read('src/components/shell/AppHeader.tsx');
+  assert.doesNotMatch(appHeader, /<h1\b/, 'AppHeader brand wordmark must not occupy the sole h1 slot');
+
+  const emptyState = read('src/components/EmptyStatePanel.tsx');
+  assert.match(emptyState, /headingLevel\?: SectionHeadingLevel/);
+  assert.match(emptyState, /headingLevel = 2/);
+  assert.match(emptyState, /<SectionHeading\s+level=\{headingLevel\}/);
+
+  const sectionHeading = read('src/components/ui/SectionHeading.tsx');
+  assert.match(sectionHeading, /heading-page/);
+  assert.match(sectionHeading, /heading-section/);
+  assert.match(sectionHeading, /heading-card/);
+  assert.match(sectionHeading, /heading-eyebrow/);
+
+  const kpiTile = read('src/components/KpiTile.tsx');
+  assert.match(kpiTile, /export const KpiStrip/);
+  assert.match(kpiTile, /export const KpiTile/);
+  assert.match(kpiTile, /font-mono tabular-nums/);
+
+  const dataTable = read('src/components/DataTable.tsx');
+  assert.match(dataTable, /sticky top-0 z-20 bg-slate-100\/95 dark:bg-slate-900\/95/);
+  assert.match(dataTable, /sticky top-0 left-0 z-30/);
+  assert.match(dataTable, /font-mono tabular-nums/);
 });

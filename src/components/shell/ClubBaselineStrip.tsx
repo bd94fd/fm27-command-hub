@@ -7,9 +7,12 @@ import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import type { HubPanel } from '../../utils/navigationUrl';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { SectionHeading } from '../ui/SectionHeading';
 
 export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
+  isPrimaryHeading?: boolean;
   hubPanel?: HubPanel;
   hydrated: HydratedSaveState | null;
   hasSave: boolean;
@@ -29,6 +32,7 @@ export interface ClubBaselineStripProps {
  */
 export function ClubBaselineStrip({
   activeTab = 'sync',
+  isPrimaryHeading,
   hubPanel = 'analyst',
   hydrated,
   hasSave,
@@ -40,7 +44,10 @@ export function ClubBaselineStrip({
   hasManualMatches,
   onOpenDataAndSave,
 }: ClubBaselineStripProps) {
+  const isCompactShell = useIsMobileViewport('compact');
   if (!hasSave) return null;
+
+  const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
 
   const clubTitle = hydrated?.decodedPayload?.meta?.clubName || 'FM27 Command Hub';
   const leagueSummary =
@@ -63,9 +70,19 @@ export function ClubBaselineStrip({
               aria-hidden="true"
               className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 inline-block shrink-0"
             />
-            <span className="text-sm font-semibold text-slate-900 dark:text-white">
-              {clubTitle}
-            </span>
+            {ownsPrimaryHeading ? (
+              <SectionHeading
+                level={1}
+                scale="page"
+                className="text-slate-900 dark:text-white truncate"
+              >
+                {clubTitle}
+              </SectionHeading>
+            ) : (
+              <span className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                {clubTitle}
+              </span>
+            )}
           </div>
 
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">

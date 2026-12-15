@@ -19,14 +19,14 @@ const a11yAuditSource = readFileSync(
   'utf8'
 );
 
-test('TacticalWarRoom renders a persistent sr-only h2 driven by subTab while preserving mobile drawers', () => {
+test('TacticalWarRoom renders a persistent sr-only h1 via SectionHeading driven by subTab while preserving mobile drawers', () => {
   assert.match(tacticalWarRoomSource, /const tacticsSectionTitle =/);
   assert.match(tacticalWarRoomSource, /'Tactics: Match Prep'/);
   assert.match(tacticalWarRoomSource, /'Tactics: Set Pieces'/);
   assert.match(tacticalWarRoomSource, /'Tactics: Pitch XI'/);
   assert.match(
     tacticalWarRoomSource,
-    /<div className="space-y-2\.5 sm:space-y-4">\s*<h2 className="sr-only">\{tacticsSectionTitle\}<\/h2>/
+    /<SectionHeading level=\{1\} scale="page" className="sr-only">\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/
   );
   assert.match(
     tacticalWarRoomSource,
@@ -34,11 +34,11 @@ test('TacticalWarRoom renders a persistent sr-only h2 driven by subTab while pre
   );
 });
 
-test('RecruitmentHeader exposes a mobile sr-only h2 only when showMobileStrategy is false using a shared title', () => {
+test('RecruitmentHeader exposes a mobile sr-only h1 via SectionHeading only when showMobileStrategy is false using a shared title', () => {
   assert.match(recruitmentHeaderSource, /const sectionTitle = 'Transfers & Audit';/);
   assert.match(
     recruitmentHeaderSource,
-    /\{!showMobileStrategy && <h2 className="sr-only md:hidden">\{sectionTitle\}<\/h2>\}/
+    /\{isMobileMd && !showMobileStrategy && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only md:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}/
   );
   assert.match(
     recruitmentHeaderSource,
@@ -46,14 +46,14 @@ test('RecruitmentHeader exposes a mobile sr-only h2 only when showMobileStrategy
   );
 });
 
-test('SquadAnalyticsTable exposes a mobile sr-only h2 above the desktop header row using a shared club-aware title', () => {
+test('SquadAnalyticsTable exposes a mobile sr-only h1 via SectionHeading above the desktop header row using a shared club-aware title', () => {
   assert.match(
     squadAnalyticsTableSource,
     /const sectionTitle =\s*clubName && clubName !== '--' \? `\$\{clubName\} Squad` : 'Squad Database';/
   );
   assert.match(
     squadAnalyticsTableSource,
-    /<h2 className="sr-only sm:hidden">\{sectionTitle\}<\/h2>\s*<div className="hidden sm:flex items-center justify-between sm:justify-start/
+    /\{isMobileSm && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only sm:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}\s*<div className="hidden sm:flex items-center justify-between sm:justify-start/
   );
 });
 

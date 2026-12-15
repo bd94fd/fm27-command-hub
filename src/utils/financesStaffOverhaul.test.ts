@@ -161,24 +161,24 @@ test('muted informational labels were bumped off text-slate-500', () => {
 
 test('Staff and Finances functional labels stay at 11px or above', () => {
   const staff = readSrc('src/components/StaffDirectory.tsx');
+  const kpiTile = readSrc('src/components/KpiTile.tsx');
   const toolbar = readSrc('src/components/CompactListToolbar.tsx');
   assert.doesNotMatch(staff, /text-\[9px\]|text-3xs/);
   assert.doesNotMatch(staff, /text-2xs|text-2xs/);
+  assert.doesNotMatch(kpiTile, /text-\[9px\]|text-3xs|text-2xs/);
   assert.match(staff, /CompactListToolbar/);
+  assert.match(staff, /<KpiTile\b/);
   assert.match(toolbar, /placeholder:text-slate-400/);
-  assert.match(staff, /text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight/);
+  assert.match(kpiTile, /text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight/);
   assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 
   const hub =
     readSrc('src/components/AutoSyncWorkspace.tsx') +
     readSrc('src/components/analyst/HubFinancesPanel.tsx');
+  assert.match(hub, /<KpiTile\b/);
   assert.match(
-    hub,
-    /type-label text-slate-500 dark:text-slate-400 leading-tight/
-  );
-  assert.match(
-    hub,
-    /(?:text-xs|type-meta) text-slate-500 dark:text-slate-400 break-words/
+    kpiTile,
+    /text-micro leading-snug break-words/
   );
 });
 

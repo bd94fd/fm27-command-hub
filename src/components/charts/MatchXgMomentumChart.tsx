@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
+import { SectionHeading } from "../ui/SectionHeading";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { MatchLogEntry } from "../../types/fm27";
 import { getTabPanelProps } from "../../hooks/useRovingTablist";
@@ -227,7 +228,9 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-white">{title}</h3>
+              <SectionHeading level={3} scale="card" className="text-white">
+                {title}
+              </SectionHeading>
               {activeSeason && activeSeason !== 'ALL' && (
                 <span className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
                   {activeSeason}

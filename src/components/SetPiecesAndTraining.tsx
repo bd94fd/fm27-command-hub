@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
-import { ScrollableTableRegion } from './ScrollableTableRegion';
+import { DataTable } from './DataTable';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { PlayerRecord } from '../types/fm27';
 import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -227,42 +227,45 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               </div>
             </div>
 
-            <ScrollableTableRegion
+            <DataTable
               label="Set-piece assignments"
-              className="lg:col-span-8 overflow-x-auto"
-            >
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    <th className="py-2 pr-4">Slot</th>
-                    <th className="py-2 pr-4">Bucket Category</th>
-                    <th className="py-2 pr-4">Assigned Specialist</th>
-                    <th className="py-2">Exact FM27 Instruction</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                  {activeRoutine.assignments.map((a) => (
-                    <tr
-                      key={a.code}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/70"
-                    >
-                      <td className="py-2.5 pr-4 font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                        {a.code}
-                      </td>
-                      <td className="py-2.5 pr-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {a.role}
-                      </td>
-                      <td className="py-2.5 pr-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        {a.player}
-                      </td>
-                      <td className="py-2.5 font-mono text-slate-700 dark:text-slate-300">
-                        {a.instruction}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollableTableRegion>
+              containerClassName="lg:col-span-8 overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
+              rows={activeRoutine.assignments}
+              getRowKey={(a) => a.code}
+              rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+              columns={[
+                {
+                  id: 'slot',
+                  header: 'Slot',
+                  align: 'left',
+                  numeric: true,
+                  cellClassName: 'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                  render: (a) => a.code,
+                },
+                {
+                  id: 'bucket',
+                  header: 'Bucket Category',
+                  align: 'left',
+                  cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                  render: (a) => a.role,
+                },
+                {
+                  id: 'specialist',
+                  header: 'Assigned Specialist',
+                  align: 'left',
+                  cellClassName: 'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                  render: (a) => a.player,
+                },
+                {
+                  id: 'instruction',
+                  header: 'Exact FM27 Instruction',
+                  align: 'left',
+                  numeric: true,
+                  cellClassName: 'text-slate-700 dark:text-slate-300',
+                  render: (a) => a.instruction,
+                },
+              ]}
+            />
           </div>
         </div>
       )}

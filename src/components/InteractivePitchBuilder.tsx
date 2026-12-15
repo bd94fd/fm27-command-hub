@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SectionHeading } from './ui/SectionHeading';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import {
   AlertTriangle,
@@ -1288,11 +1289,15 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     SLOT: {selectedSlot.label} ({selectedSlot.positionGroup})
                   </span>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
                     {selectedSlot.player
                       ? selectedSlot.player.name
                       : 'Unassigned Slot'}
-                  </h3>
+                  </SectionHeading>
                   {selectedSlot.player && (() => {
                     const dur = computeDurabilityProfile(selectedSlot.player);
                     return (

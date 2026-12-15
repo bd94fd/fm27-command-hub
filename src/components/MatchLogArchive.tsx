@@ -7,6 +7,8 @@ import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { KpiStrip, KpiTile } from './KpiTile';
+import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
@@ -450,6 +452,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-4">
+      <SectionHeading level={1} scale="page" className="sr-only">
+        {clubName && clubName !== '--'
+          ? `${clubName} · Matches & Analytics`
+          : 'Matches & Analytics'}
+      </SectionHeading>
       {/* Synced Analytics Scope Overview: 1-line collapsible MobileSummaryBar on mobile, always expanded on md+ */}
       {matches.length > 0 && (
         <div className="space-y-2 sm:space-y-3 md:rounded-xl md:border md:border-slate-800 md:bg-slate-900/70 md:p-4">
@@ -473,7 +480,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="type-section-title text-white">Match Analytics</h2>
+                  <SectionHeading level={2} scale="section" className="text-white">
+                    Match Analytics
+                  </SectionHeading>
                   <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-300">
                     {activeScopeLabel}
                   </span>
@@ -558,74 +567,60 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
           {/* 4-Card Synced KPI Strip */}
           {filteredMatches.length > 0 && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-                <div className="type-label text-slate-400">
-                  Record &amp; Pace
-                </div>
-                <div className="mt-1 type-kpi-value text-white">
-                  {wins}W-{draws}D-{losses}L
-                </div>
-                <div className="mt-1 type-meta font-mono text-emerald-300">
-                  {ppg.toFixed(2)} PPG · {winPct}% Win
-                </div>
-                <div className="type-meta font-mono text-slate-400">
-                  Scope: {ppgScopeLabel}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-                <div className="type-label text-slate-400">
-                  Goals &amp; Shutouts
-                </div>
-                <div className="mt-1 type-kpi-value text-white">
-                  {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                  <span className="text-sm font-semibold text-slate-400">
-                    ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
-                    {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
-                  </span>
-                </div>
-                <div className="mt-1 type-meta font-mono text-sky-300">
-                  {filteredXgStats.cleanSheets} Clean Sheet{filteredXgStats.cleanSheets === 1 ? '' : 's'}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-                <div className="type-label text-slate-400">
-                  xG &amp; Finishing
-                </div>
-                {filteredXgStats.count > 0 ? (
+            <KpiStrip columns={4}>
+              <KpiTile
+                label="Record & Pace"
+                value={`${wins}W-${draws}D-${losses}L`}
+                valueClassName="text-white"
+                sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
+                sublabelClassName="font-mono tabular-nums text-emerald-300"
+              />
+              <KpiTile
+                label="Goals & Shutouts"
+                value={
                   <>
-                    <div className="mt-1 type-kpi-value text-white">
-                      {filteredXgStats.totalXgFor.toFixed(2)} – {filteredXgStats.totalXgAgainst.toFixed(2)}
-                    </div>
-                    <div
-                      className={`mt-1 type-meta font-mono ${
+                    {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
+                    <span className="text-sm font-semibold text-slate-400">
+                      ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
+                      {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
+                    </span>
+                  </>
+                }
+                valueClassName="text-white"
+                sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
+                sublabelClassName="font-mono tabular-nums text-sky-300"
+              />
+              <KpiTile
+                label="xG & Finishing"
+                value={
+                  filteredXgStats.count > 0
+                    ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
+                    : '--'
+                }
+                valueClassName={filteredXgStats.count > 0 ? 'text-white' : 'text-slate-400'}
+                sublabel={
+                  filteredXgStats.count > 0
+                    ? `xGD ${filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0 ? '+' : ''}${(filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst).toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                    : 'No xG tracked'
+                }
+                sublabelClassName={
+                  filteredXgStats.count > 0
+                    ? `font-mono tabular-nums ${
                         filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0
                           ? 'text-emerald-300'
                           : 'text-rose-300'
-                      }`}
-                    >
-                      xGD {filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0 ? '+' : ''}
-                      {(filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst).toFixed(2)} · Fin{' '}
-                      {filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}
-                      {(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}
-                    </div>
-                  </>
-                ) : (
-                  <div className="mt-1 type-meta text-slate-400">No xG tracked</div>
-                )}
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-                <div className="type-label text-slate-400">
-                  Home vs Away
-                </div>
-                <div className="mt-1 type-kpi-value text-white">
-                  H: {filteredXgStats.homeRecord}
-                </div>
-                <div className="font-mono tabular-nums text-micro text-slate-300">
-                  A: <strong>{filteredXgStats.awayRecord}</strong>
-                </div>
-              </div>
-            </div>
+                      }`
+                    : 'text-slate-400'
+                }
+              />
+              <KpiTile
+                label="Home vs Away"
+                value={`H: ${filteredXgStats.homeRecord}`}
+                valueClassName="text-white"
+                sublabel={`A: ${filteredXgStats.awayRecord}`}
+                sublabelClassName="font-mono tabular-nums text-slate-300"
+              />
+            </KpiStrip>
           )}
           </div>
         </div>
@@ -677,7 +672,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         }
       >
         <MatchdayXgPulseRibbon matches={matches} />
-        <RollingXgTrendChart matches={matches} />
+        <RollingXgTrendChart matches={matches} headingLevel={matches.length > 0 ? 3 : 2} />
         {matches.length >= 2 && (
           <MatchXgMomentumChart
             matches={matches}
@@ -801,11 +796,15 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       <div className={`${mobileSection === 'matches' ? 'block' : 'hidden md:block'} p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+            <SectionHeading
+              level={2}
+              scale="section"
+              className="text-slate-900 dark:text-slate-100"
+            >
               {clubName && clubName !== '--'
                 ? `${clubName} · Match Log by Season & Competition`
                 : 'Match Log by Season & Competition'}
-            </h2>
+            </SectionHeading>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               {liveSaveFileName
                 ? `Synced from ${liveSaveFileName} · Separated by season (Jul–Jun) and competition`
@@ -911,6 +910,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               copy={EMPTY_STATES.matches}
               onRequestImport={onRequestImport}
               icon={<Trophy className="h-5 w-5" />}
+              headingLevel={3}
             />
           </div>
         ) : filteredMatches.length === 0 ? (

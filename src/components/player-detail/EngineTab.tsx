@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { KpiStrip, KpiTile } from '../KpiTile';
 import {
   AttributeRadarChart,
   PlayerProgressionSparkline,
@@ -96,46 +97,41 @@ export function EngineTab({
       </div>
 
       {/* Compact Physical Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 sm:p-4 space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-1">
-            <span className="text-2xs uppercase tracking-wider text-slate-400">Physical</span>
+      <KpiStrip columns={4}>
+        <KpiTile
+          label="Physical"
+          badge={
             <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 type-meta font-semibold text-emerald-300">
               {analysis.physical.tier}
             </span>
-          </div>
-          <div className="text-lg sm:text-2xl font-bold text-emerald-400 font-mono tabular-nums">
-            {analysis.physical.score}/100
-          </div>
-          <div className="hidden sm:block text-micro text-slate-400 leading-snug">
-            {analysis.physical.explanation}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 sm:p-4 space-y-1 min-w-0">
-          <div className="text-2xs uppercase tracking-wider text-slate-400">Sprint Speed</div>
-          <div className="text-lg sm:text-2xl font-bold text-sky-300 font-mono tabular-nums">
-            {analysis.physical.topSpeedKmh}{' '}
-            <span className="text-xs sm:text-sm font-normal">km/h</span>
-          </div>
-          <div className="text-2xs text-slate-400 font-mono truncate">
-            Pace {a.pace} · Acc {a.acceleration}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 sm:p-4 space-y-1 min-w-0">
-          <div className="text-2xs uppercase tracking-wider text-slate-400">Aerial Reach</div>
-          <div className="text-lg sm:text-2xl font-bold text-amber-300 font-mono tabular-nums">
-            +{analysis.physical.jumpHeightMeters} m
-          </div>
-          <div className="text-2xs text-slate-400 font-mono truncate">
-            Jump {a.jumpingReach}/20 · Head {a.heading ?? '—'}/20
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 sm:p-4 space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-1">
-            <span className="text-2xs uppercase tracking-wider text-slate-400">Durability</span>
+          }
+          value={`${analysis.physical.score}/100`}
+          valueClassName="text-emerald-400"
+          sublabel={analysis.physical.explanation}
+          sublabelClassName="hidden sm:block text-slate-400"
+        />
+        <KpiTile
+          label="Sprint Speed"
+          value={
+            <>
+              {analysis.physical.topSpeedKmh}{' '}
+              <span className="text-xs sm:text-sm font-normal">km/h</span>
+            </>
+          }
+          valueClassName="text-sky-300"
+          sublabel={`Pace ${a.pace} · Acc ${a.acceleration}`}
+          sublabelClassName="font-mono tabular-nums text-slate-400"
+        />
+        <KpiTile
+          label="Aerial Reach"
+          value={`+${analysis.physical.jumpHeightMeters} m`}
+          valueClassName="text-amber-300"
+          sublabel={`Jump ${a.jumpingReach}/20 · Head ${a.heading ?? '—'}/20`}
+          sublabelClassName="font-mono tabular-nums text-slate-400"
+        />
+        <KpiTile
+          label="Durability"
+          badge={
             <span
               className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${durabilityBadgeClass(
                 analysis.physical.durability.tier
@@ -143,15 +139,18 @@ export function EngineTab({
             >
               {analysis.physical.durability.tier}
             </span>
-          </div>
-          <div className="text-lg sm:text-2xl font-bold text-slate-100 font-mono tabular-nums">
-            {analysis.physical.durability.stamina}
-            <span className="text-xs sm:text-sm font-normal text-slate-400"> / </span>
-            {analysis.physical.durability.naturalFitness ?? '—'}
-          </div>
-          <div className="text-2xs text-slate-400 truncate">Stamina / Nat. Fitness</div>
-        </div>
-      </div>
+          }
+          value={
+            <>
+              {analysis.physical.durability.stamina}
+              <span className="text-xs sm:text-sm font-normal text-slate-400"> / </span>
+              {analysis.physical.durability.naturalFitness ?? '—'}
+            </>
+          }
+          valueClassName="text-slate-100"
+          sublabel="Stamina / Nat. Fitness"
+        />
+      </KpiStrip>
 
       {/* Role-Focused Primary Output Visual */}
       <OutputPercentilePizzaChart

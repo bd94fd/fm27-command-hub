@@ -8,6 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
@@ -200,9 +201,9 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="type-section-title text-slate-900 dark:text-white">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
             Matchday xG Pulse
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
             Last {pulse.length} competitive fixtures (League &amp; Cup only) — tap a bar
           </p>

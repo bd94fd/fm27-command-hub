@@ -9,6 +9,9 @@ import {
 } from 'lucide-react';
 import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
 import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
+import { KpiStrip, KpiTile } from '../KpiTile';
+import { SectionHeading } from '../ui/SectionHeading';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatTransferWindowCountdown } from '../../utils/transferWindowHelpers';
 import { formatActiveTransferOffersSummary } from '../../utils/clubGovernanceAndTactics';
@@ -91,6 +94,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     wageBudgetWeekly: clubProfile.wageBudgetWeekly,
     monthlyBurnRate: clubProfile.monthlyBurnRate,
   });
+  const isMobileMd = useIsMobileViewport('md');
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
   useEffect(() => {
     setShowMobileStrategy(false);
@@ -99,7 +103,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
 
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
-      {!showMobileStrategy && <h2 className="sr-only md:hidden">{sectionTitle}</h2>}
+      {isMobileMd && !showMobileStrategy && (
+        <SectionHeading level={1} scale="page" className="sr-only md:hidden">
+          {sectionTitle}
+        </SectionHeading>
+      )}
       {/* Mobile-only 1-line tap-to-expand summary bar (sits below sub-tabs on phones) */}
       {hasPlayers && (
         <MobileSummaryBar
@@ -139,7 +147,11 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           <div>
-            <h2 className="text-sm sm:text-lg font-bold text-white flex items-center gap-1.5 sm:gap-2">
+            <SectionHeading
+              level={isMobileMd && !showMobileStrategy ? 2 : 1}
+              scale="page"
+              className="text-white flex items-center gap-1.5 sm:gap-2"
+            >
               <Briefcase className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
               <span className="sm:hidden">{sectionTitle}</span>
               <span className="hidden sm:inline">
@@ -147,7 +159,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                   ? `${clubName} · Transfers, Contracts & Squad Audit`
                   : 'Transfers, Contracts & Squad Audit'}
               </span>
-            </h2>
+            </SectionHeading>
             <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
               Club-aware transfer &amp; contract strategy factoring in finances, financial runway, youth potential, personalities &amp; positional depth ({saveDate})
             </p>
@@ -316,75 +328,78 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         </div>
 
         {/* 4 Compact Financial & Action KPIs (2-up on mobile when expanded, 4-up on desktop) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5">
-          <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
-            <div className="text-2xs sm:text-micro text-slate-400">Bank Balance &amp; Wage Cap</div>
-            <div
-              className={`text-xs sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
-                clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400'
-              }`}
-            >
-              {clubProfile.balanceLabel}
-            </div>
-            <div className="text-2xs sm:text-micro font-mono tabular-nums text-slate-300 mt-0.5 break-words">
-              {clubProfile.wageComplianceLabel}
-            </div>
-            {projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0 && (
-              <div className="text-2xs sm:text-micro font-mono tabular-nums text-emerald-300 mt-0.5 break-words">
-                Post-≤{projectedWageRoom.maxMonths}m leavers: {projectedWageRoom.projectedWageRoomLabel} (unbanked)
-              </div>
-            )}
-          </div>
-          <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
-            <div className="text-2xs sm:text-micro text-slate-400">Renew / Youth Protection</div>
-            <div className="text-xs sm:text-base font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
-              {hasPlayers
+        <KpiStrip columns={4}>
+          <KpiTile
+            size="compact"
+            label="Bank Balance & Wage Cap"
+            value={clubProfile.balanceLabel}
+            valueClassName={clubProfile.isInDebt ? 'text-rose-400' : 'text-emerald-400'}
+            sublabel={
+              projectedWageRoom.available && projectedWageRoom.expiringReliefWeekly > 0
+                ? `${clubProfile.wageComplianceLabel} · Post-≤${projectedWageRoom.maxMonths}m: ${projectedWageRoom.projectedWageRoomLabel}`
+                : clubProfile.wageComplianceLabel
+            }
+            sublabelClassName="font-mono tabular-nums text-slate-300"
+          />
+          <KpiTile
+            size="compact"
+            label="Renew / Youth Protection"
+            value={
+              hasPlayers
                 ? `${audit.countsByVerdict['Renew Now'] + audit.countsByVerdict['Protect Youth Asset']} Players`
-                : '--'}
-            </div>
-            {hasPlayers && (
-              <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
-                {audit.countsByVerdict['Protect Youth Asset']} U21 protected ·{' '}
-                {audit.expiringWithin12mCount} players &le;12m
-              </div>
-            )}
-          </div>
-          <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
-            <div className="text-2xs sm:text-micro text-slate-400">Projected Savings (Unbanked)</div>
-            <div className="text-xs sm:text-base font-bold font-mono tabular-nums text-amber-300 mt-0.5">
-              {hasPlayers
+                : '--'
+            }
+            valueClassName="text-emerald-400"
+            sublabel={
+              hasPlayers
+                ? `${audit.countsByVerdict['Protect Youth Asset']} U21 protected · ${audit.expiringWithin12mCount} players ≤12m`
+                : undefined
+            }
+          />
+          <KpiTile
+            size="compact"
+            label="Projected Savings (Unbanked)"
+            value={
+              hasPlayers
                 ? `£${audit.projectedWeeklySavings.toLocaleString()}/wk`
-                : '--'}
-            </div>
-            {hasPlayers && (
-              <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
-                Banked: £{audit.actualBankedWeeklySavings.toLocaleString()}/wk ·{' '}
-                {audit.countsByVerdict['Sell / Transfer List'] +
-                  audit.countsByVerdict['Replace Before Selling']}{' '}
-                sell · {audit.countsByVerdict['Let Expire']} exit
-              </div>
-            )}
-          </div>
-          <div className="rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-3 min-w-0">
-            <div className="text-2xs sm:text-micro text-slate-400">Senior Depth &amp; Succession</div>
-            <div className="text-xs sm:text-base font-bold font-mono text-sky-300 mt-0.5 break-words">
-              {hasPlayers
+                : '--'
+            }
+            valueClassName="text-amber-300"
+            sublabel={
+              hasPlayers
+                ? `Banked: £${audit.actualBankedWeeklySavings.toLocaleString()}/wk · ${
+                    audit.countsByVerdict['Sell / Transfer List'] +
+                    audit.countsByVerdict['Replace Before Selling']
+                  } sell · ${audit.countsByVerdict['Let Expire']} exit`
+                : undefined
+            }
+          />
+          <KpiTile
+            size="compact"
+            label="Senior Depth & Succession"
+            value={
+              hasPlayers
                 ? thinPositions.length > 0
                   ? thinPositions.map((b) => b.code).join(', ')
                   : successionGapPositions.length > 0
                     ? `U23: ${successionGapPositions.map((b) => b.code).join(', ')}`
                     : 'Balanced'
-                : '--'}
-            </div>
-            {hasPlayers && (
-              <div className="text-2xs sm:text-micro text-slate-400 mt-0.5">
-                {audit.squadTierCounts.senior} Senior · {audit.squadTierCounts.youthReserve} U21/Res
-                {audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''}
-                {(audit.squadTierCounts.onTrial ?? 0) > 0 ? ` · ${audit.squadTierCounts.onTrial} Trial` : ''}
-              </div>
-            )}
-          </div>
-        </div>
+                : '--'
+            }
+            valueClassName="text-sky-300"
+            sublabel={
+              hasPlayers
+                ? `${audit.squadTierCounts.senior} Senior · ${audit.squadTierCounts.youthReserve} U21/Res${
+                    audit.squadTierCounts.onLoan > 0 ? ` · ${audit.squadTierCounts.onLoan} Loan` : ''
+                  }${
+                    (audit.squadTierCounts.onTrial ?? 0) > 0
+                      ? ` · ${audit.squadTierCounts.onTrial} Trial`
+                      : ''
+                  }`
+                : undefined
+            }
+          />
+        </KpiStrip>
       </div>
 
       {/* Unified emerald single-row 3-view Transfers sub-tabs (first on mobile, bottom of header on md+ desktop) */}

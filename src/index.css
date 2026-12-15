@@ -61,6 +61,51 @@
 }
 
 /*
+ * Semantic heading-scale utilities (R191).
+ * Four strictly monotonic tiers across desktop and mobile, all using Outfit Variable.
+ */
+@utility heading-page {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  @media (min-width: 640px) {
+    font-size: 1.5rem;
+  }
+}
+
+@utility heading-section {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  @media (min-width: 640px) {
+    font-size: 1.125rem;
+  }
+}
+
+@utility heading-card {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 700;
+  @media (min-width: 640px) {
+    font-size: 0.9375rem;
+  }
+}
+
+@utility heading-eyebrow {
+  font-family: 'Outfit Variable', 'Outfit', sans-serif;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/*
  * Semantic typography roles (R187).
  * Each role pairs font family, size, weight, and line height so headings, KPI
  * figures, body copy, labels, and metadata maintain clear visual hierarchy.
@@ -154,13 +199,17 @@
     font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
-  h1, h2, h3, .font-display {
+  h1, h2, h3, h4, h5, h6, .font-display {
     font-family: 'Outfit Variable', 'Outfit', sans-serif;
     text-wrap: balance;
   }
 
-  .font-mono, .tabular-nums {
+  .font-mono {
     font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 }

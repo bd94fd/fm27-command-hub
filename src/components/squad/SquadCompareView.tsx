@@ -6,7 +6,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
-import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { DataTable, type DataTableColumn } from '../DataTable';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { buildHeadToHeadComparison } from '../../utils/headToHeadComparison';
@@ -375,88 +375,114 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               {/* ATTRIBUTES TABLE TAB (GK-aware, highlights meaningful >= 2 gaps) */}
               {activeTab === 'attributes' && (
                 <div {...compareTablist.getPanelProps('attributes')}>
-                  <ScrollableTableRegion
+                  <DataTable
                     label="Player attributes comparison"
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 overflow-x-auto min-w-0"
-                  >
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400">
-                          <th className="py-2 pr-2 text-left">Attribute</th>
-                          <th className="py-2 px-1.5 text-right text-emerald-300 max-w-[92px] sm:max-w-none truncate">
-                            {comparePlayerA.name}
-                          </th>
-                          <th className="py-2 px-1.5 text-right text-sky-300 max-w-[92px] sm:max-w-none truncate">
-                            {comparePlayerB.name}
-                          </th>
-                          {comparePlayerC && (
-                            <th className="py-2 px-1.5 text-right text-amber-300 max-w-[92px] sm:max-w-none truncate">
-                              {comparePlayerC.name}
-                            </th>
-                          )}
-                          {!comparePlayerC && (
-                            <th className="py-2 pl-1.5 text-right whitespace-nowrap">
-                              Delta
-                            </th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800 font-mono tabular-nums">
-                        {attributeRows.map((row) => {
-                          const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
-                          const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
-                          const vc = comparePlayerC
-                            ? Number(comparePlayerC.attributes?.[row.key] ?? 0)
-                            : null;
-                          const diff = va - vb;
-                          const highlight = computeAttributeHighlight(va, vb);
-                          return (
-                            <tr key={row.key}>
-                              <td className="py-2 font-sans text-slate-300">
-                                {row.label}
-                              </td>
-                              <td
-                                className={`py-2 px-1.5 text-right font-semibold ${
-                                  highlight === 'left'
-                                    ? 'text-emerald-300 bg-emerald-500/10 rounded-l'
-                                    : 'text-slate-200'
-                                }`}
-                              >
-                                {va > 0 ? va : '--'}
-                              </td>
-                              <td
-                                className={`py-2 px-1.5 text-right font-semibold ${
-                                  highlight === 'right'
-                                    ? 'text-sky-300 bg-sky-500/10 rounded-r'
-                                    : 'text-slate-200'
-                                }`}
-                              >
-                                {vb > 0 ? vb : '--'}
-                              </td>
-                              {comparePlayerC && (
-                                <td className="py-2 px-1.5 text-right text-amber-300 font-semibold">
-                                  {vc && vc > 0 ? vc : '--'}
-                                </td>
-                              )}
-                              {!comparePlayerC && (
-                                <td
-                                  className={`py-2 pl-1.5 text-right font-bold ${
+                    rows={attributeRows}
+                    getRowKey={(row) => row.key}
+                    dense
+                    containerClassName="rounded-xl border border-slate-800 bg-slate-950/60 overflow-x-auto overflow-y-auto max-h-[70vh] min-w-0"
+                    tableClassName="w-full text-xs border-collapse"
+                    tbodyClassName="divide-y divide-slate-800"
+                    columns={
+                      [
+                        {
+                          id: 'attribute',
+                          header: 'Attribute',
+                          align: 'left',
+                          cellClassName: 'font-sans text-slate-300',
+                          render: (row) => row.label,
+                        },
+                        {
+                          id: 'player-a',
+                          header: (
+                            <span className="inline-block text-emerald-300 max-w-[92px] sm:max-w-none truncate align-bottom">
+                              {comparePlayerA.name}
+                            </span>
+                          ),
+                          align: 'right',
+                          cellClassName: (row) => {
+                            const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
+                            const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
+                            const highlight = computeAttributeHighlight(va, vb);
+                            return `font-semibold ${
+                              highlight === 'left'
+                                ? 'text-emerald-300 bg-emerald-500/10 rounded-l'
+                                : 'text-slate-200'
+                            }`;
+                          },
+                          render: (row) => {
+                            const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
+                            return va > 0 ? va : '--';
+                          },
+                        },
+                        {
+                          id: 'player-b',
+                          header: (
+                            <span className="inline-block text-sky-300 max-w-[92px] sm:max-w-none truncate align-bottom">
+                              {comparePlayerB.name}
+                            </span>
+                          ),
+                          align: 'right',
+                          cellClassName: (row) => {
+                            const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
+                            const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
+                            const highlight = computeAttributeHighlight(va, vb);
+                            return `font-semibold ${
+                              highlight === 'right'
+                                ? 'text-sky-300 bg-sky-500/10 rounded-r'
+                                : 'text-slate-200'
+                            }`;
+                          },
+                          render: (row) => {
+                            const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
+                            return vb > 0 ? vb : '--';
+                          },
+                        },
+                        ...(comparePlayerC
+                          ? [
+                              {
+                                id: 'player-c',
+                                header: (
+                                  <span className="inline-block text-amber-300 max-w-[92px] sm:max-w-none truncate align-bottom">
+                                    {comparePlayerC.name}
+                                  </span>
+                                ),
+                                align: 'right' as const,
+                                cellClassName: 'text-amber-300 font-semibold',
+                                render: (row: (typeof attributeRows)[number]) => {
+                                  const vc = Number(comparePlayerC.attributes?.[row.key] ?? 0);
+                                  return vc > 0 ? vc : '--';
+                                },
+                              },
+                            ]
+                          : [
+                              {
+                                id: 'delta',
+                                header: 'Delta',
+                                align: 'right' as const,
+                                cellClassName: (row: (typeof attributeRows)[number]) => {
+                                  const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
+                                  const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
+                                  const highlight = computeAttributeHighlight(va, vb);
+                                  return `font-bold ${
                                     highlight === 'left'
                                       ? 'text-emerald-400'
                                       : highlight === 'right'
                                         ? 'text-sky-400'
                                         : 'text-slate-500'
-                                  }`}
-                                >
-                                  {va > 0 && vb > 0 ? (diff > 0 ? `+${diff}` : diff) : '--'}
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </ScrollableTableRegion>
+                                  }`;
+                                },
+                                render: (row: (typeof attributeRows)[number]) => {
+                                  const va = Number(comparePlayerA.attributes?.[row.key] ?? 0);
+                                  const vb = Number(comparePlayerB.attributes?.[row.key] ?? 0);
+                                  const diff = va - vb;
+                                  return va > 0 && vb > 0 ? (diff > 0 ? `+${diff}` : diff) : '--';
+                                },
+                              },
+                            ]),
+                      ] satisfies DataTableColumn<(typeof attributeRows)[number]>[]
+                    }
+                  />
                 </div>
               )}
             </>
