@@ -5,6 +5,7 @@ import { ClubFinancesPanelData } from './clubFinances';
 import {
   REPORT_KINDS,
   SHARE_TOKEN_MAX_LENGTH,
+  buildFilteredSquadCsv,
   buildPrintableReportHtml,
   buildReportCardModel,
   buildReportCardSvg,
@@ -12,6 +13,9 @@ import {
   buildReportFileName,
   buildReportRows,
   buildShareSummary,
+  buildShortlistCsv,
+  buildShortlistCsvRows,
+  buildSluggedCsvFileName,
   csvCell,
   decodeShareSummary,
   describeShareSummary,
@@ -604,4 +608,96 @@ test('buildReportCardModel and SVG reflect every selected report kind (R56)', ()
       `${kind} PNG filename should end with -${kind}.png`,
     );
   }
+});
+
+test('buildShortlistCsv sanitizes formula prefixes, quotes RFC 4180 cells, and never exposes raw CA/PA (R222)', () => {
+  const csv = buildShortlistCsv([
+    {
+      name: '=HYPERLINK("http://evil.test","Click")',
+      position: 'MC',
+      age: 22,
+      nationality: 'Belgium',
+      currentClub: 'Club, Inc.',
+      tierLabel: 'Direct XI Upgrade',
+      bestIpRole: 'Deep-Lying Playmaker',
+      ipRoleFitPct: 84.4,
+      personality: '+Resolute',
+      feeLabel: '£250K',
+      expectedWagePw: 1200,
+      contractLabel: '18m left',
+      headline: '-Immediate upgrade',
+    },
+    {
+      name: '@Free Agent',
+      position: 'ST',
+      age: null,
+      nationality: 'England',
+      currentClub: 'Unattached',
+      tierLabel: 'Fills Gap Now',
+      bestIpRole: 'Poacher',
+      ipRoleFitPct: null,
+      personality: 'Balanced',
+      feeLabel: 'Free',
+      expectedWagePw: 0,
+      contractLabel: 'Free Agent',
+      headline: 'Depth option',
+    },
+  ]);
+
+  assert.ok(csv.startsWith('\uFEFF'), 'Shortlist CSV must carry UTF-8 BOM');
+  const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
+  assert.equal(lines.length, 3);
+  const headerLower = lines[0].toLowerCase();
+  assert.doesNotMatch(headerLower, /\bca\b|\bpa\b|current ability|potential ability/);
+
+  // Formula prefixes neutralized and RFC 4180 quoting preserved
+  assert.ok(lines[1].includes(`"'=HYPERLINK(""http://evil.test"",""Click"")"`));
+  assert.ok(lines[1].includes('"Club, Inc."'));
+  assert.ok(lines[1].includes(',84%,'));
+  assert.ok(lines[1].includes("'+Resolute"));
+  assert.ok(lines[1].includes("'-Immediate upgrade"));
+  assert.ok(lines[2].startsWith("'@Free Agent,"));
+
+  // Missing or 0 wage and null role fit are left blank
+  const rows = buildShortlistCsvRows([
+    {
+      name: 'Blank Row',
+      position: 'GK',
+      age: null,
+      nationality: '',
+      currentClub: '',
+      tierLabel: 'Custom Shortlist',
+      bestIpRole: '',
+      ipRoleFitPct: null,
+      personality: '',
+      feeLabel: '',
+      expectedWagePw: 0,
+      contractLabel: '',
+      headline: '',
+    },
+  ]);
+  const roleFitIdx = rows[0].indexOf('Role Fit %');
+  const wageIdx = rows[0].indexOf('Wage/wk');
+  assert.equal(rows[1][roleFitIdx], '');
+  assert.equal(rows[1][wageIdx], '');
+});
+
+test('buildFilteredSquadCsv exports only the passed filtered subset with BOM and zero raw CA/PA', () => {
+  const subset = [players[1]];
+  const csv = buildFilteredSquadCsv(subset);
+  assert.ok(csv.startsWith('\uFEFF'));
+  const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].includes('Nathan Kaninda'));
+  assert.equal(csv.includes('René Vanden Borre'), false);
+  assert.doesNotMatch(lines[0].toLowerCase(), /\bca\b|\bpa\b/);
+});
+
+test('buildSluggedCsvFileName produces safe slugged filenames', () => {
+  assert.equal(
+    buildSluggedCsvFileName('fm27-shortlist', 'Winter Targets / U21!'),
+    'fm27-shortlist-winter-targets-u21.csv',
+  );
+  assert.equal(buildSluggedCsvFileName('fm27-squad'), 'fm27-squad.csv');
+  assert.equal(buildSluggedCsvFileName('!!!', ''), 'fm27-export.csv');
 });

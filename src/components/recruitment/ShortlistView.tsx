@@ -1,14 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
-import { Bookmark, BookmarkCheck, GitCompare, MessageSquare, Sparkles } from 'lucide-react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Download,
+  GitCompare,
+  MessageSquare,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type { PlayerRecord, RecruitmentCase, ShortlistRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
   ShortlistAuditSummary,
   ShortlistTargetAdvice,
 } from '../../utils/shortlistAdviceEngine';
 import { isScoutTargetTracked } from '../../services/fmStorage';
-import { getPositionRelevantAttributes } from '../../utils/recruitmentHelpers';
+import {
+  buildCompareTargetFromSquadPlayer,
+  getPositionRelevantAttributes,
+} from '../../utils/recruitmentHelpers';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import {
@@ -31,6 +43,16 @@ import {
   formatAgentQuoteBadge,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
+import {
+  buildShortlistCsv,
+  buildSluggedCsvFileName,
+  type ShortlistCsvRowInput,
+} from '../../utils/reportExport';
+import { downloadTextFile } from '../../utils/reportDelivery';
+import { feedback } from '../../utils/feedbackBus';
+import { useRowSelection } from '../../hooks/useRowSelection';
+import { BulkSelectionBar } from '../BulkSelectionBar';
+import { IN_GAME_SHORTLIST_ID, ShortlistSwitcherStrip } from './ShortlistSwitcherStrip';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
 import type { ShortlistDrilldownState } from './recruitmentTypes';
 
@@ -54,6 +76,24 @@ const SHORTLIST_TIER_LABELS: Record<ShortlistFilterKey, string> = {
 interface ShortlistViewProps {
   shortlistAudit: ShortlistAuditSummary;
   trackedTargets: RecruitmentTarget[];
+  shortlists?: ShortlistRecord[];
+  players?: PlayerRecord[];
+  cases?: RecruitmentCase[];
+  clubName?: string;
+  onUpdateCase?: (id: string, patch: Partial<RecruitmentCase>) => void;
+  onDeleteCase?: (id: string) => void;
+  onCreateShortlist?: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
+  onDeleteShortlist?: (id: string) => void;
+  onAddToShortlist?: (shortlistId: string, playerId: string) => void;
+  onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
+  onRemoveFromShortlist?: (shortlistId: string, playerId: string) => void;
+  onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
+  onSetTargetsTrackedBulk?: (targets: readonly RecruitmentTarget[], track: boolean) => void;
+  onSelectPlayer?: (player: PlayerRecord) => void;
   initialFilter?: ShortlistFilterKey;
   drilldown?: ShortlistDrilldownState;
   agentQuotes?: ShortlistAgentQuoteMap;
@@ -65,6 +105,57 @@ interface ShortlistViewProps {
   handleToggleTrack: (target: RecruitmentTarget) => void;
   handleToggleCompareTray: (target: RecruitmentTarget) => void;
   compareTrayTargets: RecruitmentTarget[];
+}
+
+const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
+const EMPTY_PLAYERS: PlayerRecord[] = [];
+const EMPTY_CASES: RecruitmentCase[] = [];
+
+function adviceSelectionKey(item: ShortlistTargetAdvice): string {
+  return item.target.uid > 0 ? String(item.target.uid) : item.target.name;
+}
+
+function adviceToCsvRow(item: ShortlistTargetAdvice): ShortlistCsvRowInput {
+  const { target } = item;
+  const contractLabel = target.isFreeAgent
+    ? 'Free Agent'
+    : target.expires ||
+      (typeof target.contractExpiryMonths === 'number'
+        ? `${target.contractExpiryMonths}m`
+        : MISSING_VALUE);
+  return {
+    name: target.name,
+    position: target.primaryPosition,
+    age: target.age,
+    nationality: formatNation(target.nationality),
+    currentClub: target.currentClub || (target.isFreeAgent ? 'Free Agent' : MISSING_VALUE),
+    tierLabel: item.tierLabel,
+    bestIpRole: item.bestIpRole,
+    ipRoleFitPct: item.ipRoleFitPct,
+    personality: item.character.personalityLabel,
+    feeLabel: item.budget.feeLabel,
+    expectedWagePw: item.budget.expectedWagePw > 0 ? item.budget.expectedWagePw : null,
+    contractLabel,
+    headline: item.headline,
+  };
+}
+
+function squadPlayerToCsvRow(player: PlayerRecord, clubName?: string): ShortlistCsvRowInput {
+  return {
+    name: player.name,
+    position: player.position,
+    age: player.age,
+    nationality: formatNation(player.nation),
+    currentClub: clubName || 'Managed Squad',
+    tierLabel: player.status || 'Squad',
+    bestIpRole: player.ipRole || MISSING_VALUE,
+    ipRoleFitPct: null,
+    personality: player.personality || MISSING_VALUE,
+    feeLabel: 'In-Squad',
+    expectedWagePw: player.wagePw > 0 ? player.wagePw : null,
+    contractLabel: player.expires || MISSING_VALUE,
+    headline: player.notes || `${player.position} · ${player.ipRole || 'First-Team Option'}`,
+  };
 }
 
 const TIER_BADGE_CLASSES: Record<ShortlistTargetAdvice['badgeTone'], string> = {
@@ -81,6 +172,20 @@ const EMPTY_AGENT_QUOTES: ShortlistAgentQuoteMap = {};
 export const ShortlistView: React.FC<ShortlistViewProps> = ({
   shortlistAudit,
   trackedTargets,
+  shortlists = EMPTY_SHORTLISTS,
+  players = EMPTY_PLAYERS,
+  cases = EMPTY_CASES,
+  clubName,
+  onUpdateCase,
+  onDeleteCase,
+  onCreateShortlist,
+  onDeleteShortlist,
+  onAddToShortlist,
+  onAddPlayersToShortlist,
+  onRemoveFromShortlist,
+  onRemovePlayersFromShortlist,
+  onSetTargetsTrackedBulk,
+  onSelectPlayer,
   initialFilter = 'ALL',
   drilldown,
   agentQuotes = EMPTY_AGENT_QUOTES,
@@ -94,6 +199,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   compareTrayTargets,
 }) => {
   const { currencySymbol } = useCurrency();
+  const [activeListId, setActiveListId] = useState<string>(IN_GAME_SHORTLIST_ID);
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
     drilldown?.tier ?? initialFilter,
   );
@@ -101,6 +207,79 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [search, setSearch] = useState<string>('');
   const [sortBy, setSortBy] = useState<ShortlistSortKey>('upgrade');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
+  const selection = useRowSelection();
+
+  const activeCustomShortlist = useMemo(
+    () => shortlists.find((list) => list.id === activeListId) ?? null,
+    [shortlists, activeListId],
+  );
+  const effectiveListId = activeCustomShortlist ? activeCustomShortlist.id : IN_GAME_SHORTLIST_ID;
+
+  const handleSelectList = (nextListId: string) => {
+    setActiveListId(nextListId);
+    selection.clear();
+  };
+
+  const handleDeleteShortlistClick = (id: string) => {
+    if (activeListId === id) {
+      setActiveListId(IN_GAME_SHORTLIST_ID);
+      selection.clear();
+    }
+    onDeleteShortlist?.(id);
+  };
+
+  const casesByPlayerKey = useMemo(() => {
+    const map = new Map<string, RecruitmentCase>();
+    for (const entry of cases) {
+      if (entry.playerId) map.set(entry.playerId, entry);
+      map.set(entry.playerName.trim().toLowerCase(), entry);
+    }
+    return map;
+  }, [cases]);
+
+  const adviceByKey = useMemo(() => {
+    const map = new Map<string, ShortlistTargetAdvice>();
+    for (const item of shortlistAudit.items) {
+      if (item.target.uid > 0) map.set(String(item.target.uid), item);
+      if (item.syntheticPlayer?.id) map.set(item.syntheticPlayer.id, item);
+      map.set(item.target.name, item);
+    }
+    return map;
+  }, [shortlistAudit.items]);
+
+  const playersByKey = useMemo(() => {
+    const map = new Map<string, PlayerRecord>();
+    for (const player of players) {
+      map.set(player.id, player);
+      if (typeof player.uid === 'number' && player.uid > 0) {
+        map.set(String(player.uid), player);
+      }
+    }
+    return map;
+  }, [players]);
+
+  const customListEntries = useMemo(() => {
+    if (!activeCustomShortlist) return [];
+    const query = search.trim().toLowerCase();
+    return activeCustomShortlist.playerIds
+      .map((entryId) => {
+        const advice = adviceByKey.get(entryId) ?? null;
+        const player = advice ? null : (playersByKey.get(entryId) ?? null);
+        return { entryId, advice, player };
+      })
+      .filter(({ entryId, advice, player }) => {
+        if (!query) return true;
+        if (advice) return matchesShortlistSearch(advice, search);
+        if (player) {
+          return (
+            player.name.toLowerCase().includes(query) ||
+            player.position.toLowerCase().includes(query) ||
+            (player.ipRole || '').toLowerCase().includes(query)
+          );
+        }
+        return entryId.toLowerCase().includes(query);
+      });
+  }, [activeCustomShortlist, adviceByKey, playersByKey, search]);
 
   useEffect(() => {
     if (!drilldown || drilldown.requestId === 0) return;
@@ -197,443 +376,977 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [shortlistAudit, quickCounts, trackedTargets.length],
   );
 
+  const selectedInGameItems = useMemo(
+    () => filteredItems.filter((item) => selection.selectedIds.has(adviceSelectionKey(item))),
+    [filteredItems, selection.selectedIds],
+  );
+
+  const selectedCustomEntries = useMemo(
+    () => customListEntries.filter((entry) => selection.selectedIds.has(entry.entryId)),
+    [customListEntries, selection.selectedIds],
+  );
+
+  const allSelectedInGamePinned = useMemo(
+    () =>
+      selectedInGameItems.length > 0 &&
+      selectedInGameItems.every((item) => isScoutTargetTracked(trackedTargets, item.target)),
+    [selectedInGameItems, trackedTargets],
+  );
+
+  const handleExportActiveCsv = () => {
+    const rows: ShortlistCsvRowInput[] = activeCustomShortlist
+      ? customListEntries
+          .filter((entry) => entry.advice || entry.player)
+          .map((entry) =>
+            entry.advice
+              ? adviceToCsvRow(entry.advice)
+              : squadPlayerToCsvRow(entry.player!, clubName),
+          )
+      : filteredItems.map(adviceToCsvRow);
+    if (rows.length === 0) return;
+    const csv = buildShortlistCsv(rows);
+    const filename = buildSluggedCsvFileName(
+      'fm27-shortlist',
+      activeCustomShortlist ? activeCustomShortlist.name : clubName,
+    );
+    if (downloadTextFile(filename, csv)) {
+      feedback.success(
+        `Exported ${rows.length} ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
+      );
+    } else {
+      feedback.error('Could not download CSV in this browser.');
+    }
+  };
+
+  const handleExportSelectedCsv = () => {
+    const rows: ShortlistCsvRowInput[] = activeCustomShortlist
+      ? selectedCustomEntries
+          .filter((entry) => entry.advice || entry.player)
+          .map((entry) =>
+            entry.advice
+              ? adviceToCsvRow(entry.advice)
+              : squadPlayerToCsvRow(entry.player!, clubName),
+          )
+      : selectedInGameItems.map(adviceToCsvRow);
+    if (rows.length === 0) return;
+    const csv = buildShortlistCsv(rows);
+    const filename = buildSluggedCsvFileName(
+      'fm27-shortlist-selected',
+      activeCustomShortlist ? activeCustomShortlist.name : clubName,
+    );
+    if (downloadTextFile(filename, csv)) {
+      feedback.success(
+        `Exported ${rows.length} selected ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
+      );
+    } else {
+      feedback.error('Could not download CSV in this browser.');
+    }
+  };
+
+  const handleBulkAddToShortlist = (shortlistId: string) => {
+    const ids = activeCustomShortlist
+      ? selectedCustomEntries.map((entry) => entry.entryId)
+      : selectedInGameItems.map(adviceSelectionKey);
+    if (ids.length === 0) return;
+    if (onAddPlayersToShortlist) {
+      onAddPlayersToShortlist(shortlistId, ids);
+    } else if (onAddToShortlist) {
+      for (const id of ids) onAddToShortlist(shortlistId, id);
+      feedback.success(
+        `Added ${ids.length} ${ids.length === 1 ? 'target' : 'targets'} to shortlist`,
+      );
+    }
+    selection.clear();
+  };
+
+  const handleBulkPin = () => {
+    if (selectedInGameItems.length === 0) return;
+    const targets = selectedInGameItems.map((item) => item.target);
+    if (onSetTargetsTrackedBulk) {
+      onSetTargetsTrackedBulk(targets, true);
+    } else {
+      for (const target of targets) {
+        if (!isScoutTargetTracked(trackedTargets, target)) handleToggleTrack(target);
+      }
+    }
+    selection.clear();
+  };
+
+  const handleBulkUnpin = () => {
+    if (selectedInGameItems.length === 0) return;
+    const targets = selectedInGameItems.map((item) => item.target);
+    if (onSetTargetsTrackedBulk) {
+      onSetTargetsTrackedBulk(targets, false);
+    } else {
+      for (const target of targets) {
+        if (isScoutTargetTracked(trackedTargets, target)) handleToggleTrack(target);
+      }
+    }
+    selection.clear();
+  };
+
+  const handleBulkRemoveFromCustomList = () => {
+    if (!activeCustomShortlist || selectedCustomEntries.length === 0) return;
+    const ids = selectedCustomEntries.map((entry) => entry.entryId);
+    if (onRemovePlayersFromShortlist) {
+      onRemovePlayersFromShortlist(activeCustomShortlist.id, ids);
+    } else if (onRemoveFromShortlist) {
+      for (const id of ids) onRemoveFromShortlist(activeCustomShortlist.id, id);
+    }
+    selection.clear();
+  };
+
+  const handleBulkAddToCompare = () => {
+    const targets: RecruitmentTarget[] = activeCustomShortlist
+      ? selectedCustomEntries
+          .map((entry) =>
+            entry.advice
+              ? entry.advice.target
+              : entry.player
+                ? buildCompareTargetFromSquadPlayer(entry.player, clubName)
+                : null,
+          )
+          .filter((t): t is RecruitmentTarget => t !== null)
+      : selectedInGameItems.map((item) => item.target);
+
+    let remainingSlots = Math.max(0, 3 - compareTrayTargets.length);
+    let added = 0;
+    let skipped = 0;
+    for (const target of targets) {
+      if (compareTrayTargets.some((existing) => existing.uid === target.uid)) continue;
+      if (remainingSlots <= 0) {
+        skipped += 1;
+        continue;
+      }
+      handleToggleCompareTray(target);
+      remainingSlots -= 1;
+      added += 1;
+    }
+    if (added > 0 && skipped > 0) {
+      feedback.info(`Added ${added} to Compare Tray (3-player maximum reached).`);
+    } else if (added > 0) {
+      feedback.success(`Added ${added} ${added === 1 ? 'player' : 'players'} to Compare Tray`);
+    } else if (skipped > 0) {
+      feedback.info('Compare tray holds up to 3 players — remove one first.');
+    } else {
+      feedback.info('Selected players are already in Compare Tray.');
+    }
+  };
+
   return (
     <div className="space-y-3">
+      {/* Custom Shortlist Switcher Strip */}
+      <ShortlistSwitcherStrip
+        inGameCount={shortlistAudit.items.length}
+        shortlists={shortlists}
+        activeListId={effectiveListId}
+        onSelectList={handleSelectList}
+        onCreateShortlist={onCreateShortlist}
+        onDeleteShortlist={onDeleteShortlist ? handleDeleteShortlistClick : undefined}
+      />
+
       {/* Header Strip */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-            <Bookmark className="h-4 w-4 text-emerald-400" />
-            Your In-Game FM27 Shortlist ({shortlistAudit.items.length})
-            {shortlistAudit.actionableCount > 0 && (
-              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-micro font-mono text-emerald-200">
-                {shortlistAudit.actionableCount} Budget-Ready Moves
-              </span>
-            )}
-          </h3>
-          <p className="type-body text-slate-400 mt-0.5">
-            Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team Upgrades,
-            Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club
-            Budget Gate.
-          </p>
+          {activeCustomShortlist ? (
+            <>
+              <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                <Bookmark className="h-4 w-4 text-emerald-400" />
+                {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
+              </h3>
+              <p className="type-body text-slate-400 mt-0.5">
+                {activeCustomShortlist.description ||
+                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Squad table, or Player Detail modal.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                <Bookmark className="h-4 w-4 text-emerald-400" />
+                Your In-Game FM27 Shortlist ({shortlistAudit.items.length})
+                {shortlistAudit.actionableCount > 0 && (
+                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-micro font-mono text-emerald-200">
+                    {shortlistAudit.actionableCount} Budget-Ready Moves
+                  </span>
+                )}
+              </h3>
+              <p className="type-body text-slate-400 mt-0.5">
+                Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team
+                Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your
+                Strict Club Budget Gate.
+              </p>
+            </>
+          )}
         </div>
-        <button
-          type="button"
-          disabled={shortlistAudit.items.length === 0 || !onAskAnalyst}
-          onClick={handleAskAnalystCompareShortlist}
-          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
-        >
-          <MessageSquare className="h-3.5 w-3.5" />
-          Ask Analyst to Rank Shortlist
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={
+              activeCustomShortlist ? customListEntries.length === 0 : filteredItems.length === 0
+            }
+            onClick={handleExportActiveCsv}
+            className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+          {activeCustomShortlist ? (
+            onDeleteShortlist && (
+              <button
+                type="button"
+                onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
+                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Delete List
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              disabled={shortlistAudit.items.length === 0 || !onAskAnalyst}
+              onClick={handleAskAnalystCompareShortlist}
+              className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              Ask Analyst to Rank Shortlist
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Unified Compact Toolbar: Search + Position + Sort + Single-Row Scrollable Tier Chips */}
-      {shortlistAudit.items.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3">
-          <CompactListToolbar
-            search={search}
-            onSearchChange={setSearch}
-            searchPlaceholder="Search player, club, personality, position…"
-            searchAriaLabel="Search shortlist targets"
-            sortBy={sortBy}
-            sortDir={sortDir}
-            sortOptions={SHORTLIST_SORT_OPTIONS}
-            sortAriaLabel="Sort shortlist targets"
-            onSortChange={(nextKey) => {
-              setSortBy(nextKey);
-              setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
-            }}
-            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            chips={shortlistChips}
-            activeChip={tierFilter}
-            onChipChange={setTierFilter}
-            chipsAriaLabel="Filter shortlist by recommendation tier"
-            extraControl={
-              <select
-                value={posFilter}
-                onChange={(e) => setPosFilter(e.target.value)}
-                className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                aria-label="Filter shortlist by position"
-              >
-                <option value="ALL">All Pos</option>
-                {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map((code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-        </div>
-      )}
-
-      {/* Empty State or Cards */}
-      {shortlistAudit.items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
-          <div className="text-sm font-bold text-slate-200">
-            No In-Game Shortlist Players Found in This Save
+      {/* Custom Shortlist View */}
+      {activeCustomShortlist ? (
+        activeCustomShortlist.playerIds.length === 0 ? (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
+            <div className="text-sm font-bold text-slate-200">
+              No players in &ldquo;{activeCustomShortlist.name}&rdquo; yet
+            </div>
+            <p className="max-w-md mx-auto">
+              Select targets in the In-Game Shortlist or players in the Squad table and choose Add
+              to Shortlist in the bottom bar, or add any player from their Player Detail sheet.
+            </p>
           </div>
-          <p className="max-w-md mx-auto">
-            Add players to your Shortlist in Football Manager 27, save your game, and drop the
-            updated `.fm` file in the Hub tab. The app will automatically scan them for Direct XI
-            Upgrades, Gap Fillers, and Future U23 Successors.
-          </p>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <FilteredEmptyState
-          title="No shortlisted players match your active filters"
-          description="Adjust your position, deal-type, or search filters to view available targets in your shortlist."
-          activeFilters={
-            [
-              ...(tierFilter !== 'ALL'
-                ? [
-                    {
-                      label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
-                      tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
-                    },
-                  ]
-                : []),
-              ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
-              ...(search.trim()
-                ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                : []),
-            ] satisfies FilteredEmptyStateBadge[]
-          }
-          onReset={() => {
-            setTierFilter('ALL');
-            setPosFilter('ALL');
-            setSearch('');
-          }}
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
-          {visibleItems.map((item) => {
-            const { target } = item;
-            const isPinned = isScoutTargetTracked(trackedTargets, target);
-            const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
-            const relevantAttributes = getPositionRelevantAttributes(target);
-            const wageLabel =
-              item.budget.expectedWagePw > 0
-                ? `${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
-                    item.budget.netWeeklyWageDelta !== null
-                      ? ` (${item.budget.netWeeklyWageDelta > 0 ? '+' : ''}${formatExactMoney(item.budget.netWeeklyWageDelta, currencySymbol)})`
-                      : ''
-                  }`
-                : MISSING_VALUE;
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+            {customListEntries.map(({ entryId, advice, player }) => {
+              const isCardSelected = selection.isSelected(entryId);
+              if (advice) {
+                const { target } = advice;
+                const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
+                const linkedCase =
+                  casesByPlayerKey.get(String(target.uid)) ??
+                  casesByPlayerKey.get(target.name.trim().toLowerCase()) ??
+                  null;
+                return (
+                  <article
+                    key={entryId}
+                    className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+                      isCardSelected
+                        ? 'border-emerald-500/70 bg-slate-900/70'
+                        : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isCardSelected}
+                            onChange={() => selection.toggle(entryId)}
+                            aria-label={`Select ${target.name}`}
+                            className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          />
+                        </label>
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-white">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTargetCard(target)}
+                              className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+                            >
+                              {target.name}
+                            </button>
+                          </h4>
+                          <p className="type-body text-slate-400 truncate">
+                            {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
+                            <span className="font-mono font-semibold text-emerald-300">
+                              {target.primaryPosition}
+                            </span>{' '}
+                            · {target.currentClub || 'Free Agent'}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-md border px-2 py-0.5 text-2xs font-bold ${TIER_BADGE_CLASSES[advice.badgeTone]}`}
+                      >
+                        {advice.tierLabel}
+                      </span>
+                    </div>
 
-            const quote = agentQuotes[String(target.uid)] ?? null;
-            const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
-            const isNotInterested = quote?.interest === 'not_interested';
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
+                        <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                          {advice.ipRoleFitPct}% · {advice.bestIpRole}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">Deal / Fee</div>
+                        <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                          {advice.budget.feeLabel}
+                        </div>
+                      </div>
+                    </div>
 
-            return (
-              <article
-                key={target.uid || target.name}
-                className={`relative rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition hover:border-emerald-400/60 ${
-                  isNotInterested ? 'opacity-65 ' : ''
-                }${
-                  item.tier === 'direct_xi_upgrade'
-                    ? 'border-emerald-500/45 bg-emerald-950/15'
-                    : item.tier === 'fills_gap_now'
-                      ? 'border-sky-500/40 bg-sky-950/15'
-                      : item.tier === 'monitor_budget_blocked'
-                        ? 'border-amber-500/35 bg-amber-950/10'
-                        : 'border-slate-800 bg-slate-900/70'
-                }`}
-              >
-                {/* Line 1: Header + Single Clear Verdict Badge */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-white">
+                    {linkedCase && (onUpdateCase || onDeleteCase) && (
+                      <div className="relative z-10 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
+                        <span className="text-xs text-slate-300 truncate">
+                          Case: <strong className="text-emerald-300">{linkedCase.stage}</strong>
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onUpdateCase &&
+                            linkedCase.stage !== 'Bid Submitted' &&
+                            linkedCase.stage !== 'Contract Talks' &&
+                            linkedCase.stage !== 'Agreed' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateCase(linkedCase.id, { stage: 'Bid Submitted' })
+                                }
+                                className="min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                              >
+                                Advance
+                              </button>
+                            )}
+                          {onDeleteCase && (
+                            <button
+                              type="button"
+                              aria-label={`Delete recruitment case for ${target.name}`}
+                              onClick={() => onDeleteCase(linkedCase.id)}
+                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
                       <button
                         type="button"
-                        onClick={() => handleOpenTargetCard(target)}
-                        className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
-                      >
-                        {target.name}
-                      </button>
-                    </h4>
-                    <p className="type-body text-slate-400 truncate">
-                      {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
-                      <span className="font-mono font-semibold text-emerald-300">
-                        {target.primaryPosition}
-                      </span>{' '}
-                      · {target.currentClub || 'Free Agent'}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-md border px-2 py-0.5 text-2xs font-bold ${TIER_BADGE_CLASSES[item.badgeTone]}`}
-                  >
-                    {item.tierLabel}
-                  </span>
-                </div>
-
-                {quoteBadge && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-semibold ${
-                        quoteBadge.tone === 'emerald'
-                          ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                          : quoteBadge.tone === 'amber'
-                            ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                            : 'border-rose-500/45 bg-rose-500/15 text-rose-200'
-                      }`}
-                    >
-                      {quoteBadge.label}
-                    </span>
-                    {quote?.notes && (
-                      <span className="text-2xs text-slate-400 truncate">{quote.notes}</span>
-                    )}
-                  </div>
-                )}
-
-                {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
-                <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
-                  <span className="font-semibold text-emerald-300">
-                    {item.ipRoleFitPct}% {item.bestIpRole}
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-200">{item.budget.feeLabel}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-amber-300">{wageLabel}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-sans text-sky-200">{item.character.personalityLabel}</span>
-                </div>
-
-                {/* Desktop 4-KPI Grid (sm+) */}
-                <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
-                    <div className="mt-0.5 font-semibold text-emerald-300 truncate">
-                      {item.ipRoleFitPct}% · {item.bestIpRole}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">Personality</div>
-                    <div className="mt-0.5 font-semibold text-sky-200 truncate">
-                      {item.character.personalityLabel}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">Deal / Fee</div>
-                    <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
-                      {item.budget.feeLabel}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
-                    <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
-                      {wageLabel}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Desktop 4 Position-Relevant Attributes (sm+) */}
-                <div className="hidden sm:grid sm:grid-cols-4 gap-1.5 text-center font-mono">
-                  {relevantAttributes.map((attrChip) => (
-                    <div
-                      key={attrChip.label}
-                      className="rounded-lg bg-slate-950/85 border border-slate-800 px-1.5 py-1.5 min-w-0"
-                    >
-                      <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
-                        {attrChip.label}
-                      </div>
-                      <div
-                        className={`text-xs tabular-nums ${
-                          attrChip.value >= 14
-                            ? 'text-emerald-300 font-bold'
-                            : attrChip.value >= 11
-                              ? 'text-slate-100 font-semibold'
-                              : 'text-slate-400'
+                        onClick={() => handleToggleCompareTray(target)}
+                        className={`min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                          inCompareTray
+                            ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                            : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        {attrChip.value}
+                        {inCompareTray ? 'In Tray' : '+ Tray'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompareTarget(target)}
+                        className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
+                      >
+                        <GitCompare className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>Compare</span>
+                      </button>
+                      {onRemoveFromShortlist && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
+                          className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              }
+
+              if (player) {
+                const compareTarget = buildCompareTargetFromSquadPlayer(player, clubName);
+                const inCompareTray = compareTrayTargets.some((t) => t.uid === compareTarget.uid);
+                return (
+                  <article
+                    key={entryId}
+                    className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+                      isCardSelected
+                        ? 'border-emerald-500/70 bg-slate-900/70'
+                        : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isCardSelected}
+                            onChange={() => selection.toggle(entryId)}
+                            aria-label={`Select ${player.name}`}
+                            className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          />
+                        </label>
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-white">
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer?.(player)}
+                              className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+                            >
+                              {player.name}
+                            </button>
+                          </h4>
+                          <p className="type-body text-slate-400 truncate">
+                            {formatAge(player.age)}y · {formatNation(player.nation)} ·{' '}
+                            <span className="font-mono font-semibold text-emerald-300">
+                              {player.position}
+                            </span>{' '}
+                            · {clubName || 'Managed Squad'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-200">
+                        {player.status || 'Squad'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">FM27 Role</div>
+                        <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                          {player.ipRole || MISSING_VALUE}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">Wage / Contract</div>
+                        <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
+                          {player.wagePw > 0
+                            ? formatExactWeeklyWage(player.wagePw, currencySymbol)
+                            : MISSING_VALUE}{' '}
+                          · {player.expires || MISSING_VALUE}
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
-                <div className="text-micro space-y-1 sm:rounded-lg sm:border sm:border-slate-800/90 sm:bg-slate-950/60 sm:px-2.5 sm:py-2">
-                  <div className="font-semibold text-slate-100 flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
-                    <span className="truncate">{item.headline}</span>
-                  </div>
-                  <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
-                    {item.howFitsNow}
-                  </p>
-                </div>
+                    <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCompareTray(compareTarget)}
+                        className={`min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                          inCompareTray
+                            ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                            : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {inCompareTray ? 'In Tray' : '+ Tray'}
+                      </button>
+                      {onRemoveFromShortlist && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
+                          className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              }
 
-                {/* Actions */}
-                <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCompareTray(target)}
-                    className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
-                      inCompareTray
-                        ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
-                        : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {inCompareTray ? 'In Tray' : '+ Tray'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCompareTarget(target)}
-                    className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
-                  >
-                    <GitCompare className="h-3 w-3 shrink-0" />
-                    <span>Compare</span>
-                  </button>
-                  {onLogAgentQuote && (
-                    <button
-                      type="button"
-                      onClick={() => onLogAgentQuote(target)}
-                      className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
-                        quote
-                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
-                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
-                      }`}
-                    >
-                      <span>{quote ? 'Edit Quote' : 'Agent Quote'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTrack(target)}
-                    className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
-                      isPinned
-                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
-                    }`}
-                  >
-                    {isPinned ? (
-                      <>
-                        <BookmarkCheck className="h-3 w-3 shrink-0" /> ★ Pinned
-                      </>
-                    ) : (
-                      <>★ Pin</>
-                    )}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {nearMisses.length > 0 && (
-        <div
-          className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-3 sm:p-3.5 space-y-2.5"
-          aria-label="Closest shortlist near misses"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h4 className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                Closest Near Misses ({nearMisses.length})
-              </h4>
-              <p className="type-body text-slate-400 mt-0.5">
-                Missed your active filter on 1 detail — tap a player to inspect or widen that
-                filter.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {nearMisses.map((nm) => {
-              const { target } = nm.item;
               return (
                 <article
-                  key={`near-${target.uid || target.name}`}
-                  className="relative rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition"
+                  key={entryId}
+                  className="relative rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex items-center justify-between gap-2"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenTargetCard(target)}
-                        className="inline-block min-h-[24px] leading-6 max-w-full truncate font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
-                      >
-                        {target.name}
-                      </button>
-                      <span className="text-micro text-slate-400 font-mono">
-                        {formatAge(target.age)}y ·{' '}
-                        <span className="text-emerald-300 font-semibold">
-                          {target.primaryPosition}
-                        </span>{' '}
-                        · {nm.item.ipRoleFitPct}% {nm.item.bestIpRole}
-                      </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-200 truncate">
+                      Saved Player ({entryId})
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-200">
-                        Missed: {nm.missedReasons[0]}
-                      </span>
-                      <span className="text-2xs text-slate-400 truncate">
-                        {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
-                      </span>
-                    </div>
+                    <p className="type-body text-slate-400">Not present in the current save.</p>
                   </div>
-                  <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                  {onRemoveFromShortlist && (
                     <button
                       type="button"
-                      onClick={() => setCompareTarget(target)}
-                      className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                      onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
+                      className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200 cursor-pointer shrink-0"
                     >
-                      <GitCompare className="h-3 w-3 shrink-0" />
-                      <span>VS Starter</span>
+                      Remove
                     </button>
-                    {nm.relaxAction && (
-                      <button
-                        type="button"
-                        onClick={() => handleRelaxFilter(nm.relaxAction!)}
-                        className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
-                      >
-                        {nm.relaxAction.label}
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </article>
               );
             })}
           </div>
-        </div>
-      )}
-
-      {filteredItems.length > visibleItems.length &&
-        (() => {
-          const remaining = filteredItems.length - visibleItems.length;
-          const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-          return (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <span className="text-micro text-slate-400">
-                Showing {visibleItems.length} of {filteredItems.length} shortlisted players
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVisibleLimit((prev) =>
-                      nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
-                    )
-                  }
-                  className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                >
-                  Show {nextStep} More
-                </button>
-                {remaining > SHORTLIST_PAGE_SIZE && (
-                  <button
-                    type="button"
-                    onClick={() => setVisibleLimit(filteredItems.length)}
-                    className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+        )
+      ) : (
+        <>
+          {/* Unified Compact Toolbar: Search + Position + Sort + Single-Row Scrollable Tier Chips */}
+          {shortlistAudit.items.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3">
+              <CompactListToolbar
+                search={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search player, club, personality, position…"
+                searchAriaLabel="Search shortlist targets"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                sortOptions={SHORTLIST_SORT_OPTIONS}
+                sortAriaLabel="Sort shortlist targets"
+                onSortChange={(nextKey) => {
+                  setSortBy(nextKey);
+                  setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
+                }}
+                onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                chips={shortlistChips}
+                activeChip={tierFilter}
+                onChipChange={setTierFilter}
+                chipsAriaLabel="Filter shortlist by recommendation tier"
+                extraControl={
+                  <select
+                    value={posFilter}
+                    onChange={(e) => setPosFilter(e.target.value)}
+                    className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    aria-label="Filter shortlist by position"
                   >
-                    Show All ({filteredItems.length})
-                  </button>
-                )}
+                    <option value="ALL">All Pos</option>
+                    {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map(
+                      (code) => (
+                        <option key={code} value={code}>
+                          {code}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                }
+              />
+            </div>
+          )}
+
+          {/* Empty State or Cards */}
+          {shortlistAudit.items.length === 0 ? (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
+              <div className="text-sm font-bold text-slate-200">
+                No In-Game Shortlist Players Found in This Save
+              </div>
+              <p className="max-w-md mx-auto">
+                Add players to your Shortlist in Football Manager 27, save your game, and drop the
+                updated `.fm` file in the Hub tab. The app will automatically scan them for Direct
+                XI Upgrades, Gap Fillers, and Future U23 Successors.
+              </p>
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <FilteredEmptyState
+              title="No shortlisted players match your active filters"
+              description="Adjust your position, deal-type, or search filters to view available targets in your shortlist."
+              activeFilters={
+                [
+                  ...(tierFilter !== 'ALL'
+                    ? [
+                        {
+                          label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
+                          tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
+                        },
+                      ]
+                    : []),
+                  ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
+                  ...(search.trim()
+                    ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                    : []),
+                ] satisfies FilteredEmptyStateBadge[]
+              }
+              onReset={() => {
+                setTierFilter('ALL');
+                setPosFilter('ALL');
+                setSearch('');
+              }}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+              {visibleItems.map((item) => {
+                const { target } = item;
+                const isPinned = isScoutTargetTracked(trackedTargets, target);
+                const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
+                const relevantAttributes = getPositionRelevantAttributes(target);
+                const wageLabel =
+                  item.budget.expectedWagePw > 0
+                    ? `${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
+                        item.budget.netWeeklyWageDelta !== null
+                          ? ` (${item.budget.netWeeklyWageDelta > 0 ? '+' : ''}${formatExactMoney(item.budget.netWeeklyWageDelta, currencySymbol)})`
+                          : ''
+                      }`
+                    : MISSING_VALUE;
+
+                const quote = agentQuotes[String(target.uid)] ?? null;
+                const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
+                const isNotInterested = quote?.interest === 'not_interested';
+                const cardSelectionId = adviceSelectionKey(item);
+                const isCardSelected = selection.isSelected(cardSelectionId);
+
+                return (
+                  <article
+                    key={target.uid || target.name}
+                    className={`relative rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition hover:border-emerald-400/60 ${
+                      isNotInterested ? 'opacity-65 ' : ''
+                    }${
+                      isCardSelected
+                        ? 'border-emerald-500/70 bg-emerald-950/20'
+                        : item.tier === 'direct_xi_upgrade'
+                          ? 'border-emerald-500/45 bg-emerald-950/15'
+                          : item.tier === 'fills_gap_now'
+                            ? 'border-sky-500/40 bg-sky-950/15'
+                            : item.tier === 'monitor_budget_blocked'
+                              ? 'border-amber-500/35 bg-amber-950/10'
+                              : 'border-slate-800 bg-slate-900/70'
+                    }`}
+                  >
+                    {/* Line 1: Header + Multi-Select Checkbox + Single Clear Verdict Badge */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isCardSelected}
+                            onChange={() => selection.toggle(cardSelectionId)}
+                            aria-label={`Select ${target.name}`}
+                            className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          />
+                        </label>
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-white">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTargetCard(target)}
+                              className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                            >
+                              {target.name}
+                            </button>
+                          </h4>
+                          <p className="type-body text-slate-400 truncate">
+                            {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
+                            <span className="font-mono font-semibold text-emerald-300">
+                              {target.primaryPosition}
+                            </span>{' '}
+                            · {target.currentClub || 'Free Agent'}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-md border px-2 py-0.5 text-2xs font-bold ${TIER_BADGE_CLASSES[item.badgeTone]}`}
+                      >
+                        {item.tierLabel}
+                      </span>
+                    </div>
+
+                    {quoteBadge && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-semibold ${
+                            quoteBadge.tone === 'emerald'
+                              ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                              : quoteBadge.tone === 'amber'
+                                ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                                : 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                          }`}
+                        >
+                          {quoteBadge.label}
+                        </span>
+                        {quote?.notes && (
+                          <span className="text-2xs text-slate-400 truncate">{quote.notes}</span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
+                    <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                      <span className="font-semibold text-emerald-300">
+                        {item.ipRoleFitPct}% {item.bestIpRole}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="text-slate-200">{item.budget.feeLabel}</span>
+                      <span className="text-slate-400">·</span>
+                      <span className="text-amber-300">{wageLabel}</span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-sans text-sky-200">
+                        {item.character.personalityLabel}
+                      </span>
+                    </div>
+
+                    {/* Desktop 4-KPI Grid (sm+) */}
+                    <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
+                        <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                          {item.ipRoleFitPct}% · {item.bestIpRole}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">Personality</div>
+                        <div className="mt-0.5 font-semibold text-sky-200 truncate">
+                          {item.character.personalityLabel}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">Deal / Fee</div>
+                        <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                          {item.budget.feeLabel}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                        <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
+                        <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
+                          {wageLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Desktop 4 Position-Relevant Attributes (sm+) */}
+                    <div className="hidden sm:grid sm:grid-cols-4 gap-1.5 text-center font-mono">
+                      {relevantAttributes.map((attrChip) => (
+                        <div
+                          key={attrChip.label}
+                          className="rounded-lg bg-slate-950/85 border border-slate-800 px-1.5 py-1.5 min-w-0"
+                        >
+                          <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
+                            {attrChip.label}
+                          </div>
+                          <div
+                            className={`text-xs tabular-nums ${
+                              attrChip.value >= 14
+                                ? 'text-emerald-300 font-bold'
+                                : attrChip.value >= 11
+                                  ? 'text-slate-100 font-semibold'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {attrChip.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
+                    <div className="text-micro space-y-1 sm:rounded-lg sm:border sm:border-slate-800/90 sm:bg-slate-950/60 sm:px-2.5 sm:py-2">
+                      <div className="font-semibold text-slate-100 flex items-center gap-1">
+                        <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
+                        <span className="truncate">{item.headline}</span>
+                      </div>
+                      <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
+                        {item.howFitsNow}
+                      </p>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCompareTray(target)}
+                        className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                          inCompareTray
+                            ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                            : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {inCompareTray ? 'In Tray' : '+ Tray'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompareTarget(target)}
+                        className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
+                      >
+                        <GitCompare className="h-3 w-3 shrink-0" />
+                        <span>Compare</span>
+                      </button>
+                      {onLogAgentQuote && (
+                        <button
+                          type="button"
+                          onClick={() => onLogAgentQuote(target)}
+                          className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                            quote
+                              ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
+                              : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                          }`}
+                        >
+                          <span>{quote ? 'Edit Quote' : 'Agent Quote'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTrack(target)}
+                        className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                          isPinned
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
+                        }`}
+                      >
+                        {isPinned ? (
+                          <>
+                            <BookmarkCheck className="h-3 w-3 shrink-0" /> ★ Pinned
+                          </>
+                        ) : (
+                          <>★ Pin</>
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {nearMisses.length > 0 && (
+            <div
+              className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-3 sm:p-3.5 space-y-2.5"
+              aria-label="Closest shortlist near misses"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    Closest Near Misses ({nearMisses.length})
+                  </h4>
+                  <p className="type-body text-slate-400 mt-0.5">
+                    Missed your active filter on 1 detail — tap a player to inspect or widen that
+                    filter.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {nearMisses.map((nm) => {
+                  const { target } = nm.item;
+                  return (
+                    <article
+                      key={`near-${target.uid || target.name}`}
+                      className="relative rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTargetCard(target)}
+                            className="inline-block min-h-[24px] leading-6 max-w-full truncate font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                          >
+                            {target.name}
+                          </button>
+                          <span className="text-micro text-slate-400 font-mono">
+                            {formatAge(target.age)}y ·{' '}
+                            <span className="text-emerald-300 font-semibold">
+                              {target.primaryPosition}
+                            </span>{' '}
+                            · {nm.item.ipRoleFitPct}% {nm.item.bestIpRole}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-200">
+                            Missed: {nm.missedReasons[0]}
+                          </span>
+                          <span className="text-2xs text-slate-400 truncate">
+                            {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setCompareTarget(target)}
+                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                        >
+                          <GitCompare className="h-3 w-3 shrink-0" />
+                          <span>VS Starter</span>
+                        </button>
+                        {nm.relaxAction && (
+                          <button
+                            type="button"
+                            onClick={() => handleRelaxFilter(nm.relaxAction!)}
+                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
+                          >
+                            {nm.relaxAction.label}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </div>
-          );
-        })()}
+          )}
+
+          {filteredItems.length > visibleItems.length &&
+            (() => {
+              const remaining = filteredItems.length - visibleItems.length;
+              const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-micro text-slate-400">
+                    Showing {visibleItems.length} of {filteredItems.length} shortlisted players
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVisibleLimit((prev) =>
+                          nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
+                        )
+                      }
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                    >
+                      Show {nextStep} More
+                    </button>
+                    {remaining > SHORTLIST_PAGE_SIZE && (
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit(filteredItems.length)}
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                      >
+                        Show All ({filteredItems.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+        </>
+      )}
+
+      <BulkSelectionBar
+        selectedCount={
+          activeCustomShortlist ? selectedCustomEntries.length : selectedInGameItems.length
+        }
+        onClear={selection.clear}
+        shortlists={shortlists}
+        onAddToShortlist={
+          onAddPlayersToShortlist || onAddToShortlist ? handleBulkAddToShortlist : undefined
+        }
+        onCreateShortlistAndAdd={
+          onCreateShortlist
+            ? (name, description) => {
+                const ids = activeCustomShortlist
+                  ? selectedCustomEntries.map((entry) => entry.entryId)
+                  : selectedInGameItems.map(adviceSelectionKey);
+                onCreateShortlist(name, description, ids);
+                selection.clear();
+              }
+            : undefined
+        }
+        allSelectedPinned={allSelectedInGamePinned}
+        onBulkPin={activeCustomShortlist ? undefined : handleBulkPin}
+        onBulkUnpin={activeCustomShortlist ? undefined : handleBulkUnpin}
+        onBulkRemoveFromList={
+          activeCustomShortlist && (onRemovePlayersFromShortlist || onRemoveFromShortlist)
+            ? handleBulkRemoveFromCustomList
+            : undefined
+        }
+        onBulkAddToCompare={handleBulkAddToCompare}
+        onExportSelectedCsv={handleExportSelectedCsv}
+        hasCompareDock={compareTrayTargets.length > 0}
+      />
     </div>
   );
 };

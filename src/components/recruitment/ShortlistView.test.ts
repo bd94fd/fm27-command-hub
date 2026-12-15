@@ -9,6 +9,8 @@ import type {
   ShortlistTargetAdvice,
 } from '../../utils/shortlistAdviceEngine';
 import { ShortlistView } from './ShortlistView.tsx';
+import { IN_GAME_SHORTLIST_ID, ShortlistSwitcherStrip } from './ShortlistSwitcherStrip.tsx';
+import { BulkSelectionBar, getBulkSelectionBarOffset } from '../BulkSelectionBar.tsx';
 
 function makeSyntheticPlayer(id: string, name: string, position: string): PlayerRecord {
   return {
@@ -377,4 +379,106 @@ test('ShortlistView reflects pinned and compare-tray button states on semantic p
   assert.deepEqual(findNestedInteractiveElements(html), []);
   assert.match(html, />In Tray<\/button>/);
   assert.match(html, /★ Pinned<\/button>/);
+});
+
+test('ShortlistSwitcherStrip renders in-game and custom shortlists with zero nested interactive elements (R222)', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(ShortlistSwitcherStrip, {
+      inGameCount: 5,
+      shortlists: [
+        {
+          id: 'sl-1',
+          name: 'Winter Targets',
+          description: 'Priority CMs',
+          playerIds: ['1001', '1002'],
+          createdAt: '2026-04-01T00:00:00.000Z',
+        },
+      ],
+      activeListId: IN_GAME_SHORTLIST_ID,
+      onSelectList: () => {},
+      onCreateShortlist: () => {},
+      onDeleteShortlist: () => {},
+    }),
+  );
+
+  assert.deepEqual(findNestedInteractiveElements(html), []);
+  assert.match(html, /In-Game Shortlist \(5\)/);
+  assert.match(html, /Winter Targets/);
+  assert.match(html, /aria-label="Delete Winter Targets"/);
+  assert.match(html, /New List/);
+});
+
+test('ShortlistView renders Export CSV button and selection checkboxes without nested interactive elements (R222)', () => {
+  const target = makeTarget({
+    uid: 3001,
+    name: 'Lukas Lindner',
+    primaryPosition: 'MC',
+    currentClub: 'Sturm Graz',
+  });
+  const item = makeAdviceItem(target);
+
+  const html = renderToStaticMarkup(
+    React.createElement(ShortlistView, {
+      shortlistAudit: makeShortlistAudit([item]),
+      trackedTargets: [],
+      shortlists: [
+        {
+          id: 'sl-1',
+          name: 'Summer CMs',
+          description: '',
+          playerIds: ['3001'],
+          createdAt: '2026-04-01T00:00:00.000Z',
+        },
+      ],
+      onCreateShortlist: () => {},
+      onDeleteShortlist: () => {},
+      onLogAgentQuote: () => {},
+      handleAskAnalystCompareShortlist: () => {},
+      handleOpenTargetCard: () => {},
+      setCompareTarget: () => {},
+      handleToggleTrack: () => {},
+      handleToggleCompareTray: () => {},
+      compareTrayTargets: [],
+    }),
+  );
+
+  assert.deepEqual(findNestedInteractiveElements(html), []);
+  assert.match(html, /Export CSV/);
+  assert.match(html, /type="checkbox"/);
+  assert.match(html, /aria-label="Select Lukas Lindner"/);
+  assert.match(html, /Summer CMs/);
+});
+
+test('BulkSelectionBar coordinates non-overlapping offset with SelectionCompareDock (R222)', () => {
+  const standalone = getBulkSelectionBarOffset(false);
+  const stacked = getBulkSelectionBarOffset(true);
+  assert.equal(standalone.dockStacked, false);
+  assert.equal(stacked.dockStacked, true);
+  assert.notEqual(standalone.containerPositionClass, stacked.containerPositionClass);
+  assert.match(stacked.containerPositionClass, /md:bottom-24/);
+
+  const hiddenHtml = renderToStaticMarkup(
+    React.createElement(BulkSelectionBar, {
+      selectedCount: 0,
+      onClear: () => {},
+    }),
+  );
+  assert.equal(hiddenHtml, '');
+
+  const stackedHtml = renderToStaticMarkup(
+    React.createElement(BulkSelectionBar, {
+      selectedCount: 3,
+      onClear: () => {},
+      onAddToShortlist: () => {},
+      onBulkPin: () => {},
+      onBulkAddToCompare: () => {},
+      onExportSelectedCsv: () => {},
+      hasCompareDock: true,
+    }),
+  );
+  assert.deepEqual(findNestedInteractiveElements(stackedHtml), []);
+  assert.match(stackedHtml, /data-stacked="true"/);
+  assert.match(stackedHtml, /3 selected/);
+  assert.match(stackedHtml, /Export Selected CSV/);
+  assert.match(stackedHtml, /\+ Compare/);
 });

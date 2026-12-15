@@ -118,20 +118,29 @@ interface RecruitmentWorkspaceProps {
   scoutedTargets?: RecruitmentTarget[];
   trackedTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean;
+  onSetTargetsTrackedBulk?: (targets: readonly RecruitmentTarget[], track: boolean) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   onAddCase: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
   onUpdateCase: (id: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase: (id: string) => void;
-  onCreateShortlist: (name: string, description: string) => void;
+  onCreateShortlist: (
+    name: string,
+    description: string,
+    initialPlayerIds?: readonly string[],
+  ) => void;
   onDeleteShortlist: (id: string) => void;
+  onAddToShortlist?: (shortlistId: string, playerId: string) => void;
+  onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onRemoveFromShortlist: (shortlistId: string, playerId: string) => void;
+  onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
 }
 
 export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRequestImport,
   cases,
+  shortlists,
   players,
   staff = [],
   saveDate,
@@ -152,9 +161,18 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   scoutedTargets = [],
   trackedTargets: controlledTrackedTargets,
   onToggleTrackTarget,
+  onSetTargetsTrackedBulk,
   onAskAnalyst,
   onOpenKnowledgeBase,
   onAddCase,
+  onUpdateCase,
+  onDeleteCase,
+  onCreateShortlist,
+  onDeleteShortlist,
+  onAddToShortlist,
+  onAddPlayersToShortlist,
+  onRemoveFromShortlist,
+  onRemovePlayersFromShortlist,
   onSelectPlayer,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -732,6 +750,20 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                   <ShortlistView
                     shortlistAudit={shortlistAudit}
                     trackedTargets={trackedTargets}
+                    shortlists={shortlists}
+                    players={players}
+                    cases={cases}
+                    clubName={clubName}
+                    onUpdateCase={onUpdateCase}
+                    onDeleteCase={onDeleteCase}
+                    onCreateShortlist={onCreateShortlist}
+                    onDeleteShortlist={onDeleteShortlist}
+                    onAddToShortlist={onAddToShortlist}
+                    onAddPlayersToShortlist={onAddPlayersToShortlist}
+                    onRemoveFromShortlist={onRemoveFromShortlist}
+                    onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
+                    onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
+                    onSelectPlayer={onSelectPlayer}
                     drilldown={shortlistDrilldown}
                     agentQuotes={agentQuotes}
                     onLogAgentQuote={setQuoteTarget}
