@@ -1,5 +1,6 @@
 import { PlayerRecord } from '../types/fm27';
 import { isPlaceholderValue } from './displayValue';
+import { classifyPositionGroup } from './positionGroup';
 
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
 import {
@@ -336,11 +337,7 @@ export function savePersistedSquadColumns(map: PersistedColumnMap): void {
 }
 
 export function getPositionGroup(pos: string): Exclude<PositionGroupFilter, 'ALL'> {
-  const p = (pos || '').toUpperCase();
-  if (p.includes('GK')) return 'GK';
-  if (p.includes('ST') || p.includes('CF')) return 'FWD';
-  if (/\b(DC|DL|DR|CB|WB|WBL|WBR)\b|D\s*\(/.test(p)) return 'DEF';
-  return 'MID';
+  return classifyPositionGroup(pos);
 }
 
 function rankSinglePositionToken(token: string): number {

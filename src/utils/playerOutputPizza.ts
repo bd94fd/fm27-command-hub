@@ -10,6 +10,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
+import { classifyPositionGroup } from './positionGroup';
 
 export type OutputPizzaDomain =
   | 'Attacking'
@@ -56,35 +57,7 @@ export const MIN_OUTPUT_PIZZA_MINUTES = 90;
 const MIN_POSITION_GROUP_COHORT = 3;
 
 export function classifyOutputPositionGroup(position: string): OutputPositionGroup {
-  const upper = String(position || '').toUpperCase().trim();
-  if (!upper) return 'MID';
-  const primary = upper.split(/[/,\s(]+/)[0] || upper;
-  if (primary === 'GK' || upper.startsWith('GK')) return 'GK';
-  if (
-    primary === 'ST' ||
-    primary === 'STC' ||
-    primary === 'CF' ||
-    primary === 'AML' ||
-    primary === 'AMR' ||
-    primary === 'LW' ||
-    primary === 'RW'
-  ) {
-    return 'FWD';
-  }
-  if (
-    primary === 'DC' ||
-    primary === 'DL' ||
-    primary === 'DR' ||
-    primary === 'CB' ||
-    primary === 'LB' ||
-    primary === 'RB' ||
-    primary === 'WBL' ||
-    primary === 'WBR' ||
-    primary === 'D'
-  ) {
-    return 'DEF';
-  }
-  return 'MID';
+  return classifyPositionGroup(position, { wingersAsForward: true });
 }
 
 function isFiniteNumber(value: unknown): value is number {

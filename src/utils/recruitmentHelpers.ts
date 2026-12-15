@@ -6,6 +6,7 @@ import {
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import { formatNation } from './squadViewHelpers';
+import { classifyPositionGroup } from './positionGroup';
 
 export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 
@@ -137,11 +138,7 @@ export function classifyPositionSlot(position: string): PositionSlot {
 }
 
 export function getPositionGroup(position: string): Exclude<ScoutPositionGroup, 'ALL'> {
-  const slot = classifyPositionSlot(position);
-  if (slot === 'GK') return 'GK';
-  if (slot === 'DC' || slot === 'FB') return 'DEF';
-  if (slot === 'ST') return 'FWD';
-  return 'MID';
+  return classifyPositionGroup(position);
 }
 
 function readTargetAttr(

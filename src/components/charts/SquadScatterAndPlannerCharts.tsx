@@ -27,17 +27,10 @@ import {
 } from './chartScaleHelpers';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
-
-type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
-
-function matchesPosGroup(pos: string, group: PositionGroupFilter): boolean {
-  if (group === 'ALL') return true;
-  const p = (pos || '').toUpperCase();
-  if (group === 'GK') return p.includes('GK');
-  if (group === 'DEF') return /(DC|CB|DL|DR|WB|D\s*\()/.test(p);
-  if (group === 'MID') return /(DM|MC|CM|ML|MR|AM|M\s*\()/.test(p);
-  return /(ST|CF|LW|RW|F\s*\()/.test(p);
-}
+import {
+  matchesPositionGroup,
+  type PositionGroupFilter,
+} from '../../utils/positionGroup';
 
 export interface InteractiveScatterExplorerProps {
   players: PlayerRecord[];
@@ -104,7 +97,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const [pinned, setPinned] = useState<PlayerRecord | null>(null);
 
   const filtered = useMemo(() => {
-    const byPos = players.filter((p) => matchesPosGroup(p.position, posGroup));
+    const byPos = players.filter((p) =>
+      matchesPositionGroup(p.position, posGroup, { multiPosition: true })
+    );
     if (preset === 'attackOutput') {
       const active = byPos.filter((p) => (p.minutes || 0) >= 45);
       return active.length >= 3 ? active : byPos;
