@@ -1,6 +1,6 @@
 # FM27 Command Hub roadmap
 
-Last updated: 14 December 2026 · Status: complete (all items R01–R181 done; 0 open items · v1.0.0)
+Last updated: 14 December 2026 · Status: complete (all items R01–R184 done; 0 open items · v1.0.0)
 Archived roadmaps:
 - [docs/roadmap-2026-12-13.md](./docs/roadmap-2026-12-13.md) (Waves 29–30, `R153`–`R159`)
 - [docs/roadmap-2026-12-06.md](./docs/roadmap-2026-12-06.md) (Waves 1–28, `R54`–`R152`)
@@ -44,4 +44,6 @@ Archived roadmaps:
 - **R179** — Done. Closed out Wave 34 (`R176`–`R179`) and tagged `v1.0.0` on `main` to publish the first official GitHub Release via `.github/workflows/release.yml`.
 - **R180** — Done. Neutralized spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`, including after leading ASCII whitespace) in both `csvCell` (`src/utils/reportExport.ts`) and `escapeCsvCell` (`src/utils/fmfShortlistExporter.ts`) while preserving signed `number` values and RFC 4180 tab/delimiter quoting, locked with unit tests in `src/utils/reportExport.test.ts` and `src/utils/fmfShortlistExporter.test.ts`.
 - **R181** — Done. Deferred division benchmarks from Stage 3 `step_3_3_secondary_ops()` to Stage 4 `step_league_table()` after `_evict_finished_span_phase_cache()` (`?v=49`) so `game_db` and `span` remain mutually exclusive in RAM during Full Sync (`club_and_division`), eliminating duplicate league table extraction and restoring deferred `competition_rules` resolution; locked in `tests/python/test_mapper_data_correctness.py`.
+- **R182** — Done. Hardened AI request input boundaries: enforced strict per-field character caps on AI request fields (`clubName`, `message`, `activeShape`, `history`, and `match-debrief` `compactPayload`) in `server/config.ts`, `server/middleware/securityGuard.ts`, `server/jsonExtractor.ts`, and `server/routes/fm27Routes.ts`, and expanded CSV formula-injection regression tests across squad, staff, match, and finance exports.
+- **R184** — Done. Maintain Product Excellence UX improvements: scoped desktop save-verification and governance cards to the primary Hub & Analyst tab with a slim single-row club baseline bar and collapsible `"Save details"` toggle on secondary tabs; replaced internal decoder/QA jargon with plain football-management copy; kept desktop `"Restore"` visible alongside `"Backup"` when data is loaded; surfaced silent auto-save persistence and backup import/export failures via feedback toasts.
 - **Next up:** None — roadmap complete (`0` open items).

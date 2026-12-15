@@ -277,7 +277,7 @@ function createMockIndexedDb(options?: {
   };
 }
 
-test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA/PA and degrades gracefully across localStorage QuotaExceededError tiers while IndexedDB retains full fidelity', async () => {
+test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA/PA and writes a single compact localStorage shell when IndexedDB is available while IndexedDB retains full fidelity', async () => {
   const t0 = performance.now();
   const decoded = buildLargeSyntheticDecodedSave();
   const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
@@ -295,7 +295,7 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
   const mockIdb = createMockIndexedDb();
   let setCalls = 0;
 
-  // Enforce a tight 220 KB synthetic Android localStorage ceiling so Tiers 1 & 2 throw QuotaExceededError
+  // Enforce a tight 220 KB synthetic Android localStorage ceiling
   const MAX_LOCAL_CHARS = 220_000;
   const mockLocalStorage = {
     getItem: (key: string) => storageMap.get(key) ?? null,
@@ -332,13 +332,18 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
       hydratedFmSave: hydrated,
     });
     assert.equal(ok, true);
-    assert.ok(setCalls >= 2, 'tight quota should trigger progressive localStorage compaction');
+    assert.equal(
+      setCalls,
+      1,
+      'with IndexedDB available, savePersistedFmState must write only one compact localStorage shell'
+    );
 
     const localLoaded = loadPersistedFmState();
     const idbLoaded = await loadPersistedFmStateFromIndexedDb();
     assert.ok(localLoaded, 'compacted localStorage shell should still persist cleanly');
     assert.ok(idbLoaded, 'IndexedDB should persist full payload');
     assert.equal(localLoaded.localStorageCompacted, true);
+    assert.equal(localLoaded.hydratedFmSave, null);
     assert.equal(idbLoaded.localStorageCompacted, undefined);
     assert.equal(
       localLoaded.lastSyncedAt,
@@ -355,8 +360,78 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
     const elapsedMs = Math.round(performance.now() - t0);
     const mem = process.memoryUsage();
     console.log(
-      `[Phase 4 Stress] Large Hydration + Tiered Persistence (120p/60m/500t): ${elapsedMs}ms | RSS=${toMb(mem.rss)} MB | heapUsed=${toMb(mem.heapUsed)} MB | localStorageChars=${storageMap.get('fm27_command_hub_state_v1')?.length ?? 0}`
+      `[Phase 4 Stress] Large Hydration + Compact Shell Persistence (120p/60m/500t): ${elapsedMs}ms | RSS=${toMb(mem.rss)} MB | heapUsed=${toMb(mem.heapUsed)} MB | localStorageChars=${storageMap.get('fm27_command_hub_state_v1')?.length ?? 0}`
     );
+  } finally {
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('Fallback without IndexedDB: savePersistedFmState writes full state to localStorage and compacts progressively under quota pressure', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>();
+  let setCalls = 0;
+  let maxLocalChars = Number.POSITIVE_INFINITY;
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      setCalls += 1;
+      if (val.length > maxLocalChars) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+  };
+
+  const payload = {
+    saveDate: hydrated.saveDateLabel || '--',
+    nextFixture: hydrated.nextFixtureLabel || '--',
+    leagueStandingSub: hydrated.leagueStandingLabel || '--',
+    wageSpend: hydrated.wageComplianceLabel || '--',
+    balance: hydrated.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydrated.updatedSquad,
+    matches: hydrated.updatedMatches,
+    staff: hydrated.updatedStaff,
+    hydratedFmSave: hydrated,
+  };
+
+  try {
+    // 1. Without IndexedDB and with sufficient quota, full state is stored uncompacted in localStorage.
+    const fullOk = await savePersistedFmState(payload);
+    assert.equal(fullOk, true);
+    assert.equal(setCalls, 1);
+    const fullLoaded = loadPersistedFmState();
+    assert.ok(fullLoaded);
+    assert.equal(fullLoaded.localStorageCompacted, undefined);
+    assert.equal(fullLoaded.hydratedFmSave?.recruitmentTargets?.length, 500);
+
+    // 2. Without IndexedDB under tight quota pressure, savePersistedFmState compacts progressively across tiers.
+    setCalls = 0;
+    storageMap.clear();
+    maxLocalChars = 220_000;
+    const compactedOk = await savePersistedFmState(payload);
+    assert.equal(compactedOk, true);
+    assert.ok(setCalls >= 2, 'tight quota without IndexedDB should trigger progressive compaction tiers');
+    const compactedLoaded = loadPersistedFmState();
+    assert.ok(compactedLoaded);
+    assert.equal(compactedLoaded.localStorageCompacted, true);
   } finally {
     await clearPersistedFmState();
     if (prevWindow === undefined) {

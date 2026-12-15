@@ -389,6 +389,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         <ClubBaselineStrip
+          activeTab={activeTab}
           hydrated={hydratedFmSave}
           hasSave={hasSave}
           saveDate={saveDate}
@@ -456,6 +457,8 @@ export function AppMainContent(props: AppMainContentProps) {
           <AppErrorBoundary scopeLabel="Hub & AI Analyst">
             <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
               <AutoSyncWorkspace
+                isActive={activeTab === 'sync'}
+                isMobileHomeOpen={mobileHomeOpen}
                 panel={hubPanel}
                 onPanelChange={onPanelChange}
                 onNavigate={onSelectTab}

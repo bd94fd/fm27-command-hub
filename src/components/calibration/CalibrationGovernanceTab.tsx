@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Layers, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { IconButton } from '../IconButton';
 import type { PatchCompatibilitySectionStatus } from '../../types/fmSave';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import {
@@ -10,6 +11,7 @@ import {
   type Fm27BinaryDictionary,
 } from '../../utils/fm27BinaryDictionary';
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
   clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -298,8 +300,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-slate-400"> → </span>
                   <span className="text-white font-medium">{r.roleName}</span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'roleMappings', r.key),
@@ -307,10 +308,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${r.key}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {Object.values(dict.teamInstructionMappings).map((ti) => (
@@ -325,8 +326,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-slate-400"> → </span>
                   <span className="text-white font-medium">{ti.label}</span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key),
@@ -334,10 +334,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${ti.key}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
             {Object.values(dict.governanceOffsetRules).map((gr) => (
@@ -354,8 +354,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     {gr.targetField} ({gr.encoding})
                   </span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
                   onClick={() =>
                     onNotifySaved(
                       deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id),
@@ -363,10 +362,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     )
                   }
                   aria-label={`Delete rule ${gr.id}`}
-                  className="text-slate-500 hover:text-rose-400 p-1"
+                  className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ))}
           </div>
@@ -385,7 +384,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               the archive section inventory.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto">
+            <ScrollableTableRegion
+              label="Archive section inventory"
+              className="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto"
+            >
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
                   <tr>
@@ -408,7 +410,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTableRegion>
           )}
         </div>
 
