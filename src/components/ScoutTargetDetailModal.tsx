@@ -274,7 +274,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             <button
               type="button"
               onClick={handleAsk}
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-4 text-xs font-semibold text-white dark:text-slate-950 transition-colors cursor-pointer"
             >
               <MessageSquare className="h-4 w-4" /> Ask Analyst About{' '}
               {target.name.split(' ').slice(-1)[0]}

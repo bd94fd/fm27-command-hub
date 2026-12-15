@@ -339,7 +339,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 </div>
 
                 {activeDay.directive && (
-                  <p className="text-micro text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
+                  <p className="type-body text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
                     {activeDay.directive}
                   </p>
                 )}
@@ -384,7 +384,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       key={sIdx}
                       className={`rounded-lg border px-2 py-2 text-micro leading-snug ${style.badge}`}
                     >
-                      <div className="flex items-center gap-1.5 text-3xs uppercase tracking-wider opacity-80 mb-0.5">
+                      <div className="flex items-center gap-1.5 type-meta uppercase tracking-wider opacity-80 mb-0.5">
                         <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
                         <span>{style.label}</span>
                       </div>
@@ -447,7 +447,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               <div className="text-micro font-medium text-emerald-700 dark:text-emerald-400">
                 {item.sessions}
               </div>
-              <p className="text-micro text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
                 {item.cue}
               </p>
             </div>

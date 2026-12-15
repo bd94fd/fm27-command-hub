@@ -18,8 +18,8 @@ interface SharedReportViewProps {
 }
 
 const statCard = 'rounded-xl border border-slate-700 bg-slate-900/70 p-3';
-const statLabel = 'text-micro font-semibold uppercase tracking-wider text-slate-400';
-const statValue = 'mt-1 text-lg font-semibold text-slate-100 tabular-nums';
+const statLabel = 'type-label text-slate-400';
+const statValue = 'mt-1 type-kpi-value text-slate-100';
 
 export const SharedReportView: React.FC<SharedReportViewProps> = ({
   summary,
@@ -35,7 +35,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
             The shared report could not be read. It may have been cut short by the app it was sent
             through. Ask the sender for a fresh link.
           </p>
-          <p className="text-micro text-slate-500 break-all">Link data: {rawToken.slice(0, 24)}…</p>
+          <p className="type-meta text-slate-400 break-all">Link data: {rawToken.slice(0, 24)}…</p>
           <button
             type="button"
             onClick={onOpenOwnHub}
@@ -67,7 +67,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-xl p-4 sm:p-6 space-y-5">
         <header className="space-y-1">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-micro font-semibold uppercase tracking-wider text-indigo-200">
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 type-label text-indigo-200">
             <Eye className="w-3.5 h-3.5" />
             Shared report · read only
           </p>
@@ -89,7 +89,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
         {summary.top.length > 0 && (
           <section aria-label="Highest rated players" className="space-y-2">
-            <h2 className="text-micro font-semibold uppercase tracking-wider text-slate-400">
+            <h2 className="type-card-title uppercase tracking-wider text-slate-400">
               Highest rated players
             </h2>
             <ul className="divide-y divide-slate-800 rounded-xl border border-slate-700 bg-slate-900/70">
@@ -111,7 +111,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           </section>
         )}
 
-        <p className="flex items-start gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-micro text-slate-400">
+        <p className="flex items-start gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3 type-body text-slate-400">
           <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" />
           <span>
             This page only shows what the sender chose to share. It is not your save, it does not

@@ -77,7 +77,7 @@ const Field: React.FC<{
     </label>
     <div className="mt-1">{children}</div>
     {hint && (
-      <p id={`${id}-hint`} className="mt-1 text-micro text-slate-500 dark:text-slate-400">
+      <p id={`${id}-hint`} className="mt-1 type-body text-slate-500 dark:text-slate-400">
         {hint}
       </p>
     )}
@@ -189,7 +189,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <h4 className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Plan several moves
           </h4>
@@ -338,14 +338,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         type="button"
         onClick={addMove}
         disabled={!canAdd}
-        className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/45 px-3 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 transition disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/45 px-3 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 transition disabled:bg-slate-800/70 disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         Add to plan
       </button>
 
       {savedNote && (
-        <p className="text-micro text-amber-700 dark:text-amber-300">{savedNote}</p>
+        <p className="type-body text-amber-700 dark:text-amber-300">{savedNote}</p>
       )}
 
       {moves.length === 0 ? (
@@ -435,7 +435,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             />
           </div>
 
-          <p className="text-micro text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             Cash after the plan: balance {impact.finance.balanceAfterLabel} · monthly net{' '}
             {impact.finance.monthlyNetAfterLabel}
           </p>
@@ -488,7 +488,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       )}
 
       {moves.length > 0 && (
-        <p className="text-micro text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+        <p className="type-body text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
           <Trash2 className="h-3 w-3 shrink-0 mt-0.5" aria-hidden="true" />
           Plans are estimates: they use the wages and fees you enter, not anything the game
           would charge.

@@ -154,7 +154,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
                   Actual: {check.observedLabel}
                 </span>
               </div>
-              <p className="text-micro text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
                 {check.verdict}
               </p>
             </div>

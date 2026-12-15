@@ -333,7 +333,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             {activePlaybook.clubAims || 'No club aims set yet.'}
           </p>
           {activePlaybook.recruitmentPhilosophy && (
-            <p className="text-2xs text-slate-400 leading-relaxed pt-1 border-t border-slate-800">
+            <p className="type-body text-slate-400 leading-relaxed pt-1 border-t border-slate-800">
               {activePlaybook.recruitmentPhilosophy}
             </p>
           )}
@@ -372,7 +372,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 </span>
               </div>
               <h4 className="text-xs font-bold text-white">{rule.title}</h4>
-              <p className="text-micro text-slate-300 leading-relaxed">
+              <p className="type-body text-slate-300 leading-relaxed">
                 {rule.summary}
               </p>
               {rule.inGameSetting && (

@@ -65,7 +65,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
             </div>
           ))}
         </div>
-        <p className="text-2xs text-slate-400 text-center">
+        <p className="type-body text-slate-400 text-center">
           18–20 = Natural · 15–17 = Accomplished · 12–14 = Competent
         </p>
       </div>

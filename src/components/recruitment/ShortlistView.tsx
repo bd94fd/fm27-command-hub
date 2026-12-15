@@ -167,7 +167,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </span>
             )}
           </h3>
-          <p className="text-micro text-slate-400 mt-0.5">
+          <p className="type-body text-slate-400 mt-0.5">
             Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club Budget Gate.
           </p>
         </div>
@@ -286,7 +286,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <h4 className="text-sm font-bold text-white truncate">
                       {target.name}
                     </h4>
-                    <p className="text-micro text-slate-400 truncate">
+                    <p className="type-body text-slate-400 truncate">
                       {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
                       <span className="font-mono font-semibold text-emerald-300">
                         {target.primaryPosition}
@@ -327,11 +327,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <span className="font-semibold text-emerald-300">
                     {item.ipRoleFitPct}% {item.bestIpRole}
                   </span>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-400">·</span>
                   <span className="text-slate-200">{item.budget.feeLabel}</span>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-400">·</span>
                   <span className="text-amber-300">{wageLabel}</span>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-400">·</span>
                   <span className="font-sans text-sky-200">
                     {item.character.personalityLabel}
                   </span>
@@ -340,7 +340,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 {/* Desktop 4-KPI Grid (sm+) */}
                 <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
+                    <div className="type-label text-slate-400 truncate">
                       FM27 Role Fit
                     </div>
                     <div className="mt-0.5 font-semibold text-emerald-300 truncate">
@@ -348,7 +348,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
+                    <div className="type-label text-slate-400 truncate">
                       Personality
                     </div>
                     <div className="mt-0.5 font-semibold text-sky-200 truncate">
@@ -356,18 +356,18 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
+                    <div className="type-label text-slate-400 truncate">
                       Deal / Fee
                     </div>
-                    <div className="mt-0.5 font-mono text-micro font-semibold text-slate-200 truncate">
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
                       {item.budget.feeLabel}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
-                    <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
+                    <div className="type-label text-slate-400 truncate">
                       Wage vs Squad
                     </div>
-                    <div className="mt-0.5 font-mono text-micro font-semibold text-amber-300 truncate">
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
                       {wageLabel}
                     </div>
                   </div>
@@ -380,7 +380,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       key={attrChip.label}
                       className="rounded-lg bg-slate-950/85 border border-slate-800 px-1.5 py-1.5 min-w-0"
                     >
-                      <div className="text-3xs uppercase tracking-wider text-slate-400 truncate">
+                      <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
                         {attrChip.label}
                       </div>
                       <div
@@ -490,7 +490,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                 Closest Near Misses ({nearMisses.length})
               </h4>
-              <p className="text-micro text-slate-400 mt-0.5">
+              <p className="type-body text-slate-400 mt-0.5">
                 Missed your active filter on 1 detail — tap a player to inspect or widen that filter.
               </p>
             </div>

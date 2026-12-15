@@ -84,7 +84,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
             Missing wages, ages, contracts, staff roles and sections — the same
             report the Analyst receives.
           </p>
-          <p className="text-micro text-slate-400 mt-1 font-mono truncate">
+          <p className="text-xs text-slate-400 mt-1 font-mono truncate">
             {report.fileName} · {report.saveDate}
           </p>
         </div>
@@ -125,13 +125,13 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
       </div>
 
       {gaps.length === 0 ? (
-        <p className="flex items-start gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-1.5 text-micro text-emerald-700 dark:text-emerald-200">
+        <p className="flex items-start gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-1.5 type-body text-emerald-700 dark:text-emerald-200">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
           <span>No blocking data gaps in the checked squad, staff, match and recruitment fields.</span>
         </p>
       ) : (
         <div className="space-y-2">
-          <h4 className="text-micro font-bold uppercase tracking-wider text-slate-400">
+          <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
             Gaps to review
           </h4>
           <ul className="space-y-1.5">
@@ -194,7 +194,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         <div id="hub-data-quality-details" className="space-y-3">
           {infoGaps.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="text-micro font-bold uppercase tracking-wider text-slate-400">
+              <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Optional gaps
               </h4>
               <ul className="space-y-1">
@@ -217,7 +217,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
 
           {report.warnings.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="text-micro font-bold uppercase tracking-wider text-slate-400">
+              <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Reader notes
               </h4>
               <ul className="space-y-1">

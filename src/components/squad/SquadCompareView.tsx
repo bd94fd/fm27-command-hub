@@ -492,7 +492,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Search by name or position..."
                 aria-label="Search squad players"
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 

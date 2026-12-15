@@ -471,7 +471,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                         {step.title}
                       </span>
                     </div>
-                    <p className="text-micro text-slate-400 leading-snug">
+                    <p className="type-body text-slate-400 leading-snug">
                       {step.detail}
                     </p>
                   </div>

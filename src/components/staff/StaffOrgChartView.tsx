@@ -122,7 +122,7 @@ const DepartmentCard: React.FC<{
             <Users className="h-4 w-4 text-sky-400 shrink-0" />
             {department.label}
           </h3>
-          <p className="text-micro text-slate-400 mt-0.5">
+          <p className="type-body text-slate-400 mt-0.5">
             {department.headcount === 0
               ? 'Nobody in this department'
               : `${department.headcount} ${department.headcount === 1 ? 'person' : 'people'} · ${filledRoles}/${department.coverage.length} standard jobs filled`}
@@ -283,7 +283,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
       </div>
 
       {chart.unpricedCount > 0 && (
-        <p className="text-micro text-slate-400 px-1">
+        <p className="type-body text-slate-400 px-1">
           {chart.unpricedCount} staff {chart.unpricedCount === 1 ? 'wage did not decode and is' : 'wages did not decode and are'} left out of the totals.
         </p>
       )}

@@ -75,7 +75,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Age-Curve &amp; Peak-Window Strip
           </h3>
-          <p className="text-micro text-slate-500 dark:text-slate-400">
+          <p className="type-body text-slate-500 dark:text-slate-400">
             {hasMinutes
               ? 'Share of real season minutes across football age bands — tap any player'
               : 'Squad age distribution — minutes share updates once matches are played'}

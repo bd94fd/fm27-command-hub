@@ -219,7 +219,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           <h3 className="text-sm font-semibold text-white">
             Interactive Squad Scatter Explorer
           </h3>
-          <p className="text-micro text-slate-400">
+          <p className="type-body text-slate-400">
             {filtered.length} players · Dashed crosshair marks squad average
           </p>
         </div>
@@ -297,7 +297,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-md border px-1.5 py-0.25 text-3xs font-semibold ${quadrantToneClass(
+                      className={`rounded-md border px-1.5 py-0.25 type-meta font-semibold ${quadrantToneClass(
                         quadrantTone
                       )}`}
                     >
@@ -595,7 +595,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
           <h3 className="text-sm font-semibold text-white">
             Primary Positional Depth &amp; FM27 Squad Planner
           </h3>
-          <p className="text-micro text-slate-400">
+          <p className="type-body text-slate-400">
             Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and secondary cover
           </p>
         </div>
@@ -709,7 +709,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'} positions)
                 </span>
               </div>
-              <p className="mt-0.5 text-micro leading-relaxed text-slate-400">
+              <p className="mt-0.5 type-body leading-relaxed text-slate-400">
                 Your in-game FM27 pecking order (1st → 2nd → 3rd choice) per pitch position across 3 seasons. Switch seasons to spot where expiring contracts thin your depth next year.
               </p>
             </div>

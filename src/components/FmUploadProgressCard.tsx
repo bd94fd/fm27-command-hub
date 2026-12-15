@@ -114,7 +114,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
               </div>
             )}
 
-            <p className="text-micro leading-snug break-words text-slate-200/90">
+            <p className="type-body leading-snug break-words text-slate-200/90">
               {resolvedCopy.subtitle}
             </p>
           </div>

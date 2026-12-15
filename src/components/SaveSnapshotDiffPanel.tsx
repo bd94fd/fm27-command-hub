@@ -469,7 +469,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   x={c.x}
                   y={Math.max(11, c.y - 8)}
                   textAnchor={idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'}
-                  className="fill-emerald-300 text-3xs font-mono tabular-nums font-semibold"
+                  className="fill-emerald-300 type-meta font-mono tabular-nums font-semibold"
                 >
                   {formatVal(c.v)}
                 </text>
@@ -478,7 +478,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 x={c.x}
                 y={h - 3}
                 textAnchor={idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'}
-                className="fill-slate-400 text-3xs font-mono"
+                className="fill-slate-400 type-meta font-mono"
               >
                 {c.pt.inGameDate.slice(0, 5)}
               </text>
@@ -502,7 +502,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             <Database className="h-4 w-4 text-sky-400" />
             Save-to-Save Deep Journey Report
           </h3>
-          <p className="text-micro text-slate-400 mt-0.5">
+          <p className="type-body text-slate-400 mt-0.5">
             {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant trajectory breakdown plus on-demand AI Journey Briefing.
           </p>
         </div>
@@ -873,7 +873,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
                       AI Career Journey Narrative ({journey.fromDate} → {journey.toDate})
                     </div>
-                    <p className="text-micro text-slate-400">
+                    <p className="type-body text-slate-400">
                       Deep scouting, tactical &amp; governance review separating League, Cup &amp; Friendlies — cached locally.
                     </p>
                   </div>
@@ -882,7 +882,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       type="button"
                       disabled={aiLoading}
                       onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing), false)}
-                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 px-3 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-60 px-3 text-xs font-semibold text-white dark:text-slate-950 transition-colors whitespace-nowrap"
                     >
                       {aiLoading ? (
                         <>
@@ -1083,7 +1083,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="text-micro text-slate-400">{item.detail}</p>
+                          <p className="type-body text-slate-400">{item.detail}</p>
                         </div>
                       ))
                     )}
@@ -1106,7 +1106,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="text-micro text-slate-400">{item.detail}</p>
+                          <p className="type-body text-slate-400">{item.detail}</p>
                         </div>
                       ))
                     )}
@@ -1129,7 +1129,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="text-micro text-slate-400">{item.detail}</p>
+                          <p className="type-body text-slate-400">{item.detail}</p>
                         </div>
                       ))
                     )}

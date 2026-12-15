@@ -71,7 +71,7 @@ function LoanCard({
           Contract ends with loan
         </span>
       )}
-      <p className="text-micro text-slate-500 dark:text-slate-400 leading-relaxed">{item.reason}</p>
+      <p className="type-body text-slate-500 dark:text-slate-400 leading-relaxed">{item.reason}</p>
     </li>
   );
 }

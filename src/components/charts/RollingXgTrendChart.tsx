@@ -103,11 +103,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   }, [model, selectedIndex]);
 
   const width = 360;
-  const height = 172;
-  const padLeft = 32;
-  const padRight = 14;
-  const padTop = 14;
-  const padBottom = 26;
+  const height = 180;
+  const padLeft = 38;
+  const padRight = 16;
+  const padTop = 16;
+  const padBottom = 30;
   const innerW = width - padLeft - padRight;
   const innerH = height - padTop - padBottom;
 
@@ -168,24 +168,24 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <h3 className="type-section-title text-slate-900 dark:text-white">
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
             </h3>
             {model.hasEnoughData && (
               <span
-                className={`rounded-full border px-2 py-0.5 text-3xs font-semibold ${badge.className}`}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}
               >
                 {badge.label}
               </span>
             )}
           </div>
-          <p className="text-micro text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
             Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure
           </p>
         </div>
 
         {model.hasEnoughData && model.latest && (
-          <div className="flex items-center gap-3 text-micro font-mono tabular-nums shrink-0">
+          <div className="flex items-center gap-3 text-xs font-mono tabular-nums shrink-0">
             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-300 font-semibold">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               xGF {model.latest.rollingXgFor.toFixed(2)}
@@ -203,13 +203,13 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
           <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
             Waiting for more competitive xG data
           </div>
-          <p className="text-2xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+          <p className="type-body text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {model.verdict}
           </p>
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-micro text-slate-700 dark:text-slate-200 leading-snug">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 type-body text-slate-700 dark:text-slate-200">
             {model.verdict}
           </div>
 
@@ -235,9 +235,9 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                       className="text-slate-300 dark:text-slate-700"
                     />
                     <text
-                      x={padLeft - 6}
+                      x={padLeft - 7}
                       y={y}
-                      fontSize={8.5}
+                      fontSize={10}
                       textAnchor="end"
                       dominantBaseline="middle"
                       className="font-mono fill-slate-500 dark:fill-slate-400"
@@ -314,7 +314,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                         stroke="currentColor"
                         strokeWidth={1}
                         strokeDasharray="2 2"
-                        className="text-slate-400 dark:text-slate-500"
+                        className="text-slate-400 dark:text-slate-400"
                       />
                     )}
                     <circle
@@ -336,8 +336,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                     {showXLabel && (
                       <text
                         x={c.x}
-                        y={height - 8}
-                        fontSize={8}
+                        y={height - 9}
+                        fontSize={10}
                         textAnchor={
                           idx === 0
                             ? 'start'
@@ -357,7 +357,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
           </div>
 
           {activePoint && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-xs">
               <div className="min-w-0">
                 <span className="font-semibold text-slate-900 dark:text-white">
                   M{activePoint.index + 1}: {activePoint.match.opponent} ({activePoint.match.venue})

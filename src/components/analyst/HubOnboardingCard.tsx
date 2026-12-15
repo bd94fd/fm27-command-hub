@@ -104,7 +104,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <span>Where is my save file?</span>
             <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
           </summary>
-          <div className="space-y-2 px-3.5 pb-3 text-micro leading-relaxed text-slate-400">
+          <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
             <ul className="space-y-1.5">
               {SAVE_FILE_LOCATIONS.map((location) => (
                 <li key={location.platform}>
@@ -192,13 +192,13 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 Server backup
               </button>
             </div>
-            <p className="text-micro leading-relaxed text-slate-400">
+            <p className="type-body leading-relaxed text-slate-400">
               {decodeTarget === 'local' ? DECODE_HELP.local : DECODE_HELP.server}
             </p>
             {needsOfflineWarning && (
               <p
                 role="status"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-micro leading-relaxed text-amber-800 dark:text-amber-200"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
               >
                 You&apos;re offline, so the server backup can&apos;t be reached. Imports will not upload until the
                 signal returns — switch to on-device decoding to import now.
