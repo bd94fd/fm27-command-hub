@@ -28,7 +28,7 @@ export const SquadListFooter: React.FC<SquadListFooterProps> = ({
         <button
           type="button"
           onClick={() => setVisibleRowLimit((prev) => prev + nextStep)}
-          className="min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+          className="min-h-[40px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
         >
           Show {nextStep} More
         </button>
@@ -36,7 +36,7 @@ export const SquadListFooter: React.FC<SquadListFooterProps> = ({
           <button
             type="button"
             onClick={() => setVisibleRowLimit(filteredRows.length)}
-            className="min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+            className="min-h-[40px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
           >
             Show All ({filteredRows.length})
           </button>

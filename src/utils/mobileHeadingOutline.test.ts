@@ -38,7 +38,7 @@ test('RecruitmentHeader exposes a mobile sr-only h1 via SectionHeading only when
   assert.match(recruitmentHeaderSource, /const sectionTitle = 'Transfers & Audit';/);
   assert.match(
     recruitmentHeaderSource,
-    /\{isMobileMd && !showMobileStrategy && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only md:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}/,
+    /\{isMobileMd && !showMobileStrategy && \(\s*<SectionHeading level=\{1\} scale="page" className="sr-only desktop-shell:hidden">\s*\{sectionTitle\}\s*<\/SectionHeading>\s*\)\}/,
   );
   assert.match(recruitmentHeaderSource, /<span className="sm:hidden">\{sectionTitle\}<\/span>/);
 });

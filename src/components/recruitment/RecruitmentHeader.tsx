@@ -100,7 +100,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     wageBudgetWeekly: clubProfile.wageBudgetWeekly,
     monthlyBurnRate: clubProfile.monthlyBurnRate,
   });
-  const isMobileMd = useIsMobileViewport('md');
+  const isMobileMd = useIsMobileViewport('compact');
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
   useEffect(() => {
     setShowMobileStrategy(false);
@@ -342,14 +342,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     return (
       <div className="flex flex-col gap-2">
         {isMobileMd && !showMobileStrategy && (
-          <SectionHeading level={1} scale="page" className="sr-only md:hidden">
+          <SectionHeading level={1} scale="page" className="sr-only desktop-shell:hidden">
             {sectionTitle}
           </SectionHeading>
         )}
 
         {/* Single-row unified desktop header: Title + Scope + Sub-tabs */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
-          <div className="hidden md:flex items-center gap-2 min-w-0">
+          <div className="hidden desktop-shell:flex items-center gap-2 min-w-0">
             <SectionHeading
               level={isMobileMd && !showMobileStrategy ? 2 : 1}
               scale="page"
@@ -366,7 +366,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(false)}
-                  className={`min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -377,7 +377,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(true)}
-                  className={`min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] desktop-shell:min-h-[32px] px-2 py-1 rounded-md text-micro font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -393,7 +393,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 type="button"
                 onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                 aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[36px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-micro font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <BookOpen className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span>FM27 Why</span>
@@ -449,7 +449,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   return (
     <div className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2 sm:p-5 flex flex-col gap-2 sm:gap-4">
       {isMobileMd && !showMobileStrategy && (
-        <SectionHeading level={1} scale="page" className="sr-only md:hidden">
+        <SectionHeading level={1} scale="page" className="sr-only desktop-shell:hidden">
           {sectionTitle}
         </SectionHeading>
       )}

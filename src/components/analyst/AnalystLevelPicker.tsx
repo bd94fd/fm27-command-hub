@@ -133,7 +133,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, o
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
         onClick={togglePopover}
-        className="min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 text-xs md:text-micro font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 text-xs md:text-micro font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span className="truncate">{active.label}</span>
         <span className="font-mono text-2xs text-emerald-700 dark:text-emerald-300 tabular-nums">

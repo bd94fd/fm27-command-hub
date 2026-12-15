@@ -118,7 +118,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onAskAnalyst,
 }) => {
   const { currencySymbol } = useCurrency();
-  const isMobileViewport = useIsMobileViewport('md');
+  const isMobileViewport = useIsMobileViewport('compact');
   const [search, setSearch] = useState('');
   const [directoryFilter, setDirectoryFilter] = useState<StaffDirectoryFilter>('all');
   const [sortBy, setSortBy] = useState<StaffSortKey>('rating');
