@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   CheckCircle2,
   ChevronDown,
@@ -25,6 +26,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
 }) => {
   const [showRawInspector, setShowRawInspector] = useState(false);
   const [showReaderNotes, setShowReaderNotes] = useState(false);
+  const panelIdPrefix = useId();
+  const rawInspectorPanelId = `${panelIdPrefix}-raw-inspector`;
+  const readerNotesPanelId = `${panelIdPrefix}-reader-notes`;
   const { decodedPayload: d } = hydrated;
 
   const topPlayers = [...hydrated.updatedSquad]
@@ -184,9 +188,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          aria-expanded={showRawInspector}
+        <DisclosureButton
+          expanded={showRawInspector}
+          controlsId={rawInspectorPanelId}
           onClick={() => setShowRawInspector((prev) => !prev)}
           className="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold text-emerald-200 bg-slate-900/95 hover:bg-slate-800 border border-emerald-500/40 rounded-lg cursor-pointer shrink-0 self-start sm:self-center"
         >
@@ -197,7 +201,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
           ) : (
             <ChevronDown className="w-3.5 h-3.5" />
           )}
-        </button>
+        </DisclosureButton>
       </div>
 
       {removedPlayers.length > 0 && (
@@ -248,8 +252,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
 
       {warningsList.length > 0 && (
         <div className="space-y-1.5">
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={showReaderNotes}
+            controlsId={readerNotesPanelId}
             onClick={() => setShowReaderNotes((prev) => !prev)}
             className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-md bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-micro font-medium text-slate-300 transition cursor-pointer"
           >
@@ -260,9 +265,12 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
             ) : (
               <ChevronDown className="w-3.5 h-3.5 shrink-0" />
             )}
-          </button>
+          </DisclosureButton>
           {showReaderNotes && (
-            <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-micro text-amber-200/90">
+            <div
+              id={readerNotesPanelId}
+              className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-micro text-amber-200/90"
+            >
               <ul className="list-disc pl-4 space-y-0.5">
                 {warningsList.map((note, idx) => (
                   <li key={idx}>{note}</li>
@@ -451,7 +459,10 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({
 
       {/* Expandable Technical Details & Raw Decoded Payload Inspector */}
       {showRawInspector && (
-        <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+        <div
+          id={rawInspectorPanelId}
+          className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-micro font-mono text-slate-400">
             <span>Decoded save data (loaded locally in your browser):</span>
             {d.meta.fmsaveVersion && (

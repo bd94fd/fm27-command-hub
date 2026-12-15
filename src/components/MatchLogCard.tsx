@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { DisclosureButton } from './DisclosureButton';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -47,6 +48,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   onRequestAiDebrief,
   onDismissAiError,
 }) => {
+  const debriefPanelId = useId();
   const hasXg = typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number';
   const xgDelta = hasXg ? Number(((m.xGFor ?? 0) - (m.xGAgainst ?? 0)).toFixed(2)) : null;
 
@@ -182,8 +184,9 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 </span>
               )}
             </div>
-            <button
-              type="button"
+            <DisclosureButton
+              expanded={isDebriefOpen}
+              controlsId={debriefPanelId}
               onClick={onToggleDebrief}
               className={`min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 text-micro font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 isDebriefOpen
@@ -198,7 +201,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               ) : (
                 <ChevronDown className="w-3 h-3 shrink-0" />
               )}
-            </button>
+            </DisclosureButton>
           </div>
 
           {/* Desktop (sm+): Complete 4-column Match Stat Grid */}
@@ -257,20 +260,22 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <span className="text-micro text-slate-600 dark:text-slate-400 truncate">
             Scoreline recorded · Detailed stats unavailable in save
           </span>
-          <button
-            type="button"
+          <DisclosureButton
+            expanded={isDebriefOpen}
+            controlsId={debriefPanelId}
             onClick={onToggleDebrief}
             className="sm:hidden min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 text-micro font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
           >
             <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
-          </button>
+          </DisclosureButton>
         </div>
       )}
 
       {/* Desktop Debrief Toggle */}
       <div className="hidden sm:flex items-center justify-end pt-0.5">
-        <button
-          type="button"
+        <DisclosureButton
+          expanded={isDebriefOpen}
+          controlsId={debriefPanelId}
           onClick={onToggleDebrief}
           className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
             isDebriefOpen
@@ -285,12 +290,15 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           ) : (
             <ChevronDown className="w-3.5 h-3.5 shrink-0" />
           )}
-        </button>
+        </DisclosureButton>
       </div>
 
       {/* Expanded Debrief Panel */}
       {isDebriefOpen && debrief && (
-        <div className="rounded-xl border border-emerald-500/30 bg-slate-50 dark:bg-slate-950/85 p-3.5 space-y-2.5 text-xs">
+        <div
+          id={debriefPanelId}
+          className="rounded-xl border border-emerald-500/30 bg-slate-50 dark:bg-slate-950/85 p-3.5 space-y-2.5 text-xs"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-bold text-emerald-800 dark:text-emerald-300">{debrief.headlineVerdict}</div>

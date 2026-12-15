@@ -1,6 +1,7 @@
 import React, { lazy, useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter, Trophy } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
+import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
@@ -529,9 +530,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             ).map((card) => {
               const isActive = activeCompFilter === card.id;
               return (
-                <button
+                <ToggleButton
                   key={card.id}
-                  type="button"
+                  pressed={isActive}
                   onClick={() =>
                     setCompFilter((curr) =>
                       curr === card.id ? 'competitive' : card.id
@@ -559,7 +560,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       </span>
                     </div>
                   )}
-                </button>
+                </ToggleButton>
               );
             })}
           </div>
@@ -631,9 +632,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           aria-label="Matches view mode"
           className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
         >
-          <button
-            type="button"
-            aria-pressed={mobileSection === 'matches'}
+          <ToggleButton
+            pressed={mobileSection === 'matches'}
             onClick={() => setMobileSection('matches')}
             className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               mobileSection === 'matches'
@@ -642,10 +642,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             }`}
           >
             Matches ({filteredMatches.length})
-          </button>
-          <button
-            type="button"
-            aria-pressed={mobileSection === 'trends'}
+          </ToggleButton>
+          <ToggleButton
+            pressed={mobileSection === 'trends'}
             onClick={() => setMobileSection('trends')}
             className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               mobileSection === 'trends'
@@ -654,7 +653,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             }`}
           >
             Trends &amp; xG
-          </button>
+          </ToggleButton>
         </div>
       )}
     </div>
@@ -759,9 +758,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       { id: 'all', label: 'All' },
                     ] as const
                   ).map((opt) => (
-                    <button
+                    <ToggleButton
                       key={opt.id}
-                      type="button"
+                      pressed={chronicleScope === opt.id}
                       onClick={() => setChronicleScope(opt.id)}
                       className={`inline-flex items-center justify-center min-h-[36px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md transition cursor-pointer ${
                         chronicleScope === opt.id
@@ -770,7 +769,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       }`}
                     >
                       {opt.label}
-                    </button>
+                    </ToggleButton>
                   ))}
                 </div>
               </div>
@@ -858,9 +857,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 <Calendar className="w-3.5 h-3.5" /> Season:
               </span>
               {seasons.map((s) => (
-                <button
+                <ToggleButton
                   key={s}
-                  type="button"
+                  pressed={activeSeason === s}
                   onClick={() => setSelectedSeason(s)}
                   className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeSeason === s
@@ -870,11 +869,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 >
                   {s}
                   {s === currentSeason ? ' (Current)' : ''}
-                </button>
+                </ToggleButton>
               ))}
               {seasons.length > 1 && (
-                <button
-                  type="button"
+                <ToggleButton
+                  pressed={activeSeason === 'ALL'}
                   onClick={() => setSelectedSeason('ALL')}
                   className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeSeason === 'ALL'
@@ -883,7 +882,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   }`}
                 >
                   All Seasons
-                </button>
+                </ToggleButton>
               )}
             </div>
 
@@ -902,9 +901,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   { id: 'all', label: 'All', count: seasonBucketCounts.all },
                 ] as const
               ).map((c) => (
-                <button
+                <ToggleButton
                   key={c.id}
-                  type="button"
+                  pressed={activeCompFilter === c.id}
                   onClick={() => setCompFilter(c.id)}
                   className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeCompFilter === c.id
@@ -913,7 +912,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   }`}
                 >
                   {c.label} <span className="font-mono text-2xs opacity-75">({c.count})</span>
-                </button>
+                </ToggleButton>
               ))}
             </div>
           </div>

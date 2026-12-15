@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ToggleButton } from './ToggleButton';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatExactWeeklyWage } from '../utils/formatting';
 import {
@@ -295,9 +296,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             { id: 'compare', label: 'Head-to-Head' },
           ] as const
         ).map((tab) => (
-          <button
+          <ToggleButton
             key={tab.id}
-            type="button"
+            pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-[38px] rounded-lg px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
               activeTab === tab.id
@@ -306,7 +307,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             }`}
           >
             {tab.label}
-          </button>
+          </ToggleButton>
         ))}
       </div>
 

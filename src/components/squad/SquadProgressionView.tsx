@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useId } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { DisclosureButton } from '../DisclosureButton';
+import { ToggleButton } from '../ToggleButton';
 import type { PlayerRecord } from '../../types/fm27';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
 import { formatAge } from '../../utils/squadViewHelpers';
@@ -39,6 +41,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   players,
   onSelectPlayer,
 }) => {
+  const minorShiftsPanelPrefix = useId();
   return (
     <div className="pt-4 space-y-5">
       {progressionArchive.length < 2 || !progressionDiff ? (
@@ -221,9 +224,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         { id: 'FALLERS', label: 'Net Decliners' },
                       ] as const
                     ).map((opt) => (
-                      <button
+                      <ToggleButton
                         key={opt.id}
-                        type="button"
+                        pressed={progressionDirection === opt.id}
                         onClick={() => setProgressionDirection(opt.id)}
                         className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                           progressionDirection === opt.id
@@ -232,12 +235,12 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         }`}
                       >
                         {opt.label}
-                      </button>
+                      </ToggleButton>
                     ))}
                   </div>
 
-                  <button
-                    type="button"
+                  <ToggleButton
+                    pressed={showMinorProgressionShifts}
                     onClick={() =>
                       setShowMinorProgressionShifts((prev) => !prev)
                     }
@@ -250,7 +253,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     {showMinorProgressionShifts
                       ? 'Showing All Relevant Shifts (incl. minor ±1)'
                       : `Meaningful Shifts First${hiddenMinorOnlyPlayers > 0 ? ` (+${hiddenMinorOnlyPlayers} minor-only hidden)` : ''}`}
-                  </button>
+                  </ToggleButton>
                 </div>
 
                 {/* Player-Grouped Impact Cards */}
@@ -284,10 +287,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         showMinorProgressionShifts || isExpanded
                           ? summary.deltas
                           : summary.meaningfulDeltas;
-                      const hiddenMinorCount =
-                        !showMinorProgressionShifts && !isExpanded
-                          ? summary.minorDeltas.length
-                          : 0;
+                      const deltasPanelId = `${minorShiftsPanelPrefix}-deltas-${summary.uid}`;
 
                       return (
                         <div
@@ -334,7 +334,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           </div>
 
                           {/* Humanized Attribute Delta Chips */}
-                          <div className="flex flex-wrap gap-1.5">
+                          <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
                             {visibleDeltas.map((d) => {
                               const isMajor = d.impactTier === 'major';
                               const isRise = d.delta > 0;
@@ -361,36 +361,32 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             })}
                           </div>
 
-                          {hiddenMinorCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedMinorUids((prev) => ({
-                                  ...prev,
-                                  [summary.uid]: true,
-                                }))
-                              }
-                              className="target-min inline-flex items-center text-micro font-medium text-slate-400 hover:text-emerald-300 cursor-pointer"
-                            >
-                              + Show {hiddenMinorCount} minor &plusmn;1 shift
-                              {hiddenMinorCount === 1 ? '' : 's'}
-                            </button>
-                          )}
                           {!showMinorProgressionShifts &&
-                            isExpanded &&
                             summary.minorDeltas.length > 0 && (
-                              <button
-                                type="button"
+                              <DisclosureButton
+                                expanded={isExpanded}
+                                controlsId={deltasPanelId}
                                 onClick={() =>
                                   setExpandedMinorUids((prev) => ({
                                     ...prev,
-                                    [summary.uid]: false,
+                                    [summary.uid]: !isExpanded,
                                   }))
                                 }
-                                className="target-min inline-flex items-center text-micro font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
+                                className={`target-min inline-flex items-center text-micro font-medium text-slate-400 ${
+                                  isExpanded
+                                    ? 'hover:text-slate-200'
+                                    : 'hover:text-emerald-300'
+                                } cursor-pointer`}
                               >
-                                Hide minor &plusmn;1 shifts
-                              </button>
+                                {isExpanded ? (
+                                  <>Hide minor &plusmn;1 shifts</>
+                                ) : (
+                                  <>
+                                    + Show {summary.minorDeltas.length} minor &plusmn;1 shift
+                                    {summary.minorDeltas.length === 1 ? '' : 's'}
+                                  </>
+                                )}
+                              </DisclosureButton>
                             )}
                         </div>
                       );

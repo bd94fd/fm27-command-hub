@@ -12,12 +12,14 @@ import { hubAuthFetch } from '../utils/hubAuth';
 import React, {
   Suspense,
   lazy,
+  useId,
   useState,
   useEffect,
   useRef,
   useMemo,
   useCallback,
 } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   HUB_PANELS,
   HUB_PANEL_TO_VIEW,
@@ -420,6 +422,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [cacheHitNotice, setCacheHitNotice] = useState<string | null>(null);
   const [cacheHitFile, setCacheHitFile] = useState<File | null>(null);
   const [showSyncDetails, setShowSyncDetails] = useState<boolean>(false);
+  const syncStatusPanelId = useId();
   const [showMobileHeaderActions, setShowMobileHeaderActions] = useState<boolean>(false);
   const [lastStepTimingsMs, setLastStepTimingsMs] = useState<Record<string, number>>({});
   const [preFlightDispatchValidation, setPreFlightDispatchValidation] =
@@ -1407,8 +1410,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
             <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
             {showSyncStatusControl && (
-              <button
-                type="button"
+              <DisclosureButton
+                expanded={showSyncDetails}
+                controlsId={syncStatusPanelId}
                 onClick={() => setShowSyncDetails((v) => !v)}
                 className={`min-h-[40px] md:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
                   activePreFlightValidation && !activePreFlightValidation.valid
@@ -1435,7 +1439,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 ) : (
                   <ChevronDown className="w-3 h-3 shrink-0" />
                 )}
-              </button>
+              </DisclosureButton>
             )}
 
             {activePreFlightValidation?.fields.boardPromises?.informational &&
@@ -1572,7 +1576,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {/* COLLAPSIBLE SYNC STATUS, PRE-FLIGHT CHECKLIST & READER NOTES */}
       {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
-        <div className="px-4 py-3 border-b border-slate-800 bg-slate-950/85 space-y-2.5 text-micro">
+        <div
+          id={syncStatusPanelId}
+          className="px-4 py-3 border-b border-slate-800 bg-slate-950/85 space-y-2.5 text-micro"
+        >
           {activePreFlightValidation && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
