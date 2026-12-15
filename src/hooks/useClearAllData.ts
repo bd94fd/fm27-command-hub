@@ -72,7 +72,7 @@ export function useClearAllData({
     await clearPersistedFmState();
     onCleared();
     onResetNonce();
-    showToast('All saved state, cached saves & snapshots cleared — ready to test fresh');
+    showToast('All saved data and cached snapshots cleared.');
     window.setTimeout(resumeAutosave, 0);
   };
 

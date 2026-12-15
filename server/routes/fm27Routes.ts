@@ -443,9 +443,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         body.clubName ??
         (typeof journeySummary?.clubName === 'string' ? journeySummary.clubName : undefined);
       const clubName =
-        typeof rawClubName === 'string' && rawClubName.length > MAX_CLUB_NAME_CHARS
-          ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS)
-          : rawClubName;
+        typeof rawClubName === 'string' ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS) : undefined;
 
       if (!gemini.hasApiKey()) {
         logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);

@@ -239,8 +239,8 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
-export const MAX_HISTORY_TURN_CHARS = 4_000;
-export const MAX_HISTORY_TOTAL_CHARS = 16_000;
+export const MAX_CHAT_HISTORY_TURN_CHARS = 4_000;
+export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
 
 /**
  * Normalizes multi-turn chat history into strict alternating `user -> model`
@@ -256,15 +256,15 @@ export const MAX_HISTORY_TOTAL_CHARS = 16_000;
 export function normalizeTacticalChatHistory(
   history: unknown,
   maxTurns = 6,
-  maxTurnChars = MAX_HISTORY_TURN_CHARS,
-  maxTotalChars = MAX_HISTORY_TOTAL_CHARS,
+  maxTurnChars = MAX_CHAT_HISTORY_TURN_CHARS,
+  maxTotalChars = MAX_CHAT_HISTORY_TOTAL_CHARS,
 ): NormalizedGeminiTurn[] {
   if (
     !Array.isArray(history) ||
     history.length === 0 ||
     maxTurns < 2 ||
-    maxTurnChars <= 0 ||
-    maxTotalChars <= 0
+    maxTurnChars < 1 ||
+    maxTotalChars < 2
   ) {
     return [];
   }
@@ -329,9 +329,6 @@ export function normalizeTacticalChatHistory(
   }
 
   if (bounded.length === 2 && totalChars > maxTotalChars) {
-    if (maxTotalChars < 2) {
-      return [];
-    }
     const half = Math.floor(maxTotalChars / 2);
     const userLen = bounded[0].parts[0].text.length;
     const modelLen = bounded[1].parts[0].text.length;

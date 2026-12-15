@@ -103,3 +103,33 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.doesNotMatch(hub, /500-target Club DNA scouting/);
   assert.doesNotMatch(hub, /dual-phase IP\/OOP pitch/);
 });
+
+test('user-facing status and sync copy avoids internal decoder and QA jargon', () => {
+  const clearData = readSrc('src/hooks/useClearAllData.ts');
+  const baseline = readSrc('src/components/shell/ClubBaselineStrip.tsx');
+  const proofCard = readSrc('src/components/LiveFmSaveProofCard.tsx');
+  const governance = readSrc('src/components/ClubGovernanceBanner.tsx');
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+
+  assert.match(clearData, /All saved data and cached snapshots cleared\./);
+  assert.doesNotMatch(clearData, /ready to test fresh/i);
+
+  assert.match(baseline, /Live save data · FM27 Patch 27\.1\.0/);
+  assert.doesNotMatch(baseline, /Zero Mock Baseline|Decoded locally via fmsave/i);
+
+  assert.match(proofCard, /departed player.*removed on sync:/);
+  assert.match(proofCard, /Load timings/);
+  assert.match(proofCard, /No squad players found for this club\./);
+  assert.match(proofCard, /Decoded save data \(loaded locally in your browser\):/);
+  assert.doesNotMatch(
+    proofCard,
+    /UID-first hydration|Decode Timings|No players extracted for club UID|Raw decoded output from local fmsave/i
+  );
+
+  assert.match(governance, /Not available in this save file/);
+  assert.doesNotMatch(governance, /Strict auto-extract mode/i);
+
+  assert.match(workspace, /Save Data Check:/);
+  assert.match(workspace, /Some club details could not be read/);
+  assert.doesNotMatch(workspace, /Pre-Flight Payload Check|Core Fields Failed Extraction/i);
+});

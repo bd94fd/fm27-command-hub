@@ -161,8 +161,8 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
         }
       }
 
-      // Per-field character caps (trim gracefully if over cap so oversized fields never reach Gemini unbounded)
-      const boundedStringFields: ReadonlyArray<readonly [string, number]> = [
+      // Per-field character caps (trim gracefully if over cap so oversized payloads cannot exhaust quota)
+      const fieldCaps: ReadonlyArray<readonly [string, number]> = [
         ['liveAppContext', maxContextChars],
         ['importedFileContext', maxContextChars],
         ['notes', maxContextChars],
@@ -170,9 +170,10 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
         ['message', maxMessageChars],
         ['activeShape', maxActiveShapeChars],
       ];
-      for (const [field, maxLen] of boundedStringFields) {
-        if (typeof body[field] === 'string' && body[field].length > maxLen) {
-          body[field] = body[field].slice(0, maxLen);
+      for (const [field, cap] of fieldCaps) {
+        const value = body[field];
+        if (typeof value === 'string' && value.length > cap) {
+          body[field] = value.slice(0, cap);
         }
       }
     }
