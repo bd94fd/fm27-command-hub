@@ -188,7 +188,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onJumpToLoanTargets(item.bucketCode)}
-                      className="text-micro font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer"
+                      className="target-min inline-flex items-center text-micro font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer"
                     >
                       Filter Scouted Loan Candidates for {item.bucketCode} →
                     </button>
@@ -230,7 +230,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(item.player)}
-                    className="text-left text-xs font-bold text-white hover:text-emerald-300 transition cursor-pointer"
+                    className="target-min inline-flex items-center flex-wrap gap-x-1 text-left text-xs font-bold text-white hover:text-emerald-300 transition cursor-pointer"
                   >
                     {item.player.name}{' '}
                     <span className="font-mono text-slate-400">
@@ -281,7 +281,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectPlayer(item.player)}
-                      className="font-semibold text-white hover:text-amber-300 transition text-left cursor-pointer"
+                      className="target-min inline-flex items-center flex-wrap gap-x-1 font-semibold text-white hover:text-amber-300 transition text-left cursor-pointer"
                     >
                       {item.player.name}{' '}
                       <span className="text-slate-400 font-mono">
@@ -317,7 +317,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(item.player)}
-                    className="font-semibold text-white hover:text-emerald-300 transition text-left cursor-pointer"
+                    className="target-min inline-flex items-center flex-wrap gap-x-1 font-semibold text-white hover:text-emerald-300 transition text-left cursor-pointer"
                   >
                     {item.player.name}{' '}
                     <span className="text-slate-400 font-mono">

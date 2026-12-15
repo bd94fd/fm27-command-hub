@@ -1,0 +1,154 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const mobileSheetFrameSource = readFileSync(
+  new URL('../components/MobileSheetFrame.tsx', import.meta.url),
+  'utf8'
+);
+const playerDetailModalSource = readFileSync(
+  new URL('../components/PlayerDetailModal.tsx', import.meta.url),
+  'utf8'
+);
+const staffDetailModalSource = readFileSync(
+  new URL('../components/StaffDetailModal.tsx', import.meta.url),
+  'utf8'
+);
+const detailEntitySwitcherSource = readFileSync(
+  new URL('../components/DetailEntitySwitcherBar.tsx', import.meta.url),
+  'utf8'
+);
+const playerModalMobileStripSource = readFileSync(
+  new URL('../components/PlayerModalMobileStrip.tsx', import.meta.url),
+  'utf8'
+);
+
+const squadFilterDrawerSource = readFileSync(
+  new URL('../components/squad/SquadFilterDrawer.tsx', import.meta.url),
+  'utf8'
+);
+const squadColumnsPickerSource = readFileSync(
+  new URL('../components/squad/SquadColumnsPicker.tsx', import.meta.url),
+  'utf8'
+);
+const squadProgressionSource = readFileSync(
+  new URL('../components/squad/SquadProgressionView.tsx', import.meta.url),
+  'utf8'
+);
+const squadTrainingSource = readFileSync(
+  new URL('../components/squad/SquadTrainingView.tsx', import.meta.url),
+  'utf8'
+);
+const loanStrategySource = readFileSync(
+  new URL('../components/recruitment/LoanStrategyView.tsx', import.meta.url),
+  'utf8'
+);
+const squadAdviceSource = readFileSync(
+  new URL('../components/recruitment/SquadAdviceView.tsx', import.meta.url),
+  'utf8'
+);
+const compactListToolbarSource = readFileSync(
+  new URL('../components/CompactListToolbar.tsx', import.meta.url),
+  'utf8'
+);
+const shortlistViewSource = readFileSync(
+  new URL('../components/recruitment/ShortlistView.tsx', import.meta.url),
+  'utf8'
+);
+const staffDirectorySource = readFileSync(
+  new URL('../components/StaffDirectory.tsx', import.meta.url),
+  'utf8'
+);
+
+test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
+  assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\?:\s*boolean/);
+  assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\s*=\s*false/);
+  assert.match(mobileSheetFrameSource, /!hideMobileDoneFooter\s*\?/);
+  assert.match(playerDetailModalSource, /<MobileSheetFrame[\s\S]*?hideMobileDoneFooter/);
+  assert.match(staffDetailModalSource, /<MobileSheetFrame[\s\S]*?hideMobileDoneFooter/);
+});
+
+test('DetailEntitySwitcherBar enforces 44px touch targets on Previous, picker, and Next buttons', () => {
+  const minH44Matches = detailEntitySwitcherSource.match(/min-h-\[44px\]/g) ?? [];
+  const minW44Matches = detailEntitySwitcherSource.match(/min-w-\[44px\]/g) ?? [];
+  assert.ok(minH44Matches.length >= 3, 'Expected Previous, picker, and Next to enforce min-h-[44px]');
+  assert.ok(minW44Matches.length >= 2, 'Expected Previous and Next to enforce min-w-[44px]');
+});
+
+test('PlayerQuickActionBar wraps shortlist controls to full width on mobile with min-w-[140px] select', () => {
+  assert.match(playerModalMobileStripSource, /basis-full sm:basis-auto/);
+  assert.match(playerModalMobileStripSource, /min-w-\[140px\]/);
+});
+
+test('PlayerDetailModal wraps 5-tab strip with horizontal scroll-fade cues on mobile', () => {
+  assert.match(playerDetailModalSource, /tabStripRef/);
+  assert.match(playerDetailModalSource, /onScroll=\{updateTabScrollFade\}/);
+  assert.match(playerDetailModalSource, /data-tab-fade="left"/);
+  assert.match(playerDetailModalSource, /data-tab-fade="right"/);
+  assert.match(playerDetailModalSource, /sm:hidden pointer-events-none/);
+});
+
+test('SquadFilterDrawer and SquadColumnsPicker adopt target-min and responsive column gap', () => {
+  const drawerTargetMins = squadFilterDrawerSource.match(/\btarget-min\b/g) ?? [];
+  assert.equal(
+    drawerTargetMins.length,
+    5,
+    'Expected target-min on position pills, status pills, availability pills, expiry select, and reset button'
+  );
+
+  const pickerTargetMins = squadColumnsPickerSource.match(/\btarget-min\b/g) ?? [];
+  assert.equal(
+    pickerTargetMins.length,
+    2,
+    'Expected target-min on Reset Preset button and column toggle buttons'
+  );
+  assert.match(squadColumnsPickerSource, /gap-2 lg:gap-1\.5/);
+});
+
+test('SquadProgressionView constrains baseline selector and uses target-min on controls', () => {
+  assert.match(squadProgressionSource, /w-full sm:w-auto max-w-full min-w-0/);
+  assert.doesNotMatch(squadProgressionSource, /min-h-\[34px\]/);
+  const progressionTargetMins = squadProgressionSource.match(/\btarget-min\b/g) ?? [];
+  assert.ok(
+    progressionTargetMins.length >= 6,
+    'Expected target-min on baseline select, Clear Snapshots, filter buttons, and minor-shift toggles'
+  );
+});
+
+test('SquadTrainingView uses horizontally scrollable flex day strip with 40px min-width buttons', () => {
+  assert.doesNotMatch(squadTrainingSource, /grid-cols-7 gap-1/);
+  assert.match(
+    squadTrainingSource,
+    /flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1\.5/
+  );
+  assert.match(squadTrainingSource, /min-w-\[40px\] flex-1 min-h-\[44px\]/);
+});
+
+test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on dense mobile controls', () => {
+  const loanTargetMins = loanStrategySource.match(/target-min inline-flex items-center/g) ?? [];
+  assert.equal(
+    loanTargetMins.length,
+    4,
+    'Expected target-min inline-flex items-center on incoming loan filter link and all three player name buttons'
+  );
+
+  const adviceTargetMins = squadAdviceSource.match(/target-min lg:min-h-\[32px\]/g) ?? [];
+  assert.equal(
+    adviceTargetMins.length,
+    2,
+    'Expected target-min lg:min-h-[32px] on shortlist profile and compare buttons'
+  );
+
+  assert.match(staffDirectorySource, /<summary className="target-min py-2 /);
+});
+
+test('CompactListToolbar Row 2 and ShortlistView position select wrap cleanly on narrow viewports', () => {
+  assert.match(
+    compactListToolbarSource,
+    /flex flex-wrap sm:flex-nowrap items-center gap-1\.5 min-w-0 sm:shrink-0/
+  );
+  assert.match(
+    shortlistViewSource,
+    /min-w-0 flex-1 sm:flex-none min-h-\[40px\] sm:min-h-\[34px\]/
+  );
+});

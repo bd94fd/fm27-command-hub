@@ -350,7 +350,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenShortlistTarget(best.target)}
-                          className="min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 text-micro font-semibold text-emerald-200 transition cursor-pointer"
+                          className="target-min lg:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 text-micro font-semibold text-emerald-200 transition cursor-pointer"
                         >
                           Open Shortlist Profile →
                         </button>
@@ -359,7 +359,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onCompareShortlistTarget(best.target)}
-                          className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                          className="target-min lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare className="h-3 w-3" />
                           Compare vs {p.name.split(' ').slice(-1)[0]}

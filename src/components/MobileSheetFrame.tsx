@@ -70,6 +70,8 @@ export interface MobileSheetFrameProps {
   /** Optional sticky footer pinned to the bottom of the sheet (with safe-area inset). */
   footer?: React.ReactNode;
   footerClassName?: string;
+  /** Hide the built-in mobile Done footer when a sheet relies on its sticky close button and backdrop tap. */
+  hideMobileDoneFooter?: boolean;
   closeAriaLabel?: string;
   bodyClassName?: string;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -92,6 +94,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   subHeader,
   footer,
   footerClassName = '',
+  hideMobileDoneFooter = false,
   closeAriaLabel = 'Close dialog',
   bodyClassName = 'p-4 sm:p-5',
   onKeyDown,
@@ -139,7 +142,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
         onKeyDown={handleSurfaceKeyDown}
       >
         {/* Mobile bottom-sheet grab handle */}
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-slate-900">
+        <div className="sm:hidden pt-2 pb-0.5 flex justify-center shrink-0 bg-slate-900">
           <span
             aria-hidden="true"
             className="w-10 h-1 rounded-full bg-slate-700"
@@ -152,7 +155,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
             {customHeader}
           </div>
         ) : (
-          <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-4 sm:px-5 py-3 backdrop-blur">
+          <div className="shrink-0 flex items-start justify-between gap-2 sm:gap-3 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-3 backdrop-blur">
             <div className="min-w-0 flex-1">{header}</div>
             <div className="flex items-center gap-2 shrink-0">
               {headerActions}
@@ -195,7 +198,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
           >
             {footer}
           </div>
-        ) : (
+        ) : !hideMobileDoneFooter ? (
           <div
             className="sm:hidden shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 pt-2.5 backdrop-blur"
             style={{
@@ -210,7 +213,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
               Done
             </button>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

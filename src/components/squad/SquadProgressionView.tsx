@@ -81,14 +81,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               </span>{' '}
               ({progressionArchive.length}/{MAX_PROGRESSION_SNAPSHOTS} archived saves)
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                <span>Baseline:</span>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 w-full sm:w-auto max-w-full min-w-0">
+                <span className="shrink-0">Baseline:</span>
                 <select
                   aria-label="Baseline snapshot"
                   value={Math.min(baselineIdx, progressionArchive.length - 2)}
                   onChange={(e) => setBaselineIdx(Number(e.target.value))}
-                  className="px-2.5 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  className="target-min w-full sm:w-auto max-w-full min-w-0 flex-1 sm:flex-none px-2.5 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
                 >
                   {progressionArchive.slice(0, -1).map((snap, idx) => (
                     <option key={snap.saveDate} value={idx}>
@@ -100,7 +100,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleClearProgressionSnapshots()}
-                className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`target-min inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                   confirmClearProgression
                     ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
                     : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-400'
@@ -225,7 +225,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setProgressionDirection(opt.id)}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                        className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                           progressionDirection === opt.id
                             ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                             : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -241,7 +241,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     onClick={() =>
                       setShowMinorProgressionShifts((prev) => !prev)
                     }
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                    className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       showMinorProgressionShifts
                         ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                         : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:border-slate-600'
@@ -265,7 +265,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowMinorProgressionShifts(true)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 border border-slate-700 cursor-pointer"
+                        className="target-min px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 border border-slate-700 cursor-pointer"
                       >
                         Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
                       </button>
@@ -370,7 +370,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   [summary.uid]: true,
                                 }))
                               }
-                              className="text-micro font-medium text-slate-400 hover:text-emerald-300 cursor-pointer"
+                              className="target-min inline-flex items-center text-micro font-medium text-slate-400 hover:text-emerald-300 cursor-pointer"
                             >
                               + Show {hiddenMinorCount} minor &plusmn;1 shift
                               {hiddenMinorCount === 1 ? '' : 's'}
@@ -387,7 +387,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                     [summary.uid]: false,
                                   }))
                                 }
-                                className="text-micro font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
+                                className="target-min inline-flex items-center text-micro font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
                               >
                                 Hide minor &plusmn;1 shifts
                               </button>

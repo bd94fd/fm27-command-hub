@@ -1,5 +1,5 @@
-import React, { lazy, useMemo, useRef, useState } from 'react';
-import { LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
+import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, LayoutDashboard, Shield, Sparkles, User, Zap } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
 import { ChartStackSkeleton, WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { MobileSheetFrame } from './MobileSheetFrame';
@@ -126,6 +126,42 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const [shortlistFeedback, setShortlistFeedback] = useState<string | null>(null);
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
   const prevPlayerIdRef = useRef<string | null>(null);
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const [tabScrollFade, setTabScrollFade] = useState<{
+    canScrollLeft: boolean;
+    canScrollRight: boolean;
+  }>({ canScrollLeft: false, canScrollRight: false });
+
+  const updateTabScrollFade = useCallback(() => {
+    const el = tabStripRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const nextLeft = maxScroll > 4 && el.scrollLeft > 4;
+    const nextRight = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+    setTabScrollFade((prev) =>
+      prev.canScrollLeft === nextLeft && prev.canScrollRight === nextRight
+        ? prev
+        : { canScrollLeft: nextLeft, canScrollRight: nextRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!player) return;
+    updateTabScrollFade();
+    const el = tabStripRef.current;
+    if (!el) return;
+    const handleResize = () => updateTabScrollFade();
+    window.addEventListener('resize', handleResize);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateTabScrollFade);
+      observer.observe(el);
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
+    };
+  }, [player, updateTabScrollFade]);
 
   React.useEffect(() => {
     const nextId = player?.id ?? null;
@@ -355,8 +391,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       closeAriaLabel="Close player modal"
       maxWidthClass="sm:max-w-4xl"
       bodyClassName="p-4 sm:p-5 space-y-4"
+      hideMobileDoneFooter
       header={
-        <div className="space-y-2 min-w-0">
+        <div className="space-y-1.5 sm:space-y-2 min-w-0">
           {onSelectPlayer && squadPlayers.length > 1 && (
             <DetailEntitySwitcherBar
               entityLabel="player"
@@ -510,34 +547,58 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         </div>
       }
       subHeader={
-        <div className="flex gap-1 overflow-x-auto border-b border-slate-800 bg-slate-950/60 px-3 sm:px-5 pt-1 no-scrollbar snap-x">
-          {(
-            [
-              { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
-              { id: 'attributes', label: 'Attributes', shortLabel: 'Attrs', icon: Sparkles },
-              { id: 'positions', label: 'Roles & Pitch', shortLabel: 'Roles', icon: Shield },
-              { id: 'metrics', label: 'Engine & Charts', shortLabel: 'Charts', icon: Zap },
-              { id: 'contract', label: 'Stats & Contract', shortLabel: 'Contract', icon: User },
-            ] as const
-          ).map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`min-h-[44px] inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
-                  activeTab === t.id
-                    ? 'border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="sm:hidden">{t.shortLabel}</span>
-                <span className="hidden sm:inline">{t.label}</span>
-              </button>
-            );
-          })}
+        <div className="relative border-b border-slate-800 bg-slate-950/60">
+          <div
+            ref={tabStripRef}
+            onScroll={updateTabScrollFade}
+            className="flex gap-1 overflow-x-auto px-3 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar snap-x"
+          >
+            {(
+              [
+                { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
+                { id: 'attributes', label: 'Attributes', shortLabel: 'Attrs', icon: Sparkles },
+                { id: 'positions', label: 'Roles & Pitch', shortLabel: 'Roles', icon: Shield },
+                { id: 'metrics', label: 'Engine & Charts', shortLabel: 'Charts', icon: Zap },
+                { id: 'contract', label: 'Stats & Contract', shortLabel: 'Contract', icon: User },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`min-h-[44px] inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                    activeTab === t.id
+                      ? 'border-emerald-400 text-emerald-300'
+                      : 'border-transparent text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="sm:hidden">{t.shortLabel}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {tabScrollFade.canScrollLeft && (
+            <div
+              aria-hidden="true"
+              data-tab-fade="left"
+              className="sm:hidden pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-slate-950 via-slate-950/85 to-transparent flex items-center justify-start pl-1"
+            >
+              <ChevronLeft className="h-3.5 w-3.5 text-slate-400/90" />
+            </div>
+          )}
+          {tabScrollFade.canScrollRight && (
+            <div
+              aria-hidden="true"
+              data-tab-fade="right"
+              className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-slate-950 via-slate-950/85 to-transparent flex items-center justify-end pr-1.5"
+            >
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400/90" />
+            </div>
+          )}
         </div>
       }
     >

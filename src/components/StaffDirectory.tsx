@@ -543,7 +543,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
           {realVacancies.length > 0 && (
             <details className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-xs">
-              <summary className="cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
+              <summary className="target-min py-2 cursor-pointer list-none flex items-center justify-between gap-2 font-semibold text-slate-300 hover:text-white">
                 <span className="inline-flex items-center gap-1.5">
                   <Briefcase className="h-3.5 w-3.5 text-sky-400" />
                   Open Market Vacancies ({realVacancies.length})

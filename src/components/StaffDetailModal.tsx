@@ -107,8 +107,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       closeAriaLabel="Close staff modal"
       maxWidthClass="sm:max-w-4xl"
       bodyClassName="p-4 sm:p-5"
+      hideMobileDoneFooter
       header={
-        <div className="space-y-2 min-w-0">
+        <div className="space-y-1.5 sm:space-y-2 min-w-0">
           {onSelectStaff && switcherOptions.length > 1 && (
             <DetailEntitySwitcherBar
               entityLabel="staff member"

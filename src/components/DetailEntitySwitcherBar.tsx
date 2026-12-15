@@ -70,7 +70,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           aria-label={`Previous ${entityLabel}`}
           title={neighbors.prev ? `Previous: ${neighbors.prev.name}` : `At first ${entityLabel}`}
           onClick={() => neighbors.prev && onSelectId(neighbors.prev.id)}
-          className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -79,7 +79,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           type="button"
           aria-expanded={pickerOpen}
           onClick={() => setPickerOpen((prev) => !prev)}
-          className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+          className="flex-1 min-w-0 min-h-[44px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
         >
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="text-xs font-semibold truncate">{currentItem.name}</span>
@@ -112,7 +112,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           aria-label={`Next ${entityLabel}`}
           title={neighbors.next ? `Next: ${neighbors.next.name}` : `At last ${entityLabel}`}
           onClick={() => neighbors.next && onSelectId(neighbors.next.id)}
-          className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

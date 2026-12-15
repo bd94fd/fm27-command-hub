@@ -264,13 +264,13 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 
         {/* Mobile-Friendly Day-by-Day View */}
         <div className="md:hidden space-y-3">
-          <div className="grid grid-cols-7 gap-1">
+          <div className="flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5">
             {activeWeeklyDays.map((day, idx) => (
               <button
                 key={day.dayShort}
                 type="button"
                 onClick={() => setSelectedMobileDay(idx)}
-                className={`min-h-[44px] min-w-0 rounded-lg px-0.5 py-2 text-center text-micro font-bold transition cursor-pointer ${
+                className={`min-w-[40px] flex-1 min-h-[44px] shrink-0 rounded-lg px-1 py-2 text-center text-micro font-bold transition cursor-pointer ${
                   selectedMobileDay === idx
                     ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950'
                     : 'bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
