@@ -8,21 +8,49 @@ import {
 
 export { RETIRED_FM24_ROLES, RETIRED_FM24_DUTY_PATTERNS, RAW_CA_PA_LEAK_PATTERNS };
 
-export type KnowledgeCategory =
-  | 'Match Engine & Patch 27.1.0'
-  | 'Dual-Phase Tactics (IP/OOP)'
-  | 'Tactical Effectiveness'
-  | 'Attributes & Engine Metrics'
-  | 'Training & Fatigue'
-  | 'Set Pieces'
-  | 'Recruitment, SCR & Contracts'
-  | 'Squad Dynamics & Mentoring';
+export const KNOWLEDGE_CATEGORIES = [
+  'Match Engine & Patch Notes',
+  'Dual-Phase Tactics (IP/OOP)',
+  'Tactical Effectiveness',
+  'Attributes & Engine Metrics',
+  'Training & Fatigue',
+  'Set Pieces',
+  'Recruitment, SCR & Contracts',
+  'Squad Dynamics & Mentoring',
+] as const;
+
+export type KnowledgeCategory = (typeof KNOWLEDGE_CATEGORIES)[number];
+
+export const VERIFICATION_TIERS = [
+  'developer-primary',
+  'reproducible-test',
+  'community-benchmark',
+  'personal-heuristic',
+] as const;
+
+export type VerificationTier = (typeof VERIFICATION_TIERS)[number];
+
+export type KnowledgeEntryStatus = 'active' | 'deprecated' | 'superseded';
+
+export interface KnowledgeSource {
+  label: string;
+  url: string;
+  retrievedAt: string;
+}
 
 export interface Fm27KnowledgeEntry {
   id: string;
   title: string;
   category: KnowledgeCategory;
   patchVerified: string;
+  verificationTier: VerificationTier;
+  sources: KnowledgeSource[];
+  verifiedDate: string;
+  introducedInBuild: string;
+  lastVerifiedBuild: string;
+  status: KnowledgeEntryStatus;
+  deprecatedInBuild?: string;
+  supersededById?: string;
   summary: string;
   keyFacts: string[];
   tags: string[];
@@ -93,13 +121,25 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'dual-phase-ip-oop',
     title: 'Dual-Phase Tactics: In-Possession (IP) vs Out-of-Possession (OOP)',
     category: 'Dual-Phase Tactics (IP/OOP)',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Dual-Phase Tactics & Role System Overview',
+        url: 'https://www.footballmanager.com/news/football-manager-27-tactics-dual-phase-roles',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
       'FM27 replaces legacy FM24 role duties (Defend/Support/Attack) with separate In-Possession (IP) and Out-of-Possession (OOP) roles for every position slot.',
     keyFacts: [
       'Every outfield slot requires an authentic IP role and an authentic OOP role from the 79-role FM27 dual-phase catalog.',
       'Retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) and legacy Defend/Support/Attack duties do not exist in FM27.',
-      'Tracking Winger (TW) OOP on both flanks prevents 2v1 full-back overlaps against attacking wing-backs, whereas Wide Outlet Winger OOP leaves flanks exposed in defensive transition.',
+      'Out-of-Possession roles (such as Tracking Winger OOP) govern defensive block shape and pressing triggers independently of In-Possession ball progression.',
       'Outlet Centre Forward (OCF) OOP stays high as a counter-attacking reference while Pressing Forward OOP triggers high-line harassment.',
     ],
     tags: [
@@ -107,6 +147,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'oop',
       'roles',
       'tactics',
+      'pressing',
       'tracking winger',
       'outlet',
       'duties',
@@ -116,10 +157,47 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     ],
   },
   {
+    id: 'dual-phase-flank-protection-heuristic',
+    title: 'Tracking Winger OOP Flank-Protection Playbook Rule',
+    category: 'Dual-Phase Tactics (IP/OOP)',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'personal-heuristic',
+    sources: [
+      {
+        label: 'FM27 Command Hub — Personal Playbook Reference Rules',
+        url: 'https://github.com/bd94fd/fm27-command-hub/blob/main/src/data/matchAndTacticsData.ts',
+        retrievedAt: '2026-12-14',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
+    summary:
+      'Personal tactical preference favoring Tracking Winger (TW) OOP on both flanks over Wide Outlet Winger OOP to prevent 2v1 full-back overlaps.',
+    keyFacts: [
+      'Tracking Winger (TW) OOP on both flanks protects full-backs against overlapping wing-backs in defensive transition.',
+      'Avoid pairing Wide Outlet Winger OOP on both flanks simultaneously when defending narrow leads away from home.',
+    ],
+    tags: ['tracking winger', 'wide outlet winger', 'flank', 'oop', 'playbook', 'overlaps'],
+  },
+  {
     id: 'tactical-effectiveness',
     title: 'Tactical Effectiveness System (FM27 Core Loop)',
     category: 'Tactical Effectiveness',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
       'Tactical Effectiveness links your IP/OOP setup, player positional familiarity, match-prep training, scout reports, and opposition analysis into one execution multiplier.',
     keyFacts: [
@@ -139,12 +217,63 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     ],
   },
   {
+    id: 'patch-27-1-1-save-and-training',
+    title: 'Patch 27.1.1 Save Schema, Training Intensity & Facility Grades',
+    category: 'Match Engine & Patch Notes',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'reproducible-test',
+    sources: [
+      {
+        label: 'fmsave 0.18.5 Release & FM27 27.1.1 Schema Verification',
+        url: 'https://pypi.org/project/fmsave/0.18.5/',
+        retrievedAt: '2026-12-14',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.1',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
+    summary:
+      'FM27 27.1.1 (verified with fmsave 0.18.5 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
+    keyFacts: [
+      'Individual training intensity (`individualTrainingIntensity`) and weaker-foot training (`weakerFootTraining`) decode directly on 27.1.1+ saves with fmsave 0.18.0+.',
+      'Player scouting knowledge (`scoutingKnowledge`), club captaincy (`isCaptain` / `isViceCaptain`), and board competition objectives (`boardObjectives`) decode cleanly on 27.1.1.',
+      'Club facility grades (training, youth, recruitment, academy) decode as plain integers on the canonical 1–20 FM scale.',
+      'Match engine dual-phase IP/OOP roles and set-piece markers remain compatible with the 27.1 layout baseline.',
+    ],
+    tags: [
+      'patch',
+      '27.1.1',
+      'fmsave',
+      '0.18.5',
+      'training intensity',
+      'weaker foot',
+      'scouting knowledge',
+      'captaincy',
+      'board objectives',
+      'facilities',
+      'match engine',
+    ],
+  },
+  {
     id: 'patch-27-1-0-attacking',
     title: 'Patch 27.1.0 Attacking Match Engine Changes',
-    category: 'Match Engine & Patch 27.1.0',
-    patchVerified: 'FM27 27.1.0 (17 Nov 2026)',
+    category: 'Match Engine & Patch Notes',
+    patchVerified: 'FM27 27.1.0 (verified on 27.1.1)',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
-      'Update 27.1.0 refined attacking transitions, offside timing, short/long passing accuracy, and AMC wide movement.',
+      'Update 27.1.0 refined attacking transitions, offside timing, short/long passing accuracy, and AMC wide movement (carried forward into 27.1.1).',
     keyFacts: [
       'Improved passing and dribbling decision-making during counter-attack transitions.',
       'Reduced frequency of attackers drifting offside, resulting in fewer disallowed goals and cleaner through-ball timing.',
@@ -154,6 +283,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     tags: [
       'patch',
       '27.1.0',
+      '27.1.1',
       'attacking',
       'counter',
       'offside',
@@ -166,10 +296,22 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   {
     id: 'patch-27-1-0-defending',
     title: 'Patch 27.1.0 Defending, Pressing & Goalkeeper Changes',
-    category: 'Match Engine & Patch 27.1.0',
-    patchVerified: 'FM27 27.1.0 (17 Nov 2026)',
+    category: 'Match Engine & Patch Notes',
+    patchVerified: 'FM27 27.1.0 (verified on 27.1.1)',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
-      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full Back aggression, and last-man corner discipline.',
+      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full Back aggression, and last-man corner discipline (carried forward into 27.1.1).',
     keyFacts: [
       'Improved OOP pressing in wide areas and increased pressing aggression of the Holding Full Back role.',
       'Reworked secondary markers covering positions and pressure when defending.',
@@ -179,6 +321,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     tags: [
       'patch',
       '27.1.0',
+      '27.1.1',
       'defending',
       'pressing',
       'oop',
@@ -192,9 +335,21 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'engine-attribute-weights',
     title: 'Match Engine Attribute Weights & Physical Dominance',
     category: 'Attributes & Engine Metrics',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'community-benchmark',
+    sources: [
+      {
+        label: 'FM Arena — FM27 Match Engine Attribute Impact Benchmarks',
+        url: 'https://fm-arena.com/table/fm27-attribute-testing/',
+        retrievedAt: '2026-11-28',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
-      'Post-27.1.0 community match-engine benchmarks show physical attributes, condition, and sharpness outweigh raw star labels or minor slider tweaks.',
+      'Community match-engine benchmarks on 27.1.x show physical attributes, condition, and sharpness outweigh raw star labels or minor slider tweaks.',
     keyFacts: [
       'Top outfield match-engine drivers: Pace, Acceleration, Jumping Reach, Stamina, and Dribbling/Work Rate.',
       'Match Condition and Match Sharpness exert massive influence over duel win rates and late-game error rates.',
@@ -216,17 +371,28 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   },
   {
     id: 'training-fatigue-subs',
-    title: 'Training Schedules, Double-GW Load & Substitution Windows',
+    title: 'Fixture Congestion Load, Recovery & Concussion Protocol',
     category: 'Training & Fatigue',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'reproducible-test',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Medical, Recovery & Concussion Protocol Notes',
+        url: 'https://www.footballmanager.com/news/football-manager-27-training-recovery-concussion-protocol',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
-      'Managing fatigue across congested fixtures protects both performance and injury prevention, especially for low-stamina starters.',
+      'Managing match load across congested 4-day turnarounds protects condition, reduces injury risk, and enforces mandatory recovery protocols.',
     keyFacts: [
-      'Double Gameweek cap: avoid exceeding 125–135 minutes across two fixtures in 4 days for players with Stamina <= 10.',
-      'Batch all 5 substitutions into 2 second-half windows (60m–65m and 75m+) so you never exhaust all 3 stoppages early.',
-      'Never substitute both starting Centre-Backs simultaneously when protecting a lead, and keep a 3-man midfield structure late instead of dropping the DM.',
-      'Schedule Recovery + Match Review after congested games; prioritize Chance Creation and Pressing Intensity sessions to maximize Tactical Effectiveness.',
+      'Short fixture turnarounds (<= 4 days between matches) accelerate condition decay and injury risk, especially for players with low Stamina.',
+      'Schedule Recovery and Match Review sessions after congested fixtures while using Chance Creation and Pressing Intensity sessions to build Tactical Effectiveness.',
       'FM27 includes the PFA Concussion Recovery Protocol—always rotate concussed players strictly through medical clearance.',
+      'Use individual training intensity adjustments on 27.1.1+ saves to ease workload during double-gameweek stretches.',
     ],
     tags: [
       'training',
@@ -238,13 +404,52 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'concussion',
       'injury',
       'recovery',
+      'congestion',
     ],
+  },
+  {
+    id: 'training-sub-windows-heuristic',
+    title: 'Double-GW Minute Cap & 2H Substitution Window Playbook',
+    category: 'Training & Fatigue',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'personal-heuristic',
+    sources: [
+      {
+        label: 'FM27 Command Hub — Personal Playbook Reference Rules',
+        url: 'https://github.com/bd94fd/fm27-command-hub/blob/main/src/data/matchAndTacticsData.ts',
+        retrievedAt: '2026-12-14',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
+    summary:
+      'Personal match-management heuristics for capping double-gameweek minutes and batching second-half substitutions.',
+    keyFacts: [
+      'Double Gameweek cap: avoid exceeding 125–135 minutes across two fixtures in 4 days for players with Stamina <= 10.',
+      'Batch all 5 substitutions into 2 second-half windows (60m–65m and 75m+) so you never exhaust all 3 stoppages early.',
+      'Never substitute both starting Centre-Backs simultaneously when protecting a lead, and keep a 3-man midfield structure late instead of dropping the DM.',
+    ],
+    tags: ['substitutions', 'sub windows', 'double gw', 'playbook', 'centre-backs', 'rotation'],
   },
   {
     id: 'set-pieces-fm27',
     title: 'Attacking & Defending Set Pieces in FM27',
     category: 'Set Pieces',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'reproducible-test',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Set Piece & Corner Changes',
+        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
       'Inswinging deliveries paired with high Jumping Reach + Heading targets remain one of the highest-ROI xG sources in FM27.',
     keyFacts: [
@@ -268,12 +473,24 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'recruitment-scr-contracts',
     title: 'Recruitment, Squad Cost Ratio (SCR) & Contract Governance',
     category: 'Recruitment, SCR & Contracts',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Recruitment, SCR & Scouting Updates',
+        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
       'FM27 enforces tighter 2026/27 Squad Cost Ratio (SCR) wage/amortization ceilings alongside Tactical Effectiveness scouting columns.',
     keyFacts: [
       'Keep weekly wage payroll cleanly inside board wage budget and monitor expiring contracts 9–12 months ahead.',
-      'Use the Patch 27.1.0 Tactical Effectiveness column on Player Discovery and Scout screens to prioritize signings who fit your exact IP/OOP roles immediately.',
+      'Use the Patch 27.1.0+ Tactical Effectiveness column on Player Discovery and Scout screens to prioritize signings who fit your exact IP/OOP roles immediately.',
       'Avoid bloated release clauses or excessive unused-sub bonuses; align Squad Status promises with realistic minutes to protect dressing-room morale.',
       'Track transfer targets through structured stages (Scouted → Shortlisted → Agent Enquiry → Bid Submitted → Contract Talks → Agreed).',
     ],
@@ -291,15 +508,27 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   },
   {
     id: 'mentoring-dynamics',
-    title: 'Squad Dynamics, Hidden Personality & Mentoring Groups',
+    title: 'Squad Dynamics, Hidden Personality & Mentoring Mechanics',
     category: 'Squad Dynamics & Mentoring',
-    patchVerified: 'FM27 27.1.0',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Squad Dynamics & Mentoring Guide',
+        url: 'https://www.footballmanager.com/news/football-manager-27-squad-dynamics-mentoring',
+        retrievedAt: '2026-11-17',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.0.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
     summary:
-      'Effective 3-player mentoring groups transfer Professionalism, Determination, and Pressure handling from senior leaders to high-potential youth.',
+      'Mentoring groups transfer Professionalism, Determination, and Pressure handling according to squad hierarchy influence, while playing-time promises drive morale.',
     keyFacts: [
-      'Build 3-player mentoring groups anchored by a High-Influence senior player with Model Citizen, Professional, or Driven personality.',
-      'Never include Low-Determination or Unambitious senior leaders in a youth mentoring group—negative traits transfer just as easily as positive ones.',
-      'Consistent dressing-room cohesion and clear playing-time promises reduce morale drops after away defeats.',
+      'Higher-influence senior players exert the strongest personality transfer effect within a mentoring group—both positive and negative traits can transfer.',
+      'Consistent dressing-room cohesion and realistic playing-time promises reduce morale drops after away defeats.',
+      'Align mentoring groups with players who train in the same squad unit so personality and player traits develop steadily.',
     ],
     tags: [
       'mentoring',
@@ -312,10 +541,36 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'morale',
     ],
   },
+  {
+    id: 'mentoring-group-rules-heuristic',
+    title: '3-Player Mentoring Group Construction Playbook',
+    category: 'Squad Dynamics & Mentoring',
+    patchVerified: 'FM27 27.1.1',
+    verificationTier: 'personal-heuristic',
+    sources: [
+      {
+        label: 'FM27 Command Hub — Personal Playbook Reference Rules',
+        url: 'https://github.com/bd94fd/fm27-command-hub/blob/main/src/data/matchAndTacticsData.ts',
+        retrievedAt: '2026-12-14',
+      },
+    ],
+    verifiedDate: '2026-12-14',
+    introducedInBuild: '27.1.0',
+    lastVerifiedBuild: '27.1.1',
+    status: 'active',
+    summary:
+      'Personal mentoring group template anchoring 3-player pods around one Model Citizen, Professional, or Driven senior leader.',
+    keyFacts: [
+      'Build 3-player mentoring groups anchored by a High-Influence senior player with Model Citizen, Professional, or Driven personality.',
+      'Never include Low-Determination or Unambitious senior leaders in a youth mentoring group.',
+    ],
+    tags: ['mentoring', '3-player', 'model citizen', 'playbook', 'youth'],
+  },
 ];
 
 /**
- * Searches the verified FM27 Knowledge Base for entries most relevant to a user question or topic.
+ * Searches the FM27 Knowledge Base for entries most relevant to a user question or topic.
+ * Empty queries return the default catalog browse slice; unmatched non-empty queries return [].
  */
 export function searchFm27KnowledgeBase(query: string, limit = 4): Fm27KnowledgeEntry[] {
   const q = (query || '').trim().toLowerCase();
@@ -348,28 +603,31 @@ export function searchFm27KnowledgeBase(query: string, limit = 4): Fm27Knowledge
       if (factsJoined.includes(tok)) score += 1;
     }
 
+    if (score > 0 && entry.verificationTier === 'personal-heuristic') {
+      score *= 0.85;
+    }
+
     return { entry, score };
   });
 
-  const matched = scored
+  return scored
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((item) => item.entry);
-
-  if (matched.length > 0) return matched;
-  return FM27_KNOWLEDGE_BASE.slice(0, Math.min(2, limit));
 }
 
 /**
  * Formats retrieved FM27 Knowledge Base entries into a compact prompt grounding block
- * so the AI Analyst cross-checks every response against verified FM27 27.1.0 facts.
+ * so the AI Analyst cross-checks every response against verified FM27 27.1.1 facts.
+ * Returns "" when no entries match the query.
  */
 export function buildFm27KnowledgeGroundingBlock(query: string, limit = 3): string {
   const entries = searchFm27KnowledgeBase(query, limit);
+  if (entries.length === 0) return '';
   const lines = entries.map(
     (e) =>
-      `[${e.category} · ${e.patchVerified}] ${e.title}:\n${e.keyFacts
+      `[${e.category} · ${e.verificationTier} · verified ${e.lastVerifiedBuild}] ${e.title}:\n${e.keyFacts
         .map((f) => `  - ${f}`)
         .join('\n')}`,
   );
@@ -377,7 +635,7 @@ export function buildFm27KnowledgeGroundingBlock(query: string, limit = 3): stri
 }
 
 /**
- * Fact-checks an AI response (or tactical note) against FM27 Patch 27.1.0 rules:
+ * Fact-checks an AI response (or tactical note) against FM27 Dual-Phase rules:
  * 1. Flags retired FM24 roles (Mezzala, Enganche, Trequartista, etc.)
  * 2. Flags legacy FM24 duties (Defend/Support/Attack)
  * 3. Flags any accidental raw CA/PA number leaks
@@ -393,7 +651,8 @@ export function verifyFm27Accuracy(text: string): Fm27AccuracyCheckResult {
     return new RegExp(`\\b${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(safeText);
   }).slice(0, 8);
 
-  const matchedTopicCount = searchFm27KnowledgeBase(safeText, 5).length;
+  const trimmed = safeText.trim();
+  const matchedTopicCount = trimmed ? searchFm27KnowledgeBase(trimmed, 5).length : 0;
 
   return {
     passed,

@@ -381,6 +381,39 @@ export const SQUAD_PROFILE_LIMIT = 26;
  */
 export const LIVE_ANALYST_SOFT_MAX_CHARS = 10_000;
 
+/**
+ * Returns true when any adjacent pair of upcoming fixtures with valid `dateIso`
+ * values is separated by 4 days or fewer (matching `fmSyncEngine.ts`).
+ * Missing or invalid dates are ignored safely without producing NaN.
+ */
+export function hasUpcomingFixtureCongestion(
+  upcomingFixtures: ReadonlyArray<{ dateIso?: string | null }> | null | undefined,
+): boolean {
+  if (!upcomingFixtures || upcomingFixtures.length < 2) return false;
+  let prevMs: number | null = null;
+  for (const fixture of upcomingFixtures.slice(0, 6)) {
+    const rawIso = fixture?.dateIso?.trim();
+    if (!rawIso) {
+      prevMs = null;
+      continue;
+    }
+    const currentMs = Date.parse(rawIso);
+    if (!Number.isFinite(currentMs)) {
+      prevMs = null;
+      continue;
+    }
+    if (prevMs !== null) {
+      const diffMs = currentMs - prevMs;
+      if (diffMs > 0) {
+        const daysBetween = Math.round(diffMs / (1000 * 60 * 60 * 24));
+        if (daysBetween <= 4) return true;
+      }
+    }
+    prevMs = currentMs;
+  }
+  return false;
+}
+
 export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
   const {
     clubName,
@@ -407,9 +440,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       id: 'core_rules',
       tier: 'P0',
       fullText: [
-        '=== FM27 PATCH 27.1.0 & PLAYBOOK v2.0 CORE RULES ===',
-        '- Dual-Phase IP/OOP ONLY (no Defend/Support/Attack duties): Tracking Winger (TW) OOP both flanks; Balanced Ground Build-Up + Short/Mixed GK Dist + Standard Passing; Patch 27.1.0 Holding Full-Back presses more aggressively and counter-attack transitions + wide OOP pressing are re-tuned.',
-        '- Laws: 1 tweak/20-25m; never sub both CBs protecting lead; <=2 2H sub windows (60-63m, 75m+); keep 3 midfielders late (never 4-2-4); <=125m double-GW cap + Post-Match Rest.',
+        '=== FM27 DUAL-PHASE STRUCTURAL & DATA-TRUTH CORE RULES ===',
+        '- Dual-Phase IP/OOP ONLY: every outfield slot uses separate In-Possession (IP) and Out-of-Possession (OOP) roles from the 79-role FM27 catalog; NEVER cite retired FM24 roles or legacy Defend/Support/Attack duties.',
+        '- Provenance: separate verified FM27 game mechanics (grounded per active save build below) from personal tactical heuristics in the dedicated PERSONAL PLAYBOOK section.',
         '- Truth: ZERO raw CA/PA; match War Room XI, 100%-Fit XI, Last-Match Tactic, Governance/Promises, Transfers Action Plan & PosFam; NEVER put SURPLUS/Sell players on bench when cover exists; NEVER loan Promote-to-Backup youth; cite full season stats (Apps, Mins, G/xG, A/xA, Rt).',
       ].join('\n'),
     },
@@ -420,7 +453,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       id: 'awaiting_save',
       tier: 'P0',
       fullText:
-        '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using FM27 Patch 27.1.0 & Playbook v2.0 principles without inventing fake players.',
+        '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
     });
     return assemblePriorityBudgetedContext(
       blocks,
@@ -473,12 +506,12 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       : players.flatMap((p) => p.activeSuspensions || []);
 
   const squadPool = countSquadPool(players);
-  if (decoded?.meta) {
-    const compatibility = resolveSaveCompatibility(decoded.meta);
+  const resolvedCompatibility = decoded?.meta ? resolveSaveCompatibility(decoded.meta) : null;
+  if (resolvedCompatibility) {
     blocks.push({
       id: 'save_compatibility',
       tier: 'P1',
-      fullText: `=== SAVE COMPATIBILITY ===\n${formatSaveCompatibilityForAnalyst(compatibility)}`,
+      fullText: `=== SAVE COMPATIBILITY ===\n${formatSaveCompatibilityForAnalyst(resolvedCompatibility)}`,
     });
   }
   const payrollIsCanonical = Boolean(hydratedFmSave?.wageComplianceLabel);
@@ -1875,8 +1908,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     renderToFit: renderSquadProfilesToFit,
   });
 
-  // 9. Live FM27 Knowledge Hub Grounding (R123 — driven by userQuery + live save signals)
+  // 9. Live FM27 Knowledge Hub Grounding (R123 / R224 — driven by userQuery + live save signals + active build)
   const hasExplicitQuery = Boolean(state.userQuery && state.userQuery.trim().length > 0);
+  const hasFixtureCongestion = hasUpcomingFixtureCongestion(decoded?.upcomingFixtures);
   const knowledgeSignals = {
     hasTacticalMismatch:
       playVsInstr.overallStatus === 'mismatch' || playVsInstr.overallStatus === 'drifting',
@@ -1894,10 +1928,13 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     hasSetPieceRoutines: Boolean(
       formatDecodedSetPiecesSummary(hydratedFmSave?.decodedPayload?.setPieces),
     ),
+    hasFixtureCongestion,
   };
   const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
     userQuery: state.userQuery,
     signals: knowledgeSignals,
+    activeBuild: resolvedCompatibility?.build ?? null,
+    compatibilityLevel: resolvedCompatibility?.level ?? null,
     maxEntries: hasExplicitQuery ? 2 : 1,
     maxChars: hasExplicitQuery ? 900 : 480,
   });
@@ -1906,6 +1943,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       buildLiveKnowledgeGroundingBlock({
         userQuery: state.userQuery,
         signals: knowledgeSignals,
+        activeBuild: resolvedCompatibility?.build ?? null,
+        compatibilityLevel: resolvedCompatibility?.level ?? null,
         maxEntries: 1,
         maxChars: 420,
       }) ?? undefined;

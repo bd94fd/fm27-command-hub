@@ -14,11 +14,28 @@ export interface SaveCompatibilityMatrixRow {
 }
 
 /**
- * Known FM27 patches and the save-format fields they changed. 27.1 is the verified
- * baseline; 27.0 is accepted on its own layout; later 27.x builds inherit 27.1 and
- * must be treated as untested until their sections decode cleanly.
+ * Known FM27 patches and the save-format fields they changed. 27.1.1 is the latest
+ * verified baseline (fmsave 0.18.5); 27.1.0 remains verified on the 27.1 layout;
+ * 27.0 is accepted on its own layout; later 27.x builds inherit 27.1 and must be
+ * treated as untested until their sections decode cleanly.
  */
 export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
+  {
+    id: '27.1.1',
+    label: 'FM27 27.1.1+',
+    buildPrefixes: ['27.1.1'],
+    layoutBase: '27.1',
+    level: 'verified',
+    fieldsChanged: [
+      'Player individualTrainingIntensity (27.1.1+ / fmsave 0.18.0+)',
+      'Player weakerFootTraining (fmsave 0.18.0+)',
+      'Player scoutingKnowledge (fmsave 0.18.0+)',
+      'Club captaincy (captain / vice-captain)',
+      'Club boardObjectives (competition_objectives)',
+      'Plain-integer 1..20 facility grades',
+    ],
+    note: 'Verified on fmsave 0.18.5. All 27.1.1+ and fmsave 0.18.0+ fields decode cleanly.',
+  },
   {
     id: '27.1',
     label: 'FM27 27.1.x',
@@ -57,6 +74,57 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
     note: 'Import continues with the 27.1 layout. Review fallback and unavailable sections before trusting edge-case fields.',
   },
 ];
+
+export type Fm27BuildSemver = readonly [number, number, number];
+
+/**
+ * Parses an FM27 build string (e.g. "27.1.1+2511875", "27.1.0", "27.2") into a
+ * [major, minor, patch] tuple. Returns null when the string does not start with
+ * a valid numeric version.
+ */
+export function parseFm27BuildSemver(build: string | null | undefined): Fm27BuildSemver | null {
+  if (!build) return null;
+  const match = build.trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return null;
+  const major = Number.parseInt(match[1], 10);
+  const minor = Number.parseInt(match[2], 10);
+  const patch = match[3] ? Number.parseInt(match[3], 10) : 0;
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
+    return null;
+  }
+  return [major, minor, patch];
+}
+
+/**
+ * Compares two FM27 build strings by [major, minor, patch].
+ * Returns -1 when a < b, 0 when equal, 1 when a > b, or null if either build cannot be parsed.
+ */
+export function compareFm27Builds(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): -1 | 0 | 1 | null {
+  const left = parseFm27BuildSemver(a);
+  const right = parseFm27BuildSemver(b);
+  if (!left || !right) return null;
+  for (let i = 0; i < 3; i += 1) {
+    if (left[i] < right[i]) return -1;
+    if (left[i] > right[i]) return 1;
+  }
+  return 0;
+}
+
+/**
+ * Returns true when `activeBuild` is equal to or newer than `targetBuild`.
+ * Accepts either a raw build string or a SaveCompatibilityResolution.
+ */
+export function isBuildAtOrAfter(
+  activeBuild: string | SaveCompatibilityResolution | null | undefined,
+  targetBuild: string | null | undefined,
+): boolean {
+  const rawBuild = typeof activeBuild === 'string' ? activeBuild : activeBuild?.build;
+  const cmp = compareFm27Builds(rawBuild, targetBuild);
+  return cmp !== null && cmp >= 0;
+}
 
 export interface SaveCompatibilityMetaInput {
   build?: string | null;
