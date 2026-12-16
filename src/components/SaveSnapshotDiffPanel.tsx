@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BookOpen,
   Database,
   FileSignature,
   History,
@@ -44,6 +45,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
+import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -192,6 +194,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           tacticalEvolution?: string;
           governanceAndPromisesAudit?: string;
           priorityNextActions?: string[];
+          sourceCitations?: string[];
           error?: string;
         }>(res, 'Live AI Journey Briefing could not complete this request.');
         const resolved: AiJourneyBriefingResult | null =
@@ -208,13 +211,33 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 priorityNextActions: Array.isArray(parsed.priorityNextActions)
                   ? parsed.priorityNextActions
                   : [],
+                sourceCitations: Array.isArray(parsed.sourceCitations)
+                  ? parsed.sourceCitations
+                  : undefined,
               }
             : null);
         if (!resolved) {
           throw new Error(parsed.error || 'No journey briefing returned.');
         }
+        const briefingProse = [
+          resolved.headline,
+          resolved.journeyArc,
+          ...resolved.whatImproved,
+          ...resolved.whatWorsened,
+          ...resolved.thingsToNote,
+          resolved.tacticalEvolution,
+          resolved.governanceAndPromisesAudit,
+          ...resolved.priorityNextActions,
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const normalizedCitations = mergeAnalystCitations(
+          resolved.sourceCitations ?? parsed.sourceCitations,
+          briefingProse,
+        );
         const withTime: AiJourneyBriefingResult = {
           ...resolved,
+          ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
           generatedAtIso: new Date().toISOString(),
         };
         setAiBriefing(withTime);
@@ -996,6 +1019,32 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         </ol>
                       </div>
                     )}
+
+                    {(() => {
+                      const briefingCitations = normalizeAnalystCitations(
+                        aiBriefing.sourceCitations,
+                      );
+                      if (briefingCitations.length === 0) return null;
+                      return (
+                        <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 type-label text-slate-400">
+                            <BookOpen
+                              className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                              aria-hidden="true"
+                            />
+                            Grounded in
+                          </span>
+                          {briefingCitations.map((citation) => (
+                            <span
+                              key={citation}
+                              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
+                            >
+                              {citation}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

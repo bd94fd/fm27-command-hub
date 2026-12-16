@@ -212,12 +212,12 @@ test('role-fit explainability lists attribute weights, thresholds and a nearest 
           ? attr.value === null && attr.weightedPoints === null
           : attr.value !== null && attr.value >= 1 && attr.value <= 20) &&
         attr.weight >= 1 &&
-        attr.weight <= 2,
+        attr.weight <= 3,
     ),
   );
   const share = best.attributeWeights.reduce((sum, attr) => sum + attr.weightSharePct, 0);
   assert.ok(share >= 95 && share <= 105, `weight shares should total ~100, got ${share}`);
-  assert.ok(best.attributeWeights.some((attr) => attr.weight === 2));
+  assert.ok(best.attributeWeights.some((attr) => attr.weight === 3));
   assert.ok(best.keyThresholds.length > 0);
   assert.ok(best.nearestAlternative);
   assert.notEqual(best.nearestAlternative?.roleName, best.role.name);

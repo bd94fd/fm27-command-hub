@@ -85,7 +85,9 @@ test('R155: fm27Roles.json stays out of squadData.ts and initial index.js, and s
   if (existsSync(distAssetsDir)) {
     const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
     const roleChunks = jsAssets.filter((name) =>
-      readFileSync(path.join(distAssetsDir, name), 'utf8').includes('"touchlineSupporting":['),
+      readFileSync(path.join(distAssetsDir, name), 'utf8').includes(
+        '"positionGroups":["Goalkeeper"]',
+      ),
     );
     const indexRoleChunks = roleChunks.filter((name) => name.startsWith('index-'));
     assert.equal(indexRoleChunks.length, 0, 'fm27Roles.json must never be bundled into index-*.js');

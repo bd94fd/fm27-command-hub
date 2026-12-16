@@ -6,6 +6,11 @@ import {
   RETIRED_FM24_DUTY_PATTERNS,
   RETIRED_FM24_ROLES,
 } from '../utils/fm27AccuracyCheck';
+import {
+  getCanonicalAttributeLabel,
+  type PlayerAttributeKey,
+} from '../utils/fm27AttributeRegistry';
+import type { RoleAttributeSpec } from '../utils/roleAttributeFit';
 import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreEngine';
 
 const TOP_OUTFIELD_META_FACT_LIST = (() => {
@@ -76,24 +81,34 @@ export interface Fm27AccuracyCheckResult {
 
 interface RawRoleDef {
   positionGroup: string;
+  positionGroups: string[];
   name: string;
   phase: 'In Possession' | 'Out of Possession';
-  priorities?: Record<string, string>;
+  attributes: {
+    primary: PlayerAttributeKey[];
+    secondary: PlayerAttributeKey[];
+  };
+  patchVerified: string;
+  verificationTier: VerificationTier;
+  sources: KnowledgeSource[];
+  lastVerifiedBuild: string;
 }
 
 export interface Fm27RoleCatalogEntry {
   id: string;
   positionGroup: string;
+  positionGroups: string[];
   name: string;
   phase: 'IP' | 'OOP';
   rawPhase: 'In Possession' | 'Out of Possession';
+  attributes: RoleAttributeSpec;
   primaryAttributes: string[];
   secondaryAttributes: string[];
   priorities: Record<string, string>;
-}
-
-function formatAttrLabel(snake: string): string {
-  return snake.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  patchVerified: string;
+  verificationTier: VerificationTier;
+  sources: KnowledgeSource[];
+  lastVerifiedBuild: string;
 }
 
 const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
@@ -101,27 +116,33 @@ const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
   : [];
 
 /**
- * Pure FM27 Patch 27.1.0 Dual-Phase Role Catalog sourced strictly from src/data/fm27Roles.json.
+ * Pure FM27 Dual-Phase Role Catalog sourced strictly from src/data/fm27Roles.json.
  * Zero legacy Defend/Support/Attack duties and zero retired FM24 roles.
  */
 export const FM27_ROLE_CATALOG: Fm27RoleCatalogEntry[] = RAW_ROLES.map((r, idx) => {
-  const priorities = r.priorities || {};
-  const primaryAttributes: string[] = [];
-  const secondaryAttributes: string[] = [];
-  for (const [k, tier] of Object.entries(priorities)) {
-    if (tier === 'primary') primaryAttributes.push(formatAttrLabel(k));
-    else secondaryAttributes.push(formatAttrLabel(k));
-  }
+  const primaryKeys = r.attributes?.primary ?? [];
+  const secondaryKeys = r.attributes?.secondary ?? [];
+  const primaryAttributes = primaryKeys.map((key) => getCanonicalAttributeLabel(key));
+  const secondaryAttributes = secondaryKeys.map((key) => getCanonicalAttributeLabel(key));
+  const priorities: Record<string, string> = {};
+  for (const key of primaryKeys) priorities[key] = 'primary';
+  for (const key of secondaryKeys) priorities[key] = 'secondary';
   const phase: 'IP' | 'OOP' = r.phase === 'Out of Possession' ? 'OOP' : 'IP';
   return {
     id: `${phase.toLowerCase()}-${r.positionGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
     positionGroup: r.positionGroup,
+    positionGroups: r.positionGroups,
     name: r.name,
     phase,
     rawPhase: r.phase,
+    attributes: { primary: primaryKeys, secondary: secondaryKeys },
     primaryAttributes,
     secondaryAttributes,
     priorities,
+    patchVerified: r.patchVerified,
+    verificationTier: r.verificationTier,
+    sources: r.sources,
+    lastVerifiedBuild: r.lastVerifiedBuild,
   };
 });
 
