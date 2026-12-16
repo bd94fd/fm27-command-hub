@@ -161,11 +161,6 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133652',
         retrievedAt: '2026-12-16',
       },
-      {
-        label: 'fmsave 0.18.6 Release & FM27 27.2 Native Layout Verification',
-        url: 'https://pypi.org/project/fmsave/0.18.6/',
-        retrievedAt: '2026-12-16',
-      },
     ],
     verifiedDate: '2026-12-16',
     introducedInBuild: '27.2.1',
@@ -299,9 +294,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Dual-Phase Tactics & Role System Overview',
-        url: 'https://www.footballmanager.com/news/football-manager-27-tactics-dual-phase-roles',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive — FM27 Tactical Tweaks and Match Engine Upgrades',
+        url: 'https://www.footballmanager.com/fm27/features/fm27-tactical-tweaks-and-match-engine-upgrades',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -363,9 +358,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
-        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive Forums — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -437,9 +437,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
-        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive Forums — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -475,9 +480,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
-        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive Forums — FM27 Update 27.1.0 Changelist',
+        url: 'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -513,9 +523,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'community-benchmark',
     sources: [
       {
-        label: 'FM Arena — FM27 Match Engine Attribute Impact Benchmarks',
-        url: 'https://fm-arena.com/table/fm27-attribute-testing/',
-        retrievedAt: '2026-11-28',
+        label: 'mavarobli/FMSuperScout — FM-Arena Adapted Attribute Meta Weights',
+        url: 'https://github.com/mavarobli/FMSuperScout',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'FM27 Command Hub — Meta Score Weights & Provenance Definition',
+        url: 'https://github.com/bd94fd/fm27-command-hub/blob/main/src/utils/metaScoreMetadata.ts',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -554,9 +569,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'reproducible-test',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Medical, Recovery & Concussion Protocol Notes',
-        url: 'https://www.footballmanager.com/news/football-manager-27-training-recovery-concussion-protocol',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive — FM27 Training and Tactical Effectiveness',
+        url: 'https://www.footballmanager.com/fm27/features/fm27-training-and-tactical-effectiveness',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -617,9 +632,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'reproducible-test',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Update 27.1.0 Set Piece & Corner Changes',
-        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive Forums — FM27 Update 27.1.0 Set Piece & Corner Changes',
+        url: 'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -653,9 +673,14 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Recruitment, SCR & Scouting Updates',
-        url: 'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive Forums — FM27 Recruitment, SCR & Scouting Updates',
+        url: 'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 Update 27.1.0 Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',
@@ -690,9 +715,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'developer-primary',
     sources: [
       {
-        label: 'Sports Interactive — FM27 Squad Dynamics & Mentoring Guide',
-        url: 'https://www.footballmanager.com/news/football-manager-27-squad-dynamics-mentoring',
-        retrievedAt: '2026-11-17',
+        label: 'Sports Interactive — FM27 Deeper, More Immersive World',
+        url: 'https://www.footballmanager.com/fm27/features/deeper-more-immersive-world',
+        retrievedAt: '2026-12-16',
       },
     ],
     verifiedDate: '2026-12-16',

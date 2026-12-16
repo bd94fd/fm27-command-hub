@@ -365,6 +365,103 @@ test('R224: every FM27_KNOWLEDGE_BASE entry carries valid provenance metadata, H
   }
 });
 
+const OFFICIAL_PRIMARY_HOSTS = new Set([
+  'www.footballmanager.com',
+  'community.sports-interactive.com',
+  'steamstore-a.akamaihd.net',
+]);
+
+const TIER_ALLOWED_HOSTS: Record<(typeof VERIFICATION_TIERS)[number], ReadonlySet<string>> = {
+  'developer-primary': OFFICIAL_PRIMARY_HOSTS,
+  'reproducible-test': new Set([...OFFICIAL_PRIMARY_HOSTS, 'pypi.org', 'github.com']),
+  'community-benchmark': new Set([...OFFICIAL_PRIMARY_HOSTS, 'github.com']),
+  'personal-heuristic': new Set(['github.com']),
+};
+
+const FORBIDDEN_CITATION_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: 'fabricated SI topic 590001', regex: /\/forums\/topic\/590001\b/i },
+  {
+    label: 'dead footballmanager.com/news FM27 slug',
+    regex: /footballmanager\.com\/news\/football-manager-27-/i,
+  },
+  {
+    label: 'dead fm-arena attribute testing URL',
+    regex: /fm-arena\.com\/table\/fm27-attribute-testing/i,
+  },
+];
+
+function validateKnowledgeSourceUrl(
+  tier: (typeof VERIFICATION_TIERS)[number],
+  rawUrl: string,
+): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return `Malformed URL: ${rawUrl}`;
+  }
+  if (parsed.protocol !== 'https:') {
+    return `URL must use HTTPS: ${rawUrl}`;
+  }
+  const allowedHosts = TIER_ALLOWED_HOSTS[tier];
+  if (!allowedHosts.has(parsed.hostname)) {
+    return `Host "${parsed.hostname}" is not allowlisted for tier "${tier}"`;
+  }
+  if (tier === 'personal-heuristic' && !parsed.pathname.startsWith('/bd94fd/fm27-command-hub/')) {
+    return `personal-heuristic URL must reference this repository: ${rawUrl}`;
+  }
+  for (const forbidden of FORBIDDEN_CITATION_PATTERNS) {
+    if (forbidden.regex.test(rawUrl)) {
+      return `Rejected forbidden citation pattern (${forbidden.label}): ${rawUrl}`;
+    }
+  }
+  return null;
+}
+
+test('R278: FM27_KNOWLEDGE_BASE enforces exact tier-specific host allowlists and rejects fabricated/dead URL patterns', () => {
+  for (const entry of FM27_KNOWLEDGE_BASE) {
+    for (const src of entry.sources) {
+      const error = validateKnowledgeSourceUrl(entry.verificationTier, src.url);
+      assert.equal(error, null, `Entry "${entry.id}" failed citation check: ${error ?? ''}`);
+    }
+  }
+
+  // Negative checks: non-official hosts on developer-primary and known dead/fabricated URLs must fail
+  assert.notEqual(
+    validateKnowledgeSourceUrl('developer-primary', 'https://example.com/fm27-notes'),
+    null,
+  );
+  assert.notEqual(
+    validateKnowledgeSourceUrl('developer-primary', 'https://pypi.org/project/fmsave/0.18.6/'),
+    null,
+  );
+  assert.notEqual(
+    validateKnowledgeSourceUrl('developer-primary', 'https://evil-footballmanager.com/fm27'),
+    null,
+  );
+  assert.notEqual(
+    validateKnowledgeSourceUrl(
+      'developer-primary',
+      'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+    ),
+    null,
+  );
+  assert.notEqual(
+    validateKnowledgeSourceUrl(
+      'developer-primary',
+      'https://www.footballmanager.com/news/football-manager-27-tactics-dual-phase-roles',
+    ),
+    null,
+  );
+  assert.notEqual(
+    validateKnowledgeSourceUrl(
+      'community-benchmark',
+      'https://fm-arena.com/table/fm27-attribute-testing/',
+    ),
+    null,
+  );
+});
+
 test('R224: searchFm27KnowledgeBase returns [] on unmatched queries, buildFm27KnowledgeGroundingBlock returns "", and verifyFm27Accuracy sets matchedTopicCount to 0', () => {
   assert.deepEqual(searchFm27KnowledgeBase('zzzz-unmatched-topic-xyz', 4), []);
   assert.ok(
