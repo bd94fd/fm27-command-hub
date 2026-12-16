@@ -94,15 +94,24 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
   );
 });
 
-test('auto-merge workflow safely enables squash auto-merge on non-draft same-repo PRs targeting main', () => {
+test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs after CI succeeds', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /^name:\s*CI\s*$/m, 'ci.yml must keep exact workflow name CI');
+  assert.match(
+    ci,
+    /types:\s*\[[^\]]*\bready_for_review\b[^\]]*\]/,
+    'ci.yml pull_request trigger must include ready_for_review so draft PRs re-run CI when marked ready',
+  );
+
   const workflow = read('.github/workflows/auto-merge.yml');
 
-  assert.match(workflow, /pull_request:/, 'auto-merge.yml must trigger on pull_request');
-  assert.match(workflow, /branches:\s*\[main\]/, 'auto-merge.yml must target main');
-  assert.match(
+  assert.match(workflow, /workflow_run:/, 'auto-merge.yml must trigger on workflow_run');
+  assert.match(workflow, /workflows:\s*\[CI\]/, 'auto-merge.yml must target the CI workflow');
+  assert.match(workflow, /types:\s*\[completed\]/, 'auto-merge.yml must trigger on completed');
+  assert.doesNotMatch(
     workflow,
-    /types:\s*\[opened,\s*reopened,\s*ready_for_review\]/,
-    'auto-merge.yml must trigger on opened, reopened, and ready_for_review',
+    /actions\/checkout/,
+    'auto-merge.yml must never check out untrusted PR code',
   );
   assert.match(workflow, /contents:\s*write/, 'auto-merge.yml must declare contents: write');
   assert.match(
@@ -112,8 +121,18 @@ test('auto-merge workflow safely enables squash auto-merge on non-draft same-rep
   );
   assert.match(
     workflow,
-    /!github\.event\.pull_request\.draft\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository/,
-    'auto-merge.yml must guard against draft and fork pull requests',
+    /github\.event\.workflow_run\.event\s*==\s*'pull_request'/,
+    'auto-merge.yml must restrict to pull_request workflow runs',
+  );
+  assert.match(
+    workflow,
+    /github\.event\.workflow_run\.conclusion\s*==\s*'success'/,
+    'auto-merge.yml must require a successful CI conclusion',
+  );
+  assert.match(
+    workflow,
+    /github\.event\.workflow_run\.head_repository\.full_name\s*==\s*github\.repository/,
+    'auto-merge.yml must guard against fork pull requests',
   );
   assert.match(
     workflow,
@@ -122,12 +141,53 @@ test('auto-merge workflow safely enables squash auto-merge on non-draft same-rep
   );
   assert.match(
     workflow,
-    /PR_URL:\s*\$\{\{\s*github\.event\.pull_request\.html_url\s*\}\}/,
-    'auto-merge.yml must pass PR URL via PR_URL env var',
+    /REPO:\s*\$\{\{\s*github\.repository\s*\}\}/,
+    'auto-merge.yml must pass repository via REPO env var',
   );
   assert.match(
     workflow,
-    /run:\s*gh pr merge "\$PR_URL" --auto --squash/,
-    'auto-merge.yml must enable squash auto-merge using the PR_URL env var',
+    /HEAD_SHA:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/,
+    'auto-merge.yml must pass head_sha via HEAD_SHA env var',
+  );
+
+  const runBlockMatch = workflow.match(/run:\s*\|\n([\s\S]*)$/);
+  assert.ok(runBlockMatch, 'auto-merge.yml must define a run script block');
+  const runBlock = runBlockMatch[1];
+  assert.doesNotMatch(
+    runBlock,
+    /\$\{\{/,
+    'auto-merge.yml run script must not interpolate GitHub expressions directly',
+  );
+  assert.match(
+    runBlock,
+    /\(\.state\s*\|\s*ascii_upcase\)\s*==\s*"OPEN"/,
+    'auto-merge.yml must verify PR state is OPEN',
+  );
+  assert.match(runBlock, /\.draft\s*==\s*false/, 'auto-merge.yml must verify PR is not a draft');
+  assert.match(runBlock, /\.base\.ref\s*==\s*"main"/, 'auto-merge.yml must verify PR targets main');
+  assert.match(
+    runBlock,
+    /\.head\.repo\.full_name\s*\/\/\s*""\)\s*==\s*\$repo/,
+    'auto-merge.yml must verify PR head repository matches github.repository',
+  );
+  assert.match(
+    runBlock,
+    /\.head\.sha\s*==\s*\$head_sha/,
+    'auto-merge.yml must verify PR head SHA matches HEAD_SHA',
+  );
+  assert.match(
+    runBlock,
+    /if\s*\[\s*-z\s*"\$PR_NUMBER"\s*\];\s*then[\s\S]*exit 0/,
+    'auto-merge.yml must exit 0 cleanly when no matching open non-draft PR is found',
+  );
+  assert.match(
+    runBlock,
+    /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --squash --match-head-commit "\$HEAD_SHA"/,
+    'auto-merge.yml must directly squash-merge with --match-head-commit',
+  );
+  assert.doesNotMatch(
+    runBlock,
+    /--auto\b/,
+    'auto-merge.yml must not use --auto so non-required checks like Vercel cannot block merging',
   );
 });
