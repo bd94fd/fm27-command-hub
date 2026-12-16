@@ -63,6 +63,7 @@ import {
 } from '../utils/fm27PatchDiagnostics';
 import { getFm27BuildProfile } from '../utils/fm27BuildMemory';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
@@ -74,6 +75,12 @@ const CalibrationGovernanceTab = lazy(() =>
 );
 
 export type CalibrationLabTab = 'roles' | 'instructions' | 'diff' | 'governance';
+const CALIBRATION_LAB_TABS: readonly CalibrationLabTab[] = [
+  'roles',
+  'instructions',
+  'diff',
+  'governance',
+];
 
 interface Fm27BinaryCalibrationLabProps {
   isOpen: boolean;
@@ -97,6 +104,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
 
   const [activeTab, setActiveTab] = useState<CalibrationLabTab>(initialTab);
+  const calibrationTablist = useRovingTablist<CalibrationLabTab>({
+    items: CALIBRATION_LAB_TABS,
+    activeId: activeTab,
+    onChange: setActiveTab,
+    ariaLabel: 'Calibration sections',
+    idPrefix: 'calibration-lab',
+  });
   const [dict, setDict] = useState<Fm27BinaryDictionary>(() => loadFm27BinaryDictionary());
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -470,8 +484,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
         {/* Segmented Tab Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-slate-800/80 bg-slate-950">
           <div
+            {...calibrationTablist.getTablistProps()}
             className="inline-flex flex-wrap items-center gap-1 p-1.5 rounded-xl bg-slate-900/70 border border-slate-800/80"
-            role="tablist"
           >
             {(
               [
@@ -500,23 +514,20 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   count: mappingCounts.governanceRules,
                 },
               ] as const
-            ).map((t) => {
+            ).map((t, index) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
               return (
                 <button
                   key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(t.id)}
+                  {...calibrationTablist.getTabProps(t.id, index)}
                   className={`min-h-[36px] inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap border ${
                     active
                       ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                       : 'text-slate-400 hover:text-slate-100 border-transparent hover:bg-slate-800/70'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.label}</span>
                   {t.count !== null && (
                     <span className="tabular-nums text-micro opacity-80">({t.count})</span>
@@ -578,7 +589,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-6">
           {/* TAB 1: ROLE MAPPING */}
           {activeTab === 'roles' && (
-            <section className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-5 sm:p-6 space-y-5">
+            <section
+              {...calibrationTablist.getPanelProps('roles')}
+              className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-5 sm:p-6 space-y-5"
+            >
               <div className="max-w-3xl space-y-1.5">
                 <h3 className="text-sm font-semibold text-white">
                   {PLAYER_COPY.calibration.rolesHeading}
@@ -845,7 +859,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
           {/* TAB 2: TEAM & PLAYER INSTRUCTIONS */}
           {activeTab === 'instructions' && (
-            <div className="space-y-6">
+            <div {...calibrationTablist.getPanelProps('instructions')} className="space-y-6">
               {/* Style Code Binder */}
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
                 <div>
@@ -1191,7 +1205,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
           {/* TAB 3: SAVE-TO-SAVE BINARY DIFF LAB (.fm vs .fm) */}
           {activeTab === 'diff' && (
-            <div className="space-y-5">
+            <div {...calibrationTablist.getPanelProps('diff')} className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-800">
                 <div className="space-y-1 max-w-2xl">
                   <h3 className="text-sm font-semibold text-white">
@@ -1568,37 +1582,39 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
           {/* TAB 4: GOVERNANCE PROBES, .FM SECTION INVENTORY & SHAREABLE JSON DICTIONARY */}
           {activeTab === 'governance' && (
-            <Suspense
-              fallback={
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
-                  Loading Governance &amp; Dictionary tools…
-                </div>
-              }
-            >
-              <CalibrationGovernanceTab
-                decodedPayload={decodedPayload}
-                dict={dict}
-                patchCompat={patchCompat}
-                handoffVerdict={handoffVerdict}
-                buildProfile={buildProfile}
-                priorBuildRuns={priorBuildRuns}
-                mappingCounts={mappingCounts}
-                jsonFileInputRef={jsonFileInputRef}
-                importJsonText={importJsonText}
-                mergePreview={mergePreview}
-                overwriteConflicts={overwriteConflicts}
-                onChangeOverwriteConflicts={setOverwriteConflicts}
-                onCopyPatchDiagnosticReport={handleCopyPatchDiagnosticReport}
-                onCopyAgentHandoff={handleCopyAgentHandoff}
-                onImportJsonPreview={handleImportJsonPreview}
-                onApplyImportMerge={handleApplyImportMerge}
-                onDownloadTextFile={(filename, content) => {
-                  downloadTextFile(filename, content, 'application/json');
-                }}
-                onNotifySaved={notifySaved}
-                onSetStatusNotice={setStatusNotice}
-              />
-            </Suspense>
+            <div {...calibrationTablist.getPanelProps('governance')}>
+              <Suspense
+                fallback={
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
+                    Loading Governance &amp; Dictionary tools…
+                  </div>
+                }
+              >
+                <CalibrationGovernanceTab
+                  decodedPayload={decodedPayload}
+                  dict={dict}
+                  patchCompat={patchCompat}
+                  handoffVerdict={handoffVerdict}
+                  buildProfile={buildProfile}
+                  priorBuildRuns={priorBuildRuns}
+                  mappingCounts={mappingCounts}
+                  jsonFileInputRef={jsonFileInputRef}
+                  importJsonText={importJsonText}
+                  mergePreview={mergePreview}
+                  overwriteConflicts={overwriteConflicts}
+                  onChangeOverwriteConflicts={setOverwriteConflicts}
+                  onCopyPatchDiagnosticReport={handleCopyPatchDiagnosticReport}
+                  onCopyAgentHandoff={handleCopyAgentHandoff}
+                  onImportJsonPreview={handleImportJsonPreview}
+                  onApplyImportMerge={handleApplyImportMerge}
+                  onDownloadTextFile={(filename, content) => {
+                    downloadTextFile(filename, content, 'application/json');
+                  }}
+                  onNotifySaved={notifySaved}
+                  onSetStatusNotice={setStatusNotice}
+                />
+              </Suspense>
+            </div>
           )}
           {/* Collapsed Technical Details Disclosure Footer */}
           <div className="pt-1">

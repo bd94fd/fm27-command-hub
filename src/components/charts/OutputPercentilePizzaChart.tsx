@@ -218,20 +218,11 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                     <g
                       key={slice.key}
                       className="cursor-pointer"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${slice.label}: ${slice.formattedValue}${hasData ? `, ${pct}th percentile` : ', not available'}`}
                       onMouseEnter={() => setHoveredKey(slice.key)}
                       onMouseLeave={() => setHoveredKey(null)}
                       onClick={() =>
                         setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setPinnedKey((prev) => (prev === slice.key ? null : slice.key));
-                        }
-                      }}
                     >
                       <path
                         d={describeWedgePath(cx, cy, maxR, startAngle, endAngle)}
@@ -319,26 +310,28 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                 {model.verdict}
               </div>
 
-              {activeSlice ? (
-                <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">{activeSlice.label}</span>
-                    <span className="text-xs font-mono font-bold text-emerald-300">
-                      {activeSlice.percentile !== null
-                        ? `${activeSlice.percentile}th pct`
-                        : MISSING_VALUE}
-                    </span>
+              <div aria-live="polite" aria-atomic="true">
+                {activeSlice ? (
+                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">{activeSlice.label}</span>
+                      <span className="text-xs font-mono font-bold text-emerald-300">
+                        {activeSlice.percentile !== null
+                          ? `${activeSlice.percentile}th pct`
+                          : MISSING_VALUE}
+                      </span>
+                    </div>
+                    <div className="text-2xs text-slate-300 font-mono">
+                      {model.playerName}: {activeSlice.formattedValue} · Cohort median:{' '}
+                      {activeSlice.cohortMedianFormatted} ({activeSlice.cohortSampleSize} players)
+                    </div>
                   </div>
-                  <div className="text-2xs text-slate-300 font-mono">
-                    {model.playerName}: {activeSlice.formattedValue} · Cohort median:{' '}
-                    {activeSlice.cohortMedianFormatted} ({activeSlice.cohortSampleSize} players)
+                ) : (
+                  <div className="text-2xs text-slate-400">
+                    Tap any slice to compare against the cohort median.
                   </div>
-                </div>
-              ) : (
-                <div className="text-2xs text-slate-400">
-                  Tap any slice to compare against the cohort median.
-                </div>
-              )}
+                )}
+              </div>
 
               <div className="space-y-1.5">
                 {model.slices.map((slice) => {
@@ -349,6 +342,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                     <button
                       key={slice.key}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() =>
                         setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
                       }

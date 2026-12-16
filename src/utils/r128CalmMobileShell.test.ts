@@ -71,13 +71,13 @@ test('R128 + R185: TacticalWarRoom renders the 3-tab bar directly on mobile and 
   assert.doesNotMatch(main, /Prep &amp; Set Pieces/);
 
   // TacticalWarRoom renders Pitch XI, Match Prep, and Set Pieces on both mobile and desktop
-  assert.match(warRoom, /grid grid-cols-3 md:grid-cols-4/);
-  assert.match(warRoom, /aria-label="Tactics views"/);
+  assert.match(warRoom, /grid grid-cols-3/);
+  assert.match(warRoom, /ariaLabel:\s*'Tactics views'/);
 
   // Touchline View replaces MatchPrepCard rather than stacking both (and stays mounted via CSS while active)
   assert.match(
     warRoom,
-    /hasSquad && companionMode && effectiveSolvedSlots\.length > 0 && \(\s*<div className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}>[\s\S]*?<MatchdayCompanionView[\s\S]*?subTab === 'prep' &&\s*!\(hasSquad && companionMode && effectiveSolvedSlots\.length > 0\) && \([\s\S]*?<MatchPrepCard/,
+    /tacticsTablist\.getPanelProps\('prep'\)[\s\S]*?className=\{subTab === 'prep' \? 'space-y-4' : 'hidden'\}[\s\S]*?hasSquad && companionMode && effectiveSolvedSlots\.length > 0 && \([\s\S]*?<MatchdayCompanionView[\s\S]*?subTab === 'prep' &&\s*!\(hasSquad && companionMode && effectiveSolvedSlots\.length > 0\) && \([\s\S]*?<MatchPrepCard/,
   );
 
   // Duplicate Match List toggle is hidden inside Matches -> Trends & xG

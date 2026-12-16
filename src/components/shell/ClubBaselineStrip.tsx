@@ -10,6 +10,7 @@ import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { SectionHeading } from '../ui/SectionHeading';
 
 export interface ClubBaselineStripProps {
@@ -71,7 +72,10 @@ export function ClubBaselineStrip({
         title="Live save data · FM27 Patch 27.1.0"
         className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-center justify-between gap-4 text-xs"
       >
-        <div className="flex items-center gap-3.5 text-slate-600 dark:text-slate-400 overflow-x-auto min-w-0">
+        <ScrollableTableRegion
+          label="Club summary details"
+          className="flex items-center gap-3.5 text-slate-600 dark:text-slate-400 overflow-x-auto min-w-0"
+        >
           <div className="flex items-center gap-2 shrink-0">
             <span
               aria-hidden="true"
@@ -143,7 +147,7 @@ export function ClubBaselineStrip({
               {currencyBadge}
             </span>
           </div>
-        </div>
+        </ScrollableTableRegion>
 
         <button
           type="button"

@@ -244,7 +244,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             type="button"
             onClick={onExportCsv}
             disabled={filteredCount === 0}
-            aria-label={`Export ${filteredCount} filtered squad rows to CSV`}
+            aria-label={`Export CSV (${filteredCount} filtered squad rows)`}
             className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-700 dark:text-slate-200 transition cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

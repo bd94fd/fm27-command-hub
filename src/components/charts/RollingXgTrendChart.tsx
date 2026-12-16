@@ -7,6 +7,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import type { MatchLogEntry } from '../../types/fm27';
 import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
@@ -280,17 +281,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   <g
                     key={c.point.match.id || idx}
                     className="cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Match ${idx + 1} vs ${c.point.match.opponent}: rolling xG ${c.point.rollingXgFor.toFixed(2)} for, ${c.point.rollingXgAgainst.toFixed(2)} against`}
                     onClick={() => setSelectedIndex(idx)}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedIndex(idx);
-                      }
-                    }}
                   >
                     <rect x={c.x - 10} y={padTop} width={20} height={innerH} fill="transparent" />
                     {isSelected && (
@@ -342,39 +334,72 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
 
           {activePoint && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-xs">
-              <div className="min-w-0">
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  M{activePoint.index + 1}: {activePoint.match.opponent} ({activePoint.match.venue})
-                </span>{' '}
-                <span className="font-mono text-slate-600 dark:text-slate-300">
-                  {activePoint.match.result} {activePoint.match.score}
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–
-                  {activePoint.matchXgAgainst.toFixed(2)}
-                </span>
+              <div
+                aria-live="polite"
+                aria-atomic="true"
+                className="flex flex-wrap items-center justify-between gap-2 min-w-0 flex-1"
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    M{activePoint.index + 1}: {activePoint.match.opponent} (
+                    {activePoint.match.venue})
+                  </span>{' '}
+                  <span className="font-mono text-slate-600 dark:text-slate-300">
+                    {activePoint.match.result} {activePoint.match.score}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {' · '}Match xG {activePoint.matchXgFor.toFixed(2)}–
+                    {activePoint.matchXgAgainst.toFixed(2)}
+                  </span>
+                </div>
+                <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
+                  {activePoint.windowCount}-gm avg:{' '}
+                  <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
+                    {activePoint.rollingXgFor.toFixed(2)}
+                  </span>{' '}
+                  /{' '}
+                  <span className="text-rose-600 dark:text-rose-300 font-semibold">
+                    {activePoint.rollingXgAgainst.toFixed(2)}
+                  </span>{' '}
+                  (
+                  <span
+                    className={
+                      activePoint.rollingXgDiff >= 0
+                        ? 'text-emerald-600 dark:text-emerald-300 font-semibold'
+                        : 'text-rose-600 dark:text-rose-300 font-semibold'
+                    }
+                  >
+                    {activePoint.rollingXgDiff >= 0 ? '+' : ''}
+                    {activePoint.rollingXgDiff.toFixed(2)}
+                  </span>
+                  )
+                </div>
               </div>
-              <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
-                {activePoint.windowCount}-gm avg:{' '}
-                <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
-                  {activePoint.rollingXgFor.toFixed(2)}
-                </span>{' '}
-                /{' '}
-                <span className="text-rose-600 dark:text-rose-300 font-semibold">
-                  {activePoint.rollingXgAgainst.toFixed(2)}
-                </span>{' '}
-                (
-                <span
-                  className={
-                    activePoint.rollingXgDiff >= 0
-                      ? 'text-emerald-600 dark:text-emerald-300 font-semibold'
-                      : 'text-rose-600 dark:text-rose-300 font-semibold'
-                  }
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Previous match"
+                  disabled={activePoint.index <= 0}
+                  onClick={() => {
+                    if (activePoint.index > 0) setSelectedIndex(activePoint.index - 1);
+                  }}
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
                 >
-                  {activePoint.rollingXgDiff >= 0 ? '+' : ''}
-                  {activePoint.rollingXgDiff.toFixed(2)}
-                </span>
-                )
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next match"
+                  disabled={activePoint.index >= model.points.length - 1}
+                  onClick={() => {
+                    if (activePoint.index < model.points.length - 1) {
+                      setSelectedIndex(activePoint.index + 1);
+                    }
+                  }}
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
           )}

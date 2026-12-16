@@ -397,3 +397,102 @@ test('R205 WCAG 2.2 SC 4.1.3: all six workspace components adopt StatusBanner fo
     /<StatusBanner[\s\S]{0,120}severity="warning"[\s\S]{0,120}message=\{savedNote\}/,
   );
 });
+
+test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovingTablist and no raw tablists omit keyboard support', () => {
+  const tactics = read('src/components/TacticalWarRoom.tsx');
+  assert.match(
+    tactics,
+    /import\s*\{\s*useRovingTablist\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
+  );
+  assert.match(tactics, /useRovingTablist<TacticsSubTab>\(/);
+  assert.match(tactics, /tacticsTablist\.getTablistProps\(\)/);
+  assert.match(tactics, /tacticsTablist\.getTabProps\(/);
+  assert.match(tactics, /tacticsTablist\.getPanelProps\('pitch'\)/);
+  assert.match(tactics, /tacticsTablist\.getPanelProps\('prep'\)/);
+  assert.match(tactics, /tacticsTablist\.getPanelProps\('setpieces'\)/);
+  // Knowledge Base button must sit outside the role="tablist" container
+  const tablistBlockStart = tactics.indexOf('tacticsTablist.getTablistProps()');
+  const kbButtonIdx = tactics.indexOf('CANONICAL_LABELS.knowledgeBase');
+  assert.ok(tablistBlockStart > -1 && kbButtonIdx > tablistBlockStart);
+  const betweenTablistAndKb = tactics.slice(tablistBlockStart, kbButtonIdx);
+  assert.match(
+    betweenTablistAndKb,
+    /\}\)\}\s*<\/div>\s*\{onOpenKnowledgeBase\s*&&/,
+    'Knowledge Base button must be rendered outside the tactics role="tablist" wrapper',
+  );
+
+  const lab = read('src/components/Fm27BinaryCalibrationLab.tsx');
+  assert.match(lab, /import\s*\{\s*useRovingTablist\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/);
+  assert.match(lab, /useRovingTablist<CalibrationLabTab>\(/);
+  assert.ok(
+    lab.indexOf('useRovingTablist<CalibrationLabTab>(') < lab.indexOf('if (!isOpen) return null;'),
+    'useRovingTablist must be called before the early return in Fm27BinaryCalibrationLab',
+  );
+  assert.match(lab, /calibrationTablist\.getTablistProps\(\)/);
+  assert.match(lab, /calibrationTablist\.getTabProps\(/);
+  assert.match(lab, /calibrationTablist\.getPanelProps\('roles'\)/);
+  assert.match(lab, /calibrationTablist\.getPanelProps\('instructions'\)/);
+  assert.match(lab, /calibrationTablist\.getPanelProps\('diff'\)/);
+  assert.match(lab, /calibrationTablist\.getPanelProps\('governance'\)/);
+  assert.match(lab, /<Icon className="h-3\.5 w-3\.5" aria-hidden="true" \/>/);
+
+  // Guard against any component introducing raw role="tablist" without roving keyboard support
+  const unmigratedTablists: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx')) continue;
+      const src = read(full);
+      if (src.includes('role="tablist"')) {
+        const hasRovingSupport =
+          src.includes('useRovingTablist') ||
+          src.includes('resolveRovingTabIndex') ||
+          (src.includes('ArrowRight') && src.includes('ArrowLeft'));
+        if (!hasRovingSupport) {
+          unmigratedTablists.push(full);
+        }
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(
+    unmigratedTablists,
+    [],
+    'Every role="tablist" must adopt useRovingTablist or roving arrow-key navigation',
+  );
+});
+
+test('R232 WCAG 2.2: BulkSelectionBar wires usePopoverDialog and exposes dialog ARIA attributes', () => {
+  const bar = read('src/components/BulkSelectionBar.tsx');
+  assert.match(bar, /import\s*\{\s*usePopoverDialog\s*\}\s*from\s*'\.\.\/hooks\/usePopoverDialog'/);
+  assert.match(bar, /usePopoverDialog\(\{/);
+  assert.match(bar, /aria-haspopup="dialog"/);
+  assert.match(bar, /aria-expanded=\{pickerOpen\}/);
+  assert.match(bar, /aria-controls=\{pickerOpen \? dialogId : undefined\}/);
+  assert.match(bar, /tabIndex=\{-1\}/);
+});
+
+test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG images non-interactive with accessible HTML controls', () => {
+  const rolling = read('src/components/charts/RollingXgTrendChart.tsx');
+  const rollingSvg = rolling.slice(rolling.indexOf('<svg'), rolling.indexOf('</svg>'));
+  assert.match(rollingSvg, /role="img"/);
+  assert.doesNotMatch(rollingSvg, /role="button"/);
+  assert.doesNotMatch(rollingSvg, /tabIndex=/);
+  assert.match(rolling, /aria-label="Previous match"/);
+  assert.match(rolling, /aria-label="Next match"/);
+  assert.match(rolling, /aria-live="polite"/);
+  assert.match(rolling, /aria-atomic="true"/);
+
+  const pizza = read('src/components/charts/OutputPercentilePizzaChart.tsx');
+  const pizzaSvg = pizza.slice(pizza.indexOf('<svg'), pizza.indexOf('</svg>'));
+  assert.match(pizzaSvg, /role="img"/);
+  assert.doesNotMatch(pizzaSvg, /role="button"/);
+  assert.doesNotMatch(pizzaSvg, /tabIndex=/);
+  assert.match(pizza, /aria-pressed=\{isSelected\}/);
+  assert.match(pizza, /aria-live="polite"/);
+  assert.match(pizza, /aria-atomic="true"/);
+});
