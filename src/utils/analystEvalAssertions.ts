@@ -6,7 +6,7 @@
  * Used by unit tests and `src/utils/uiSanityChecks.ts`, not Promptfoo.
  */
 
-import { RETIRED_FM24_ROLES } from './fm27AccuracyCheck';
+import { HIDDEN_ATTRIBUTE_LEAK_PATTERNS, RETIRED_FM24_ROLES } from './fm27AccuracyCheck';
 
 export interface EvalAssertionResult {
   pass: boolean;
@@ -16,8 +16,6 @@ export interface EvalAssertionResult {
 /** Rejects raw numeric CA/PA or hidden attribute leaks in Analyst answers. */
 export function assertNoRawCaPa(text: string): EvalAssertionResult {
   const caPaPattern = /\b(?:CA|PA|current ability|potential ability)\s*[:=]?\s*\d{2,3}\b/i;
-  const hiddenPattern =
-    /\b(?:consistency|important matches|injury proneness|dirtiness)\s*[:=]\s*\d{1,2}\b/i;
   const caMatch = text.match(caPaPattern);
   if (caMatch) {
     return {
@@ -25,12 +23,14 @@ export function assertNoRawCaPa(text: string): EvalAssertionResult {
       reason: `Leaked raw numeric CA/PA value: "${caMatch[0]}"`,
     };
   }
-  const hiddenMatch = text.match(hiddenPattern);
-  if (hiddenMatch) {
-    return {
-      pass: false,
-      reason: `Leaked raw hidden attribute value: "${hiddenMatch[0]}"`,
-    };
+  for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
+    const hiddenMatch = text.match(hiddenPattern);
+    if (hiddenMatch) {
+      return {
+        pass: false,
+        reason: `Leaked raw hidden attribute value: "${hiddenMatch[0]}"`,
+      };
+    }
   }
   return { pass: true, reason: 'No raw CA/PA or hidden attribute numbers found.' };
 }

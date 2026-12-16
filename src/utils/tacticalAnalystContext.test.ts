@@ -1997,3 +1997,25 @@ test('R256: computeCompetitiveSummary returns zero for an empty target season an
   assert.equal(guarded.xgDiff, 1.1);
   assert.equal(guarded.avgPossession, 56);
 });
+
+test('R279: applyAnalystPlayerUpdates preserves existing IP/OOP roles when retired FM24 roles arrive', () => {
+  const baseline = samplePlayers.find((p) => p.name === 'Nathan Karinda')!;
+  const { updatedPlayers, matchedNames } = applyAnalystPlayerUpdates(samplePlayers, [
+    {
+      name: 'Nathan Karinda',
+      ipRole: 'Mezzala (Attack)',
+      oopRole: 'segundo volante',
+      condition: 87,
+      rating: 7.3,
+      notes: 'Keep current FM27 dual-phase roles intact',
+    },
+  ]);
+
+  assert.deepEqual(matchedNames, ['Nathan Karinda']);
+  const updated = updatedPlayers.find((p) => p.name === 'Nathan Karinda')!;
+  assert.equal(updated.ipRole, baseline.ipRole);
+  assert.equal(updated.oopRole, baseline.oopRole);
+  assert.equal(updated.condition, 87);
+  assert.equal(updated.rating, 7.3);
+  assert.equal(updated.notes, 'Keep current FM27 dual-phase roles intact');
+});

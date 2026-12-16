@@ -183,3 +183,45 @@ test('parseAnalystChatResponse reports a non-array playerUpdates instead of thro
   assert.deepEqual(parsed.playerUpdates, []);
   assert.ok(parsed.issues.some((issue) => issue.includes('playerUpdates was not an array')));
 });
+
+test('R279: parseAnalystChatResponse strips retired FM24 ipRole/oopRole, records issues, and keeps valid fields', () => {
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Adjust midfield spacing.',
+    playerUpdates: [
+      {
+        name: 'Nathan Karinda',
+        notes: 'Keep pushing into the half-space',
+        ipRole: '  Mezzala (Attack)  ',
+        oopRole: 'Tracking Winger',
+        status: 'Starter',
+        condition: 91,
+        rating: 7.5,
+      },
+      {
+        name: 'Bram Peeters',
+        notes: 'Anchor rest defence',
+        ipRole: 'Deep-Lying Playmaker',
+        oopRole: 'segundo volante',
+        condition: 88,
+      },
+    ],
+  });
+
+  assert.equal(parsed.playerUpdates.length, 2);
+
+  const [karinda, peeters] = parsed.playerUpdates;
+  assert.equal(karinda.ipRole, undefined);
+  assert.equal(karinda.oopRole, 'Tracking Winger');
+  assert.equal(karinda.status, 'Starter');
+  assert.equal(karinda.condition, 91);
+  assert.equal(karinda.rating, 7.5);
+  assert.equal(karinda.notes, 'Keep pushing into the half-space');
+
+  assert.equal(peeters.ipRole, 'Deep-Lying Playmaker');
+  assert.equal(peeters.oopRole, undefined);
+  assert.equal(peeters.condition, 88);
+  assert.equal(peeters.notes, 'Anchor rest defence');
+
+  assert.ok(parsed.issues.some((issue) => issue.includes('Mezzala (Attack)')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('segundo volante')));
+});
