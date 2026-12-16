@@ -567,11 +567,12 @@ describe('server routes & JSON 404', () => {
 
     // Pack 3 checks
     const dockerfileSrc = fs.readFileSync(path.resolve(process.cwd(), 'Dockerfile'), 'utf8');
+    assert.match(dockerfileSrc, /AS prod-deps/);
     assert.match(dockerfileSrc, /AS builder/);
     assert.match(dockerfileSrc, /AS runtime/);
     assert.match(dockerfileSrc, /USER node/);
-    assert.match(dockerfileSrc, /npm ci/);
-    assert.match(dockerfileSrc, /npm prune --omit=dev/);
+    assert.match(dockerfileSrc, /npm ci --omit=dev/);
+    assert.doesNotMatch(dockerfileSrc, /npm prune --omit=dev/);
 
     const dockerignoreSrc = fs.readFileSync(path.resolve(process.cwd(), '.dockerignore'), 'utf8');
     assert.match(dockerignoreSrc, /src\/\*\*\/\*\.test\.ts/);

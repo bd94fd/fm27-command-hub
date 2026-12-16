@@ -1,7 +1,6 @@
 import express from 'express';
 import compression from 'compression';
 import helmet from 'helmet';
-import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
@@ -206,6 +205,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   if (options.serveFrontend !== false) {
     if (config.nodeEnv !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',
