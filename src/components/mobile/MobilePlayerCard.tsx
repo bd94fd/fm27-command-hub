@@ -38,6 +38,8 @@ export interface MobilePlayerCardProps {
   metricSummary?: React.ReactNode;
   onSelect: (player: PlayerRecord) => void;
   onCompare?: (player: PlayerRecord) => void;
+  selected?: boolean;
+  onToggleSelect?: () => void;
 }
 
 const getSignalPriority = (id: string): number => {
@@ -65,6 +67,8 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
   metricSummary,
   onSelect,
   onCompare,
+  selected = false,
+  onToggleSelect,
 }) => {
   const { currencySymbol } = useCurrency();
   const signals = buildPlayerCardSignals(
@@ -106,65 +110,84 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
       : '0 apps';
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/45 transition overflow-hidden">
+    <div
+      className={`rounded-xl border transition overflow-hidden ${
+        selected
+          ? 'border-emerald-500/70 bg-emerald-950/20 dark:bg-emerald-950/20'
+          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/45'
+      }`}
+    >
       <div className="p-3 space-y-1.5">
-        {/* Line 1: Identity (left) + Stars (right) */}
-        <button
-          type="button"
-          onClick={() => onSelect(p)}
-          className="w-full min-h-[44px] text-left cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-              {shirtNumber !== null && (
-                <span className="font-mono type-meta font-bold text-slate-500 dark:text-slate-400">
-                  #{shirtNumber}
-                </span>
-              )}
-              <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                {p.name}
-              </span>
-              {p.isCaptain && (
-                <span
-                  className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 type-label text-amber-700 dark:text-amber-300 shrink-0"
-                  title="Club Captain"
-                >
-                  C
-                </span>
-              )}
-              {p.isViceCaptain && !p.isCaptain && (
-                <span
-                  className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 type-label text-sky-700 dark:text-sky-300 shrink-0"
-                  title="Vice-Captain"
-                >
-                  VC
-                </span>
-              )}
-              <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-700 dark:text-slate-200">
-                {p.position}
-              </span>
-              {p.age > 0 && (
-                <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
-                  {formatAge(p.age)}y
-                </span>
-              )}
-            </div>
-            <div className="shrink-0 font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-              {(p.ability || 0).toFixed(1)}★
-              <span className="text-slate-600 dark:text-slate-400 font-normal">
-                /{(p.potential || 0).toFixed(1)}★
-              </span>
-            </div>
-          </div>
-
-          {/* Line 2: IP/OOP role (inside tap button) */}
-          {(p.ipRole || p.oopRole) && (
-            <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
-              {p.ipRole}
-              {p.oopRole ? ` / ${p.oopRole}` : ''}
-            </div>
+        {/* Line 1: Optional 44x44px sibling checkbox + Identity (left) + Stars (right) */}
+        <div className="flex items-start gap-1">
+          {onToggleSelect && (
+            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selected}
+                onChange={onToggleSelect}
+                aria-label={`Select ${p.name}`}
+                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+              />
+            </label>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => onSelect(p)}
+            className="flex-1 min-w-0 min-h-[44px] text-left cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                {shirtNumber !== null && (
+                  <span className="font-mono type-meta font-bold text-slate-500 dark:text-slate-400">
+                    #{shirtNumber}
+                  </span>
+                )}
+                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                  {p.name}
+                </span>
+                {p.isCaptain && (
+                  <span
+                    className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 py-0.5 type-label text-amber-700 dark:text-amber-300 shrink-0"
+                    title="Club Captain"
+                  >
+                    C
+                  </span>
+                )}
+                {p.isViceCaptain && !p.isCaptain && (
+                  <span
+                    className="rounded-md bg-sky-500/15 border border-sky-500/40 px-1 py-0.5 type-label text-sky-700 dark:text-sky-300 shrink-0"
+                    title="Vice-Captain"
+                  >
+                    VC
+                  </span>
+                )}
+                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-700 dark:text-slate-200">
+                  {p.position}
+                </span>
+                {p.age > 0 && (
+                  <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                    {formatAge(p.age)}y
+                  </span>
+                )}
+              </div>
+              <div className="shrink-0 font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                {(p.ability || 0).toFixed(1)}★
+                <span className="text-slate-600 dark:text-slate-400 font-normal">
+                  /{(p.potential || 0).toFixed(1)}★
+                </span>
+              </div>
+            </div>
+
+            {/* Line 2: IP/OOP role (inside tap button) */}
+            {(p.ipRole || p.oopRole) && (
+              <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                {p.ipRole}
+                {p.oopRole ? ` / ${p.oopRole}` : ''}
+              </div>
+            )}
+          </button>
+        </div>
 
         {/* Priority-capped status pills (max 2 visible + "+N more" overflow popover) */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta">

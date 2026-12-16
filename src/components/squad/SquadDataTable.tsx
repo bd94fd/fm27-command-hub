@@ -303,19 +303,19 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-400 px-0.5">
-        <span className="truncate">
-          {activePreset.label} ({activeColumns.length} cols)
-        </span>
-        {(scrollState.canScrollLeft || scrollState.canScrollRight) && (
+      {(scrollState.canScrollLeft || scrollState.canScrollRight) && (
+        <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-400 px-0.5">
+          <span className="truncate sm:hidden">
+            {activePreset.label} ({activeColumns.length} cols)
+          </span>
           <span
             data-testid="squad-table-scroll-cue"
-            className="shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
+            className="sm:ml-auto shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
           >
             {scrollHintLabel}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="relative rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Right-edge fade cue whenever more columns exist off-screen */}

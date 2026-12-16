@@ -98,7 +98,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
   const isError = message.tone === 'error';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-[70] flex justify-center px-3 md:bottom-6 md:justify-end md:px-6">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-auto z-[70] flex justify-center px-3 md:top-auto md:bottom-6 md:justify-end md:px-6">
       <div
         role={isError ? 'alert' : 'status'}
         aria-live={isError ? 'assertive' : 'polite'}

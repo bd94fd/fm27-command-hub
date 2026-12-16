@@ -269,3 +269,20 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
   assert.match(targetHtml, /Open Full Card/);
   assert.match(targetHtml, /\+ Track/);
 });
+
+test('R250: SquadCompareView sticky VS header aligns to desktop-shell:top-16 instead of md:top-16', () => {
+  const starter = makePlayer({ id: 's1', name: 'Bram Peeters', position: 'ST (C)' });
+  const backup = makePlayer({ id: 's2', name: 'Kobe Maes', position: 'ST (C)' });
+  const html = renderToStaticMarkup(
+    React.createElement(SquadCompareView, {
+      players: [starter, backup],
+      comparePlayerA: starter,
+      comparePlayerB: backup,
+      setCompareAId: () => undefined,
+      setCompareBId: () => undefined,
+    }),
+  );
+
+  assert.match(html, /desktop-shell:top-16/);
+  assert.doesNotMatch(html, /\bmd:top-16\b/);
+});

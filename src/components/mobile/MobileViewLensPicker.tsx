@@ -111,7 +111,7 @@ export function MobileViewLensPicker<T extends string = string>({
                 },
               });
             }}
-            className={`w-full min-h-[44px] rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`w-full min-h-[44px] rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               selected
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-white'
                 : 'border-slate-800 bg-slate-950/60 text-slate-200 hover:border-slate-700 hover:bg-slate-800/70'

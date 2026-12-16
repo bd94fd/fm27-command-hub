@@ -546,3 +546,18 @@ test('R195: RecruitmentHeader Decisions (N) badge matches decisionsSummary.total
   const workspaceSrc = readSrc('src/components/RecruitmentWorkspace.tsx');
   assert.match(workspaceSrc, /decisionsCount:\s*decisionsSummary\.totalActionableCount/);
 });
+
+test('R250: ContractExpiryCentre supports embedded header deduplication and CompactListToolbar supports inlineChips', () => {
+  const contractSrc = readSrc('src/components/recruitment/ContractExpiryCentre.tsx');
+  assert.match(contractSrc, /embedded\?: boolean/);
+  assert.match(contractSrc, /id="contract-centre-heading"[\s\S]*?className="sr-only"/);
+  assert.match(contractSrc, /inlineChips/);
+  assert.match(contractSrc, /md:flex md:items-center md:justify-between/);
+
+  const decisionsSrc = readSrc('src/components/recruitment/TransferDecisionsView.tsx');
+  assert.match(decisionsSrc, /<ContractExpiryCentre[\s\S]*?embedded/);
+
+  const toolbarSrc = readSrc('src/components/CompactListToolbar.tsx');
+  assert.match(toolbarSrc, /inlineChips\?: boolean/);
+  assert.match(toolbarSrc, /lg:flex-row lg:items-center/);
+});
