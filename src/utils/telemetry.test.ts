@@ -168,7 +168,7 @@ describe('telemetry', () => {
     ]);
   });
 
-  test('initTelemetry initializes PostHog with default host, replay/heatmap off by default, and exception capture options', async () => {
+  test('initTelemetry initializes PostHog with cookieless memory-only options and all passive capture disabled', async () => {
     const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
     let sentryLoads = 0;
 
@@ -196,11 +196,13 @@ describe('telemetry', () => {
         key: 'phc_test_key_123',
         options: {
           api_host: DEFAULT_POSTHOG_HOST,
-          autocapture: true,
-          capture_pageview: true,
-          capture_pageleave: true,
+          autocapture: false,
+          capture_pageview: false,
+          capture_pageleave: false,
           enable_heatmaps: false,
           disable_session_recording: true,
+          persistence: 'memory',
+          person_profiles: 'never',
           capture_exceptions: {
             capture_unhandled_errors: true,
             capture_unhandled_rejections: true,
@@ -211,26 +213,55 @@ describe('telemetry', () => {
     ]);
   });
 
-  test('initTelemetry enables PostHog replay and heatmaps only when posthogEnableReplay is true', async () => {
-    const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
+  test('initTelemetry skips Sentry loading and initialization when usage signals are disabled or DNT/GPC is active', async () => {
+    let sentryLoads = 0;
+    let sentryInitCalls = 0;
+    const loadSentry = async () => {
+      sentryLoads += 1;
+      return {
+        init: () => {
+          sentryInitCalls += 1;
+        },
+      };
+    };
 
-    const result = await initTelemetry(
-      {
-        posthogKey: 'phc_replay_key',
-        posthogEnableReplay: true,
-      },
-      {
-        loadPostHog: async () => ({
-          init: (key, options) => {
-            posthogCalls.push({ key, options });
-          },
-        }),
-      },
+    // Stored opt-out
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    const storedOptOut = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      { loadSentry },
     );
+    assert.deepEqual(storedOptOut, { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+    assert.equal(sentryInitCalls, 0);
 
-    assert.deepEqual(result, { sentry: false, posthog: true });
-    assert.equal(posthogCalls[0]?.options?.enable_heatmaps, true);
-    assert.equal(posthogCalls[0]?.options?.disable_session_recording, false);
+    // Browser Do Not Track
+    resetTelemetryStateForTests();
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'on');
+    setNavigator({ doNotTrack: '1' });
+    const dntResult = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      { loadSentry },
+    );
+    assert.deepEqual(dntResult, { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+
+    // Browser Global Privacy Control
+    resetTelemetryStateForTests();
+    setNavigator({ globalPrivacyControl: true });
+    const gpcResult = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      { loadSentry },
+    );
+    assert.deepEqual(gpcResult, { sentry: false, posthog: false });
+    assert.equal(sentryLoads, 0);
+
+    // Opting back in lazily initializes Sentry once DNT/GPC is clear
+    setNavigator({});
+    setUsageSignalsEnabled(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sentryLoads, 1);
+    assert.equal(sentryInitCalls, 1);
   });
 
   test('initTelemetry initializes both Sentry and PostHog with custom host and stays idempotent', async () => {
@@ -342,12 +373,10 @@ describe('telemetry', () => {
     assert.equal(posthogLoads, 0);
   });
 
-  test('runtime privacy toggle opts PostHog out immediately and resumes cleanly on opt-in', async () => {
+  test('runtime privacy toggle opts PostHog out immediately and resumes cleanly on opt-in without session recording calls', async () => {
     const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     let optOutCalls = 0;
     let optInCalls = 0;
-    let stopRecordingCalls = 0;
-    let startRecordingCalls = 0;
 
     const initResult = await initTelemetry(
       { posthogKey: 'phc_runtime_key', posthogHost: 'https://eu.i.posthog.com' },
@@ -363,12 +392,6 @@ describe('telemetry', () => {
           opt_in_capturing: () => {
             optInCalls += 1;
           },
-          stopSessionRecording: () => {
-            stopRecordingCalls += 1;
-          },
-          startSessionRecording: () => {
-            startRecordingCalls += 1;
-          },
         }),
       },
     );
@@ -381,47 +404,17 @@ describe('telemetry', () => {
     // Toggle OFF at runtime
     setUsageSignalsEnabled(false);
     assert.equal(optOutCalls, 1);
-    assert.equal(stopRecordingCalls, 1);
 
     captureEvent('all_data_cleared');
     assert.equal(captured.length, 1);
 
-    // Toggle back ON at runtime (replay is off by default, so startSessionRecording stays skipped)
+    // Toggle back ON at runtime
     setUsageSignalsEnabled(true);
     assert.equal(optInCalls, 1);
-    assert.equal(startRecordingCalls, 0);
 
     captureEvent('campaign_backup_exported');
     assert.equal(captured.length, 2);
     assert.deepEqual(captured[1], { event: 'campaign_backup_exported', properties: undefined });
-  });
-
-  test('runtime privacy toggle restarts session recording on opt-in when posthogEnableReplay is enabled', async () => {
-    let stopRecordingCalls = 0;
-    let startRecordingCalls = 0;
-
-    await initTelemetry(
-      { posthogKey: 'phc_replay_toggle', posthogEnableReplay: true },
-      {
-        loadPostHog: async () => ({
-          init: () => {},
-          opt_out_capturing: () => {},
-          opt_in_capturing: () => {},
-          stopSessionRecording: () => {
-            stopRecordingCalls += 1;
-          },
-          startSessionRecording: () => {
-            startRecordingCalls += 1;
-          },
-        }),
-      },
-    );
-
-    setUsageSignalsEnabled(false);
-    assert.equal(stopRecordingCalls, 1);
-
-    setUsageSignalsEnabled(true);
-    assert.equal(startRecordingCalls, 1);
   });
 
   test('runtime opt-in lazily initializes PostHog when user started opted out, unless DNT/GPC is active', async () => {
@@ -483,6 +476,7 @@ describe('telemetry', () => {
 
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]@sentry\/react['"]/m);
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js/m);
+    assert.doesNotMatch(telemetrySource, /startSessionRecording|stopSessionRecording/);
     assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
     assert.match(telemetrySource, /import\(['"]posthog-js\/dist\/module\.no-external['"]\)/);
 

@@ -31,12 +31,33 @@ file name, club, date, player or save payload.
   agent, referrer, route with a query string or timestamp from the browser.
   The host still sees the connection, as any web server does; that address is
   not copied into the event or the app's log line.
-- No third-party analytics, advertising or tracking script.
+- No session recordings, heatmaps, DOM autocapture, person profiles, or
+  advertising scripts.
 
-The existing error report is separate. It is redacted before it leaves the
-browser and again on the server; it now adds the current section name (for
-example `matches`) so an error can be placed on a screen without collecting the
-screen's data. See `docs/security-review.md`.
+## Optional cookieless PostHog and Sentry (when configured)
+
+Builds that configure `VITE_POSTHOG_KEY` or `VITE_SENTRY_DSN` dynamically load
+optional third-party telemetry in `src/utils/telemetry.ts` only while
+`isUsageSignalsEnabled()` is `true`:
+
+- **PostHog (`VITE_POSTHOG_KEY`):** initialized strictly cookieless and
+  memory-only (`persistence: 'memory'`, `person_profiles: 'never'`,
+  `autocapture: false`, `capture_pageview: false`, `capture_pageleave: false`,
+  `enable_heatmaps: false`, `disable_session_recording: true`) via the
+  no-external bundle (`posthog-js/dist/module.no-external`). Only explicit
+  allowlisted events passed to `captureEvent()` are sent, and toggling Usage
+  signals off immediately calls `posthog.opt_out_capturing()`.
+- **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
+  gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
+  DNT/GPC is active, Sentry is never loaded or initialized.
+
+Unconfigured builds (when both `VITE_*` variables are unset) perform zero
+third-party imports and zero network requests.
+
+The existing first-party error report is separate. It is redacted before it
+leaves the browser and again on the server; it adds the current section name
+(for example `matches`) so an error can be placed on a screen without
+collecting the screen's data. See `docs/security-review.md`.
 
 ## How it is sent
 
@@ -86,14 +107,16 @@ off automatically when the browser sends either:
 
 The user can also turn them off on the device:
 
-- mobile: More sheet → Privacy → Usage signals;
-- desktop: Command palette (Ctrl/Cmd+K) → “Usage signals: On” → select it.
+- desktop: **Privacy** button in the top header → **Usage signals** switch, or
+  Command palette (`Ctrl/Cmd+K`) → “Usage signals: On” → select it;
+- mobile: **More** sheet → **Privacy** row → **Usage signals** switch.
 
 The choice is stored in `localStorage` under `fm27_usage_signals_v1`. Turning it
-off clears anything already queued and sends nothing further. Because the
-preference is local, it is per browser profile and survives a reload. Clearing
-site data turns the signal back on unless the browser also sends a privacy
-signal.
+off clears anything already queued, calls `posthog.opt_out_capturing()` when
+PostHog is active, halts optional Sentry and PostHog initialization, and sends
+nothing further. Because the preference is local, it is per browser profile and
+survives a reload. Clearing site data turns the signal back on unless the
+browser also sends a privacy signal.
 
 ## Files and tests
 
@@ -101,12 +124,21 @@ signal.
 - `src/utils/usageSignals.ts` — the queue, sender, preference and lifecycle.
 - `src/utils/usageSignals.test.ts` — allow list, opt-out, DNT/GPC, batching,
   queue clearing and subscriber notification.
+- `src/utils/telemetry.ts` — cookieless memory-only PostHog initialization and
+  opt-out-gated Sentry initialization.
+- `src/utils/telemetry.test.ts` — PostHog cookieless options and Sentry opt-out
+  gating tests.
+- `src/utils/privacyCopy.ts` — centralized plain-language privacy disclosure
+  copy shared across desktop and mobile surfaces.
 - `server/usageSignals.ts` — server validation, redaction by omission, logging
   and aggregate counters.
 - `server/usageSignals.test.ts` — unknown fields and values are rejected.
 - `server/routes.test.ts` — endpoint contract and aggregate-only summary.
-- `src/components/MobileMoreSheet.tsx` — the on/off switch.
-- `src/components/CommandPaletteModal.tsx` — the desktop switch.
+- `src/components/shell/AppHeader.tsx` — persistent desktop Privacy button and
+  popover.
+- `src/components/MobileMoreSheet.tsx` — visible mobile Privacy status and
+  on/off switch.
+- `src/components/CommandPaletteModal.tsx` — Command Palette switch.
 - `src/utils/errorReport.ts` — adds the current section to an error report.
 
 The unit tests are in the normal suite, so `npm test` and

@@ -26,7 +26,8 @@ import {
   buildStaffSearchKeywords,
   rankPaletteItems,
 } from '../utils/paletteSearch';
-import { trackFeatureOpen } from '../utils/usageSignals';
+import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
 
 export type CommandTabId =
@@ -255,13 +256,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {
         id: 'settings-usage-signals',
         category: 'Settings',
-        title: usageSignalsEnabled ? 'Usage signals: On' : 'Usage signals: Off',
-        subtitle: usageSignalsEnabled
-          ? 'Only section and feature names are sent. Tap to turn usage signals off.'
-          : 'Usage signals are off on this device. Tap to turn them on.',
+        title: hasPrivacyOptOutSignal()
+          ? 'Usage signals: Paused (DNT/GPC)'
+          : usageSignalsEnabled
+            ? 'Usage signals: On'
+            : 'Usage signals: Off',
+        subtitle: hasPrivacyOptOutSignal()
+          ? PRIVACY_COPY.commandPaletteBrowserOptOutSubtitle
+          : usageSignalsEnabled
+            ? PRIVACY_COPY.commandPaletteOnSubtitle
+            : PRIVACY_COPY.commandPaletteOffSubtitle,
         badge: 'Privacy',
         onSelect: () => {
-          onToggleUsageSignals();
+          if (!hasPrivacyOptOutSignal()) {
+            onToggleUsageSignals();
+          }
           onClose();
         },
       },

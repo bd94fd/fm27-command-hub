@@ -72,6 +72,8 @@ export interface PopoverDocumentLike {
 
 export interface AttachPopoverFocusOptions {
   isNarrow: boolean;
+  /** Whether Tab and focusin should be trapped inside the popover panel (defaults to `isNarrow`). */
+  trapFocus?: boolean;
   autoFocus?: boolean;
   getPanel: () => PopoverElementLike | null;
   getTrigger: () => PopoverElementLike | null;
@@ -100,6 +102,7 @@ export function focusPopoverPanel(panel: PopoverElementLike | null): boolean {
  */
 export function attachPopoverFocusManagement({
   isNarrow,
+  trapFocus = isNarrow,
   autoFocus = true,
   getPanel,
   getTrigger,
@@ -149,7 +152,7 @@ export function attachPopoverFocusManagement({
       onClose();
       return;
     }
-    if (isNarrow && event.key === 'Tab') {
+    if (trapFocus && event.key === 'Tab') {
       trapTabKey(event, getPanel(), doc.activeElement);
     }
   };
@@ -177,7 +180,7 @@ export function attachPopoverFocusManagement({
       panelHadFocus = true;
       return;
     }
-    if (isNarrow && target !== doc.body) {
+    if (trapFocus && target !== doc.body) {
       focusInitial();
     }
   };
