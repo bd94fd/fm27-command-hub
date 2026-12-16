@@ -36,7 +36,7 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
-  assert.equal(workflowFiles.length, 5, 'Expected all 5 GitHub Actions workflows');
+  assert.equal(workflowFiles.length, 6, 'Expected all 6 GitHub Actions workflows');
 
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));
@@ -91,5 +91,43 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
     ci,
     /FM27_REQUIRE_FMSAVE:\s*['"]?1['"]?/,
     '.github/workflows/ci.yml verify job must enforce FM27_REQUIRE_FMSAVE=1',
+  );
+});
+
+test('auto-merge workflow safely enables squash auto-merge on non-draft same-repo PRs targeting main', () => {
+  const workflow = read('.github/workflows/auto-merge.yml');
+
+  assert.match(workflow, /pull_request:/, 'auto-merge.yml must trigger on pull_request');
+  assert.match(workflow, /branches:\s*\[main\]/, 'auto-merge.yml must target main');
+  assert.match(
+    workflow,
+    /types:\s*\[opened,\s*reopened,\s*ready_for_review\]/,
+    'auto-merge.yml must trigger on opened, reopened, and ready_for_review',
+  );
+  assert.match(workflow, /contents:\s*write/, 'auto-merge.yml must declare contents: write');
+  assert.match(
+    workflow,
+    /pull-requests:\s*write/,
+    'auto-merge.yml must declare pull-requests: write',
+  );
+  assert.match(
+    workflow,
+    /!github\.event\.pull_request\.draft\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository/,
+    'auto-merge.yml must guard against draft and fork pull requests',
+  );
+  assert.match(
+    workflow,
+    /GH_TOKEN:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/,
+    'auto-merge.yml must pass GITHUB_TOKEN via GH_TOKEN env var',
+  );
+  assert.match(
+    workflow,
+    /PR_URL:\s*\$\{\{\s*github\.event\.pull_request\.html_url\s*\}\}/,
+    'auto-merge.yml must pass PR URL via PR_URL env var',
+  );
+  assert.match(
+    workflow,
+    /run:\s*gh pr merge "\$PR_URL" --auto --squash/,
+    'auto-merge.yml must enable squash auto-merge using the PR_URL env var',
   );
 });
