@@ -18,6 +18,8 @@ export interface MobileSectionBannerProps {
   onBack: () => void;
   rightSlot?: React.ReactNode;
   headingLevel?: SectionHeadingLevel;
+  /** Omit default card chrome and padding when embedded inside a padded header container. */
+  flush?: boolean;
   className?: string;
 }
 
@@ -27,12 +29,17 @@ export function MobileSectionBanner({
   onBack,
   rightSlot,
   headingLevel = 1,
+  flush = false,
   className = '',
 }: MobileSectionBannerProps) {
+  const surfaceCls = flush
+    ? ''
+    : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5';
+
   return (
     <div
       data-mobile-section-banner="true"
-      className={`desktop-shell:hidden flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 ${className}`.trim()}
+      className={`desktop-shell:hidden flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 ${surfaceCls} ${className}`.trim()}
     >
       <div className="flex items-center gap-2 min-w-0">
         <button
@@ -47,12 +54,12 @@ export function MobileSectionBanner({
         <SectionHeading
           level={headingLevel}
           scale="page"
-          className="text-slate-900 dark:text-white truncate"
+          className="text-slate-900 dark:text-white whitespace-nowrap"
         >
           {title}
         </SectionHeading>
       </div>
-      {rightSlot && <div className="flex items-center gap-1.5 shrink-0">{rightSlot}</div>}
+      {rightSlot && <div className="flex items-center gap-1.5 shrink-0 ml-auto">{rightSlot}</div>}
     </div>
   );
 }

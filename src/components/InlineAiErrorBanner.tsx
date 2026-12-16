@@ -60,7 +60,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
       severity="error"
       className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-red-500/35 bg-red-50 dark:bg-red-950/35 px-3.5 py-3 text-xs ${className}`.trim()}
       bodyClassName="flex items-start gap-2.5 min-w-0 flex-1"
-      actionsClassName="flex flex-wrap sm:flex-nowrap shrink-0 items-center gap-2 ml-auto self-end sm:self-center"
+      actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
       icon={
         <AlertCircle
           className="h-4 w-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400"
@@ -78,7 +78,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 type="button"
                 aria-expanded={showTechnicalDetails}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 type-meta font-medium text-red-800 dark:text-red-300 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
+                className="min-h-[44px] sm:min-h-[36px] compact-shell:min-h-[44px] inline-flex items-center gap-1 type-meta font-medium text-red-800 dark:text-red-300 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
               >
                 <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
                 {showTechnicalDetails ? (
@@ -104,7 +104,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
               type="button"
               disabled={retryDisabled}
               onClick={onRetry}
-              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+              className="min-h-[44px] sm:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-normal text-center shadow-sm"
             >
               {retryLabel}
             </button>
@@ -113,7 +113,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
             type="button"
             aria-label={dismissLabel}
             onClick={onDismiss}
-            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg text-red-700 dark:text-red-300 hover:bg-red-500/15 dark:hover:bg-red-900/50 hover:text-red-900 dark:hover:text-red-100 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-red-700 dark:text-red-300 hover:bg-red-500/15 dark:hover:bg-red-900/50 hover:text-red-900 dark:hover:text-red-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

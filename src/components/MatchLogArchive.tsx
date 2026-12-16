@@ -15,6 +15,7 @@ import {
   PARTIAL_IMPORT_EMPTY_STATES,
   type ImportCoverage,
 } from '../utils/emptyStateCopy';
+import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
 import { buildMatchMomentumSummary, buildSeasonChronicle } from '../utils/seasonInsights';
@@ -503,8 +504,28 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
 
   const leagueOnlyCountInSeason = seasonBucketCounts.league;
 
+  const mobileSummaryTitle = `${wins}W-${draws}D-${losses}L · ${ppg.toFixed(2)} PPG · ${activeScopeLabel}`;
+
   const matchesHeader = (
     <div className="space-y-2">
+      {matches.length >= 2 && (
+        <MobileSubTabBar
+          idPrefix="matches-views"
+          ariaLabel="Matches views"
+          layout="grid2"
+          activeId={mobileSection}
+          onChange={(next) => {
+            setMobileSection(next);
+            setShowMobileSummary(false);
+          }}
+          className="desktop-shell:hidden"
+          items={[
+            { id: 'matches', label: `Matches (${filteredMatches.length})` },
+            { id: 'trends', label: 'Trends & xG' },
+          ]}
+        />
+      )}
+
       {matches.length > 0 && (
         <div
           data-surface="recessed"
@@ -513,6 +534,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           <MobileSummaryBar
             expanded={showMobileSummary}
             onToggle={() => setShowMobileSummary((prev) => !prev)}
+            summaryTitle={mobileSummaryTitle}
             summaryContent={
               <>
                 <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
@@ -703,37 +725,6 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           </div>
         </div>
       )}
-
-      {matches.length >= 2 && (
-        <div
-          role="group"
-          aria-label="Matches view mode"
-          className="desktop-shell:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
-        >
-          <ToggleButton
-            pressed={mobileSection === 'matches'}
-            onClick={() => setMobileSection('matches')}
-            className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              mobileSection === 'matches'
-                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                : 'text-slate-600 dark:text-slate-400 border border-transparent'
-            }`}
-          >
-            Matches ({filteredMatches.length})
-          </ToggleButton>
-          <ToggleButton
-            pressed={mobileSection === 'trends'}
-            onClick={() => setMobileSection('trends')}
-            className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              mobileSection === 'trends'
-                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
-                : 'text-slate-600 dark:text-slate-400 border border-transparent'
-            }`}
-          >
-            Trends &amp; xG
-          </ToggleButton>
-        </div>
-      )}
     </div>
   );
 
@@ -851,7 +842,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             key={opt.id}
                             pressed={chronicleScope === opt.id}
                             onClick={() => setChronicleScope(opt.id)}
-                            className={`inline-flex items-center justify-center min-h-[36px] desktop-shell:min-h-[26px] px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
+                            className={`inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[26px] px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
                                 ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -954,7 +945,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={s}
                     pressed={activeSeason === s}
                     onClick={() => setSelectedSeason(s)}
-                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === s
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -968,7 +959,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   <ToggleButton
                     pressed={activeSeason === 'ALL'}
                     onClick={() => setSelectedSeason('ALL')}
-                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === 'ALL'
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1007,9 +998,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={c.id}
                     pressed={activeCompFilter === c.id}
                     onClick={() => setCompFilter(c.id)}
-                    className={`min-h-[36px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeCompFilter === c.id
-                        ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >

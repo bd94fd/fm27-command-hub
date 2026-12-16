@@ -255,7 +255,7 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
   assert.match(paletteOnHtml, /Developer diagnostics: On/);
 });
 
-test('R185: Today mobile admin tiles show Tactics routing to tactics tab with live formation headline when loaded', () => {
+test('R246: Today mobile admin tiles show Analyst routing to sync/analyst without duplicating primary Tactics tab', () => {
   const tiles = buildTodayAdminTiles({
     hasSave: true,
     hydrated: {
@@ -266,13 +266,17 @@ test('R185: Today mobile admin tiles show Tactics routing to tactics tab with li
     matches: [],
     balance: '£1.2M',
   });
-  const tacticsTile = tiles.find((tile) => tile.id === 'tactics');
-  assert.ok(tacticsTile);
-  assert.equal(tacticsTile.label, 'Tactics');
-  assert.equal(tacticsTile.tab, 'tactics');
-  assert.equal(tacticsTile.hubPanel, undefined);
-  assert.equal(tacticsTile.headline, '4-3-3 DM Wide');
-  assert.equal(tacticsTile.sublabel, '11 starters · 0 injured');
+  const analystTile = tiles.find((tile) => tile.id === 'analyst');
+  assert.ok(analystTile);
+  assert.equal(analystTile.label, 'Analyst');
+  assert.equal(analystTile.tab, 'sync');
+  assert.equal(analystTile.hubPanel, 'analyst');
+  assert.equal(analystTile.headline, 'AI Analyst');
+  assert.equal(analystTile.sublabel, '4-3-3 DM Wide · Ask AI');
+  assert.equal(
+    tiles.some((tile) => tile.tab === 'tactics'),
+    false,
+  );
 });
 
 test('R185: diagnostic surfaces and calibration lab remain strictly gated behind developerDiagnosticsEnabled', () => {

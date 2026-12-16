@@ -70,9 +70,16 @@ test('R128 + R185: TacticalWarRoom renders the 3-tab bar directly on mobile and 
   assert.doesNotMatch(main, /aria-label="Matchday views"/);
   assert.doesNotMatch(main, /Prep &amp; Set Pieces/);
 
-  // TacticalWarRoom renders Pitch XI, Match Prep, and Set Pieces on both mobile and desktop
-  assert.match(warRoom, /grid grid-cols-3/);
+  // TacticalWarRoom renders Pitch XI, Match Prep, and Set Pieces via MobileSubTabBar (grid3)
+  assert.match(warRoom, /<MobileSubTabBar[\s\S]*?ariaLabel="Tactics views"[\s\S]*?layout="grid3"/);
   assert.match(warRoom, /ariaLabel:\s*'Tactics views'/);
+
+  // MatchLogArchive places MobileSubTabBar (grid2) before MobileSummaryBar
+  const subTabIdx = matchArchive.indexOf('<MobileSubTabBar');
+  const summaryIdx = matchArchive.indexOf('<MobileSummaryBar');
+  assert.ok(subTabIdx !== -1 && summaryIdx !== -1 && subTabIdx < summaryIdx);
+  assert.match(matchArchive, /layout="grid2"/);
+  assert.match(matchArchive, /summaryTitle=/);
 
   // Touchline View replaces MatchPrepCard rather than stacking both (and stays mounted via CSS while active)
   assert.match(

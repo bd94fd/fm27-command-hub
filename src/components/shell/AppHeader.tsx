@@ -219,7 +219,7 @@ export function AppHeader({
         }`}
       >
         <div
-          className="flex items-center justify-between gap-x-2 sm:gap-x-4 pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-1.5 sm:pb-3"
+          className="flex items-center justify-between gap-x-1 min-[360px]:gap-x-2 sm:gap-x-4 pl-[calc(0.375rem+env(safe-area-inset-left,0px))] pr-[calc(0.375rem+env(safe-area-inset-right,0px))] min-[360px]:pl-[calc(0.625rem+env(safe-area-inset-left,0px))] min-[360px]:pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-1.5 sm:pb-3"
           style={{
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
@@ -247,7 +247,7 @@ export function AppHeader({
               }}
               className="min-h-[44px] desktop-shell:min-h-[36px] flex items-center text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0 flex-1 desktop-shell:flex-initial"
             >
-              <span className="truncate font-display text-sm sm:text-lg font-bold tracking-tight">
+              <span className="truncate font-display text-xs min-[360px]:text-sm sm:text-lg font-bold tracking-tight">
                 {clubName}
               </span>
             </a>
@@ -286,7 +286,7 @@ export function AppHeader({
           </nav>
 
           {/* Actions: Mobile stays uncluttered (1-Tap Sync .fm + Quick Search); KB/Backup/Restore/Reset move to More sheet on mobile */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 min-[360px]:gap-2 shrink-0">
             <input
               ref={quickFmInputRef}
               id="header-quick-fm-upload"
@@ -355,13 +355,16 @@ export function AppHeader({
               onClick={() => onOpenMobileSection('sync', 'analyst')}
               aria-label="Ask AI Analyst"
               aria-current={activeMobileSectionId === 'analyst' ? 'page' : undefined}
-              className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`desktop-shell:hidden inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 min-[360px]:px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 activeMobileSectionId === 'analyst'
                   ? 'bg-emerald-700 text-white dark:bg-emerald-400 dark:text-slate-950 ring-2 ring-emerald-400/50'
                   : 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 shadow-xs shadow-emerald-500/20'
               }`}
             >
-              <MessageSquare aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <MessageSquare
+                aria-hidden="true"
+                className="hidden min-[360px]:block w-3.5 h-3.5 shrink-0"
+              />
               <span>Ask</span>
             </button>
 

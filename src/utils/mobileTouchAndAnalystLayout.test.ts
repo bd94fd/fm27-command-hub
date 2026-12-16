@@ -136,3 +136,56 @@ test('R239: mobile onboarding banner stacks vertically without truncating copy a
   assert.match(headerSrc, /id="header-quick-fm-upload"[\s\S]{0,200}accept=\{FM_IMPORT_ACCEPT\}/);
   assert.match(headerSrc, /Import \.fm save or squad view/);
 });
+
+test('R246: MobileSectionBanner, AnalystLevelPicker, and AppHeader prevent sub-360px truncation and preserve 44px touch targets', () => {
+  const banner = readSrc('src/components/mobile/MobileSectionBanner.tsx');
+  assert.match(banner, /flush\?: boolean/);
+  assert.match(banner, /flex-wrap/);
+  assert.doesNotMatch(banner, /<SectionHeading[^>]*truncate/);
+
+  const levelPicker = readSrc('src/components/analyst/AnalystLevelPicker.tsx');
+  assert.match(levelPicker, /hidden sm:inline/);
+  assert.match(levelPicker, /min-h-\[44px\]/);
+
+  const header = readSrc('src/components/shell/AppHeader.tsx');
+  assert.match(header, /text-xs min-\[360px\]:text-sm sm:text-lg/);
+  assert.match(header, /hidden min-\[360px\]:block/);
+  assert.match(header, /px-2 min-\[360px\]:px-2\.5/);
+});
+
+test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad toolbar stacks cleanly on < sm', () => {
+  const lensPicker = readSrc('src/components/mobile/MobileViewLensPicker.tsx');
+  assert.match(lensPicker, /MobileSheetFrame/);
+  assert.match(lensPicker, /useAnchoredPopover/);
+  assert.match(lensPicker, /SectionHeading/);
+  assert.match(lensPicker, /min-h-\[44px\]/);
+
+  const analyticsView = readSrc('src/components/squad/SquadAnalyticsView.tsx');
+  assert.match(analyticsView, /<MobileViewLensPicker\b/);
+  assert.doesNotMatch(analyticsView, /useRovingTablist/);
+
+  const compareView = readSrc('src/components/squad/SquadCompareView.tsx');
+  assert.match(compareView, /<MobileViewLensPicker\b/);
+  assert.match(compareView, /hidden md:grid grid-cols-3/);
+
+  const pitchBuilder = readSrc('src/components/InteractivePitchBuilder.tsx');
+  assert.match(pitchBuilder, /<MobileViewLensPicker\b/);
+  assert.match(pitchBuilder, /hidden md:grid grid-cols-4/);
+
+  const squadTable = readSrc('src/components/SquadAnalyticsTable.tsx');
+  assert.match(squadTable, /layout="wrap"/);
+
+  const squadToolbar = readSrc('src/components/squad/SquadListToolbar.tsx');
+  assert.match(squadToolbar, /flex-col gap-2 sm:flex-row/);
+  assert.match(squadToolbar, /min-w-40/);
+  assert.match(squadToolbar, /min-h-11/);
+
+  const compactToolbar = readSrc('src/components/CompactListToolbar.tsx');
+  assert.match(compactToolbar, /min-h-\[44px\]/);
+
+  const matchArchive = readSrc('src/components/MatchLogArchive.tsx');
+  assert.doesNotMatch(matchArchive, /bg-sky-500\/20 text-sky-300 border-sky-500\/40/);
+
+  const staffDir = readSrc('src/components/StaffDirectory.tsx');
+  assert.doesNotMatch(staffDir, /accent="sky"/);
+});

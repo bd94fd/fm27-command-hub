@@ -202,4 +202,12 @@ test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px deskto
   assert.match(workspaceSrc, /<InlineAiErrorBanner/);
   assert.match(matchCardSrc, /<InlineAiErrorBanner/);
   assert.match(journeySrc, /<InlineAiErrorBanner/);
+
+  // R246: actions container wraps cleanly inside 320px viewports without unprefixed shrink-0
+  assert.match(bannerSrc, /actionsClassName="[^"]*w-full sm:w-auto sm:shrink-0/);
+  assert.doesNotMatch(bannerSrc, /actionsClassName="[^"]*(?<![a-z]:)shrink-0/);
+  assert.match(bannerSrc, /compact-shell:min-h-\[44px\]/);
+  assert.match(workspaceSrc, /Decode on this device/);
+  assert.match(workspaceSrc, /Try Fast Sync/);
+  assert.match(workspaceSrc, /compact-shell:min-h-\[44px\]/);
 });

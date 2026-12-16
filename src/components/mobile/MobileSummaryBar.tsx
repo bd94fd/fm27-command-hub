@@ -16,6 +16,7 @@ export type MobileSummaryHideAt = 'md' | 'lg' | 'none';
 
 export interface MobileSummaryBarProps {
   summaryContent: React.ReactNode;
+  summaryTitle?: string;
   expanded: boolean;
   onToggle: () => void;
   tone?: MobileSummaryTone;
@@ -42,6 +43,7 @@ const TONE_CLASSES: Record<MobileSummaryTone, string> = {
 
 export function MobileSummaryBar({
   summaryContent,
+  summaryTitle,
   expanded,
   onToggle,
   tone = 'neutral',
@@ -57,7 +59,9 @@ export function MobileSummaryBar({
       aria-label={ariaLabel}
       className={`${HIDE_AT_CLASSES[hideAt]} w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
-      <span className="flex items-center gap-1.5 min-w-0 truncate">{summaryContent}</span>
+      <span title={summaryTitle} className="flex items-center gap-1.5 min-w-0 truncate">
+        {summaryContent}
+      </span>
       <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-700 dark:text-emerald-300">
         {expanded ? 'Hide' : 'Summary'}
         {expanded ? (

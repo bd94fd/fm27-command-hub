@@ -24,8 +24,8 @@ export interface MobileSubTabBarProps<T extends string = string> {
   ariaLabel: string;
   /** Optional deterministic prefix so parent panel containers can share matching IDs. */
   idPrefix?: string;
-  /** 'scroll' = horizontal scrollable pill strip (default); 'grid3' = equal 3-column bar on mobile. */
-  layout?: 'scroll' | 'grid3';
+  /** 'scroll' = horizontal scrollable pill strip (default); 'grid2'/'grid3' = equal-column bar; 'wrap' = wrapping pills with zero horizontal clipping. */
+  layout?: 'scroll' | 'grid2' | 'grid3' | 'wrap';
   /** Optional extra container classes (e.g. responsive visibility or order classes). */
   className?: string;
 }
@@ -49,10 +49,15 @@ export function MobileSubTabBar<T extends string = string>({
     idPrefix,
   });
 
+  const isGridLayout = layout === 'grid2' || layout === 'grid3';
   const containerCls =
-    layout === 'grid3'
-      ? 'grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-      : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
+    layout === 'grid2'
+      ? 'grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+      : layout === 'grid3'
+        ? 'grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+        : layout === 'wrap'
+          ? 'flex flex-wrap gap-1.5'
+          : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
 
   return (
     <div
@@ -72,7 +77,7 @@ export function MobileSubTabBar<T extends string = string>({
             aria-selected={isActive}
             data-active-chip={isActive ? 'true' : undefined}
             className={`${
-              layout === 'grid3' ? 'min-w-0 px-2' : 'shrink-0 px-3'
+              isGridLayout ? 'min-w-0 px-2' : 'shrink-0 px-3'
             } inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'

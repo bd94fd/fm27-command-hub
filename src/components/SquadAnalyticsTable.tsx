@@ -630,6 +630,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       <MobileSubTabBar
         idPrefix="squad-views"
         ariaLabel="Squad views"
+        layout="wrap"
         activeId={viewMode}
         onChange={setViewMode}
         items={[

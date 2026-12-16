@@ -104,7 +104,7 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(emptyTiles.length, 4);
   assert.deepEqual(
     emptyTiles.map((t) => t.id),
-    ['finances', 'staff', 'journey', 'tactics'],
+    ['finances', 'staff', 'journey', 'analyst'],
   );
   for (const tile of emptyTiles) {
     assert.equal(tile.headline, '--');
@@ -162,11 +162,12 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(populatedTiles[1].headline, '1 staff');
   assert.equal(populatedTiles[2].headline, '1W-1D-0L');
   assert.match(populatedTiles[2].sublabel, /2\.00 PPG/);
-  assert.equal(populatedTiles[3].id, 'tactics');
-  assert.equal(populatedTiles[3].label, 'Tactics');
-  assert.equal(populatedTiles[3].tab, 'tactics');
-  assert.equal(populatedTiles[3].headline, 'Tactical Plan');
-  assert.equal(populatedTiles[3].sublabel, 'Formation, roles & prep');
+  assert.equal(populatedTiles[3].id, 'analyst');
+  assert.equal(populatedTiles[3].label, 'Analyst');
+  assert.equal(populatedTiles[3].tab, 'sync');
+  assert.equal(populatedTiles[3].hubPanel, 'analyst');
+  assert.equal(populatedTiles[3].headline, 'AI Analyst');
+  assert.equal(populatedTiles[3].sublabel, 'Tactics, squad & match AI');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
   assert.match(header, /grid grid-cols-5/);

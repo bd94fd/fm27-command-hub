@@ -5,6 +5,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
+import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
 import {
@@ -1133,6 +1134,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })}
           </div>
 
+          {/* Compact Mobile Pitch Lens Picker (replaces lens radiogroup on < md) */}
+          <MobileViewLensPicker
+            options={pitchLensTabs}
+            activeId={pitchLens}
+            onChange={setPitchLens}
+            prefix="Lens"
+            dialogTitle="Pitch View Lens"
+            dialogSubtitle="Switch pitch overlay without leaving your XI."
+            className="md:hidden"
+          />
+
           {/* Setup Drawer Toggle (collapsed by default on all viewports) */}
           <button
             type="button"
@@ -1609,12 +1621,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2">
-          {/* 4-Mode Semantic Pitch Lens Radiogroup directly above the grass */}
+          {/* 4-Mode Semantic Pitch Lens Radiogroup directly above the grass (md+ desktop; mobile uses toolbar MobileViewLensPicker) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 sm:flex-initial sm:min-w-[280px]"
+              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 sm:flex-initial sm:min-w-[280px]"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;
