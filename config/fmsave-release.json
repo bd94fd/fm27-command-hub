@@ -1,0 +1,7 @@
+{
+  "fmsaveVersion": "0.18.5",
+  "verifiedFm27Patch": "27.1.1",
+  "testedFmsaveRange": "0.18.0 - 0.18.5",
+  "wheelFilename": "fmsave-0.18.5-py3-none-any.whl",
+  "verifiedBuilds": ["27.1.1+2511875", "27.1.0+2505117"]
+}

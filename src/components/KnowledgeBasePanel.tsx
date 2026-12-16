@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  ExternalLink,
+  RotateCcw,
   Search,
   ShieldCheck,
   Users,
@@ -12,11 +14,20 @@ import {
 import {
   FM27_KNOWLEDGE_BASE,
   FM27_ROLE_CATALOG,
+  KNOWLEDGE_CATEGORIES,
   KnowledgeCategory,
   searchFm27KnowledgeBase,
+  VERIFICATION_TIERS,
+  VerificationTier,
   verifyFm27Accuracy,
 } from '../data/fm27KnowledgeBase';
 import { PlayerRecord } from '../types/fm27';
+import {
+  isBuildAtOrAfter,
+  resolveSaveCompatibility,
+  type SaveCompatibilityMetaInput,
+  type SaveCompatibilityResolution,
+} from '../utils/fm27SaveCompatibility';
 import { rankSquadForFm27Role } from '../utils/fm27RoleMatcher';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { useCurrency } from '../context/CurrencyContext';
@@ -37,21 +48,41 @@ interface KnowledgeBasePanelProps {
   onClose: () => void;
   players?: PlayerRecord[];
   initialQuery?: string;
+  saveCompatibility?: SaveCompatibilityResolution | null;
+  saveMeta?: SaveCompatibilityMetaInput | null;
 }
 
 type DrawerTab = 'mechanics' | 'roles' | 'playbook';
 
-const CATEGORIES: Array<'All' | KnowledgeCategory> = [
-  'All',
-  'Match Engine & Patch 27.1.0',
-  'Dual-Phase Tactics (IP/OOP)',
-  'Tactical Effectiveness',
-  'Attributes & Engine Metrics',
-  'Training & Fatigue',
-  'Set Pieces',
-  'Recruitment, SCR & Contracts',
-  'Squad Dynamics & Mentoring',
-];
+const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGORIES];
+
+const TIER_META: Record<
+  VerificationTier,
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  'developer-primary': {
+    label: 'Developer Primary',
+    shortLabel: 'Developer Primary',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  },
+  'reproducible-test': {
+    label: 'Reproducible Test',
+    shortLabel: 'Reproducible Test',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+  },
+  'community-benchmark': {
+    label: 'Community Benchmark',
+    shortLabel: 'Community Benchmark',
+    badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+  },
+  'personal-heuristic': {
+    label: 'Personal Heuristic',
+    shortLabel: 'Personal Heuristic',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+  },
+};
+
+const TIER_FILTERS: Array<'All' | VerificationTier> = ['All', ...VERIFICATION_TIERS];
 
 const POSITION_GROUPS: string[] = [
   'All',
@@ -63,13 +94,22 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   onClose,
   players = [],
   initialQuery = '',
+  saveCompatibility = null,
+  saveMeta = null,
 }) => {
   const { currencySymbol } = useCurrency();
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
   const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
+  const [selectedTier, setSelectedTier] = useState<'All' | VerificationTier>('All');
   const [verifyInput, setVerifyInput] = useState('');
   const accuracyCheckerHeadingId = useId();
+
+  const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(() => {
+    if (saveCompatibility) return saveCompatibility;
+    if (saveMeta) return resolveSaveCompatibility(saveMeta);
+    return null;
+  }, [saveCompatibility, saveMeta]);
 
   useEffect(() => {
     if (isOpen) {
@@ -81,6 +121,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         if (initialQuery.trim()) {
           setDrawerTab('mechanics');
           setSelectedCategory('All');
+          setSelectedTier('All');
         }
       }
     }
@@ -95,11 +136,27 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'IP' | 'OOP'>('ALL');
   const [posGroupFilter, setPosGroupFilter] = useState<string>('All');
 
+  const entryById = useMemo(
+    () => new Map(FM27_KNOWLEDGE_BASE.map((entry) => [entry.id, entry])),
+    [],
+  );
+
   const results = useMemo(() => {
-    const base = query.trim() ? searchFm27KnowledgeBase(query, 12) : FM27_KNOWLEDGE_BASE;
-    if (selectedCategory === 'All') return base;
-    return base.filter((e) => e.category === selectedCategory);
-  }, [query, selectedCategory]);
+    const base = query.trim()
+      ? searchFm27KnowledgeBase(query, FM27_KNOWLEDGE_BASE.length)
+      : FM27_KNOWLEDGE_BASE;
+    return base.filter((e) => {
+      if (selectedCategory !== 'All' && e.category !== selectedCategory) return false;
+      if (selectedTier !== 'All' && e.verificationTier !== selectedTier) return false;
+      return true;
+    });
+  }, [query, selectedCategory, selectedTier]);
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setSelectedCategory('All');
+    setSelectedTier('All');
+  };
 
   const filteredRoles = useMemo(() => {
     const q = roleSearch.trim().toLowerCase();
@@ -150,10 +207,12 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               </div>
               <div>
                 <h2 className="text-base font-bold text-white">
-                  FM27 Verified Knowledge Base &amp; Dual-Phase Encyclopedia
+                  FM27 Knowledge Hub &amp; Dual-Phase Encyclopedia
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Patch 27.1.0 mechanics · Pure IP/OOP role catalog (zero legacy duties)
+                  {activeCompatibility
+                    ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalog`
+                    : 'Verified through FM27 27.1.1 · Pure IP/OOP role catalog (zero legacy duties)'}
                 </p>
               </div>
             </div>
@@ -167,7 +226,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           </div>
 
           {/* Drawer Tab Switcher */}
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => setDrawerTab('mechanics')}
@@ -197,12 +256,12 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               onClick={() => setDrawerTab('playbook')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              Playbook v2.0
+              Personal Playbook
             </button>
           </div>
         </div>
@@ -223,7 +282,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.0, corners, SCR, fatigue)…"
+                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.1, corners, SCR, fatigue)…"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   />
                 </div>
@@ -231,6 +290,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   {CATEGORIES.map((cat) => (
                     <button
                       key={cat}
+                      type="button"
                       onClick={() => setSelectedCategory(cat)}
                       className={`rounded-lg px-2.5 py-1 text-micro font-medium transition cursor-pointer ${
                         selectedCategory === cat
@@ -241,6 +301,32 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       {cat}
                     </button>
                   ))}
+                </div>
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Filter by verification tier"
+                >
+                  {TIER_FILTERS.map((tier) => {
+                    const active = selectedTier === tier;
+                    const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => setSelectedTier(tier)}
+                        className={`rounded-lg px-2.5 py-1 text-micro font-medium border transition cursor-pointer ${
+                          active
+                            ? tier === 'All'
+                              ? 'bg-slate-100 text-slate-900 border-white'
+                              : TIER_META[tier].badgeClass
+                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -356,31 +442,110 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Knowledge Entries */}
               <div className="space-y-3">
-                {results.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-emerald-300">
-                        {entry.category}
-                      </span>
-                      <span className="text-micro font-mono text-slate-500">
-                        {entry.patchVerified}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-white">{entry.title}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">{entry.summary}</p>
-                    <ul className="space-y-1 pt-1">
-                      {entry.keyFacts.map((fact, idx) => (
-                        <li key={idx} className="text-xs text-slate-300 flex items-start gap-2">
-                          <span className="text-emerald-400 mt-0.5">•</span>
-                          <span>{fact}</span>
-                        </li>
-                      ))}
-                    </ul>
+                {results.length === 0 ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center space-y-2.5">
+                    <p className="text-sm font-semibold text-white">
+                      No matching FM27 knowledge entries
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Try a broader search term or clear your category and verification tier
+                      filters.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    >
+                      <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                      Reset filters
+                    </button>
                   </div>
-                ))}
+                ) : (
+                  results.map((entry) => {
+                    const tierInfo = TIER_META[entry.verificationTier];
+                    const isDeprecatedForBuild =
+                      entry.status !== 'active' ||
+                      Boolean(
+                        entry.deprecatedInBuild &&
+                        activeCompatibility &&
+                        isBuildAtOrAfter(activeCompatibility, entry.deprecatedInBuild),
+                      );
+                    const replacement = entry.supersededById
+                      ? entryById.get(entry.supersededById)
+                      : null;
+
+                    return (
+                      <div
+                        key={entry.id}
+                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-emerald-300">
+                              {entry.category}
+                            </span>
+                            <span
+                              className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${tierInfo.badgeClass}`}
+                            >
+                              {tierInfo.label}
+                            </span>
+                          </div>
+                          <span className="text-micro font-mono text-slate-400">
+                            v{entry.introducedInBuild}–{entry.lastVerifiedBuild} · Verified{' '}
+                            {entry.verifiedDate}
+                          </span>
+                        </div>
+                        {isDeprecatedForBuild && (
+                          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
+                            <AlertTriangle
+                              aria-hidden="true"
+                              className="h-4 w-4 shrink-0 text-amber-400 mt-0.5"
+                            />
+                            <div>
+                              <span className="font-semibold">
+                                {entry.status === 'superseded' ? 'Superseded' : 'Deprecated'}
+                                {entry.deprecatedInBuild
+                                  ? ` in build ${entry.deprecatedInBuild}`
+                                  : ''}
+                                .
+                              </span>{' '}
+                              {replacement
+                                ? `Replaced by: ${replacement.title}.`
+                                : 'Excluded from verified AI Analyst grounding for newer builds.'}
+                            </div>
+                          </div>
+                        )}
+                        <h3 className="text-sm font-bold text-white">{entry.title}</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed">{entry.summary}</p>
+                        <ul className="space-y-1 pt-1">
+                          {entry.keyFacts.map((fact, idx) => (
+                            <li key={idx} className="text-xs text-slate-300 flex items-start gap-2">
+                              <span className="text-emerald-400 mt-0.5">•</span>
+                              <span>{fact}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {entry.sources.length > 0 && (
+                          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-micro text-slate-400">
+                            <span className="font-semibold text-slate-300">Sources:</span>
+                            {entry.sources.map((src) => (
+                              <a
+                                key={src.url}
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-md"
+                              >
+                                <span>{src.label}</span>
+                                <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </>
           ) : drawerTab === 'roles' ? (
@@ -571,6 +736,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </div>
           ) : (
             <div className="space-y-3" data-default-rules={PLAYBOOK_V2_REFERENCE_RULES.length}>
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                  <BookOpen aria-hidden="true" className="h-4 w-4 text-amber-300" />
+                  Personal Playbook — User Tactical Heuristics
+                </div>
+                <p className="text-xs text-amber-100/90 leading-relaxed">
+                  Rules here reflect personal tactical preferences and custom club templates rather
+                  than developer-verified FM27 mechanics. The AI Analyst receives these separately
+                  in its Personal Playbook block.
+                </p>
+              </div>
               <PersonalPlaybookManager />
             </div>
           )}

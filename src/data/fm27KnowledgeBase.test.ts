@@ -4,11 +4,14 @@ import {
   buildFm27KnowledgeGroundingBlock,
   FM27_KNOWLEDGE_BASE,
   FM27_ROLE_CATALOG,
+  KNOWLEDGE_CATEGORIES,
   RETIRED_FM24_DUTY_PATTERNS,
   RETIRED_FM24_ROLES,
   searchFm27KnowledgeBase,
+  VERIFICATION_TIERS,
   verifyFm27Accuracy,
 } from './fm27KnowledgeBase';
+import { compareFm27Builds } from '../utils/fm27SaveCompatibility';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
 import { PlayerRecord } from '../types/fm27';
@@ -268,4 +271,77 @@ test('KnowledgeBasePanel live squad rendering reflects live hydrated wages/stars
   assert.equal(ranked.length, 1);
   assert.equal(ranked[0].player.wagePw, 525);
   assert.equal(ranked[0].player.ability, 3.5);
+});
+
+test('R224: every FM27_KNOWLEDGE_BASE entry carries valid provenance metadata, HTTPS URLs, ISO dates, and valid build lifecycle ranges', () => {
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const semverRe = /^\d+\.\d+\.\d+$/;
+  const byId = new Map(FM27_KNOWLEDGE_BASE.map((entry) => [entry.id, entry]));
+
+  assert.ok(KNOWLEDGE_CATEGORIES.includes('Match Engine & Patch Notes'));
+  for (const cat of KNOWLEDGE_CATEGORIES) {
+    assert.equal(
+      /\d+\.\d+\.\d+/.test(cat),
+      false,
+      `Category "${cat}" must not hardcode a patch number`,
+    );
+  }
+
+  const has2711Entry = FM27_KNOWLEDGE_BASE.some(
+    (entry) => entry.lastVerifiedBuild === '27.1.1' && entry.id.includes('27-1-1'),
+  );
+  assert.equal(has2711Entry, true, 'Expected at least one verified FM27 27.1.1 entry');
+
+  for (const entry of FM27_KNOWLEDGE_BASE) {
+    assert.ok(
+      VERIFICATION_TIERS.includes(entry.verificationTier),
+      `Invalid verificationTier on ${entry.id}`,
+    );
+    assert.match(entry.verifiedDate, isoDateRe, `Invalid verifiedDate on ${entry.id}`);
+    assert.match(entry.introducedInBuild, semverRe, `Invalid introducedInBuild on ${entry.id}`);
+    assert.match(entry.lastVerifiedBuild, semverRe, `Invalid lastVerifiedBuild on ${entry.id}`);
+    const buildOrder = compareFm27Builds(entry.introducedInBuild, entry.lastVerifiedBuild);
+    assert.ok(
+      buildOrder !== null && buildOrder <= 0,
+      `introducedInBuild (${entry.introducedInBuild}) must be <= lastVerifiedBuild (${entry.lastVerifiedBuild}) on ${entry.id}`,
+    );
+
+    assert.ok(entry.sources.length >= 1, `Expected at least one source on ${entry.id}`);
+    for (const src of entry.sources) {
+      assert.ok(src.label.trim().length > 0, `Empty source label on ${entry.id}`);
+      assert.match(src.retrievedAt, isoDateRe, `Invalid source retrievedAt on ${entry.id}`);
+      const parsed = new URL(src.url);
+      assert.equal(parsed.protocol, 'https:', `Source URL must use HTTPS on ${entry.id}`);
+    }
+
+    if (entry.deprecatedInBuild) {
+      assert.match(entry.deprecatedInBuild, semverRe, `Invalid deprecatedInBuild on ${entry.id}`);
+    }
+    if (entry.supersededById) {
+      const target = byId.get(entry.supersededById);
+      assert.ok(target, `supersededById "${entry.supersededById}" not found for ${entry.id}`);
+      assert.equal(
+        target.status,
+        'active',
+        `supersededById "${entry.supersededById}" must point to an active entry`,
+      );
+    }
+  }
+});
+
+test('R224: searchFm27KnowledgeBase returns [] on unmatched queries, buildFm27KnowledgeGroundingBlock returns "", and verifyFm27Accuracy sets matchedTopicCount to 0', () => {
+  assert.deepEqual(searchFm27KnowledgeBase('zzzz-unmatched-topic-xyz', 4), []);
+  assert.ok(
+    searchFm27KnowledgeBase('', 4).length > 0,
+    'Empty query browsing must still return catalog entries',
+  );
+  assert.equal(buildFm27KnowledgeGroundingBlock('zzzz-unmatched-topic-xyz', 3), '');
+
+  const emptyCheck = verifyFm27Accuracy('');
+  assert.equal(emptyCheck.matchedTopicCount, 0);
+  assert.equal(emptyCheck.passed, true);
+
+  const unmatchedCheck = verifyFm27Accuracy('zzzz-unmatched-topic-xyz');
+  assert.equal(unmatchedCheck.matchedTopicCount, 0);
+  assert.equal(unmatchedCheck.passed, true);
 });

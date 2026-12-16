@@ -37,3 +37,11 @@ When a release is relevant:
 - `0.14.6` still fails on the user's two FM27 builds, 27.0.1+2503222 and 27.1.0+2505117: `tactics()`, `selections()` and `set_pieces()` raise the `tactics_man` set-piece marker error, and `squad_planner()` raises the `humans` lead error. Both are what the patcher repairs.
 - Widening `fm27_27_0_0.TACTICS.taker_markers` from three values to `(b, 5, 2)` for `b` in 1–63, with nothing else patched, makes all three tactic readers succeed on both saves: 15 tactics, 11 selections, 102 set pieces.
 - Two bug reports are written and ready in `docs/upstream-fmsave-reports/`, with the trimmed `validate` output and no save file. They are not posted: the workspace credential can only write to this repository.
+
+## 14 December 2026
+
+- `fmsave 0.18.5` verified and pinned across `config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js`, and `.github/workflows/ci.yml`.
+- Verified against FM27 `27.1.1` (`27.1.1+2511875`) and `27.1.0` (`27.1.0+2505117`) saves with 100% real-save fingerprint parity and zero warnings.
+- Decoded `27.1.1+` / `fmsave 0.18.0+` fields verified end-to-end: `individualTrainingIntensity`, `weakerFootTraining`, `scoutingKnowledge`, `captaincy`, `boardObjectives` (`competition_objectives`), and plain-integer `1..20` facility grades.
+- Added offline CI sync gate (`npm run check:fmsave:sync` via `scripts/check-fmsave-sync.mjs`) inside `npm run verify:gate` to prevent future drift between pins, compatibility matrix, knowledge base, and docs.
+

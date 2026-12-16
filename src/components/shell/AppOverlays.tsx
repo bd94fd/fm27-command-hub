@@ -392,6 +392,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onClose={() => onSetKnowledgeBaseOpen(false)}
             players={players}
             initialQuery={knowledgeBaseQuery}
+            saveMeta={hydratedFmSave?.decodedPayload?.meta ?? null}
           />
         </OverlayBoundary>
       )}

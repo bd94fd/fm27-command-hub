@@ -5,8 +5,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SaveCompatibilityPanel } from '../components/SaveCompatibilityPanel';
 import {
+  compareFm27Builds,
   FM27_SAVE_COMPATIBILITY_MATRIX,
   formatSaveCompatibilityForAnalyst,
+  isBuildAtOrAfter,
+  parseFm27BuildSemver,
   resolveSaveCompatibility,
 } from './fm27SaveCompatibility';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
@@ -33,15 +36,35 @@ function compat(
 test('compatibility matrix records supported FM27 patches and changed fields', () => {
   assert.deepEqual(
     FM27_SAVE_COMPATIBILITY_MATRIX.map((row) => row.id),
-    ['27.1', '27.0', '27.2'],
+    ['27.1.1', '27.1', '27.0', '27.2'],
   );
-  const verified = FM27_SAVE_COMPATIBILITY_MATRIX[0];
-  assert.equal(verified.level, 'verified');
-  assert.ok(verified.fieldsChanged.includes('Staff Preferred Jobs (job_ratings)'));
-  assert.ok(verified.fieldsChanged.includes('Sponsorship dates_reordered warning'));
+  const verified2711 = FM27_SAVE_COMPATIBILITY_MATRIX[0];
+  assert.equal(verified2711.level, 'verified');
+  assert.ok(verified2711.fieldsChanged.some((f) => f.includes('individualTrainingIntensity')));
+  assert.ok(verified2711.fieldsChanged.some((f) => f.includes('weakerFootTraining')));
+  assert.ok(verified2711.fieldsChanged.some((f) => f.includes('scoutingKnowledge')));
+  assert.ok(verified2711.fieldsChanged.some((f) => f.includes('captaincy')));
+  assert.ok(verified2711.fieldsChanged.some((f) => f.includes('boardObjectives')));
+
+  const verified271 = FM27_SAVE_COMPATIBILITY_MATRIX[1];
+  assert.equal(verified271.level, 'verified');
+  assert.ok(verified271.fieldsChanged.includes('Staff Preferred Jobs (job_ratings)'));
+  assert.ok(verified271.fieldsChanged.includes('Sponsorship dates_reordered warning'));
 });
 
-test('resolveSaveCompatibility verifies 27.1 and supports 27.0', () => {
+test('resolveSaveCompatibility verifies 27.1.1 ahead of 27.1 and supports 27.0', () => {
+  const latest = resolveSaveCompatibility({
+    build: '27.1.1+2511875',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.5',
+    patchCompatibility: compat('27.1.1+2511875', { layoutBase: '27.1' }),
+  });
+  assert.equal(latest.rowId, '27.1.1');
+  assert.equal(latest.level, 'verified');
+  assert.equal(latest.layoutBase, '27.1');
+  assert.equal(latest.needsAttention, false);
+
   const current = resolveSaveCompatibility({
     build: '27.1.0+2505117',
     game: 'FM27',
@@ -49,6 +72,7 @@ test('resolveSaveCompatibility verifies 27.1 and supports 27.0', () => {
     fmsaveVersion: '0.14.4',
     patchCompatibility: compat('27.1.0+2505117', { layoutBase: '27.1' }),
   });
+  assert.equal(current.rowId, '27.1');
   assert.equal(current.level, 'verified');
   assert.equal(current.layoutBase, '27.1');
   assert.equal(current.needsAttention, false);
@@ -63,6 +87,17 @@ test('resolveSaveCompatibility verifies 27.1 and supports 27.0', () => {
   });
   assert.equal(older.level, 'supported');
   assert.equal(older.layoutBase, '27.0');
+});
+
+test('R224: build semver parser and comparator handle FM27 build strings accurately', () => {
+  assert.deepEqual(parseFm27BuildSemver('27.1.1+2511875'), [27, 1, 1]);
+  assert.deepEqual(parseFm27BuildSemver('27.1'), [27, 1, 0]);
+  assert.equal(parseFm27BuildSemver('unknown'), null);
+  assert.equal(compareFm27Builds('27.1.0+2505117', '27.1.1+2511875'), -1);
+  assert.equal(compareFm27Builds('27.1.1+2511875', '27.1.1'), 0);
+  assert.equal(compareFm27Builds('27.2.0+2506012', '27.1.1'), 1);
+  assert.equal(isBuildAtOrAfter('27.1.1+2511875', '27.1.0'), true);
+  assert.equal(isBuildAtOrAfter('27.0.1', '27.1.0'), false);
 });
 
 test('later 27.x builds are untested and keep the inherited layout', () => {

@@ -292,7 +292,7 @@ async function main() {
     });
   }
 
-  const totalSteps = 11 + browserSteps.length;
+  const totalSteps = 12 + browserSteps.length;
   let step = 0;
   const pythonBin = resolvePythonBin();
 
@@ -316,6 +316,9 @@ async function main() {
   );
   runStaticTypographyCheck(++step, totalSteps);
   runSyncStep(++step, totalSteps, 'check:formatting', 'npm', ['run', 'check:formatting'], (out) =>
+    lastNonEmptyLine(out),
+  );
+  runSyncStep(++step, totalSteps, 'check:fmsave:sync', 'npm', ['run', 'check:fmsave:sync'], (out) =>
     lastNonEmptyLine(out),
   );
   runSyncStep(

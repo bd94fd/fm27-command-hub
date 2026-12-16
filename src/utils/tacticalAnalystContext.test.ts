@@ -143,7 +143,7 @@ const sampleMatches: MatchLogEntry[] = [
   },
 ];
 
-test('buildLiveTacticalAnalystContext includes FM27 Patch 27.1.0 physics, Playbook v2.0 rules, and awaiting-save guidance when empty', () => {
+test('buildLiveTacticalAnalystContext uses build-invariant FM27 structural core rules and awaiting-save guidance when empty', () => {
   const ctx = buildLiveTacticalAnalystContext({
     clubName: '--',
     managerName: '--',
@@ -157,9 +157,68 @@ test('buildLiveTacticalAnalystContext includes FM27 Patch 27.1.0 physics, Playbo
     hydratedFmSave: null,
   });
 
-  assert.ok(ctx.includes('PATCH 27.1.0'));
-  assert.ok(ctx.includes('Tracking Winger (TW)'));
+  assert.ok(ctx.includes('FM27 DUAL-PHASE STRUCTURAL & DATA-TRUTH CORE RULES'));
+  assert.ok(ctx.includes('Dual-Phase IP/OOP ONLY'));
+  assert.ok(ctx.includes('ZERO raw CA/PA'));
   assert.ok(ctx.includes('AWAITING .FM SAVE OR EXPORT IMPORT'));
+  assert.equal(ctx.includes('FM27 PATCH 27.1.0 & PLAYBOOK v2.0 CORE RULES'), false);
+});
+
+test('R224: buildLiveTacticalAnalystContext wires hasFixtureCongestion and save build into verified knowledge grounding', async () => {
+  const { hasUpcomingFixtureCongestion } = await import('./tacticalAnalystContext');
+  assert.equal(
+    hasUpcomingFixtureCongestion([{ dateIso: '2028-02-15' }, { dateIso: '2028-02-18' }]),
+    true,
+  );
+  assert.equal(
+    hasUpcomingFixtureCongestion([{ dateIso: '2028-02-15' }, { dateIso: '2028-02-22' }]),
+    false,
+  );
+  assert.equal(
+    hasUpcomingFixtureCongestion([{ dateIso: 'not-a-date' }, { dateIso: '' }, { dateIso: null }]),
+    false,
+  );
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/02/2028',
+    nextFixture: '18/02/2028 vs Opponent (H)',
+    leagueStandingSub: '#3 of 16 (23 Pts)',
+    wageSpend: '£10,257 / £10,203 p/w',
+    balance: '£250K',
+    players: [],
+    matches: [],
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: {
+          build: '27.1.1+2511875',
+          game: 'FM27',
+          fmsaveVersion: '0.18.5',
+          knownBuild: true,
+        },
+        upcomingFixtures: [
+          {
+            dateIso: '2028-02-15',
+            dateDmy: '15/02/2028',
+            opponent: 'Club A',
+            venue: 'H',
+            competition: 'League',
+          },
+          {
+            dateIso: '2028-02-18',
+            dateDmy: '18/02/2028',
+            opponent: 'Club B',
+            venue: 'A',
+            competition: 'Cup',
+          },
+        ],
+      },
+    } as never,
+  });
+
+  assert.match(ctx, /VERIFIED FM27 KNOWLEDGE BASE \(LIVE GROUNDING · build 27\.1\.1\+2511875\)/);
+  assert.match(ctx, /Fixture Congestion Load, Recovery & Concussion Protocol/);
 });
 
 test('buildLiveTacticalAnalystContext includes decoded job vacancies with real roles', () => {
