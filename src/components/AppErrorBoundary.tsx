@@ -3,9 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Component, ErrorInfo, Fragment, ReactNode, useEffect, useId, useRef } from 'react';
+import {
+  Component,
+  ErrorInfo,
+  Fragment,
+  ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
-import { clearPersistedFmState } from '../services/fmStorage';
+import { CONFIRM_WINDOW_MS, clearAllBrowserStorage } from '../hooks/useClearAllData';
 import {
   buildErrorReport,
   copyErrorReport,
@@ -32,6 +41,39 @@ function getOverlayFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+function TechnicalDetailsDisclosure({
+  errorMessage,
+  expanded,
+  onToggle,
+  detailsClassName,
+}: {
+  errorMessage: string;
+  expanded: boolean;
+  onToggle: () => void;
+  detailsClassName: string;
+}) {
+  if (!errorMessage) return null;
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+      >
+        <span>{expanded ? 'Hide technical details' : 'Technical details'}</span>
+      </button>
+      {expanded && <div className={detailsClassName}>{errorMessage}</div>}
+    </div>
+  );
+}
+
+const COPY_REPORT_LABELS: Record<'idle' | 'copied' | 'failed', string> = {
+  idle: 'Copy Error Report',
+  copied: 'Copied Error Report',
+  failed: 'Copy Failed — Try Again',
+};
+
 interface OverlayErrorDialogProps {
   label: string;
   errorMessage: string;
@@ -50,6 +92,7 @@ function OverlayErrorDialog({
   onClose,
 }: OverlayErrorDialogProps) {
   const titleId = useId();
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -206,11 +249,12 @@ function OverlayErrorDialog({
             keep using the Hub.
           </p>
 
-          {errorMessage && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-950/85 border border-slate-800/90 font-mono text-xs text-rose-300 break-words select-all">
-              {errorMessage}
-            </div>
-          )}
+          <TechnicalDetailsDisclosure
+            errorMessage={errorMessage}
+            expanded={showTechnicalDetails}
+            onToggle={() => setShowTechnicalDetails((prev) => !prev)}
+            detailsClassName="px-3.5 py-2.5 rounded-lg bg-slate-950/85 border border-slate-800/90 font-mono text-xs text-rose-300 break-words select-all"
+          />
         </div>
 
         <div className="px-5 sm:px-6 py-4 bg-slate-950/60 border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
@@ -233,11 +277,7 @@ function OverlayErrorDialog({
             ) : (
               <ClipboardCopy className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             )}
-            {copyState === 'copied'
-              ? 'Copied Error Report'
-              : copyState === 'failed'
-                ? 'Copy Failed — Try Again'
-                : 'Copy Error Report'}
+            {COPY_REPORT_LABELS[copyState]}
           </button>
 
           {onClose && (
@@ -261,6 +301,8 @@ export interface AppErrorBoundaryProps {
   mode?: 'inline' | 'overlay';
   onClose?: () => void;
   onResetTab?: () => void;
+  onPauseAutosave?: () => void;
+  onCancelPendingRestore?: () => void;
 }
 
 interface AppErrorBoundaryState {
@@ -269,24 +311,46 @@ interface AppErrorBoundaryState {
   lastReport: ErrorReport | null;
   copyState: 'idle' | 'copied' | 'failed';
   retryCount: number;
+  confirmResetPending: boolean;
+  isResetting: boolean;
+  showTechnicalDetails: boolean;
 }
 
+const IDLE_ERROR_STATE: Omit<AppErrorBoundaryState, 'retryCount'> = {
+  hasError: false,
+  errorMessage: '',
+  lastReport: null,
+  copyState: 'idle',
+  confirmResetPending: false,
+  isResetting: false,
+  showTechnicalDetails: false,
+};
+
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
+  private confirmResetTimer: ReturnType<typeof setTimeout> | null = null;
+
   public override state: AppErrorBoundaryState = {
-    hasError: false,
-    errorMessage: '',
-    lastReport: null,
-    copyState: 'idle',
+    ...IDLE_ERROR_STATE,
     retryCount: 0,
   };
 
   public static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return {
+      ...IDLE_ERROR_STATE,
       hasError: true,
       errorMessage: error?.message || 'Unexpected rendering error occurred.',
-      lastReport: null,
-      copyState: 'idle',
     };
+  }
+
+  public override componentWillUnmount(): void {
+    this.clearConfirmResetTimer();
+  }
+
+  private clearConfirmResetTimer(): void {
+    if (this.confirmResetTimer !== null) {
+      clearTimeout(this.confirmResetTimer);
+      this.confirmResetTimer = null;
+    }
   }
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -306,11 +370,9 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   private handleRetry = (): void => {
+    this.clearConfirmResetTimer();
     this.setState((prev) => ({
-      hasError: false,
-      errorMessage: '',
-      lastReport: null,
-      copyState: 'idle',
+      ...IDLE_ERROR_STATE,
       retryCount: prev.retryCount + 1,
     }));
     if (this.props.onResetTab) {
@@ -319,12 +381,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   private handleClose = (): void => {
-    this.setState({
-      hasError: false,
-      errorMessage: '',
-      lastReport: null,
-      copyState: 'idle',
-    });
+    this.clearConfirmResetTimer();
+    this.setState(IDLE_ERROR_STATE);
     this.props.onClose?.();
   };
 
@@ -340,19 +398,35 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     this.setState({ copyState: copied ? 'copied' : 'failed' });
   };
 
+  private handleCancelReset = (): void => {
+    this.clearConfirmResetTimer();
+    this.setState({ confirmResetPending: false });
+  };
+
   private handleResetCacheAndReload = async (): Promise<void> => {
+    if (this.state.isResetting) return;
+
+    if (!this.state.confirmResetPending) {
+      this.clearConfirmResetTimer();
+      this.setState({ confirmResetPending: true });
+      this.confirmResetTimer = setTimeout(() => {
+        this.confirmResetTimer = null;
+        this.setState({ confirmResetPending: false });
+      }, CONFIRM_WINDOW_MS);
+      return;
+    }
+
+    this.clearConfirmResetTimer();
+    this.setState({ confirmResetPending: false, isResetting: true });
     try {
-      await clearPersistedFmState();
-      const [{ clearProgressionArchive }, { clearAllSaveCache }] = await Promise.all([
-        import('../utils/progressionDiff'),
-        import('../services/saveCache'),
-      ]);
-      clearProgressionArchive();
-      await clearAllSaveCache();
+      await clearAllBrowserStorage({
+        pauseAutosave: this.props.onPauseAutosave,
+        cancelPendingRestore: this.props.onCancelPendingRestore,
+      });
     } catch {
       // ignore storage errors
     }
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState({ hasError: false, errorMessage: '', isResetting: false });
     if (typeof window !== 'undefined') {
       window.location.reload();
     }
@@ -401,11 +475,14 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
           </div>
         </div>
 
-        {this.state.errorMessage && (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 font-mono text-micro text-rose-300 break-words">
-            {this.state.errorMessage}
-          </div>
-        )}
+        <TechnicalDetailsDisclosure
+          errorMessage={this.state.errorMessage}
+          expanded={this.state.showTechnicalDetails}
+          onToggle={() =>
+            this.setState((prev) => ({ showTechnicalDetails: !prev.showTechnicalDetails }))
+          }
+          detailsClassName="rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 font-mono text-xs text-rose-300 break-words"
+        />
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
@@ -427,21 +504,38 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             ) : (
               <ClipboardCopy className="h-3.5 w-3.5" />
             )}
-            {this.state.copyState === 'copied'
-              ? 'Copied Error Report'
-              : this.state.copyState === 'failed'
-                ? 'Copy Failed — Try Again'
-                : 'Copy Error Report'}
+            {COPY_REPORT_LABELS[this.state.copyState]}
           </button>
 
           <button
             type="button"
-            onClick={this.handleResetCacheAndReload}
-            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-3.5 py-2 text-xs font-semibold text-rose-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            disabled={this.state.isResetting}
+            onClick={() => {
+              void this.handleResetCacheAndReload();
+            }}
+            className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+              this.state.confirmResetPending
+                ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white'
+                : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200'
+            }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset Local Cache &amp; Reload
+            {this.state.isResetting
+              ? 'Resetting…'
+              : this.state.confirmResetPending
+                ? 'Tap Again to Confirm Reset'
+                : 'Reset Local Cache & Reload'}
           </button>
+
+          {this.state.confirmResetPending && (
+            <button
+              type="button"
+              onClick={this.handleCancelReset}
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              Cancel
+            </button>
+          )}
         </div>
       </div>
     );

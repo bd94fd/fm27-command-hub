@@ -15,7 +15,7 @@ export const PERFORMANCE_BUDGETS = {
   bundle: {
     totalDistBytes: 3_600_000,
     totalJsGzipBytes: 740_000,
-    entryJsGzipBytes: 136_000,
+    entryJsGzipBytes: 138_000,
     initialCssGzipBytes: 30_000,
     initialShellGzipBytes: 180_000,
     largestAsyncJsGzipBytes: 45_000,

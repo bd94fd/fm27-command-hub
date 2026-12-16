@@ -9,8 +9,9 @@
  * feed both the app and the AI Analyst.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CONFIRM_WINDOW_MS } from '../../hooks/useClearAllData';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
   cloneTemplateToCustomPlaybook,
@@ -27,6 +28,21 @@ export const PersonalPlaybookManager: React.FC = () => {
   const [store, setStore] = useState<PersonalPlaybookStore>(() => readPersonalPlaybookStore());
   const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const confirmDeleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearConfirmDeleteTimer = () => {
+    if (confirmDeleteTimerRef.current !== null) {
+      clearTimeout(confirmDeleteTimerRef.current);
+      confirmDeleteTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearConfirmDeleteTimer();
+    };
+  }, []);
 
   const allPlaybooks = useMemo(() => getAllPlaybooks(store), [store]);
   const activePlaybook = useMemo(() => getActivePlaybook(store), [store]);
@@ -37,23 +53,31 @@ export const PersonalPlaybookManager: React.FC = () => {
   };
 
   const handleActivate = (id: string) => {
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
     setEditingDraft(null);
     persistStore({ ...store, activePlaybookId: id });
   };
 
   const handleStartFromTemplate = (template: PersonalPlaybook) => {
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
     const cloned = cloneTemplateToCustomPlaybook(template);
     setEditingDraft(cloned);
     setNonNegotiablesText(cloned.nonNegotiables.join('\n'));
   };
 
   const handleStartBlank = () => {
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
     const blank = createBlankCustomPlaybook();
     setEditingDraft(blank);
     setNonNegotiablesText('');
   };
 
   const handleEditCustom = (playbook: PersonalPlaybook) => {
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
     setEditingDraft({ ...playbook, nonNegotiables: [...playbook.nonNegotiables] });
     setNonNegotiablesText(playbook.nonNegotiables.join('\n'));
   };
@@ -87,6 +111,26 @@ export const PersonalPlaybookManager: React.FC = () => {
       customPlaybooks: nextCustom,
     });
     setEditingDraft(null);
+  };
+
+  const handleCancelDelete = () => {
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
+  };
+
+  const handleRequestDeleteCustom = (id: string) => {
+    if (confirmDeleteId !== id) {
+      clearConfirmDeleteTimer();
+      setConfirmDeleteId(id);
+      confirmDeleteTimerRef.current = setTimeout(() => {
+        confirmDeleteTimerRef.current = null;
+        setConfirmDeleteId(null);
+      }, CONFIRM_WINDOW_MS);
+      return;
+    }
+    clearConfirmDeleteTimer();
+    setConfirmDeleteId(null);
+    handleDeleteCustom(id);
   };
 
   const handleDeleteCustom = (id: string) => {
@@ -167,23 +211,36 @@ export const PersonalPlaybookManager: React.FC = () => {
         </div>
 
         {activePlaybook.source === 'custom' && !editingDraft && (
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
             <button
               type="button"
               onClick={() => handleEditCustom(activePlaybook)}
-              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 cursor-pointer"
             >
               <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
               Edit This Playbook
             </button>
             <button
               type="button"
-              onClick={() => handleDeleteCustom(activePlaybook.id)}
-              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-3 text-xs font-semibold text-rose-200 cursor-pointer"
+              onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
+              className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+                confirmDeleteId === activePlaybook.id
+                  ? 'border-rose-400 bg-rose-600 hover:bg-rose-500 text-white'
+                  : 'border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
+              }`}
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-              Delete
+              {confirmDeleteId === activePlaybook.id ? 'Tap Again to Delete' : 'Delete'}
             </button>
+            {confirmDeleteId === activePlaybook.id && (
+              <button
+                type="button"
+                onClick={handleCancelDelete}
+                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -207,7 +264,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 value={editingDraft.name}
                 onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
                 placeholder="e.g. Zelzate Promotion Blueprint"
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
 
@@ -223,7 +280,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   })
                 }
                 placeholder="e.g. 4-3-3 DM Wide or 3-4-2-1"
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
           </div>
@@ -235,7 +292,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={editingDraft.playingStyle}
               onChange={(e) => setEditingDraft({ ...editingDraft, playingStyle: e.target.value })}
               placeholder="How do you want your team to build up, press, and defend?"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -246,7 +303,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={editingDraft.clubAims}
               onChange={(e) => setEditingDraft({ ...editingDraft, clubAims: e.target.value })}
               placeholder="e.g. Avoid relegation while cutting wage bill by 15% and developing U21 starters"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -262,7 +319,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 })
               }
               placeholder="e.g. Free transfers and U23 loans only; high Work Rate and Determination"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 
@@ -273,7 +330,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               value={nonNegotiablesText}
               onChange={(e) => setNonNegotiablesText(e.target.value)}
               placeholder="One key rule per line..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </label>
 

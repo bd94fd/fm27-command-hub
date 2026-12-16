@@ -28,7 +28,7 @@ export function hasPersistableContent(snapshot: PersistableSnapshot): boolean {
 }
 
 export const DEFAULT_PERSIST_FAILED_REASON =
-  'Auto-save could not write to browser storage. Export a JSON backup to keep your changes safe.';
+  'Auto-save could not write to browser storage. Export a backup to keep your changes safe.';
 
 export interface PersistOutcomeHandlers {
   onPersisted: () => void;

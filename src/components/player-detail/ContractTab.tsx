@@ -48,7 +48,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       {analysis.seasonProduction.mode === 'stats_unavailable' && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           <strong>Season match stats unavailable in this snapshot:</strong> Full Sync ran, but
-          per-player season stats were not populated (partial checkpoint recovery or table timeout).
+          per-player season stats were not populated (incomplete save data from this import).
           Re-import in the <strong>Hub</strong> tab or check Save Reader Info in Club KPIs.
         </div>
       )}

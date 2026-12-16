@@ -35,8 +35,8 @@ export const SquadStatsNotice: React.FC<SquadStatsNoticeProps> = ({
           ) : (
             <>
               <strong>Season match stats unavailable in this snapshot:</strong> Your save was loaded
-              with Full Sync, but per-player season stats were not populated (partial checkpoint
-              recovery or table timeout). Re-import in the <strong>Hub</strong> tab or check{' '}
+              with Full Sync, but per-player season stats were not populated (incomplete save data
+              from this import). Re-import in the <strong>Hub</strong> tab or check{' '}
               <strong>Save Reader Info</strong> in Club KPIs for details.
             </>
           )}

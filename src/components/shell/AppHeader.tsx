@@ -301,7 +301,7 @@ export function AppHeader({
               ref={backupInputRef}
               id="header-backup-restore-upload"
               name="campaignBackupJson"
-              aria-label="Restore campaign JSON backup"
+              aria-label="Restore campaign backup"
               type="file"
               accept=".json"
               onChange={onImportBackup}
@@ -396,12 +396,12 @@ export function AppHeader({
                 aria-label={
                   isImportingBackup
                     ? 'Restoring campaign backup…'
-                    : 'Restore previous campaign from a JSON backup file'
+                    : 'Restore previous campaign from a backup file'
                 }
                 title={
                   isImportingBackup
                     ? 'Restoring campaign backup…'
-                    : 'Restore previous campaign from a JSON backup file'
+                    : 'Restore previous campaign from a backup file'
                 }
                 className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
               >
@@ -483,12 +483,12 @@ export function AppHeader({
                       aria-label={
                         isExportingBackup
                           ? 'Exporting campaign backup…'
-                          : 'Export campaign snapshot as JSON backup'
+                          : 'Export campaign snapshot as a backup file'
                       }
                       title={
                         isExportingBackup
                           ? 'Exporting campaign backup…'
-                          : 'Export campaign snapshot as JSON backup'
+                          : 'Export campaign snapshot as a backup file'
                       }
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
@@ -515,12 +515,12 @@ export function AppHeader({
                       aria-label={
                         isImportingBackup
                           ? 'Restoring campaign backup…'
-                          : 'Restore previous campaign from a JSON backup file'
+                          : 'Restore previous campaign from a backup file'
                       }
                       title={
                         isImportingBackup
                           ? 'Restoring campaign backup…'
-                          : 'Restore previous campaign from a JSON backup file'
+                          : 'Restore previous campaign from a backup file'
                       }
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >

@@ -219,7 +219,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 },
                 {
                   id: 'bucket',
-                  header: 'Bucket Category',
+                  header: 'Role Group',
                   align: 'left',
                   cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
                   render: (a) => a.role,

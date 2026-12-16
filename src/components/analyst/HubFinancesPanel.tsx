@@ -74,8 +74,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             Club Finances
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
-            Cash, payroll &amp; sponsorship decoded from the save — the same selectors the Analyst
-            uses.
+            Cash, payroll &amp; sponsorship from your save — the same figures the Analyst uses.
           </p>
         </div>
         <span
@@ -514,7 +513,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       {deal.datesReordered && (
                         <span
-                          title="fmsave reversed the stored dates of this ended contract — start and end are swapped"
+                          title="The save file stored this ended contract's start and end dates in reverse order"
                           className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-micro font-semibold text-amber-700 dark:text-amber-300"
                         >
                           <AlertTriangle className="h-2.5 w-2.5" />
