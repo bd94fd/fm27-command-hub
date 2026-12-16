@@ -782,7 +782,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           )}
         </div>
 
-        {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
+        {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION */}
         {/* Keep MatchdayCompanionView mounted (hidden via CSS) while companionMode is active so checklist & wake lock survive tab switches */}
         <div
           {...tacticsTablist.getPanelProps('prep')}
@@ -821,33 +821,15 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <WorkspaceCardSkeleton label="Match Prep" heightClass="min-h-[360px]" rows={4} />
               }
             >
-              <div className="space-y-4">
-                <MatchPrepCard
-                  players={scopedPlayers}
-                  activeSlots={effectiveSolvedSlots}
-                  hydratedFmSave={hydratedFmSave}
-                  importCoverage={importCoverage}
-                  activeSuspensions={combinedSuspensions}
-                  clubName={clubName}
-                  onRequestImport={onRequestImport}
-                />
-                {!companionMode && (
-                  <div className="md:hidden">
-                    <SetPiecesAndTraining
-                      players={scopedPlayers}
-                      allPlayers={players}
-                      mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-                      setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-                      saveDate={saveDate}
-                      upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
-                      clubName={clubName}
-                      onRequestImport={onRequestImport}
-                      onAskAnalyst={onAskAnalyst}
-                      onOpenKnowledgeBase={onOpenKnowledgeBase}
-                    />
-                  </div>
-                )}
-              </div>
+              <MatchPrepCard
+                players={scopedPlayers}
+                activeSlots={effectiveSolvedSlots}
+                hydratedFmSave={hydratedFmSave}
+                importCoverage={importCoverage}
+                activeSuspensions={combinedSuspensions}
+                clubName={clubName}
+                onRequestImport={onRequestImport}
+              />
             </LazyBoundary>
           )}
         </div>

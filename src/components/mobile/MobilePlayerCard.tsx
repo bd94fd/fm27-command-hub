@@ -8,7 +8,7 @@
  * Line 3: Wage + compact metrics + optional active sort pill (left) | 1-tap VS button (right)
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
@@ -39,7 +39,40 @@ export interface MobilePlayerCardProps {
   onSelect: (player: PlayerRecord) => void;
   onCompare?: (player: PlayerRecord) => void;
   selected?: boolean;
-  onToggleSelect?: () => void;
+  onToggleSelect?: (player: PlayerRecord) => void;
+}
+
+export function areMobilePlayerCardPropsEqual(
+  prev: Readonly<MobilePlayerCardProps>,
+  next: Readonly<MobilePlayerCardProps>,
+): boolean {
+  const prevBadge = prev.activeSortBadge ?? null;
+  const nextBadge = next.activeSortBadge ?? null;
+  const sameBadge =
+    prevBadge === nextBadge ||
+    (prevBadge !== null &&
+      nextBadge !== null &&
+      prevBadge.label === nextBadge.label &&
+      prevBadge.value === nextBadge.value);
+
+  return (
+    prev.player === next.player &&
+    prev.shirtNumber === next.shirtNumber &&
+    prev.verdictLabel === next.verdictLabel &&
+    prev.verdictTone === next.verdictTone &&
+    prev.isBanned === next.isBanned &&
+    prev.activeBanMatches === next.activeBanMatches &&
+    prev.hasOtherCompBan === next.hasOtherCompBan &&
+    prev.isInjured === next.isInjured &&
+    prev.monthsLeft === next.monthsLeft &&
+    prev.isSurplus === next.isSurplus &&
+    sameBadge &&
+    prev.metricSummary === next.metricSummary &&
+    prev.onSelect === next.onSelect &&
+    prev.onCompare === next.onCompare &&
+    prev.selected === next.selected &&
+    prev.onToggleSelect === next.onToggleSelect
+  );
 }
 
 const getSignalPriority = (id: string): number => {
@@ -52,7 +85,7 @@ const getSignalPriority = (id: string): number => {
   return STATUS_PRIORITY.secondaryMeta;
 };
 
-export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
+const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
   player: p,
   shirtNumber = null,
   verdictLabel,
@@ -71,35 +104,42 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
   onToggleSelect,
 }) => {
   const { currencySymbol } = useCurrency();
-  const signals = buildPlayerCardSignals(
-    {
-      player: p,
-      isBanned,
-      activeBanMatches,
-      hasOtherCompBan,
-      isInjured,
-      monthsLeft,
-      isSurplus,
-    },
-    { maxSignals: Number.POSITIVE_INFINITY },
+  const signals = useMemo(
+    () =>
+      buildPlayerCardSignals(
+        {
+          player: p,
+          isBanned,
+          activeBanMatches,
+          hasOtherCompBan,
+          isInjured,
+          monthsLeft,
+          isSurplus,
+        },
+        { maxSignals: Number.POSITIVE_INFINITY },
+      ),
+    [p, isBanned, activeBanMatches, hasOtherCompBan, isInjured, monthsLeft, isSurplus],
   );
 
-  const statusPills: PrioritizedStatusPill[] = [
-    ...signals.map((sig) => ({
-      id: sig.id,
-      label: sig.shortLabel,
-      ariaLabel: sig.ariaLabel,
-      tone: mapLegacyColorToSemanticTone(sig.tone),
-      priority: getSignalPriority(sig.id),
-    })),
-    {
-      id: 'verdict',
-      label: verdictLabel,
-      ariaLabel: verdictLabel,
-      tone: mapLegacyColorToSemanticTone(verdictTone),
-      priority: STATUS_PRIORITY.verdictOrFit,
-    },
-  ];
+  const statusPills = useMemo<PrioritizedStatusPill[]>(
+    () => [
+      ...signals.map((sig) => ({
+        id: sig.id,
+        label: sig.shortLabel,
+        ariaLabel: sig.ariaLabel,
+        tone: mapLegacyColorToSemanticTone(sig.tone),
+        priority: getSignalPriority(sig.id),
+      })),
+      {
+        id: 'verdict',
+        label: verdictLabel,
+        ariaLabel: verdictLabel,
+        tone: mapLegacyColorToSemanticTone(verdictTone),
+        priority: STATUS_PRIORITY.verdictOrFit,
+      },
+    ],
+    [signals, verdictLabel, verdictTone],
+  );
 
   const numericApps = parseInt(String(p.apps || '0'), 10) || 0;
   const seasonSummary =
@@ -125,7 +165,7 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
               <input
                 type="checkbox"
                 checked={selected}
-                onChange={onToggleSelect}
+                onChange={() => onToggleSelect(p)}
                 aria-label={`Select ${p.name}`}
                 className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
               />
@@ -244,3 +284,6 @@ export const MobilePlayerCard: React.FC<MobilePlayerCardProps> = ({
     </div>
   );
 };
+
+export const MobilePlayerCard = React.memo(MobilePlayerCardBase, areMobilePlayerCardPropsEqual);
+MobilePlayerCard.displayName = 'MobilePlayerCard';

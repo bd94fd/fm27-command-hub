@@ -393,20 +393,22 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assert.equal(mapLegacyColorToSemanticTone('orange'), 'warning');
   });
 
-  it('R236: PlayerDetailModal unifies desktop and mobile status strips on StatusPillOverflow with shared headerPills', () => {
+  it('R236/R248: PlayerDetailModal unifies desktop and mobile status strips on a single header StatusPillOverflow with headerPills', () => {
     const src = fs.readFileSync(
       path.join(process.cwd(), 'src/components/PlayerDetailModal.tsx'),
       'utf8',
     );
     const overflowMatches = src.match(/<StatusPillOverflow\b/g) ?? [];
-    assert.ok(
-      overflowMatches.length >= 2,
-      'PlayerDetailModal must render StatusPillOverflow in both mobile and desktop headers',
+    assert.equal(
+      overflowMatches.length,
+      1,
+      'PlayerDetailModal must render a single unified StatusPillOverflow in the header',
     );
     const headerPillsRefs = src.match(/pills=\{headerPills\}/g) ?? [];
-    assert.ok(
-      headerPillsRefs.length >= 2,
-      'Both mobile and desktop headers in PlayerDetailModal must share headerPills',
+    assert.equal(
+      headerPillsRefs.length,
+      1,
+      'PlayerDetailModal header StatusPillOverflow must render headerPills once without mobile duplication',
     );
     assert.doesNotMatch(src, DISALLOWED_HUE_RE);
   });
