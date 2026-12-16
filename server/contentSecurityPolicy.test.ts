@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DEFAULT_POSTHOG_HOST } from '../src/utils/telemetry.ts';
 import { buildContentSecurityPolicy } from './contentSecurityPolicy.ts';
 
 test('production sends an enforcing policy that blocks new code and exfiltration', () => {
@@ -16,6 +17,43 @@ test('production sends an enforcing policy that blocks new code and exfiltration
   assert.ok(!('unsafe-eval' in d), 'unsafe-eval is not needed');
   assert.ok(!d['script-src'].includes('*'), 'no wildcard script source');
   assert.ok(!d['connect-src'].includes('*'), 'no wildcard connect source');
+});
+
+test('production allows explicit US and EU PostHog origins without wildcards', () => {
+  const csp = buildContentSecurityPolicy('production');
+  if (!csp.enabled) throw new Error('expected enforcement');
+  const scriptSrc = csp.directives['script-src'];
+  const connectSrc = csp.directives['connect-src'];
+
+  assert.ok(connectSrc.includes(DEFAULT_POSTHOG_HOST), 'connect-src must allow US PostHog ingest');
+  assert.ok(
+    connectSrc.includes('https://eu.i.posthog.com'),
+    'connect-src must allow EU PostHog ingest',
+  );
+  assert.ok(
+    connectSrc.includes('https://us-assets.i.posthog.com'),
+    'connect-src must allow US PostHog assets',
+  );
+  assert.ok(
+    connectSrc.includes('https://eu-assets.i.posthog.com'),
+    'connect-src must allow EU PostHog assets',
+  );
+  assert.ok(
+    scriptSrc.includes('https://us-assets.i.posthog.com'),
+    'script-src must allow US PostHog assets',
+  );
+  assert.ok(
+    scriptSrc.includes('https://eu-assets.i.posthog.com'),
+    'script-src must allow EU PostHog assets',
+  );
+  assert.ok(
+    !scriptSrc.some((source) => source.includes('*') && source.includes('posthog')),
+    'script-src must not use wildcard PostHog origins',
+  );
+  assert.ok(
+    !connectSrc.some((source) => source.includes('*') && source.includes('posthog')),
+    'connect-src must not use wildcard PostHog origins',
+  );
 });
 
 test('production allows exactly the sources the decoder needs', () => {
