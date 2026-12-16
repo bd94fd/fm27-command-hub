@@ -8,6 +8,9 @@ import type { MatchLogEntry } from '../types/fm27.ts';
 import { MatchSplitsBreakdown } from './MatchSplitsBreakdown.tsx';
 import { MatchLogCard } from './MatchLogCard.tsx';
 import { MatchLogArchive } from './MatchLogArchive.tsx';
+import { MatchdayXgPulseRibbon } from './charts/WageValueAndPulseCharts.tsx';
+import { RollingXgTrendChart } from './charts/RollingXgTrendChart.tsx';
+import { MatchXgMomentumChart } from './charts/MatchXgMomentumChart.tsx';
 import {
   buildFormationSplits,
   buildVenueSplits,
@@ -155,4 +158,182 @@ test('R220: App.tsx wires handleUpdateMatch with feedback.success and handleDele
 
   assert.match(mainContent, /onUpdateMatch=\{onUpdateMatch\}/);
   assert.match(mainContent, /onDeleteMatch=\{onDeleteMatch\}/);
+});
+
+test('R240: MatchdayXgPulseRibbon and RollingXgTrendChart render scopeLabel and support includeFriendlies', () => {
+  const friendlyMatches = [
+    makeMatch({
+      id: 'f1',
+      competition: 'Friendly',
+      opponent: 'Preseason Alpha',
+      xGFor: 1.8,
+      xGAgainst: 0.7,
+    }),
+    makeMatch({
+      id: 'f2',
+      competition: 'Friendly',
+      opponent: 'Preseason Beta',
+      xGFor: 2.1,
+      xGAgainst: 0.6,
+    }),
+    makeMatch({
+      id: 'f3',
+      competition: 'Friendly',
+      opponent: 'Preseason Gamma',
+      xGFor: 2.4,
+      xGAgainst: 0.5,
+    }),
+  ];
+  const scopeLabel = '2026/27 · Friendlies Only · Home · 4-3-3 DM Wide (3 GP)';
+
+  // Default excludes friendlies
+  const defaultPulseHtml = renderToStaticMarkup(
+    React.createElement(MatchdayXgPulseRibbon, { matches: friendlyMatches }),
+  );
+  assert.equal(defaultPulseHtml, '');
+
+  // Opt-in renders friendlies with scopeLabel pill and subtitle
+  const scopedPulseHtml = renderToStaticMarkup(
+    React.createElement(MatchdayXgPulseRibbon, {
+      matches: friendlyMatches,
+      includeFriendlies: true,
+      scopeLabel,
+    }),
+  );
+  assert.match(scopedPulseHtml, /2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\)/);
+  assert.match(
+    scopedPulseHtml,
+    /Last 3 fixtures in 2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) — tap a bar/,
+  );
+  assert.match(scopedPulseHtml, /Preseason Gamma/);
+
+  // RollingXgTrendChart renders scopeLabel in subtitle and SVG aria-label
+  const scopedTrendHtml = renderToStaticMarkup(
+    React.createElement(RollingXgTrendChart, {
+      matches: friendlyMatches,
+      includeFriendlies: true,
+      scopeLabel,
+    }),
+  );
+  assert.match(
+    scopedTrendHtml,
+    /2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) · green bands = xG control/,
+  );
+  assert.match(
+    scopedTrendHtml,
+    /aria-label="Rolling 5-match xG For versus xG Against trendline for 2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\)"/,
+  );
+
+  // RollingXgTrendChart insufficient-data panel reflects scopeLabel and omits competitive wording
+  const emptyScope = '2026/27 · Friendlies Only · Away (1 GP)';
+  const emptyTrendHtml = renderToStaticMarkup(
+    React.createElement(RollingXgTrendChart, {
+      matches: friendlyMatches.slice(0, 1),
+      includeFriendlies: true,
+      scopeLabel: emptyScope,
+    }),
+  );
+  assert.match(emptyTrendHtml, /Waiting for more xG data in 2026\/27 · Friendlies Only · Away/);
+  assert.doesNotMatch(emptyTrendHtml, /competitive matches/i);
+});
+
+test('R240: MatchXgMomentumChart syncs controlledVenue and controlledFormation while preserving full competition tab counts', () => {
+  const matches = [
+    makeMatch({
+      id: 'c1',
+      date: '10/09/2026',
+      competition: 'Croky Cup',
+      opponent: 'OH Leuven',
+      venue: 'H',
+      formation: '4-3-3 DM Wide',
+      score: '2 - 0',
+      xGFor: 1.95,
+      xGAgainst: 0.85,
+    }),
+    makeMatch({
+      id: 'c2',
+      date: '18/09/2026',
+      competition: 'Croky Cup',
+      opponent: 'Genk',
+      venue: 'H',
+      formation: '4-3-3 DM Wide',
+      score: '3 - 1',
+      xGFor: 2.6,
+      xGAgainst: 1.05,
+    }),
+    makeMatch({
+      id: 'c3',
+      date: '25/09/2026',
+      competition: 'Croky Cup',
+      opponent: 'Standard',
+      venue: 'A',
+      formation: '4-2-3-1',
+      score: '0 - 1',
+      result: 'L',
+      xGFor: 0.9,
+      xGAgainst: 1.5,
+    }),
+    makeMatch({
+      id: 'l1',
+      date: '02/10/2026',
+      competition: 'Challenger Pro League',
+      opponent: 'Lommel SK',
+      venue: 'H',
+      formation: '4-3-3 DM Wide',
+      score: '2 - 1',
+      xGFor: 2.1,
+      xGAgainst: 0.7,
+    }),
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(MatchXgMomentumChart, {
+      matches,
+      saveDate: '05/10/2026',
+      controlledSeason: '2026/27',
+      controlledScope: 'cup',
+      controlledVenue: 'H',
+      controlledFormation: '4-3-3 DM Wide',
+      hideRankedListToggle: true,
+    }),
+  );
+
+  // Header shows active venue and formation badges and totals reflect only the 2 Home 4-3-3 DM Wide cup matches
+  assert.match(html, />Home</);
+  assert.match(html, />4-3-3 DM Wide</);
+  assert.match(html, /2 matches · 3\.00 PPG/);
+  // Competition tab counts stay derived from full season matches (Cup: 3, League: 1)
+  assert.match(html, /Cup <span[^>]*>\(3\)<\/span>/);
+  assert.match(html, /League <span[^>]*>\(1\)<\/span>/);
+
+  // Empty state reflects active venue and formation when < 2 matches qualify
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(MatchXgMomentumChart, {
+      matches,
+      saveDate: '05/10/2026',
+      controlledSeason: '2026/27',
+      controlledScope: 'cup',
+      controlledVenue: 'A',
+      controlledFormation: '4-2-3-1',
+      hideRankedListToggle: true,
+    }),
+  );
+  assert.match(emptyHtml, /1 currently available in 2026\/27 · cup · Away · 4-2-3-1/);
+});
+
+test('R240: MatchLogArchive wires filteredMatches, includeFriendlies, scopeLabel, controlledVenue, and controlledFormation to all three xG charts', () => {
+  const archive = read('src/components/MatchLogArchive.tsx');
+
+  assert.match(
+    archive,
+    /<MatchdayXgPulseRibbon[\s\S]*?matches=\{filteredMatches\}[\s\S]*?includeFriendlies=\{activeCompFilter === 'friendly' \|\| activeCompFilter === 'all'\}[\s\S]*?scopeLabel=\{activeScopeLabel\}/,
+  );
+  assert.match(
+    archive,
+    /<RollingXgTrendChart[\s\S]*?matches=\{filteredMatches\}[\s\S]*?includeFriendlies=\{activeCompFilter === 'friendly' \|\| activeCompFilter === 'all'\}[\s\S]*?scopeLabel=\{activeScopeLabel\}/,
+  );
+  assert.match(
+    archive,
+    /<MatchXgMomentumChart[\s\S]*?controlledVenue=\{venueFilter\}[\s\S]*?controlledFormation=\{effectiveFormationFilter\}/,
+  );
 });

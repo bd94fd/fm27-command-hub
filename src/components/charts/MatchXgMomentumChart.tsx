@@ -10,7 +10,11 @@ import {
   extractMatchSeasons,
   formatCompetitionBucketTag,
   MatchCompetitionFilter,
+  type MatchFormationFilter,
+  type MatchVenueFilter,
   matchesEntryCompetitionFilter,
+  matchesFormationFilter,
+  matchesVenueFilter,
   parseScoreGoals,
 } from '../../utils/matchScopeHelpers';
 import {
@@ -29,6 +33,8 @@ export interface MatchXgMomentumChartProps {
   onSeasonChange?: (season: string) => void;
   controlledScope?: MatchCompetitionFilter;
   onScopeChange?: (scope: MatchCompetitionFilter) => void;
+  controlledVenue?: MatchVenueFilter;
+  controlledFormation?: MatchFormationFilter;
   hideRankedListToggle?: boolean;
 }
 
@@ -40,6 +46,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   onSeasonChange,
   controlledScope,
   onScopeChange,
+  controlledVenue = 'all',
+  controlledFormation = 'all',
   hideRankedListToggle = false,
 }) => {
   const isMobile = useCompactChartViewport();
@@ -99,8 +107,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = useMemo(
-    () => seasonMatches.filter((m) => matchesEntryCompetitionFilter(m, activeScope, seasonMatches)),
-    [seasonMatches, activeScope],
+    () =>
+      seasonMatches.filter(
+        (m) =>
+          matchesEntryCompetitionFilter(m, activeScope, seasonMatches) &&
+          matchesVenueFilter(m, controlledVenue) &&
+          matchesFormationFilter(m, controlledFormation),
+      ),
+    [seasonMatches, activeScope, controlledVenue, controlledFormation],
   );
 
   const xgMatches = useMemo(
@@ -124,7 +138,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   const [visibleRowLimit, setVisibleRowLimit] = useState(30);
   useEffect(() => {
     setVisibleRowLimit(30);
-  }, [activeSeason, activeScope]);
+    setSelectedId(null);
+  }, [activeSeason, activeScope, controlledVenue, controlledFormation]);
   const visibleRankedRows = useMemo(
     () => takeLeadingWindow(rankedRows, visibleRowLimit),
     [rankedRows, visibleRowLimit],
@@ -208,6 +223,18 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
     return 'text-rose-300 bg-rose-500/15 border-rose-500/30';
   };
 
+  const activeVenueLabel =
+    controlledVenue === 'H' ? 'Home' : controlledVenue === 'A' ? 'Away' : null;
+  const activeFormationLabel = controlledFormation !== 'all' ? controlledFormation : null;
+  const emptyScopeSummary = [
+    activeSeason === 'ALL' ? 'all seasons' : activeSeason,
+    activeScope,
+    activeVenueLabel,
+    activeFormationLabel,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-col gap-2">
@@ -220,6 +247,16 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               {activeSeason && activeSeason !== 'ALL' && (
                 <span className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-2xs font-semibold text-emerald-300">
                   {activeSeason}
+                </span>
+              )}
+              {activeVenueLabel && (
+                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                  {activeVenueLabel}
+                </span>
+              )}
+              {activeFormationLabel && (
+                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
+                  {activeFormationLabel}
                 </span>
               )}
             </div>
@@ -324,7 +361,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
       {xgMatches.length < 2 ? (
         <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
           Need at least 2 played matches with xG in this scope ({xgMatches.length} currently
-          available in {activeSeason === 'ALL' ? 'all seasons' : activeSeason} · {activeScope}).
+          available in {emptyScopeSummary}).
         </div>
       ) : effectiveViewMode === 'list' ? (
         <div
