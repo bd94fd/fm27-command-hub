@@ -284,17 +284,3 @@ export async function commitFmStateBackup(
     persisted: true,
   };
 }
-
-/**
- * Import and validate a portable JSON backup.
- */
-export async function importFmStateBackupJson(
-  jsonString: string,
-): Promise<FmHubPersistedState | null> {
-  const parsed = parseFmStateBackupJson(jsonString);
-  if (!parsed.ok) {
-    return null;
-  }
-  const committed = await commitFmStateBackup(parsed.backup);
-  return committed.state;
-}

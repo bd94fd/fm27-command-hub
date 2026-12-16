@@ -90,7 +90,7 @@ re-opens them without a reason:
 
 A visible control that is only a `<label>` for a `display:none` file input is not in the Tab order. R51 turned both visible import controls into real buttons: **Import .fm Save File** on the first-run screen and **Import .fm / Image** in the Analyst composer. Each button opens its hidden input, so Tab reaches it and Enter or Space opens the picker. The header **Sync .fm** button, previously `md:hidden`, is now visible on desktop as well as mobile.
 
-The mobile bottom bar also announces its current page. `isMobileNavItemCurrent` maps Staff and Matches to the **More** button, so More carries `aria-current="page"` on those sections while `aria-expanded` continues to report whether the sheet is open. Opening the sheet from another section does not make More the current page.
+The mobile navigation strip also announces its current page: `src/components/shell/AppHeader.tsx` builds the primary mobile strip from `src/utils/mobileSwipeNav.ts` and sets `aria-current="page"` directly on the active section button while keeping `aria-expanded` on the More/Menu trigger independent of the current page.
 
 Verified with the real save at 390 and 1440: Tab reached both import buttons and Enter opened the picker and imported the save. `npm run a11y:audit` passed 43 checks and `npm run keyboard:audit` 151.
 

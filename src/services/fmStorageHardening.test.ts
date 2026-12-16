@@ -11,7 +11,11 @@ import {
   saveTrackedScoutTargets,
   type FmHubPersistedState,
 } from './fmStorage.ts';
-import { exportFmStateBackupJson, importFmStateBackupJson } from './fmBackup.ts';
+import {
+  commitFmStateBackup,
+  exportFmStateBackupJson,
+  parseFmStateBackupJson,
+} from './fmBackup.ts';
 import {
   clearSaveHistoryPoints,
   createSaveHistoryPoint,
@@ -1012,8 +1016,12 @@ test('backup and restore drill restores full hub state, tracked targets, and sav
     await clearPersistedFmState();
     await clearSaveHistoryPoints();
 
-    const imported = await importFmStateBackupJson(backup);
-    assert.ok(imported);
+    const parsedBackup = parseFmStateBackupJson(backup);
+    assert.equal(parsedBackup.ok, true);
+    if (!parsedBackup.ok) throw new Error('Expected backup parse to succeed');
+    const committed = await commitFmStateBackup(parsedBackup.backup);
+    assert.equal(committed.ok, true);
+    const imported = committed.state;
     assert.equal(imported.players.length, 1);
     assert.equal(imported.staff?.length, 1);
     assert.equal(imported.archivedSaveSnapshots?.length, 1);

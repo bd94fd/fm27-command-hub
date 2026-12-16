@@ -24,7 +24,7 @@ import {
   SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
 import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
-import { importFmStateBackupJson } from './fmBackup.ts';
+import { commitFmStateBackup, parseFmStateBackupJson } from './fmBackup.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -580,7 +580,7 @@ test('putSaveHistoryPointsBatch recovers from QuotaExceededError on the same DB 
   }
 });
 
-test('importFmStateBackupJson restores multi-snapshot saveHistory with a single save-cache DB open', async () => {
+test('commitFmStateBackup restores multi-snapshot saveHistory with a single save-cache DB open', async () => {
   const mock = installBatchMockIndexedDb();
   const storageMap = new Map<string, string>();
   const prevWindow = (globalThis as { window?: unknown }).window;
@@ -613,8 +613,12 @@ test('importFmStateBackupJson restores multi-snapshot saveHistory with a single 
       saveHistory: historyPoints,
     });
 
-    const imported = await importFmStateBackupJson(backupJson);
-    assert.ok(imported);
+    const parsed = parseFmStateBackupJson(backupJson);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) throw new Error('Expected backup parse to succeed');
+    const committed = await commitFmStateBackup(parsed.backup);
+    assert.equal(committed.ok, true);
+    assert.ok(committed.state);
 
     const stats = mock.getStats();
     assert.equal(

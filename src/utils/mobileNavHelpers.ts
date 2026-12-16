@@ -6,69 +6,8 @@
 import type { SaveCacheStats } from '../services/saveCache';
 
 export type PrimaryMobileTabId = 'sync' | 'squad' | 'tactics' | 'recruitment';
-export type MobileNavButtonId = PrimaryMobileTabId | 'more';
 export type SecondaryMobileTabId = 'matches' | 'staff';
 export type AppActiveTabId = PrimaryMobileTabId | SecondaryMobileTabId | 'setpieces';
-
-export type MobileTabTapAction =
-  | { kind: 'toggle-more' }
-  | { kind: 'scroll-top'; closeMore: boolean }
-  | { kind: 'switch-tab'; tab: PrimaryMobileTabId; closeMore: boolean };
-
-/**
- * Determines which of the 5 bottom-bar buttons should appear highlighted.
- * - Secondary tabs (`matches`, `staff`) highlight `more` so the user always sees
- *   where they are in the navigation hierarchy.
- * - `setpieces` maps to `tactics` since Set Pieces lives inside Tactics.
- * - While the More sheet is open, `more` is highlighted.
- */
-export function resolveMobileNavHighlight(
-  activeTab: AppActiveTabId,
-  isMoreOpen: boolean,
-): MobileNavButtonId {
-  if (isMoreOpen) return 'more';
-  if (activeTab === 'matches' || activeTab === 'staff') return 'more';
-  if (activeTab === 'setpieces') return 'tactics';
-  return activeTab;
-}
-
-/**
- * Whether a bottom-bar button represents the page currently shown. The More
- * sheet opening changes the highlight, not the current page, so this ignores
- * `isMoreOpen`.
- */
-export function isMobileNavItemCurrent(
-  itemId: MobileNavButtonId,
-  activeTab: AppActiveTabId,
-): boolean {
-  if (itemId === 'more') return activeTab === 'matches' || activeTab === 'staff';
-  if (itemId === 'tactics') return activeTab === 'tactics' || activeTab === 'setpieces';
-  return itemId === activeTab;
-}
-
-/**
- * Resolves what should happen when a user taps one of the 5 bottom-bar tabs:
- * - Tapping `more` toggles the slide-up More sheet.
- * - Tapping the already-active primary tab smoothly scrolls to the top without
- *   resetting sub-tabs.
- * - Tapping another primary tab switches to it and closes the More sheet.
- */
-export function getMobileTabAction(
-  tappedId: MobileNavButtonId,
-  activeTab: AppActiveTabId,
-  isMoreOpen: boolean,
-): MobileTabTapAction {
-  if (tappedId === 'more') {
-    return { kind: 'toggle-more' };
-  }
-
-  const currentPrimary = resolveMobileNavHighlight(activeTab, false);
-  if (currentPrimary === tappedId) {
-    return { kind: 'scroll-top', closeMore: isMoreOpen };
-  }
-
-  return { kind: 'switch-tab', tab: tappedId, closeMore: isMoreOpen };
-}
 
 /**
  * Formats byte counts cleanly for Local Cache Status display.

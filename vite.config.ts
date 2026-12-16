@@ -428,7 +428,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:workers[\\/]fmSaveWorkerClient\.ts|services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|fmFileImporter)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|fmFileImporter)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

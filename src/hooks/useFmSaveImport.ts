@@ -4,7 +4,6 @@
  */
 
 import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import { recordPreviousSnapshot } from '../services/fmStorage';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
@@ -173,7 +172,6 @@ export function createFmSaveImportController(
     if (!isInterim) {
       importEpochRef.current += 1;
       preSyncBaselineRef.current = null;
-      recordPreviousSnapshot(baseline.saveDate, baseline.players, baseline.matches);
       if (baseline.players.length > 0 && baseline.saveDate && baseline.saveDate !== '--') {
         captureProgressionSnapshot(baseline.saveDate, baseline.clubName, baseline.players);
       }

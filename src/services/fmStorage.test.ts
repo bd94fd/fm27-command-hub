@@ -3,13 +3,10 @@ import assert from 'node:assert/strict';
 import {
   savePersistedFmState,
   loadPersistedFmState,
-  recordPreviousSnapshot,
-  loadPreviousSnapshot,
   clearPersistedFmState,
   loadTrackedScoutTargets,
   saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
-  removeTrackedScoutTarget,
   isScoutTargetTracked,
   CURRENT_SCHEMA_VERSION,
   FM27_TRACKED_TARGETS_KEY,
@@ -20,7 +17,6 @@ import {
   BACKUP_FORMAT_VERSION,
   commitFmStateBackup,
   exportFmStateBackupJson,
-  importFmStateBackupJson,
   parseFmStateBackupJson,
 } from './fmBackup';
 import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores';
@@ -150,20 +146,7 @@ test('fmStorage saves, loads, and persists state across reloads', async () => {
   assert.ok(loaded.lastSyncedAt);
 });
 
-test('fmStorage records and retrieves previous snapshot for delta tracking', () => {
-  mockLocalStorage.clear();
-
-  recordPreviousSnapshot('15/09/2027', [samplePlayer], [sampleMatch]);
-  const snap = loadPreviousSnapshot();
-
-  assert.ok(snap);
-  assert.equal(snap.saveDate, '15/09/2027');
-  assert.equal(snap.playersCount, 1);
-  assert.equal(snap.playersSnapshot[0].name, 'Mbey Epolo');
-  assert.equal(snap.playersSnapshot[0].goals, 5);
-});
-
-test('fmStorage clears persisted state completely', async () => {
+test('fmStorage clears persisted state completely including legacy snapshot key', async () => {
   await savePersistedFmState({
     saveDate: '18/09/2027',
     nextFixture: '',
@@ -174,11 +157,16 @@ test('fmStorage clears persisted state completely', async () => {
     matches: [],
     hydratedFmSave: null,
   });
+  mockLocalStorage.setItem(
+    'fm27_command_hub_prev_snapshot_v1',
+    JSON.stringify({ saveDate: '15/09/2027', playersCount: 1 }),
+  );
 
   assert.ok(loadPersistedFmState());
+  assert.ok(mockLocalStorage.getItem('fm27_command_hub_prev_snapshot_v1'));
   await clearPersistedFmState();
   assert.equal(loadPersistedFmState(), null);
-  assert.equal(loadPreviousSnapshot(), null);
+  assert.equal(mockLocalStorage.getItem('fm27_command_hub_prev_snapshot_v1'), null);
 });
 
 test('fmStorage exports and imports JSON backups cleanly', async () => {
@@ -202,13 +190,16 @@ test('fmStorage exports and imports JSON backups cleanly', async () => {
   mockLocalStorage.clear();
   assert.equal(loadPersistedFmState(), null);
 
-  const imported = await importFmStateBackupJson(exported);
-  assert.ok(imported);
-  assert.equal(imported.players[0].name, 'Mbey Epolo');
+  const parsed = parseFmStateBackupJson(exported);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) throw new Error('Expected backup parse to succeed');
+  const committed = await commitFmStateBackup(parsed.backup);
+  assert.equal(committed.ok, true);
+  assert.equal(committed.state.players[0].name, 'Mbey Epolo');
 
-  // Corrupted JSON returns null without crashing
-  const badImport = await importFmStateBackupJson('invalid json string');
-  assert.equal(badImport, null);
+  // Corrupted JSON returns error without crashing
+  const badImport = parseFmStateBackupJson('invalid json string');
+  assert.equal(badImport.ok, false);
 });
 
 test('fmStorage persists Shortlist tracked targets with add/remove toggling', () => {
@@ -262,9 +253,10 @@ test('fmStorage persists Shortlist tracked targets with add/remove toggling', ()
   assert.equal(untrackA.targets.length, 1);
   assert.equal(isScoutTargetTracked(untrackA.targets, targetA), false);
 
-  // Remove targetB explicitly
-  const afterRemove = removeTrackedScoutTarget(targetB.uid);
-  assert.equal(afterRemove.length, 0);
+  // Toggle targetB again -> untracks
+  const untrackB = toggleTrackedScoutTarget(targetB);
+  assert.equal(untrackB.tracked, false);
+  assert.equal(untrackB.targets.length, 0);
   assert.equal(loadTrackedScoutTargets().length, 0);
 });
 
@@ -321,8 +313,12 @@ test('fmStorage v2 migrates v1 state and persists customSlots, activeShape, appl
   assert.ok(exported);
   mockLocalStorage.clear();
 
-  const imported = await importFmStateBackupJson(exported);
-  assert.ok(imported);
+  const parsed = parseFmStateBackupJson(exported);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) throw new Error('Expected v2 backup parse to succeed');
+  const committed = await commitFmStateBackup(parsed.backup);
+  assert.equal(committed.ok, true);
+  const imported = committed.state;
   assert.equal(imported.schemaVersion, CURRENT_SCHEMA_VERSION);
   assert.equal(imported.activeShape, '4-2-3-1 DM AM Wide');
   assert.equal(imported.customSlots?.length, 1);
@@ -402,7 +398,7 @@ test('fmStorage validateStateSchema rejects malformed customTacticPresets and ac
   assert.equal(badActiveId.valid, false);
 });
 
-test('fmStorage validateStateSchema and importFmStateBackupJson reject malformed payloads cleanly', async () => {
+test('fmStorage validateStateSchema and parseFmStateBackupJson reject malformed payloads cleanly', async () => {
   const invalidShape = validateStateSchema({
     players: [],
     matches: [],
@@ -418,8 +414,8 @@ test('fmStorage validateStateSchema and importFmStateBackupJson reject malformed
   });
   assert.equal(invalidSlots.valid, false);
 
-  const badJson = await importFmStateBackupJson('{not valid json');
-  assert.equal(badJson, null);
+  const badJson = parseFmStateBackupJson('{not valid json');
+  assert.equal(badJson.ok, false);
 });
 
 test('fmStorage falls back to 150 targets in localStorage on quota error when IndexedDB is unavailable', async () => {

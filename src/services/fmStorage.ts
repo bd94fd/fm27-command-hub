@@ -18,7 +18,7 @@ import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPla
 
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
-export const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
+const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 export const CURRENT_SCHEMA_VERSION = 3;
 
@@ -102,22 +102,6 @@ export interface FmHubPersistedState {
   archivedSaveSnapshots?: ArchivedSaveSnapshot[];
   /** Set true only when localStorage required quota compaction so full IndexedDB upgrades it on reload. */
   localStorageCompacted?: boolean;
-}
-
-export interface FmHubPreviousSnapshot {
-  saveDate: string;
-  savedAt: string;
-  playersCount: number;
-  matchesCount: number;
-  playersSnapshot: Array<{
-    name: string;
-    position: string;
-    goals: number;
-    assists: number;
-    minutes: number;
-    rating: number | null;
-    attributes: PlayerRecord['attributes'];
-  }>;
 }
 
 export interface StateSchemaValidationResult {
@@ -981,54 +965,6 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
 }
 
 /**
- * Save snapshot of previous state before applying a new save file.
- * Used for delta / progression comparison across matchdays.
- */
-export function recordPreviousSnapshot(
-  saveDate: string,
-  players: PlayerRecord[],
-  matches: MatchLogEntry[],
-): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  if (players.length === 0 && matches.length === 0) return;
-
-  try {
-    const snapshot: FmHubPreviousSnapshot = {
-      saveDate,
-      savedAt: new Date().toISOString(),
-      playersCount: players.length,
-      matchesCount: matches.length,
-      playersSnapshot: players.map((p) => ({
-        name: p.name,
-        position: p.position,
-        goals: p.goals,
-        assists: p.assists,
-        minutes: p.minutes,
-        rating: p.rating,
-        attributes: { ...p.attributes },
-      })),
-    };
-    window.localStorage.setItem(FM27_PREVIOUS_KEY, JSON.stringify(snapshot));
-  } catch (err) {
-    console.warn('Failed to save previous FM27 snapshot:', err);
-  }
-}
-
-/**
- * Load the previous snapshot for delta comparison.
- */
-export function loadPreviousSnapshot(): FmHubPreviousSnapshot | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  try {
-    const raw = window.localStorage.getItem(FM27_PREVIOUS_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as FmHubPreviousSnapshot;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Completely wipe stored save memory to return to clean "Awaiting .fm Save" state.
  */
 export async function clearPersistedFmState(): Promise<void> {
@@ -1126,24 +1062,6 @@ export function toggleTrackedScoutTarget(
 
   saveTrackedScoutTargets(next);
   return { targets: next, tracked };
-}
-
-/**
- * Remove a tracked target by UID or name from the persisted Shortlist.
- */
-export function removeTrackedScoutTarget(
-  uidOrName: number | string,
-  currentList?: RecruitmentTarget[],
-): RecruitmentTarget[] {
-  const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets();
-  const next = existing.filter((t) => {
-    if (typeof uidOrName === 'number') {
-      return t.uid !== uidOrName;
-    }
-    return t.name.trim().toLowerCase() !== uidOrName.trim().toLowerCase();
-  });
-  saveTrackedScoutTargets(next);
-  return next;
 }
 
 export type {

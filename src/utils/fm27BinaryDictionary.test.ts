@@ -12,6 +12,7 @@ import {
   deleteDictionaryRule,
   exportAnonymizedProbeSummary,
   exportDictionaryJson,
+  getSlotPositionBucket,
   loadFm27BinaryDictionary,
   previewDictionaryMerge,
   resetFm27BinaryDictionary,
@@ -689,4 +690,37 @@ test('supports shareable JSON export, conflict-safe merge preview/apply, rule de
   assert.equal(parsedProbe.tactics[0].slots[0].ipRoleBits, '001101');
   assert.equal(parsedProbe.governanceProbes.length, 1);
   assert.equal(parsedProbe.promiseCandidateCount, 1);
+});
+
+test('getSlotPositionBucket covers all 10 buckets, SW, side-specific codes, and null/undefined/unknown fallbacks', () => {
+  assert.equal(getSlotPositionBucket('GK'), 'GK');
+  assert.equal(getSlotPositionBucket('DC'), 'DC');
+  assert.equal(getSlotPositionBucket('DCR'), 'DC');
+  assert.equal(getSlotPositionBucket('DCL'), 'DC');
+  assert.equal(getSlotPositionBucket('SW'), 'DC');
+  assert.equal(getSlotPositionBucket('DR'), 'FB');
+  assert.equal(getSlotPositionBucket('DL'), 'FB');
+  assert.equal(getSlotPositionBucket('WBR'), 'WB');
+  assert.equal(getSlotPositionBucket('WBL'), 'WB');
+  assert.equal(getSlotPositionBucket('DM'), 'DM');
+  assert.equal(getSlotPositionBucket('DMR'), 'DM');
+  assert.equal(getSlotPositionBucket('DML'), 'DM');
+  assert.equal(getSlotPositionBucket('MC'), 'MC');
+  assert.equal(getSlotPositionBucket('MCR'), 'MC');
+  assert.equal(getSlotPositionBucket('MCL'), 'MC');
+  assert.equal(getSlotPositionBucket('MR'), 'WM');
+  assert.equal(getSlotPositionBucket('ML'), 'WM');
+  assert.equal(getSlotPositionBucket('AMR'), 'W');
+  assert.equal(getSlotPositionBucket('AML'), 'W');
+  assert.equal(getSlotPositionBucket('AMC'), 'AMC');
+  assert.equal(getSlotPositionBucket('AMCR'), 'AMC');
+  assert.equal(getSlotPositionBucket('AMCL'), 'AMC');
+  assert.equal(getSlotPositionBucket('ST'), 'ST');
+  assert.equal(getSlotPositionBucket('STC'), 'ST');
+  assert.equal(getSlotPositionBucket('STCR'), 'ST');
+  assert.equal(getSlotPositionBucket('STCL'), 'ST');
+  assert.equal(getSlotPositionBucket(null), 'MC');
+  assert.equal(getSlotPositionBucket(undefined), 'MC');
+  assert.equal(getSlotPositionBucket(''), 'MC');
+  assert.equal(getSlotPositionBucket('UNKNOWN'), 'MC');
 });
