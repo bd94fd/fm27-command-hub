@@ -36,7 +36,42 @@ function collectNonTestSourceFiles(rootDir: string): string[] {
   return results;
 }
 
-test('R225: FM27_GUIDANCE_REGISTRY enforces valid provenance tags and primary HTTPS URLs for verified_patch entries', () => {
+const VERIFIED_PATCH_ALLOWED_HOSTS = new Set([
+  'www.footballmanager.com',
+  'community.sports-interactive.com',
+  'steamstore-a.akamaihd.net',
+]);
+
+const FORBIDDEN_GUIDANCE_URL_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: 'fabricated SI topic 590001', regex: /\/forums\/topic\/590001\b/i },
+  {
+    label: 'dead footballmanager.com/news FM27 slug',
+    regex: /footballmanager\.com\/news\/football-manager-27-/i,
+  },
+];
+
+function validateVerifiedPatchSourceUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return `Malformed URL: ${rawUrl}`;
+  }
+  if (parsed.protocol !== 'https:') {
+    return `sourceUrl must use HTTPS: ${rawUrl}`;
+  }
+  if (!VERIFIED_PATCH_ALLOWED_HOSTS.has(parsed.hostname)) {
+    return `Host "${parsed.hostname}" is not an exact canonical Sports Interactive / Steam host`;
+  }
+  for (const forbidden of FORBIDDEN_GUIDANCE_URL_PATTERNS) {
+    if (forbidden.regex.test(rawUrl)) {
+      return `Rejected forbidden URL pattern (${forbidden.label}): ${rawUrl}`;
+    }
+  }
+  return null;
+}
+
+test('R225 / R278: FM27_GUIDANCE_REGISTRY enforces exact canonical host allowlists and rejects dead/fabricated URLs for verified_patch entries', () => {
   assert.equal(DOUBLE_GW_CONGESTION_DAYS, 4);
   assert.ok(FM27_GUIDANCE_RULES.length >= 4);
 
@@ -58,18 +93,39 @@ test('R225: FM27_GUIDANCE_REGISTRY enforces valid provenance tags and primary HT
         typeof rule.sourceUrl === 'string' && rule.sourceUrl.trim().length > 0,
         `verified_patch rule "${rule.id}" must include a primary sourceUrl`,
       );
-      const parsed = new URL(rule.sourceUrl);
-      assert.equal(parsed.protocol, 'https:', `sourceUrl on "${rule.id}" must use HTTPS`);
-      assert.ok(
-        parsed.hostname.includes('footballmanager.com') ||
-          parsed.hostname.includes('sports-interactive.com'),
-        `verified_patch rule "${rule.id}" must link to a primary Sports Interactive domain`,
+      const urlError = validateVerifiedPatchSourceUrl(rule.sourceUrl);
+      assert.equal(
+        urlError,
+        null,
+        `verified_patch rule "${rule.id}" failed URL validation: ${urlError ?? ''}`,
       );
     }
   }
 
   assert.equal(FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.provenance, 'coaching_guideline');
   assert.equal(FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.provenance, 'verified_patch');
+
+  // Negative checks: non-canonical/spoofed hosts and known fabricated/dead URLs must fail
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl('https://evil-footballmanager.com/fm27/features/tactics'),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl('https://fm-arena.com/table/fm27-attribute-testing/'),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl(
+      'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+    ),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl(
+      'https://www.footballmanager.com/news/football-manager-27-training-recovery-concussion-protocol',
+    ),
+    null,
+  );
 });
 
 test('R225: no non-test file under src/ or server/ contains unsourced percentages, conflicting minute caps, or removed physics formulas', () => {

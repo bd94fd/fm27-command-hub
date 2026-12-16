@@ -48,9 +48,9 @@ export const FM27_GUIDANCE_REGISTRY = {
     id: 'tactical-effectiveness-focus',
     title: 'Tactical Effectiveness Training Priorities (Patch 27.1.0+)',
     provenance: 'verified_patch',
-    sourceLabel: 'Sports Interactive — FM27 Update 27.1.0 Changelist',
+    sourceLabel: 'Sports Interactive Forums — FM27 Update 27.1.0 Changelist',
     sourceUrl:
-      'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+      'https://community.sports-interactive.com/forums/topic/613284-fm27-update-2710-changelist/',
     summary:
       'Patch 27.1.0 rebalanced Tactical Effectiveness and Match Exposure progression. Prioritise Build Up, Chance Creation, and Pressing Intensity sessions alongside natural IP/OOP positional familiarity rather than stacking excessive instructions early.',
     shortDirective:
@@ -60,9 +60,9 @@ export const FM27_GUIDANCE_REGISTRY = {
     id: 'congestion-load-and-concussion',
     title: 'Fixture Congestion Load & PFA Concussion Protocol',
     provenance: 'verified_patch',
-    sourceLabel: 'Sports Interactive — FM27 Medical, Recovery & Concussion Protocol Notes',
+    sourceLabel: 'Sports Interactive — FM27 Training and Tactical Effectiveness',
     sourceUrl:
-      'https://www.footballmanager.com/news/football-manager-27-training-recovery-concussion-protocol',
+      'https://www.footballmanager.com/fm27/features/fm27-training-and-tactical-effectiveness',
     summary:
       'Short fixture turnarounds (<= 4 days between matches) accelerate condition decay and injury risk, especially for lower-Stamina players, and FM27 enforces the PFA Concussion Recovery Protocol.',
     shortDirective:

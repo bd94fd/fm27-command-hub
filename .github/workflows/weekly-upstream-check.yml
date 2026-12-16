@@ -184,6 +184,70 @@ jobs:
               await upsertIssue(title, lines.join('\n'));
             }
 
+      - name: Check FM27 Knowledge Base & Guidance source URLs
+        run: |
+          set +e
+          npm run check:kb-sources -- --report-file=/tmp/kb-sources-report.json
+          status=$?
+          echo "check_exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+        id: kb_sources
+
+      - name: Upsert drift alert issue when KB source URLs fail liveness verification
+        if: always() && hashFiles('/tmp/kb-sources-report.json') != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const report = JSON.parse(fs.readFileSync('/tmp/kb-sources-report.json', 'utf8'));
+            if (!report.hasFailures) {
+              core.info('All KB citation URLs passed liveness verification; skipping issue alert.');
+              return;
+            }
+            const title = '[Upstream Watch] Knowledge Base citation link failures detected';
+            const failureLines = (report.failures || []).map(
+              (f) => `- \`${f.url}\` — ${f.reason} (cited in ${(f.files || []).map((file) => `\`${file}\``).join(', ')})`,
+            );
+            const lines = [
+              'Automated weekly Knowledge Base source link audit detected broken or unconfirmed citation URLs:',
+              '',
+              `- **Passing URLs:** ${report.passedCount}/${report.totalUrls}`,
+              `- **Failing URLs:** ${report.failedCount}`,
+              `- **Checked at:** ${report.generatedAt}`,
+              `- **Workflow run:** ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              '',
+              '### Failing citations',
+              ...failureLines,
+              '',
+              'Run `npm run check:kb-sources` locally to reproduce and update dead links in `src/data/fm27KnowledgeBase.ts` or `src/data/fm27GuidanceRegistry.ts`.',
+            ];
+            const body = lines.join('\n');
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const existing = openIssues.find((issue) => !issue.pull_request && issue.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+              core.info(`Updated existing KB link alert issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+              core.info(`Created KB link alert issue #${created.data.number}`);
+            }
+
       - name: Run security and licence checks
         run: |
           npm run audit:security
