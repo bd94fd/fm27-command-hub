@@ -16,6 +16,19 @@ import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { FormationPresetKey } from '../utils/bestXiSolver';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 
+function notifyCrossTab(
+  storeId: 'campaign' | 'trackedTargets',
+  options?: { revision?: number; syncedAt?: string },
+): Promise<void> {
+  return import('./crossTabSync')
+    .then(({ publishCrossTabUpdate }) => {
+      publishCrossTabUpdate(storeId, options);
+    })
+    .catch(() => {
+      // Non-fatal if cross-tab coordinator chunk fails to load
+    });
+}
+
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
@@ -78,6 +91,8 @@ export interface FmHubPersistedState {
   version: number;
   schemaVersion?: number;
   lastSyncedAt: string; // ISO string
+  /** Monotonic cross-tab write revision; missing values in v1/v2/v3 backups are treated as 0. */
+  syncRevision?: number;
   saveDate: string;
   nextFixture: string;
   leagueStandingSub: string;
@@ -102,6 +117,69 @@ export interface FmHubPersistedState {
   archivedSaveSnapshots?: ArchivedSaveSnapshot[];
   /** Set true only when localStorage required quota compaction so full IndexedDB upgrades it on reload. */
   localStorageCompacted?: boolean;
+}
+
+export interface SaveRevisionConflict {
+  expectedRevision: number;
+  storedRevision: number;
+  storedSyncedAt: string | null;
+}
+
+export interface SavePersistedFmStateOptions {
+  /**
+   * Expected current revision in browser storage. When provided and storage
+   * holds a strictly higher revision, the write is blocked and `onConflict` is
+   * invoked instead of overwriting newer cross-tab edits.
+   */
+  expectedRevision?: number;
+  /**
+   * Bypasses stale-revision blocking (used by "Keep Local" conflict resolution
+   * and explicit backup restores) while still advancing revision monotonically.
+   */
+  force?: boolean;
+  /** Invoked when a stale write is blocked because another tab holds a newer revision. */
+  onConflict?: (conflict: SaveRevisionConflict) => void;
+}
+
+/**
+ * Extracts a valid non-negative integer `syncRevision` from persisted state,
+ * defaulting missing or invalid values to `0` for backward compatibility with
+ * v1, v2, and v3 backups.
+ */
+export function readSyncRevision(raw: unknown): number {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 0;
+  const value = (raw as { syncRevision?: unknown }).syncRevision;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+/**
+ * Synchronously reads the currently persisted campaign `syncRevision` and
+ * `lastSyncedAt` from localStorage without full state migration.
+ */
+export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | null): {
+  revision: number;
+  syncedAt: string | null;
+} {
+  let target: Pick<Storage, 'getItem'> | null = storage ?? null;
+  if (storage === undefined) {
+    try {
+      target = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+    } catch {
+      target = null;
+    }
+  }
+  if (!target) return { revision: 0, syncedAt: null };
+  try {
+    const raw = target.getItem(FM27_STORAGE_KEY);
+    if (!raw) return { revision: 0, syncedAt: null };
+    const parsed = JSON.parse(raw) as { syncRevision?: unknown; lastSyncedAt?: unknown };
+    return {
+      revision: readSyncRevision(parsed),
+      syncedAt: typeof parsed?.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
+    };
+  } catch {
+    return { revision: 0, syncedAt: null };
+  }
 }
 
 export interface StateSchemaValidationResult {
@@ -308,6 +386,14 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
     errors.push('Invalid "schemaVersion" (must be a positive integer)');
   }
   if (
+    obj.syncRevision !== undefined &&
+    (typeof obj.syncRevision !== 'number' ||
+      !Number.isInteger(obj.syncRevision) ||
+      obj.syncRevision < 0)
+  ) {
+    errors.push('Invalid "syncRevision" (must be a non-negative integer)');
+  }
+  if (
     obj.activeShape !== undefined &&
     (typeof obj.activeShape !== 'string' || !VALID_SHAPES.has(obj.activeShape))
   ) {
@@ -460,11 +546,19 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
       )
     : [];
 
+  const parsedSyncRevision =
+    typeof parsed.syncRevision === 'number' &&
+    Number.isInteger(parsed.syncRevision) &&
+    parsed.syncRevision >= 0
+      ? parsed.syncRevision
+      : undefined;
+
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     lastSyncedAt:
       typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : new Date().toISOString(),
+    ...(parsedSyncRevision !== undefined ? { syncRevision: parsedSyncRevision } : {}),
     saveDate: typeof parsed.saveDate === 'string' ? parsed.saveDate : '--',
     nextFixture: typeof parsed.nextFixture === 'string' ? parsed.nextFixture : '--',
     leagueStandingSub:
@@ -525,13 +619,39 @@ interface LocalPayloadBuildOptions {
  */
 export async function savePersistedFmState(
   state: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>,
+  options?: SavePersistedFmStateOptions,
 ): Promise<boolean> {
   if (typeof window === 'undefined') {
     return false;
   }
 
-  // Stamp ONE canonical timestamp shared by IndexedDB and localStorage so a
-  // quota-compacted localStorage fallback can never appear newer than IndexedDB.
+  let storage: Storage | null = null;
+  try {
+    storage = window.localStorage ?? null;
+  } catch {
+    storage = null;
+  }
+
+  // Check stored revision BEFORE writing to localStorage or queuing IndexedDB
+  // so a stale tab can never silently overwrite newer edits from another tab.
+  const storedMeta = readStoredCampaignRevision(storage);
+  if (
+    options?.expectedRevision !== undefined &&
+    !options?.force &&
+    storedMeta.revision > options.expectedRevision
+  ) {
+    options.onConflict?.({
+      expectedRevision: options.expectedRevision,
+      storedRevision: storedMeta.revision,
+      storedSyncedAt: storedMeta.syncedAt,
+    });
+    return false;
+  }
+
+  const nextRevision = Math.max(storedMeta.revision, options?.expectedRevision ?? 0) + 1;
+
+  // Stamp ONE canonical timestamp and revision shared by IndexedDB and localStorage
+  // so a quota-compacted localStorage fallback can never appear newer than IndexedDB.
   const syncedAt = new Date().toISOString();
 
   const buildPayload = (opts: LocalPayloadBuildOptions = {}): FmHubPersistedState => {
@@ -608,6 +728,7 @@ export async function savePersistedFmState(
       version: 1,
       schemaVersion: CURRENT_SCHEMA_VERSION,
       lastSyncedAt: syncedAt,
+      syncRevision: nextRevision,
       activeShape: resolvedShape,
       customSlots: resolvedCustomSlots,
       ...(Object.keys(normalizedByShape).length > 0
@@ -629,13 +750,6 @@ export async function savePersistedFmState(
     hasIndexedDb = Boolean('indexedDB' in window && window.indexedDB);
   } catch {
     hasIndexedDb = false;
-  }
-
-  let storage: Storage | null = null;
-  try {
-    storage = window.localStorage ?? null;
-  } catch {
-    storage = null;
   }
 
   const writeGeneration = idbWriteGeneration;
@@ -740,6 +854,7 @@ export async function savePersistedFmState(
         if (compactShellRaw !== null && inFlightCompactShellCount > 1) {
           inFlightCompactShellBaseRaw = compactShellRaw;
         }
+        await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
         return true;
       }
 
@@ -762,6 +877,7 @@ export async function savePersistedFmState(
         for (const makeFallbackPayload of hydratedFallbackTiers) {
           try {
             storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeFallbackPayload()));
+            await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
             return true;
           } catch (err) {
             lastFallbackErr = err;
@@ -797,7 +913,11 @@ export async function savePersistedFmState(
       return false;
     }
 
-    return localSaved || idbSaved;
+    const savedAny = localSaved || idbSaved;
+    if (savedAny) {
+      await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+    }
+    return savedAny;
   } finally {
     if (useCompactShellOnly) {
       inFlightCompactShellCount = Math.max(0, inFlightCompactShellCount - 1);
@@ -1123,6 +1243,8 @@ export async function clearPersistedFmState(): Promise<void> {
   } catch (err) {
     console.warn('Failed to clear FM27 state from IndexedDB:', err);
   }
+  await notifyCrossTab('campaign', { revision: 0 });
+  await notifyCrossTab('trackedTargets');
 }
 
 /**
@@ -1156,6 +1278,7 @@ export function saveTrackedScoutTargets(targets: RecruitmentTarget[]): boolean {
   }
   try {
     window.localStorage.setItem(FM27_TRACKED_TARGETS_KEY, JSON.stringify(targets));
+    void notifyCrossTab('trackedTargets');
     return true;
   } catch (err) {
     console.warn('Failed to save tracked scout targets to localStorage:', err);

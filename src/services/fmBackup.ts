@@ -294,7 +294,7 @@ export async function commitFmStateBackup(
 
   let persisted = false;
   try {
-    persisted = await savePersistedFmState(backup.state);
+    persisted = await savePersistedFmState(backup.state, { force: true });
   } catch (err) {
     console.warn('Failed to persist core state during backup restore:', err);
     persisted = false;

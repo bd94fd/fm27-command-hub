@@ -30,6 +30,7 @@ import {
   loadProgressionArchive,
   type ProgressionSnapshot,
 } from '../utils/progressionDiff';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   FM27_TOUCHLINE_ROLES,
   evaluateDualPhaseRoles,
@@ -487,6 +488,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const needsProgression = viewMode === 'progression';
   const needsTransferAudit =
     viewMode === 'analytics' || (viewMode === 'table' && displayMode === 'cards');
+
+  useEffect(
+    () =>
+      subscribeCrossTabStore('progressionArchive', () => {
+        setProgressionRefreshNonce((n) => n + 1);
+      }),
+    [],
+  );
 
   const progressionArchive = useMemo(
     () => (needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE),

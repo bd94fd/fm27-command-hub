@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+import { StatusBanner } from './StatusBanner';
 
 interface PwaStatusBannersProps {
   isOnline: boolean;
@@ -15,6 +16,9 @@ interface PwaStatusBannersProps {
   showStorageWarning?: boolean;
   onExportBackup?: () => void;
   onDismissStorageWarning?: () => void;
+  showCrossTabConflict?: boolean;
+  onLoadLatestTabState?: () => void;
+  onKeepLocalTabState?: () => void;
   showUpdateBanner: boolean;
   onApplyUpdate: () => void;
   onDismissUpdate: () => void;
@@ -33,6 +37,9 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   showStorageWarning = false,
   onExportBackup,
   onDismissStorageWarning,
+  showCrossTabConflict = false,
+  onLoadLatestTabState,
+  onKeepLocalTabState,
   showUpdateBanner,
   onApplyUpdate,
   onDismissUpdate,
@@ -42,16 +49,70 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   onPromptInstall,
   onDismissInstall,
 }) => {
-  if (isOnline && !showStorageWarning && !showUpdateBanner && !showInstallBanner) {
+  if (
+    isOnline &&
+    !showStorageWarning &&
+    !showCrossTabConflict &&
+    !showUpdateBanner &&
+    !showInstallBanner
+  ) {
     return null;
   }
 
-  const hasTopBanner = !isOnline || showStorageWarning || showUpdateBanner;
+  const hasTopBanner = !isOnline || showStorageWarning || showCrossTabConflict || showUpdateBanner;
 
   return (
     <>
       {hasTopBanner && (
         <div className="max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2">
+          {/* Cross-Tab Sync Conflict Banner */}
+          {showCrossTabConflict && (
+            <div data-testid="cross-tab-conflict-banner">
+              <StatusBanner
+                severity="warning"
+                className="w-full rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
+                bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"
+                actionsClassName="flex items-center gap-2 self-end sm:self-center shrink-0"
+                icon={
+                  <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                }
+                message={
+                  <div className="text-xs leading-snug min-w-0">
+                    <p className="font-semibold text-amber-950 dark:text-amber-100">
+                      Autosave paused: another tab saved newer changes
+                    </p>
+                    <p className="text-amber-800 dark:text-amber-200 mt-0.5">
+                      Load the latest saved state from your other tab, or keep your local edits as
+                      the new active version.
+                    </p>
+                  </div>
+                }
+                actions={
+                  <>
+                    {onLoadLatestTabState && (
+                      <button
+                        type="button"
+                        onClick={onLoadLatestTabState}
+                        className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                      >
+                        Load Latest
+                      </button>
+                    )}
+                    {onKeepLocalTabState && (
+                      <button
+                        type="button"
+                        onClick={onKeepLocalTabState}
+                        className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Keep Local
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            </div>
+          )}
+
           {/* Storage Persistence Failure Banner */}
           {showStorageWarning && (
             <section

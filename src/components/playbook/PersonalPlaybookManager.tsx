@@ -12,7 +12,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { CONFIRM_WINDOW_MS } from '../../hooks/useClearAllData';
-import { emitStorageQuotaWarning } from '../../utils/feedbackBus';
+import { subscribeCrossTabStore } from '../../services/crossTabSync';
+import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
@@ -39,6 +40,13 @@ export const PersonalPlaybookManager: React.FC = () => {
       confirmDeleteTimerRef.current = null;
     }
   };
+
+  useEffect(() => {
+    return subscribeCrossTabStore('personalPlaybook', () => {
+      setStore(readPersonalPlaybookStore());
+      emitFeedback({ text: 'Personal playbooks updated from another tab.', tone: 'info' });
+    });
+  }, []);
 
   useEffect(() => {
     return () => {

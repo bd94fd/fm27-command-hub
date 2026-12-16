@@ -6,7 +6,6 @@
 import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
-import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
@@ -217,7 +216,10 @@ export function createFmSaveImportController(
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
       latestJourneyPromiseRef.current = putSaveHistoryPoint(snapshotPoint)
         .then(async () => {
-          const items = await listSaveHistoryPoints();
+          const [items, { selectJourneyPair }] = await Promise.all([
+            listSaveHistoryPoints(),
+            import('../utils/saveJourneyTimeline'),
+          ]);
           d.setSnapshotResetNonce((n) => n + 1);
           const pair = selectJourneyPair(items, snapshotPoint.clubName);
           if (pair) {

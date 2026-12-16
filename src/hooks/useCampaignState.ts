@@ -3,8 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { loadTrackedScoutTargets, type FmHubPersistedState } from '../services/fmStorage';
+import { emitFeedback } from '../utils/feedbackBus';
 import type {
   MatchLogEntry,
   PlayerRecord,
@@ -85,6 +94,22 @@ export function useCampaignState(): CampaignStateOwner {
   const [trackedTargets, setTrackedTargets] = useState<RecruitmentTarget[]>(() =>
     loadTrackedScoutTargets(),
   );
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (!active) return;
+      unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
+        setTrackedTargets(loadTrackedScoutTargets());
+        emitFeedback({ text: 'Shortlist updated from another tab.', tone: 'info' });
+      });
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
   const [saveDate, setSaveDate] = useState<string>(opening.saveDate);
   const [nextFixture, setNextFixture] = useState<string>(opening.nextFixture);
   const [leagueStandingSub, setLeagueStandingSub] = useState<string>(opening.leagueStandingSub);

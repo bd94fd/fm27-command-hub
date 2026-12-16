@@ -7,14 +7,23 @@ import { useCallback, useEffect, useRef } from 'react';
 import {
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
+  readStoredCampaignRevision,
+  readSyncRevision,
   savePersistedFmState,
   type FmHubPersistedState,
+  type SavePersistedFmStateOptions,
+  type SaveRevisionConflict,
 } from '../services/fmStorage';
 import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
-import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 
 export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>;
+export type CrossTabConflict = SaveRevisionConflict;
+
+export interface ExternalSyncInfo {
+  revision: number;
+  syncedAt: string;
+}
 
 /** A snapshot is worth writing only when it carries something the user would miss. */
 export function hasPersistableContent(snapshot: PersistableSnapshot): boolean {
@@ -33,28 +42,54 @@ export const DEFAULT_PERSIST_FAILED_REASON =
 export interface PersistOutcomeHandlers {
   onPersisted: () => void;
   onPersistFailed?: (reason: string) => void;
+  onConflict?: (conflict: CrossTabConflict) => void;
+  expectedRevision?: number;
+  force?: boolean;
   failureNotifiedRef: { current: boolean };
   isCancelled?: () => boolean;
-  saveFn?: (snapshot: PersistableSnapshot) => Promise<boolean>;
+  saveFn?: (
+    snapshot: PersistableSnapshot,
+    options?: SavePersistedFmStateOptions,
+  ) => Promise<boolean>;
 }
 
 /**
  * Persists a snapshot and reports failures at most once per consecutive failure
  * streak so users are warned immediately without toast spam.
+ * Revision conflicts are routed to `onConflict` without triggering storage-quota warnings.
  */
 export async function persistSnapshotWithFeedback(
   snapshot: PersistableSnapshot,
   {
     onPersisted,
     onPersistFailed,
+    onConflict,
+    expectedRevision,
+    force,
     failureNotifiedRef,
     isCancelled = () => false,
     saveFn = savePersistedFmState,
   }: PersistOutcomeHandlers,
 ): Promise<boolean> {
+  let detectedConflict: CrossTabConflict | null = null;
+  const saveOptions: SavePersistedFmStateOptions | undefined =
+    expectedRevision !== undefined || force || onConflict
+      ? {
+          expectedRevision,
+          force,
+          onConflict: (conflict) => {
+            detectedConflict = conflict;
+          },
+        }
+      : undefined;
+
   try {
-    const didSave = await saveFn(snapshot);
+    const didSave = saveOptions ? await saveFn(snapshot, saveOptions) : await saveFn(snapshot);
     if (isCancelled()) return didSave;
+    if (detectedConflict) {
+      onConflict?.(detectedConflict);
+      return false;
+    }
     if (didSave) {
       failureNotifiedRef.current = false;
       onPersisted();
@@ -81,6 +116,8 @@ export interface SavePersistenceOptions {
   onJourneyReport: (report: DeepJourneyReport | null) => void;
   onPersisted: () => void;
   onPersistFailed?: (reason: string) => void;
+  onConflict?: (conflict: CrossTabConflict | null) => void;
+  onExternalSync?: (info: ExternalSyncInfo) => void;
 }
 
 export interface SavePersistence {
@@ -88,12 +125,33 @@ export interface SavePersistence {
   cancelPendingRestore: () => void;
   pauseAutosave: () => void;
   resumeAutosave: () => void;
+  /** Conflict recovery: discard local unsaved edits and load the latest saved revision. */
+  loadLatestFromStorage: () => Promise<boolean>;
+  /** Conflict recovery: overwrite storage with local edits under a new monotonic revision. */
+  forceKeepLocal: () => Promise<boolean>;
+  /** Synchronizes this tab's tracked revision after an explicit backup restore or clear. */
+  syncKnownRevision: (revision?: number) => void;
+}
+
+async function readLatestPersistedCampaign(): Promise<FmHubPersistedState | null> {
+  const localSaved = loadPersistedFmState();
+  let idbSaved: FmHubPersistedState | null = null;
+  try {
+    idbSaved = await loadPersistedFmStateFromIndexedDb();
+  } catch {
+    idbSaved = null;
+  }
+  if (hasPersistedContent(idbSaved) && isIndexedDbSnapshotNewer(idbSaved, localSaved)) {
+    return idbSaved;
+  }
+  return hasPersistedContent(localSaved) ? localSaved : null;
 }
 
 /**
  * Restores the previous session on cold start, then keeps it saved while the tab
- * is alive. The restore reads localStorage first and only lets a strictly newer
- * IndexedDB snapshot replace it, so a quota-compacted copy cannot win on age.
+ * is alive. Guarded by monotonic cross-tab revisions so stale tabs never overwrite
+ * newer edits from another tab: clean tabs rehydrate automatically without echo
+ * writebacks, while dirty tabs pause autosave and surface a conflict prompt.
  */
 export function useSavePersistence({
   snapshot,
@@ -101,44 +159,128 @@ export function useSavePersistence({
   onJourneyReport,
   onPersisted,
   onPersistFailed,
+  onConflict,
+  onExternalSync,
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
   const autosavePausedRef = useRef(false);
   // Closed until the IndexedDB recency check settles, so an older localStorage
   // restore can never be written back over a newer IndexedDB snapshot.
   const autosaveGateRef = useRef(true);
-  // Set before calling onRestore(idbSaved) so the restored commit is skipped
+  // Set before calling onRestore(...) so the restored commit is skipped
   // once React applies the snapshot instead of scheduling a redundant writeback.
   const pendingRestoreSkipRef = useRef(false);
   const persistFailureNotifiedRef = useRef(false);
+  const knownRevisionRef = useRef(0);
+  const hasUnsavedEditsRef = useRef(false);
+  const pendingTimerRef = useRef<number | null>(null);
+  const latestSnapshotRef = useRef(snapshot);
+  latestSnapshotRef.current = snapshot;
 
   const callbacksRef = useRef({
     onRestore,
     onJourneyReport,
     onPersisted,
     onPersistFailed,
+    onConflict,
+    onExternalSync,
   });
   callbacksRef.current = {
     onRestore,
     onJourneyReport,
     onPersisted,
     onPersistFailed,
+    onConflict,
+    onExternalSync,
   };
+
+  const clearPendingTimer = useCallback(() => {
+    if (pendingTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+  }, []);
 
   const cancelPendingRestore = useCallback(() => {
     restoreCancelledRef.current = true;
   }, []);
   const pauseAutosave = useCallback(() => {
     autosavePausedRef.current = true;
-  }, []);
+    clearPendingTimer();
+  }, [clearPendingTimer]);
   const resumeAutosave = useCallback(() => {
     autosavePausedRef.current = false;
   }, []);
+  const syncKnownRevision = useCallback((revision?: number) => {
+    knownRevisionRef.current =
+      typeof revision === 'number' && Number.isInteger(revision) && revision >= 0
+        ? revision
+        : readStoredCampaignRevision().revision;
+    hasUnsavedEditsRef.current = false;
+    callbacksRef.current.onConflict?.(null);
+  }, []);
+
+  const loadLatestFromStorage = useCallback(async (): Promise<boolean> => {
+    clearPendingTimer();
+    const latest = await readLatestPersistedCampaign();
+    if (!latest) {
+      knownRevisionRef.current = readStoredCampaignRevision().revision;
+      hasUnsavedEditsRef.current = false;
+      autosavePausedRef.current = false;
+      callbacksRef.current.onConflict?.(null);
+      return false;
+    }
+    knownRevisionRef.current = Math.max(
+      readSyncRevision(latest),
+      readStoredCampaignRevision().revision,
+    );
+    hasUnsavedEditsRef.current = false;
+    autosavePausedRef.current = false;
+    pendingRestoreSkipRef.current = true;
+    callbacksRef.current.onConflict?.(null);
+    callbacksRef.current.onRestore(latest);
+    return true;
+  }, [clearPendingTimer]);
+
+  const recordPersisted = useCallback(() => {
+    knownRevisionRef.current = Math.max(
+      knownRevisionRef.current,
+      readStoredCampaignRevision().revision,
+    );
+    hasUnsavedEditsRef.current = false;
+    callbacksRef.current.onPersisted();
+  }, []);
+
+  const pauseForConflict = useCallback(
+    (storedRevision: number, storedSyncedAt: string | null) => {
+      autosavePausedRef.current = true;
+      clearPendingTimer();
+      callbacksRef.current.onConflict?.({
+        expectedRevision: knownRevisionRef.current,
+        storedRevision,
+        storedSyncedAt,
+      });
+    },
+    [clearPendingTimer],
+  );
+
+  const forceKeepLocal = useCallback(async (): Promise<boolean> => {
+    clearPendingTimer();
+    autosavePausedRef.current = false;
+    callbacksRef.current.onConflict?.(null);
+    return persistSnapshotWithFeedback(latestSnapshotRef.current, {
+      force: true,
+      onPersisted: recordPersisted,
+      onPersistFailed: (reason) => callbacksRef.current.onPersistFailed?.(reason),
+      failureNotifiedRef: persistFailureNotifiedRef,
+    });
+  }, [clearPendingTimer, recordPersisted]);
 
   useEffect(() => {
     restoreCancelledRef.current = false;
     const saved = loadPersistedFmState();
     if (saved && hasPersistedContent(saved)) {
+      knownRevisionRef.current = readSyncRevision(saved);
       callbacksRef.current.onRestore(saved);
     }
 
@@ -147,6 +289,7 @@ export function useSavePersistence({
         if (restoreCancelledRef.current) return saved;
         if (!hasPersistedContent(idbSaved)) return saved;
         if (!isIndexedDbSnapshotNewer(idbSaved, saved)) return saved;
+        knownRevisionRef.current = Math.max(knownRevisionRef.current, readSyncRevision(idbSaved));
         pendingRestoreSkipRef.current = true;
         callbacksRef.current.onRestore(idbSaved);
         return idbSaved;
@@ -154,20 +297,22 @@ export function useSavePersistence({
       .then((activeSnapshot) => {
         autosaveGateRef.current = false;
         if (restoreCancelledRef.current) return;
-        void import('../services/saveCache').then(
-          ({ listSaveHistoryPoints, buildDeepJourneyReport }) =>
-            listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
-              if (restoreCancelledRef.current) return;
-              const pair = selectJourneyPair(items);
-              if (!pair) return;
-              const report = buildDeepJourneyReport(
-                pair.previous,
-                pair.latest,
-                pair.sameClub,
-                activeSnapshot?.matches ?? [],
-              );
-              if (report) callbacksRef.current.onJourneyReport(report);
-            }),
+        void Promise.all([
+          import('../services/saveCache'),
+          import('../utils/saveJourneyTimeline'),
+        ]).then(([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) =>
+          listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
+            if (restoreCancelledRef.current) return;
+            const pair = selectJourneyPair(items);
+            if (!pair) return;
+            const report = buildDeepJourneyReport(
+              pair.previous,
+              pair.latest,
+              pair.sameClub,
+              activeSnapshot?.matches ?? [],
+            );
+            if (report) callbacksRef.current.onJourneyReport(report);
+          }),
         );
       })
       .catch(() => {
@@ -179,38 +324,96 @@ export function useSavePersistence({
     };
   }, []);
 
+  // Cross-tab invalidation listener: rehydrate clean idle tabs without echo
+  // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (!active) return;
+      unsubscribe = subscribeCrossTabStore('campaign', (message) => {
+        if (!active || autosaveGateRef.current) return;
+        const storedMeta = readStoredCampaignRevision();
+        const incomingRevision = Math.max(message.revision, storedMeta.revision);
+        if (incomingRevision > 0 && incomingRevision <= knownRevisionRef.current) {
+          return;
+        }
+
+        if (hasUnsavedEditsRef.current) {
+          pauseForConflict(incomingRevision, storedMeta.syncedAt ?? message.syncedAt);
+          return;
+        }
+
+        void readLatestPersistedCampaign().then((latest) => {
+          if (!active || !latest) return;
+          const latestRev = Math.max(
+            readSyncRevision(latest),
+            readStoredCampaignRevision().revision,
+          );
+          if (latestRev > 0 && latestRev <= knownRevisionRef.current) return;
+          if (hasUnsavedEditsRef.current) {
+            pauseForConflict(latestRev, latest.lastSyncedAt);
+            return;
+          }
+          knownRevisionRef.current = Math.max(knownRevisionRef.current, latestRev);
+          pendingRestoreSkipRef.current = true;
+          callbacksRef.current.onRestore(latest);
+          callbacksRef.current.onExternalSync?.({
+            revision: knownRevisionRef.current,
+            syncedAt: latest.lastSyncedAt,
+          });
+        });
+      });
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [pauseForConflict]);
+
   // Debounced so a burst of edits does not stringify the whole save on every
   // keystroke; flushed immediately when the tab is hidden or unloaded.
   useEffect(() => {
     if (pendingRestoreSkipRef.current) {
       pendingRestoreSkipRef.current = false;
+      hasUnsavedEditsRef.current = false;
       return;
     }
     if (autosaveGateRef.current || autosavePausedRef.current) return;
     if (!hasPersistableContent(snapshot)) return;
+
+    hasUnsavedEditsRef.current = true;
 
     let cancelled = false;
     let flushed = false;
     const flushSave = () => {
       if (cancelled || flushed || autosavePausedRef.current) return;
       flushed = true;
+      pendingTimerRef.current = null;
       void persistSnapshotWithFeedback(snapshot, {
-        onPersisted: () => callbacksRef.current.onPersisted(),
+        expectedRevision: knownRevisionRef.current,
+        onPersisted: recordPersisted,
         onPersistFailed: (reason) => callbacksRef.current.onPersistFailed?.(reason),
+        onConflict: (conflict) => {
+          autosavePausedRef.current = true;
+          hasUnsavedEditsRef.current = true;
+          callbacksRef.current.onConflict?.(conflict);
+        },
         failureNotifiedRef: persistFailureNotifiedRef,
         isCancelled: () => cancelled,
       });
     };
 
     const timer = window.setTimeout(flushSave, 180);
+    pendingTimerRef.current = timer;
     const handleVisibilityFlush = () => {
       if (document.visibilityState === 'hidden') {
-        window.clearTimeout(timer);
+        clearPendingTimer();
         flushSave();
       }
     };
     const handlePageHide = () => {
-      window.clearTimeout(timer);
+      clearPendingTimer();
       flushSave();
     };
 
@@ -219,11 +422,18 @@ export function useSavePersistence({
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      clearPendingTimer();
       window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityFlush);
     };
-  }, [snapshot]);
+  }, [snapshot, clearPendingTimer, recordPersisted]);
 
-  return { cancelPendingRestore, pauseAutosave, resumeAutosave };
+  return {
+    cancelPendingRestore,
+    pauseAutosave,
+    resumeAutosave,
+    loadLatestFromStorage,
+    forceKeepLocal,
+    syncKnownRevision,
+  };
 }

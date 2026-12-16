@@ -81,6 +81,7 @@ import {
   resolveChatClubKey,
   saveClubChatHistory,
 } from '../services/chatStorage';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
@@ -366,6 +367,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   useEffect(
     () => subscribePersonalPlaybookUpdates(() => setActivePlaybookName(getActivePlaybook().name)),
+    [],
+  );
+
+  useEffect(
+    () =>
+      subscribeCrossTabStore('chatHistory', () => {
+        const key = chatClubKeyRef.current;
+        setChatState({ clubKey: key, turns: loadClubChatHistory(key) });
+        feedback.info('Analyst chat updated from another tab.');
+      }),
     [],
   );
 

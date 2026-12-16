@@ -37,7 +37,7 @@ import { useAnalystHandoff } from './hooks/useAnalystHandoff';
 import { useCampaignSummaries } from './hooks/useCampaignSummaries';
 import { useLiveGovernance } from './hooks/useLiveGovernance';
 import { useClearAllData } from './hooks/useClearAllData';
-import { useSavePersistence } from './hooks/useSavePersistence';
+import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
 import { useShareSummary } from './hooks/useShareSummary';
 import { useFmSaveImport } from './hooks/useFmSaveImport';
 import { useCampaignState } from './hooks/useCampaignState';
@@ -59,7 +59,6 @@ import {
   subscribeDeveloperDiagnosticsPreference,
 } from './utils/developerDiagnostics';
 import type { UsageSection } from './types/usageSignals';
-import { PwaStatusBanners } from './components/PwaStatusBanners';
 import { FmHubPersistedState } from './services/fmStorage';
 import type { DeepJourneyReport } from './services/saveCache';
 import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
@@ -70,6 +69,9 @@ import { LazyBoundary } from './components/LazyBoundary';
 
 const SharedReportView = lazy(() =>
   import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
+);
+const PwaStatusBanners = lazy(() =>
+  import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
 );
 
 export interface AppProps {
@@ -216,6 +218,7 @@ function CommandHubApp() {
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
+  const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);
   const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
     isUsageSignalsEnabled(),
   );
@@ -474,7 +477,29 @@ function CommandHubApp() {
       setStorageWarningOpen(true);
       emitFeedback({ text: reason, tone: 'error' });
     },
+    onConflict: (conflict) => {
+      setCrossTabConflict(conflict);
+    },
+    onExternalSync: () => {
+      emitFeedback({ text: 'Campaign updated from another tab.', tone: 'info' });
+    },
   });
+
+  const handleLoadLatestTabState = useCallback(() => {
+    void persistence.loadLatestFromStorage().then((loaded) => {
+      if (loaded) {
+        emitFeedback({ text: 'Loaded latest changes from your other tab.', tone: 'info' });
+      }
+    });
+  }, [persistence]);
+
+  const handleKeepLocalTabState = useCallback(() => {
+    void persistence.forceKeepLocal().then((saved) => {
+      if (saved) {
+        emitFeedback({ text: 'Kept local edits as the latest saved version.', tone: 'success' });
+      }
+    });
+  }, [persistence]);
 
   const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
     players,
@@ -550,6 +575,7 @@ function CommandHubApp() {
       clearJourneyReport();
       setIsRestoredFromMemory(false);
       setStorageWarningOpen(false);
+      persistence.syncKnownRevision(0);
       setSelectedPlayer(null);
       setSelectedStaff(null);
     },
@@ -617,6 +643,7 @@ function CommandHubApp() {
 
       setIsRestoredFromMemory(true);
       setStorageWarningOpen(false);
+      persistence.syncKnownRevision();
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
     onImportFailed: (reason) => {
@@ -790,30 +817,44 @@ function CommandHubApp() {
             onResetMemory={requestClear}
           />
 
-          {/* PWA Status Banners: Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
-          <PwaStatusBanners
-            isOnline={pwa.isOnline}
-            clubName={clubName}
-            saveDate={saveDate}
-            hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
-            showStorageWarning={storageWarningOpen}
-            onExportBackup={handleExportBackup}
-            onDismissStorageWarning={() => setStorageWarningOpen(false)}
-            showUpdateBanner={pwa.showUpdateBanner}
-            onApplyUpdate={pwa.applyUpdate}
-            onDismissUpdate={pwa.dismissUpdateBanner}
-            showInstallBanner={pwa.showInstallBanner}
-            canPromptInstall={pwa.canPromptInstall}
-            isIosSafari={pwa.isIosSafari}
-            onPromptInstall={() => {
-              void pwa.promptInstall().then((outcome) => {
-                if (outcome === 'accepted') {
-                  showGlobalToast('FM27 Hub installed to your home screen.');
-                }
-              });
-            }}
-            onDismissInstall={pwa.dismissInstallBanner}
-          />
+          {/* PWA Status Banners: Cross-Tab Conflict, Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
+          {(!pwa.isOnline ||
+            storageWarningOpen ||
+            Boolean(crossTabConflict) ||
+            pwa.showUpdateBanner ||
+            pwa.showInstallBanner) && (
+            <LazyBoundary
+              scopeLabel="Status banners"
+              fallback={<div className="h-12" aria-hidden="true" />}
+            >
+              <PwaStatusBanners
+                isOnline={pwa.isOnline}
+                clubName={clubName}
+                saveDate={saveDate}
+                hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+                showStorageWarning={storageWarningOpen}
+                onExportBackup={handleExportBackup}
+                onDismissStorageWarning={() => setStorageWarningOpen(false)}
+                showCrossTabConflict={Boolean(crossTabConflict)}
+                onLoadLatestTabState={handleLoadLatestTabState}
+                onKeepLocalTabState={handleKeepLocalTabState}
+                showUpdateBanner={pwa.showUpdateBanner}
+                onApplyUpdate={pwa.applyUpdate}
+                onDismissUpdate={pwa.dismissUpdateBanner}
+                showInstallBanner={pwa.showInstallBanner}
+                canPromptInstall={pwa.canPromptInstall}
+                isIosSafari={pwa.isIosSafari}
+                onPromptInstall={() => {
+                  void pwa.promptInstall().then((outcome) => {
+                    if (outcome === 'accepted') {
+                      showGlobalToast('FM27 Hub installed to your home screen.');
+                    }
+                  });
+                }}
+                onDismissInstall={pwa.dismissInstallBanner}
+              />
+            </LazyBoundary>
+          )}
 
           {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
           <AppMainContent
