@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { FORMATION_PRESETS, solveBestXi, type SolvedSlot } from './bestXiSolver.ts';
 import {
   analyzeRestDefenseMatrix,
@@ -91,7 +93,7 @@ test('analyzeRestDefenseMatrix flags exposed flanks when both full-backs push hi
     if (slot.slotId === 'DL' || slot.slotId === 'DR') {
       return {
         slotId: slot.slotId,
-        ipRole: 'Attacking Wing-Back',
+        ipRole: 'Advanced Wing-Back',
         oopRole: 'Pressing Full-Back',
       };
     }
@@ -179,12 +181,12 @@ test('classifySlotRestDefenseCategory covers every outfield role family', () => 
   const cases: Array<[string, string, string, string, string]> = [
     ['Goalkeeper', 'Goalkeeper', 'Goalkeeper', 'GOALKEEPER', 'Sweeper / Line Keeper'],
     ['Centre-Back', 'Ball-Playing Centre-Back', 'Stopper', 'BASE_ANCHOR', 'Rest-Defense CB'],
-    ['Full-Back', 'Inverted Full-Back', 'Holding Full-Back', 'BASE_ANCHOR', 'Auxiliary 3rd CB'],
+    ['Full-Back', 'Inside Full-Back', 'Holding Full-Back', 'BASE_ANCHOR', 'Auxiliary 3rd CB'],
     ['Wing-Back', 'Inside Full-Back', 'Pressing Wing-Back', 'BASE_ANCHOR', 'Auxiliary 3rd CB'],
     ['Full-Back', 'Full-Back', 'Holding Full-Back', 'BASE_ANCHOR', 'Tucked Rest-Defense FB'],
     [
       'Wing-Back',
-      'Attacking Wing-Back',
+      'Advanced Wing-Back',
       'Pressing Wing-Back',
       'ATTACKING_OUTLET',
       'High Flank Overlapper',
@@ -321,4 +323,29 @@ test('getRestDefenseRoleExplanation falls back to the category when the label is
     getRestDefenseRoleExplanation('Unlisted', 'GOALKEEPER'),
     /Protects the space behind/,
   );
+});
+
+test('R284: restDefenseEngine.ts and InteractivePitchBuilder.tsx contain zero retired FM24 role matchers', () => {
+  const forbidden = [
+    'attacking wing-back',
+    'overlapping full-back',
+    'inverted full-back',
+    'inverted wing-back',
+    'holding midfielder',
+    "'anchor'",
+    'holding central midfielder',
+  ];
+  for (const relPath of [
+    'src/utils/restDefenseEngine.ts',
+    'src/components/InteractivePitchBuilder.tsx',
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8').toLowerCase();
+    for (const token of forbidden) {
+      assert.equal(
+        src.includes(token),
+        false,
+        `${relPath} must not contain retired role matcher "${token}"`,
+      );
+    }
+  }
 });

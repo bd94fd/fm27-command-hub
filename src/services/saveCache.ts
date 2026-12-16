@@ -114,6 +114,7 @@ export interface AiJourneyBriefingResult {
   governanceAndPromisesAudit: string;
   priorityNextActions: string[];
   sourceCitations?: string[];
+  accuracyWarnings?: string[];
   generatedAtIso?: string;
 }
 
