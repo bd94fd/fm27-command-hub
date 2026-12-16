@@ -462,7 +462,7 @@ export function AppHeader({
                       title="Share and export: CSV, PNG card, print or PDF, read-only link"
                       className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
                     >
-                      <Share2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                      <Share2 className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                       <span>Share</span>
                     </button>
 

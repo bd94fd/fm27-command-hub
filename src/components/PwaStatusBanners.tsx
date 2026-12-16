@@ -69,7 +69,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   <p className="font-semibold text-rose-950 dark:text-rose-100">
                     Autosave paused — browser storage is full
                   </p>
-                  <p className="text-rose-800 dark:text-rose-200/80 mt-0.5">
+                  <p className="text-rose-800 dark:text-rose-200 mt-0.5">
                     Your latest edits are only in memory. Export a backup before closing this tab.
                   </p>
                 </div>
@@ -89,7 +89,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                     type="button"
                     aria-label="Dismiss warning banner"
                     onClick={onDismissStorageWarning}
-                    className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300/80 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
+                    className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -147,7 +147,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   type="button"
                   aria-label="Dismiss update notice"
                   onClick={onDismissUpdate}
-                  className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-emerald-800 dark:text-emerald-300/80 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+                  className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

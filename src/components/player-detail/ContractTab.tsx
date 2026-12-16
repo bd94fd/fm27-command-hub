@@ -142,7 +142,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-slate-400">Contract Promise:</span>
-            <span className="font-semibold text-indigo-300 text-right">
+            <span className="font-semibold text-sky-300 text-right">
               {analysis.contractStanding.promisedPlayingTime || MISSING_VALUE}
             </span>
           </div>
@@ -244,7 +244,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                 Contract Clauses &amp; Match Bonuses
               </h4>
               {player.contractDetails?.promisedPlayingTime && (
-                <span className="rounded-md bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-micro font-semibold text-indigo-300">
+                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
                   Promised: {player.contractDetails.promisedPlayingTime}
                 </span>
               )}

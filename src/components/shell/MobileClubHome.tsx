@@ -164,7 +164,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 min-w-0 text-left cursor-pointer hover:border-emerald-500/40 transition-colors"
             >
               <div className="type-label text-slate-600 dark:text-slate-400">Active Tactic</div>
-              <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300 mt-0.5 leading-snug">
+              <div className="text-xs font-bold text-sky-700 dark:text-sky-300 mt-0.5 leading-snug">
                 {activeShape}
               </div>
               <div className="type-meta text-slate-600 dark:text-slate-400 mt-0.5">
@@ -406,7 +406,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           if (id === 'finances')
             return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
           if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
-          if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+          if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
           return <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
         };
         const tileToneBorder = (tone: TodayAdminTile['tone']) => {
@@ -459,7 +459,10 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 onClick={onOpenShare}
                 className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <Share2 aria-hidden="true" className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <Share2
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
+                />
                 <span className="truncate">Share &amp; Export</span>
               </button>
             </div>

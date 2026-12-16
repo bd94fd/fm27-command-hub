@@ -261,7 +261,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
           {showReaderNotes && (
             <div
               id={readerNotesPanelId}
-              className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-micro text-amber-200/90"
+              className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-micro text-amber-200"
             >
               <ul className="list-disc pl-4 space-y-0.5">
                 {warningsList.map((note, idx) => (
@@ -449,7 +449,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               </span>
             )}
           </div>
-          <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200/90 leading-relaxed whitespace-pre-wrap break-words">
+          <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200 leading-relaxed whitespace-pre-wrap break-words">
             {JSON.stringify(
               {
                 meta: d.meta,

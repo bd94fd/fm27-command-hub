@@ -31,6 +31,8 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import { getShortlistTierTone } from '../../design/statusTokens';
 import {
   buildTrackedTargetKeySet,
   countShortlistQuickFilters,
@@ -189,15 +191,6 @@ function squadPlayerToCsvRow(player: PlayerRecord, clubName?: string): Shortlist
     headline: player.notes || `${player.position} · ${player.ipRole || 'First-Team Option'}`,
   };
 }
-
-const TIER_BADGE_CLASSES: Record<ShortlistTargetAdvice['badgeTone'], string> = {
-  emerald: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45',
-  sky: 'bg-sky-500/20 text-sky-200 border-sky-500/45',
-  teal: 'bg-teal-500/20 text-teal-200 border-teal-500/45',
-  purple: 'bg-purple-500/20 text-purple-200 border-purple-500/45',
-  amber: 'bg-amber-500/20 text-amber-200 border-amber-500/45',
-  slate: 'bg-slate-800 text-slate-300 border-slate-700',
-};
 
 const EMPTY_AGENT_QUOTES: ShortlistAgentQuoteMap = {};
 
@@ -602,7 +595,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       />
 
       {/* Header Strip */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="surface-elevated rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           {activeCustomShortlist ? (
             <>
@@ -629,9 +622,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <Bookmark className="h-4 w-4 text-emerald-400" />
                 Your In-Game FM27 Shortlist ({shortlistAudit.items.length})
                 {shortlistAudit.actionableCount > 0 && (
-                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 type-meta font-mono text-emerald-200">
+                  <StatusBadge tone="positive" className="font-mono">
                     {shortlistAudit.actionableCount} Budget-Ready Moves
-                  </span>
+                  </StatusBadge>
                 )}
               </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
@@ -743,21 +736,22 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </p>
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-2xs font-bold ${TIER_BADGE_CLASSES[advice.badgeTone]}`}
+                      <StatusBadge
+                        tone={getShortlistTierTone(advice.badgeTone)}
+                        className="shrink-0 font-bold"
                       >
                         {advice.tierLabel}
-                      </span>
+                      </StatusBadge>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 text-xs">
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                    <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+                      <div className="px-3 py-2 min-w-0">
                         <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                         <div className="mt-0.5 font-semibold text-emerald-300 truncate">
                           {advice.ipRoleFitPct}% · {advice.bestIpRole}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                      <div className="px-3 py-2 min-w-0">
                         <div className="type-label text-slate-400 truncate">Deal / Fee</div>
                         <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
                           {advice.budget.feeLabel}
@@ -766,7 +760,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
 
                     {linkedCase && (onUpdateCase || onDeleteCase) && (
-                      <div className="relative z-10 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
+                      <div className="relative z-10 flex items-center justify-between gap-2 surface-strip px-3 py-1.5">
                         <span className="text-xs text-slate-300 truncate">
                           Case: <strong className="text-emerald-300">{linkedCase.stage}</strong>
                         </span>
@@ -876,19 +870,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-200">
+                      <StatusBadge tone="neutral" className="shrink-0 font-bold">
                         {player.status || 'Squad'}
-                      </span>
+                      </StatusBadge>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 text-xs">
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                    <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
+                      <div className="px-3 py-2 min-w-0">
                         <div className="type-label text-slate-400 truncate">FM27 Role</div>
                         <div className="mt-0.5 font-semibold text-emerald-300 truncate">
                           {player.ipRole || MISSING_VALUE}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                      <div className="px-3 py-2 min-w-0">
                         <div className="type-label text-slate-400 truncate">Wage / Contract</div>
                         <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
                           {player.wagePw > 0
@@ -929,7 +923,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               return (
                 <article
                   key={entryId}
-                  className="relative rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex items-center justify-between gap-2"
+                  className="relative surface-elevated rounded-xl p-4 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-200 truncate">
@@ -955,7 +949,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         <>
           {/* Unified Compact Toolbar: Search + Position + Sort + Single-Row Scrollable Tier Chips */}
           {shortlistAudit.items.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 sm:p-3">
+            <div className="surface-elevated rounded-xl p-3">
               <CompactListToolbar
                 search={search}
                 onSearchChange={setSearch}
@@ -978,7 +972,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <select
                     value={posFilter}
                     onChange={(e) => setPosFilter(e.target.value)}
-                    className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-32 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Filter shortlist by position"
                   >
                     <option value="ALL">All Pos</option>
@@ -1103,26 +1097,27 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </p>
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-2xs font-bold ${TIER_BADGE_CLASSES[item.badgeTone]}`}
+                      <StatusBadge
+                        tone={getShortlistTierTone(item.badgeTone)}
+                        className="shrink-0 font-bold"
                       >
                         {item.tierLabel}
-                      </span>
+                      </StatusBadge>
                     </div>
 
                     {quoteBadge && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-semibold ${
+                        <StatusBadge
+                          tone={
                             quoteBadge.tone === 'emerald'
-                              ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                              ? 'positive'
                               : quoteBadge.tone === 'amber'
-                                ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                                : 'border-rose-500/45 bg-rose-500/15 text-rose-200'
-                          }`}
+                                ? 'warning'
+                                : 'critical'
+                          }
                         >
                           {quoteBadge.label}
-                        </span>
+                        </StatusBadge>
                         {quote?.notes && (
                           <span className="text-2xs text-slate-400 truncate">{quote.notes}</span>
                         )}
@@ -1145,26 +1140,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
 
                     {/* Desktop 4-KPI Grid (sm+) */}
-                    <div className="hidden sm:grid sm:grid-cols-2 gap-1.5 text-xs">
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                    <div className="hidden sm:grid sm:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
+                      <div className="min-w-0">
                         <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                         <div className="mt-0.5 font-semibold text-emerald-300 truncate">
                           {item.ipRoleFitPct}% · {item.bestIpRole}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                      <div className="min-w-0">
                         <div className="type-label text-slate-400 truncate">Personality</div>
                         <div className="mt-0.5 font-semibold text-sky-200 truncate">
                           {item.character.personalityLabel}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                      <div className="min-w-0">
                         <div className="type-label text-slate-400 truncate">Deal / Fee</div>
                         <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
                           {item.budget.feeLabel}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 min-w-0">
+                      <div className="min-w-0">
                         <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
                         <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
                           {wageLabel}
@@ -1173,12 +1168,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
 
                     {/* Desktop 4 Position-Relevant Attributes (sm+) */}
-                    <div className="hidden sm:grid sm:grid-cols-4 gap-1.5 text-center font-mono">
+                    <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">
                       {relevantAttributes.map((attrChip) => (
-                        <div
-                          key={attrChip.label}
-                          className="rounded-lg bg-slate-950/85 border border-slate-800 px-1.5 py-1.5 min-w-0"
-                        >
+                        <div key={attrChip.label} className="px-2 py-1.5 min-w-0">
                           <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
                             {attrChip.label}
                           </div>
@@ -1198,7 +1190,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     </div>
 
                     {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
-                    <div className="text-micro space-y-1 sm:rounded-lg sm:border sm:border-slate-800/90 sm:bg-slate-950/60 sm:px-2.5 sm:py-2">
+                    <div className="text-micro space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
                       <div className="font-semibold text-slate-100 flex items-center gap-1">
                         <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
                         <span className="truncate">{item.headline}</span>
@@ -1268,7 +1260,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
           {nearMisses.length > 0 && (
             <div
-              className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-3 sm:p-3.5 space-y-2.5"
+              className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-4 space-y-3"
               aria-label="Closest shortlist near misses"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1294,7 +1286,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   return (
                     <article
                       key={`near-${target.uid || target.name}`}
-                      className="relative rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/50 p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition"
+                      className="relative surface-elevated rounded-xl hover:border-amber-400/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
@@ -1314,9 +1306,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-200">
-                            Missed: {nm.missedReasons[0]}
-                          </span>
+                          <StatusBadge tone="warning">Missed: {nm.missedReasons[0]}</StatusBadge>
                           <span className="text-2xs text-slate-400 truncate">
                             {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
                           </span>
@@ -1326,7 +1316,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setCompareTarget(target)}
-                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare className="h-3 w-3 shrink-0" />
                           <span>VS Starter</span>
@@ -1335,7 +1325,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRelaxFilter(nm.relaxAction!)}
-                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
+                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
                           >
                             {nm.relaxAction.label}
                           </button>

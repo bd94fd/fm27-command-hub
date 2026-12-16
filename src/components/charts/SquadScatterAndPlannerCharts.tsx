@@ -592,10 +592,10 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             <span className="h-2 w-2 rounded-md bg-emerald-500" /> Senior
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-teal-400" /> Ready U21
+            <span className="h-2 w-2 rounded-md bg-emerald-400" /> Ready U21
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-purple-500/80" /> Academy
+            <span className="h-2 w-2 rounded-md bg-sky-500/80" /> Academy
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-md bg-slate-500" /> Cover
@@ -621,7 +621,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
               n.status === 'Need Signing'
                 ? 'text-rose-400'
                 : n.status === 'Promote Internal'
-                  ? 'text-teal-300'
+                  ? 'text-emerald-300'
                   : n.hasSuccessionGap
                     ? 'text-amber-300'
                     : n.status === 'Overstocked'
@@ -658,13 +658,13 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   )}
                   {readyYouthCount > 0 && (
                     <div
-                      className="h-full bg-teal-400"
+                      className="h-full bg-emerald-400"
                       style={{ width: `${(readyYouthCount / maxBar) * 100}%` }}
                     />
                   )}
                   {academyCount > 0 && (
                     <div
-                      className="h-full bg-purple-500/80"
+                      className="h-full bg-sky-500/80"
                       style={{ width: `${(academyCount / maxBar) * 100}%` }}
                     />
                   )}
@@ -750,7 +750,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     }`}
                   >
                     {formatSquadPlannerSeasonLabel(offset)}{' '}
-                    <span className="font-mono text-2xs opacity-75">({count})</span>
+                    <span className="font-mono text-2xs">({count})</span>
                   </button>
                 );
               })}

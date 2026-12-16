@@ -114,7 +114,7 @@ export function AttributesTab({
                     className={`rounded-md border px-2 py-0.5 text-micro font-semibold ${
                       badge === 'Injury-Prone'
                         ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                        : 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300'
+                        : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
                     }`}
                   >
                     {badge}
@@ -171,7 +171,7 @@ export function AttributesTab({
                 {(() => {
                   const posSummary = summarizeRecentMatchPositions(player.last5Ratings);
                   return posSummary.label ? (
-                    <div className="text-2xs text-sky-300/90 font-medium">{posSummary.label}</div>
+                    <div className="text-2xs text-sky-300 font-medium">{posSummary.label}</div>
                   ) : null;
                 })()}
               </div>

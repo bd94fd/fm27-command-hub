@@ -284,7 +284,7 @@ export function renderColumnValue(
           )}`}
         >
           {row.physical.score}/100{' '}
-          <span className="text-2xs font-sans font-semibold opacity-80">{row.physical.tier}</span>
+          <span className="text-2xs font-sans font-semibold">{row.physical.tier}</span>
         </span>
       );
     case 'physCore':

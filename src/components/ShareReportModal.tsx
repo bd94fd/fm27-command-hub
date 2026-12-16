@@ -334,7 +334,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               disabled={busy === 'link'}
               className={actionClass}
             >
-              <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
+              <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="min-w-0">
                 {busy === 'link' ? 'Preparing link…' : 'Share club summary link'}
                 <span className="block text-micro font-normal text-slate-400">

@@ -456,7 +456,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -526,7 +526,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx)|utils[\\/]shortlistFilterEngine\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/]shortlistFilterEngine\.ts)$/.test(
                       moduleId,
                     )
                   ) {

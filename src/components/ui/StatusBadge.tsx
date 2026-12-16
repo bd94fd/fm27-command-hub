@@ -1,0 +1,60 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Canonical semantic status badge primitive (R236).
+ * Backed by STATUS_TONE_CLASSES in src/design/statusTokens.ts with locked
+ * rounded-md geometry, 12px semantic typography, and full-opacity text.
+ */
+
+import React from 'react';
+import {
+  getStatusBadgeClass,
+  getStatusInteractiveBadgeClass,
+  type SemanticTone,
+} from '../../design/statusTokens';
+
+export type StatusBadgeSize = 'xs' | 'sm';
+
+export interface StatusBadgeProps {
+  tone: SemanticTone;
+  children: React.ReactNode;
+  size?: StatusBadgeSize;
+  interactive?: boolean;
+  icon?: React.ReactNode;
+  title?: string;
+  ariaLabel?: string;
+  className?: string;
+}
+
+const SIZE_CLASSES: Readonly<Record<StatusBadgeSize, string>> = {
+  xs: 'px-1.5 py-0.5 type-meta font-bold',
+  sm: 'px-2 py-0.5 text-xs font-semibold',
+};
+
+export const StatusBadge: React.FC<StatusBadgeProps> = ({
+  tone,
+  children,
+  size = 'xs',
+  interactive = false,
+  icon,
+  title,
+  ariaLabel,
+  className = '',
+}) => {
+  const toneClass = interactive ? getStatusInteractiveBadgeClass(tone) : getStatusBadgeClass(tone);
+  return (
+    <span
+      title={title}
+      aria-label={ariaLabel}
+      className={`inline-flex items-center gap-1 rounded-md border whitespace-nowrap ${SIZE_CLASSES[size]} ${toneClass} ${className}`.trim()}
+    >
+      {icon ? (
+        <span aria-hidden="true" className="inline-flex shrink-0">
+          {icon}
+        </span>
+      ) : null}
+      {children}
+    </span>
+  );
+};

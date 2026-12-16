@@ -4,20 +4,30 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { WorkspaceViewShell } from '../components/shell/WorkspaceViewShell';
 import { InlineMetricStrip } from '../components/shell/InlineMetricStrip';
+import fs from 'node:fs';
+import path from 'node:path';
 import { StatusPillOverflow } from '../components/StatusPillOverflow';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { MetaRatingBadge } from '../components/meta/MetaRatingBadge';
 import { SquadListToolbar } from '../components/squad/SquadListToolbar';
 import {
   STATUS_PILL_CAPS,
   STATUS_PRIORITY,
+  getLoanContextTone,
+  getPositionalDepthTone,
+  getShortlistTierTone,
+  getStatusBadgeClass,
+  getTrainingFocusTone,
+  mapLegacyColorToSemanticTone,
   type PrioritizedStatusPill,
+  type SemanticTone,
 } from '../design/statusTokens';
 import { verdictBadgeClass } from '../components/recruitment/recruitmentBadges';
 import { durabilityBadgeClass, renewalBadgeClass } from '../components/squad/squadBadges';
 import { SQUAD_SORT_CATEGORIES } from './squadSortCatalog';
 import type { PlayerRecord } from '../types/fm27';
 
-const DISALLOWED_HUE_RE = /\b(?:purple|indigo|cyan|orange)-/;
+const DISALLOWED_HUE_RE = /\b(?:purple|indigo|cyan|orange|teal|violet)-/;
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -291,7 +301,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assert.ok(html.includes('aria-label="Squad view presets"'));
   });
 
-  it('emits zero disallowed hues (purple/indigo/cyan/orange) from squad and recruitment badge helpers', () => {
+  it('emits zero disallowed hues (purple/indigo/cyan/orange/teal/violet) from squad, recruitment, and R236 domain helpers', () => {
     const samples = [
       verdictBadgeClass('Renew Now'),
       verdictBadgeClass('Protect Youth Asset'),
@@ -307,9 +317,97 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
       renewalBadgeClass('Expiring Soon'),
       renewalBadgeClass('Monitor'),
       renewalBadgeClass('Secure'),
+      ...(['critical', 'warning', 'positive', 'info', 'neutral'] as SemanticTone[]).map((tone) =>
+        getStatusBadgeClass(tone),
+      ),
     ];
     for (const cls of samples) {
       assert.doesNotMatch(cls, DISALLOWED_HUE_RE);
     }
+  });
+
+  it('R236: renders StatusBadge with locked rounded-md geometry, 12px type-meta, and canonical semantic tones', () => {
+    const tones: SemanticTone[] = ['critical', 'warning', 'positive', 'info', 'neutral'];
+    for (const tone of tones) {
+      const html = renderToStaticMarkup(
+        React.createElement(StatusBadge, {
+          tone,
+          icon: React.createElement('span', null, '!'),
+          children: `Tone ${tone}`,
+        }),
+      );
+      assert.ok(html.includes('rounded-md'), `StatusBadge (${tone}) must use rounded-md`);
+      assert.ok(html.includes('type-meta'), `StatusBadge (${tone}) must use 12px type-meta`);
+      assert.ok(html.includes(`Tone ${tone}`));
+      assert.doesNotMatch(html, DISALLOWED_HUE_RE);
+      assert.doesNotMatch(html, /\bopacity-(?:70|75|80)\b/);
+    }
+
+    const interactiveHtml = renderToStaticMarkup(
+      React.createElement(StatusBadge, {
+        tone: 'info',
+        interactive: true,
+        title: 'Details',
+        children: 'Info',
+      }),
+    );
+    assert.ok(interactiveHtml.includes('title="Details"'));
+    assert.ok(interactiveHtml.includes('hover:'));
+  });
+
+  it('R236: maps positional depth, shortlist tier, loan context, training focus, and legacy colors to canonical tones', () => {
+    assert.equal(getPositionalDepthTone('Need Signing'), 'critical');
+    assert.equal(getPositionalDepthTone('Promote Internal'), 'positive');
+    assert.equal(getPositionalDepthTone('Covered'), 'positive');
+    assert.equal(getPositionalDepthTone('Succession Gap'), 'info');
+    assert.equal(getPositionalDepthTone('Overstocked'), 'warning');
+
+    assert.equal(getShortlistTierTone('emerald'), 'positive');
+    assert.equal(getShortlistTierTone('sky'), 'info');
+    assert.equal(getShortlistTierTone('teal'), 'info');
+    assert.equal(getShortlistTierTone('purple'), 'info');
+    assert.equal(getShortlistTierTone('amber'), 'warning');
+    assert.equal(getShortlistTierTone('rose'), 'critical');
+    assert.equal(getShortlistTierTone('slate'), 'neutral');
+
+    assert.equal(getLoanContextTone('incoming'), 'info');
+    assert.equal(getLoanContextTone('window_context'), 'info');
+    assert.equal(getLoanContextTone('development_out'), 'positive');
+    assert.equal(getLoanContextTone('wage_relief'), 'warning');
+
+    assert.equal(getTrainingFocusTone('physical'), 'warning');
+    assert.equal(getTrainingFocusTone('high_load'), 'warning');
+    assert.equal(getTrainingFocusTone('tactical'), 'info');
+    assert.equal(getTrainingFocusTone('technical'), 'info');
+    assert.equal(getTrainingFocusTone('match_prep'), 'info');
+    assert.equal(getTrainingFocusTone('low_load'), 'info');
+    assert.equal(getTrainingFocusTone('recovery'), 'positive');
+    assert.equal(getTrainingFocusTone('balanced'), 'positive');
+    assert.equal(getTrainingFocusTone('mental'), 'neutral');
+
+    assert.equal(mapLegacyColorToSemanticTone('teal'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('violet'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('purple'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('indigo'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('cyan'), 'info');
+    assert.equal(mapLegacyColorToSemanticTone('orange'), 'warning');
+  });
+
+  it('R236: PlayerDetailModal unifies desktop and mobile status strips on StatusPillOverflow with shared headerPills', () => {
+    const src = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/PlayerDetailModal.tsx'),
+      'utf8',
+    );
+    const overflowMatches = src.match(/<StatusPillOverflow\b/g) ?? [];
+    assert.ok(
+      overflowMatches.length >= 2,
+      'PlayerDetailModal must render StatusPillOverflow in both mobile and desktop headers',
+    );
+    const headerPillsRefs = src.match(/pills=\{headerPills\}/g) ?? [];
+    assert.ok(
+      headerPillsRefs.length >= 2,
+      'Both mobile and desktop headers in PlayerDetailModal must share headerPills',
+    );
+    assert.doesNotMatch(src, DISALLOWED_HUE_RE);
   });
 });

@@ -96,7 +96,7 @@ export function EngineTab({
           </div>
         )}
         {roleProfile.watchOut && (
-          <p className="type-body text-amber-200/90 leading-snug">{roleProfile.watchOut}</p>
+          <p className="type-body text-amber-200 leading-snug">{roleProfile.watchOut}</p>
         )}
       </div>
 

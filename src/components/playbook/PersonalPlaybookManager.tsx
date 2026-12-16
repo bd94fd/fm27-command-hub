@@ -157,7 +157,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 >
                   {isActive && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
                   <span>{pb.name}</span>
-                  <span className="text-2xs opacity-75">
+                  <span className="text-2xs">
                     {pb.source === 'custom' ? '· Custom' : '· Template'}
                   </span>
                 </button>

@@ -52,7 +52,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     <div className="space-y-6 sm:space-y-8">
       {decodedSetPiecesLine && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-          <span className="font-mono text-2xs uppercase tracking-wider text-violet-600 dark:text-violet-400 font-semibold">
+          <span className="font-mono text-2xs uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold">
             Saved Set Pieces
           </span>
           <span className="text-slate-600 dark:text-slate-300">{decodedSetPiecesLine}</span>
