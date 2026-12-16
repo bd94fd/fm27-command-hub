@@ -1206,3 +1206,464 @@ test('R228: split IndexedDB key skips rewriting unchanged hydratedFmSave, reads 
     }
   }
 });
+
+test('R270: IndexedDB open failure falls back through hydrated localStorage tiers and preserves hydratedFmSave', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>();
+  let maxLocalChars = Number.POSITIVE_INFINITY;
+  let setCalls = 0;
+
+  const failingOpenIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {};
+      queueMicrotask(() => {
+        if (typeof req.onerror === 'function') (req.onerror as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      setCalls += 1;
+      if (val.length > maxLocalChars) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: failingOpenIdb,
+  };
+
+  const payload = {
+    saveDate: hydrated.saveDateLabel || '--',
+    nextFixture: hydrated.nextFixtureLabel || '--',
+    leagueStandingSub: hydrated.leagueStandingLabel || '--',
+    wageSpend: hydrated.wageComplianceLabel || '--',
+    balance: hydrated.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydrated.updatedSquad,
+    matches: hydrated.updatedMatches,
+    staff: hydrated.updatedStaff,
+    hydratedFmSave: hydrated,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // 1. When localStorage has headroom, tier 1 (full hydrated payload) succeeds after IDB open fails.
+    const fullFallbackOk = await savePersistedFmState(payload);
+    assert.equal(fullFallbackOk, true);
+    assert.equal(
+      setCalls,
+      2,
+      'should write compact shell first, then full hydrated fallback after IDB open fails',
+    );
+    const fullLoaded = loadPersistedFmState();
+    assert.ok(fullLoaded?.hydratedFmSave, 'hydratedFmSave must survive IDB open failure');
+    assert.equal(fullLoaded.localStorageCompacted, undefined);
+    assert.equal(fullLoaded.hydratedFmSave.recruitmentTargets.length, 500);
+
+    // 2. Under tighter quota where full payload fails but slimmed hydrated tier fits, tier 2/3 succeeds.
+    const fullChars = storageMap.get(FM27_STORAGE_KEY)?.length ?? 0;
+    assert.ok(fullChars > 220_000, 'synthetic full hydrated payload should exceed tight quota');
+    storageMap.clear();
+    setCalls = 0;
+    maxLocalChars = 220_000;
+
+    const slimFallbackOk = await savePersistedFmState(payload);
+    assert.equal(slimFallbackOk, true);
+    assert.ok(
+      setCalls >= 3,
+      `expected compact shell + failing full tier + succeeding slim tier (setCalls=${setCalls})`,
+    );
+    const slimLoaded = loadPersistedFmState();
+    assert.ok(slimLoaded?.hydratedFmSave, 'slimmed hydrated fallback must keep hydratedFmSave');
+    assert.equal(slimLoaded.localStorageCompacted, true);
+    assert.ok(
+      slimLoaded.hydratedFmSave.recruitmentTargets.length <= 150,
+      'compacted fallback tier should cap recruitmentTargets',
+    );
+  } finally {
+    console.warn = originalWarn;
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R270: double quota failure rolls back orphaned compact shell, reports storage_write_failed, and preserves reload recovery of older IndexedDB snapshot', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydratedV1 = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const hydratedV2 = {
+    ...hydratedV1,
+    saveDateLabel: '19/04/2028',
+    balanceLabel: '€999K',
+  };
+
+  const storageMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  let failIdbWrites = false;
+  let maxLocalChars = Number.POSITIVE_INFINITY;
+
+  const controllableIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  queueMicrotask(() => {
+                    if (failIdbWrites) {
+                      if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                      return;
+                    }
+                    idbStore.set(key, val);
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = idbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  idbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      if (val.length > maxLocalChars) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: controllableIdb,
+  };
+
+  const stateV1 = {
+    saveDate: '12/04/2028',
+    nextFixture: 'vs Deinze',
+    leagueStandingSub: '#2',
+    wageSpend: hydratedV1.wageComplianceLabel || '--',
+    balance: hydratedV1.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydratedV1.updatedSquad,
+    matches: hydratedV1.updatedMatches,
+    staff: hydratedV1.updatedStaff,
+    hydratedFmSave: hydratedV1,
+  };
+  const stateV2 = {
+    ...stateV1,
+    saveDate: '19/04/2028',
+    nextFixture: 'vs Beerschot',
+    hydratedFmSave: hydratedV2,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // 1. Seed a healthy V1 snapshot in both IndexedDB and localStorage.
+    assert.equal(await savePersistedFmState(stateV1), true);
+    const v1LocalRaw = storageMap.get(FM27_STORAGE_KEY);
+    assert.ok(v1LocalRaw, 'V1 compact shell should exist in localStorage');
+    const v1CompactChars = v1LocalRaw.length;
+
+    // Advance wall clock slightly so V2 would have a strictly newer lastSyncedAt if left orphaned.
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    // 2. Now simulate double quota failure: IDB write errors, and localStorage only fits the compact shell.
+    failIdbWrites = true;
+    maxLocalChars = v1CompactChars + 2_000;
+
+    const v2Saved = await savePersistedFmState(stateV2);
+    assert.equal(
+      v2Saved,
+      false,
+      'must return false when IDB and all hydrated localStorage tiers fail',
+    );
+    assert.equal(
+      storageMap.get(FM27_STORAGE_KEY),
+      v1LocalRaw,
+      'orphaned V2 compact shell must be rolled back to prior V1 localStorage value',
+    );
+
+    // 3. Reload recency check must still restore the older V1 IndexedDB snapshot.
+    const localAfterFail = loadPersistedFmState();
+    const idbAfterFail = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(localAfterFail);
+    assert.ok(idbAfterFail);
+    assert.equal(localAfterFail.saveDate, '12/04/2028');
+    assert.equal(
+      isIndexedDbSnapshotNewer(idbAfterFail, localAfterFail),
+      true,
+      'older IndexedDB snapshot must not be shadowed by a newer failed compact shell',
+    );
+
+    // 4. commitFmStateBackup surfaces storage_write_failed on double quota failure.
+    const backupResult = await commitFmStateBackup({
+      state: {
+        ...stateV2,
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: new Date().toISOString(),
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+      companionStores: {},
+      backupFormatVersion: 3,
+      exportedAt: new Date().toISOString(),
+    });
+    assert.equal(backupResult.ok, false);
+    assert.equal(backupResult.persisted, false);
+    assert.equal(backupResult.error, 'storage_write_failed');
+
+    // 5. When no prior localStorage value existed, rollback removes FM27_STORAGE_KEY cleanly.
+    storageMap.clear();
+    const freshFail = await savePersistedFmState(stateV2);
+    assert.equal(freshFail, false);
+    assert.equal(
+      storageMap.has(FM27_STORAGE_KEY),
+      false,
+      'rollback must remove orphaned compact shell when no prior value existed',
+    );
+  } finally {
+    console.warn = originalWarn;
+    failIdbWrites = false;
+    maxLocalChars = Number.POSITIVE_INFINITY;
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R270: concurrent clear or newer save prevents stale IndexedDB failure fallback or rollback from clobbering localStorage', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>();
+  const pendingTxFailures: Array<() => void> = [];
+
+  const deferredFailIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: () => {
+                  pendingTxFailures.push(() => {
+                    if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                  });
+                },
+                delete: () => {
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => storageMap.set(key, val),
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: deferredFailIdb,
+  };
+
+  const baseState = {
+    saveDate: '12/04/2028',
+    nextFixture: 'vs Deinze',
+    leagueStandingSub: '#2',
+    wageSpend: hydrated.wageComplianceLabel || '--',
+    balance: hydrated.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydrated.updatedSquad,
+    matches: hydrated.updatedMatches,
+    staff: hydrated.updatedStaff,
+    hydratedFmSave: hydrated,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // 1. Concurrent clear cancels stale failure fallback/rollback.
+    const staleSave = savePersistedFmState({ ...baseState, nextFixture: 'Stale Before Clear' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const clearPromise = clearPersistedFmState();
+    while (pendingTxFailures.length > 0) {
+      pendingTxFailures.shift()?.();
+    }
+    await clearPromise;
+    assert.equal(await staleSave, false);
+    assert.equal(
+      storageMap.has(FM27_STORAGE_KEY),
+      false,
+      'stale IDB failure must not resurrect cleared localStorage state',
+    );
+
+    // 2. A newer save supersedes an older failing save so the older save never overwrites localStorage.
+    const olderSave = savePersistedFmState({ ...baseState, nextFixture: 'Older Failing Save' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const newerSave = savePersistedFmState({
+      ...baseState,
+      nextFixture: 'Newer Superseding Save',
+      hydratedFmSave: null,
+    });
+    while (pendingTxFailures.length > 0) {
+      pendingTxFailures.shift()?.();
+    }
+    const [olderResult, newerResult] = await Promise.all([olderSave, newerSave]);
+    assert.equal(olderResult, false);
+    assert.equal(newerResult, true);
+    const localAfterRace = loadPersistedFmState();
+    assert.equal(
+      localAfterRace?.nextFixture,
+      'Newer Superseding Save',
+      'older failing save must not overwrite a newer save in localStorage',
+    );
+  } finally {
+    console.warn = originalWarn;
+    while (pendingTxFailures.length > 0) {
+      pendingTxFailures.shift()?.();
+    }
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R270: rollback errors in strict privacy or full storage never throw unhandled rejections', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>([[FM27_STORAGE_KEY, '{"prior":true}']]);
+  let setCalls = 0;
+
+  const failingOpenIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {};
+      queueMicrotask(() => {
+        if (typeof req.onerror === 'function') (req.onerror as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const throwingRollbackStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      setCalls += 1;
+      if (setCalls === 1) {
+        storageMap.set(key, val);
+        return;
+      }
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+    removeItem: () => {
+      throw new Error('SecurityError');
+    },
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: throwingRollbackStorage,
+    indexedDB: failingOpenIdb,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const ok = await savePersistedFmState({
+      saveDate: '12/04/2028',
+      nextFixture: 'vs Deinze',
+      leagueStandingSub: '#2',
+      wageSpend: hydrated.wageComplianceLabel || '--',
+      balance: hydrated.balanceLabel || '--',
+      clubName: decoded.meta.clubName,
+      players: hydrated.updatedSquad,
+      matches: hydrated.updatedMatches,
+      staff: hydrated.updatedStaff,
+      hydratedFmSave: hydrated,
+    });
+    assert.equal(ok, false, 'failed save with throwing rollback must resolve cleanly to false');
+  } finally {
+    console.warn = originalWarn;
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
