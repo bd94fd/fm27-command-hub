@@ -290,3 +290,161 @@ test('an empty squad and an empty save produce an empty result', () => {
   const result = merge(decodedWith([]), []);
   assert.deepEqual(result, { squad: [], changedPlayers: [], removedPlayers: [] });
 });
+
+test('R255: preseason rollover resets prior-season stats and form while refreshing profile, roles, zero wage, injury recovery, and preserving notes', () => {
+  const existing = squadPlayer(101, 'René Vanden Borre', {
+    ability: 2.5,
+    potential: 3.0,
+    position: 'CM',
+    number: 8,
+    nation: 'Belgium',
+    wagePw: 12000,
+    minutes: 2100,
+    apps: '25',
+    rating: 7.32,
+    drbPer90: 1.4,
+    prPassesPer90: 5.2,
+    hdrPct: 64,
+    intPer90: 1.9,
+    tckPct: 78,
+    last5Ratings: [{ date: '2026-05-01', rating: 7.4, goals: 1, assists: 0, opponent: 'Genk' }],
+    last5Form: { recentRatings: [7.4], averageRating: 7.4, trend: 'stable' },
+    statsSource: 'Season Stats',
+    status: 'Injured',
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: 'Manual tactical note',
+  });
+
+  const rolloverSave = decodedWith(
+    [
+      savePlayer(101, 'René Vanden Borre', {
+        abilityStars: 4.0,
+        potentialStars: 4.5,
+        position: 'CB',
+        shirtNumber: 4,
+        nation: 'Netherlands',
+        wagePw: 0,
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        goals: 0,
+        assists: 0,
+        drbPer90: 0,
+        prPassesPer90: 0,
+        hdrPct: 0,
+        intPer90: 0,
+        tckPct: 0,
+        attributes: { passing: 13, firstTouch: 12, pace: 13, decisions: 12 },
+        positionRatings: { DC: 20 },
+      }),
+    ],
+    {
+      playedMatches: [],
+      leagueStanding: { played: 0 },
+      activeInjuries: [],
+    },
+  );
+
+  const result = merge(rolloverSave, [existing]);
+  const updated = result.squad[0];
+
+  assert.equal(updated.rating, null);
+  assert.equal(updated.apps, '0');
+  assert.equal(updated.minutes, 0);
+  assert.equal(updated.drbPer90, 0);
+  assert.equal(updated.prPassesPer90, 0);
+  assert.equal(updated.hdrPct, 0);
+  assert.equal(updated.intPer90, 0);
+  assert.equal(updated.tckPct, 0);
+  assert.equal(updated.last5Ratings, undefined);
+  assert.equal(updated.last5Form, undefined);
+  assert.equal(updated.statsSource, undefined);
+
+  assert.equal(updated.ability, 4.0);
+  assert.equal(updated.potential, 4.5);
+  assert.equal(updated.position, 'CB');
+  assert.equal(updated.number, 4);
+  assert.equal(updated.nation, 'Netherlands');
+  assert.equal(updated.wagePw, 0);
+  assert.equal(updated.ipRole, 'Ball-Playing Centre-Back');
+  assert.equal(updated.oopRole, 'Covering Centre-Back');
+  assert.equal(updated.status, 'Starter');
+  assert.equal(updated.notes, 'Manual tactical note');
+});
+
+test('R255: Fast Sync fallback preserves recent match stats and ignores out-of-range shirt numbers', () => {
+  const existing = squadPlayer(101, 'René Vanden Borre', {
+    number: 14,
+    drbPer90: 1.1,
+    tckPct: 67,
+    status: 'Injured',
+    age: 20,
+    ability: 2.0,
+  });
+
+  const fastSyncSave = decodedWith(
+    [
+      savePlayer(101, 'René Vanden Borre', {
+        abilityStars: 2.0,
+        potentialStars: 3.0,
+        shirtNumber: 120,
+        age: 20,
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        goals: 0,
+        assists: 0,
+        drbPer90: 0,
+        tckPct: 0,
+      }),
+    ],
+    {
+      meta: { fmsaveVersion: '0.6.2', game: 'FM27', build: 1875, fastSync: true },
+      playedMatches: [],
+      playerMatchStats: { 101: [{ rating: 7.5, minutes: 90, goals: 1, assists: 0 }] },
+      activeInjuries: [],
+    },
+  );
+
+  const result = merge(fastSyncSave, [existing]);
+  const updated = result.squad[0];
+
+  assert.equal(updated.statsSource, 'From Recent Matches');
+  assert.equal(updated.rating, 7.5);
+  assert.equal(updated.minutes, 90);
+  assert.equal(updated.drbPer90, 1.1);
+  assert.equal(updated.tckPct, 67);
+  assert.equal(updated.number, 14);
+  assert.equal(updated.status, 'Rotation');
+});
+
+test('R255: recovered injured youth player without promisedPlayingTime falls back to Youth status', () => {
+  const existing = squadPlayer(101, 'Young Prospect', {
+    status: 'Injured',
+    age: 19,
+    ability: 2.0,
+    minutes: 0,
+  });
+
+  const result = merge(
+    decodedWith(
+      [
+        savePlayer(101, 'Young Prospect', {
+          age: 19,
+          abilityStars: 2.0,
+          potentialStars: 3.5,
+          minutes: 0,
+          apps: '0',
+          rating: null,
+          goals: 0,
+          assists: 0,
+        }),
+      ],
+      { activeInjuries: [] },
+    ),
+    [existing],
+  );
+
+  assert.equal(result.squad[0].status, 'Youth');
+});

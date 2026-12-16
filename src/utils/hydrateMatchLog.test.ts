@@ -348,3 +348,222 @@ test('R220: user-assigned formation tags survive .fm save merges while new .fm m
   assert.ok(newlyHydrated);
   assert.equal(newlyHydrated.formation, undefined);
 });
+
+test('R255: findTeamMatchStat never copies stats across dates for repeat opponents', () => {
+  const { matches } = buildMatchLog({
+    decoded: decodedWith(
+      [
+        played({
+          matchId: 'match-jan',
+          dateIso: '2027-01-10',
+          dateDmy: '10/01/2027',
+          opponent: 'Arsenal',
+          venue: 'H',
+          xGFor: null,
+          xGAgainst: null,
+        }),
+      ],
+      {
+        teamMatchStats: [
+          {
+            matchId: 'match-sep',
+            date: '2026-09-12',
+            opponent: 'Arsenal',
+            isHome: true,
+            xgFor: 2.34,
+            xgAgainst: 0.71,
+            possession: 58,
+            shots: 16,
+            shotsOnTarget: 7,
+          },
+        ],
+      },
+    ),
+    currentMatches: [],
+  });
+
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].opponent, 'Arsenal');
+  assert.equal(matches[0].xGFor, null);
+  assert.equal(matches[0].xGAgainst, null);
+});
+
+test('R255: findTeamMatchStat matches by matchId first, rejects conflicting date, and falls back only when date is missing', () => {
+  const { matches } = buildMatchLog({
+    decoded: decodedWith(
+      [
+        played({
+          matchId: 'm-100',
+          dateIso: '2027-01-10',
+          dateDmy: '10/01/2027',
+          opponent: 'Arsenal',
+          venue: 'H',
+        }),
+        played({
+          matchId: 'm-200',
+          dateIso: '2027-01-17',
+          dateDmy: '17/01/2027',
+          opponent: 'Chelsea',
+          venue: 'A',
+        }),
+        played({
+          dateIso: '2027-01-24',
+          dateDmy: '24/01/2027',
+          opponent: 'Liverpool',
+          venue: 'H',
+        }),
+      ],
+      {
+        teamMatchStats: [
+          {
+            matchId: 'm-100',
+            date: '2027-01-10',
+            opponent: 'Arsenal FC',
+            isHome: true,
+            xgFor: 1.95,
+            xgAgainst: 0.65,
+            shots: 12,
+            shotsOnTarget: 5,
+          },
+          {
+            matchId: 'm-200',
+            date: '2026-08-01',
+            opponent: 'Chelsea',
+            isHome: false,
+            xgFor: 3.1,
+            xgAgainst: 0.2,
+            shots: 20,
+            shotsOnTarget: 9,
+          },
+          {
+            matchId: '',
+            date: '',
+            opponent: 'Liverpool',
+            isHome: true,
+            xgFor: 1.44,
+            xgAgainst: 1.11,
+            shots: 11,
+            shotsOnTarget: 4,
+          },
+        ],
+      },
+    ),
+    currentMatches: [],
+  });
+
+  const arsenal = matches.find((m) => m.opponent === 'Arsenal');
+  const chelsea = matches.find((m) => m.opponent === 'Chelsea');
+  const liverpool = matches.find((m) => m.opponent === 'Liverpool');
+
+  assert.equal(arsenal?.xGFor, 1.95);
+  assert.equal(chelsea?.xGFor, null);
+  assert.equal(liverpool?.xGFor, 1.44);
+});
+
+test('R255: clubs sharing a 6-character prefix and repeat fixtures on different dates stay distinct', () => {
+  const existingUnited = logEntry({
+    id: 'match-man-utd',
+    date: '10/10/2026',
+    opponent: 'Manchester United',
+    venue: 'H',
+    result: 'W',
+    score: '2 - 1',
+    xGFor: 2.15,
+    xGAgainst: 0.85,
+    goalTimeline: 'United human timeline',
+    potm: 'United POTM',
+    defensiveWatchpoints: 'United watchpoints',
+    tacticalAudit: 'United report',
+    formation: '4-2-3-1',
+  });
+
+  const { matches, newlyAddedCount } = buildMatchLog({
+    decoded: decodedWith([
+      played({
+        dateIso: '2026-11-15',
+        dateDmy: '15/11/2026',
+        opponent: 'Manchester City',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 1',
+        xGFor: 1.4,
+        xGAgainst: 1.2,
+      }),
+    ]),
+    currentMatches: [existingUnited],
+  });
+
+  assert.equal(newlyAddedCount, 1);
+  assert.equal(matches.length, 2);
+  const city = matches.find((m) => m.opponent === 'Manchester City');
+  const united = matches.find((m) => m.opponent === 'Manchester United');
+  assert.ok(city);
+  assert.ok(united);
+  assert.equal(city.xGFor, 1.4);
+  assert.notEqual(city.tacticalAudit, 'United report');
+  assert.equal(united.id, 'match-man-utd');
+  assert.equal(united.xGFor, 2.15);
+  assert.equal(united.goalTimeline, 'United human timeline');
+  assert.equal(united.potm, 'United POTM');
+  assert.equal(united.defensiveWatchpoints, 'United watchpoints');
+  assert.equal(united.tacticalAudit, 'United report');
+  assert.equal(united.formation, '4-2-3-1');
+});
+
+test('R255: same opponent with matching score on different dates does not collide, while matching normalized date preserves user fields', () => {
+  const existingFixture = logEntry({
+    id: 'match-arsenal-oct',
+    date: '10/10/2026',
+    opponent: 'Arsenal',
+    venue: 'H',
+    result: 'W',
+    score: '2 - 1',
+    goalTimeline: 'October report',
+    potm: 'Player A',
+    defensiveWatchpoints: 'Watch saka',
+    tacticalAudit: 'October audit',
+    formation: '4-3-3',
+  });
+
+  const differentDate = buildMatchLog({
+    decoded: decodedWith([
+      played({
+        dateIso: '2026-11-15',
+        dateDmy: '15/11/2026',
+        opponent: 'Arsenal',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 1',
+      }),
+    ]),
+    currentMatches: [existingFixture],
+  });
+
+  assert.equal(differentDate.newlyAddedCount, 1);
+  assert.equal(differentDate.matches.length, 2);
+
+  const sameDateDifferentFormat = buildMatchLog({
+    decoded: decodedWith([
+      played({
+        dateIso: '2026-10-10',
+        dateDmy: '10 Oct 2026',
+        opponent: 'Arsenal',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 1',
+        xGFor: 1.77,
+      }),
+    ]),
+    currentMatches: [existingFixture],
+  });
+
+  assert.equal(sameDateDifferentFormat.newlyAddedCount, 0);
+  assert.equal(sameDateDifferentFormat.matches.length, 1);
+  assert.equal(sameDateDifferentFormat.matches[0].id, 'match-arsenal-oct');
+  assert.equal(sameDateDifferentFormat.matches[0].xGFor, 1.77);
+  assert.equal(sameDateDifferentFormat.matches[0].goalTimeline, 'October report');
+  assert.equal(sameDateDifferentFormat.matches[0].potm, 'Player A');
+  assert.equal(sameDateDifferentFormat.matches[0].defensiveWatchpoints, 'Watch saka');
+  assert.equal(sameDateDifferentFormat.matches[0].tacticalAudit, 'October audit');
+  assert.equal(sameDateDifferentFormat.matches[0].formation, '4-3-3');
+});

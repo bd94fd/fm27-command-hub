@@ -49,20 +49,32 @@ export function buildAvailabilityIndex(decoded: AvailabilitySource): Availabilit
 
   const injuredUids = new Set<number>();
   const injuredNames = new Set<string>();
+  const injuredIdentities = new Set<string>();
   for (const injury of decoded.activeInjuries || []) {
     if (!injury) continue;
-    if (typeof injury.playerUid === 'number' && injury.playerUid > 0) {
-      injuredUids.add(injury.playerUid);
+    const hasUid =
+      typeof injury.playerUid === 'number' &&
+      Number.isFinite(injury.playerUid) &&
+      injury.playerUid > 0;
+    const normalizedName =
+      typeof injury.playerName === 'string' && injury.playerName.trim()
+        ? normalizePlayerName(injury.playerName)
+        : '';
+    if (hasUid) {
+      injuredUids.add(injury.playerUid as number);
+      injuredIdentities.add(`uid:${injury.playerUid}`);
+    } else if (normalizedName) {
+      injuredIdentities.add(`name:${normalizedName}`);
     }
-    if (typeof injury.playerName === 'string' && injury.playerName.trim()) {
-      injuredNames.add(normalizePlayerName(injury.playerName));
+    if (normalizedName) {
+      injuredNames.add(normalizedName);
     }
   }
 
   return {
     suspensions,
     bansByUid,
-    injuredCount: injuredUids.size + injuredNames.size,
+    injuredCount: injuredIdentities.size,
     isInjured: (uid, name) => {
       if (typeof uid === 'number' && uid > 0 && injuredUids.has(uid)) return true;
       if (name && injuredNames.has(normalizePlayerName(name))) return true;

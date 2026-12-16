@@ -139,8 +139,8 @@ function validatePlayer(context: ValidationContext, player: unknown, path: strin
   }
   requireString(context, player.name, `${path}.name`);
   requireString(context, player.position, `${path}.position`);
-  if (!isRecord(player.attributes)) {
-    pushIssue(context, `${path}.attributes`, 'expected an attribute object');
+  if (player.attributes !== null && !isRecord(player.attributes)) {
+    pushIssue(context, `${path}.attributes`, 'expected an attribute object or null');
   }
   if (
     player.secondaryPositions !== undefined &&
@@ -261,7 +261,7 @@ export function assertValidDecodedFmSavePayload(
   payload: unknown,
   options: { mode?: FmSaveValidationMode } = {},
 ): DecodedFmSavePayload {
-  const mode = options.mode ?? 'full';
+  void options.mode;
   const context: ValidationContext = { issues: [] };
 
   if (!isRecord(payload)) {
@@ -270,17 +270,15 @@ export function assertValidDecodedFmSavePayload(
     ]);
   }
 
-  if (mode === 'full') {
-    validateMeta(context, payload);
-    for (const key of [
-      'playedMatches',
-      'upcomingFixtures',
-      'tactics',
-      'activeInjuries',
-      'mentoring',
-    ]) {
-      requireArray(context, payload[key], key);
-    }
+  validateMeta(context, payload);
+  for (const key of [
+    'playedMatches',
+    'upcomingFixtures',
+    'tactics',
+    'activeInjuries',
+    'mentoring',
+  ]) {
+    requireArray(context, payload[key], key);
   }
   validatePlayers(context, payload);
   validateStaff(context, payload);

@@ -62,11 +62,40 @@ test('an injury is found by uid, and by name when the uid is missing', () => {
     ],
     players: [],
   });
+  assert.equal(index.injuredCount, 2);
   assert.equal(index.isInjured(102, undefined), true);
+  assert.equal(index.isInjured(undefined, 'Tom Peeters'), true);
   assert.equal(index.isInjured(undefined, 'René Vanden Borre'), true);
   assert.equal(index.isInjured(undefined, '  rené   vanden borre '), true);
   assert.equal(index.isInjured(999, 'Someone Else'), false);
   assert.equal(index.isInjured(undefined, undefined), false);
+});
+
+test('R255: an injury entry with both playerUid and playerName counts once while supporting both lookups', () => {
+  const index = buildAvailabilityIndex({
+    activeSuspensions: [],
+    activeInjuries: [
+      { playerUid: 102, playerName: 'Tom Peeters' },
+      { playerUid: 102, playerName: 'Tom Peeters' },
+    ],
+    players: [],
+  });
+  assert.equal(index.injuredCount, 1);
+  assert.equal(index.isInjured(102, undefined), true);
+  assert.equal(index.isInjured(undefined, 'Tom Peeters'), true);
+});
+
+test('R255: duplicate name-only injuries deduplicate by normalised name', () => {
+  const index = buildAvailabilityIndex({
+    activeSuspensions: [],
+    activeInjuries: [
+      { playerUid: null, playerName: 'René Vanden Borre' },
+      { playerUid: 0, playerName: '  rené   vanden borre ' },
+    ],
+    players: [],
+  });
+  assert.equal(index.injuredCount, 1);
+  assert.equal(index.isInjured(undefined, 'René Vanden Borre'), true);
 });
 
 test('a save with no injuries or bans returns an empty index', () => {

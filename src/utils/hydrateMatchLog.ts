@@ -9,6 +9,51 @@ const isGenericCompetitionLabel = (label?: string | null): boolean =>
     label.trim(),
   );
 
+const MONTHS_BY_ABBR: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
+const normalizeOpponent = (name?: string | null): string =>
+  (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const normalizeMatchDate = (raw?: string | null): string => {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  }
+  const dmySlash = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmySlash) {
+    return `${dmySlash[3]}-${dmySlash[2].padStart(2, '0')}-${dmySlash[1].padStart(2, '0')}`;
+  }
+  const dmyText = trimmed.match(/^(\d{1,2})\s+([a-zA-Z]{3})[a-zA-Z]*\s+(\d{4})$/);
+  if (dmyText) {
+    const month = MONTHS_BY_ABBR[dmyText[2].toLowerCase()];
+    if (month) {
+      return `${dmyText[3]}-${month}-${dmyText[1].padStart(2, '0')}`;
+    }
+  }
+  return trimmed.toLowerCase();
+};
+
 export interface MatchLogBuildInput {
   decoded: DecodedFmSavePayload;
   currentMatches: MatchLogEntry[];
@@ -34,26 +79,53 @@ export function buildMatchLog({
   // 2. Build honest Match Log from .fm save enriched with Group 2 teamMatchStats
   const teamStatsList = decoded.teamMatchStats || [];
   const findTeamMatchStat = (pm: DecodedFmSaveMatch): TeamMatchStat | undefined => {
-    const oppLower = (pm.opponent || '').toLowerCase();
+    const pmDate = normalizeMatchDate(pm.dateIso || pm.dateDmy);
+    const pmOpp = normalizeOpponent(pm.opponent);
+    const pmIsHome = pm.venue === 'H';
+
+    const dateConflicts = (ts: TeamMatchStat): boolean => {
+      const tsDate = normalizeMatchDate(ts.date);
+      return Boolean(pmDate && tsDate && tsDate !== pmDate);
+    };
+
+    if (pm.matchId) {
+      const byId = teamStatsList.find(
+        (ts) => Boolean(ts.matchId) && ts.matchId === pm.matchId && !dateConflicts(ts),
+      );
+      if (byId) return byId;
+    }
+
+    if (pmDate) {
+      const byDate = teamStatsList.find((ts) => {
+        const tsDate = normalizeMatchDate(ts.date);
+        if (!tsDate || tsDate !== pmDate) return false;
+        const tsOpp = normalizeOpponent(ts.opponent);
+        if (pmOpp && tsOpp && tsOpp !== pmOpp) return false;
+        return true;
+      });
+      if (byDate) return byDate;
+    }
+
     return teamStatsList.find((ts) => {
-      if (pm.matchId && ts.matchId && ts.matchId === pm.matchId) return true;
-      if (pm.dateIso && ts.date && ts.date === pm.dateIso) return true;
-      return ts.opponent.toLowerCase() === oppLower && ts.isHome === (pm.venue === 'H');
+      const tsDate = normalizeMatchDate(ts.date);
+      if (pmDate && tsDate) return false;
+      return Boolean(pmOpp) && normalizeOpponent(ts.opponent) === pmOpp && ts.isHome === pmIsHome;
     });
   };
 
   const findExistingMatchDetails = (pm: DecodedFmSaveMatch): MatchLogEntry | undefined => {
-    const dateKey = (pm.dateDmy || pm.dateIso || '').trim();
-    const safeOpp = (pm.opponent || '').toLowerCase();
+    const pmDate = normalizeMatchDate(pm.dateIso || pm.dateDmy);
+    const safeOpp = normalizeOpponent(pm.opponent);
     const safeScore = (pm.score || '').replace(/\s+/g, '');
+    if (!safeOpp) return undefined;
+
     return currentMatches.find((m) => {
-      const mOpp = (m.opponent || '').toLowerCase();
-      const oppMatch =
-        mOpp === safeOpp ||
-        (safeOpp.length >= 5 && mOpp.includes(safeOpp.slice(0, 6))) ||
-        (mOpp.length >= 5 && safeOpp.includes(mOpp.slice(0, 6)));
-      if (!oppMatch) return false;
-      if (dateKey && m.date.trim() === dateKey) return true;
+      const mOpp = normalizeOpponent(m.opponent);
+      if (mOpp !== safeOpp) return false;
+      const mDate = normalizeMatchDate(m.date);
+      if (pmDate && mDate) {
+        return mDate === pmDate;
+      }
       return (m.score || '').replace(/\s+/g, '') === safeScore && m.venue === pm.venue;
     });
   };

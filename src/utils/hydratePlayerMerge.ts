@@ -9,7 +9,7 @@ import {
   clampConditionSharpness,
 } from '../types/fmSave';
 import type { DecodedFmSavePlayer, DecodedFmSavePayload } from './fmSaveHydrator';
-import { normalizePlayerName } from './displayValue';
+import { isPlaceholderValue, normalizePlayerName } from './displayValue';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -31,6 +31,29 @@ export interface PlayerMergeResult {
   squad: PlayerRecord[];
   changedPlayers: Array<{ name: string; changes: string[] }>;
   removedPlayers: PlayerRecord[];
+}
+
+function deriveFallbackSquadStatus(
+  minutes: number,
+  abilityStars: number,
+  age?: number | null,
+): PlayerRecord['status'] {
+  if (minutes > 180 || abilityStars >= 3.5) return 'Starter';
+  if (minutes > 0 || abilityStars >= 2.5) return 'Rotation';
+  if (typeof age === 'number' && Number.isFinite(age) && age > 0 && age <= 21) return 'Youth';
+  return 'Surplus';
+}
+
+function arePositionRatingsEqual(
+  a?: Record<string, number> | null,
+  b?: Record<string, number> | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((key) => a[key] === b[key]);
 }
 
 function normalizeTrainingIntensity(rawVal: unknown): IndividualTrainingIntensity | null {
@@ -118,6 +141,7 @@ export function mergeSquadWithSave({
     (decoded.playedMatches?.length ?? 0) > 0 || (decoded.leagueStanding?.played ?? 0) > 0;
   const allowRecentFallback =
     !squadHasSeasonStats && (Boolean(decoded.meta.fastSync) || hasPlayedCompetitiveMatches);
+  const isPreseasonRollover = !squadHasSeasonStats && !allowRecentFallback;
 
   for (const existing of currentSquad) {
     const existingUid = extractUidFromPlayerRecord(existing);
@@ -171,11 +195,13 @@ export function mergeSquadWithSave({
     }
     if (dp.apps && dp.apps !== existing.apps) {
       next.apps = dp.apps;
+    } else if (isPreseasonRollover && existing.apps !== '0') {
+      next.apps = '0';
     }
-    if (dp.rating !== null && dp.rating !== existing.rating) {
+    if (dp.rating !== null && dp.rating !== undefined && dp.rating !== existing.rating) {
       changes.push(`Rating ${existing.rating ?? '-'}→${dp.rating}`);
       next.rating = dp.rating;
-    } else if (dp.rating === null && squadHasSeasonStats && existing.rating !== null) {
+    } else if (dp.rating == null && !allowRecentFallback && existing.rating !== null) {
       next.rating = null;
     }
     if (dp.goals !== existing.goals) {
@@ -202,16 +228,58 @@ export function mergeSquadWithSave({
       next.xA = dp.xA;
       next.xAPer90 = dp.xAPer90;
     }
-    if (typeof dp.drbPer90 === 'number' && (dp.drbPer90 > 0 || squadHasSeasonStats))
-      next.drbPer90 = dp.drbPer90;
-    if (typeof dp.prPassesPer90 === 'number' && (dp.prPassesPer90 > 0 || squadHasSeasonStats))
-      next.prPassesPer90 = dp.prPassesPer90;
-    if (typeof dp.hdrPct === 'number' && (dp.hdrPct > 0 || squadHasSeasonStats))
-      next.hdrPct = dp.hdrPct;
-    if (typeof dp.intPer90 === 'number' && (dp.intPer90 > 0 || squadHasSeasonStats))
-      next.intPer90 = dp.intPer90;
-    if (typeof dp.tckPct === 'number' && (dp.tckPct > 0 || squadHasSeasonStats))
-      next.tckPct = dp.tckPct;
+    if (isPreseasonRollover) {
+      next.drbPer90 = typeof dp.drbPer90 === 'number' ? dp.drbPer90 : 0;
+      next.prPassesPer90 = typeof dp.prPassesPer90 === 'number' ? dp.prPassesPer90 : 0;
+      next.hdrPct = typeof dp.hdrPct === 'number' ? dp.hdrPct : 0;
+      next.intPer90 = typeof dp.intPer90 === 'number' ? dp.intPer90 : 0;
+      next.tckPct = typeof dp.tckPct === 'number' ? dp.tckPct : 0;
+    } else {
+      if (typeof dp.drbPer90 === 'number' && (dp.drbPer90 > 0 || squadHasSeasonStats))
+        next.drbPer90 = dp.drbPer90;
+      if (typeof dp.prPassesPer90 === 'number' && (dp.prPassesPer90 > 0 || squadHasSeasonStats))
+        next.prPassesPer90 = dp.prPassesPer90;
+      if (typeof dp.hdrPct === 'number' && (dp.hdrPct > 0 || squadHasSeasonStats))
+        next.hdrPct = dp.hdrPct;
+      if (typeof dp.intPer90 === 'number' && (dp.intPer90 > 0 || squadHasSeasonStats))
+        next.intPer90 = dp.intPer90;
+      if (typeof dp.tckPct === 'number' && (dp.tckPct > 0 || squadHasSeasonStats))
+        next.tckPct = dp.tckPct;
+    }
+    const hasAbilitySource =
+      (typeof dp.abilityStars === 'number' && dp.abilityStars >= 1) ||
+      (typeof dp.ca === 'number' && dp.ca > 0);
+    const hasPotentialSource =
+      (typeof dp.potentialStars === 'number' && dp.potentialStars >= 1) ||
+      (typeof dp.pa === 'number' && dp.pa > 0);
+    if (hasAbilitySource || hasPotentialSource) {
+      const { abilityStars, potentialStars } = getPlayerStars(dp);
+      if (hasAbilitySource) {
+        next.ability = abilityStars;
+      }
+      if (hasPotentialSource) {
+        next.potential = Math.max(next.ability, potentialStars);
+      } else if (next.potential < next.ability) {
+        next.potential = next.ability;
+      }
+    }
+    const nextPosition = (dp.position || dp.primaryPosition || '').trim();
+    const positionChanged = Boolean(nextPosition && nextPosition !== existing.position);
+    if (positionChanged) {
+      next.position = nextPosition;
+    }
+    if (
+      typeof dp.shirtNumber === 'number' &&
+      Number.isFinite(dp.shirtNumber) &&
+      dp.shirtNumber >= 1 &&
+      dp.shirtNumber <= 99
+    ) {
+      next.number = Math.round(dp.shirtNumber);
+    }
+    const nextNation = typeof dp.nation === 'string' ? dp.nation.trim() : '';
+    if (nextNation && !isPlaceholderValue(nextNation) && nextNation !== existing.nation) {
+      next.nation = nextNation;
+    }
     if (typeof dp.homeGrownClub === 'boolean') next.homeGrownClub = dp.homeGrownClub;
     if (typeof dp.homeGrownNation === 'boolean') next.homeGrownNation = dp.homeGrownNation;
     if (dp.xGPrevented !== undefined) next.xGPrevented = dp.xGPrevented;
@@ -230,7 +298,12 @@ export function mergeSquadWithSave({
         );
       }
       next.wagePw = 0;
-    } else if (typeof dp.wagePw === 'number' && dp.wagePw > 0 && dp.wagePw !== existing.wagePw) {
+    } else if (
+      typeof dp.wagePw === 'number' &&
+      Number.isFinite(dp.wagePw) &&
+      dp.wagePw >= 0 &&
+      dp.wagePw !== existing.wagePw
+    ) {
       changes.push(
         `Wage ${formatWeeklyWage(existing.wagePw, currencySymbol)} → ${formatWeeklyWage(dp.wagePw, currencySymbol)}`,
       );
@@ -313,6 +386,9 @@ export function mergeSquadWithSave({
     if (dp.rightFoot) next.rightFoot = dp.rightFoot;
     const prefFoot = inferPreferredFoot(dp.leftFoot, dp.rightFoot, dp.preferredFoot);
     if (prefFoot) next.preferredFoot = prefFoot;
+    const positionRatingsChanged = Boolean(
+      dp.positionRatings && !arePositionRatingsEqual(dp.positionRatings, existing.positionRatings),
+    );
     if (dp.positionRatings) next.positionRatings = dp.positionRatings;
 
     // Pass 0 Group 1: Traits & Qualitative Scout Badges
@@ -326,7 +402,7 @@ export function mergeSquadWithSave({
 
     // Pass 0 Group 2: Last-5 Form & Season History + Recent-Match Production Fallback
     const pRatings = dp.last5Ratings || lookupUidRecord(decoded.playerMatchStats, dp.uid);
-    if (squadHasSeasonStats && !hasPlayerSeasonStats) {
+    if ((squadHasSeasonStats && !hasPlayerSeasonStats) || isPreseasonRollover) {
       next.last5Ratings = undefined;
       next.last5Form = undefined;
       next.statsSource = undefined;
@@ -349,13 +425,24 @@ export function mergeSquadWithSave({
     } else if (hasPlayerSeasonStats) {
       next.statsSource = 'Season Stats';
     }
+    const activelyInjured = isPlayerActivelyInjured(dp.uid, dp.name || existing.name);
+    const nonInjuredFallback =
+      next.status === 'Injured'
+        ? deriveFallbackSquadStatus(
+            next.minutes,
+            next.ability,
+            Number.isFinite(next.age) ? next.age : dp.age,
+          )
+        : next.status;
     if (dp.contractDetails?.promisedPlayingTime) {
       next.status = resolveSquadStatusFromPlayingTime(
         dp.contractDetails.promisedPlayingTime,
-        next.status,
+        nonInjuredFallback,
       );
+    } else if (!activelyInjured && next.status === 'Injured') {
+      next.status = nonInjuredFallback;
     }
-    if (isPlayerActivelyInjured(dp.uid, dp.name || existing.name)) {
+    if (activelyInjured) {
       next.status = 'Injured';
     }
     const pHistory = dp.seasonHistory || lookupUidRecord(decoded.playerSeasonHistory, dp.uid);
@@ -363,6 +450,7 @@ export function mergeSquadWithSave({
       next.seasonHistory = pHistory;
     }
 
+    let attributesChanged = false;
     if (dp.attributes) {
       const keys = Object.keys(dp.attributes) as Array<keyof PlayerRecord['attributes']>;
       for (const k of keys) {
@@ -372,9 +460,20 @@ export function mergeSquadWithSave({
           if (clampedVal !== existing.attributes[k]) {
             changes.push(`${k} ${existing.attributes[k] ?? '--'}→${clampedVal}`);
             next.attributes[k] = clampedVal;
+            attributesChanged = true;
           }
         }
       }
+    }
+
+    if (positionChanged || attributesChanged || positionRatingsChanged) {
+      const inferred = inferFm27Roles(
+        next.position || 'UTL',
+        next.attributes,
+        next.positionRatings,
+      );
+      next.ipRole = inferred.ipRole;
+      next.oopRole = inferred.oopRole;
     }
 
     // Strip any legacy raw CA/PA note tags if present from older backups
@@ -411,14 +510,11 @@ export function mergeSquadWithSave({
       dp.positionRatings,
     );
     const { abilityStars, potentialStars } = getPlayerStars(dp);
-    const fallbackStatus: PlayerRecord['status'] =
-      dp.minutes > 180 || abilityStars >= 3.5
-        ? 'Starter'
-        : dp.minutes > 0 || abilityStars >= 2.5
-          ? 'Rotation'
-          : dp.age && dp.age <= 21
-            ? 'Youth'
-            : 'Surplus';
+    const fallbackStatus: PlayerRecord['status'] = deriveFallbackSquadStatus(
+      dp.minutes,
+      abilityStars,
+      dp.age,
+    );
     const baseAssignedStatus: PlayerRecord['status'] = resolveSquadStatusFromPlayingTime(
       dp.contractDetails?.promisedPlayingTime,
       fallbackStatus,
