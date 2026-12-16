@@ -755,7 +755,7 @@ function CommandHubApp() {
             {
               '--app-header-offset': headerHidden
                 ? '0px'
-                : 'calc(6.75rem + env(safe-area-inset-top, 0px))',
+                : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
             } as React.CSSProperties & { '--app-header-offset': string }
           }
         >

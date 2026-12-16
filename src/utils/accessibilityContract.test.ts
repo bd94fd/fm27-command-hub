@@ -466,14 +466,15 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
   );
 });
 
-test('R232 WCAG 2.2: BulkSelectionBar wires usePopoverDialog and exposes dialog ARIA attributes', () => {
+test('R232 + R250 WCAG 2.2: BulkSelectionBar renders its shortlist picker in MobileSheetFrame and exposes dialog ARIA attributes', () => {
   const bar = read('src/components/BulkSelectionBar.tsx');
-  assert.match(bar, /import\s*\{\s*usePopoverDialog\s*\}\s*from\s*'\.\.\/hooks\/usePopoverDialog'/);
-  assert.match(bar, /usePopoverDialog\(\{/);
+  assert.match(bar, /import\s*\{\s*MobileSheetFrame\s*\}\s*from\s*'\.\/MobileSheetFrame'/);
+  assert.match(bar, /<MobileSheetFrame/);
+  assert.match(bar, /zIndexClass="z-\[60\]"/);
+  assert.match(bar, /ariaLabel="Choose custom shortlist"/);
   assert.match(bar, /aria-haspopup="dialog"/);
   assert.match(bar, /aria-expanded=\{pickerOpen\}/);
   assert.match(bar, /aria-controls=\{pickerOpen \? dialogId : undefined\}/);
-  assert.match(bar, /tabIndex=\{-1\}/);
 });
 
 test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG images non-interactive with accessible HTML controls', () => {

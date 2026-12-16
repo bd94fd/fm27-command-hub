@@ -34,7 +34,7 @@ test('R129: Squad toolbar collapses into 2 slim rows, Manage Load has right-edge
   assert.match(toolbar, /aria-label="Filter squad unit"/);
   assert.match(toolbar, /placeholder="Search player, pos, role…"/);
   assert.match(table, /last:pr-5/);
-  assert.match(summaryStrip, /flex-nowrap overflow-x-auto/);
+  assert.match(summaryStrip, /flex-col items-start gap-1\.5 sm:flex-row sm:items-center/);
 
   // Real remaining count instead of hardcoded Show 35 More
   assert.doesNotMatch(footer, /Show 35 More/);

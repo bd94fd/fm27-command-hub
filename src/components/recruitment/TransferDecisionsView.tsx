@@ -119,6 +119,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             onSetDecision={onSetContractDecision}
             onSelectPlayer={onSelectPlayerById}
             onClearAll={onClearContractPlan}
+            embedded
           />
           <ContractHorizonView
             contractHorizonSummary={contractHorizonSummary}

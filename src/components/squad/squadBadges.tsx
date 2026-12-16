@@ -66,13 +66,17 @@ export function renderColumnValue(
           {(p.potential || 0).toFixed(1)}★
         </span>
       );
-    case 'roles':
+    case 'roles': {
+      const fullRole = `${p.ipRole || MISSING_VALUE}${p.oopRole ? ` / ${p.oopRole}` : ''}`;
       return (
-        <span className="text-slate-600 dark:text-slate-300 truncate max-w-[200px] inline-block align-bottom">
-          {p.ipRole || MISSING_VALUE}
-          {p.oopRole ? ` / ${p.oopRole}` : ''}
+        <span
+          title={fullRole}
+          className="text-slate-600 dark:text-slate-300 truncate max-w-[200px] lg:max-w-72 inline-block align-bottom"
+        >
+          {fullRole}
         </span>
       );
+    }
     case 'durability':
       return (
         <span

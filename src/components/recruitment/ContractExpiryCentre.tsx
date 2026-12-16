@@ -30,6 +30,7 @@ interface ContractExpiryCentreProps {
   onSetDecision: (rowKey: string, decision: ContractDecision | null) => void;
   onSelectPlayer?: (playerId: string) => void;
   onClearAll: () => void;
+  embedded?: boolean;
 }
 
 const DECISION_LABELS: Array<{ id: ContractDecision; label: string; active: string }> = [
@@ -64,6 +65,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   onSetDecision,
   onSelectPlayer,
   onClearAll,
+  embedded = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const plannedCount = summary.renewedCount + summary.soldCount + summary.releasedCount;
@@ -92,104 +94,123 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
     [summary.rows.length, summary.playerCount, summary.staffCount],
   );
 
-  return (
-    <section aria-labelledby="contract-centre-heading" className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <SectionHeading
-            level={2}
-            scale="section"
-            id="contract-centre-heading"
-            className="text-slate-900 dark:text-white"
+  const undecidedSublabel =
+    summary.undecidedCount === 0
+      ? 'All planned'
+      : `${summary.undecidedCount} undecided (${money(summary.undecidedWeeklyWage, currencySymbol)})`;
+  const wageAtRiskSublabel =
+    summary.wageUnknownCount > 0
+      ? `${undecidedSublabel} · ${summary.wageUnknownCount} wage unknown`
+      : undecidedSublabel;
+  const feesSublabel =
+    summary.cappedValueCount > 0
+      ? `Min (${summary.cappedValueCount} at ${currencySymbol}${CAPPED_MARKET_VALUE_MILLIONS}M cap)`
+      : undefined;
+
+  const clearPlanControls =
+    plannedCount > 0 ? (
+      confirmClear ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5 shrink-0"
+          role="group"
+          aria-label="Confirm clearing contract plan"
+        >
+          <span className="text-xs text-rose-300 font-medium">
+            Clear {plannedCount} decision{plannedCount === 1 ? '' : 's'}?
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onClearAll();
+              setConfirmClear(false);
+            }}
+            className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 md:px-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
           >
-            Expiring soon — players and staff
-          </SectionHeading>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            {summary.rows.length === 0
-              ? 'Nobody is inside the warning window in this save.'
-              : `${summary.playerCount} player${summary.playerCount === 1 ? '' : 's'} and ${summary.staffCount} staff member${summary.staffCount === 1 ? '' : 's'} are inside 12 months. Pick Renew, Sell or Release and the money below updates.`}
-          </p>
+            Confirm clear
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmClear(false)}
+            className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+          >
+            Cancel
+          </button>
         </div>
-        {plannedCount > 0 &&
-          (confirmClear ? (
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Confirm clearing contract plan"
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirmClear(true)}
+          className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+        >
+          Clear plan ({plannedCount})
+        </button>
+      )
+    ) : null;
+
+  return (
+    <section aria-labelledby="contract-centre-heading" className="space-y-2">
+      {embedded ? (
+        <SectionHeading level={2} scale="section" id="contract-centre-heading" className="sr-only">
+          Expiring soon — players and staff
+        </SectionHeading>
+      ) : (
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <SectionHeading
+              level={2}
+              scale="section"
+              id="contract-centre-heading"
+              className="text-slate-900 dark:text-white"
             >
-              <span className="text-xs text-rose-300 font-medium">
-                Clear {plannedCount} decision{plannedCount === 1 ? '' : 's'}?
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onClearAll();
-                  setConfirmClear(false);
-                }}
-                className="min-h-11 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
-              >
-                Confirm clear
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                className="min-h-11 shrink-0 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              className="min-h-11 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              Clear plan ({plannedCount})
-            </button>
-          ))}
-      </div>
+              Expiring soon — players and staff
+            </SectionHeading>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              {summary.rows.length === 0
+                ? 'Nobody is inside the warning window in this save.'
+                : `${summary.playerCount} player${summary.playerCount === 1 ? '' : 's'} and ${summary.staffCount} staff member${summary.staffCount === 1 ? '' : 's'} are inside 12 months. Pick Renew, Sell or Release and the money below updates.`}
+            </p>
+          </div>
+          {clearPlanControls}
+        </div>
+      )}
 
       {summary.rows.length === 0 ? null : (
         <>
-          <InlineMetricStrip
-            ariaLabel="Expiring contract wage summary"
-            items={[
-              {
-                id: 'wage-at-risk',
-                label: 'Wage at risk',
-                value: money(summary.weeklyWageAtRisk, currencySymbol),
-                valueClassName: 'text-amber-600 dark:text-amber-300',
-              },
-              {
-                id: 'kept-renewed',
-                label: 'Kept if renewed',
-                value: money(summary.renewedWeeklyWage, currencySymbol),
-                valueClassName: 'text-slate-800 dark:text-slate-100',
-              },
-              {
-                id: 'freed-sold',
-                label: 'Freed if sold or released',
-                value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage, currencySymbol),
-                valueClassName: 'text-emerald-600 dark:text-emerald-300',
-              },
-              {
-                id: 'fees-recover',
-                label: 'Fees to recover',
-                value: formatCompactCurrency(summary.soldValue, currencySymbol),
-                valueClassName: 'text-sky-600 dark:text-sky-300',
-              },
-            ]}
-          />
-
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            {summary.undecidedCount === 0
-              ? 'Every expiring contract has a plan.'
-              : `${summary.undecidedCount} still undecided, worth ${money(summary.undecidedWeeklyWage, currencySymbol)}.`}
-            {summary.wageUnknownCount > 0 &&
-              ` ${summary.wageUnknownCount} contract${summary.wageUnknownCount === 1 ? ' has' : 's have'} no readable wage, so the totals leave ${summary.wageUnknownCount === 1 ? 'it' : 'them'} out.`}
-            {summary.cappedValueCount > 0 &&
-              ` ${summary.cappedValueCount} value${summary.cappedValueCount === 1 ? ' is' : 's are'} at the save's ${currencySymbol}${CAPPED_MARKET_VALUE_MILLIONS}M ceiling, so the fee total is a minimum.`}
-          </p>
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <InlineMetricStrip
+              ariaLabel="Expiring contract wage summary"
+              className="flex-1 min-w-0"
+              items={[
+                {
+                  id: 'wage-at-risk',
+                  label: 'Wage at risk',
+                  value: money(summary.weeklyWageAtRisk, currencySymbol),
+                  sublabel: wageAtRiskSublabel,
+                  valueClassName: 'text-amber-600 dark:text-amber-300',
+                },
+                {
+                  id: 'kept-renewed',
+                  label: 'Kept if renewed',
+                  value: money(summary.renewedWeeklyWage, currencySymbol),
+                  valueClassName: 'text-slate-800 dark:text-slate-100',
+                },
+                {
+                  id: 'freed-sold',
+                  label: 'Freed if sold or released',
+                  value: money(summary.soldWeeklyWage + summary.releasedWeeklyWage, currencySymbol),
+                  valueClassName: 'text-emerald-600 dark:text-emerald-300',
+                },
+                {
+                  id: 'fees-recover',
+                  label: 'Fees to recover',
+                  value: formatCompactCurrency(summary.soldValue, currencySymbol),
+                  sublabel: feesSublabel,
+                  valueClassName: 'text-sky-600 dark:text-sky-300',
+                },
+              ]}
+            />
+            {embedded && clearPlanControls}
+          </div>
 
           <CompactListToolbar
             search={search}
@@ -212,6 +233,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               setExpanded(false);
             }}
             chipsAriaLabel="Filter expiring contracts by players or staff"
+            inlineChips
           />
 
           {filteredRows.length === 0 ? (
@@ -245,25 +267,28 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                 const badge = urgencyBadge(row);
                 const activeDecision = row.decision;
                 return (
-                  <li key={row.key} className="py-3 first:pt-1 last:pb-1 space-y-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        {row.kind === 'player' && onSelectPlayer ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer(row.id)}
-                            className="text-left min-h-11 cursor-pointer"
-                          >
-                            <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
+                  <li
+                    key={row.key}
+                    className="py-2 first:pt-1 last:pb-1 space-y-1.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2 md:contents">
+                      <div className="min-w-0 flex-1 space-y-1 md:space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          {row.kind === 'player' && onSelectPlayer ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(row.id)}
+                              className="inline-flex items-center text-left min-h-11 md:min-h-7 -my-2 md:my-0 cursor-pointer"
+                            >
+                              <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
+                                {row.name}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center text-sm font-bold text-slate-900 dark:text-white">
                               {row.name}
                             </span>
-                          </button>
-                        ) : (
-                          <span className="text-sm font-bold text-slate-900 dark:text-white">
-                            {row.name}
-                          </span>
-                        )}
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          )}
                           <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-700 dark:text-slate-300">
                             {row.roleLabel}
                           </span>
@@ -281,8 +306,15 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                             {badge.text}
                           </span>
                         </div>
+                        <p
+                          title={row.recommendation}
+                          className="hidden md:block text-xs text-slate-600 dark:text-slate-300 truncate"
+                        >
+                          {row.recommendation}
+                        </p>
                       </div>
-                      <div className="shrink-0 text-right">
+
+                      <div className="shrink-0 text-right md:w-24">
                         <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                           {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
@@ -295,44 +327,45 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-w-0 flex-1">
-                        {row.recommendation}
-                      </p>
+                    <p
+                      title={row.recommendation}
+                      className="md:hidden text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2"
+                    >
+                      {row.recommendation}
+                    </p>
 
-                      <div
-                        role="group"
-                        aria-label={`Plan for ${row.name}`}
-                        className="inline-flex items-center gap-1.5 shrink-0"
-                      >
-                        {DECISION_LABELS.map((option) => {
-                          const isActive = activeDecision === option.id;
-                          const isSuggested =
-                            activeDecision === null && row.suggestedDecision === option.id;
-                          return (
-                            <button
-                              key={option.id}
-                              type="button"
-                              aria-pressed={isActive}
-                              onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                              className={`min-h-11 sm:min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                                isActive
-                                  ? `border ${option.active}`
-                                  : isSuggested
-                                    ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                                    : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-                              }`}
-                            >
-                              {option.label}
-                              {row.suggestedDecision === option.id && (
-                                <span className="ml-1 text-2xs" aria-hidden="true">
-                                  •
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div
+                      role="group"
+                      aria-label={`Plan for ${row.name}`}
+                      className="grid grid-cols-3 md:inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      {DECISION_LABELS.map((option) => {
+                        const isActive = activeDecision === option.id;
+                        const isSuggested =
+                          activeDecision === null && row.suggestedDecision === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
+                            className={`min-h-11 md:min-h-8 rounded-lg px-3 md:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              isActive
+                                ? `border ${option.active}`
+                                : isSuggested
+                                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                  : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {option.label}
+                            {row.suggestedDecision === option.id && (
+                              <span className="ml-1 text-2xs" aria-hidden="true">
+                                •
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </li>
                 );
@@ -345,7 +378,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               type="button"
               onClick={() => setExpanded((open) => !open)}
               aria-expanded={expanded}
-              className="min-h-11 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-11 md:min-h-8 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {expanded
                 ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${filteredRows.length})`

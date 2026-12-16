@@ -34,6 +34,7 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   chipsAriaLabel?: string;
   extraControl?: React.ReactNode;
   accent?: 'emerald' | 'sky';
+  inlineChips?: boolean;
 }
 
 const ACTIVE_CHIP_CLS: Record<'emerald' | 'sky' | 'amber', string> = {
@@ -59,15 +60,27 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   chipsAriaLabel,
   extraControl,
   accent = 'emerald',
+  inlineChips = false,
 }: CompactListToolbarProps<K, F>) {
   const ringClass =
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
   const currentSortLabel = sortOptions.find((opt) => opt.id === sortBy)?.label ?? sortBy;
+  const hasChips = Boolean(chips && chips.length > 0 && onChipChange);
 
   return (
-    <div className="space-y-1.5 sm:space-y-2">
+    <div
+      className={
+        inlineChips && hasChips
+          ? 'flex flex-col gap-1.5 sm:gap-2 lg:flex-row lg:items-center'
+          : 'space-y-1.5 sm:space-y-2'
+      }
+    >
       {/* Row 1 (mobile): full-width Search; Row 2 (mobile): optional extra control + Sort + Dir. Inline on sm+. */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 ${
+          inlineChips && hasChips ? 'lg:flex-1 lg:min-w-0' : ''
+        }`.trim()}
+      >
         <div className="relative flex-1 min-w-0">
           <Search
             aria-hidden="true"
@@ -133,7 +146,9 @@ export function CompactListToolbar<K extends string, F extends string = string>(
         <div
           role="group"
           aria-label={chipsAriaLabel}
-          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
+          className={`flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5 ${
+            inlineChips ? 'lg:flex-nowrap lg:shrink-0' : ''
+          }`.trim()}
         >
           {chips.map((chip) => {
             const isActive = activeChip === chip.id;

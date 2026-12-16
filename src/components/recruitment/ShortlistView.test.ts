@@ -578,3 +578,33 @@ test('SquadDataTable pins checkbox column at left-0 and offsets player column to
   assert.match(withoutSelectionHtml, /<td[^>]*sticky left-0 z-10[^>]*>[\s\S]*?Callum Vance/);
   assert.equal(withoutSelectionHtml.includes('left-11'), false);
 });
+
+test('R250: MobilePlayerCard renders sibling 44x44px selection checkbox without nested interactive elements and omits it when unselected', async () => {
+  const { MobilePlayerCard } = await import('../mobile/MobilePlayerCard.tsx');
+  const player = makeSyntheticPlayer('p-2', 'Bram Vermeulen', 'GK');
+
+  const withCheckboxHtml = renderToStaticMarkup(
+    React.createElement(MobilePlayerCard, {
+      player,
+      verdictLabel: 'Core Starter',
+      verdictTone: 'emerald',
+      onSelect: () => {},
+      selected: true,
+      onToggleSelect: () => {},
+    }),
+  );
+  assert.deepEqual(findNestedInteractiveElements(withCheckboxHtml), []);
+  assert.match(withCheckboxHtml, /aria-label="Select Bram Vermeulen"/);
+  assert.match(withCheckboxHtml, /min-h-\[44px\] min-w-\[44px\]/);
+  assert.match(withCheckboxHtml, /border-emerald-500\/70/);
+
+  const withoutCheckboxHtml = renderToStaticMarkup(
+    React.createElement(MobilePlayerCard, {
+      player,
+      verdictLabel: 'Core Starter',
+      verdictTone: 'emerald',
+      onSelect: () => {},
+    }),
+  );
+  assert.doesNotMatch(withoutCheckboxHtml, /type="checkbox"/);
+});
