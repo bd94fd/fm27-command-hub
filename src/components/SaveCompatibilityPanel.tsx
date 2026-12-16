@@ -164,7 +164,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
               </span>
             </div>
             <p className="type-body text-slate-400">
-              The Hub does not trust FM27 fields. Import a supported 27.0 or 27.1 save.
+              The Hub does not trust FM27 fields. Import a supported 27.0, 27.1, or 27.2 save.
             </p>
           </div>
         </div>

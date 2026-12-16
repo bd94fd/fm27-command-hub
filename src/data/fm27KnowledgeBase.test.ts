@@ -16,6 +16,7 @@ import { checkFm27ResponseWarnings } from '../utils/fm27AccuracyCheck';
 import { BUILT_IN_PLAYBOOK_TEMPLATES } from '../utils/personalPlaybook';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
+import { getTopMetaWeights } from '../utils/metaScoreEngine';
 import { PlayerRecord } from '../types/fm27';
 
 test('FM27 Knowledge Base contains verified Patch 27.1.0 entries across core categories', () => {
@@ -289,10 +290,43 @@ test('R224: every FM27_KNOWLEDGE_BASE entry carries valid provenance metadata, H
     );
   }
 
-  const has2711Entry = FM27_KNOWLEDGE_BASE.some(
-    (entry) => entry.lastVerifiedBuild === '27.1.1' && entry.id.includes('27-1-1'),
+  const has2721Entry = FM27_KNOWLEDGE_BASE.some(
+    (entry) =>
+      entry.lastVerifiedBuild === '27.2.1' &&
+      entry.id.includes('27-2-1') &&
+      entry.verificationTier === 'developer-primary',
   );
-  assert.equal(has2711Entry, true, 'Expected at least one verified FM27 27.1.1 entry');
+  assert.equal(has2721Entry, true, 'Expected at least one developer-primary FM27 27.2.1 entry');
+
+  const has2720Entry = FM27_KNOWLEDGE_BASE.some(
+    (entry) =>
+      entry.introducedInBuild === '27.2.0' &&
+      entry.lastVerifiedBuild === '27.2.1' &&
+      entry.id.includes('27-2-0') &&
+      entry.verificationTier === 'developer-primary',
+  );
+  assert.equal(has2720Entry, true, 'Expected at least one developer-primary FM27 27.2.0 entry');
+
+  const results2721 = searchFm27KnowledgeBase('27.2.1 instant result highlights', 4);
+  assert.ok(
+    results2721.some((entry) => entry.id === 'patch-27-2-1-hotfix'),
+    'Expected 27.2.1 search to return patch-27-2-1-hotfix',
+  );
+  const results2720 = searchFm27KnowledgeBase('27.2.0 jockeying long shots', 4);
+  assert.ok(
+    results2720.some((entry) => entry.id === 'patch-27-2-0-match-engine'),
+    'Expected 27.2.0 match engine search to return patch-27-2-0-match-engine',
+  );
+  const results2720Tactical = searchFm27KnowledgeBase(
+    '27.2 tactical effectiveness delegated training',
+    4,
+  );
+  assert.ok(
+    results2720Tactical.some(
+      (entry) => entry.id === 'patch-27-2-0-tactical-effectiveness-gameplay',
+    ),
+    'Expected 27.2 tactical effectiveness search to return patch-27-2-0-tactical-effectiveness-gameplay',
+  );
 
   for (const entry of FM27_KNOWLEDGE_BASE) {
     assert.ok(
@@ -421,6 +455,27 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
   assert.ok(
     searchFm27KnowledgeBase('holding full back', 4).some((e) => e.id === 'patch-27-1-0-defending'),
   );
+});
+
+test('R274: engine-attribute-weights keyFacts match metaScoreEngine top-5 outfield weights and flag Pot as personal-heuristic', () => {
+  const entry = FM27_KNOWLEDGE_BASE.find((item) => item.id === 'engine-attribute-weights');
+  assert.ok(entry, 'Expected engine-attribute-weights entry in FM27_KNOWLEDGE_BASE');
+
+  const topFiveLabels = getTopMetaWeights(false, 5).map((item) => item.label);
+  const topWeightsFact = entry.keyFacts[0]?.toLowerCase() ?? '';
+  for (const label of topFiveLabels) {
+    assert.ok(
+      topWeightsFact.includes(label),
+      `Expected engine-attribute-weights first keyFact to include "${label}"`,
+    );
+  }
+  assert.ok(
+    entry.keyFacts.some((fact) => fact.includes('personal-heuristic')),
+    'Expected engine-attribute-weights keyFacts to note that projected potential is a personal-heuristic',
+  );
+  for (const fact of entry.keyFacts) {
+    assert.doesNotMatch(fact, /\b(?:CA|PA)\b/);
+  }
 });
 
 test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels and valid provenance metadata', async () => {

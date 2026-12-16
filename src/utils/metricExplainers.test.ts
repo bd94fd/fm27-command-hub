@@ -10,6 +10,7 @@ import {
   METRIC_EXPLAINERS,
   shouldAutoOpenRatingsGuide,
 } from './metricExplainers';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from './metaScoreEngine';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -104,4 +105,32 @@ test('R130: AnalystLevelPicker, tappable ? MetricInfoPopover, and Knowledge Base
   assert.match(kb, /How Ratings &amp; Scores Work/);
   assert.match(kb, /METRIC_EXPLAINER_ORDER\.map/);
   assert.match(kb, /ANALYST_LEVEL_OPTIONS\.map/);
+});
+
+test('R274: METRIC_EXPLAINERS.meta_score matches metaScoreEngine top-5 outfield weights and exposes provenance with zero raw CA/PA', () => {
+  const entry = METRIC_EXPLAINERS.meta_score;
+  const topFiveLabels = getTopMetaWeights(false, 5).map((item) => item.label);
+
+  for (const label of topFiveLabels) {
+    assert.ok(
+      entry.short.toLowerCase().includes(label),
+      `Expected METRIC_EXPLAINERS.meta_score.short to include top weight "${label}"`,
+    );
+  }
+  assert.doesNotMatch(entry.short, /\bstamina\b|\banticipation\b/i);
+  assert.equal(entry.verificationTier, META_SCORE_PROVENANCE.metaWeights.verificationTier);
+  assert.ok(entry.patchNote && entry.patchNote.includes('Personal Heuristic'));
+  assert.doesNotMatch(entry.patchNote, /\b(?:CA|PA)\b/);
+
+  const metaBadge = readSrc('src/components/meta/MetaRatingBadge.tsx');
+  const kb = readSrc('src/components/KnowledgeBasePanel.tsx');
+  const popover = readSrc('src/components/MetricInfoPopover.tsx');
+
+  assert.match(metaBadge, /getTopMetaWeights/);
+  assert.match(metaBadge, /META_SCORE_PROVENANCE/);
+  assert.doesNotMatch(metaBadge, /OUTSIDE_TOP_WEIGHTS/);
+  assert.match(kb, /item\.verificationTier/);
+  assert.match(kb, /item\.patchNote/);
+  assert.match(popover, /entry\.verificationTier/);
+  assert.match(popover, /entry\.patchNote/);
 });
