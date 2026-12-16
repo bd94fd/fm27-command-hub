@@ -85,11 +85,19 @@ test('all six affected components adopt IconButton or target-min with accessible
   const squadTargetMins = squadTableSource.match(/target-min inline-flex items-center/g) ?? [];
   assert.equal(squadTargetMins.length, 2);
 
-  // KnowledgeBasePanel position filter pills and row gap
+  // KnowledgeBasePanel category, tier, role phase, and position filter pills and row gap
   assert.match(knowledgeBaseSource, /className="flex flex-wrap gap-1\.5"/);
   assert.match(
     knowledgeBaseSource,
     /target-min inline-flex items-center justify-center rounded-md/,
+  );
+  const kbTargetMins =
+    knowledgeBaseSource.match(/target-min inline-flex items-center justify-center rounded-lg/g) ??
+    [];
+  assert.equal(
+    kbTargetMins.length,
+    3,
+    'Expected target-min on KnowledgeBasePanel category, verification tier, and role phase pills',
   );
 });
 

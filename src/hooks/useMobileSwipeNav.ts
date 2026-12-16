@@ -162,12 +162,18 @@ export function useAutoCenterActiveChip(
   }, [containerRef, activeKey]);
 }
 
-function isSwipeExcludedTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+export function isSwipeExcludedTarget(target: EventTarget | null): boolean {
+  let element: Element | null = null;
+  if (typeof Element !== 'undefined' && target instanceof Element) {
+    element = target;
+  } else if (typeof Node !== 'undefined' && target instanceof Node) {
+    element = target.parentElement;
+  }
+  if (!element) return false;
 
   // Ignore interactive form inputs, sliders, canvases, dialogs, draggable tiles, or explicit opt-outs.
   if (
-    target.closest(
+    element.closest(
       'input, textarea, select, canvas, [role="dialog"], [role="slider"], [data-swipe-ignore="true"], [draggable="true"]',
     )
   ) {
@@ -176,15 +182,20 @@ function isSwipeExcludedTarget(target: EventTarget | null): boolean {
 
   // Walk up ancestors: if the touch started inside a horizontally scrollable strip
   // (chip bar, table, chart deck), let native horizontal scrolling own the gesture.
-  let node: HTMLElement | null = target;
-  while (node && node !== document.body) {
-    if (node.scrollWidth > node.clientWidth + 6) {
+  let node: Element | null = element;
+  const body = typeof document !== 'undefined' ? document.body : null;
+  while (node && node !== body) {
+    if (
+      typeof HTMLElement !== 'undefined' &&
+      node instanceof HTMLElement &&
+      node.scrollWidth > node.clientWidth + 6
+    ) {
       const style = window.getComputedStyle(node);
       if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
         return true;
       }
     }
-    node = node.parentElement;
+    node = node.parentElement ?? (node.parentNode instanceof Element ? node.parentNode : null);
   }
   return false;
 }

@@ -1626,7 +1626,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
-              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 sm:flex-initial sm:min-w-[280px]"
+              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 min-w-[240px] sm:flex-initial sm:min-w-[280px]"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;

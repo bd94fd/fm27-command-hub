@@ -59,6 +59,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant compact-shell (@media (max-width: 1023px), (pointer: coarse) and (max-height: 500px));
 @custom-variant desktop-shell (@media (min-width: 1024px) and (min-height: 501px), (min-width: 1024px) and (pointer: fine));
+@custom-variant short-viewport (@media (max-height: 500px));
 
 /*
  * Semantic surface elevation tokens (R192).

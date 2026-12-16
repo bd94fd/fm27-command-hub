@@ -199,7 +199,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 px-5 pt-4 pb-3 backdrop-blur space-y-3">
+        <div
+          className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 px-5 pb-3 backdrop-blur space-y-3"
+          style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
@@ -218,7 +221,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              className="min-h-[40px] min-w-[40px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
               aria-label="Close knowledge base"
             >
               <X className="h-5 w-5" />
@@ -230,7 +233,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             <button
               type="button"
               onClick={() => setDrawerTab('mechanics')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'mechanics'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -242,7 +245,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             <button
               type="button"
               onClick={() => setDrawerTab('roles')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'roles'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -254,7 +257,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             <button
               type="button"
               onClick={() => setDrawerTab('playbook')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              className={`min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -266,7 +269,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           </div>
         </div>
 
-        <div className="p-5 space-y-5 flex-1">
+        <div
+          className="px-5 pt-5 space-y-5 flex-1"
+          style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           {drawerTab === 'mechanics' ? (
             <>
               {/* Search & Category Filter */}
@@ -292,7 +298,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       key={cat}
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
-                      className={`rounded-lg px-2.5 py-1 text-micro font-medium transition cursor-pointer ${
+                      className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-medium transition cursor-pointer ${
                         selectedCategory === cat
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                           : 'bg-slate-800/70 text-slate-400 border border-slate-700/60 hover:text-slate-200'
@@ -315,7 +321,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         key={tier}
                         type="button"
                         onClick={() => setSelectedTier(tier)}
-                        className={`rounded-lg px-2.5 py-1 text-micro font-medium border transition cursor-pointer ${
+                        className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-medium border transition cursor-pointer ${
                           active
                             ? tier === 'All'
                               ? 'bg-slate-100 text-slate-900 border-white'
@@ -587,7 +593,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         key={ph.id}
                         type="button"
                         onClick={() => setPhaseFilter(ph.id)}
-                        className={`rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
+                        className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
                           phaseFilter === ph.id
                             ? ph.id === 'OOP'
                               ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'

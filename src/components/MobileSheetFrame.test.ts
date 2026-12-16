@@ -16,7 +16,10 @@ test('getMobileSheetFrameClasses enforces bottom-anchored mobile sheet, 92dvh ca
 
   assert.ok(overlayTokens.includes('items-end'));
   assert.ok(overlayTokens.includes('sm:items-center'));
+  assert.ok(overlayTokens.includes('short-viewport:items-center'));
+  assert.ok(overlayTokens.includes('short-viewport:py-2'));
   assert.ok(surfaceTokens.includes('max-h-[92dvh]'));
+  assert.ok(surfaceTokens.includes('short-viewport:max-h-full'));
   assert.ok(surfaceTokens.includes('rounded-t-2xl'));
   assert.ok(surfaceTokens.includes('sm:rounded-2xl'));
   assert.ok(closeTokens.includes('min-h-[44px]'));
@@ -33,7 +36,10 @@ test('getMobileSheetFrameClasses enforces bottom-anchored mobile sheet, 92dvh ca
   assert.ok(paletteOverlayTokens.includes('z-[80]'));
   assert.ok(!paletteOverlayTokens.includes('z-50'));
   assert.ok(paletteOverlayTokens.includes('sm:items-start'));
+  assert.ok(paletteOverlayTokens.includes('short-viewport:items-center'));
+  assert.ok(paletteOverlayTokens.includes('short-viewport:py-2'));
   assert.ok(paletteSurfaceTokens.includes('sm:max-w-xl'));
+  assert.ok(paletteSurfaceTokens.includes('short-viewport:max-h-full'));
 });
 
 test('body scroll lock uses reference counting across stacked modals', () => {

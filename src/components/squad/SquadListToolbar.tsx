@@ -191,7 +191,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
           )}
 
           {/* Grouped Metric Sort Select */}
-          <div className="inline-flex items-center flex-1 sm:flex-initial min-w-0">
+          <div className="inline-flex items-center flex-1 sm:flex-initial min-w-[148px] sm:min-w-0">
             <select
               aria-label="Sort squad players"
               value={sortBy}

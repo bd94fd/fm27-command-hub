@@ -356,25 +356,13 @@ function CommandHubApp() {
       revealHeader();
       if (dest.isHome) {
         setShowMoreSheet(false);
-        setMobileHomeOpen(true);
-        handleScrollToTop();
+        openMobileHome();
       } else if (dest.tab) {
-        if (dest.tab === 'sync' && dest.hubPanel) {
-          handleHubPanelChange(dest.hubPanel);
-        }
         setShowMoreSheet(false);
-        setMobileHomeOpen(false);
-        selectTab(dest.tab);
+        selectTab(dest.tab, dest.hubPanel);
       }
     },
-    [
-      activeMobileSectionId,
-      handleHubPanelChange,
-      handleScrollToTop,
-      revealHeader,
-      selectTab,
-      setShowMoreSheet,
-    ],
+    [activeMobileSectionId, openMobileHome, revealHeader, selectTab, setShowMoreSheet],
   );
 
   useMobilePageSwipe({

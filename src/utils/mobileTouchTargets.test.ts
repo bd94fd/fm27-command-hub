@@ -59,6 +59,22 @@ const staffDirectorySource = readFileSync(
   new URL('../components/StaffDirectory.tsx', import.meta.url),
   'utf8',
 );
+const squadListToolbarSource = readFileSync(
+  new URL('../components/squad/SquadListToolbar.tsx', import.meta.url),
+  'utf8',
+);
+const setPiecesSource = readFileSync(
+  new URL('../components/SetPiecesAndTraining.tsx', import.meta.url),
+  'utf8',
+);
+const pitchBuilderSource = readFileSync(
+  new URL('../components/InteractivePitchBuilder.tsx', import.meta.url),
+  'utf8',
+);
+const knowledgeBaseSource = readFileSync(
+  new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
+  'utf8',
+);
 
 test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
   assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\?:\s*boolean/);
@@ -170,6 +186,8 @@ test('shared primary components never shrink touch targets below 36px via sm:min
     '../components/analyst/AnalystComposer.tsx',
     '../components/shell/MobileClubHome.tsx',
     '../components/StaffDirectory.tsx',
+    '../components/KnowledgeBasePanel.tsx',
+    '../components/SetPiecesAndTraining.tsx',
   ];
 
   const violations: string[] = [];
@@ -189,5 +207,40 @@ test('shared primary components never shrink touch targets below 36px via sm:min
     violations,
     [],
     `Use desktop-shell:min-h-[...] instead of sm:/md:min-h-[<36px] so landscape phones keep >=36px touch targets: ${violations.join(', ')}`,
+  );
+});
+
+test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are enforced', () => {
+  assert.match(
+    squadListToolbarSource,
+    /inline-flex items-center flex-1 sm:flex-initial min-w-\[148px\] sm:min-w-0/,
+  );
+  assert.match(setPiecesSource, /target-min inline-flex items-center justify-center px-3 py-1\.5/);
+  assert.match(pitchBuilderSource, /grid-cols-4[^"]*min-w-\[240px\]/);
+
+  assert.match(
+    knowledgeBaseSource,
+    /paddingTop:\s*'calc\(1rem \+ env\(safe-area-inset-top, 0px\)\)'/,
+  );
+  assert.match(
+    knowledgeBaseSource,
+    /paddingBottom:\s*'calc\(1\.25rem \+ env\(safe-area-inset-bottom, 0px\)\)'/,
+  );
+  assert.match(
+    knowledgeBaseSource,
+    /min-h-\[40px\] min-w-\[40px\] desktop-shell:min-h-\[32px\] desktop-shell:min-w-\[32px\] inline-flex items-center justify-center/,
+  );
+  const drawerTabs =
+    knowledgeBaseSource.match(/min-h-\[40px\] desktop-shell:min-h-\[36px\]/g) ?? [];
+  assert.equal(
+    drawerTabs.length,
+    3,
+    'Expected all three KnowledgeBasePanel drawer tabs to be 40px',
+  );
+  const kbPillTargets =
+    knowledgeBaseSource.match(/target-min inline-flex items-center justify-center/g) ?? [];
+  assert.ok(
+    kbPillTargets.length >= 4,
+    `Expected target-min on KnowledgeBasePanel category, tier, role phase, and position pills, found ${kbPillTargets.length}`,
   );
 });
