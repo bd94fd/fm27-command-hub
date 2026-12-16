@@ -38,7 +38,7 @@ test('a panel change reaches history through the navigation hook, not through th
   assert.match(nav, /pushSection\(\{ tab: 'sync', panel \}\)/);
   assert.match(nav, /pushSection\(\{ tab: 'tactics', panel \}\)/);
   assert.match(hub, /onPanelChange\?\.\(VIEW_TO_HUB_PANEL\[view\]\)/);
-  assert.match(tactics, /onSubTabChange\?\.\(tab\.id\)/);
+  assert.match(tactics, /onSubTabChange\?\.\(next\)/);
 });
 
 test('the section in the address bar is restored when the user presses Back', () => {

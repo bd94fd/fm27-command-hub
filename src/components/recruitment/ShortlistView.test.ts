@@ -482,6 +482,9 @@ test('BulkSelectionBar coordinates non-overlapping offset with SelectionCompareD
   assert.deepEqual(findNestedInteractiveElements(stackedHtml), []);
   assert.match(stackedHtml, /data-stacked="true"/);
   assert.match(stackedHtml, /3 selected/);
+  assert.match(stackedHtml, /aria-haspopup="dialog"/);
+  assert.match(stackedHtml, /aria-expanded="false"/);
+  assert.doesNotMatch(stackedHtml, /aria-controls=/);
   assert.match(stackedHtml, /Export Selected CSV/);
   assert.match(stackedHtml, /\+ Compare/);
 });

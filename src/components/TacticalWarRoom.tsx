@@ -14,6 +14,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useAutoCenterActiveChip, useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -113,6 +114,7 @@ interface TacticalWarRoomProps {
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
 const EMPTY_MATCHES: MatchLogEntry[] = [];
+const TACTICS_SUB_TABS: readonly TacticsSubTab[] = ['pitch', 'prep', 'setpieces'];
 
 export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   players,
@@ -158,14 +160,25 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
     loadMatchdayCompanionState(),
   );
+  const handleSubTabChange = useCallback(
+    (next: TacticsSubTab) => {
+      setSubTab(next);
+      onSubTabChange?.(next);
+    },
+    [onSubTabChange],
+  );
+  const tacticsTablist = useRovingTablist<TacticsSubTab>({
+    items: TACTICS_SUB_TABS,
+    activeId: subTab,
+    onChange: handleSubTabChange,
+    ariaLabel: 'Tactics views',
+    idPrefix: 'tactics-views',
+  });
   useAutoCenterActiveChip(subTabNavRef, subTab);
   useInnerTabSwipe(
     ['pitch', 'prep', 'setpieces'] as const,
     subTab,
-    (next) => {
-      setSubTab(next);
-      onSubTabChange?.(next);
-    },
+    handleSubTabChange,
     !companionMode,
   );
   const [localShape, setLocalShape] = useState<FormationPresetKey>('4-3-3 DM Wide');
@@ -359,43 +372,38 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
   const tacticsShellHeader = (
     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
-      <div
-        ref={subTabNavRef}
-        role="tablist"
-        aria-label="Tactics views"
-        className="grid grid-cols-3 md:grid-cols-4 gap-1 sm:gap-1.5 min-w-0"
-      >
-        {(
-          [
-            { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
-            { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-            { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = subTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-active-chip={active ? 'true' : undefined}
-              onClick={() => {
-                setSubTab(tab.id);
-                onSubTabChange?.(tab.id);
-              }}
-              className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                active
-                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        <div
+          ref={subTabNavRef}
+          {...tacticsTablist.getTablistProps()}
+          className="grid grid-cols-3 gap-1 sm:gap-1.5 min-w-0 flex-1 md:flex-initial"
+        >
+          {(
+            [
+              { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
+              { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
+              { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
+            ] as const
+          ).map((tab, index) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                {...tacticsTablist.getTabProps(tab.id, index)}
+                data-active-chip={active ? 'true' : undefined}
+                className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  active
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                    : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
         {onOpenKnowledgeBase && (
           <button
             type="button"
@@ -482,7 +490,10 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       </SectionHeading>
       <WorkspaceViewShell header={tacticsShellHeader} bareContent>
         {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
-        <div className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}>
+        <div
+          {...tacticsTablist.getPanelProps('pitch')}
+          className={subTab === 'pitch' ? 'space-y-4' : 'hidden'}
+        >
           {!hasSquad ? (
             <EmptyStatePanel
               copy={EMPTY_STATES.tactics}
@@ -753,8 +764,11 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
         {/* SUB-TAB 2: MATCH PREP & TOUCHLINE COMPANION (includes Set Pieces cleanly on mobile without nested sub-tabs) */}
         {/* Keep MatchdayCompanionView mounted (hidden via CSS) while companionMode is active so checklist & wake lock survive tab switches */}
-        {hasSquad && companionMode && effectiveSolvedSlots.length > 0 && (
-          <div className={subTab === 'prep' ? 'space-y-4' : 'hidden'}>
+        <div
+          {...tacticsTablist.getPanelProps('prep')}
+          className={subTab === 'prep' ? 'space-y-4' : 'hidden'}
+        >
+          {hasSquad && companionMode && effectiveSolvedSlots.length > 0 && (
             <LazyBoundary
               scopeLabel="Matchday Touchline Companion"
               fallback={
@@ -778,70 +792,72 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 onWakeLockEnabledChange={handleCompanionWakeLockChange}
               />
             </LazyBoundary>
-          </div>
-        )}
+          )}
 
-        {subTab === 'prep' && !(hasSquad && companionMode && effectiveSolvedSlots.length > 0) && (
-          <LazyBoundary
-            scopeLabel="Match Prep"
-            fallback={
-              <WorkspaceCardSkeleton label="Match Prep" heightClass="min-h-[360px]" rows={4} />
-            }
-          >
-            <div className="space-y-4">
-              <MatchPrepCard
-                players={scopedPlayers}
-                activeSlots={effectiveSolvedSlots}
-                hydratedFmSave={hydratedFmSave}
-                activeSuspensions={combinedSuspensions}
-                clubName={clubName}
-                onRequestImport={onRequestImport}
-              />
-              {!companionMode && (
-                <div className="md:hidden">
-                  <SetPiecesAndTraining
-                    players={scopedPlayers}
-                    allPlayers={players}
-                    mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-                    setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-                    saveDate={saveDate}
-                    upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
-                    clubName={clubName}
-                    onRequestImport={onRequestImport}
-                    onAskAnalyst={onAskAnalyst}
-                    onOpenKnowledgeBase={onOpenKnowledgeBase}
-                  />
-                </div>
-              )}
-            </div>
-          </LazyBoundary>
-        )}
+          {subTab === 'prep' && !(hasSquad && companionMode && effectiveSolvedSlots.length > 0) && (
+            <LazyBoundary
+              scopeLabel="Match Prep"
+              fallback={
+                <WorkspaceCardSkeleton label="Match Prep" heightClass="min-h-[360px]" rows={4} />
+              }
+            >
+              <div className="space-y-4">
+                <MatchPrepCard
+                  players={scopedPlayers}
+                  activeSlots={effectiveSolvedSlots}
+                  hydratedFmSave={hydratedFmSave}
+                  activeSuspensions={combinedSuspensions}
+                  clubName={clubName}
+                  onRequestImport={onRequestImport}
+                />
+                {!companionMode && (
+                  <div className="md:hidden">
+                    <SetPiecesAndTraining
+                      players={scopedPlayers}
+                      allPlayers={players}
+                      mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+                      setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+                      saveDate={saveDate}
+                      upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                      clubName={clubName}
+                      onRequestImport={onRequestImport}
+                      onAskAnalyst={onAskAnalyst}
+                      onOpenKnowledgeBase={onOpenKnowledgeBase}
+                    />
+                  </div>
+                )}
+              </div>
+            </LazyBoundary>
+          )}
+        </div>
 
         {/* SUB-TAB 3: SET PIECES (CORNERS) */}
         {subTab === 'setpieces' && (
-          <LazyBoundary
-            scopeLabel="Set Pieces & Training"
-            fallback={
-              <WorkspaceCardSkeleton
-                label="Set Pieces & Training"
-                heightClass="min-h-[360px]"
-                rows={4}
+          <div {...tacticsTablist.getPanelProps('setpieces')}>
+            <LazyBoundary
+              scopeLabel="Set Pieces & Training"
+              fallback={
+                <WorkspaceCardSkeleton
+                  label="Set Pieces & Training"
+                  heightClass="min-h-[360px]"
+                  rows={4}
+                />
+              }
+            >
+              <SetPiecesAndTraining
+                players={scopedPlayers}
+                allPlayers={players}
+                mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
+                setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
+                saveDate={saveDate}
+                upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
+                clubName={clubName}
+                onRequestImport={onRequestImport}
+                onAskAnalyst={onAskAnalyst}
+                onOpenKnowledgeBase={onOpenKnowledgeBase}
               />
-            }
-          >
-            <SetPiecesAndTraining
-              players={scopedPlayers}
-              allPlayers={players}
-              mentoringGroups={hydratedFmSave?.decodedPayload.mentoring || []}
-              setPieces={hydratedFmSave?.decodedPayload.setPieces ?? null}
-              saveDate={saveDate}
-              upcomingFixtures={hydratedFmSave?.decodedPayload.upcomingFixtures || []}
-              clubName={clubName}
-              onRequestImport={onRequestImport}
-              onAskAnalyst={onAskAnalyst}
-              onOpenKnowledgeBase={onOpenKnowledgeBase}
-            />
-          </LazyBoundary>
+            </LazyBoundary>
+          </div>
         )}
       </WorkspaceViewShell>
     </div>

@@ -94,6 +94,9 @@ test('R185: ClubBaselineStrip renders compact single-row club context bar with D
       React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: tab }),
     );
     assert.match(tabHtml, /aria-label="Club context"/);
+    assert.match(tabHtml, /data-scrollable-table-region="true"/);
+    assert.match(tabHtml, /overflow-x-auto/);
+    assert.match(tabHtml, /focus-visible:outline-offset-\[-2px\]/);
     assert.match(tabHtml, /Save Date:/);
     assert.match(tabHtml, /14\/03\/2027/);
     assert.match(tabHtml, /Next Fixture:/);

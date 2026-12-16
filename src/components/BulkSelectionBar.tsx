@@ -6,10 +6,11 @@
  * Coordinates vertical offset with SelectionCompareDock so the two docks never overlap.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Download, GitCompare, ListPlus, Plus, Star, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../types/fm27';
 import { useCompareTray } from '../context/CompareTrayContext';
+import { usePopoverDialog } from '../hooks/usePopoverDialog';
 
 export interface BulkSelectionBarOffset {
   containerPositionClass: string;
@@ -80,6 +81,19 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   const hasCompareDock = useSafeCompareDockVisible(hasCompareDockProp);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
+  const dialogId = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const canAssignShortlist = Boolean(onAddToShortlist || onCreateShortlistAndAdd);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+
+  usePopoverDialog({
+    isOpen: selectedCount > 0 && pickerOpen && canAssignShortlist,
+    isNarrow: false,
+    onClose: closePicker,
+    triggerRef,
+    panelRef,
+  });
 
   useEffect(() => {
     if (selectedCount <= 0) {
@@ -90,7 +104,6 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   if (selectedCount <= 0) return null;
 
   const { containerPositionClass } = getBulkSelectionBarOffset(hasCompareDock);
-  const canAssignShortlist = Boolean(onAddToShortlist || onCreateShortlistAndAdd);
 
   const handleSelectShortlist = (shortlistId: string) => {
     onAddToShortlist?.(shortlistId);
@@ -116,9 +129,12 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
     >
       {pickerOpen && canAssignShortlist && (
         <div
+          ref={panelRef}
+          id={dialogId}
           role="dialog"
           aria-label="Choose custom shortlist"
-          className="mb-2 rounded-xl border border-emerald-500/45 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md space-y-2"
+          tabIndex={-1}
+          className="mb-2 rounded-xl border border-emerald-500/45 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md space-y-2 focus:outline-none"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-emerald-300">
@@ -188,9 +204,12 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {canAssignShortlist && (
             <button
+              ref={triggerRef}
               type="button"
               onClick={() => setPickerOpen((open) => !open)}
+              aria-haspopup="dialog"
               aria-expanded={pickerOpen}
+              aria-controls={pickerOpen ? dialogId : undefined}
               className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
             >
               <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
