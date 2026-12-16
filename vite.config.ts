@@ -90,8 +90,8 @@ export default defineConfig(({ command, mode }) => {
                 cacheName: 'fm-runtime-assets',
                 networkTimeoutSeconds: 5,
                 expiration: {
-                  maxEntries: 8,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
               },
             },

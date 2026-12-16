@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { requestPersistentStorageOnce } from '../utils/persistentStorage';
 import {
   bindRegistrationUpdateListeners,
   checkRegistrationForUpdateNow,
@@ -237,6 +238,12 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       mediaQuery?.removeEventListener?.('change', handleDisplayModeChange);
     };
   }, []);
+
+  // 2b. Request persistent storage once per session when installed or running standalone
+  useEffect(() => {
+    if (!isInstalled) return;
+    void requestPersistentStorageOnce();
+  }, [isInstalled]);
 
   // 3. Safe Service Worker update detection (never auto-reloads mid-session)
   useEffect(() => {

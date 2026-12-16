@@ -4,6 +4,9 @@
  */
 
 import type { SaveCacheStats } from '../services/saveCache';
+import { getStoragePersistenceStatus, type StoragePersistenceStatus } from './persistentStorage';
+
+export type { StoragePersistenceStatus };
 
 export type PrimaryMobileTabId = 'sync' | 'squad' | 'tactics' | 'recruitment';
 export type SecondaryMobileTabId = 'matches' | 'staff';
@@ -38,6 +41,7 @@ export interface LocalCacheStatusInput {
   cacheStats: SaveCacheStats;
   storageUsageBytes: number | null;
   storageQuotaBytes: number | null;
+  storagePersistence?: StoragePersistenceStatus;
 }
 
 export interface LocalCacheStatusSummary {
@@ -47,8 +51,23 @@ export interface LocalCacheStatusSummary {
   savesLabel: string;
   compactSummary: string;
   snapshotsLabel: string;
+  storagePersistence: StoragePersistenceStatus;
+  storageProtectionLabel: string;
   offlineNote: string;
   hasLocalData: boolean;
+}
+
+/**
+ * Formats persistent-storage status into a plain-English label for Storage & Privacy.
+ */
+export function formatStorageProtectionLabel(status: StoragePersistenceStatus): string {
+  if (status === 'persisted') {
+    return 'Protected from browser cleanup';
+  }
+  if (status === 'best-effort') {
+    return 'Standard browser storage';
+  }
+  return 'Browser-managed storage';
 }
 
 /**
@@ -69,6 +88,7 @@ export function buildLocalCacheStatusSummary(
     cacheStats,
     storageUsageBytes,
     storageQuotaBytes,
+    storagePersistence = 'unsupported',
   } = input;
 
   const hasLocalData =
@@ -131,20 +151,24 @@ export function buildLocalCacheStatusSummary(
     savesLabel,
     compactSummary,
     snapshotsLabel,
+    storagePersistence,
+    storageProtectionLabel: formatStorageProtectionLabel(storagePersistence),
     offlineNote,
     hasLocalData,
   };
 }
 
 /**
- * Reads lightweight local IndexedDB counts plus StorageManager byte estimates.
+ * Reads lightweight local IndexedDB counts plus StorageManager byte estimates
+ * and persistent-storage status.
  */
 export async function readLocalCacheDiagnostics(): Promise<{
   cacheStats: SaveCacheStats;
   storageUsageBytes: number | null;
   storageQuotaBytes: number | null;
+  storagePersistence: StoragePersistenceStatus;
 }> {
-  const [cacheStats, estimate] = await Promise.all([
+  const [cacheStats, estimate, storagePersistence] = await Promise.all([
     import('../services/saveCache')
       .then(({ getSaveCacheStats }) => getSaveCacheStats())
       .catch(() => ({
@@ -167,6 +191,7 @@ export async function readLocalCacheDiagnostics(): Promise<{
       }
       return null;
     })(),
+    getStoragePersistenceStatus(),
   ]);
 
   return {
@@ -179,5 +204,6 @@ export async function readLocalCacheDiagnostics(): Promise<{
       typeof estimate?.quota === 'number' && Number.isFinite(estimate.quota)
         ? estimate.quota
         : null,
+    storagePersistence,
   };
 }
