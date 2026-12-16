@@ -20,9 +20,17 @@ import {
 } from './clubGovernanceAndTactics';
 import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
-import { searchFm27KnowledgeBase, type Fm27KnowledgeEntry } from '../data/fm27KnowledgeBase';
+import {
+  FM27_KNOWLEDGE_BASE,
+  searchFm27KnowledgeBase,
+  type Fm27KnowledgeEntry,
+} from '../data/fm27KnowledgeBase';
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
 import { formatStarRating } from './formatting';
+import { resolveSaveCompatibility } from './fm27SaveCompatibility';
+import { filterKnowledgeEntriesForGrounding } from './knowledgeGrounding';
+import { VERIFICATION_TIER_META } from './metricExplainers';
 
 export type OfflineBriefingIntent =
   | 'tactics_and_xi'
@@ -79,11 +87,34 @@ function extractSafePlaybookFacts(entry: Fm27KnowledgeEntry): string[] {
   return checkFm27ResponseWarnings(entry.summary).passed ? [entry.summary] : [];
 }
 
+function resolveActiveSaveBuild(hydratedFmSave?: HydratedSaveState | null): string | null {
+  const meta = hydratedFmSave?.decodedPayload?.meta;
+  if (!meta) return null;
+  return resolveSaveCompatibility(meta).build;
+}
+
+function searchGroundedKnowledgeEntries(
+  query: string,
+  limit: number,
+  activeBuild: string | null = null,
+): Fm27KnowledgeEntry[] {
+  const raw = searchFm27KnowledgeBase(query, FM27_KNOWLEDGE_BASE.length);
+  return filterKnowledgeEntriesForGrounding(raw, { activeBuild }).slice(0, Math.max(1, limit));
+}
+
+function formatKnowledgeCitation(entry: Fm27KnowledgeEntry): string {
+  const tierLabel = VERIFICATION_TIER_META[entry.verificationTier].label;
+  return `${tierLabel} · ${entry.category} (verified ${entry.lastVerifiedBuild})`;
+}
+
 /**
  * Classifies a manager's question so offline replies lead with the exact topic
  * requested instead of always printing a fixed 5-section dump.
  */
-export function classifyOfflineBriefingIntent(userQuery?: string): OfflineBriefingIntent {
+export function classifyOfflineBriefingIntent(
+  userQuery?: string,
+  activeBuild: string | null = null,
+): OfflineBriefingIntent {
   const q = (userQuery || '').trim().toLowerCase();
   if (!q) return 'full_briefing';
   if (
@@ -156,7 +187,7 @@ export function classifyOfflineBriefingIntent(userQuery?: string): OfflineBriefi
     return 'tactics_and_xi';
   }
 
-  if (searchFm27KnowledgeBase(q, 1).length > 0) {
+  if (searchGroundedKnowledgeEntries(q, 1, activeBuild).length > 0) {
     return 'playbook_guide';
   }
 
@@ -167,13 +198,17 @@ function buildPlaybookOnlyBriefing(
   query: string,
   saveDate: string,
   fallbackReason?: string,
+  activeBuild: string | null = null,
 ): OfflineBriefingResponse | null {
   const trimmed = query.trim();
   if (!trimmed) return null;
 
-  let entries = searchFm27KnowledgeBase(trimmed, 3);
-  if (entries.length === 0 && classifyOfflineBriefingIntent(trimmed) === 'playbook_guide') {
-    entries = searchFm27KnowledgeBase('dual phase tactics', 2);
+  let entries = searchGroundedKnowledgeEntries(trimmed, 3, activeBuild);
+  if (
+    entries.length === 0 &&
+    classifyOfflineBriefingIntent(trimmed, activeBuild) === 'playbook_guide'
+  ) {
+    entries = searchGroundedKnowledgeEntries('dual phase tactics', 2, activeBuild);
   }
   if (entries.length === 0) return null;
 
@@ -201,7 +236,7 @@ function buildPlaybookOnlyBriefing(
     "Import your `.fm` save file anytime to apply this guidance to your club's real squad and numbers.",
   );
 
-  const citations = Array.from(new Set(entries.map((e) => `FM27 Playbook · ${e.category}`)));
+  const citations = Array.from(new Set(entries.map(formatKnowledgeCitation)));
 
   return {
     screenDetected: `Local Briefing — ${primary.category}`,
@@ -228,12 +263,13 @@ function buildPlaybookOnlyBriefing(
 export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): OfflineBriefingResponse {
   const club = input.clubName && input.clubName !== '--' ? input.clubName : 'Your Club';
   const saveDate = input.saveDate && input.saveDate !== '--' ? input.saveDate : '--';
-  const intent = classifyOfflineBriefingIntent(input.userQuery);
+  const activeBuild = resolveActiveSaveBuild(input.hydratedFmSave);
+  const intent = classifyOfflineBriefingIntent(input.userQuery, activeBuild);
 
   // Zero fake/mock data guarantee: answer Playbook questions when asked, or return clean awaiting-save response.
   if (!input.players || input.players.length === 0) {
     const playbookReply = input.userQuery
-      ? buildPlaybookOnlyBriefing(input.userQuery, saveDate, input.fallbackReason)
+      ? buildPlaybookOnlyBriefing(input.userQuery, saveDate, input.fallbackReason, activeBuild)
       : null;
     if (playbookReply) {
       return playbookReply;
@@ -568,8 +604,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
   const trainingLine =
     weakSlots.length > 0
-      ? '- **Tactical Understanding & Player Ability:** Schedule *Match Tactics* + *Positional Role* sessions targeting your weakest IP/OOP slots.'
-      : '- **Next Match Info & Player Buy-In:** Keep *Match Preview* + *Team Bonding* active to maintain cohesion ahead of the next fixture.';
+      ? `- **Tactical Effectiveness Focus:** ${FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.shortDirective}`
+      : `- **Recovery & Cohesion Focus:** ${FM27_GUIDANCE_REGISTRY.postMatchRecoveryBuffer.shortDirective}`;
 
   if (intent === 'tactics_and_xi') {
     const lines = [`### ${club} — Dual-Phase IP/OOP Best XI (${shape})`];
@@ -662,13 +698,14 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   }
 
   if (intent === 'set_pieces') {
-    const kbSetPieces = searchFm27KnowledgeBase('set pieces corners', 1)[0];
+    const kbSetPieces = searchGroundedKnowledgeEntries('set pieces corners', 1, activeBuild)[0];
     const lines = [`### ${club} — Set-Piece Specialists & Routines`];
     if (briefingSubtitle) lines.push(briefingSubtitle);
     lines.push('', ...setPieceLines);
     if (kbSetPieces) {
+      const tierLabel = VERIFICATION_TIER_META[kbSetPieces.verificationTier].label;
       for (const fact of extractSafePlaybookFacts(kbSetPieces).slice(0, 2)) {
-        lines.push(`- **FM27 Playbook:** ${fact}`);
+        lines.push(`- **${tierLabel} (v${kbSetPieces.lastVerifiedBuild}):** ${fact}`);
       }
     }
     return {
@@ -683,7 +720,10 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         'Show my strongest IP/OOP lineup without injured or suspended players',
         'Who is injured or suspended for the next match?',
       ],
-      sourceCitations: ['Tactics & Corners · Set Pieces', 'FM27 Playbook · Set Pieces'],
+      sourceCitations: [
+        'Tactics & Corners · Set Pieces',
+        ...(kbSetPieces ? [formatKnowledgeCitation(kbSetPieces)] : []),
+      ],
       chronicleTitle: `${club} Local Briefing — Set Pieces`,
       chronicleOutcomeMetric: `${setPiecePlan.aerialThreats.length} Aerial Threats`,
     };
@@ -712,8 +752,13 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   }
 
   if (intent === 'playbook_guide') {
-    const entries = searchFm27KnowledgeBase(input.userQuery || 'dual phase tactics', 3);
-    const primary = entries[0] ?? searchFm27KnowledgeBase('dual phase tactics', 1)[0];
+    const entries = searchGroundedKnowledgeEntries(
+      input.userQuery || 'dual phase tactics',
+      3,
+      activeBuild,
+    );
+    const primary =
+      entries[0] ?? searchGroundedKnowledgeEntries('dual phase tactics', 1, activeBuild)[0];
     const lines = [`### ${primary ? primary.title : 'FM27 Playbook Guidance'}`];
     if (briefingSubtitle) lines.push(briefingSubtitle);
     lines.push('');
@@ -730,7 +775,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       `**Applied to ${club}:** Current ${shape} projected XI fit is ${Math.round(bestXi.averageFitPct)}/100${lastTactic ? ` (active save tactic: ${lastTactic.tacticName}, effectiveness ${lastTactic.tacticalEffectivenessScore}/100)` : ''}.`,
     );
     const citations = Array.from(
-      new Set([...entries.map((e) => `FM27 Playbook · ${e.category}`), 'Squad · Best XI']),
+      new Set([...entries.map(formatKnowledgeCitation), 'Squad · Best XI']),
     );
     return {
       screenDetected: `Local Briefing — ${primary ? primary.category : 'FM27 Playbook'}`,

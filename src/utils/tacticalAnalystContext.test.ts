@@ -2019,3 +2019,98 @@ test('R279: applyAnalystPlayerUpdates preserves existing IP/OOP roles when retir
   assert.equal(updated.rating, 7.3);
   assert.equal(updated.notes, 'Keep current FM27 dual-phase roles intact');
 });
+
+test('R285: buildLiveTacticalAnalystContext attaches verified KB grounding for explicit queries before a save is loaded', () => {
+  const ctxWithQuery = buildLiveTacticalAnalystContext({
+    clubName: '--',
+    managerName: '--',
+    saveDate: '--',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+    userQuery: 'How does Dual-Phase IP/OOP pressing work in FM27?',
+  });
+
+  assert.match(ctxWithQuery, /AWAITING \.FM SAVE/);
+  assert.match(ctxWithQuery, /=== VERIFIED FM27 KNOWLEDGE BASE \(LIVE GROUNDING\) ===/);
+  assert.match(ctxWithQuery, /Dual-Phase/i);
+  assert.doesNotMatch(ctxWithQuery, /personal-heuristic/);
+
+  const ctxWithoutQuery = buildLiveTacticalAnalystContext({
+    clubName: '--',
+    managerName: '--',
+    saveDate: '--',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+  });
+  assert.doesNotMatch(ctxWithoutQuery, /=== VERIFIED FM27 KNOWLEDGE BASE/);
+});
+
+test('R285: fixture congestion emits FM27_GUIDANCE_REGISTRY.doubleGameweekRotation in a separate coaching guidelines block outside fm27_knowledge_grounding', () => {
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '16/09/2027 vs KVK Ninove (H)',
+    leagueStandingSub: '#6',
+    wageSpend: '€9,000/wk',
+    balance: '€200K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    userQuery: 'How should I handle fixture congestion and fatigue?',
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateDmy: '15/09/2027',
+          gameDateIso: '2027-09-15',
+          saveName: 'congested.fm',
+          build: '27.2.1+2536568',
+        },
+        players: [],
+        staff: [],
+        playedMatches: [],
+        upcomingFixtures: [
+          {
+            dateDmy: '16/09/2027',
+            dateIso: '2027-09-16',
+            competition: 'Eerste Nationale VV',
+            opponent: 'KVK Ninove',
+            venue: 'H',
+          },
+          {
+            dateDmy: '19/09/2027',
+            dateIso: '2027-09-19',
+            competition: 'Eerste Nationale VV',
+            opponent: 'Jong Cercle',
+            venue: 'A',
+          },
+        ],
+      },
+    } as never,
+  });
+
+  const kbIdx = ctx.indexOf('=== VERIFIED FM27 KNOWLEDGE BASE');
+  const guidelineIdx = ctx.indexOf('=== FM27 COACHING GUIDELINES (QUALITATIVE BEST PRACTICE) ===');
+  assert.ok(kbIdx !== -1, 'Expected verified KB grounding block');
+  assert.ok(guidelineIdx !== -1, 'Expected separate FM27 coaching guidelines block');
+  assert.ok(guidelineIdx > kbIdx, 'Expected coaching guidelines block after KB grounding block');
+
+  const kbSection = ctx.slice(kbIdx, guidelineIdx);
+  assert.doesNotMatch(
+    kbSection,
+    /\[Coaching Guideline\]/,
+    'Verified KB grounding block must not mix coaching guideline directives',
+  );
+  assert.match(ctx.slice(guidelineIdx), /Double-Gameweek Rotation & Post-Match Rest Guideline/);
+});
