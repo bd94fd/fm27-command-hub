@@ -37,6 +37,7 @@ import {
 import type { FeedbackTone } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { useCurrency } from '../context/CurrencyContext';
+import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol } from '../utils/formatting';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 interface ShareReportModalProps {
@@ -150,11 +151,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
     [cardSvg],
   );
+  const shareCurrency = useMemo(
+    () =>
+      currencySymbol !== DEFAULT_CURRENCY_SYMBOL
+        ? currencySymbol
+        : resolveCurrencySymbol(resolvedFinances?.currencySymbol, currencySymbol),
+    [currencySymbol, resolvedFinances?.currencySymbol],
+  );
   const shareSummary = useMemo(
     () =>
       buildShareSummary({
         ...context,
-        currencySymbol,
+        currency: shareCurrency,
+        currencySymbol: shareCurrency,
         tactic: {
           formation: tacticsReport.formation,
           presetName: tacticsReport.presetName,
@@ -162,7 +171,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           restDefenseScore: tacticsReport.restDefenseScore,
         },
       }),
-    [context, currencySymbol, tacticsReport],
+    [context, shareCurrency, tacticsReport],
   );
   const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
 

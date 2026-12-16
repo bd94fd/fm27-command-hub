@@ -7,7 +7,7 @@
  * shared link without loading them.
  */
 
-import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 
 export interface ShareTacticSummary {
   /** Formation shape, e.g. "4-3-3 DM Wide". */
@@ -31,6 +31,9 @@ export interface ShareSummary {
   balance: number | null;
   runway: string;
   top: Array<{ n: string; p: string; r: string }>;
+  /** Validated currency symbol carried by the link; omitted on legacy v1 links. */
+  currency?: CurrencySymbol;
+  /** Alias kept in sync with currency (defaulting to £ on legacy links) for backward compatibility. */
   currencySymbol?: CurrencySymbol;
   tactic?: ShareTacticSummary;
   created: string;
@@ -82,10 +85,12 @@ export interface ShareSummarySources {
   players: ReadonlyArray<{ name: string; position: string; rating: number | null }>;
   staff?: ReadonlyArray<unknown> | null;
   finances?: {
+    currencySymbol?: string;
     payroll: { wagePayrollWeekly: number | null; wageBudgetWeekly: number | null };
     cash: { balanceAmount: number | null; runwayLabel: string };
   } | null;
   tactic?: ShareSummaryTacticSource | null;
+  currency?: CurrencySymbol;
   currencySymbol?: CurrencySymbol;
   generatedAt?: Date;
 }
@@ -112,7 +117,11 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
   const finances = context.finances ?? null;
   const generated = context.generatedAt ?? new Date();
   const tactic = normalizeTacticSource(context.tactic);
-  const currencySymbol = safeCurrencySymbol(context.currencySymbol) ?? DEFAULT_CURRENCY_SYMBOL;
+  const currency =
+    safeCurrencySymbol(context.currency) ??
+    safeCurrencySymbol(context.currencySymbol) ??
+    (finances?.currencySymbol ? resolveCurrencySymbol(finances.currencySymbol) : undefined) ??
+    DEFAULT_CURRENCY_SYMBOL;
   return {
     v: SHARE_VERSION,
     club: safeText(context.clubName, 60) || 'FM27 save',
@@ -128,7 +137,8 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
       p: safeText(player.position, 6),
       r: player.rating,
     })),
-    currencySymbol,
+    currency,
+    currencySymbol: currency,
     ...(tactic ? { tactic } : {}),
     created: generated.toISOString().slice(0, 10),
   };
@@ -212,7 +222,9 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
       };
     }
   }
-  const currencySymbol = safeCurrencySymbol(raw.currencySymbol) ?? DEFAULT_CURRENCY_SYMBOL;
+  const explicitCurrency =
+    safeCurrencySymbol(raw.currency) ?? safeCurrencySymbol(raw.currencySymbol);
+  const currencySymbol = explicitCurrency ?? DEFAULT_CURRENCY_SYMBOL;
   return {
     v: SHARE_VERSION,
     club,
@@ -224,6 +236,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
     balance: safeNumber(raw.balance),
     runway: safeText(raw.runway, 40),
     top,
+    ...(explicitCurrency ? { currency: explicitCurrency } : {}),
     currencySymbol,
     ...(tactic ? { tactic } : {}),
     created: safeText(raw.created, 10),

@@ -3,14 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Everything that floats over the tab workspace: the bottom navigation, the
- * mobile More sheet, the share sheet, the read-only shared view, the toast and
- * the five modals. App.tsx owns the open state and passes values, setters and
- * callbacks down; nothing here reaches back into it.
+ * mobile More sheet, the share sheet, the toast and the five modals. App.tsx
+ * owns the open state and passes values, setters and callbacks down; nothing
+ * here reaches back into it.
  */
 
 import { lazy } from 'react';
 import type { ComponentProps } from 'react';
-import type { SharedReportView as SharedReportViewComponent } from '../SharedReportView';
 import { FeedbackToast } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
@@ -62,9 +61,6 @@ const Fm27BinaryCalibrationLab = lazy(() =>
     default: m.Fm27BinaryCalibrationLab,
   })),
 );
-const SharedReportView = lazy(() =>
-  import('../SharedReportView').then((m) => ({ default: m.SharedReportView })),
-);
 
 export interface AppOverlaysProps {
   activeTab: ActiveTab;
@@ -103,8 +99,6 @@ export interface AppOverlaysProps {
   activePresetName?: string;
   selectedSavedTacticIndex?: number;
   recentViews: RecentView[];
-  shareToken: string | null;
-  sharedSummary: ComponentProps<typeof SharedReportViewComponent>['summary'];
   hasLoadedSave: boolean;
   hasBackupableData: boolean;
   usageSignalsEnabled: boolean;
@@ -130,7 +124,6 @@ export interface AppOverlaysProps {
   onConfirmBackupRestore?: () => void;
   onCancelBackupRestore?: () => void;
   onClearMemory: () => void;
-  onOpenOwnHub: () => void;
   onDismissToast: (id: number) => void;
   onToast: (message: string, tone?: FeedbackTone) => void;
   onTrackPlayer: (player: PlayerRecord) => void;
@@ -179,8 +172,6 @@ export function AppOverlays(props: AppOverlaysProps) {
     activePresetName,
     selectedSavedTacticIndex = 0,
     recentViews,
-    shareToken,
-    sharedSummary,
     hasLoadedSave,
     hasBackupableData,
     usageSignalsEnabled,
@@ -206,7 +197,6 @@ export function AppOverlays(props: AppOverlaysProps) {
     onConfirmBackupRestore,
     onCancelBackupRestore,
     onClearMemory,
-    onOpenOwnHub,
     onDismissToast,
     onToast,
     onTrackPlayer,
@@ -308,17 +298,6 @@ export function AppOverlays(props: AppOverlaysProps) {
             activePresetName={activePresetName}
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             onToast={onToast}
-          />
-        </OverlayBoundary>
-      )}
-
-      {/* Read-only view for a link someone shared. Never reads or writes the local save. */}
-      {shareToken && (
-        <OverlayBoundary scopeLabel="Shared Report" size="lg" onClose={onOpenOwnHub}>
-          <SharedReportView
-            summary={sharedSummary}
-            rawToken={shareToken}
-            onOpenOwnHub={onOpenOwnHub}
           />
         </OverlayBoundary>
       )}

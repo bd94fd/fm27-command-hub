@@ -470,7 +470,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:BackupRestoreConfirmModal|ShareReportModal|StaffDetailModal|SharedReportView|CommandPaletteModal|MobileMoreSheet)\.tsx|components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/](?:paletteSearch|mobileNavHelpers|playerComparisonEngine)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:BackupRestoreConfirmModal|ShareReportModal|StaffDetailModal|CommandPaletteModal|MobileMoreSheet)\.tsx|components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/](?:paletteSearch|mobileNavHelpers|playerComparisonEngine)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
