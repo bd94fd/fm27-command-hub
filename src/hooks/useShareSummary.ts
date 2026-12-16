@@ -27,7 +27,7 @@ export interface ShareSummaryState {
 }
 
 export function useShareSummary(): ShareSummaryState {
-  const [shareToken] = useState<string | null>(() =>
+  const [shareToken, setShareToken] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : parseShareToken(window.location.search),
   );
   const sharedSummary = useMemo(
@@ -36,9 +36,10 @@ export function useShareSummary(): ShareSummaryState {
   );
 
   const openOwnHub = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    window.history.replaceState({}, '', stripShareParam(window.location.href));
-    window.location.reload();
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', stripShareParam(window.location.href));
+    }
+    setShareToken(null);
   }, []);
 
   return { shareToken, sharedSummary, openOwnHub };

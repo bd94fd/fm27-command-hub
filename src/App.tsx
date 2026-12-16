@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   emitFeedback,
   feedback,
@@ -66,6 +66,15 @@ import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
 import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
+import { LazyBoundary } from './components/LazyBoundary';
+
+const SharedReportView = lazy(() =>
+  import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
+);
+
+export interface AppProps {
+  onEnterHub?: () => void;
+}
 
 const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
   sync: 'hub',
@@ -77,7 +86,37 @@ const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
   setpieces: 'setpieces',
 };
 
-export default function App() {
+export default function App({ onEnterHub }: AppProps = {}) {
+  const { shareToken, sharedSummary, openOwnHub } = useShareSummary();
+
+  useEffect(() => {
+    if (!shareToken) {
+      onEnterHub?.();
+    }
+  }, [onEnterHub, shareToken]);
+
+  if (shareToken) {
+    return (
+      <LazyBoundary
+        scopeLabel="Shared Report"
+        onClose={openOwnHub}
+        fallback={
+          <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
+            <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-sm text-slate-400">
+              Loading shared report…
+            </div>
+          </main>
+        }
+      >
+        <SharedReportView summary={sharedSummary} rawToken={shareToken} onOpenOwnHub={openOwnHub} />
+      </LazyBoundary>
+    );
+  }
+
+  return <CommandHubApp />;
+}
+
+function CommandHubApp() {
   const [developerDiagnosticsEnabled, setDeveloperDiagnosticsEnabledState] = useState<boolean>(() =>
     isDeveloperDiagnosticsEnabled(),
   );
@@ -180,8 +219,6 @@ export default function App() {
   const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
     isUsageSignalsEnabled(),
   );
-  const sharedViewTrackedRef = useRef<boolean>(false);
-  const { shareToken, sharedSummary, openOwnHub: handleOpenOwnHub } = useShareSummary();
   const [dictionaryVersion, setDictionaryVersion] = useState<number>(0);
   const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
   const { isKeyboardOpen } = useMobileKeyboard();
@@ -252,13 +289,6 @@ export default function App() {
   useEffect(() => {
     if (selectedStaff) trackFeatureOpen('staff_detail_open');
   }, [selectedStaff?.id]);
-
-  useEffect(() => {
-    if (sharedSummary && !sharedViewTrackedRef.current) {
-      sharedViewTrackedRef.current = true;
-      trackFeatureOpen('shared_view_open');
-    }
-  }, [sharedSummary]);
 
   // Handle Android home-screen shortcut URLs (?tab=tactics, ?tab=squad, ?action=sync).
   // The active tab is seeded from the launch URL above, so this only handles the toast.
@@ -935,8 +965,6 @@ export default function App() {
             activePresetName={activeTacticPresetName}
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             recentViews={recentViews}
-            shareToken={shareToken}
-            sharedSummary={sharedSummary}
             hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
             hasBackupableData={players.length > 0 || recruitmentCases.length > 0}
             usageSignalsEnabled={usageSignalsEnabled}
@@ -964,7 +992,6 @@ export default function App() {
             }}
             onCancelBackupRestore={cancelPendingRestore}
             onClearMemory={requestClear}
-            onOpenOwnHub={handleOpenOwnHub}
             onDismissToast={(id) =>
               setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))
             }
