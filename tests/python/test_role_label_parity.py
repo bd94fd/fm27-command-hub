@@ -16,6 +16,7 @@ matches it, so a future bump cannot leave this reference stale.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -224,6 +225,26 @@ class TestTacticRoleLabelParity(unittest.TestCase):
                     if label is not None and label not in mapper._KNOWN_ROLE_LABELS:
                         unknown.append(f"{phase} {position} 0x{role_bits:X}: {label!r}")
         self.assertEqual(unknown, [], "slot roles must stay inside the Hub's own role vocabulary")
+
+    def test_native_bit_tables_match_canonical_fm27_roles_catalog(self) -> None:
+        roles_path = os.path.join(REPO_ROOT, "src", "data", "fm27Roles.json")
+        with open(roles_path, encoding="utf-8") as fh:
+            catalog = json.load(fh)
+        ip_canonical = {r["name"] for r in catalog if r["phase"] == "In Possession"}
+        oop_canonical = {r["name"] for r in catalog if r["phase"] == "Out of Possession"}
+
+        invalid_ip = [
+            f"bit {bit}: {name!r}"
+            for bit, name in mapper._FM27_IP_ROLE_BY_BIT.items()
+            if name not in ip_canonical
+        ]
+        invalid_oop = [
+            f"bit {bit}: {name!r}"
+            for bit, name in mapper._FM27_OOP_ROLE_BY_BIT.items()
+            if name not in oop_canonical
+        ]
+        self.assertEqual(invalid_ip, [], "all _FM27_IP_ROLE_BY_BIT values must be canonical IP roles")
+        self.assertEqual(invalid_oop, [], "all _FM27_OOP_ROLE_BY_BIT values must be canonical OOP roles")
 
 
 if __name__ == "__main__":

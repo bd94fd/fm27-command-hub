@@ -72,6 +72,7 @@ export interface PostMatchDebriefData {
   subOptimalRoleCombinations: string[];
   inGameAdjustmentRecommendations: string[];
   sourceCitations?: string[];
+  accuracyWarnings?: string[];
   source: 'Playbook v2.0 Engine' | 'Tactical Analyst';
 }
 
@@ -292,6 +293,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           .filter(Boolean)
           .join('\n');
         const sourceCitations = mergeAnalystCitations(data.sourceCitations, debriefProse);
+        const accuracyWarnings = Array.isArray(data.accuracyWarnings)
+          ? data.accuracyWarnings
+              .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+              .map((w) => w.trim())
+          : [];
         setAiDebriefByMatchId((prev) => ({
           ...prev,
           [m.id]: {
@@ -301,6 +307,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             subOptimalRoleCombinations: data.subOptimalRoleCombinations || [],
             inGameAdjustmentRecommendations: data.inGameAdjustmentRecommendations || [],
             ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
+            ...(accuracyWarnings.length > 0 ? { accuracyWarnings } : {}),
             source: 'Tactical Analyst',
           },
         }));

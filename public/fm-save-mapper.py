@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=59"
+MAPPER_CACHE_BUSTER = "?v=60"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -143,14 +143,14 @@ _FM27_IP_ROLE_BY_BIT: dict[int, str] = {
     9: "Attacking Midfielder", 10: "Deep-Lying Forward", 11: "Centre Forward",
     12: "Ball-Playing Goalkeeper", 14: "Advanced Centre-Back", 15: "Deep-Lying Playmaker",
     16: "Box-to-Box Midfielder", 17: "Advanced Playmaker", 18: "Target Forward",
-    19: "Poacher", 20: "Complete Forward", 24: "Ball-Playing Centre-Back",
-    27: "Inside Forward", 28: "Ball-Winning Midfielder", 29: "No-Nonsense Centre-Back",
-    30: "Defensive Winger", 31: "Channel Forward", 32: "Free Role", 33: "Anchor",
-    35: "Half-Back", 36: "No-Nonsense Full-Back", 37: "Enganche", 38: "Advanced Wing-Back",
-    39: "Regista", 40: "False Nine", 41: "Second Striker", 42: "Wide Target Forward",
+    19: "Poacher", 20: "Centre Forward", 24: "Ball-Playing Centre-Back",
+    27: "Inside Forward", 28: "Defensive Midfielder", 29: "No-Nonsense Centre-Back",
+    30: "Wide Midfielder", 31: "Channel Forward", 32: "Free Role", 33: "Defensive Midfielder",
+    35: "Half-Back", 36: "Full-Back", 37: "Attacking Midfielder", 38: "Advanced Wing-Back",
+    39: "Deep-Lying Playmaker", 40: "False Nine", 41: "Second Striker", 42: "Wide Forward",
     43: "Playmaking Winger", 44: "Inside Wing-Back", 45: "Wide Forward",
-    46: "Box-to-Box Playmaker", 47: "Mezzala", 48: "Wide Central Midfielder",
-    49: "Inside Winger", 50: "Segundo Volante", 51: "Wide Centre-Back",
+    46: "Box-to-Box Playmaker", 47: "Channel Midfielder", 48: "Wide Central Midfielder",
+    49: "Inside Winger", 50: "Box-to-Box Midfielder", 51: "Wide Centre-Back",
     52: "Inside Full-Back", 53: "No-Nonsense Goalkeeper", 54: "Overlapping Centre-Back",
     55: "Playmaking Wing-Back", 56: "Channel Midfielder", 57: "Midfield Playmaker",
 }

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   describeFm27RoleBrief,
@@ -60,10 +62,32 @@ test('filterMeaningfulInstructions strips opaque binary placeholders and dedupli
 
 test('describeFm27RoleBrief explains authentic FM27 IP and OOP roles in plain English', () => {
   assert.match(describeFm27RoleBrief('Tracking Winger') ?? '', /overlapping full-backs/i);
-  assert.match(
-    describeFm27RoleBrief('Holding Full-Back') ?? '',
-    /presses aggressively on the flank in FM27/i,
-  );
+  const hfb = describeFm27RoleBrief('Holding Full-Back') ?? '';
+  assert.match(hfb, /presses aggressively on the flank in FM27/i);
+  assert.match(hfb, /out of possession/i);
+  assert.doesNotMatch(hfb, /in possession/i);
   assert.match(describeFm27RoleBrief('Channel Forward') ?? '', /channels/i);
+  assert.match(describeFm27RoleBrief('Midfield Playmaker') ?? '', /through-balls/i);
+  assert.match(describeFm27RoleBrief('Inside Winger') ?? '', /overlapping lanes/i);
+  assert.match(describeFm27RoleBrief('Second Striker') ?? '', /goalscoring runner/i);
+  assert.match(describeFm27RoleBrief('Tracking Centre Forward') ?? '', /first line of press/i);
   assert.equal(describeFm27RoleBrief(''), null);
+
+  const src = fs
+    .readFileSync(path.resolve(process.cwd(), 'src/utils/squadPlannerHelper.ts'), 'utf8')
+    .toLowerCase();
+  for (const retired of [
+    'inverted wing-back',
+    'attacking wing-back',
+    'playmaking midfielder',
+    'inverted winger',
+    'shadow striker',
+    'pressing forward',
+  ]) {
+    assert.equal(
+      src.includes(retired),
+      false,
+      `squadPlannerHelper.ts must not contain retired matcher "${retired}"`,
+    );
+  }
 });

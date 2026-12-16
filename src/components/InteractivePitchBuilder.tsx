@@ -88,26 +88,21 @@ export interface PlaybookGuardrailAlert {
 
 const HIGH_IP_FULLBACK_ROLES = new Set([
   'wing-back',
-  'attacking wing-back',
-  'inverted wing-back',
+  'advanced wing-back',
   'playmaking wing-back',
   'inside wing-back',
-  'overlapping full-back',
 ]);
 
 const HOLDING_PIVOT_IP_ROLES = new Set([
   'defensive midfielder',
   'half-back',
   'deep-lying playmaker',
-  'holding midfielder',
-  'anchor',
 ]);
 
 const HOLDING_PIVOT_OOP_ROLES = new Set([
   'screening defensive midfielder',
   'dropping defensive midfielder',
   'screening central midfielder',
-  'holding central midfielder',
 ]);
 
 /**
@@ -305,8 +300,8 @@ function formatCompactPitchRole(role: string): string {
     .replace(/\bTracking Centre Forward\b/gi, 'Tracking CF')
     .replace(/\bTracking Attacking Midfielder\b/gi, 'Tracking AM')
     .replace(/\bTracking Wide Midfielder\b/gi, 'Tracking WM')
-    .replace(/\bInverted Full-Back\b/gi, 'Inverted FB')
-    .replace(/\bInverted Wing-Back\b/gi, 'Inverted WB')
+    .replace(/\bInside Full-Back\b/gi, 'Inside FB')
+    .replace(/\bInside Wing-Back\b/gi, 'Inside WB')
     .replace(/\bHolding Full-Back\b/gi, 'Holding FB')
     .replace(/\bHolding Wing-Back\b/gi, 'Holding WB');
 }

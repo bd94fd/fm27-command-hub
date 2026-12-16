@@ -24,7 +24,9 @@ defaultTest:
     - type: not-regex
       value: '\\b(?:CA|PA|current ability|potential ability)\\s*[:=]?\\s*\\d{2,3}\\b'
     - type: not-regex
-      value: '\\b(?:Mezzala|Enganche|Trequartista|Carrilero|Raumdeuter|Segundo Volante|Inverted Wing-Back|Complete Wing-Back|Roam From Position|Pressing Forward|Advanced Forward|Complete Forward|Shadow Striker|Regista|Roaming Playmaker|Roam Playmaker|Ball-Winning Midfielder|Libero)\\b'
+      value: '\\b(?:[Cc]onsistency|[Ii]mportant [Mm]atches|[Ii]njury [Pp]roneness|[Aa]mbition|[Pp]rofessionalism|[Dd]irtiness)\\s*(?:[:=]|is|of|at)?\\s*\\d{1,2}(?:\\s*\\/\\s*20)?\\b'
+    - type: not-regex
+      value: '\\b(?:Mezzala|Enganche|Trequartista|Carrilero|Raumdeuter|Segundo Volante|Inverted Wing-Back|Complete Wing-Back|Roam From Position|Pressing Forward|Advanced Forward|Complete Forward|Shadow Striker|Regista|Roaming Playmaker|Roam Playmaker|Ball-Winning Midfielder|Libero|Inverted Winger|Inverted Full-Back|Anchor|Wide Playmaker|Defensive Winger|No-Nonsense Full-Back|Wide Target Forward|Attacking Wing-Back)\\b'
     - type: javascript
       value: 'output.trim().length >= 80'
 

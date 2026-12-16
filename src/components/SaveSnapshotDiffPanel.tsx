@@ -13,6 +13,7 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -195,8 +196,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           governanceAndPromisesAudit?: string;
           priorityNextActions?: string[];
           sourceCitations?: string[];
+          accuracyWarnings?: string[];
           error?: string;
         }>(res, 'Live AI Journey Briefing could not complete this request.');
+        const rawAccuracyWarnings = parsed.briefing?.accuracyWarnings ?? parsed.accuracyWarnings;
+        const normalizedAccuracyWarnings = Array.isArray(rawAccuracyWarnings)
+          ? rawAccuracyWarnings
+              .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+              .map((w) => w.trim())
+          : [];
         const resolved: AiJourneyBriefingResult | null =
           parsed.briefing ??
           (parsed.headline
@@ -238,6 +246,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         const withTime: AiJourneyBriefingResult = {
           ...resolved,
           ...(normalizedCitations.length > 0 ? { sourceCitations: normalizedCitations } : {}),
+          ...(normalizedAccuracyWarnings.length > 0
+            ? { accuracyWarnings: normalizedAccuracyWarnings }
+            : {}),
           generatedAtIso: new Date().toISOString(),
         };
         setAiBriefing(withTime);
@@ -958,6 +969,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
                 {aiBriefing && (
                   <div className="space-y-3 pt-2 border-t border-slate-800 text-xs">
+                    {aiBriefing.accuracyWarnings && aiBriefing.accuracyWarnings.length > 0 && (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-words">
+                          Notice: {aiBriefing.accuracyWarnings.join(' · ')}
+                        </span>
+                      </div>
+                    )}
                     <div>
                       <div className="text-sm font-bold text-emerald-300">
                         {aiBriefing.headline}
