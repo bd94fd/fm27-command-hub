@@ -312,6 +312,35 @@ function scorePlayerCharacterSimple(p: PlayerRecord): number {
   return mod;
 }
 
+const ARCHETYPE_PRIMARY_KEYS: Record<ExactPositionSlot, readonly string[]> = {
+  GK: ['agility', 'reflexes'],
+  STC: ['finishing', 'composure', 'offTheBall', 'pace', 'jumpingReach'],
+  AML: ['pace', 'acceleration', 'offTheBall', 'workRate', 'stamina', 'crossing', 'dribbling'],
+  AMR: ['pace', 'acceleration', 'offTheBall', 'workRate', 'stamina', 'crossing', 'dribbling'],
+  DC: ['positioning', 'anticipation', 'concentration', 'jumpingReach', 'leadership'],
+  DL: ['tackling', 'positioning', 'stamina', 'pace', 'acceleration', 'passing'],
+  DR: ['tackling', 'positioning', 'stamina', 'pace', 'acceleration', 'passing'],
+  DM: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
+  MC: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
+  AMC: ['stamina', 'workRate', 'decisions', 'positioning', 'firstTouch', 'passing'],
+};
+
+function hasAllArchetypeAttributes(
+  slot: ExactPositionSlot,
+  attributes: RecruitmentTarget['attributes'] | undefined,
+): boolean {
+  if (!attributes) return false;
+  const raw = attributes as Record<string, number | undefined>;
+  const keys = ARCHETYPE_PRIMARY_KEYS[slot];
+  for (let i = 0; i < keys.length; i++) {
+    const v = raw[keys[i]];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function computeHolisticFootballScore(
   player: PlayerRecord,
   positionRef: string,
@@ -319,8 +348,10 @@ function computeHolisticFootballScore(
   ipFitPct: number,
   oopFitPct: number,
   charMod: number,
+  precomputedArchScore?: number,
 ): number {
-  const archScore = evaluatePlaybookArchetype(positionRef, player.attributes).score;
+  const archScore =
+    precomputedArchScore ?? evaluatePlaybookArchetype(positionRef, player.attributes).score;
   const dualRole = ipFitPct * 0.6 + oopFitPct * 0.4;
   return Math.round((dualRole * 0.45 + dnaScore * 0.35 + archScore * 0.2 + charMod) * 10) / 10;
 }
@@ -681,10 +712,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     const bucketCode = mapExactSlotToBucketCode(exactSlot);
 
     const dual = evaluateDualPhaseRoles(synthetic, 2);
-    const fallbackRole = computeTargetBestRoleFit(target);
-    const bestIpRole = dual.bestInPossession?.name || fallbackRole.roleName || 'Central Midfielder';
+    const needsFallbackRole =
+      !dual.bestInPossession || !dual.bestInPossession.name || dual.bestInPossession.fit == null;
+    const fallbackRole = needsFallbackRole ? computeTargetBestRoleFit(target) : null;
+    const bestIpRole =
+      dual.bestInPossession?.name || fallbackRole?.roleName || 'Central Midfielder';
     const bestOopRole = dual.bestOutOfPossession?.name || bestIpRole;
-    const ipRoleFitPct = dual.bestInPossession?.fit ?? fallbackRole.fitPct;
+    const ipRoleFitPct = dual.bestInPossession?.fit ?? fallbackRole?.fitPct ?? 50;
     const oopRoleFitPct = dual.bestOutOfPossession?.fit ?? ipRoleFitPct;
 
     const dna = evaluatePlayerClubDna(
@@ -695,6 +729,9 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     );
     const archetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
     const character = evaluateTargetCharacter(target, synthetic);
+    const precomputedArchScore = hasAllArchetypeAttributes(exactSlot, target.attributes)
+      ? archetype.score
+      : undefined;
     const targetHolistic = computeHolisticFootballScore(
       synthetic,
       target.primaryPosition,
@@ -702,6 +739,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       ipRoleFitPct,
       oopRoleFitPct,
       character.modifier,
+      precomputedArchScore,
     );
 
     const { need, activeSeniors, exitCandidates } =
@@ -787,8 +825,9 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       footballDelta = bestExitOrBackup.delta;
     }
 
+    const comparisonPrecomputed = { syntheticTarget: synthetic, targetArchetype: archetype };
     let comparison = targetIncumbent
-      ? buildTargetVsStarterComparison(target, targetIncumbent)
+      ? buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed)
       : null;
 
     let budget = evaluateBudgetGate(target, targetIncumbent, audit, transferBudgetRemaining);
@@ -862,7 +901,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
         targetIncumbent = bestStarterToUpgrade.player;
         incumbentRoleLabel = 'First-Team Starter';
         footballDelta = bestStarterToUpgrade.delta;
-        comparison = buildTargetVsStarterComparison(target, targetIncumbent);
+        comparison = buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed);
         budget = starterBudget;
       }
       tier = 'direct_xi_upgrade';
@@ -880,7 +919,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
         : 'Senior Rotation/Backup';
       footballDelta = bestExitOrBackup.delta;
       if (switchedIncumbent) {
-        comparison = buildTargetVsStarterComparison(target, targetIncumbent);
+        comparison = buildTargetVsStarterComparison(target, targetIncumbent, comparisonPrecomputed);
         budget = evaluateBudgetGate(target, targetIncumbent, audit, transferBudgetRemaining);
       }
       tier = 'cheaper_squad_upgrade';

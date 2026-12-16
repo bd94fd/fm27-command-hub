@@ -821,15 +821,19 @@ export interface TargetVsStarterComparison {
   wageDelta: number; // target.demandedWageEur - starter.wagePw (negative = cheaper)
 }
 
+export interface TargetVsStarterComparisonPrecomputed {
+  syntheticTarget?: PlayerRecord;
+  targetArchetype?: PlaybookArchetypeMatch;
+}
+
 export function buildTargetVsStarterComparison(
   target: RecruitmentTarget,
   starter: PlayerRecord,
+  precomputed?: TargetVsStarterComparisonPrecomputed,
 ): TargetVsStarterComparison {
   const slot = classifyExactPositionSlot(target.primaryPosition);
-  const tAttrs = buildScoutTargetPlayerRecord(target).attributes as Record<
-    string,
-    number | undefined
-  >;
+  const tAttrs = (precomputed?.syntheticTarget ?? buildScoutTargetPlayerRecord(target))
+    .attributes as Record<string, number | undefined>;
   const sAttrs = starter.attributes as Record<string, number | undefined>;
   const getVal = (obj: Record<string, number | undefined>, key: string): number => {
     const v = obj[key];
@@ -908,7 +912,9 @@ export function buildTargetVsStarterComparison(
   return {
     target,
     starter,
-    archetype: evaluatePlaybookArchetype(target.primaryPosition, target.attributes),
+    archetype:
+      precomputed?.targetArchetype ??
+      evaluatePlaybookArchetype(target.primaryPosition, target.attributes),
     starterArchetype: evaluatePlaybookArchetype(target.primaryPosition, starter.attributes),
     radarAxes,
     ageDelta: target.age !== null && starter.age !== null ? target.age - starter.age : null,

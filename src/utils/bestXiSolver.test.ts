@@ -8,6 +8,9 @@ import {
   isSuspensionActiveForCompetition,
   buildLineupFromSavedTactic,
   computeDurabilityProfile,
+  buildRoleOnlyCustomSlotsKey,
+  extractRoleOnlyCustomSlots,
+  parseRoleOnlyCustomSlotsKey,
 } from './bestXiSolver.ts';
 import { PlayerRecord } from '../types/fm27.ts';
 
@@ -645,4 +648,164 @@ test('solveBestXi caches are strictly ephemeral per call and reflect mutated Pla
     'p22',
     'Mutated PlayerRecord must not read stale data from prior solveBestXi calls',
   );
+});
+
+test('R229: buildLineupFromSavedTactic skips fallback solveBestXi on 11/11 match and still fills partial 7/11 tactics', () => {
+  const squad = buildFullSquad();
+  const benchPositionRatingReads = new Map<string, number>();
+
+  const instrumentedSquad = squad.map((player) => {
+    const isBench = Number(player.id.replace(/\D/g, '')) >= 13;
+    if (!isBench || !player.positionRatings) return player;
+    return {
+      ...player,
+      positionRatings: new Proxy(player.positionRatings, {
+        ownKeys(target) {
+          benchPositionRatingReads.set(
+            player.id,
+            (benchPositionRatingReads.get(player.id) ?? 0) + 1,
+          );
+          return Reflect.ownKeys(target);
+        },
+      }),
+    };
+  });
+
+  const fullSlots = [
+    {
+      slotIndex: 0,
+      position: 'GK',
+      playerName: 'GK One',
+      inPossessionRole: 'No-Nonsense Goalkeeper',
+    },
+    { slotIndex: 1, position: 'DR', playerName: 'RB One' },
+    { slotIndex: 2, position: 'DC', playerName: 'CB One' },
+    { slotIndex: 3, position: 'DC', playerName: 'CB Two' },
+    { slotIndex: 4, position: 'DL', playerName: 'LB One' },
+    { slotIndex: 5, position: 'DM', playerName: 'DM One' },
+    { slotIndex: 6, position: 'MC', playerName: 'CM One' },
+    { slotIndex: 7, position: 'MC', playerName: 'CM Two' },
+    { slotIndex: 8, position: 'AMR', playerName: 'RW One' },
+    { slotIndex: 9, position: 'AML', playerName: 'LW One' },
+    { slotIndex: 10, position: 'ST', playerName: 'ST One' },
+  ];
+
+  const fullResult = buildLineupFromSavedTactic(
+    {
+      index: 0,
+      name: 'Full XI',
+      styleName: 'Balanced',
+      mentality: 'Positive',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-3-3 DM Wide',
+      slots: fullSlots,
+    },
+    instrumentedSquad,
+    '4-3-3 DM Wide',
+  );
+  assert.ok(fullResult);
+  assert.equal(fullResult.matchedCount, 11);
+  assert.equal(fullResult.slots.length, 11);
+  assert.equal(fullResult.slots.filter((s) => s.player !== null).length, 11);
+  // Bench players must never be touched by fallback solveBestXi when all 11 slots already matched
+  assert.equal(
+    benchPositionRatingReads.size,
+    0,
+    `Expected 0 bench positionRatings scans on 11/11 match, got ${benchPositionRatingReads.size}`,
+  );
+
+  // Partial 7/11 saved tactic must still invoke fallback solveBestXi for the remaining 4 slots
+  const partialResult = buildLineupFromSavedTactic(
+    {
+      index: 1,
+      name: 'Partial XI',
+      styleName: 'Balanced',
+      mentality: 'Positive',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-3-3 DM Wide',
+      slots: fullSlots.slice(0, 7),
+    },
+    instrumentedSquad,
+    '4-3-3 DM Wide',
+  );
+  assert.ok(partialResult);
+  assert.equal(partialResult.matchedCount, 7);
+  assert.equal(partialResult.slots.length, 11);
+  const assignedIds = partialResult.slots
+    .map((s) => s.player?.id)
+    .filter((id): id is string => Boolean(id));
+  assert.equal(assignedIds.length, 11);
+  assert.equal(
+    new Set(assignedIds).size,
+    11,
+    'Partial fallback must not duplicate assigned players',
+  );
+  assert.ok(
+    benchPositionRatingReads.size > 0,
+    'Partial 7/11 saved tactic should invoke fallback solveBestXi over remaining squad',
+  );
+});
+
+test('R229: role-only customSlots helpers ignore playerId edits and react to ipRole, oopRole, and slot order changes', () => {
+  const baseSlots = [
+    {
+      slotId: 'MC_L',
+      ipRole: 'Deep-Lying Playmaker',
+      oopRole: 'Pressing Central Midfielder',
+      playerId: 'p8',
+    },
+    { slotId: 'ST', playerId: 'p12' },
+  ];
+  const playerOnlyEdit = [
+    {
+      slotId: 'MC_L',
+      ipRole: 'Deep-Lying Playmaker',
+      oopRole: 'Pressing Central Midfielder',
+      playerId: 'p18',
+    },
+    { slotId: 'ST', playerId: 'p22' },
+    { slotId: 'GK', playerId: 'p2' },
+  ];
+
+  const baseKey = buildRoleOnlyCustomSlotsKey(baseSlots);
+  const playerEditKey = buildRoleOnlyCustomSlotsKey(playerOnlyEdit);
+  assert.equal(playerEditKey, baseKey, 'playerId-only edits must keep role-only key identical');
+
+  const parsed = parseRoleOnlyCustomSlotsKey(baseKey);
+  assert.deepEqual(parsed, extractRoleOnlyCustomSlots(baseSlots));
+  assert.deepEqual(parsed, [
+    { slotId: 'MC_L', ipRole: 'Deep-Lying Playmaker', oopRole: 'Pressing Central Midfielder' },
+  ]);
+
+  // Changing ipRole or oopRole or clearing a role must change the key
+  const ipChangedKey = buildRoleOnlyCustomSlotsKey([
+    {
+      slotId: 'MC_L',
+      ipRole: 'Box-to-Box Midfielder',
+      oopRole: 'Pressing Central Midfielder',
+      playerId: 'p8',
+    },
+  ]);
+  assert.notEqual(ipChangedKey, baseKey);
+
+  const oopClearedKey = buildRoleOnlyCustomSlotsKey([
+    { slotId: 'MC_L', ipRole: 'Deep-Lying Playmaker', playerId: 'p8' },
+  ]);
+  assert.notEqual(oopClearedKey, baseKey);
+
+  // Reordering role slots must change the key
+  const orderA = buildRoleOnlyCustomSlotsKey([
+    { slotId: 'MC_L', ipRole: 'Deep-Lying Playmaker' },
+    { slotId: 'MC_R', ipRole: 'Box-to-Box Midfielder' },
+  ]);
+  const orderB = buildRoleOnlyCustomSlotsKey([
+    { slotId: 'MC_R', ipRole: 'Box-to-Box Midfielder' },
+    { slotId: 'MC_L', ipRole: 'Deep-Lying Playmaker' },
+  ]);
+  assert.notEqual(orderA, orderB);
+
+  // Empty / playerId-only arrays collapse to empty key
+  assert.equal(buildRoleOnlyCustomSlotsKey([]), '');
+  assert.equal(buildRoleOnlyCustomSlotsKey([{ slotId: 'ST', playerId: 'p12' }]), '');
+  assert.deepEqual(parseRoleOnlyCustomSlotsKey(''), []);
 });

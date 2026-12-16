@@ -547,6 +547,47 @@ export interface CustomSlotOverride {
   playerId?: string | null;
 }
 
+/**
+ * Extracts only the role-related fields (`slotId`, `ipRole`, `oopRole`) that
+ * `solveBestXi` consumes, ignoring `playerId` overrides.
+ */
+export function extractRoleOnlyCustomSlots(
+  customSlots?: readonly CustomSlotOverride[],
+): CustomSlotOverride[] {
+  if (!customSlots || customSlots.length === 0) return [];
+  const result: CustomSlotOverride[] = [];
+  for (const slot of customSlots) {
+    if (slot.ipRole || slot.oopRole) {
+      result.push({
+        slotId: slot.slotId,
+        ...(slot.ipRole ? { ipRole: slot.ipRole } : {}),
+        ...(slot.oopRole ? { oopRole: slot.oopRole } : {}),
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Builds a canonical cache key for the role-only projection of `customSlots`.
+ * Changes when `ipRole`, `oopRole`, or slot order changes, and stays stable
+ * across `playerId`-only edits.
+ */
+export function buildRoleOnlyCustomSlotsKey(customSlots?: readonly CustomSlotOverride[]): string {
+  const roleOnly = extractRoleOnlyCustomSlots(customSlots);
+  if (roleOnly.length === 0) return '';
+  return JSON.stringify(roleOnly);
+}
+
+/**
+ * Reconstructs a role-only `CustomSlotOverride[]` array from a key produced by
+ * `buildRoleOnlyCustomSlotsKey`.
+ */
+export function parseRoleOnlyCustomSlotsKey(key: string): CustomSlotOverride[] {
+  if (!key) return [];
+  return JSON.parse(key) as CustomSlotOverride[];
+}
+
 export interface BestXiSolverOptions {
   shape?: FormationPresetKey;
   customSlots?: CustomSlotOverride[];
@@ -1501,17 +1542,22 @@ export function buildLineupFromSavedTactic(
     return null;
   }
 
-  // Fill any remaining unmatched slots via the Best XI solver
-  const fallbackSolved = solveBestXi(players, {
-    shape,
-    customSlots: options.customSlots,
-    excludeInjured: false,
-    excludeSuspended: false,
-    activeSuspensions: options.activeSuspensions,
-    nextCompetitionName: options.nextCompetitionName,
-    excludePlayerIds: Array.from(usedPlayerIds),
-  });
-  const fallbackBySlot = new Map(fallbackSolved.startingXI.map((s) => [s.slotId, s]));
+  // Fill any remaining unmatched slots via the Best XI solver only when needed
+  let fallbackBySlot: Map<string, SolvedSlot>;
+  if (assignedBySlotId.size < baseTemplates.length) {
+    const fallbackSolved = solveBestXi(players, {
+      shape,
+      customSlots: options.customSlots,
+      excludeInjured: false,
+      excludeSuspended: false,
+      activeSuspensions: options.activeSuspensions,
+      nextCompetitionName: options.nextCompetitionName,
+      excludePlayerIds: Array.from(usedPlayerIds),
+    });
+    fallbackBySlot = new Map(fallbackSolved.startingXI.map((s) => [s.slotId, s]));
+  } else {
+    fallbackBySlot = new Map();
+  }
 
   const slots: SolvedSlot[] = baseTemplates.map((tpl) => {
     const custom = customMap.get(tpl.slotId);

@@ -43,6 +43,7 @@ export interface FindShortlistNearMissesOptions {
   posFilter: string;
   search: string;
   trackedTargets: RecruitmentTarget[];
+  trackedTargetKeys?: ReadonlySet<string>;
   agentQuotes?: ShortlistAgentQuoteMap;
   limit?: number;
 }
@@ -94,10 +95,42 @@ export function isShortlistExpiring12m(item: ShortlistTargetAdvice): boolean {
   return Number.isFinite(months) && months > 0 && months <= 12;
 }
 
+export function buildTrackedTargetKeySet(
+  targets: readonly Pick<RecruitmentTarget, 'uid' | 'name'>[],
+): Set<string> {
+  const keys = new Set<string>();
+  for (const t of targets) {
+    if (typeof t.uid === 'number' && t.uid > 0) {
+      keys.add(`uid:${t.uid}`);
+    }
+    keys.add(`name:${t.name.trim().toLowerCase()}`);
+  }
+  return keys;
+}
+
+export function isScoutTargetTrackedInSet(
+  trackedKeys: ReadonlySet<string>,
+  target: Pick<RecruitmentTarget, 'uid' | 'name'>,
+): boolean {
+  if (typeof target.uid === 'number' && target.uid > 0 && trackedKeys.has(`uid:${target.uid}`)) {
+    return true;
+  }
+  return trackedKeys.has(`name:${target.name.trim().toLowerCase()}`);
+}
+
+export function normalizeShortlistSearchQuery(search: string): string {
+  return search.trim().toLowerCase();
+}
+
+export function buildShortlistSearchHaystack(item: ShortlistTargetAdvice): string {
+  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+}
+
 export function matchesShortlistTierFilter(
   item: ShortlistTargetAdvice,
   tierFilter: ShortlistFilterKey,
   trackedTargets: RecruitmentTarget[],
+  trackedTargetKeys?: ReadonlySet<string>,
 ): boolean {
   if (tierFilter === 'ALL') return true;
   if (tierFilter === 'ACTIONABLE') return item.isActionable;
@@ -105,17 +138,22 @@ export function matchesShortlistTierFilter(
   if (tierFilter === 'EXPIRING_12M') return isShortlistExpiring12m(item);
   if (tierFilter === 'LOAN') return item.budget.dealRoute === 'loan_option';
   if (tierFilter === 'PINNED') {
-    return isScoutTargetTracked(trackedTargets, item.target);
+    return trackedTargetKeys
+      ? isScoutTargetTrackedInSet(trackedTargetKeys, item.target)
+      : isScoutTargetTracked(trackedTargets, item.target);
   }
   return item.tier === tierFilter;
 }
 
-export function matchesShortlistSearch(item: ShortlistTargetAdvice, search: string): boolean {
-  const q = search.trim().toLowerCase();
+export function matchesShortlistSearch(
+  item: ShortlistTargetAdvice,
+  search: string,
+  preNormalizedQuery?: string,
+): boolean {
+  const q =
+    preNormalizedQuery !== undefined ? preNormalizedQuery : normalizeShortlistSearchQuery(search);
   if (!q) return true;
-  const hay =
-    `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
-  return hay.includes(q);
+  return buildShortlistSearchHaystack(item).includes(q);
 }
 
 export function countShortlistQuickFilters(items: ShortlistTargetAdvice[]): {
@@ -190,16 +228,9 @@ function describeMissedTierFilter(
   }
 }
 
-function hasPartialSearchOverlap(item: ShortlistTargetAdvice, search: string): boolean {
-  const tokens = search
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
+function hasPartialSearchOverlapInHaystack(haystack: string, tokens: readonly string[]): boolean {
   if (tokens.length === 0) return false;
-  const hay =
-    `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
-  return tokens.some((tok) => hay.includes(tok));
+  return tokens.some((tok) => haystack.includes(tok));
 }
 
 export function findShortlistNearMisses(
@@ -212,19 +243,30 @@ export function findShortlistNearMisses(
     posFilter,
     search,
     trackedTargets,
+    trackedTargetKeys,
     agentQuotes = {},
     limit = 3,
   } = options;
 
   const trimmedSearch = search.trim();
+  const normalizedSearch = trimmedSearch.toLowerCase();
   const hasTier = tierFilter !== 'ALL';
   const hasPos = posFilter !== 'ALL';
-  const hasSearch = trimmedSearch.length > 0;
+  const hasSearch = normalizedSearch.length > 0;
   const activeFilterCount = (hasTier ? 1 : 0) + (hasPos ? 1 : 0) + (hasSearch ? 1 : 0);
 
   if (activeFilterCount === 0 || matchedItems.length > 2) {
     return [];
   }
+
+  const resolvedTrackedKeys =
+    hasTier && tierFilter === 'PINNED'
+      ? (trackedTargetKeys ?? buildTrackedTargetKeySet(trackedTargets))
+      : trackedTargetKeys;
+  const searchTokens =
+    hasSearch && activeFilterCount === 1
+      ? normalizedSearch.split(/\s+/).filter((t) => t.length >= 2)
+      : [];
 
   const matchedIds = new Set(matchedItems.map((m) => String(m.target.uid || m.target.name)));
 
@@ -243,7 +285,10 @@ export function findShortlistNearMisses(
     let hasSecondaryPositionCover = false;
     let proximityBonus = 0;
 
-    if (hasTier && !matchesShortlistTierFilter(item, tierFilter, trackedTargets)) {
+    if (
+      hasTier &&
+      !matchesShortlistTierFilter(item, tierFilter, trackedTargets, resolvedTrackedKeys)
+    ) {
       missedReasons.push(describeMissedTierFilter(item, tierFilter));
       relaxAction = { kind: 'clear_tier', label: 'Show All Tiers' };
       if (
@@ -279,13 +324,16 @@ export function findShortlistNearMisses(
       relaxAction = { kind: 'clear_pos', label: 'All Pos' };
     }
 
-    if (hasSearch && !matchesShortlistSearch(item, trimmedSearch)) {
-      if (activeFilterCount === 1 && !hasPartialSearchOverlap(item, trimmedSearch)) {
-        // Avoid dumping unrelated players when only a text search returned 0 hits.
-        continue;
+    if (hasSearch) {
+      const haystack = buildShortlistSearchHaystack(item);
+      if (!haystack.includes(normalizedSearch)) {
+        if (activeFilterCount === 1 && !hasPartialSearchOverlapInHaystack(haystack, searchTokens)) {
+          // Avoid dumping unrelated players when only a text search returned 0 hits.
+          continue;
+        }
+        missedReasons.push(`Search: no match for "${trimmedSearch}"`);
+        relaxAction = { kind: 'clear_search', label: 'Clear Search' };
       }
-      missedReasons.push(`Search: no match for "${trimmedSearch}"`);
-      relaxAction = { kind: 'clear_search', label: 'Clear Search' };
     }
 
     if (missedReasons.length === 0) continue;

@@ -25,7 +25,9 @@ import {
   type BestXiResult,
   FormationPresetKey,
   SolvedSlot,
+  buildRoleOnlyCustomSlotsKey,
   isSuspensionActiveForCompetition,
+  parseRoleOnlyCustomSlotsKey,
   solveBestXi,
 } from '../utils/bestXiSolver';
 import {
@@ -317,18 +319,31 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     [activeSuspensions, scopedPlayers],
   );
 
+  const roleOnlyCustomSlotsKey = buildRoleOnlyCustomSlotsKey(customSlots);
+  const roleOnlyCustomSlots = useMemo(
+    () => parseRoleOnlyCustomSlotsKey(roleOnlyCustomSlotsKey),
+    [roleOnlyCustomSlotsKey],
+  );
+
   const memoizedBestXi: BestXiResult | null = useMemo(() => {
     if (!hasSquad) return null;
     const nextComp = hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
     return solveBestXi(scopedPlayers, {
       shape: activeShape,
-      customSlots,
+      customSlots: roleOnlyCustomSlots,
       excludeInjured: true,
       excludeSuspended: true,
       activeSuspensions: combinedSuspensions,
       nextCompetitionName: nextComp,
     });
-  }, [hasSquad, hydratedFmSave, scopedPlayers, activeShape, customSlots, combinedSuspensions]);
+  }, [
+    hasSquad,
+    hydratedFmSave,
+    scopedPlayers,
+    activeShape,
+    roleOnlyCustomSlots,
+    combinedSuspensions,
+  ]);
 
   const effectiveSolvedSlots = useMemo(
     () => (solvedSlots.length > 0 ? solvedSlots : (memoizedBestXi?.startingXI ?? [])),
