@@ -28,7 +28,13 @@ import {
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
-import { FIRST_TASKS } from '../utils/onboardingCopy';
+import {
+  clearFirstTasksDismissed,
+  FIRST_TASKS,
+  persistFirstTasksDismissed,
+  readFirstTasksDismissed,
+  shouldShowFirstTasksStrip,
+} from '../utils/onboardingCopy';
 import { getActivePlaybook, subscribePersonalPlaybookUpdates } from '../utils/personalPlaybook';
 import { IconButton } from './IconButton';
 import {
@@ -496,7 +502,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDecodeRef = useRef<(() => void) | null>(null);
   const isDesktopViewport = !useIsMobileViewport('compact');
-  const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(false);
+  const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(() =>
+    readFirstTasksDismissed(),
+  );
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
@@ -516,6 +524,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       }
       setChatError(null);
       setChatFallbackNotice(null);
+      clearFirstTasksDismissed();
       setDismissedFirstTasks(false);
       return;
     }
@@ -1773,7 +1782,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       >
         <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
           {/* Dismissible Post-Import Quick-Start Strip */}
-          {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
+          {shouldShowFirstTasksStrip({
+            hasLoadedSave,
+            dismissedFirstTasks,
+            hasNavigate: Boolean(onNavigate),
+          }) && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <SectionHeading
@@ -1785,7 +1798,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 </SectionHeading>
                 <IconButton
                   aria-label="Dismiss quick-start tasks"
-                  onClick={() => setDismissedFirstTasks(true)}
+                  onClick={() => {
+                    persistFirstTasksDismissed();
+                    setDismissedFirstTasks(true);
+                  }}
                   className="rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
