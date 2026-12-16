@@ -2,16 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { StorageLike } from './browserStorage';
 import { NAV_TABS } from './navigationUrl';
 import {
+  clearFirstTasksDismissed,
   DECODE_HELP,
   FAST_SYNC_HELP,
   FIRST_TASKS,
+  FM27_FIRST_TASKS_DISMISSED_KEY,
   ONBOARDING_INTRO,
   ONBOARDING_STEPS,
   ONBOARDING_UPLOAD_HELPER,
+  persistFirstTasksDismissed,
+  readFirstTasksDismissed,
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
+  shouldShowFirstTasksStrip,
   SQUAD_VIEW_EXPORT_STEPS,
 } from './onboardingCopy';
 
@@ -117,6 +123,10 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   const composer = readSrc('src/components/analyst/AnalystComposer.tsx');
   assert.doesNotMatch(composer, /Ctrl\+P/i);
   assert.match(hub, /FIRST_TASKS\.map/);
+  assert.match(hub, /shouldShowFirstTasksStrip/);
+  assert.match(hub, /readFirstTasksDismissed/);
+  assert.match(hub, /persistFirstTasksDismissed/);
+  assert.match(hub, /clearFirstTasksDismissed/);
   assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
   assert.match(hub, /mobileHubView === 'finances'/);
   assert.match(hub, /mobileHubView === 'data'/);
@@ -154,4 +164,89 @@ test('user-facing status and sync copy avoids internal decoder and QA jargon', (
   assert.match(workspace, /Save Data Check:/);
   assert.match(workspace, /Some club details could not be read/);
   assert.doesNotMatch(workspace, /Pre-Flight Payload Check|Core Fields Failed Extraction/i);
+});
+
+function createMemoryStorage(): StorageLike {
+  const store = new Map<string, string>();
+  return {
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+  };
+}
+
+test('shouldShowFirstTasksStrip keeps the strip visible after save load regardless of chat turns', () => {
+  assert.equal(
+    shouldShowFirstTasksStrip({
+      hasLoadedSave: true,
+      dismissedFirstTasks: false,
+      hasNavigate: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowFirstTasksStrip({
+      hasLoadedSave: false,
+      dismissedFirstTasks: false,
+      hasNavigate: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowFirstTasksStrip({
+      hasLoadedSave: true,
+      dismissedFirstTasks: true,
+      hasNavigate: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowFirstTasksStrip({
+      hasLoadedSave: true,
+      dismissedFirstTasks: false,
+      hasNavigate: false,
+    }),
+    false,
+  );
+});
+
+test('first-tasks dismissal helpers persist, read, and clear via StorageLike', () => {
+  const storage = createMemoryStorage();
+
+  assert.equal(readFirstTasksDismissed(storage), false);
+  assert.equal(persistFirstTasksDismissed(storage), true);
+  assert.equal(storage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+  assert.equal(readFirstTasksDismissed(storage), true);
+
+  assert.equal(clearFirstTasksDismissed(storage), true);
+  assert.equal(storage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), null);
+  assert.equal(readFirstTasksDismissed(storage), false);
+});
+
+test('first-tasks dismissal helpers degrade safely when storage is unavailable or throws', () => {
+  assert.equal(readFirstTasksDismissed(null), false);
+  assert.equal(persistFirstTasksDismissed(null), false);
+  assert.equal(clearFirstTasksDismissed(null), false);
+
+  const throwingStorage: StorageLike = {
+    getItem() {
+      throw new Error('SecurityError');
+    },
+    setItem() {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem() {
+      throw new Error('SecurityError');
+    },
+  };
+
+  assert.equal(readFirstTasksDismissed(throwingStorage), false);
+  assert.equal(persistFirstTasksDismissed(throwingStorage), false);
+  assert.equal(clearFirstTasksDismissed(throwingStorage), false);
 });

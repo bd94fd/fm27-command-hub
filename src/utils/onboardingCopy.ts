@@ -6,6 +6,7 @@
  * changed without touching layout, and so a plain-English check is possible.
  */
 
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import type { NavTab } from './navigationUrl';
 
 export const ONBOARDING_TITLE = 'Start with your save or squad view';
@@ -105,3 +106,54 @@ export const FIRST_TASKS: FirstTask[] = [
     tab: 'recruitment',
   },
 ];
+
+export const FM27_FIRST_TASKS_DISMISSED_KEY = 'fm27_first_tasks_dismissed_v1';
+
+export interface FirstTasksStripVisibilityParams {
+  hasLoadedSave: boolean;
+  dismissedFirstTasks: boolean;
+  hasNavigate: boolean;
+}
+
+export function shouldShowFirstTasksStrip({
+  hasLoadedSave,
+  dismissedFirstTasks,
+  hasNavigate,
+}: FirstTasksStripVisibilityParams): boolean {
+  return hasLoadedSave && !dismissedFirstTasks && hasNavigate;
+}
+
+export function readFirstTasksDismissed(
+  storage: Pick<StorageLike, 'getItem'> | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function persistFirstTasksDismissed(
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(FM27_FIRST_TASKS_DISMISSED_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearFirstTasksDismissed(
+  storage: Pick<StorageLike, 'removeItem'> | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(FM27_FIRST_TASKS_DISMISSED_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
