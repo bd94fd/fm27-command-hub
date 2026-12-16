@@ -251,6 +251,14 @@ function validateOptionalCollections(
   if (payload.fastSync !== undefined && typeof payload.fastSync !== 'boolean') {
     pushIssue(context, 'fastSync', 'expected true or false');
   }
+
+  if (
+    payload.checkpointStage !== undefined &&
+    payload.checkpointStage !== null &&
+    typeof payload.checkpointStage !== 'string'
+  ) {
+    pushIssue(context, 'checkpointStage', 'expected a string when present');
+  }
 }
 
 /**
@@ -259,9 +267,10 @@ function validateOptionalCollections(
  */
 export function assertValidDecodedFmSavePayload(
   payload: unknown,
-  options: { mode?: FmSaveValidationMode } = {},
+  options: { mode?: FmSaveValidationMode; allowPartialCheckpoint?: boolean } = {},
 ): DecodedFmSavePayload {
   void options.mode;
+  const allowPartialCheckpoint = options.allowPartialCheckpoint ?? true;
   const context: ValidationContext = { issues: [] };
 
   if (!isRecord(payload)) {
@@ -287,6 +296,14 @@ export function assertValidDecodedFmSavePayload(
   validateTactics(context, payload);
   validateOptionalCollections(context, payload);
 
+  if (!allowPartialCheckpoint && isNonEmptyString(payload.checkpointStage)) {
+    pushIssue(
+      context,
+      'checkpointStage',
+      'partial checkpoint payload cannot be treated as a complete save',
+    );
+  }
+
   if (context.issues.length > 0) {
     throw new FmSaveValidationError(context.issues);
   }
@@ -296,7 +313,7 @@ export function assertValidDecodedFmSavePayload(
 
 export function isValidDecodedFmSavePayload(
   payload: unknown,
-  options: { mode?: FmSaveValidationMode } = {},
+  options: { mode?: FmSaveValidationMode; allowPartialCheckpoint?: boolean } = {},
 ): boolean {
   try {
     assertValidDecodedFmSavePayload(payload, options);

@@ -330,6 +330,7 @@ export interface DecodedFmSavePayload {
   jobVacancies?: JobVacancyEntry[];
   recruitmentTargets?: RecruitmentTarget[];
   extractionManifest?: FmExtractionManifest;
+  checkpointStage?: string;
   fastSync?: boolean;
   warnings?: string[];
   extractionWarnings?: string[];

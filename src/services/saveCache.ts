@@ -188,6 +188,14 @@ export function isDecodedCacheSyncModeCompatible(
   return typeof payloadFastSync !== 'boolean' || payloadFastSync === requestedFastSync;
 }
 
+export function isPartialDecodedCheckpoint(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return false;
+  }
+  const stage = (payload as { checkpointStage?: unknown }).checkpointStage;
+  return typeof stage === 'string' && stage.trim().length > 0;
+}
+
 /**
  * Extracts a compact, mobile-safe snapshot from full PlayerRecord[].
  */
@@ -352,6 +360,9 @@ export async function putCachedDecodedSavePayload<T>(
   fastSync: boolean,
   payload: T,
 ): Promise<boolean> {
+  if (isPartialDecodedCheckpoint(payload)) {
+    return false;
+  }
   return putCachedSavePayloadByKey(
     buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
     payload,
@@ -363,7 +374,13 @@ export async function getCachedDecodedSavePayload<T>(
   scope: string,
   fastSync: boolean,
 ): Promise<T | null> {
-  return getCachedSavePayloadByKey<T>(buildFingerprintSaveCacheKey(fingerprint, scope, fastSync));
+  const cached = await getCachedSavePayloadByKey<T>(
+    buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
+  );
+  if (isPartialDecodedCheckpoint(cached)) {
+    return null;
+  }
+  return cached;
 }
 
 function writeSaveHistoryPointsOnce(

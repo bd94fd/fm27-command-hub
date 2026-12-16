@@ -15,6 +15,7 @@ import React from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import {
   isDecodedCacheSyncModeCompatible,
+  isPartialDecodedCheckpoint,
   resolveDecodedPayloadFastSync,
 } from '../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -258,9 +259,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 );
                 if (
                   cached &&
+                  !isPartialDecodedCheckpoint(cached) &&
                   isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, effectiveFastSync)
                 ) {
-                  decoded = assertValidDecodedFmSavePayload(cached);
+                  decoded = assertValidDecodedFmSavePayload(cached, {
+                    allowPartialCheckpoint: false,
+                  });
                   markSaveLoadCacheHit(benchmarkId);
                   markSaveLoadStage(benchmarkId, 'upload_complete');
                   markSaveLoadStage(benchmarkId, 'decode_start');
@@ -360,7 +364,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             if (!fingerprint && fingerprintPromise) {
               fingerprint = await fingerprintPromise;
             }
-            if (fingerprint) {
+            if (fingerprint && !isPartialDecodedCheckpoint(decodedPayload)) {
               const resolvedFingerprint = fingerprint;
               void import('../services/saveCache')
                 .then(({ putCachedDecodedSavePayload }) =>

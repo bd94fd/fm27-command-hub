@@ -745,3 +745,235 @@ test('R259: fresh imports omit prior remembered layoutBase so unrelated saves ne
     restoreProp('indexedDB', originalIndexedDbDesc);
   }
 });
+
+test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and hydrates live partial checkpoints without caching them', async () => {
+  const { buildFingerprintSaveCacheKey, SAVE_CACHE_STORE } =
+    await import('../services/saveCache.ts');
+  const { computeSaveFileFingerprint } = await import('../utils/saveFileFingerprint.ts');
+
+  const originalFetch = globalThis.fetch;
+  const originalIndexedDbDesc = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+
+  const idbStore = new Map<string, unknown>();
+  const makeRequest = <T>(result: T) => {
+    const req: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
+    queueMicrotask(() => req.onsuccess?.());
+    return req;
+  };
+  const mockIdb = {
+    open: () => {
+      const db = {
+        objectStoreNames: { contains: (name: string) => name === SAVE_CACHE_STORE },
+        createObjectStore: () => ({}),
+        close: () => {},
+        transaction: () => {
+          const tx: {
+            oncomplete?: () => void;
+            onerror?: () => void;
+            onabort?: () => void;
+            objectStore: () => unknown;
+          } = {
+            objectStore: () => ({
+              get: (key: string) => makeRequest(idbStore.get(key)),
+              put: (value: { key: string }, key?: string) => {
+                idbStore.set(key ?? value.key, value);
+                queueMicrotask(() => tx.oncomplete?.());
+                return makeRequest(undefined);
+              },
+              getAllKeys: () => makeRequest(Array.from(idbStore.keys())),
+              delete: (key: string) => {
+                idbStore.delete(key);
+                return makeRequest(undefined);
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: { result: unknown; onsuccess?: () => void; onupgradeneeded?: () => void } = {
+        result: db,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    writable: true,
+    value: mockIdb,
+  });
+
+  const makeDecodedPayload = (checkpointStage?: string) => ({
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'checkpoint_guard.fm',
+      gameDateIso: '2027-11-20',
+      gameDateDmy: '20/11/2027',
+      clubUid: 1,
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      balance: 150000,
+      fmsaveVersion: '0.18.6',
+      fastSync: false,
+    },
+    players: [
+      {
+        uid: 1,
+        name: 'Player One',
+        position: 'ST',
+        attributes: { finishing: 13 },
+      },
+    ],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    ...(checkpointStage ? { checkpointStage } : {}),
+  });
+
+  const installDecodeFetch = (payload: Record<string, unknown>) => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/decode-save/init')) {
+        return new Response(
+          JSON.stringify({
+            uploadId: '99999999-3333-4333-8444-555555555555',
+            supportsParallelChunks: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true, bytesReceived: 9 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: '88888888-3333-4333-8444-555555555555' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/decode-save/job/')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            progress: 'Complete',
+            payload,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+  };
+
+  try {
+    const save = makeFile('checkpoint_guard.fm');
+    const fingerprint = await computeSaveFileFingerprint(save);
+    assert.ok(fingerprint);
+    const cacheKey = buildFingerprintSaveCacheKey(fingerprint!, 'club_and_division', false);
+
+    // 1. Live partial checkpoint still hydrates the current session, but is NOT cached.
+    const partialPayload = makeDecodedPayload('stage_1_squad');
+    installDecodeFetch(partialPayload);
+
+    const capturedPartial = {
+      errors: [] as Array<string | null>,
+      offline: [] as Array<File | null>,
+    };
+    const appliedStages: Array<string | undefined> = [];
+    const partialIngest = useFmFileIngest(
+      makeOptions(capturedPartial, {
+        decodeTarget: 'server',
+        fastSync: false,
+        messageInput: 'Keep attached without auto-dispatch',
+        onApplyDecodedFmSave: async (decoded) => {
+          appliedStages.push(decoded.checkpointStage);
+          return {
+            analystPromptContext: 'ctx',
+            saveDateLabel: '20 Nov 2027',
+            updatedMatches: [],
+            updatedSquad: [],
+            updatedStaff: [],
+          } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+        },
+      }),
+    );
+
+    await partialIngest([save]);
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(capturedPartial.errors.filter(Boolean).length, 0);
+    assert.deepEqual(appliedStages, ['stage_1_squad']);
+    assert.equal(
+      idbStore.has(cacheKey),
+      false,
+      'Partial checkpoints must never be written to SAVE_CACHE_STORE',
+    );
+
+    // 2. A pre-existing poisoned entry in SAVE_CACHE_STORE behaves as a cache miss and is overwritten by a complete decode.
+    idbStore.set(cacheKey, {
+      key: cacheKey,
+      payload: partialPayload,
+      cachedAt: '2026-12-01T10:00:00.000Z',
+    });
+
+    const completePayload = makeDecodedPayload();
+    installDecodeFetch(completePayload);
+
+    const capturedComplete = {
+      errors: [] as Array<string | null>,
+      offline: [] as Array<File | null>,
+    };
+    const cacheNotices: Array<string | null> = [];
+    const completeAppliedStages: Array<string | undefined> = [];
+    const completeIngest = useFmFileIngest(
+      makeOptions(capturedComplete, {
+        decodeTarget: 'server',
+        fastSync: false,
+        messageInput: 'Keep attached without auto-dispatch',
+        setCacheHitNotice: (v) => {
+          cacheNotices.push(typeof v === 'function' ? null : v);
+        },
+        onApplyDecodedFmSave: async (decoded) => {
+          completeAppliedStages.push(decoded.checkpointStage);
+          return {
+            analystPromptContext: 'ctx',
+            saveDateLabel: '20 Nov 2027',
+            updatedMatches: [],
+            updatedSquad: [],
+            updatedStaff: [],
+          } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+        },
+      }),
+    );
+
+    await completeIngest([save]);
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(capturedComplete.errors.filter(Boolean).length, 0);
+    assert.equal(
+      cacheNotices.filter(Boolean).length,
+      0,
+      'Poisoned partial checkpoint entry must not trigger a cache hit',
+    );
+    assert.deepEqual(completeAppliedStages, [undefined]);
+    const storedEntry = idbStore.get(cacheKey) as
+      { payload?: { checkpointStage?: string } } | undefined;
+    assert.ok(storedEntry?.payload, 'Complete decode must overwrite the poisoned cache entry');
+    assert.equal(storedEntry?.payload?.checkpointStage, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalIndexedDbDesc) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDesc);
+    } else {
+      delete (globalThis as Record<string, unknown>).indexedDB;
+    }
+  }
+});
