@@ -30,8 +30,9 @@ import { parseAnalystChatResponse } from '../utils/analystResponse';
 import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
   ApiResponseError,
-  describeApiFailure,
   formatAiErrorMessage,
+  formatAnalystFallbackNotice,
+  formatOfflineFallbackReason,
   isMissingAiKeyError,
   isRecoverableAnalystFailure,
   parseJsonApiResponse,
@@ -43,7 +44,6 @@ import {
   buildCompactFmImportDeltaContext,
   formatAnalystModeLabel,
   resolveChatTurnReasoningMode,
-  trimTrailingPeriod,
 } from '../utils/fmSaveUiHelpers';
 import type {
   ParsedFmExportResult,
@@ -517,26 +517,22 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         }
       }
 
+      const hasLoadedSave = effectivePlayers.length > 0;
+
       if (failure) {
-        const primaryDetail = trimTrailingPeriod(describeApiFailure(failure));
         const keyMissing = isMissingAiKeyError(failure);
 
         if (keyMissing || failure.status === 404) {
-          const isStaticMissingBackend = failure.status === 404 && !keyMissing;
           setChatFallbackNotice(
-            isStaticMissingBackend
-              ? 'Live AI Analyst backend is not mounted on this static preview. Showing the local offline briefing instead.'
-              : 'Live AI Analyst is unavailable on this server right now. Showing the local offline briefing instead.',
+            formatAnalystFallbackNotice(failure, {
+              hasLoadedSave,
+              stage: 'offline_fallback',
+            }),
           );
-          await appendOfflineBriefing(
-            isStaticMissingBackend
-              ? 'live Analyst API unavailable on this static host'
-              : 'no external LLM API key configured',
-          );
+          await appendOfflineBriefing(formatOfflineFallbackReason(failure));
           return { status: 'offline_fallback' };
         }
 
-        let fastDetail: string | null = null;
         let fastSucceeded = false;
         // On HTTP 429/503 the server already ran retries and failed over across
         // Deep -> Fast -> Emergency models. Skip a redundant second client HTTP
@@ -548,7 +544,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           failure.status !== 503;
         if (shouldClientRetryFast) {
           setChatFallbackNotice(
-            `${primaryModeLabel} failed — ${primaryDetail}. Automatically retrying with Fast Co-Pilot…`,
+            formatAnalystFallbackNotice(failure, {
+              hasLoadedSave,
+              stage: 'retrying_fast',
+              primaryModeLabel,
+            }),
           );
           await new Promise((resolve) => setTimeout(resolve, 600));
           if (requestAbort?.signal.aborted) {
@@ -566,20 +566,20 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               setChatFallbackNotice(null);
               return { status: 'aborted', fmFiles: resolvedFmFiles };
             }
-            const fastFailure = toApiResponseError(fastErr);
-            failure = fastFailure;
-            fastDetail = trimTrailingPeriod(describeApiFailure(fastFailure));
+            failure = toApiResponseError(fastErr);
           }
         }
 
         if (failure) {
           if (isRecoverableAnalystFailure(failure)) {
             setChatFallbackNotice(
-              fastDetail
-                ? `${primaryModeLabel} failed — ${primaryDetail}. Fast Co-Pilot also failed — ${fastDetail}. Showing the local offline briefing instead.`
-                : `Analyst unavailable — ${primaryDetail}. Showing the local offline briefing instead.`,
+              formatAnalystFallbackNotice(failure, {
+                hasLoadedSave,
+                stage: 'offline_fallback',
+                primaryModeLabel,
+              }),
             );
-            await appendOfflineBriefing('AI service unavailable / offline');
+            await appendOfflineBriefing(formatOfflineFallbackReason(failure));
             return { status: 'offline_fallback' };
           }
           const errorMessage = formatAiErrorMessage(failure, { surface: 'analyst' });
@@ -591,7 +591,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
         if (fastSucceeded) {
           setChatFallbackNotice(
-            `${primaryModeLabel} failed — ${primaryDetail}. Fast Co-Pilot answered instead.`,
+            formatAnalystFallbackNotice(null, {
+              hasLoadedSave,
+              stage: 'fast_answered',
+              primaryModeLabel,
+            }),
           );
         }
       }
@@ -687,12 +691,14 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         return { status: 'aborted', fmFiles: resolvedFmFiles };
       }
       if (err instanceof ApiResponseError) {
-        const failureDetail = trimTrailingPeriod(describeApiFailure(err));
         if (isRecoverableAnalystFailure(err)) {
           setChatFallbackNotice(
-            `Analyst unavailable — ${failureDetail}. Showing the local offline briefing instead.`,
+            formatAnalystFallbackNotice(err, {
+              hasLoadedSave: effectivePlayers.length > 0,
+              stage: 'offline_fallback',
+            }),
           );
-          await appendOfflineBriefing('AI service unavailable / offline');
+          await appendOfflineBriefing(formatOfflineFallbackReason(err));
           return { status: 'offline_fallback' };
         }
         const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });

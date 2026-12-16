@@ -4,6 +4,8 @@ import {
   ApiResponseError,
   describeApiFailure,
   formatAiErrorMessage,
+  formatAnalystFallbackNotice,
+  formatOfflineFallbackReason,
   isMissingAiKeyError,
   OFFLINE_FAILURE_REASON,
   isRecoverableAnalystFailure,
@@ -259,4 +261,65 @@ test('formatAiErrorMessage converts missing-key, rate-limit, timeout, 404, 413, 
     formatAiErrorMessage(null, { surface: 'journey' }),
     /Live AI Journey Briefing could not complete/,
   );
+});
+
+test('R244: formatAnalystFallbackNotice and formatOfflineFallbackReason emit plain language with zero jargon', () => {
+  const forbidden = /\bHTTP\b|Network error|API key|static preview|Zero-API-Key/i;
+  const err404 = new ApiResponseError('HTTP 404: Not found', {
+    status: 404,
+    kind: 'http',
+    retryable: false,
+  });
+  const err429 = new ApiResponseError('HTTP 429: Quota exceeded', {
+    status: 429,
+    kind: 'http',
+    retryable: true,
+  });
+  const err504 = new ApiResponseError('HTTP 504: Gateway timeout', {
+    status: 504,
+    kind: 'http',
+    retryable: true,
+  });
+  const netErr = toApiResponseError(new TypeError('Failed to fetch'));
+
+  const playbookNotice = formatAnalystFallbackNotice(err404, { hasLoadedSave: false });
+  assert.equal(
+    playbookNotice,
+    'Live AI Analyst is unavailable right now. Answered locally from the FM27 Playbook.',
+  );
+
+  const clubNotice = formatAnalystFallbackNotice(err429, { hasLoadedSave: true });
+  assert.equal(
+    clubNotice,
+    'Live AI Analyst is busy right now. Answered locally using your saved club data.',
+  );
+
+  const retrying = formatAnalystFallbackNotice(err504, {
+    stage: 'retrying_fast',
+    primaryModeLabel: 'Deep Analyst',
+  });
+  assert.match(retrying, /Deep Analyst could not finish.*Retrying with Fast Co-Pilot/);
+
+  const fastAnswered = formatAnalystFallbackNotice(null, {
+    stage: 'fast_answered',
+    primaryModeLabel: 'Deep Analyst',
+  });
+  assert.equal(fastAnswered, 'Deep Analyst could not finish. Fast Co-Pilot answered instead.');
+
+  const offlineReason = formatOfflineFallbackReason(netErr, { isOffline: true });
+  assert.equal(offlineReason, 'You appear to be offline');
+
+  const onlineNetReason = formatOfflineFallbackReason(netErr, { isOffline: false });
+  assert.equal(onlineNetReason, 'Could not reach Live AI Analyst right now');
+
+  for (const text of [
+    playbookNotice,
+    clubNotice,
+    retrying,
+    fastAnswered,
+    offlineReason,
+    onlineNetReason,
+  ]) {
+    assert.doesNotMatch(text, forbidden);
+  }
 });

@@ -349,6 +349,66 @@ export function formatAiErrorMessage(
   return 'Live AI Analyst could not complete this request.';
 }
 
+export interface AnalystFallbackNoticeOptions {
+  hasLoadedSave?: boolean;
+  isOffline?: boolean;
+  stage?: 'retrying_fast' | 'fast_answered' | 'offline_fallback';
+  primaryModeLabel?: string;
+}
+
+/**
+ * Formats a short, plain-language reason for offline briefing notes without
+ * HTTP status codes, raw network prefixes, API key mentions, or static preview jargon.
+ */
+export function formatOfflineFallbackReason(
+  err: unknown,
+  options: { isOffline?: boolean } = {},
+): string {
+  const plain = formatAiErrorMessage(err, {
+    surface: 'analyst',
+    isOffline: options.isOffline,
+  });
+  if (/you appear to be offline/i.test(plain)) {
+    return 'You appear to be offline';
+  }
+  if (/could not reach the ai service/i.test(plain)) {
+    return 'Could not reach Live AI Analyst right now';
+  }
+  if (/busy right now/i.test(plain)) {
+    return 'Live AI Analyst is busy right now';
+  }
+  if (/timed out/i.test(plain)) {
+    return 'Live AI Analyst timed out';
+  }
+  return 'Live AI Analyst is unavailable right now';
+}
+
+/**
+ * Formats user-facing Analyst fallback banners using plain language built on
+ * `formatAiErrorMessage` so HTTP codes, API key internals, and preview-host
+ * jargon never appear in the UI.
+ */
+export function formatAnalystFallbackNotice(
+  err: unknown,
+  options: AnalystFallbackNoticeOptions = {},
+): string {
+  const stage = options.stage ?? 'offline_fallback';
+  const primaryModeLabel = options.primaryModeLabel || 'Deep Analyst';
+  const lead = formatOfflineFallbackReason(err, { isOffline: options.isOffline });
+
+  if (stage === 'retrying_fast') {
+    return `${primaryModeLabel} could not finish (${lead.toLowerCase()}). Retrying with Fast Co-Pilot…`;
+  }
+  if (stage === 'fast_answered') {
+    return `${primaryModeLabel} could not finish. Fast Co-Pilot answered instead.`;
+  }
+
+  const localSource = options.hasLoadedSave
+    ? 'Answered locally using your saved club data.'
+    : 'Answered locally from the FM27 Playbook.';
+  return `${lead}. ${localSource}`;
+}
+
 /**
  * Strips verbose external GitHub issue URLs and fmsave boilerplate from reader
  * warnings so the workspace displays concise, human-readable FM27 reader notes.

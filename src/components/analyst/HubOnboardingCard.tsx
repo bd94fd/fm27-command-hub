@@ -16,7 +16,7 @@ import {
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
-interface HubOnboardingCardProps {
+export interface HubOnboardingCardProps {
   mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
   welcomeFileInputRef: React.RefObject<HTMLInputElement | null>;
   onWelcomeImportClick: () => void;
@@ -25,6 +25,7 @@ interface HubOnboardingCardProps {
   onChangeDecodeTarget: (target: 'local' | 'server') => void;
   localDecodeLabel: string;
   isDeviceOnline: boolean;
+  serverDecodeAvailable?: boolean | null;
   fastSync: boolean;
   onToggleFastSync: (enabled: boolean) => void;
   headingLevel?: SectionHeadingLevel;
@@ -39,18 +40,22 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   onChangeDecodeTarget,
   localDecodeLabel,
   isDeviceOnline,
+  serverDecodeAvailable = null,
   fastSync,
   onToggleFastSync,
   headingLevel = 1,
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
-  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
+  const needsServerUnavailableWarning =
+    decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
+  const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
+  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsServerWarning);
 
   useEffect(() => {
-    if (needsOfflineWarning) {
+    if (needsServerWarning) {
       setIsOptionsOpen(true);
     }
-  }, [needsOfflineWarning]);
+  }, [needsServerWarning]);
 
   const activeDecodeSummary = `${
     decodeTarget === 'local' ? localDecodeLabel : 'Server backup'
@@ -213,14 +218,24 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <p className="type-body leading-relaxed text-slate-400">
               {decodeTarget === 'local' ? DECODE_HELP.local : DECODE_HELP.server}
             </p>
-            {needsOfflineWarning && (
-              <p
+            {needsServerWarning && (
+              <div
                 role="status"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 space-y-2 type-body leading-relaxed text-amber-800 dark:text-amber-200"
               >
-                You&apos;re offline, so the server backup can&apos;t be reached. Imports will not
-                upload until the signal returns — switch to on-device decoding to import now.
-              </p>
+                <p>
+                  {needsOfflineWarning
+                    ? "You're offline, so Server backup can't be reached right now. Switch to on-device decoding to import your save immediately."
+                    : "Server backup isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onChangeDecodeTarget('local')}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-emerald-400 hover:bg-emerald-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition cursor-pointer"
+                >
+                  Switch to {localDecodeLabel}
+                </button>
+              </div>
             )}
 
             <label
