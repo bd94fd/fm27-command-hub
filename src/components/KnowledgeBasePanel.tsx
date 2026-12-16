@@ -653,14 +653,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 {(() => {
                   const permanentPlayers = players.filter((p) => !p.onTrial);
                   return filteredRoles.map((role) => {
+                    const tierInfo = TIER_META[role.verificationTier];
                     const topMatches =
                       permanentPlayers.length > 0
                         ? rankSquadForFm27Role(
                             permanentPlayers,
                             {
                               positionGroup: role.positionGroup,
+                              positionGroups: role.positionGroups,
                               name: role.name,
                               phase: role.rawPhase,
+                              attributes: role.attributes,
                               priorities: role.priorities,
                             },
                             3,
@@ -672,7 +675,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-bold text-white">{role.name}</h3>
                             <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
                               {role.positionGroup}
@@ -686,6 +689,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             }`}
                           >
                             {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
+                          >
+                            {tierInfo.label}
+                          </span>
+                          <span className="type-meta font-mono text-slate-400">
+                            Verified v{role.lastVerifiedBuild} · {role.patchVerified}
                           </span>
                         </div>
 

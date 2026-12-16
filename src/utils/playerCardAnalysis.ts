@@ -2,13 +2,18 @@ import { PlayerRecord } from '../types/fm27';
 import { DivisionBenchmarks } from '../types/fmSave';
 import {
   FM27_ROLES,
-  FM27_ROLE_ATTR_MAP,
   Fm27RoleItem,
   getNaturalRolesForPlayer,
   getRolePositionFamiliarity,
   resolveNaturalDefaultRoles,
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
+import {
+  getCanonicalAttributeLabel,
+  resolveCanonicalAttributeKey,
+  type PlayerAttributeKey,
+} from './fm27AttributeRegistry';
+import { ROLE_PRIMARY_WEIGHT, ROLE_SECONDARY_WEIGHT } from './roleAttributeFit';
 import { classifyPositionSlot } from './recruitmentHelpers';
 import { classifyPositionGroup } from './positionGroup';
 import { computeFm27EngineMetrics } from './fmSyncEngine';
@@ -35,7 +40,7 @@ export interface RoleAttributeWeight {
   key: string;
   label: string;
   value: number | null;
-  /** 2 for a primary priority, 1 for a supporting priority. */
+  /** 3 for a primary priority, 1 for a secondary priority. */
   weight: number;
   /** Share of the weighted score this attribute carries, 0-100. */
   weightSharePct: number;
@@ -382,17 +387,29 @@ export function rankRolesForPlayer(
         isPrimary: boolean;
         missing: boolean;
       }> = [];
-      for (const [snakeKey, pTier] of Object.entries(role.priorities || {})) {
-        const camelKey = FM27_ROLE_ATTR_MAP[snakeKey];
-        if (!camelKey) continue;
+      const pushAttr = (camelKey: PlayerAttributeKey, isPrimary: boolean) => {
         const rawVal = readRawAttr(player, camelKey);
         priorityValues.push({
           key: camelKey,
-          label: ATTR_LABELS[camelKey] || camelKey,
+          label: getCanonicalAttributeLabel(camelKey),
           value: rawVal,
-          isPrimary: pTier === 'primary',
+          isPrimary,
           missing: rawVal === null,
         });
+      };
+      if (role.attributes) {
+        for (const camelKey of role.attributes.primary) {
+          pushAttr(camelKey, true);
+        }
+        for (const camelKey of role.attributes.secondary) {
+          pushAttr(camelKey, false);
+        }
+      } else {
+        for (const [rawKey, pTier] of Object.entries(role.priorities || {})) {
+          const camelKey = resolveCanonicalAttributeKey(rawKey);
+          if (!camelKey) continue;
+          pushAttr(camelKey, pTier === 'primary');
+        }
       }
 
       const presentValues = priorityValues.filter(
@@ -408,10 +425,13 @@ export function rankRolesForPlayer(
       );
       const sortedDesc = [...presentValues].sort((a, b) => b.value - a.value);
       const sortedAsc = [...presentValues].sort((a, b) => a.value - b.value);
-      const totalWeight = priorityValues.reduce((sum, item) => sum + (item.isPrimary ? 2 : 1), 0);
+      const totalWeight = priorityValues.reduce(
+        (sum, item) => sum + (item.isPrimary ? ROLE_PRIMARY_WEIGHT : ROLE_SECONDARY_WEIGHT),
+        0,
+      );
       const attributeWeights: RoleAttributeWeight[] = priorityValues
         .map((item) => {
-          const weight = item.isPrimary ? 2 : 1;
+          const weight = item.isPrimary ? ROLE_PRIMARY_WEIGHT : ROLE_SECONDARY_WEIGHT;
           return {
             key: item.key,
             label: item.label,

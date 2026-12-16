@@ -279,7 +279,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     ] as const) {
       if (!roleName) continue;
       const found = matchRole(roleName, phase);
-      if (found?.priorities) {
+      if (found?.attributes) {
+        for (const attrKey of found.attributes.primary) {
+          keySet.add(normalizeAttrKey(attrKey));
+        }
+        for (const attrKey of found.attributes.secondary) {
+          prefSet.add(normalizeAttrKey(attrKey));
+        }
+      } else if (found?.priorities) {
         for (const [snakeKey, tier] of Object.entries(found.priorities)) {
           const camelKey = FM27_ROLE_ATTR_MAP[snakeKey] || snakeKey;
           const normKey = normalizeAttrKey(String(camelKey));
@@ -533,13 +540,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     });
   }
 
-  if (dual.bestInPossession || dual.bestOutOfPossession) {
-    const dualText = `IP ${dual.bestInPossession?.name ?? MISSING_VALUE} · OOP ${dual.bestOutOfPossession?.name ?? MISSING_VALUE}`;
+  const bestIpRoleName = analysis.bestIpRole?.role.name ?? dual.bestInPossession?.name ?? null;
+  const bestOopRoleName = analysis.bestOopRole?.role.name ?? dual.bestOutOfPossession?.name ?? null;
+  if (bestIpRoleName || bestOopRoleName) {
+    const dualText = `IP ${bestIpRoleName ?? MISSING_VALUE} · OOP ${bestOopRoleName ?? MISSING_VALUE}`;
     headerPills.push({
       id: 'dual-phase',
       label: dualText,
       ariaLabel: `Dual-phase roles: ${dualText}`,
-      title: 'FM27 Touchline Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
+      title: 'FM27 Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
       tone: 'neutral',
       priority: STATUS_PRIORITY.secondaryMeta + 2,
       detailLabel: 'Dual-Phase Roles',
