@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   isIosSafariUserAgent,
@@ -181,5 +182,17 @@ test('isIosSafariUserAgent matches iPhone Safari and excludes Android Chrome / C
       'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
     ),
     false,
+  );
+});
+
+test('R263: usePwaLifecycle requests persistent storage once per session when installed or standalone activates', () => {
+  const hookSrc = readFileSync(new URL('./usePwaLifecycle.ts', import.meta.url), 'utf8');
+  assert.match(
+    hookSrc,
+    /import \{ requestPersistentStorageOnce \} from '\.\.\/utils\/persistentStorage';/,
+  );
+  assert.match(
+    hookSrc,
+    /useEffect\(\(\) => \{\s*if \(!isInstalled\) return;\s*void requestPersistentStorageOnce\(\);\s*\}, \[isInstalled\]\);/,
   );
 });

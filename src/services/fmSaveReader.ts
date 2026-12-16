@@ -1,5 +1,6 @@
 import { hubAuthFetch } from '../utils/hubAuth';
 import { FmImportScope } from '../types/fmSave';
+import { purgeStaleDecoderRuntimeCache } from '../utils/decoderVersion';
 import {
   DecodedFmSavePayload,
   WORKER_CACHE_BUSTER,
@@ -182,6 +183,7 @@ let isJobActive = false;
 
 function getFmSaveWorker(): Worker {
   if (!sharedWorker) {
+    void purgeStaleDecoderRuntimeCache(WORKER_CACHE_BUSTER);
     sharedWorker = new Worker(`/fm-save-worker.js${WORKER_CACHE_BUSTER}`, {
       type: 'module',
     });

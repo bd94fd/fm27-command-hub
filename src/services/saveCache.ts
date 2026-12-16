@@ -38,6 +38,7 @@ import {
 } from './saveCacheDb';
 
 import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
+import { requestPersistentStorageOnce } from '../utils/persistentStorage';
 
 export const MAX_SNAPSHOT_POINTS = 60;
 export const DECODED_CACHE_SCHEMA_VERSION = `r15-${normalizeDecoderVersionTag(
@@ -344,7 +345,11 @@ export async function putCachedSavePayload<T>(
   inGameDate: string,
   payload: T,
 ): Promise<boolean> {
-  return putCachedSavePayloadByKey(buildSaveCacheKey(saveName, inGameDate), payload);
+  const saved = await putCachedSavePayloadByKey(buildSaveCacheKey(saveName, inGameDate), payload);
+  if (saved) {
+    void requestPersistentStorageOnce();
+  }
+  return saved;
 }
 
 export async function getCachedSavePayload<T>(
@@ -363,10 +368,14 @@ export async function putCachedDecodedSavePayload<T>(
   if (isPartialDecodedCheckpoint(payload)) {
     return false;
   }
-  return putCachedSavePayloadByKey(
+  const saved = await putCachedSavePayloadByKey(
     buildFingerprintSaveCacheKey(fingerprint, scope, fastSync),
     payload,
   );
+  if (saved) {
+    void requestPersistentStorageOnce();
+  }
+  return saved;
 }
 
 export async function getCachedDecodedSavePayload<T>(

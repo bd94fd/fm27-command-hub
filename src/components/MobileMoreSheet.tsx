@@ -39,6 +39,7 @@ import {
   buildLocalCacheStatusSummary,
   readLocalCacheDiagnostics,
   SecondaryMobileTabId,
+  type StoragePersistenceStatus,
 } from '../utils/mobileNavHelpers';
 import {
   MOBILE_SECTION_DESTINATIONS,
@@ -155,6 +156,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   const [cacheStats, setCacheStats] = useState<SaveCacheStats>(DEFAULT_CACHE_STATS);
   const [storageUsageBytes, setStorageUsageBytes] = useState<number | null>(null);
   const [storageQuotaBytes, setStorageQuotaBytes] = useState<number | null>(null);
+  const [storagePersistence, setStoragePersistence] =
+    useState<StoragePersistenceStatus>('unsupported');
   const [loadingCache, setLoadingCache] = useState<boolean>(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState<boolean>(false);
 
@@ -168,6 +171,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       setCacheStats(diag.cacheStats);
       setStorageUsageBytes(diag.storageUsageBytes);
       setStorageQuotaBytes(diag.storageQuotaBytes);
+      setStoragePersistence(diag.storagePersistence);
       setLoadingCache(false);
     });
     return () => {
@@ -267,6 +271,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         cacheStats,
         storageUsageBytes,
         storageQuotaBytes,
+        storagePersistence,
       }),
     [
       hasLoadedSave,
@@ -280,6 +285,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       cacheStats,
       storageUsageBytes,
       storageQuotaBytes,
+      storagePersistence,
     ],
   );
 
@@ -694,6 +700,18 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       {loadingCache ? 'Checking…' : cacheSummary.snapshotsLabel}
                     </div>
                   </div>
+                </div>
+                <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-400 shrink-0">Storage Protection</span>
+                  <span
+                    className={`font-semibold text-right ${
+                      cacheSummary.storagePersistence === 'persisted'
+                        ? 'text-emerald-300'
+                        : 'text-slate-200'
+                    }`}
+                  >
+                    {loadingCache ? 'Checking…' : cacheSummary.storageProtectionLabel}
+                  </span>
                 </div>
                 <p className="type-body text-slate-400 leading-snug">{cacheSummary.offlineNote}</p>
 
