@@ -5,6 +5,9 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaffDirectory } from '../components/StaffDirectory';
+import { CompactListToolbar } from '../components/CompactListToolbar';
+import { StaffActionPlanPanel } from '../components/staff/StaffActionPlanPanel';
+import { buildStaffActionPlan } from './staffActionPlan';
 import {
   filterUsableSponsorshipDeals,
   isUsableSponsorshipDeal,
@@ -170,4 +173,95 @@ test('Hub finances uses filtered sponsorships and the compact empty note', () =>
   assert.match(panel, /No decoded sponsorship amounts in this save/);
   const builder = readSrc('src/utils/clubFinances.ts');
   assert.match(builder, /filterUsableSponsorshipDeals\(decoded\?\.sponsorships\)/);
+});
+
+test('R252: StaffActionPlanPanel starts collapsed on all viewports while keeping summary bar and emerald accents', () => {
+  const staff = [makeStaff({ id: 'coach-1', role: 'Assistant Manager' })];
+  const plan = buildStaffActionPlan(staff, '15/02/2028');
+  const html = renderToStaticMarkup(
+    React.createElement(StaffActionPlanPanel, {
+      plan,
+      onSelectStaff: () => {},
+      onOpenMatrix: () => {},
+      onAskAnalyst: () => {},
+    }),
+  );
+
+  assert.match(html, /Backroom Action Plan/);
+  assert.match(html, /Ask Analyst/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-label="Show action plan details"/);
+  assert.doesNotMatch(
+    html,
+    /Missing Roles to Hire/,
+    'Expanded action plan cards must stay hidden by default',
+  );
+  assert.doesNotMatch(
+    html,
+    /Training Bottlenecks/,
+    'Expanded training bottleneck cards must stay hidden by default',
+  );
+
+  const panelSrc = readSrc('src/components/staff/StaffActionPlanPanel.tsx');
+  assert.match(panelSrc, /useState\(false\)/);
+  assert.doesNotMatch(panelSrc, /window\.innerWidth >= 768/);
+  assert.doesNotMatch(panelSrc, /focus-visible:ring-sky-500/);
+  assert.match(panelSrc, /text-emerald-300/);
+});
+
+test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wraps filter chips while CompactListToolbar preserves scroll default', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(StaffDirectory, {
+      staff: [
+        makeStaff({ id: 'coach-1', name: 'Alex Coach', role: 'Assistant Manager' }),
+        makeStaff({ id: 'board-1', name: 'Elite Chair', role: 'Chairperson' }),
+      ],
+      onSelectStaff: () => {},
+    }),
+  );
+
+  assert.match(html, /grid grid-cols-3/, 'Staff MobileSubTabBar must use layout="grid3"');
+  assert.match(html, /bg-emerald-500\/20/, 'Active All filter pill must use emerald styling');
+  assert.doesNotMatch(
+    html,
+    /bg-sky-500\/20/,
+    'StaffDirectory filter pills must not render sky-blue active styling',
+  );
+  assert.match(
+    html,
+    /role="group" aria-label="Filter staff by department or expiring status" class="flex flex-wrap gap-1\.5"/,
+    'StaffDirectory filter chips must wrap cleanly on mobile',
+  );
+
+  const staffSrc = readSrc('src/components/StaffDirectory.tsx');
+  assert.match(staffSrc, /layout="grid3"/);
+  assert.match(staffSrc, /accent="emerald"/);
+  assert.match(staffSrc, /chipLayout="wrap"/);
+  assert.match(staffSrc, /activeTone: id === 'expiring' \? 'amber' : 'emerald'/);
+  assert.doesNotMatch(staffSrc, /focus-visible:ring-sky-500/);
+  assert.doesNotMatch(staffSrc, /bg-sky-500\/15/);
+
+  const defaultToolbarHtml = renderToStaticMarkup(
+    React.createElement(CompactListToolbar, {
+      search: '',
+      onSearchChange: () => {},
+      searchPlaceholder: 'Filter…',
+      searchAriaLabel: 'Filter',
+      sortBy: 'name',
+      sortDir: 'asc',
+      sortOptions: [{ id: 'name', label: 'Name', defaultDir: 'asc' }],
+      sortAriaLabel: 'Sort',
+      onSortChange: () => {},
+      onToggleSortDir: () => {},
+      chips: [{ id: 'all', label: 'All' }],
+      activeChip: 'all',
+      onChipChange: () => {},
+      chipsAriaLabel: 'Filter chips',
+    }),
+  );
+  assert.match(
+    defaultToolbarHtml,
+    /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1\.5/,
+    'CompactListToolbar must default to chipLayout="scroll" for other screens',
+  );
 });

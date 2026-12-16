@@ -76,7 +76,7 @@ test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses 
   assert.match(headerSrc, /if \(confirmResetPending\) \{\s*setOverflowOpen\(false\);/);
 });
 
-test('R185: ClubBaselineStrip renders compact single-row club context bar with Data & Save link across all desktop tabs without proof or governance cards', () => {
+test('R185 + R252: ClubBaselineStrip renders responsive wrapping club context bar without overflow-x-auto, keeps one h1 on Hub, and shows Data & Save link across all desktop tabs', () => {
   const baseProps = {
     hydrated: null,
     hasSave: true,
@@ -94,9 +94,21 @@ test('R185: ClubBaselineStrip renders compact single-row club context bar with D
       React.createElement(ClubBaselineStrip, { ...baseProps, activeTab: tab }),
     );
     assert.match(tabHtml, /aria-label="Club context"/);
-    assert.match(tabHtml, /data-scrollable-table-region="true"/);
-    assert.match(tabHtml, /overflow-x-auto/);
-    assert.match(tabHtml, /focus-visible:outline-offset-\[-2px\]/);
+    assert.match(tabHtml, /flex-wrap/);
+    assert.match(tabHtml, /items-start xl:items-center/);
+    assert.match(tabHtml, /hidden 2xl:inline/);
+    assert.match(tabHtml, /min-w-0 max-w-full/);
+    assert.doesNotMatch(
+      tabHtml,
+      /overflow-x-auto/,
+      `tab ${tab} must wrap instead of horizontally clipping`,
+    );
+    const h1Count = (tabHtml.match(/<h1\b/g) ?? []).length;
+    assert.equal(
+      h1Count,
+      tab === 'sync' ? 1 : 0,
+      `tab ${tab} should render ${tab === 'sync' ? 'one' : 'zero'} <h1> in ClubBaselineStrip`,
+    );
     assert.match(tabHtml, /Save Date:/);
     assert.match(tabHtml, /14\/03\/2027/);
     assert.match(tabHtml, /Next Fixture:/);

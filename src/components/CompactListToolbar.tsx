@@ -34,6 +34,7 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   chipsAriaLabel?: string;
   extraControl?: React.ReactNode;
   accent?: 'emerald' | 'sky';
+  chipLayout?: 'scroll' | 'wrap';
   inlineChips?: boolean;
 }
 
@@ -60,12 +61,17 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   chipsAriaLabel,
   extraControl,
   accent = 'emerald',
+  chipLayout = 'scroll',
   inlineChips = false,
 }: CompactListToolbarProps<K, F>) {
   const ringClass =
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
   const currentSortLabel = sortOptions.find((opt) => opt.id === sortBy)?.label ?? sortBy;
   const hasChips = Boolean(chips && chips.length > 0 && onChipChange);
+  const chipsBaseClass =
+    chipLayout === 'wrap'
+      ? 'flex flex-wrap gap-1.5'
+      : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
 
   return (
     <div
@@ -146,9 +152,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
         <div
           role="group"
           aria-label={chipsAriaLabel}
-          className={`flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5 ${
-            inlineChips ? 'lg:flex-nowrap lg:shrink-0' : ''
-          }`.trim()}
+          className={inlineChips ? `${chipsBaseClass} lg:flex-nowrap lg:shrink-0` : chipsBaseClass}
         >
           {chips.map((chip) => {
             const isActive = activeChip === chip.id;
