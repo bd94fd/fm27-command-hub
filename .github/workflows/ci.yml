@@ -84,6 +84,9 @@ jobs:
       - name: Run verification gate
         run: npm run verify:gate
 
+      - name: Run offline AI Analyst eval smoke check
+        run: npm run smoke:analyst-eval
+
       - name: Publish bundle size summary
         run: |
           {

@@ -8,7 +8,6 @@ import {
   isQuotaRateLimitError,
   isRetiredGeminiModel,
   isTransientOverloadError,
-  type ReasoningMode,
 } from '../geminiService.ts';
 import {
   buildAnalyzeScreenshotSystemPrompt,
@@ -16,6 +15,7 @@ import {
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
   normalizePersona,
+  validateReasoningMode,
 } from '../prompts.ts';
 import {
   ANALYZE_SCREENSHOT_SCHEMA,
@@ -357,12 +357,18 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           images?: Array<{ base64: string; mimeType: string; name?: string }>;
           importedFileContext?: string;
           liveAppContext?: string;
-          reasoningMode?: ReasoningMode;
+          reasoningMode?: unknown;
           persona?: string;
           nextEventNumber?: number;
           currentSaveDate?: string;
           clubName?: string;
         };
+
+        const validatedReasoningMode = validateReasoningMode(reasoningMode);
+        if (!validatedReasoningMode.ok) {
+          return res.status(400).json({ error: validatedReasoningMode.error });
+        }
+        const resolvedReasoningMode = validatedReasoningMode.value;
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -375,7 +381,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const systemPrompt = buildTacticalChatSystemPrompt({
           targetClub,
           persona: normalizePersona(persona),
-          reasoningMode: reasoningMode ?? 'deep_high',
+          reasoningMode: resolvedReasoningMode,
           liveAppContext,
         });
 
@@ -441,7 +447,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             },
           },
           {
-            reasoningMode: reasoningMode ?? 'deep_high',
+            reasoningMode: resolvedReasoningMode,
             trace: {
               route: '/api/fm27/tactical-chat',
               traceId: res.locals.requestId as string | undefined,
