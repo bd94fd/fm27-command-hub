@@ -83,6 +83,25 @@ export function isIosSafariUserAgent(userAgent: string): boolean {
   return /Safari/i.test(ua) && !isOtherIosBrowser;
 }
 
+export type ControllerChangeAction = 'ignore' | 'reload' | 'prompt-reload';
+
+/**
+ * Decides how to react when a Service Worker takes control of the page:
+ * - Ignore first-visit claims (`hadController === false`) and duplicate events while reloading.
+ * - Reload only the tab that explicitly requested the update (`applyUpdate`).
+ * - Prompt sibling tabs to reload when idle instead of aborting active work mid-session.
+ */
+export function resolveControllerChangeAction(options: {
+  hadController: boolean;
+  updateRequested: boolean;
+  isReloading: boolean;
+}): ControllerChangeAction {
+  if (options.isReloading || !options.hadController) {
+    return 'ignore';
+  }
+  return options.updateRequested ? 'reload' : 'prompt-reload';
+}
+
 /**
  * Never interrupt an active .fm upload/decode or AI response with an update banner.
  */
@@ -163,6 +182,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     ((reg: ServiceWorkerRegistration | undefined) => void) | null
   >(null);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+  const updateRequestedRef = useRef<boolean>(false);
   const reloadingRef = useRef<boolean>(false);
   const lastUpdateCheckAtRef = useRef<number>(Number.POSITIVE_INFINITY);
 
@@ -225,6 +245,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     }
 
     let cancelled = false;
+    let hadController = Boolean(navigator.serviceWorker.controller);
     let unbindRegistration: (() => void) | null = null;
 
     const markWaiting = (worker: ServiceWorker | null) => {
@@ -235,9 +256,24 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     };
 
     const handleControllerChange = () => {
-      if (reloadingRef.current) return;
-      reloadingRef.current = true;
-      window.location.reload();
+      const action = resolveControllerChangeAction({
+        hadController,
+        updateRequested: updateRequestedRef.current,
+        isReloading: reloadingRef.current,
+      });
+      if (!hadController) {
+        hadController = true;
+      }
+      if (action === 'ignore') return;
+      if (action === 'reload') {
+        reloadingRef.current = true;
+        window.location.reload();
+        return;
+      }
+      if (cancelled) return;
+      waitingWorkerRef.current = null;
+      setUpdateAvailable(true);
+      setUpdateDismissed(false);
     };
 
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
@@ -351,9 +387,11 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
 
   const applyUpdate = useCallback(() => {
     const waiting = waitingWorkerRef.current;
-    if (waiting) {
+    if (waiting && waiting.state === 'installed') {
+      updateRequestedRef.current = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
-    } else if (typeof window !== 'undefined') {
+    } else if (typeof window !== 'undefined' && !reloadingRef.current) {
+      reloadingRef.current = true;
       window.location.reload();
     }
   }, []);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   isIosSafariUserAgent,
   parsePwaLaunchParams,
+  resolveControllerChangeAction,
   shouldShowInstallBanner,
   shouldShowUpdatePrompt,
 } from './usePwaLifecycle.ts';
@@ -50,6 +51,64 @@ test('shouldShowUpdatePrompt defers while uploading or chatting', () => {
   assert.equal(shouldShowUpdatePrompt(true, false, true), false);
   assert.equal(shouldShowUpdatePrompt(true, true, false), false);
   assert.equal(shouldShowUpdatePrompt(false, false, false), false);
+});
+
+test('resolveControllerChangeAction ignores first-visit claims, reloads only the requesting tab, prompts sibling tabs, and suppresses duplicate events', () => {
+  // First-visit claim (no prior controller): ignore even if updateRequested were true
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: false,
+      updateRequested: false,
+      isReloading: false,
+    }),
+    'ignore',
+  );
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: false,
+      updateRequested: true,
+      isReloading: false,
+    }),
+    'ignore',
+  );
+
+  // Explicit update in this tab with a prior controller: reload
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: true,
+      updateRequested: true,
+      isReloading: false,
+    }),
+    'reload',
+  );
+
+  // Sibling tab activated the waiting worker: prompt when idle instead of force-reloading
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: true,
+      updateRequested: false,
+      isReloading: false,
+    }),
+    'prompt-reload',
+  );
+
+  // Duplicate controllerchange while already reloading: ignore
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: true,
+      updateRequested: true,
+      isReloading: true,
+    }),
+    'ignore',
+  );
+  assert.equal(
+    resolveControllerChangeAction({
+      hadController: true,
+      updateRequested: false,
+      isReloading: true,
+    }),
+    'ignore',
+  );
 });
 
 test('shouldShowInstallBanner respects installed state, dismissal, and platform capability', () => {
