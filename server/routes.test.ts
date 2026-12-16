@@ -1811,6 +1811,81 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     }
   });
 
+  it('R259: POST /api/fm27/decode-save/finish accepts layoutBase 27.2 and passes --layout-base 27.2 to the mapper', async () => {
+    const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'fm27-layout272-test-'));
+    const stubMapper = path.join(tmpDir, 'stub_mapper_args.py');
+    await fs.promises.writeFile(
+      stubMapper,
+      ['import json, sys', 'print(json.dumps({"argv": sys.argv[1:]}))'].join('\n'),
+      'utf8',
+    );
+
+    const decodeApp = express();
+    decodeApp.use(
+      '/api',
+      createFmDecodeRouter({
+        mapperPath: stubMapper,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: 'python3',
+          pythonVersion: '3.12',
+          fmsaveVersion: '0.18.6',
+          checkedAtMs: Date.now(),
+        }),
+      }),
+    );
+    const decodeSrv = await startTestServer(decodeApp);
+
+    try {
+      const initRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalBytes: 4 }),
+      });
+      assert.equal(initRes.status, 200);
+      const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+      const chunkRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-fm-upload-id': uploadId,
+          'x-fm-chunk-offset': '0',
+        },
+        body: Buffer.from('TEST'),
+      });
+      assert.equal(chunkRes.status, 200);
+
+      const finishRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadId, filename: 'fm27-272.fm', layoutBase: '27.2' }),
+      });
+      assert.equal(finishRes.status, 200);
+      const { jobId } = (await finishRes.json()) as { jobId: string };
+
+      let terminal: { status?: string; payload?: { argv?: string[] } } = {};
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+        assert.equal(pollRes.status, 200);
+        terminal = (await pollRes.json()) as typeof terminal;
+        if (terminal.status === 'done' || terminal.status === 'error') break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+
+      assert.equal(terminal.status, 'done');
+      const argv = terminal.payload?.argv ?? [];
+      const flagIdx = argv.indexOf('--layout-base');
+      assert.ok(flagIdx >= 0, `Expected --layout-base in mapper argv: ${JSON.stringify(argv)}`);
+      assert.equal(argv[flagIdx + 1], '27.2');
+      assert.equal(argv.includes('--auto-try-layout'), false);
+    } finally {
+      await decodeSrv.close();
+      await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('bounds upload quota by received bytes, enforces per-IP slot caps, and caps zero-byte TTL and total upload lifetime', async () => {
     let fakeNow = 1_700_000_000_000;
     const decodeApp = express();

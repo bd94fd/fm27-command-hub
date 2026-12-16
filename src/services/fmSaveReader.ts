@@ -144,8 +144,8 @@ export interface DecodeFmSaveOptions {
   clubHint?: string;
   scope?: FmImportScope;
   fastSync?: boolean;
-  /** Optional remembered layout base hint ('27.0' | '27.1') for fast server decode routing */
-  layoutBase?: '27.0' | '27.1';
+  /** Optional remembered layout base hint ('27.0' | '27.1' | '27.2') for fast server decode routing */
+  layoutBase?: '27.0' | '27.1' | '27.2';
   /** Internal/testing override: skip server probe and go straight to browser Pyodide */
   forceBrowserWorker?: boolean;
   /** Optional resumable upload controller (manual pause/resume & local fallback) */
@@ -442,7 +442,7 @@ export async function decodeFmSaveViaServer(
     clubHint?: string;
     scope?: FmImportScope;
     fastSync?: boolean;
-    layoutBase?: '27.0' | '27.1';
+    layoutBase?: '27.0' | '27.1' | '27.2';
     chunkSizeBytes?: number;
     pollIntervalMs?: number;
     pollTimeoutMs?: number;

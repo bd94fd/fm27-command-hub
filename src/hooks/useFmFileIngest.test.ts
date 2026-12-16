@@ -465,7 +465,7 @@ test('R214: server HTTP 500 or missing uploadId failure stores structured failed
   }
 });
 
-test('R228: normal import forwards remembered layoutBase hint while forceRefresh omits layoutBase and still refreshes cache', async () => {
+test('R259: fresh imports omit prior remembered layoutBase so unrelated saves never inherit another build layout', async () => {
   const { recordFm27BuildRun } = await import('../utils/fm27BuildMemory.ts');
   const { buildFingerprintSaveCacheKey, SAVE_CACHE_STORE } =
     await import('../services/saveCache.ts');
@@ -591,8 +591,28 @@ test('R228: normal import forwards remembered layoutBase hint while forceRefresh
       mentoring: [],
     };
 
-    // Seed build memory so getLatestRememberedLayoutBase() returns '26.1.1'
-    recordFm27BuildRun(decodedPayload as never, mockLocalStorage);
+    // Seed build memory with a prior 27.0.x save so getLatestRememberedLayoutBase() returns '27.0'
+    recordFm27BuildRun(
+      {
+        meta: {
+          build: '27.0.0+2486695',
+          game: 'FM27',
+          fmsaveVersion: '0.18.6',
+          patchCompatibility: {
+            detectedBuild: '27.0.0+2486695',
+            isFm27: true,
+            layoutStatus: 'known',
+            layoutBase: '27.0',
+            isUntestedBuild: false,
+            runtimePatchesApplied: true,
+            dynamicBuildRegistered: false,
+            sections: [{ id: 'players', label: 'Players', status: 'clean', fallbacks: 0 }],
+            summary: '27.0.0+2486695 · known layout',
+          },
+        },
+      } as never,
+      mockLocalStorage,
+    );
 
     const finishBodies: Array<Record<string, unknown>> = [];
     const requestedUrls: string[] = [];
@@ -643,7 +663,7 @@ test('R228: normal import forwards remembered layoutBase hint while forceRefresh
       }),
     );
 
-    // 1. Normal import forwards remembered layoutBase '27.1' and never probes /decode-status
+    // 1. Fresh import of an unrelated 27.2.0 save must NOT forward the prior 27.0 layoutBase
     await ingest([save]);
     assert.equal(
       requestedUrls.some((u) => u.includes('/decode-status')),
@@ -651,7 +671,7 @@ test('R228: normal import forwards remembered layoutBase hint while forceRefresh
       'Normal server import must not probe /decode-status',
     );
     assert.equal(finishBodies.length, 1);
-    assert.equal(finishBodies[0].layoutBase, '27.1');
+    assert.equal(finishBodies[0].layoutBase, undefined);
 
     // Clear cache to confirm forceRefresh writes a fresh r16: entry
     idbStore.clear();

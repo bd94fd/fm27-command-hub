@@ -39,7 +39,7 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
   {
     id: '27.1',
     label: 'FM27 27.1.x',
-    buildPrefixes: ['27.1'],
+    buildPrefixes: ['27.1.0'],
     layoutBase: '27.1',
     level: 'verified',
     fieldsChanged: [
@@ -66,12 +66,17 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
   },
   {
     id: '27.2',
-    label: 'FM27 27.2.x',
-    buildPrefixes: ['27.2'],
-    layoutBase: '27.1',
-    level: 'untested',
-    fieldsChanged: ['Layout inherited from 27.1', 'Dynamic build registration'],
-    note: 'Import continues with the 27.1 layout. Review fallback and unavailable sections before trusting edge-case fields.',
+    label: 'FM27 27.2.0 / 27.2.1',
+    buildPrefixes: ['27.2.0', '27.2.1'],
+    layoutBase: '27.2',
+    level: 'verified',
+    fieldsChanged: [
+      'StadiumTable 184-byte rows (27.2 layout)',
+      'Training weekly record layout (27.2)',
+      'Competition ID pairs compact tail (27.2)',
+      'Tactics schema 27 with 63-marker patch',
+    ],
+    note: 'Verified on fmsave 0.18.6 using the native 27.2 layout. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 
@@ -167,11 +172,19 @@ function unsupported(
   };
 }
 
+function matchesBuildPrefix(normalised: string, prefix: string): boolean {
+  if (!normalised.startsWith(prefix)) return false;
+  if (normalised.length === prefix.length) return true;
+  const nextChar = normalised[prefix.length];
+  const isThreePart = prefix.split('.').length >= 3;
+  return isThreePart ? nextChar === '+' : nextChar === '.' || nextChar === '+';
+}
+
 function matchRow(build: string): SaveCompatibilityMatrixRow | null {
   const normalised = build.trim().toLowerCase();
   return (
     FM27_SAVE_COMPATIBILITY_MATRIX.find((row) =>
-      row.buildPrefixes.some((prefix) => normalised.startsWith(prefix)),
+      row.buildPrefixes.some((prefix) => matchesBuildPrefix(normalised, prefix)),
     ) ?? null
   );
 }
@@ -200,12 +213,13 @@ export function resolveSaveCompatibility(
   if (row) {
     const inherited = compat?.layoutStatus === 'dynamic' || compat?.isUntestedBuild;
     const level: SaveCompatibilityLevel =
-      row.level === 'verified' && inherited ? 'untested' : row.level;
+      (row.level === 'verified' || row.level === 'supported') && inherited ? 'untested' : row.level;
+    const layoutBase = compat?.layoutBase ?? row.layoutBase;
     const message =
       level === 'verified'
-        ? 'Verified. These fields decode on the known 27.1 layout.'
+        ? `Verified. These fields decode on the known ${layoutBase ?? '27.1'} layout.`
         : level === 'supported'
-          ? 'Supported. The save uses the 27.0 layout, so newer 27.1 fields may be absent.'
+          ? `Supported. The save uses the ${layoutBase ?? '27.0'} layout, so newer 27.1 fields may be absent.`
           : 'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.';
     return {
       level,
@@ -213,7 +227,7 @@ export function resolveSaveCompatibility(
       label: row.label,
       build,
       fmsaveVersion,
-      layoutBase: compat?.layoutBase ?? row.layoutBase,
+      layoutBase,
       fieldsChanged: row.fieldsChanged,
       message,
       needsAttention: level === 'untested',
@@ -235,7 +249,8 @@ export function resolveSaveCompatibility(
     };
   }
 
-  if (meta?.knownBuild === false) {
+  const parsedBuild = parseFm27BuildSemver(build);
+  if (meta?.knownBuild === false || (parsedBuild !== null && parsedBuild[0] === 27)) {
     return {
       level: 'untested',
       rowId: 'unknown',
