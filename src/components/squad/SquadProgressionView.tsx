@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
+import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
 import { formatAge } from '../../utils/squadViewHelpers';
@@ -61,8 +62,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               onClick={() => void handleClearProgressionSnapshots()}
               className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 confirmClearProgression
-                  ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
-                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-400'
+                  ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400'
               }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -105,8 +106,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 onClick={() => void handleClearProgressionSnapshots()}
                 className={`target-min inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                   confirmClearProgression
-                    ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
-                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-400'
+                    ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
+                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400'
                 }`}
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -142,7 +143,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="text-micro text-slate-500 dark:text-slate-400">
                       Players Developing
                     </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-emerald-500 mt-0.5">
+                    <div className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-500 mt-0.5">
                       {netPositivePlayers} / {totalPlayersChanged}
                     </div>
                     <div className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -153,7 +154,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="text-micro text-slate-500 dark:text-slate-400">
                       Major Shifts (|&Delta;| &ge; 2)
                     </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-sky-400 mt-0.5">
+                    <div className="text-base font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-0.5">
                       {progressionDiff.majorShiftsCount}
                     </div>
                     <div className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -164,7 +165,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="text-micro text-slate-500 dark:text-slate-400">
                       Mentoring Det Jumps
                     </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-amber-400 mt-0.5">
+                    <div className="text-base font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
                       {progressionDiff.mentoringDeterminationJumps.length}
                     </div>
                     <div className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -175,7 +176,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="text-micro text-slate-500 dark:text-slate-400">
                       Noise Filtered Out
                     </div>
-                    <div className="text-base font-bold font-mono tabular-nums text-slate-300 mt-0.5">
+                    <div className="text-base font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
                       {progressionDiff.filteredIrrelevantCount}
                     </div>
                     <div className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -188,11 +189,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {progressionDiff.mentoringDeterminationJumps.length > 0 && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         Mentoring Determination Jumps (+2 or more)
                       </h3>
-                      <span className="text-xs font-mono tabular-nums text-amber-400">
+                      <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400">
                         {progressionDiff.mentoringDeterminationJumps.length}
                       </span>
                     </div>
@@ -200,7 +201,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       {progressionDiff.mentoringDeterminationJumps.map((j) => (
                         <span
                           key={`${j.uid}-${j.attributeName}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-200 border border-amber-500/30"
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
                         >
                           <span>{j.playerName}</span>
                           <span className="font-mono tabular-nums font-bold">
@@ -228,8 +229,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         onClick={() => setProgressionDirection(opt.id)}
                         className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                           progressionDirection === opt.id
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                            : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
+                            ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
+                            : 'bg-white dark:bg-slate-900/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         {opt.label}
@@ -242,8 +243,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     onClick={() => setShowMinorProgressionShifts((prev) => !prev)}
                     className={`target-min rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                       showMinorProgressionShifts
-                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                        : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:border-slate-600'
+                        ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40'
+                        : 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
                     }`}
                   >
                     {showMinorProgressionShifts
@@ -255,7 +256,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {/* Player-Grouped Impact Cards */}
                 {filteredSummaries.length === 0 ? (
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       {totalPlayersChanged === 0
                         ? 'No relevant attribute changes recorded between these two saves.'
                         : 'No players match this filter with meaningful shifts (|Δ| ≥ 2 or key role attributes).'}
@@ -264,7 +265,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowMinorProgressionShifts(true)}
-                        className="target-min px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 border border-slate-700 cursor-pointer"
+                        className="target-min px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 cursor-pointer"
                       >
                         Show All {totalPlayersChanged} Players (Including Minor ±1 Shifts)
                       </button>
@@ -294,7 +295,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                 matchedPlayer && onSelectPlayer ? 'cursor-pointer group' : ''
                               }`}
                             >
-                              <div className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-400 transition break-words">
+                              <div className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition break-words">
                                 {summary.playerName}
                               </div>
                               <div className="text-micro font-mono text-slate-500 dark:text-slate-400 mt-0.5">
@@ -309,10 +310,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               <span
                                 className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
                                   summary.netDelta > 0
-                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                    ? STATUS_TONE_CLASSES.positive.badge
                                     : summary.netDelta < 0
-                                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                                      ? STATUS_TONE_CLASSES.critical.badge
+                                      : STATUS_TONE_CLASSES.neutral.badge
                                 }`}
                               >
                                 Net{' '}
@@ -332,11 +333,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-micro ${
                                     isRise
                                       ? isMajor
-                                        ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 font-semibold'
-                                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                        ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/50 dark:border-emerald-400/50 text-emerald-900 dark:text-emerald-200 font-semibold'
+                                        : 'bg-emerald-500/10 border-emerald-500/35 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
                                       : isMajor
-                                        ? 'bg-rose-500/20 border-rose-400/50 text-rose-200 font-semibold'
-                                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                                        ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/50 dark:border-rose-400/50 text-rose-900 dark:text-rose-200 font-semibold'
+                                        : 'bg-rose-500/10 border-rose-500/35 dark:border-rose-500/30 text-rose-800 dark:text-rose-300'
                                   }`}
                                 >
                                   <span>{d.attributeLabel}</span>
@@ -359,8 +360,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   [summary.uid]: !isExpanded,
                                 }))
                               }
-                              className={`target-min inline-flex items-center text-micro font-medium text-slate-400 ${
-                                isExpanded ? 'hover:text-slate-200' : 'hover:text-emerald-300'
+                              className={`target-min inline-flex items-center text-micro font-medium text-slate-600 dark:text-slate-400 ${
+                                isExpanded
+                                  ? 'hover:text-slate-900 dark:hover:text-slate-200'
+                                  : 'hover:text-emerald-700 dark:hover:text-emerald-300'
                               } cursor-pointer`}
                             >
                               {isExpanded ? (
@@ -386,7 +389,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
                   Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical
                   Score)
                 </h3>
@@ -395,7 +398,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   CA/PA.
                 </p>
               </div>
-              <span className="text-xs font-mono text-sky-400">
+              <span className="text-xs font-mono text-sky-700 dark:text-sky-400">
                 {progressionDiff.youthIntakeHighlights.length} U18 /{' '}
                 {progressionDiff.newgenRadar.length} total
               </span>
@@ -415,36 +418,36 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       onClick={() => matchedPlayer && onSelectPlayer?.(matchedPlayer)}
                       className={`text-left rounded-xl p-2.5 text-xs border transition ${
                         n.isYouthIntakeHighlight
-                          ? 'bg-sky-500/10 text-sky-200 border-sky-500/40 hover:border-sky-400'
-                          : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:border-slate-600'
+                          ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40 hover:border-sky-500 dark:hover:border-sky-400'
+                          : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
                       } ${matchedPlayer && onSelectPlayer ? 'cursor-pointer' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-white truncate">
+                        <span className="font-bold text-slate-900 dark:text-white truncate">
                           #{idx + 1} {n.playerName}
                         </span>
                         {n.isYouthIntakeHighlight && (
-                          <span className="px-1.5 py-0.5 text-2xs font-bold rounded-md bg-sky-500/30 text-sky-100 shrink-0">
+                          <span className="px-1.5 py-0.5 text-2xs font-bold rounded-md bg-sky-100 text-sky-800 dark:bg-sky-500/30 dark:text-sky-100 shrink-0">
                             U18 INTAKE
                           </span>
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-micro font-mono">
-                        <span className="text-slate-300">
+                        <span className="text-slate-600 dark:text-slate-300">
                           {n.position} · Age {formatAge(n.age)}
                         </span>
-                        <span className="text-amber-400 font-bold">
+                        <span className="text-amber-700 dark:text-amber-400 font-bold">
                           {n.abilityStars.toFixed(1)}★/{n.potentialStars.toFixed(1)}★
                         </span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs font-mono">
-                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-300 font-semibold">
+                        <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-800 dark:text-emerald-300 font-semibold">
                           DNA Fit {n.clubDnaFitPct}% ({n.bestArchetypeShortLabel})
                         </span>
-                        <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-1.5 py-0.5 text-indigo-300">
+                        <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-1.5 py-0.5 text-indigo-800 dark:text-indigo-300">
                           Phys {n.physicalEngineScore}/100
                         </span>
-                        <span className="text-slate-400">
+                        <span className="text-slate-600 dark:text-slate-400">
                           Det {n.determination} · Pac {n.pace}
                         </span>
                       </div>

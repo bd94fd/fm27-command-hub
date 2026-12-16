@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
+import { getStatusTextClass } from '../../design/statusTokens';
 
 export interface AnalystComposerProps {
   messageInput: string;
@@ -239,7 +240,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
             </button>
             <span
-              className={`truncate ${syncStatusWarning ? 'text-amber-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}
+              className={`truncate ${syncStatusWarning ? `${getStatusTextClass('warning')} font-medium` : 'text-slate-500 dark:text-slate-400'}`}
             >
               {syncStatusLabel}
             </span>

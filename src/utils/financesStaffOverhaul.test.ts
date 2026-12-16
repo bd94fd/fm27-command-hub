@@ -155,7 +155,10 @@ test('muted informational labels were bumped off text-slate-500', () => {
   assert.match(diff, /type-meta text-slate-400 pt-0\.5/);
 
   const archive = readSrc('src/components/MatchLogArchive.tsx');
-  assert.match(archive, /className="mt-1 (?:text-xs|type-meta) text-slate-400"/);
+  assert.match(
+    archive,
+    /className="mt-1 (?:text-xs|type-meta) text-slate-600 dark:text-slate-400"/,
+  );
 });
 
 test('Staff and Finances functional labels stay at 11px or above', () => {
