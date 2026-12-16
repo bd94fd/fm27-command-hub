@@ -186,7 +186,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
         }
         value={
           <>
-            {analysis.physical.durability.stamina}
+            {analysis.physical.durability.stamina ?? MISSING_VALUE}
             <span className="text-xs font-normal text-slate-400"> / </span>
             {analysis.physical.durability.naturalFitness ?? MISSING_VALUE}
           </>

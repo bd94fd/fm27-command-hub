@@ -287,3 +287,38 @@ test('normalizePlayerForComparison keeps explicit standard attributes ahead of k
   assert.equal(normalized.attributes.decisions, 10);
   assert.equal(normalized.attributes.stamina, 9);
 });
+
+test('R260: buildMultiPlayerComparison emits null for missing/0 attributes and computes leaderIndex strictly over decoded values', () => {
+  const missingFin: RecruitmentTarget = {
+    ...makeTarget(901, 'Missing Finisher', 'STC', 12, 12),
+    attributes: {
+      ...makeTarget(901, 'Missing Finisher', 'STC', 12, 12).attributes,
+      finishing: undefined,
+      pace: 0,
+    },
+  };
+  const finNine: RecruitmentTarget = {
+    ...makeTarget(902, 'Nine Finisher', 'STC', 12, 12),
+    attributes: {
+      ...makeTarget(902, 'Nine Finisher', 'STC', 12, 12).attributes,
+      finishing: 9,
+      pace: 0,
+    },
+  };
+
+  const dataset = buildMultiPlayerComparison([missingFin, finNine]);
+  const finAxis = dataset.radarAxes.find((a) => a.key === 'finishing');
+  assert.ok(finAxis);
+  assert.deepEqual(finAxis.values, [null, 9]);
+  assert.equal(finAxis.percentiles[0], null);
+  assert.equal(finAxis.buckets[0], null);
+  assert.ok(typeof finAxis.percentiles[1] === 'number');
+  assert.equal(finAxis.leaderIndex, 1);
+
+  const paceAxis = dataset.radarAxes.find((a) => a.key === 'pace');
+  assert.ok(paceAxis);
+  assert.deepEqual(paceAxis.values, [null, null]);
+  assert.deepEqual(paceAxis.percentiles, [null, null]);
+  assert.deepEqual(paceAxis.buckets, [null, null]);
+  assert.equal(paceAxis.leaderIndex, null);
+});

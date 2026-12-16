@@ -16,7 +16,7 @@ export type SemanticTone = 'critical' | 'warning' | 'positive' | 'info' | 'neutr
 export type AvailabilityStatusKind =
   'banned' | 'cup-ban' | 'injured' | 'loan' | 'trial' | 'surplus' | 'available';
 
-export type DurabilityTierKind = 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile';
+export type DurabilityTierKind = 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile' | 'Unrated';
 
 export type RenewalRiskKind = 'Expiring Soon' | 'Monitor' | 'Secure';
 
@@ -184,6 +184,8 @@ export function getDurabilityTone(tier: DurabilityTierKind): SemanticTone {
       return 'warning';
     case 'Fragile':
       return 'critical';
+    case 'Unrated':
+      return 'neutral';
   }
 }
 

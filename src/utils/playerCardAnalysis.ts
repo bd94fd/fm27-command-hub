@@ -19,6 +19,7 @@ import {
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
 import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
+import { readPlayerAttribute } from './attributeValidity';
 
 export interface PlayerTraitInsight {
   attrKey: string;
@@ -32,13 +33,13 @@ export type RoleFitTier = 'Natural Fit' | 'Solid' | 'Makeshift';
 export interface RoleAttributeWeight {
   key: string;
   label: string;
-  value: number;
+  value: number | null;
   /** 2 for a primary priority, 1 for a supporting priority. */
   weight: number;
   /** Share of the weighted score this attribute carries, 0-100. */
   weightSharePct: number;
-  /** Raw points this attribute adds to the weighted score before position familiarity. */
-  weightedPoints: number;
+  /** Raw points this attribute adds to the weighted score before position familiarity, or null when missing. */
+  weightedPoints: number | null;
   missing: boolean;
 }
 
@@ -71,23 +72,23 @@ export interface RankedRoleFit {
 }
 
 export interface DurabilityAssessment {
-  stamina: number;
+  stamina: number | null;
   naturalFitness: number | null;
   isInjuryProne: boolean;
-  tier: 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile';
+  tier: 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile' | 'Unrated';
   headline: string;
   advice: string;
 }
 
 export interface PhysicalVerdictCard {
-  score: number;
-  tier: 'Elite' | 'Strong' | 'Average' | 'Below Par';
+  score: number | null;
+  tier: 'Elite' | 'Strong' | 'Average' | 'Below Par' | 'Unrated';
   explanation: string;
-  speedIndex: number;
+  speedIndex: number | null;
   speedVerdict: string;
-  aerialIndex: number;
+  aerialIndex: number | null;
   aerialVerdict: string;
-  staminaIndex: number;
+  staminaIndex: number | null;
   durability: DurabilityAssessment;
 }
 
@@ -244,11 +245,7 @@ const WEAKNESS_HINTS: Record<string, string> = {
 };
 
 function readRawAttr(player: PlayerRecord, key: keyof PlayerRecord['attributes']): number | null {
-  const val = player.attributes?.[key];
-  if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
-    return val;
-  }
-  return null;
+  return readPlayerAttribute(player, String(key));
 }
 
 export function getRealShirtNumber(player: PlayerRecord): number | null {
@@ -380,7 +377,7 @@ export function rankRolesForPlayer(
       const priorityValues: Array<{
         key: string;
         label: string;
-        value: number;
+        value: number | null;
         isPrimary: boolean;
         missing: boolean;
       }> = [];
@@ -388,17 +385,26 @@ export function rankRolesForPlayer(
         const camelKey = FM27_ROLE_ATTR_MAP[snakeKey];
         if (!camelKey) continue;
         const rawVal = readRawAttr(player, camelKey);
-        const val = rawVal ?? 9;
         priorityValues.push({
           key: camelKey,
           label: ATTR_LABELS[camelKey] || camelKey,
-          value: val,
+          value: rawVal,
           isPrimary: pTier === 'primary',
           missing: rawVal === null,
         });
       }
 
-      const presentValues = priorityValues.filter((x) => !x.missing);
+      const presentValues = priorityValues.filter(
+        (
+          x,
+        ): x is {
+          key: string;
+          label: string;
+          value: number;
+          isPrimary: boolean;
+          missing: boolean;
+        } => x.value !== null,
+      );
       const sortedDesc = [...presentValues].sort((a, b) => b.value - a.value);
       const sortedAsc = [...presentValues].sort((a, b) => a.value - b.value);
       const totalWeight = priorityValues.reduce((sum, item) => sum + (item.isPrimary ? 2 : 1), 0);
@@ -411,16 +417,17 @@ export function rankRolesForPlayer(
             value: item.value,
             weight,
             weightSharePct: totalWeight > 0 ? Number(((weight / totalWeight) * 100).toFixed(0)) : 0,
-            weightedPoints: Number(
-              (((item.value / 20) * 100 * weight) / Math.max(1, totalWeight)).toFixed(1),
-            ),
+            weightedPoints:
+              item.value !== null
+                ? Number((((item.value / 20) * 100 * weight) / Math.max(1, totalWeight)).toFixed(1))
+                : null,
             missing: item.missing,
           };
         })
-        .sort((a, b) => b.weight - a.weight || b.value - a.value);
+        .sort((a, b) => b.weight - a.weight || (b.value ?? -1) - (a.value ?? -1));
 
-      const primary = priorityValues.filter((x) => x.isPrimary).map((x) => x.value);
-      const secondary = priorityValues.filter((x) => !x.isPrimary);
+      const primary = presentValues.filter((x) => x.isPrimary).map((x) => x.value);
+      const secondary = presentValues.filter((x) => !x.isPrimary);
       const avg = (values: number[]) =>
         values.length > 0
           ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1))
@@ -502,9 +509,23 @@ export function rankRolesForPlayer(
 }
 
 export function evaluateDurability(player: PlayerRecord): DurabilityAssessment {
-  const stamina = readRawAttr(player, 'stamina') ?? 10;
+  const stamina = readRawAttr(player, 'stamina');
   const naturalFitness = readRawAttr(player, 'naturalFitness');
   const isInjuryProne = (player.scoutBadges || []).includes('Injury-Prone');
+
+  if (stamina === null) {
+    return {
+      stamina: null,
+      naturalFitness,
+      isInjuryProne,
+      tier: 'Unrated',
+      headline: 'Stamina not decoded in save export',
+      advice: isInjuryProne
+        ? 'Injury-Prone badge recorded, but stamina attribute is unavailable for durability scoring.'
+        : 'Stamina attribute is unavailable for durability scoring.',
+    };
+  }
+
   const effectiveFit = naturalFitness ?? stamina;
 
   if (stamina >= 14 && effectiveFit >= 13 && !isInjuryProne) {
@@ -553,29 +574,46 @@ export function evaluatePhysicalVerdict(
 ): PhysicalVerdictCard {
   const base = computeFm27EngineMetrics(player);
   const slot = classifyPositionSlot(player.position);
-  const pace = readRawAttr(player, 'pace') ?? 10;
-  const acc = readRawAttr(player, 'acceleration') ?? 10;
-  const sta = readRawAttr(player, 'stamina') ?? 10;
-  const jum = readRawAttr(player, 'jumpingReach') ?? 10;
-  const hea = readRawAttr(player, 'heading') ?? 10;
-  const agi = readRawAttr(player, 'agility') ?? 10;
+  const pace = readRawAttr(player, 'pace');
+  const acc = readRawAttr(player, 'acceleration');
+  const sta = readRawAttr(player, 'stamina');
+  const jum = readRawAttr(player, 'jumpingReach');
+  const hea = readRawAttr(player, 'heading');
+  const agi = readRawAttr(player, 'agility');
 
-  // Position-aware physical score (0-100) so agile/pacey attackers aren't unfairly crushed by Jumping Reach
-  let weighted = 0;
+  // Position-aware physical score (0-100) only when all required slot attributes are decoded
+  let weighted: number | null = null;
   if (slot === 'DC') {
-    weighted = jum * 1.6 + pace * 1.3 + acc * 1.1 + sta * 1.0;
+    if (jum !== null && pace !== null && acc !== null && sta !== null) {
+      weighted = jum * 1.6 + pace * 1.3 + acc * 1.1 + sta * 1.0;
+    }
   } else if (slot === 'GK') {
-    weighted = agi * 1.8 + jum * 1.5 + acc * 0.9 + sta * 0.8;
+    if (agi !== null && jum !== null && acc !== null && sta !== null) {
+      weighted = agi * 1.8 + jum * 1.5 + acc * 0.9 + sta * 0.8;
+    }
   } else if (slot === 'AM_W' || slot === 'FB') {
-    weighted = pace * 1.7 + acc * 1.7 + sta * 1.2 + agi * 0.4;
+    if (pace !== null && acc !== null && sta !== null && agi !== null) {
+      weighted = pace * 1.7 + acc * 1.7 + sta * 1.2 + agi * 0.4;
+    }
   } else if (slot === 'ST') {
-    weighted = pace * 1.6 + acc * 1.6 + sta * 1.0 + jum * 0.8;
-  } else {
+    if (pace !== null && acc !== null && sta !== null && jum !== null) {
+      weighted = pace * 1.6 + acc * 1.6 + sta * 1.0 + jum * 0.8;
+    }
+  } else if (sta !== null && pace !== null && acc !== null && jum !== null) {
     weighted = sta * 1.5 + pace * 1.3 + acc * 1.2 + jum * 1.0;
   }
-  const score = Math.min(100, Math.max(10, Math.round(weighted)));
+
+  const score = weighted !== null ? Math.min(100, Math.max(10, Math.round(weighted))) : null;
   const tier: PhysicalVerdictCard['tier'] =
-    score >= 72 ? 'Elite' : score >= 58 ? 'Strong' : score >= 45 ? 'Average' : 'Below Par';
+    score === null
+      ? 'Unrated'
+      : score >= 72
+        ? 'Elite'
+        : score >= 58
+          ? 'Strong'
+          : score >= 45
+            ? 'Average'
+            : 'Below Par';
 
   const explanation =
     slot === 'DC'
@@ -588,31 +626,43 @@ export function evaluatePhysicalVerdict(
             ? 'Weighted for forwards (Pace, Acceleration, Stamina & Aerial presence).'
             : 'Weighted for midfielders (Stamina, Pace, Acceleration & Duels).';
 
-  let speedVerdict =
-    pace >= 15 || acc >= 15
-      ? 'Explosive — stretches any defence'
-      : pace >= 12
-        ? 'Quick — handles transitions well'
-        : pace >= 9
-          ? 'Average pace — relies on positioning'
-          : 'Slow — protect against balls in behind';
+  let speedVerdict: string;
+  if (pace === null || acc === null) {
+    speedVerdict = 'Pace / Acceleration not decoded';
+  } else {
+    speedVerdict =
+      pace >= 15 || acc >= 15
+        ? 'Explosive — stretches any defence'
+        : pace >= 12
+          ? 'Quick — handles transitions well'
+          : pace >= 9
+            ? 'Average pace — relies on positioning'
+            : 'Slow — protect against balls in behind';
 
-  if (squadPlayers.length >= 5) {
-    const fasterCount = squadPlayers.filter((p) => (p.attributes?.pace ?? 10) > pace).length;
-    const rankPct = Math.round(((squadPlayers.length - fasterCount) / squadPlayers.length) * 100);
-    if (rankPct >= 85) {
-      speedVerdict = `Top ${Math.max(5, 100 - rankPct)}% fastest in your squad`;
-    } else if (rankPct <= 25) {
-      speedVerdict = 'Bottom quarter for speed in your squad';
+    const decodedPacePeers = squadPlayers
+      .map((p) => readRawAttr(p, 'pace'))
+      .filter((v): v is number => v !== null);
+    if (decodedPacePeers.length >= 5) {
+      const fasterCount = decodedPacePeers.filter((pVal) => pVal > pace).length;
+      const rankPct = Math.round(
+        ((decodedPacePeers.length - fasterCount) / decodedPacePeers.length) * 100,
+      );
+      if (rankPct >= 85) {
+        speedVerdict = `Top ${Math.max(5, 100 - rankPct)}% fastest in your squad`;
+      } else if (rankPct <= 25) {
+        speedVerdict = 'Bottom quarter for speed in your squad';
+      }
     }
   }
 
   const heightStr = player.heightCm ? `${player.heightCm} cm` : null;
   let aerialVerdict: string;
-  if (jum >= 14) {
+  if (jum === null) {
+    aerialVerdict = 'Jumping Reach not decoded';
+  } else if (jum >= 14) {
     aerialVerdict = `Dominant in the air${heightStr ? ` (${heightStr})` : ''} — primary set-piece target`;
   } else if (jum >= 10) {
-    aerialVerdict = `Competitive aerially${heightStr ? ` (${heightStr})` : ''} (Heading ${hea}/20)`;
+    aerialVerdict = `Competitive aerially${heightStr ? ` (${heightStr})` : ''}${hea !== null ? ` (Heading ${hea}/20)` : ''}`;
   } else {
     aerialVerdict = `Weak in the air${heightStr ? ` (${heightStr})` : ''} — keep passes to feet or into channels`;
   }
@@ -621,11 +671,11 @@ export function evaluatePhysicalVerdict(
     score,
     tier,
     explanation,
-    speedIndex: base.speedIndex,
+    speedIndex: pace !== null && acc !== null ? base.speedIndex : null,
     speedVerdict,
-    aerialIndex: base.aerialIndex,
+    aerialIndex: jum !== null ? base.aerialIndex : null,
     aerialVerdict,
-    staminaIndex: base.staminaIndex,
+    staminaIndex: sta !== null ? base.staminaIndex : null,
     durability: evaluateDurability(player),
   };
 }

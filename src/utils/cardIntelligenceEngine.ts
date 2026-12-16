@@ -18,13 +18,14 @@ import {
 } from './recruitmentHelpers';
 import { TransferActionVerdict } from './transferAudit';
 import { classifyPositionGroup } from './positionGroup';
+import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
 
 export interface PercentilePizzaSlice {
   key: string;
   label: string;
   shortLabel: string;
-  value: number;
-  percentile: number; // 0..99
+  value: number | null;
+  percentile: number | null; // 0..99 or null when unencoded
   category: 'physical' | 'mental' | 'technical' | 'goalkeeping';
   benchmarkValue?: number;
 }
@@ -126,10 +127,28 @@ export function computePositionPercentilePizza(
   const peers = sameGroupPeers.length >= 3 ? sameGroupPeers : squadPool;
 
   return specs.map((spec) => {
-    const val = Math.max(1, Math.min(20, Number(player.attributes?.[spec.key] ?? 10)));
+    const attrKey = String(spec.key);
+    const val = readPlayerAttribute(player, attrKey);
+    const divBench =
+      divMedianAttrs && typeof divMedianAttrs[spec.key] === 'number'
+        ? divMedianAttrs[spec.key]
+        : undefined;
+
+    if (val === null) {
+      return {
+        key: attrKey,
+        label: spec.label,
+        shortLabel: spec.shortLabel,
+        value: null,
+        percentile: null,
+        category: spec.category,
+        benchmarkValue: typeof divBench === 'number' ? Number(divBench.toFixed(1)) : undefined,
+      };
+    }
+
     const peerVals = peers
-      .map((p) => Number(p.attributes?.[spec.key] ?? 10))
-      .filter((n) => Number.isFinite(n));
+      .map((p) => readPlayerAttribute(p, attrKey))
+      .filter((n): n is number => n !== null);
 
     let squadPct = 50;
     if (peerVals.length > 0) {
@@ -137,11 +156,6 @@ export function computePositionPercentilePizza(
       const equal = peerVals.filter((v) => v === val).length;
       squadPct = Math.round(((below + equal * 0.5) / peerVals.length) * 99);
     }
-
-    const divBench =
-      divMedianAttrs && typeof divMedianAttrs[spec.key] === 'number'
-        ? divMedianAttrs[spec.key]
-        : undefined;
 
     let finalPct = squadPct;
     if (typeof divBench === 'number' && divBench > 0) {
@@ -151,7 +165,7 @@ export function computePositionPercentilePizza(
     }
 
     return {
-      key: String(spec.key),
+      key: attrKey,
       label: spec.label,
       shortLabel: spec.shortLabel,
       value: val,
@@ -202,9 +216,13 @@ export function evaluateSquadPlayerCard(
     ? computePositionPercentilePizza(player, allPlayers, options?.divisionBenchmarks ?? null)
     : [];
 
-  const sortedSlices = includePizza
-    ? [...pizzaSlices].sort((a, b) => b.percentile - a.percentile)
+  const ratedSlices = includePizza
+    ? pizzaSlices.filter(
+        (s): s is PercentilePizzaSlice & { value: number; percentile: number } =>
+          s.value !== null && s.percentile !== null,
+      )
     : [];
+  const sortedSlices = [...ratedSlices].sort((a, b) => b.percentile - a.percentile);
   const bestSlice = sortedSlices[0];
   const weakSlice = sortedSlices[sortedSlices.length - 1];
 
@@ -229,15 +247,18 @@ export function evaluateSquadPlayerCard(
     ? `${weakSlice.label} ${weakSlice.value}/20 (${weakSlice.percentile}th pct)`
     : 'Balanced profile';
 
+  const decodedStamina = readPlayerAttribute(player, 'stamina');
+
   if (promiseAudit && (promiseAudit.status === 'breached' || promiseAudit.status === 'at_risk')) {
     primaryRisk = promiseAudit.note;
   } else if (player.status === 'Injured') {
     primaryRisk = 'Currently injured — manage reintegration load';
   } else if (
-    (player.attributes?.stamina ?? 12) <= 10 &&
+    decodedStamina !== null &&
+    decodedStamina <= 10 &&
     !player.position.toUpperCase().includes('GK')
   ) {
-    primaryRisk = `Stamina ${player.attributes.stamina}/20 — Window 1 (60–63') sub candidate`;
+    primaryRisk = `Stamina ${decodedStamina}/20 — Window 1 (60–63') sub candidate`;
   } else if (
     !player.onTrial &&
     player.contractExpiryMonths !== undefined &&
@@ -370,7 +391,11 @@ export function evaluateScoutTargetCard(
     options?.divisionBenchmarks ?? null,
   );
 
-  const sortedSlices = [...pizzaSlices].sort((a, b) => b.percentile - a.percentile);
+  const ratedSlices = pizzaSlices.filter(
+    (s): s is PercentilePizzaSlice & { value: number; percentile: number } =>
+      s.value !== null && s.percentile !== null,
+  );
+  const sortedSlices = [...ratedSlices].sort((a, b) => b.percentile - a.percentile);
   const topStrength = sortedSlices[0]
     ? `${sortedSlices[0].label} ${sortedSlices[0].value}/20 (${sortedSlices[0].percentile}th pct)`
     : `${bestIpRole} (${roleFit.fitPct}%)`;
@@ -380,13 +405,18 @@ export function evaluateScoutTargetCard(
     ? `${weakSlice.label} ${weakSlice.value}/20 (${weakSlice.percentile}th pct)`
     : 'Standard scouting variance';
 
+  const decodedStamina =
+    readValidAttribute(target.attributes?.stamina) ??
+    readValidAttribute(target.attributes?.keyStamina);
+
   if (target.age !== null && target.age >= 30) {
     primaryRisk = `Age ${target.age} — short-term bridge only, zero resale upside`;
   } else if (
-    (synthetic.attributes.stamina ?? 11) <= 10 &&
+    decodedStamina !== null &&
+    decodedStamina <= 10 &&
     !target.primaryPosition.toUpperCase().includes('GK')
   ) {
-    primaryRisk = `Stamina ${synthetic.attributes.stamina}/20 — struggles in FM27 dual-phase pressing`;
+    primaryRisk = `Stamina ${decodedStamina}/20 — struggles in FM27 dual-phase pressing`;
   } else if (!target.isFreeAgent && target.contractExpiryMonths > 6) {
     primaryRisk = `Under contract (${target.contractExpiryMonths}m) — transfer fee required`;
   }

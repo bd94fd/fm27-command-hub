@@ -210,12 +210,14 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-medium text-slate-200">{r.label}</span>
-                <span className="font-mono font-bold text-amber-300">{formatStars(r.stars)}</span>
+                <span className="font-mono font-bold text-amber-300">
+                  {r.stars !== null ? formatStars(r.stars) : '--'}
+                </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400"
-                  style={{ width: `${r.score}%` }}
+                  style={{ width: `${r.score ?? 0}%` }}
                 />
               </div>
             </div>

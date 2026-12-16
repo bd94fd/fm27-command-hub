@@ -12,6 +12,7 @@ import {
   resolveComparisonPosition,
   resolveComparisonWagePw,
 } from './comparisonPlayerNormalizer';
+import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
 
 export type ComparisonChartMode = 'radar' | 'pizza' | 'bars';
 
@@ -32,9 +33,9 @@ export interface ComparisonAxisPoint {
   key: string;
   label: string;
   category: 'Physical' | 'Technical' | 'Mental' | 'Defending' | 'Attacking' | 'Goalkeeping';
-  values: number[];
-  percentiles: number[];
-  buckets: PercentileBucket[];
+  values: Array<number | null>;
+  percentiles: Array<number | null>;
+  buckets: Array<PercentileBucket | null>;
   leaderIndex: number | null;
 }
 
@@ -74,8 +75,8 @@ export function computeRelativePercentile(
     return estimateDivisionPercentile(rawValue);
   }
   const vals = squadBaseline
-    .map((p) => Number((p.attributes as Record<string, number | undefined>)?.[attrKey] ?? 0))
-    .filter((v) => v > 0);
+    .map((p) => readPlayerAttribute(p, attrKey))
+    .filter((v): v is number => v !== null);
   if (vals.length < 3) {
     return estimateDivisionPercentile(rawValue);
   }
@@ -225,18 +226,22 @@ function buildPoints(
   squadBaseline?: PlayerRecord[],
 ): ComparisonAxisPoint[] {
   return specs.map((spec) => {
-    const values = players.map((p) => {
-      const val = p.attributes[spec.key];
-      return typeof val === 'number' && Number.isFinite(val) ? Math.min(20, Math.max(1, val)) : 10;
-    });
-    const percentiles = values.map((v) => computeRelativePercentile(v, spec.key, squadBaseline));
-    const buckets = percentiles.map(getPercentileBucket);
+    const values = players.map((p) => readValidAttribute(p.attributes[spec.key]));
+    const percentiles = values.map((v) =>
+      v !== null ? computeRelativePercentile(v, spec.key, squadBaseline) : null,
+    );
+    const buckets = percentiles.map((pct) => (pct !== null ? getPercentileBucket(pct) : null));
 
     let leaderIndex: number | null = null;
     if (values.length > 1) {
-      const maxVal = Math.max(...values);
-      const leaders = values.map((v, i) => (v === maxVal ? i : -1)).filter((i) => i >= 0);
-      leaderIndex = leaders.length === 1 ? leaders[0] : null;
+      const decoded = values
+        .map((v, i) => (v !== null ? { v, i } : null))
+        .filter((entry): entry is { v: number; i: number } => entry !== null);
+      if (decoded.length > 0) {
+        const maxVal = Math.max(...decoded.map((d) => d.v));
+        const leaders = decoded.filter((d) => d.v === maxVal).map((d) => d.i);
+        leaderIndex = leaders.length === 1 ? leaders[0] : null;
+      }
     }
 
     return {

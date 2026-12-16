@@ -66,5 +66,7 @@ export function durabilityBadgeClass(tier: string): string {
       ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
       : tier === 'Manage Load'
         ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-        : 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+        : tier === 'Unrated'
+          ? 'bg-slate-800 border-slate-700 text-slate-300'
+          : 'bg-rose-500/15 border-rose-500/40 text-rose-300';
 }

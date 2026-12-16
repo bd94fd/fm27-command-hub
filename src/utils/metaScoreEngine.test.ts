@@ -120,3 +120,24 @@ test('evaluatePlayerMetaScore computes outfield and GK meta scores, PA age taper
   assert.equal(unrated.metaScore, null);
   assert.equal(unrated.tier, 'Unrated');
 });
+
+test('R260: evaluatePlayerMetaScore requires >=50% weight coverage and guards non-finite ability/potential/age', () => {
+  const sparse = evaluatePlayerMetaScore(
+    makePlayer({
+      attributes: { offTheBall: 18 } as unknown as PlayerRecord['attributes'],
+    }),
+  );
+  assert.equal(sparse.metaScore, null);
+  assert.equal(sparse.paMetaScore, null);
+  assert.equal(sparse.tier, 'Unrated');
+
+  const missingAbility = evaluatePlayerMetaScore(
+    makePlayer({
+      ability: undefined as unknown as number,
+      potential: undefined as unknown as number,
+    }),
+  );
+  assert.ok(missingAbility.metaScore !== null && Number.isFinite(missingAbility.metaScore));
+  assert.equal(missingAbility.paMetaScore, null);
+  assert.equal(missingAbility.tier, 'Elite');
+});

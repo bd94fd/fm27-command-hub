@@ -278,7 +278,7 @@ test('cardIntelligenceEngine computes 8-spoke Percentile Pizza and verdicts for 
 
   const pizza = computePositionPercentilePizza(squad[0], squad, null);
   assert.equal(pizza.length, 8);
-  assert.ok(pizza.every((s) => s.percentile >= 1 && s.percentile <= 99));
+  assert.ok(pizza.every((s) => s.percentile !== null && s.percentile >= 1 && s.percentile <= 99));
 
   const squadEval = evaluateSquadPlayerCard(squad[0], squad, {
     divisionBenchmarks: null,

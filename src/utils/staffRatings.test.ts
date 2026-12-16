@@ -62,7 +62,7 @@ test('calculateAllStaffRoleRatings ranks highest coaching specialty first', () =
   assert.ok(ratings.length >= 10);
   const best = getHeadlineStaffRoleRating(sampleCoach);
   assert.match(best.label, /Attacking/);
-  assert.ok(best.stars >= 4.0);
+  assert.ok(best.stars !== null && best.stars >= 4.0);
   assert.equal(formatStars(best.stars), `${best.stars.toFixed(1)}★`);
 });
 
@@ -610,4 +610,26 @@ test('R258: formatWeeklyStaffPayroll and computeStaffKpiSummary respect custom c
   const coach = makeStaff('Coach', { wagePw: 1000, expires: '30/06/2028' });
   const kpiEur = computeStaffKpiSummary([coach], '15/02/2028', '€');
   assert.equal(kpiEur.weeklyPayrollLabel, '€1,000/wk');
+});
+
+test('R260: staff with missing attributes return unrated ratings and never leak NaN★ into computeStaffKpiSummary', () => {
+  const emptyStaff: StaffRecord = {
+    ...makeStaff('Coach', { id: 'st-empty' }),
+    attributes: {} as unknown as StaffRecord['attributes'],
+  };
+  const allRatings = calculateAllStaffRoleRatings(emptyStaff.attributes);
+  assert.ok(allRatings.every((r) => r.stars === null && r.score === null));
+
+  const headline = getStaffHeadlineDisplay(emptyStaff);
+  assert.equal(headline.stars, null);
+
+  const emptyKpi = computeStaffKpiSummary([emptyStaff]);
+  assert.equal(emptyKpi.averageHeadlineStars, null);
+  assert.equal(emptyKpi.averageHeadlineLabel, '--');
+
+  const mixedKpi = computeStaffKpiSummary([emptyStaff, sampleCoach]);
+  const coachOnlyKpi = computeStaffKpiSummary([sampleCoach]);
+  assert.equal(mixedKpi.averageHeadlineStars, coachOnlyKpi.averageHeadlineStars);
+  assert.equal(mixedKpi.averageHeadlineLabel, coachOnlyKpi.averageHeadlineLabel);
+  assert.ok(!mixedKpi.averageHeadlineLabel.includes('NaN'));
 });

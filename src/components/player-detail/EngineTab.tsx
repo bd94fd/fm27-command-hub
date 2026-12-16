@@ -19,6 +19,7 @@ import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
 import type { DivisionBenchmarks } from '../../types/fmSave';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { readValidAttribute } from '../../utils/attributeValidity';
 
 export interface EngineTabProps {
   player: PlayerRecord;
@@ -109,23 +110,33 @@ export function EngineTab({
               {analysis.physical.tier}
             </span>
           }
-          value={`${analysis.physical.score}/100`}
+          value={
+            analysis.physical.score !== null ? `${analysis.physical.score}/100` : MISSING_VALUE
+          }
           valueClassName="text-emerald-400"
           sublabel={analysis.physical.explanation}
           sublabelClassName="hidden sm:block text-slate-400"
         />
         <KpiTile
           label="Speed Index"
-          value={`${analysis.physical.speedIndex}/100`}
+          value={
+            analysis.physical.speedIndex !== null
+              ? `${analysis.physical.speedIndex}/100`
+              : MISSING_VALUE
+          }
           valueClassName="text-sky-300"
-          sublabel={`Pace ${a.pace} · Acc ${a.acceleration}`}
+          sublabel={`Pace ${readValidAttribute(a?.pace) ?? MISSING_VALUE} · Acc ${readValidAttribute(a?.acceleration) ?? MISSING_VALUE}`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />
         <KpiTile
           label="Aerial Index"
-          value={`${analysis.physical.aerialIndex}/100`}
+          value={
+            analysis.physical.aerialIndex !== null
+              ? `${analysis.physical.aerialIndex}/100`
+              : MISSING_VALUE
+          }
           valueClassName="text-amber-300"
-          sublabel={`Jump ${a.jumpingReach}/20 · Head ${a.heading ?? MISSING_VALUE}/20`}
+          sublabel={`Jump ${readValidAttribute(a?.jumpingReach) ?? MISSING_VALUE}/20 · Head ${readValidAttribute(a?.heading) ?? MISSING_VALUE}/20`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />
         <KpiTile
@@ -141,7 +152,7 @@ export function EngineTab({
           }
           value={
             <>
-              {analysis.physical.durability.stamina}
+              {analysis.physical.durability.stamina ?? MISSING_VALUE}
               <span className="text-xs sm:text-sm font-normal text-slate-400"> / </span>
               {analysis.physical.durability.naturalFitness ?? MISSING_VALUE}
             </>
