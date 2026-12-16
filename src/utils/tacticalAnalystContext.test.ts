@@ -2,9 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyAnalystPlayerUpdates,
+  assemblePriorityBudgetedContext,
   buildConversationTranscript,
   buildLiveTacticalAnalystContext,
+  MAX_LIVE_ANALYST_CONTEXT_CHARS,
+  type PriorityContextBlock,
 } from './tacticalAnalystContext';
+import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybook';
+import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotes';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
 import { analyzePlayerCard } from './playerCardAnalysis';
 import { countSquadPool, MISSING_VALUE } from './squadViewHelpers';
@@ -2182,4 +2187,312 @@ test('R285: fixture congestion emits FM27_GUIDANCE_REGISTRY.doubleGameweekRotati
     'Verified KB grounding block must not mix coaching guideline directives',
   );
   assert.match(ctx.slice(guidelineIdx), /Double-Gameweek Rotation & Post-Match Rest Guideline/);
+});
+
+test('R286: assemblePriorityBudgetedContext applies graduated P3 soft-cap trimming before dropping and trims ai_research ahead of play_vs_instructions', () => {
+  // Case 1: ai_research is trimmed via renderToFit under softMaxChars while play_vs_instructions stays full.
+  const p0Text = 'P0 '.repeat(300).trim(); // ~899 chars
+  const p1Text = '[ACTIVE MANAGER PLAYBOOK: Pragmatic Low-Block Counter (Template)]';
+  const playVsFull = `=== PLAY VS INSTRUCTIONS: ${'alignment detail '.repeat(12).trim()}`;
+  const playVsCompact = 'Play vs Instructions: Aligned';
+  const researchFull = `=== AI RESEARCH: ${'meta benchmark '.repeat(40).trim()}`;
+
+  const blocksFitResearch: PriorityContextBlock[] = [
+    { id: 'club_snapshot', tier: 'P0', fullText: p0Text },
+    { id: 'personal_playbook', tier: 'P1', fullText: p1Text, compactText: 'Playbook compact' },
+    {
+      id: 'play_vs_instructions',
+      tier: 'P3',
+      fullText: playVsFull,
+      compactText: playVsCompact,
+    },
+    {
+      id: 'ai_research',
+      tier: 'P3',
+      fullText: researchFull,
+      renderToFit: (avail) => (avail > 180 ? researchFull.slice(0, avail).trimEnd() : ''),
+    },
+  ];
+
+  // softMaxChars allows P0 + P1 + full play_vs_instructions + ~250 chars of ai_research.
+  const softCap1 = p0Text.length + 2 + p1Text.length + 2 + playVsFull.length + 2 + 250;
+  const out1 = assemblePriorityBudgetedContext(blocksFitResearch, 15500, softCap1);
+  assert.ok(out1.length <= softCap1, `Expected <= ${softCap1}, got ${out1.length}`);
+  assert.ok(out1.includes(p1Text), 'P1 personal_playbook must survive soft cap untouched');
+  assert.ok(
+    out1.includes(playVsFull),
+    'play_vs_instructions must remain full when trimming ai_research satisfies softMaxChars',
+  );
+  assert.ok(out1.includes('=== AI RESEARCH:'), 'ai_research should shrink via renderToFit');
+  assert.ok(!out1.includes(researchFull), 'ai_research should be shorter than fullText');
+
+  // Case 2: Dropping ai_research is not enough, so P3 diagnostics compact instead of all being wiped.
+  const pressingFull = `=== PRESSING LEADERS: ${'pressing detail '.repeat(12).trim()}`;
+  const pressingCompact = 'Pressing: High intensity';
+  const blocksCompactP3: PriorityContextBlock[] = [
+    { id: 'club_snapshot', tier: 'P0', fullText: p0Text },
+    { id: 'personal_playbook', tier: 'P1', fullText: p1Text, compactText: 'Playbook compact' },
+    {
+      id: 'play_vs_instructions',
+      tier: 'P3',
+      fullText: playVsFull,
+      compactText: playVsCompact,
+    },
+    {
+      id: 'pressing_leaders',
+      tier: 'P3',
+      fullText: pressingFull,
+      compactText: pressingCompact,
+    },
+    {
+      id: 'ai_research',
+      tier: 'P3',
+      fullText: researchFull,
+      renderToFit: (avail) => (avail > 180 ? researchFull.slice(0, avail).trimEnd() : ''),
+    },
+  ];
+  const softCap2 =
+    p0Text.length + 2 + p1Text.length + 2 + playVsCompact.length + 2 + pressingCompact.length + 10;
+  const out2 = assemblePriorityBudgetedContext(blocksCompactP3, 15500, softCap2);
+  assert.ok(out2.length <= softCap2, `Expected <= ${softCap2}, got ${out2.length}`);
+  assert.ok(!out2.includes('=== AI RESEARCH:'), 'ai_research should drop before diagnostics drop');
+  assert.ok(
+    out2.includes(playVsCompact),
+    'play_vs_instructions should compact rather than drop when compact form fits softMaxChars',
+  );
+  assert.ok(
+    out2.includes(pressingCompact),
+    'pressing_leaders should compact rather than drop when compact form fits softMaxChars',
+  );
+
+  // Case 3: Only when compacted P3 blocks still exceed softMaxChars are P3 blocks dropped in reverse order,
+  // and P0/P1 blocks are never dropped for softMaxChars.
+  const softCap3 = p0Text.length + 2 + p1Text.length + 2 + playVsCompact.length + 2;
+  const out3 = assemblePriorityBudgetedContext(blocksCompactP3, 15500, softCap3);
+  assert.ok(out3.length <= softCap3, `Expected <= ${softCap3}, got ${out3.length}`);
+  assert.ok(out3.includes(p0Text), 'P0 block must never drop under softMaxChars');
+  assert.ok(out3.includes(p1Text), 'P1 block must never drop under softMaxChars');
+  assert.ok(
+    out3.includes(playVsCompact),
+    'Earlier P3 diagnostic survives when dropping later P3 fits',
+  );
+  assert.ok(
+    !out3.includes(pressingCompact),
+    'Later P3 diagnostic drops first when still over softMaxChars',
+  );
+});
+
+test('R286: buildLiveTacticalAnalystContext includes personal_playbook in empty-save branch and retains personal_playbook + shortlist_agent_quotes across 2-35 player squads', () => {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k: string) => store.get(k) ?? null,
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+
+  const prevGlobalDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const winObj = (globalThis as { window?: { localStorage?: Storage } }).window;
+  const prevWindowDesc = winObj
+    ? Object.getOwnPropertyDescriptor(winObj, 'localStorage')
+    : undefined;
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+  if (winObj) {
+    Object.defineProperty(winObj, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  try {
+    // Select non-default Pragmatic Low-Block Counter (4-4-2) playbook and log an FM27 agent quote.
+    mockStorage.setItem(
+      PERSONAL_PLAYBOOK_STORAGE_KEY,
+      JSON.stringify({ activePlaybookId: 'pragmatic-counter', customPlaybooks: [] }),
+    );
+    mockStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '90001': {
+          targetUid: 90001,
+          interest: 'interested',
+          dealType: 'free',
+          quotedWagePw: 650,
+          quotedFee: 0,
+          notes: 'Keen to join on Bosman',
+          updatedAt: '2027-09-15',
+        },
+      }),
+    );
+
+    // 1. Empty-save branch (0 players, no hydratedFmSave) still includes active personal_playbook.
+    const emptyCtx = buildLiveTacticalAnalystContext({
+      clubName: '--',
+      managerName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+      userQuery: 'How should I set up my 4-4-2 mid-block?',
+    });
+    assert.ok(emptyCtx.includes('AWAITING .FM SAVE OR EXPORT IMPORT'));
+    assert.ok(
+      emptyCtx.includes('[ACTIVE MANAGER PLAYBOOK: Pragmatic Low-Block Counter'),
+      'Empty-save branch must include active personal_playbook',
+    );
+    assert.ok(emptyCtx.includes('Preferred Shape: 4-4-2'));
+    assert.ok(emptyCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
+
+    // 2. Squad-size sweep: 2, 5, 8, 11, 18, 26, and 35 players (minimal & hydrated).
+    const positions = [
+      'GK',
+      'D (R)',
+      'D (C)',
+      'D (L)',
+      'DM',
+      'M (C)',
+      'AM (R)',
+      'AM (L)',
+      'ST (C)',
+    ];
+    const buildSquad = (count: number): PlayerRecord[] =>
+      Array.from({ length: count }, (_, idx) => {
+        const base = samplePlayers[idx % samplePlayers.length];
+        return {
+          ...base,
+          id: `sweep-p-${idx + 1}`,
+          number: idx + 1,
+          name: `Squad Player ${idx + 1}`,
+          position: idx === 0 ? 'GK' : positions[(idx % (positions.length - 1)) + 1],
+          age: 19 + (idx % 12),
+          wagePw: 350 + idx * 25,
+          status: idx < 11 ? 'Starter' : idx < 22 ? 'Rotation' : 'Youth',
+        };
+      });
+
+    const shortlistTarget = {
+      uid: 90001,
+      name: 'Joren De Vos',
+      primaryPosition: 'ST (C)',
+      age: 22,
+      club: 'KSC Lokeren',
+      wagePw: 400,
+      transferValue: 'Free',
+      ability: 3.5,
+      potential: 4.5,
+      attributes: {
+        pace: 15,
+        acceleration: 14,
+        stamina: 14,
+        jumpingReach: 13,
+        finishing: 14,
+        workRate: 14,
+      },
+    };
+
+    const squadSizes = [2, 5, 8, 11, 18, 26, 35];
+    for (const size of squadSizes) {
+      const squad = buildSquad(size);
+
+      // Minimal (no hydratedFmSave)
+      const minimalCtx = buildLiveTacticalAnalystContext({
+        clubName: 'KVV Zelzate',
+        managerName: 'Alex Manager',
+        saveDate: '15/09/2027',
+        nextFixture: '18/09/2027 vs Knokke (H)',
+        leagueStandingSub: '#4 of 16',
+        wageSpend: '£8,500 / £10,000 p/w',
+        balance: '£200K',
+        players: squad,
+        matches: sampleMatches,
+        hydratedFmSave: null,
+        activeShape: '4-4-2',
+      });
+      assert.ok(
+        minimalCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+        `Minimal ${size}-player context exceeded ${MAX_LIVE_ANALYST_CONTEXT_CHARS} chars (${minimalCtx.length})`,
+      );
+      assert.ok(
+        minimalCtx.includes('[ACTIVE MANAGER PLAYBOOK: Pragmatic Low-Block Counter'),
+        `Minimal ${size}-player context dropped personal_playbook`,
+      );
+
+      // Hydrated (with shortlist + logged agent quote + save metadata)
+      const hydratedCtx = buildLiveTacticalAnalystContext({
+        clubName: 'KVV Zelzate',
+        managerName: 'Alex Manager',
+        saveDate: '15/09/2027',
+        nextFixture: '18/09/2027 vs Knokke (H)',
+        leagueStandingSub: '#4 of 16',
+        wageSpend: '£8,500 / £10,000 p/w',
+        balance: '£200K',
+        players: squad,
+        matches: sampleMatches,
+        activeShape: '4-4-2',
+        hydratedFmSave: {
+          saveDateLabel: '15/09/2027',
+          balanceLabel: '£200K',
+          wageComplianceLabel: '£8,500 / £10,000 p/w',
+          decodedPayload: {
+            meta: {
+              clubName: 'KVV Zelzate',
+              managerName: 'Alex Manager',
+              gameDateDmy: '15/09/2027',
+              gameDateIso: '2027-09-15',
+              saveName: `sweep-${size}.fm`,
+              build: '27.2.1+2536568',
+            },
+            players: [],
+            staff: [],
+            playedMatches: [],
+            upcomingFixtures: [],
+            recruitmentTargets: [shortlistTarget],
+          },
+        } as never,
+      });
+      assert.ok(
+        hydratedCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+        `Hydrated ${size}-player context exceeded ${MAX_LIVE_ANALYST_CONTEXT_CHARS} chars (${hydratedCtx.length})`,
+      );
+      assert.ok(
+        hydratedCtx.includes('[ACTIVE MANAGER PLAYBOOK: Pragmatic Low-Block Counter'),
+        `Hydrated ${size}-player context dropped personal_playbook`,
+      );
+      assert.ok(
+        hydratedCtx.includes('[VERIFIED FM27 AGENT QUOTES LOGGED BY MANAGER]'),
+        `Hydrated ${size}-player context dropped shortlist_agent_quotes`,
+      );
+    }
+  } finally {
+    if (prevGlobalDesc) {
+      Object.defineProperty(globalThis, 'localStorage', prevGlobalDesc);
+    } else {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    }
+    if (winObj) {
+      if (prevWindowDesc) {
+        Object.defineProperty(winObj, 'localStorage', prevWindowDesc);
+      } else {
+        delete winObj.localStorage;
+      }
+    }
+  }
 });

@@ -284,18 +284,34 @@ export function assemblePriorityBudgetedContext(
       .filter((txt): txt is string => Boolean(txt && txt.length > 0))
       .join('\n\n');
 
-  // P3 appendices (FM-Arena meta research) are optional. When the soft mobile envelope is set and the
-  // payload exceeds it, drop them before anything that carries UI-parity squad data.
+  // P3 appendices (live diagnostics & FM-Arena research) are optional under the soft mobile envelope.
+  // Trim them gradually in reverse order (fit/compact before dropping) so higher-priority diagnostics
+  // survive whenever compaction fits within `softMaxChars` and P0/P1/P2 blocks are never sacrificed.
   const finalize = (): string => {
-    const assembled = scrubRawCaPaTokens(joinCurrent());
-    if (softMaxChars && assembled.length > softMaxChars) {
-      const p3Blocks = nonEmpty.filter((b) => b.tier === 'P3');
-      if (p3Blocks.length > 0) {
-        for (const b of p3Blocks) activeText.set(b.id, null);
-        return scrubRawCaPaTokens(joinCurrent());
+    if (softMaxChars && measureCurrent() > softMaxChars) {
+      for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > softMaxChars; i--) {
+        const b = nonEmpty[i];
+        if (b.tier !== 'P3') continue;
+        const currentTxt = activeText.get(b.id);
+        if (!currentTxt) continue;
+        const avail = softMaxChars - (measureCurrent() - currentTxt.length);
+        if (b.renderToFit && avail > 180) {
+          const fitted = b.renderToFit(avail);
+          activeText.set(b.id, fitted.length > 0 ? fitted : null);
+        } else if (b.compactText && b.compactText.length < currentTxt.length) {
+          activeText.set(b.id, b.compactText);
+        } else {
+          activeText.set(b.id, null);
+        }
+      }
+      for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > softMaxChars; i--) {
+        const b = nonEmpty[i];
+        if (b.tier !== 'P3') continue;
+        if (!activeText.get(b.id)) continue;
+        activeText.set(b.id, null);
       }
     }
-    return assembled;
+    return scrubRawCaPaTokens(joinCurrent());
   };
 
   if (measureCurrent() <= maxChars) {
@@ -509,6 +525,13 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       tier: 'P0',
       fullText:
         '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
+    });
+    const activePlaybook = getActivePlaybook();
+    blocks.push({
+      id: 'personal_playbook',
+      tier: 'P1',
+      fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
+      compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
     });
     if (state.userQuery && state.userQuery.trim().length > 0) {
       const emptySaveKnowledgeBlock = buildKnowledgeGroundingContextBlock({
@@ -2040,24 +2063,24 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     });
   }
 
-  // Active Manager Playbook (R140): injects the user's selected template or custom
-  // tactical philosophy & club aims into every live AI Analyst conversation.
+  // Active Manager Playbook (R140 / R286): promoted to P1 so the user's selected template
+  // or custom tactical philosophy & club aims are never dropped under the 10k soft cap.
   const activePlaybook = getActivePlaybook();
   blocks.push({
     id: 'personal_playbook',
-    tier: 'P3',
+    tier: 'P1',
     fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
     compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
   });
 
-  // Verified FM27 Agent Quotes (R142): 0 chars when empty; injects manager-logged
-  // interest, deal type, and quoted wage/fee for shortlisted targets into Analyst context.
+  // Verified FM27 Agent Quotes (R142 / R286): 0 chars when empty; promoted to P1 so
+  // manager-logged interest, deal type, and quoted wage/fee survive the 10k soft cap.
   const storedAgentQuotes = readShortlistAgentQuotes();
   const agentQuotesBlock = formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 650);
   if (agentQuotesBlock) {
     blocks.push({
       id: 'shortlist_agent_quotes',
-      tier: 'P3',
+      tier: 'P1',
       fullText: agentQuotesBlock,
       compactText:
         formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 260) || undefined,
