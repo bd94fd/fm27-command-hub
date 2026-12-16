@@ -1,8 +1,15 @@
-# Production 2-Stage Dockerfile for FM27 Command Hub
+# Production 3-Stage Dockerfile for FM27 Command Hub
 # Uses Debian slim (glibc) for full Vite 8 / Rolldown, tsx, and native Python 3.14 fmsave 0.18.6 decoding
 FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-bin
 
-# Stage 1: Build Frontend & Prune Dev Dependencies
+# Stage 1: Production Dependencies (Cached on lockfile changes only)
+FROM node:26-slim AS prod-deps
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --legacy-peer-deps
+
+# Stage 2: Build Frontend Bundle
 FROM node:26-slim AS builder
 WORKDIR /app
 
@@ -11,9 +18,8 @@ RUN npm ci --legacy-peer-deps
 
 COPY . .
 RUN npm run build
-RUN npm prune --omit=dev
 
-# Stage 2: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.6)
+# Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.6)
 FROM node:26-slim AS runtime
 WORKDIR /app
 
@@ -28,7 +34,7 @@ RUN mkdir -p /opt/uv-python && \
     rm -rf /root/.cache/uv
 
 COPY --from=builder --chown=node:node /app/package.json /app/package-lock.json ./
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/src ./src

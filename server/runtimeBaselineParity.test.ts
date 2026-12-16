@@ -208,3 +208,92 @@ test('vercel.json restricts automatic Git deployments to main only', () => {
     'vercel.json must disable automatic Vercel deployments on non-main branches and keep main enabled',
   );
 });
+
+test('Dockerfile caches prod-deps separately and keeps frontend packages and vite out of production dependencies', () => {
+  const dockerfile = read('Dockerfile');
+  assert.match(
+    dockerfile,
+    /^FROM\s+node:26-slim\s+AS\s+prod-deps$/m,
+    'Dockerfile must define a node:26-slim prod-deps stage',
+  );
+  assert.match(
+    dockerfile,
+    /^FROM\s+node:26-slim\s+AS\s+builder$/m,
+    'Dockerfile must define a node:26-slim builder stage',
+  );
+  assert.match(
+    dockerfile,
+    /^FROM\s+node:26-slim\s+AS\s+runtime$/m,
+    'Dockerfile must define a node:26-slim runtime stage',
+  );
+  assert.match(
+    dockerfile,
+    /RUN\s+npm\s+ci\s+--omit=dev\s+--legacy-peer-deps/,
+    'Dockerfile prod-deps stage must install production dependencies with npm ci --omit=dev --legacy-peer-deps',
+  );
+  assert.doesNotMatch(
+    dockerfile,
+    /npm\s+prune/,
+    'Dockerfile must not run uncached npm prune after copying source files',
+  );
+  assert.match(
+    dockerfile,
+    /COPY\s+--from=prod-deps\s+--chown=node:node\s+\/app\/node_modules\s+\.\/node_modules/,
+    'Dockerfile runtime stage must copy /app/node_modules from prod-deps',
+  );
+
+  const packageJson = JSON.parse(read('package.json')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const deps = Object.keys(packageJson.dependencies ?? {}).sort();
+  const devDeps = new Set(Object.keys(packageJson.devDependencies ?? {}));
+
+  assert.deepEqual(deps, [
+    '@google/genai',
+    '@opentelemetry/api-logs',
+    '@opentelemetry/exporter-logs-otlp-http',
+    '@opentelemetry/resources',
+    '@opentelemetry/sdk-logs',
+    '@posthog/ai',
+    '@sentry/node',
+    'compression',
+    'dotenv',
+    'express',
+    'helmet',
+    'posthog-node',
+    'tsx',
+  ]);
+
+  const frontendAndBuildPackages = [
+    '@fontsource-variable/jetbrains-mono',
+    '@fontsource-variable/outfit',
+    '@fontsource-variable/plus-jakarta-sans',
+    '@sentry/react',
+    '@tailwindcss/vite',
+    '@vercel/speed-insights',
+    '@vitejs/plugin-react',
+    'lucide-react',
+    'posthog-js',
+    'react',
+    'react-dom',
+    'virtua',
+    'vite',
+    'vite-plugin-pwa',
+  ];
+  for (const pkg of frontendAndBuildPackages) {
+    assert.ok(devDeps.has(pkg), `package.json devDependencies must include ${pkg}`);
+  }
+
+  const serverSrc = read('server.ts');
+  assert.doesNotMatch(
+    serverSrc,
+    /^import\s+[^\n]*from\s+['"]vite['"]/m,
+    'server.ts must not statically import vite at top level',
+  );
+  assert.match(
+    serverSrc,
+    /await\s+import\(['"]vite['"]\)/,
+    'server.ts must dynamically import vite inside the non-production branch',
+  );
+});
