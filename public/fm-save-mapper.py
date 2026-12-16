@@ -46,10 +46,15 @@ try:
     import fm_layout_patcher as _layout_patcher
 
     _layout_patcher.apply_fmsave_runtime_patches()
-except Exception:
+except (ImportError, AttributeError):
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=58"
+try:
+    import fm_fmsave_adapter as _fmsave_adapter
+except (ImportError, AttributeError):
+    _fmsave_adapter = None  # type: ignore[assignment]
+
+MAPPER_CACHE_BUSTER = "?v=59"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -59,16 +64,8 @@ _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
 
 def _fm27_verified_builds() -> tuple[str, ...]:
     """Return FM27 builds with verified training intensity and secondary facility grades."""
-    try:
-        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD
-
-        builds = tuple(
-            b for b in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD) if isinstance(b, str) and b
-        )
-        if builds:
-            return builds
-    except Exception:
-        pass
+    if _fmsave_adapter is not None:
+        return _fmsave_adapter.fm27_verified_builds()
     return _FALLBACK_FM27_VERIFIED_BUILDS
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
@@ -619,7 +616,7 @@ def _int(val: Any, default: int | None = None) -> int | None:
         return default
     try:
         return int(val)
-    except Exception:
+    except (TypeError, ValueError):
         return default
 
 
@@ -628,7 +625,7 @@ def _float(val: Any, default: float | None = None) -> float | None:
         return default
     try:
         return float(val)
-    except Exception:
+    except (TypeError, ValueError):
         return default
 
 
@@ -738,7 +735,7 @@ def _get_attr(obj: Any, attr_name: str, default: Any = None) -> Any:
         if callable(val):
             val = val()
         return val if val is not None else default
-    except Exception:
+    except (AttributeError, TypeError, ValueError, KeyError):
         return default
 
 
@@ -811,7 +808,7 @@ def _get_non_strict_kwargs(fn: Any) -> dict[str, Any]:
     """Inspect callable signature for any non-strict / bypass-checks parameters."""
     try:
         sig = inspect.signature(fn)
-    except Exception:
+    except (TypeError, ValueError):
         return {}
     supported: dict[str, Any] = {}
     for param_name, param in sig.parameters.items():
@@ -851,6 +848,7 @@ def _safe_call(fn: Any, label: str = "section", default: Any = ()):
                         _record_warning(f"{label}: {msg}")
                 return result if result is not None else default
             except Exception as retry_exc:  # noqa: BLE001
+                _record_warning(f"Section '{label}' retry failed ({type(retry_exc).__name__})")
                 exc = retry_exc
         if label in ("tactics", "selections", "set_pieces") and _is_reader_check_error(exc):
             if not _STATE.get("tactics_man_note_recorded"):
@@ -1155,7 +1153,7 @@ def _extract_traits(p: Any) -> list[str]:
             lbl = _label(t)
             if lbl and lbl not in out:
                 out.append(lbl)
-    except Exception:
+    except (TypeError, ValueError, AttributeError):
         pass
     return out
 
@@ -1201,7 +1199,7 @@ def _exit_game_db_borrow() -> None:
     if cm is not None:
         try:
             cm.__exit__(None, None, None)
-        except Exception:
+        except (OSError, RuntimeError, ValueError, AttributeError):
             pass
         _STATE["game_db_cm"] = None
 
@@ -1250,7 +1248,7 @@ def step_close() -> None:
     if save is not None:
         try:
             save.close()
-        except Exception:
+        except (OSError, RuntimeError, ValueError, AttributeError):
             pass
     _STATE["save"] = None
     _STATE["meta"] = None
@@ -1404,8 +1402,8 @@ def _open_table_stream(
             scoped_table = fn(**native_kwargs)
             if scoped_table is not None:
                 return (scoped_table, None, True)
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_fast_fallback("scoped_table_native", exc)
 
     base_table = _safe_call(fn, method_name, default=None)
     if base_table is None:
@@ -1420,8 +1418,8 @@ def _open_table_stream(
                     scoped_view = where_fn(**where_kwargs)
                     if scoped_view is not None and hasattr(scoped_view, "__iter__"):
                         return (scoped_view, base_table, True)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _record_fast_fallback("scoped_table_where", exc)
 
     return (base_table, None, False)
 
@@ -1431,8 +1429,8 @@ def _open_save_non_strict(path: str) -> Any:
     if _layout_patcher is not None:
         try:
             _layout_patcher.apply_fmsave_runtime_patches()
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_warning(f"layout_patcher_apply: {type(exc).__name__}")
     open_kwargs = _get_non_strict_kwargs(fmsave.open)
     comp_kw = _inspect_supported_kwargs(
         fmsave.open, {"competition_names": FM_COMPETITION_DB_ID_NAMES}
@@ -1478,8 +1476,8 @@ def _build_patch_compatibility(
             return _layout_patcher.build_patch_compatibility_summary(
                 build_str, extracted, layout_base or _STATE.get("layout_base_override")
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_warning(f"patch_compat_summary: {type(exc).__name__}")
     normalized = str(build_str or "unknown")
     return {
         "detectedBuild": normalized,
@@ -1507,7 +1505,8 @@ def _extract_captaincy(
         return None
     try:
         rows = captaincy_fn() or ()
-    except Exception:
+    except Exception as exc:
+        _record_warning(f"captaincy: {type(exc).__name__}")
         return None
     name_map = player_name_by_uid or {}
     for item in rows:
@@ -1576,8 +1575,8 @@ def _append_club_loan_offers(
             })
             if len(active_offers_out) >= 20:
                 break
-    except Exception:
-        pass
+    except Exception as exc:
+        _record_warning(f"loan_offers: {type(exc).__name__}")
     return active_offers_out
 
 
@@ -1605,15 +1604,15 @@ def step_open(
     if _layout_patcher is not None:
         try:
             _layout_patcher.reset_patch_telemetry()
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_warning(f"layout_patcher_reset: {type(exc).__name__}")
         if build_str.startswith("27."):
             try:
                 _layout_patcher.register_dynamic_fm27_build(
                     build_str, _STATE.get("layout_base_override")
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"layout_patcher_register: {type(exc).__name__}")
 
     # Enter ONE shared game_db section borrow across Steps 2-3 (incl. Group 4 & division benchmarks)
     ctx = getattr(save, "_context", None)
@@ -1622,8 +1621,9 @@ def step_open(
             cm = ctx.section("game_db")
             cm.__enter__()
             _STATE["game_db_cm"] = cm
-        except Exception:
+        except Exception as exc:
             _STATE["game_db_cm"] = None
+            _record_fast_fallback("game_db_pin", exc)
 
     managed = []
     try:
@@ -1710,8 +1710,8 @@ def step_open(
                     cname = FM_COMPETITION_DB_ID_NAMES[db_id]
             if cname:
                 comp_map[cid] = str(cname)
-    except Exception:
-        pass
+    except Exception as exc:
+        _record_warning(f"competitions_index: {type(exc).__name__}")
     _STATE["comp_name_by_id"] = comp_map
 
     game_date = getattr(info, "game_date", None)
@@ -1752,7 +1752,7 @@ def step_open(
         for nm in names:
             try:
                 val = getattr(obj, nm, None)
-            except Exception:
+            except (AttributeError, TypeError, ValueError):
                 val = None
             if val is not None and val != "" and val != [] and val != {}:
                 return nm, val
@@ -1805,7 +1805,7 @@ def step_open(
             return
         try:
             items = list(raw_items) if not isinstance(raw_items, (str, bytes, dict)) else ([raw_items] if isinstance(raw_items, dict) else [])
-        except Exception:
+        except TypeError:
             items = []
         for idx_obj, item in enumerate(items[:16]):
             if isinstance(item, dict):
@@ -1832,7 +1832,7 @@ def step_open(
             return
         try:
             items = list(raw_items) if not isinstance(raw_items, (str, bytes, dict)) else ([raw_items] if isinstance(raw_items, dict) else [])
-        except Exception:
+        except TypeError:
             items = []
         for idx_pr, item in enumerate(items[:20]):
             if isinstance(item, dict):
@@ -1895,8 +1895,8 @@ def step_open(
                     board_raw = scoped_rows[0]
                 elif "supporter" in tbl_nm and scoped_rows and supp_raw is None:
                     supp_raw = scoped_rows[0]
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"board_supporter_{tbl_nm}: {type(exc).__name__}")
 
     # R163: save.player_promises() triggers ctx.player_records() (~16s cold scan); defer execution
     # to the end of step_players() after player_records is already warm so step_open returns
@@ -1942,8 +1942,8 @@ def step_open(
                 })
                 if len(board_objectives_out) >= 16:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_warning(f"competition_objectives: {type(exc).__name__}")
 
     # fmsave 0.17.0+: submitted player contract renewals
     pending_renewals_out: list[dict[str, Any]] = []
@@ -1971,7 +1971,8 @@ def step_open(
                 })
                 if len(pending_renewals_out) >= 20:
                     break
-        except Exception:
+        except Exception as exc:
+            _record_warning(f"pending_renewals: {type(exc).__name__}")
             pending_renewals_out = []
 
     # fmsave 0.17.0+: saved agent discussions about player contract renewals
@@ -1999,7 +2000,8 @@ def step_open(
                 })
                 if len(agent_discussions_out) >= 20:
                     break
-        except Exception:
+        except Exception as exc:
+            _record_warning(f"agent_discussions: {type(exc).__name__}")
             agent_discussions_out = []
 
     # fmsave 0.15.0+: typed board_requests() for managed clubs
@@ -2035,8 +2037,8 @@ def step_open(
                 })
                 if len(board_requests_out) >= 16:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            _record_warning(f"board_requests: {type(exc).__name__}")
 
     # fmsave 0.15.0+: active transfer_offers() involving managed club (graceful skip on unsupported transfer_man layouts)
     active_offers_out: list[dict[str, Any]] = []
@@ -2080,7 +2082,8 @@ def step_open(
                 })
                 if len(active_offers_out) >= 20:
                     break
-        except Exception:
+        except Exception as exc:
+            _record_warning(f"transfer_offers: {type(exc).__name__}")
             active_offers_out = []
 
     # fmsave 0.16.0+ / 0.18.0: active loan_offers() involving managed club (fees + wage %)
@@ -2207,7 +2210,7 @@ def _is_player_on_trial(
             try:
                 if end_dt < game_date:
                     return False
-            except Exception:
+            except TypeError:
                 pass
         return True
     if start_dt is not None and end_dt is not None:
@@ -2215,7 +2218,7 @@ def _is_player_on_trial(
             span_days = (end_dt - start_dt).days
             if 0 < span_days <= 60:
                 return True
-        except Exception:
+        except (TypeError, AttributeError):
             pass
     return False
 
@@ -2727,12 +2730,13 @@ def _extract_structured_suspensions(
 
         try:
             _scan_iter(primary_iter)
-        except Exception:
+        except Exception as exc:
+            _record_fast_fallback("fixtures_primary_scan", exc)
             if fallback_table is not None and not timed_out:
                 try:
                     _scan_iter(fallback_table)
-                except Exception:
-                    pass
+                except Exception as fb_exc:
+                    _record_warning(f"fixtures_fallback_scan: {type(fb_exc).__name__}")
         else:
             if (
                 used_scoped
@@ -2743,8 +2747,8 @@ def _extract_structured_suspensions(
             ):
                 try:
                     _scan_iter(fallback_table)
-                except Exception:
-                    pass
+                except Exception as fb_exc:
+                    _record_warning(f"fixtures_fallback_scan: {type(fb_exc).__name__}")
 
     return results, timed_out
 
@@ -2809,63 +2813,16 @@ def _compute_division_benchmarks(
     clubs_seen: set[int] = set()
 
     def _iter_division_players() -> Any:
-        ctx = getattr(save, "_context", None)
-        if ctx is not None:
-            try:
-                from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
-                from fmsave._save import GAME_DB_SECTION
-                from fmsave.readers.player_scan import window_end
-                from fmsave.readers.players import build_player_decoder
-
-                save_info = ctx.info
-                clock = save_info.game_date
-                if clock is not None:
-                    game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
-                    with ctx.section(GAME_DB_SECTION) as game_db:
-                        ci = ctx.club_index()
-                        div_team_ids: set[int] = set()
-                        for tid, entry in ci.team_to_club.items():
-                            if entry and entry[0] in target_clubs:
-                                div_team_ids.add(tid)
-                        if div_team_ids:
-                            pr = ctx.player_records()
-                            np = ctx.name_pools()
-                            layout = pr.layout
-                            team_off = layout.team_id_offset
-                            u32_unpack = struct.Struct("<I").unpack_from
-                            person_layout = find_layout(
-                                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-                            ).layout
-                            contract_layout = find_layout(
-                                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-                            ).layout
-                            decoder = build_player_decoder(
-                                layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
-                            )
-                            offsets = pr.record_offsets
-                            ambiguous = pr.ambiguous_positions
-                            db_len = len(game_db)
-                            last_pos = len(offsets) - 1
-                            matched: list[Any] = []
-                            for pos, off in enumerate(offsets):
-                                if pos in ambiguous:
-                                    continue
-                                if u32_unpack(game_db, off + team_off)[0] not in div_team_ids:
-                                    continue
-                                if (len(matched) & 127) == 0 and (time.monotonic() - t0) >= DIVISION_BENCHMARK_BUDGET_SEC:
-                                    break
-                                p_obj, _ = decoder.decode(
-                                    game_db,
-                                    off,
-                                    window_end(pr, pos, db_len),
-                                    is_last_record=(pos == last_pos),
-                                    next_record_ambiguous=(pos + 1) in ambiguous,
-                                    suspension_entries=(),
-                                )
-                                matched.append(p_obj)
-                            return matched
-            except Exception:
-                pass
+        if _fmsave_adapter is not None:
+            fast_players = _fmsave_adapter.iter_division_players_fast(
+                save,
+                target_clubs,
+                budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
+                started_at=t0,
+                record_fallback=_record_fast_fallback,
+            )
+            if fast_players is not None:
+                return fast_players
         return save.players()
 
     try:
@@ -2957,7 +2914,8 @@ def _extract_typed_competition_rules(
     if hasattr(raw, "where") and comp_id is not None:
         try:
             rows = list(raw.where(competition_id=comp_id))
-        except Exception:
+        except Exception as exc:
+            _record_fast_fallback("league_rules_where", exc)
             rows = []
     if not rows:
         if isinstance(raw, (list, tuple)) or (hasattr(raw, "__iter__") and not isinstance(raw, (str, bytes, dict))):
@@ -2971,8 +2929,8 @@ def _extract_typed_competition_rules(
                         break
                     if not rows:
                         rows.append(row)
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"league_rules_scan: {type(exc).__name__}")
         else:
             rows = [raw]
 
@@ -3063,434 +3021,24 @@ def _locate_club_suspensions_fast(
     layout: Any,
 ) -> dict[int, tuple[Any, ...]]:
     """Scan suspensions ONLY inside our club's ~47 player byte windows instead of all 342 MB."""
-    from fmsave._scan import decode_date
-    from fmsave.models.suspensions import SuspensionScope
-    from fmsave.readers.suspensions import (
-        SuspensionEntry,
-        _european_pattern,
-        _parent_search,
-        _suspension_search,
-    )
-
-    if not matching_positions:
+    if _fmsave_adapter is None:
         return {}
-
-    search = _suspension_search(layout)
-    offsets = player_records.record_offsets
-    n_offsets = len(offsets)
-    db_len = len(game_db)
-    scope_for_code = search.scope_by_code.get
-    unknown_scope = SuspensionScope.UNKNOWN
-    owner_back = search.owner_back_offset
-    entries_by_pos: dict[int, list[tuple[int, SuspensionEntry]]] = {}
-
-    parent_pattern, core_signature = _parent_search(layout)
-    prefix_bytes = len(layout.parent_prefix)
-    header_bytes = prefix_bytes + 1
-    euro_pattern = _european_pattern(layout) if layout.european_signature else None
-    euro_prefix_len = len(layout.parent_prefix) + 1
-    euro_entry_len = layout.entry_core_bytes + len(layout.null_suffix)
-
-    for pos in matching_positions:
-        win_start = max(0, offsets[pos] - owner_back)
-        win_end = (
-            offsets[pos + 1] - owner_back
-            if pos + 1 < n_offsets
-            else db_len
-        )
-        if win_end <= win_start:
-            continue
-
-        found: list[tuple[int, SuspensionEntry]] = []
-
-        # 1. Standalone null-suffix entries inside this player's window
-        cur = win_start + search.pattern_offset
-        while cur < win_end:
-            m = search.pattern.search(game_db, cur, win_end)
-            if m is None:
-                break
-            entry_offset = m.start() - search.pattern_offset
-            cur = m.start() + 1
-            if entry_offset < win_start or entry_offset + search.fields_struct.size > win_end:
-                continue
-            field_values = search.fields_struct.unpack_from(game_db, entry_offset)
-            scope_id = field_values[search.scope_id_index]
-            if not search.scope_id_lower_bound < scope_id < search.scope_id_upper_bound:
-                continue
-            issued = decode_date(game_db, entry_offset + search.issued_date_offset)
-            if issued is None:
-                continue
-            scope_code = field_values[search.scope_code_index]
-            found.append((
-                entry_offset,
-                SuspensionEntry(
-                    scope_for_code(scope_code, unknown_scope),
-                    scope_code,
-                    scope_id,
-                    issued,
-                    field_values[search.e7_index],
-                ),
-            ))
-
-        # 2. Counted attached entries inside this player's window
-        attached_offsets: set[int] = set()
-        m_par = parent_pattern.search(game_db, win_start, win_end)
-        while m_par is not None:
-            parent_at = m_par.start()
-            m_par = parent_pattern.search(game_db, parent_at + 1, win_end)
-            cursor = parent_at + header_bytes
-            count = game_db[parent_at + prefix_bytes]
-            if not count:
-                continue
-            pending: list[tuple[int, SuspensionEntry]] = []
-            ok = True
-            for _ in range(count):
-                if cursor + max(layout.entry_core_bytes, search.fields_struct.size) > win_end:
-                    ok = False
-                    break
-                if any(game_db[cursor + off] != val for off, val in core_signature):
-                    ok = False
-                    break
-                values = search.fields_struct.unpack_from(game_db, cursor)
-                scope_id = values[search.scope_id_index]
-                issued = decode_date(game_db, cursor + search.issued_date_offset)
-                if issued is None or not search.scope_id_lower_bound < scope_id < search.scope_id_upper_bound:
-                    ok = False
-                    break
-                suffix_at = cursor + layout.entry_core_bytes
-                null_end = suffix_at + len(layout.null_suffix)
-                linked = False
-                if null_end <= win_end and game_db[suffix_at:null_end] == layout.null_suffix:
-                    next_cursor = null_end
-                elif (
-                    cursor + layout.linked_entry_bytes <= win_end
-                    and all(game_db[cursor + off] == val for off, val in layout.linked_signature)
-                    and game_db[cursor + layout.linked_flag_offset] in layout.linked_flag_values
-                    and decode_date(game_db, cursor + layout.linked_date_offset) is not None
-                ):
-                    next_cursor = cursor + layout.linked_entry_bytes
-                    linked = True
-                else:
-                    ok = False
-                    break
-                if linked:
-                    scope_code = values[search.scope_code_index]
-                    pending.append((
-                        cursor,
-                        SuspensionEntry(
-                            scope_for_code(scope_code, unknown_scope),
-                            scope_code,
-                            scope_id,
-                            issued,
-                            values[search.e7_index],
-                        ),
-                    ))
-                cursor = next_cursor
-            if ok and pending:
-                for entry_off, entry in pending:
-                    if entry_off not in attached_offsets:
-                        attached_offsets.add(entry_off)
-                        found.append((entry_off, entry))
-
-        # 3. Singleton European entries inside this player's window
-        if euro_pattern is not None:
-            for m_eu in euro_pattern.finditer(game_db, win_start, win_end):
-                entry_offset = m_eu.start() + euro_prefix_len
-                if entry_offset + euro_entry_len > win_end:
-                    continue
-                issued = decode_date(game_db, entry_offset + search.issued_date_offset)
-                if issued is None:
-                    continue
-                fields = search.fields_struct.unpack_from(game_db, entry_offset)
-                found.append((
-                    entry_offset,
-                    SuspensionEntry(
-                        SuspensionScope.EUROPE,
-                        fields[search.scope_code_index],
-                        None,
-                        issued,
-                        fields[search.e7_index],
-                    ),
-                ))
-
-        if found:
-            found.sort(key=lambda item: item[0])
-            entries_by_pos[pos] = found
-
-    return {
-        pos: tuple(entry for _, entry in items)
-        for pos, items in entries_by_pos.items()
-    }
+    return _fmsave_adapter.locate_club_suspensions_fast(
+        game_db, player_records, matching_positions, layout
+    )
 
 
 def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | None:
-    """Club-scoped direct player decoder: prefilters player_records by 4-byte stored team_id
-    and decodes ONLY our ~47 managed club players (+ their suspensions & history selectors)
-    instead of decoding 160,000+ global players. Caches the club-scoped Table in context so
-    tactics/selections/mentoring resolve squad names in 0ms without triggering global players()."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-scoped direct player decoder delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._layouts import (
-            ContractLayout,
-            PersonBlockLayout,
-            SuspensionLayout,
-            find_layout,
-        )
-        from fmsave._save import (
-            GAME_DB_SECTION,
-            HISTORY_SELECTORS_CACHE_KEY,
-            OMITTED_HISTORY_SELECTORS_CACHE_KEY,
-            PLAYERS_TABLE_CACHE_KEY,
-        )
-        from fmsave.models.players import Player
-        from fmsave.readers.player_scan import window_end
-        from fmsave.readers.players import build_player_decoder
-        from fmsave.readers.season_history import find_history_layout, history_selector
-        from fmsave.readers.suspensions import named_entries
-        from fmsave.table import Table
-
-        save_info = ctx.info
-        clock = save_info.game_date
-        if clock is None:
-            return None
-        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
-
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            club_index = ctx.club_index()
-            club_team_ids = _resolve_club_team_ids(club_index, club_uid)
-            _STATE["club_team_ids"] = club_team_ids
-            if not club_team_ids:
-                return None
-
-            player_records = ctx.player_records()
-            name_pools = ctx.name_pools()
-            layout = player_records.layout
-            record_offsets = player_records.record_offsets
-            ambiguous_positions = player_records.ambiguous_positions
-            team_off = layout.team_id_offset
-            u32_unpack = struct.Struct("<I").unpack_from
-
-            matching_positions: list[int] = []
-            for pos, off in enumerate(record_offsets):
-                if pos in ambiguous_positions:
-                    continue
-                if u32_unpack(game_db, off + team_off)[0] in club_team_ids:
-                    matching_positions.append(pos)
-
-            if not matching_positions:
-                return None
-
-            person_layout = find_layout(
-                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            contract_layout = find_layout(
-                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            player_decoder_kwargs: dict[str, Any] = {}
-            try:
-                decoder_params = inspect.signature(build_player_decoder).parameters
-                if "has_individual_training" in decoder_params:
-                    player_decoder_kwargs["has_individual_training"] = (
-                        save_info.game == "FM27" and game_db_schema == 4000
-                    )
-                if "has_verified_training_intensity" in decoder_params:
-                    player_decoder_kwargs["has_verified_training_intensity"] = (
-                        save_info.build in _fm27_verified_builds()
-                    )
-            except (TypeError, ValueError):
-                pass
-            decoder = build_player_decoder(
-                layout,
-                club_index,
-                name_pools,
-                clock,
-                person_layout,
-                contract_layout,
-                save_info.file_name,
-                **player_decoder_kwargs,
-            )
-
-            susp_layout = find_layout(
-                SuspensionLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            susp_by_pos = _locate_club_suspensions_fast(
-                game_db, player_records, matching_positions, susp_layout
-            )
-            if susp_by_pos and getattr(ctx, "competition_names", None):
-                try:
-                    save.competitions()
-                    susp_by_pos = dict(
-                        named_entries(susp_by_pos, ctx.competition_index().name_for)
-                    )
-                except Exception:
-                    pass
-
-            history_layout = find_history_layout(save_info.build)
-            history_selectors: dict[int, int] = {}
-            omitted_history_selectors: set[int] = set()
-            game_db_length = len(game_db)
-            last_position = len(record_offsets) - 1
-
-            # Capture omitted selectors from the small ambiguous_positions set
-            for amb_pos in ambiguous_positions:
-                rec_off = record_offsets[amb_pos]
-                rec_end = window_end(player_records, amb_pos, game_db_length)
-                closing = decoder.closing_header(
-                    game_db,
-                    rec_off,
-                    rec_end,
-                    player_records.pindexes[amb_pos],
-                    player_records.uids[amb_pos],
-                    is_last_record=amb_pos == last_position,
-                    next_record_ambiguous=(amb_pos + 1) in ambiguous_positions,
-                )
-                try:
-                    decoder.decode_person(game_db, rec_off, rec_end, closing)
-                except Exception:
-                    continue
-                omitted_history_selectors.add(
-                    history_selector(
-                        game_db,
-                        decoder.person_decoder.last_block_start,
-                        rec_off,
-                        rec_end,
-                        history_layout,
-                    )
-                )
-
-            decoded_club_players: list[Player] = []
-            for pos in matching_positions:
-                rec_off = record_offsets[pos]
-                rec_end = window_end(player_records, pos, game_db_length)
-                susp_entries = susp_by_pos.get(pos, ())
-                player, _contract = decoder.decode(
-                    game_db,
-                    rec_off,
-                    rec_end,
-                    is_last_record=pos == last_position,
-                    next_record_ambiguous=(pos + 1) in ambiguous_positions,
-                    suspension_entries=susp_entries,
-                )
-                history_selectors[player.uid] = history_selector(
-                    game_db,
-                    decoder.person_decoder.last_block_start,
-                    rec_off,
-                    rec_end,
-                    history_layout,
-                )
-                decoded_club_players.append(player)
-
-            raw_loans_out: list[Any] = []
-            loans_out_pos_by_uid: dict[int, int] = {}
-            try:
-                tag_bytes = getattr(contract_layout, "tag", b"")
-                c_tid_off = getattr(contract_layout, "team_id_offset", None)
-                c_sel_off = getattr(contract_layout, "selector_offset", None)
-                c_win_start = getattr(contract_layout, "chain_window_start_offset", -30)
-                if (
-                    isinstance(tag_bytes, (bytes, bytearray))
-                    and len(tag_bytes) > 0
-                    and isinstance(c_tid_off, int)
-                    and isinstance(c_sel_off, int)
-                    and len(record_offsets) > 0
-                    and c_tid_off >= len(tag_bytes)
-                ):
-                    gap = c_tid_off - len(tag_bytes)
-                    alt = b"|".join(re.escape(struct.pack("<I", t)) for t in sorted(club_team_ids))
-                    if alt:
-                        pat = re.compile(
-                            re.escape(bytes(tag_bytes))
-                            + rb".{"
-                            + str(gap).encode()
-                            + rb"}(?:"
-                            + alt
-                            + rb")",
-                            re.DOTALL,
-                        )
-                        pindex_to_pos = {
-                            pi: idx_pos
-                            for idx_pos, pi in enumerate(player_records.pindexes)
-                            if idx_pos not in ambiguous_positions
-                        }
-                        club_pos_set = set(matching_positions)
-                        scan_start = max(0, record_offsets[0] + int(c_win_start))
-                        scan_end = window_end(player_records, last_position, game_db_length)
-                        scan_t0 = time.monotonic()
-                        cand_positions: list[int] = []
-                        seen_cand: set[int] = set()
-                        for mo in pat.finditer(game_db, scan_start, scan_end):
-                            if len(cand_positions) >= 120 or (time.monotonic() - scan_t0) >= 2.0:
-                                break
-                            chain_tag_off = mo.start()
-                            sel_pos = chain_tag_off + c_sel_off
-                            if sel_pos < 0 or sel_pos + 4 > game_db_length:
-                                continue
-                            pindex = u32_unpack(game_db, sel_pos)[0] - 1
-                            pos_cand = pindex_to_pos.get(pindex)
-                            if (
-                                pos_cand is None
-                                or pos_cand in club_pos_set
-                                or pos_cand in seen_cand
-                            ):
-                                continue
-                            if u32_unpack(game_db, record_offsets[pos_cand] + team_off)[0] in club_team_ids:
-                                continue
-                            seen_cand.add(pos_cand)
-                            cand_positions.append(pos_cand)
-
-                        for pos_cand in cand_positions:
-                            if len(raw_loans_out) >= 40 or (time.monotonic() - scan_t0) >= 2.5:
-                                break
-                            rec_off_c = record_offsets[pos_cand]
-                            rec_end_c = window_end(player_records, pos_cand, game_db_length)
-                            try:
-                                p_lo, _c_lo = decoder.decode(
-                                    game_db,
-                                    rec_off_c,
-                                    rec_end_c,
-                                    is_last_record=(pos_cand == last_position),
-                                    next_record_ambiguous=((pos_cand + 1) in ambiguous_positions),
-                                    suspension_entries=(),
-                                )
-                            except Exception:
-                                continue
-                            if (
-                                bool(getattr(p_lo, "on_loan", False))
-                                and _int(getattr(p_lo, "loan_parent_club_uid", None), None) == club_uid
-                                and _int(getattr(p_lo, "club_uid", None), None) != club_uid
-                            ):
-                                lo_uid_val = _int(getattr(p_lo, "uid", None), None)
-                                if lo_uid_val is not None:
-                                    raw_loans_out.append(p_lo)
-                                    loans_out_pos_by_uid[lo_uid_val] = pos_cand
-                                    history_selectors[lo_uid_val] = history_selector(
-                                        game_db,
-                                        decoder.person_decoder.last_block_start,
-                                        rec_off_c,
-                                        rec_end_c,
-                                        history_layout,
-                                    )
-            except Exception:
-                raw_loans_out = []
-                loans_out_pos_by_uid = {}
-
-            _STATE["raw_loans_out"] = raw_loans_out
-            _STATE["loans_out_pos_by_uid"] = loans_out_pos_by_uid
-
-            # Seed context caches so tactics(), selections(), mentoring(), and season_history
-            # resolve our squad immediately without triggering a 160k global players() decode.
-            cache = getattr(ctx, "_cache", None)
-            if isinstance(cache, dict):
-                cache[PLAYERS_TABLE_CACHE_KEY] = Table(tuple(decoded_club_players), Player)
-                cache[HISTORY_SELECTORS_CACHE_KEY] = history_selectors
-                cache[OMITTED_HISTORY_SELECTORS_CACHE_KEY] = frozenset(omitted_history_selectors)
-
-            return decoded_club_players
-    except Exception as exc:
-        _record_fast_fallback("players", exc)
-        return None
+    return _fmsave_adapter.extract_club_players_fast(
+        save,
+        club_uid,
+        _STATE,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def step_players() -> str:
@@ -3516,7 +3064,8 @@ def step_players() -> str:
         if club_uid is not None:
             try:
                 raw_players = list(p_table.where(club_uid=club_uid))
-            except Exception:
+            except Exception as exc:
+                _record_fast_fallback("players_where", exc)
                 raw_players = []
 
         if not raw_players:
@@ -3554,8 +3103,8 @@ def step_players() -> str:
                         and _int(getattr(p, "club_uid", None), None) != club_uid
                     ):
                         fallback_loans_out.append(p)
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"players_loans_out_fallback: {type(exc).__name__}")
         if fallback_loans_out:
             _STATE["raw_loans_out"] = fallback_loans_out[:40]
 
@@ -3641,7 +3190,7 @@ def step_players() -> str:
                             pos_ratings[code] = _clamp_attr(val, 1)
                     if not pos_ratings:
                         pos_ratings = None
-            except Exception:
+            except (TypeError, ValueError, AttributeError):
                 pos_ratings = None
 
         left_foot = _int(
@@ -3896,31 +3445,16 @@ def step_players() -> str:
     club_index_refs = None
     try:
         ctx = getattr(save, "_context", None)
-        if ctx is not None and raw_players:
+        if ctx is not None and raw_players and _fmsave_adapter is not None:
             from fmsave.readers.season_stats import SeasonPlayer
-            from fmsave._save import (
-                GOALKEEPER_POSITION,
-                HISTORY_SELECTORS_CACHE_KEY,
-                OMITTED_HISTORY_SELECTORS_CACHE_KEY,
-            )
 
+            raw_selectors, squad_omitted_selectors, gk_position = (
+                _fmsave_adapter.read_squad_cache_metadata(ctx)
+            )
             player_records = ctx.player_records() if hasattr(ctx, "player_records") else None
             club_index = ctx.club_index() if hasattr(ctx, "club_index") else None
             if club_index is not None:
                 club_index_refs = (club_index.team_to_club, club_index.club_by_uid)
-
-            raw_selectors = (
-                ctx.cached_value(HISTORY_SELECTORS_CACHE_KEY)
-                if hasattr(ctx, "cached_value")
-                else None
-            )
-            raw_omitted = (
-                ctx.cached_value(OMITTED_HISTORY_SELECTORS_CACHE_KEY)
-                if hasattr(ctx, "cached_value")
-                else None
-            )
-            if raw_omitted is not None:
-                squad_omitted_selectors = frozenset(raw_omitted)
 
             pindexes = getattr(player_records, "pindexes", None) if player_records is not None else None
             pos_by_uid = getattr(player_records, "position_by_uid", None) if player_records is not None else None
@@ -3938,7 +3472,7 @@ def step_players() -> str:
                     uid=r_uid,
                     name=getattr(rp, "name", None),
                     team_id=getattr(rp, "team_id", None),
-                    goalkeeper=GOALKEEPER_POSITION in (getattr(rp, "natural_positions", None) or ()),
+                    goalkeeper=gk_position in (getattr(rp, "natural_positions", None) or ()),
                 )
                 squad_season_players_by_uid[r_uid] = sp
                 if isinstance(raw_selectors, dict) and r_uid in raw_selectors:
@@ -3963,7 +3497,7 @@ def step_players() -> str:
                     uid=lo_uid,
                     name=getattr(rlo, "name", None),
                     team_id=getattr(rlo, "team_id", None),
-                    goalkeeper=GOALKEEPER_POSITION in (getattr(rlo, "natural_positions", None) or ()),
+                    goalkeeper=gk_position in (getattr(rlo, "natural_positions", None) or ()),
                 )
                 squad_season_players_by_uid[lo_uid] = sp_lo
                 if isinstance(raw_selectors, dict) and lo_uid in raw_selectors:
@@ -3977,8 +3511,8 @@ def step_players() -> str:
                         cur_off = rec_offsets[pos_idx_lo]
                         nxt_off = rec_offsets[pos_idx_lo + 1] if (pos_idx_lo + 1) < len(rec_offsets) else -1
                         squad_match_windows[pos_idx_lo] = (cur_off, nxt_off, lo_uid, sp_lo)
-    except Exception:
-        pass
+    except Exception as exc:
+        _record_fast_fallback("players_squad_cache", exc)
 
     loans_out: list[dict[str, Any]] = []
     loans_out_uids: set[int] = set()
@@ -4163,20 +3697,18 @@ def _populate_deferred_player_promises(save: Any, club_uid: int | None) -> None:
             })
             if len(club_promises_out) >= 16:
                 break
-    except Exception:
-        pass
+    except Exception as exc:
+        _record_warning(f"player_promises: {type(exc).__name__}")
 
 
 def _decode_shortlist_date_4b(buf: bytes, offset: int) -> Any:
     """Decode a 4-byte FM packed date (<HH: packed_doy, year) cleanly without requiring fmsave."""
     if offset < 0 or offset + 4 > len(buf):
         return None
-    try:
-        from fmsave._scan import decode_date as _fm_dec_dt
-
-        return _fm_dec_dt(buf, offset)
-    except Exception:
-        pass
+    if _fmsave_adapter is not None:
+        decoded = _fmsave_adapter.decode_fm_date(buf, offset)
+        if decoded is not None:
+            return decoded
     try:
         import calendar
         from datetime import date, timedelta
@@ -4189,7 +3721,7 @@ def _decode_shortlist_date_4b(buf: bytes, offset: int) -> Any:
         if not (1 <= doy <= max_days):
             return None
         return date(year, 1, 1) + timedelta(days=doy - 1)
-    except Exception:
+    except (ValueError, TypeError, OverflowError, struct.error):
         return None
 
 
@@ -4519,463 +4051,42 @@ def _extract_manager_shortlist(
             return out_mock
         return []
 
-    try:
-        from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
-        from fmsave._save import GAME_DB_SECTION
-        from fmsave.readers._common import HUMANS_SECTION
-        from fmsave.readers.player_scan import window_end
-        from fmsave.readers.players import build_player_decoder
-
-        with ctx.section(HUMANS_SECTION) as raw_humans:
-            if len(raw_humans) <= 0 or len(raw_humans) > 24 * 1024 * 1024:
-                return []
-            hb = bytes(raw_humans)
-
-        save_info = ctx.info
-        clock = game_date or save_info.game_date
-        if clock is None:
-            return []
-
-        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            pr = ctx.player_records()
-            np = ctx.name_pools()
-            shortlist_entries = _scan_shortlist_entries_from_humans_bytes(
-                hb, pr.position_by_pindex
-            )
-            if not shortlist_entries:
-                return []
-
-            person_layout = find_layout(
-                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            contract_layout = find_layout(
-                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
-            ).layout
-            decoder = build_player_decoder(
-                pr.layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
-            )
-            offsets = pr.record_offsets
-            ambiguous = pr.ambiguous_positions
-            db_len = len(game_db)
-            last_pos = len(offsets) - 1
-            club_team_ids = _STATE.get("club_team_ids") or _resolve_club_team_ids(ci, club_uid)
-
-            results: list[dict[str, Any]] = []
-            seen_uids: set[int] = set()
-
-            for sel, entry_dt in shortlist_entries:
-                pos = pr.position_by_pindex.get(sel - 1)
-                if pos is None or pos in ambiguous:
-                    continue
-                off = offsets[pos]
-                rec_end = window_end(pr, pos, db_len)
-                try:
-                    p_obj, _ = decoder.decode(
-                        game_db,
-                        off,
-                        rec_end,
-                        is_last_record=(pos == last_pos),
-                        next_record_ambiguous=(pos + 1) in ambiguous,
-                        suspension_entries=(),
-                    )
-                except Exception:
-                    continue
-
-                p_uid = _int(getattr(p_obj, "uid", None), 0) or 0
-                if p_uid in seen_uids or p_uid in squad_uids:
-                    continue
-                p_club_uid = getattr(p_obj, "club_uid", None)
-                if club_uid is not None and p_club_uid == club_uid:
-                    continue
-                p_team_id = getattr(p_obj, "team_id", None)
-                if p_team_id is not None and p_team_id in club_team_ids:
-                    continue
-
-                cand = _build_shortlist_target_dict(p_obj, clock, nation_lookup, entry_dt)
-                if cand is not None:
-                    seen_uids.add(p_uid)
-                    results.append(cand)
-
-            return results
-    except Exception as exc:
-        _record_warning(f"shortlist_extract: {type(exc).__name__}")
+    if _fmsave_adapter is None:
         return []
+    return _fmsave_adapter.extract_manager_shortlist_fast(
+        save,
+        club_uid,
+        game_date,
+        _STATE,
+        squad_uids=squad_uids,
+        nation_lookup=nation_lookup,
+        scan_shortlist_entries=_scan_shortlist_entries_from_humans_bytes,
+        build_shortlist_target=_build_shortlist_target_dict,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_warning=_record_warning,
+    )
 
 
 def _extract_club_finances_fast(save: Any, club_uid: int | None) -> list[Any] | None:
-    """Club-span direct finances + sponsorships reader (~0.002s instead of scanning 38k clubs)."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-span direct finances + sponsorships reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import GAME_DB_SECTION
-        from fmsave.readers.finances import find_finance_layouts, read_club_finances
-
-        save_info = ctx.info
-        clock = save_info.game_date
-        if clock is None:
-            return None
-        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            spans = ctx.own_club_record_spans()
-            our_span = next((sp for sp in spans if sp.club_uid == club_uid), None)
-            if our_span is None:
-                return None
-            layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
-            month_label_clock = clock
-            label_clock_fn = getattr(save, "_finance_month_label_clock", None)
-            if callable(label_clock_fn):
-                try:
-                    resolved_clock = label_clock_fn(clock)
-                    if resolved_clock is not None:
-                        month_label_clock = resolved_clock
-                except Exception:
-                    pass
-            fin_kwargs: dict[str, Any] = {}
-            try:
-                if "month_label_clock" in inspect.signature(read_club_finances).parameters:
-                    fin_kwargs["month_label_clock"] = month_label_clock
-            except (TypeError, ValueError):
-                pass
-            months, sponsorships, _stats = read_club_finances(
-                game_db, ci, (our_span,), clock, layouts, True, **fin_kwargs
-            )
-            _STATE["prefetched_sponsorships"] = list(sponsorships)
-            return list(months)
-    except Exception as exc:
-        _record_fast_fallback("finances", exc)
-        return None
+    return _fmsave_adapter.extract_club_finances_fast(
+        save, club_uid, _STATE, record_fallback=_record_fast_fallback
+    )
 
 
 def _extract_club_staff_fast(save: Any, club_uid: int | None) -> list[Any] | None:
-    """Club-scoped direct staff reader: reads ONLY our club's staff_lists + team_id-targeted
-    contracts & no-contract roles + human manager, decoding ~40 staff instead of 80,000+."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-scoped direct staff reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import GAME_DB_SECTION, HUMANS_SECTION
-        from fmsave.readers.contracts import CHAIN_RECORD_CLUB_UID, CHAIN_RECORD_HAS_TERMS, build_contract_decoder
-        from fmsave.readers.managed import first_human
-        from fmsave.readers.persons import build_person_block_decoder
-        from fmsave.readers.staff import (
-            _AMBIGUOUS,
-            _ID_OFFSET,
-            _PersonObject,
-            _SELECTOR_TEAM,
-            _UINT32,
-            _build_rows,
-            _closing_header,
-            _contract_header_with_kind,
-            _header_reader,
-            _header_values,
-            _human_records,
-            _job_code,
-            _latest_started,
-            _merge_membership,
-            _next_header_after,
-            _person_block_window,
-            _read_ability_block,
-            _read_job_ratings,
-            _read_scouting_knowledge,
-            _row_roles,
-            find_staff_layouts,
-            locate_contracted_header,
-            locate_human_header,
-            locate_listed_header,
-            read_staff_lists,
-        )
-
-        save_info = ctx.info
-        clock = save_info.game_date
-        if clock is None:
-            return None
-        layouts = find_staff_layouts(save_info.section_schemas, save_info.build)
-        staff_layout = layouts.staff
-
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            pr = ctx.player_records()
-            np = ctx.name_pools()
-            club_team_ids = _STATE.get("club_team_ids") or _resolve_club_team_ids(ci, club_uid)
-            if not club_team_ids:
-                return None
-
-            # Include affiliate clubs whose parent is our club
-            relevant_club_uids = {club_uid}
-            for c in ci.clubs:
-                if getattr(c, "parent_club_uid", None) == club_uid:
-                    relevant_club_uids.add(c.uid)
-
-            # 1. Read staff lists ONLY for our club (+ its affiliate sides)
-            class _MiniClubIndex:
-                __slots__ = ("record_spans",)
-                def __init__(self, spans: tuple[Any, ...]) -> None:
-                    self.record_spans = spans
-
-            our_spans = tuple(sp for sp in ci.record_spans if sp.club_uid in relevant_club_uids)
-            listed_pairs, _lists_by_club, _list_counts = read_staff_lists(
-                game_db, _MiniClubIndex(our_spans), pr, staff_layout  # type: ignore[arg-type]
-            )
-
-            contract_decoder = build_contract_decoder(layouts.contracts, ci, clock, save_info.file_name)
-            person_decoder = build_person_block_decoder(layouts.person_blocks, np, ci, clock, save_info.file_name)
-            with ctx.section(HUMANS_SECTION) as humans:
-                human_info = first_human(humans, layouts.humans, save_info.file_name)
-                human_selector = human_info[1] if human_info is not None else None
-
-            # 2. Targeted contract & no-contract role scan ONLY for our club's ~5 team_ids!
-            tag = layouts.contracts.tag
-            sel_off = layouts.contracts.selector_offset
-            gap = sel_off - len(tag)
-            tid_alt = b"|".join(re.escape(struct.pack("<I", tid)) for tid in sorted(club_team_ids))
-            pindex_positions = pr.position_by_pindex
-            ambiguous_pindexes = pr.ambiguous_pindexes
-            closed_clubs = ci.record_spans[:-1]
-
-            def _in_closed_club(offset: int) -> bool:
-                lo, hi = 0, len(closed_clubs)
-                while lo < hi:
-                    mid = (lo + hi) // 2
-                    if closed_clubs[mid].record_end <= offset:
-                        lo = mid + 1
-                    else:
-                        hi = mid
-                return lo < len(closed_clubs) and closed_clubs[lo].record_start <= offset
-
-            records_by_person: dict[int, list[tuple[int, Any]]] = {}
-            header_by_person: dict[int, int] = {}
-            offer_marker_offset = staff_layout.offer_marker_offset
-
-            if gap >= 0:
-                contract_pat = re.compile(
-                    re.escape(tag) + (b".{%d}" % gap if gap else b"") + b"....(?:" + tid_alt + b")",
-                    re.DOTALL,
-                )
-                for m in contract_pat.finditer(game_db):
-                    tag_offset = m.start()
-                    if _in_closed_club(tag_offset):
-                        continue
-                    selector = _UINT32.unpack_from(game_db, tag_offset + sel_off)[0]
-                    if selector == 0 or selector == human_selector:
-                        continue
-                    person_id = selector - _ID_OFFSET
-                    if person_id in pindex_positions or person_id in ambiguous_pindexes:
-                        continue
-                    record = contract_decoder.decode_chain_record(game_db, tag_offset)
-                    if not record[CHAIN_RECORD_HAS_TERMS]:
-                        continue
-                    if offer_marker_offset is not None and game_db.startswith(
-                        tag, tag_offset + sel_off + offer_marker_offset
-                    ):
-                        continue
-                    own_records = records_by_person.get(person_id)
-                    if own_records is None:
-                        header = locate_contracted_header(game_db, person_id, tag_offset, staff_layout)
-                        if header is None:
-                            continue
-                        header_by_person[person_id] = header
-                        own_records = records_by_person[person_id] = []
-                    own_records.append((tag_offset, record))
-
-            no_contract_roles: dict[tuple[int, int], tuple[int, int, int | None]] = {}
-            nc_sel_off = staff_layout.no_contract_selector_offset
-            if nc_sel_off is not None:
-                lead = staff_layout.no_contract_lead
-                nc_gap = nc_sel_off - len(tag) - len(lead)
-                if nc_gap >= 0:
-                    nc_pat = re.compile(
-                        re.escape(tag)
-                        + (b".{%d}" % nc_gap if nc_gap else b"")
-                        + re.escape(lead)
-                        + b"....(?:" + tid_alt + b")",
-                        re.DOTALL,
-                    )
-                    club_by_tid = contract_decoder.club_by_team_id
-                    for m in nc_pat.finditer(game_db):
-                        tag_offset = m.start()
-                        if _in_closed_club(tag_offset):
-                            continue
-                        selector_at = tag_offset + nc_sel_off
-                        selector, team_id = _SELECTOR_TEAM.unpack_from(game_db, selector_at)
-                        if selector == 0 or selector == human_selector:
-                            continue
-                        person_id = selector - _ID_OFFSET
-                        if person_id in pindex_positions or person_id in ambiguous_pindexes:
-                            continue
-                        r_club_uid = club_by_tid.get(team_id, (None, None))[0]
-                        if r_club_uid != club_uid or (r_club_uid, person_id) in no_contract_roles:
-                            continue
-                        header = header_by_person.get(person_id)
-                        if header is None:
-                            header = locate_contracted_header(game_db, person_id, tag_offset, staff_layout)
-                            if header is None:
-                                continue
-                            header_by_person[person_id] = header
-                        no_contract_roles[(r_club_uid, person_id)] = (
-                            tag_offset,
-                            team_id,
-                            _job_code(game_db, selector_at, staff_layout),
-                        )
-
-            for _c_uid, person_id in listed_pairs:
-                if person_id in header_by_person:
-                    continue
-                located = locate_listed_header(game_db, person_id, pr, staff_layout)
-                if located is not _AMBIGUOUS and located is not None:
-                    header_by_person[person_id] = int(located)
-
-            human_person_id: int | None = None
-            if human_selector is not None:
-                human_header = locate_human_header(game_db, human_selector, staff_layout)
-                if human_header is not None:
-                    human_person_id = human_selector - _ID_OFFSET
-                    header_by_person[human_person_id] = human_header
-
-            player_header_offset = pr.layout.pindex_offset
-            ambiguous_player_headers = frozenset(
-                pr.record_offsets[p_pos] + player_header_offset
-                for p_pos in pr.ambiguous_positions
-            )
-            boundaries = sorted(
-                {rec_off + player_header_offset for rec_off in pr.record_offsets}
-                | set(header_by_person.values())
-            )
-
-            if human_person_id is not None:
-                human_header = header_by_person[human_person_id]
-                next_header = _next_header_after(boundaries, human_header)
-                object_end = next_header or len(game_db)
-                if (
-                    layouts.person_blocks.require_unique_candidate
-                    or staff_layout.human_personality_floor is not None
-                ):
-                    human_values = _header_values(
-                        game_db, human_header, _header_reader(staff_layout), staff_layout
-                    )
-                    if human_values is not None:
-                        closing = _closing_header(
-                            game_db,
-                            human_person_id,
-                            human_header,
-                            human_values[0],
-                            next_header,
-                            staff_layout,
-                            ambiguous_player_headers,
-                        )
-                        if closing is not None and closing.offset is not None:
-                            object_end = min(object_end, closing.offset)
-                found_records = _human_records(
-                    game_db, human_header, object_end, human_selector, contract_decoder, layouts
-                )
-                if found_records:
-                    records_by_person[human_person_id] = found_records
-                else:
-                    del header_by_person[human_person_id]
-                    human_person_id = None
-
-            rows_by_club_and_person, _membership = _merge_membership(
-                listed_pairs, records_by_person, header_by_person, ci, no_contract_roles
-            )
-            if human_person_id is not None:
-                human_record = _latest_started(records_by_person[human_person_id])
-                human_club_uid = human_record[1][CHAIN_RECORD_CLUB_UID]
-                if human_club_uid == club_uid:
-                    rows_by_club_and_person[(human_club_uid, human_person_id)] = (human_record, (), None)
-
-            # Restrict strictly to our managed club before decoding person & ability blocks
-            rows_by_club_and_person = {
-                k: v for k, v in rows_by_club_and_person.items() if k[0] == club_uid
-            }
-            if not rows_by_club_and_person:
-                return None
-
-            row_persons = {person_id for _c_uid, person_id in rows_by_club_and_person}
-            objects: dict[int, Any] = {}
-            hdr_reader = _header_reader(staff_layout)
-            for person_id in sorted(row_persons):
-                header = header_by_person[person_id]
-                header_values = _header_values(game_db, header, hdr_reader, staff_layout)
-                if header_values is None:
-                    continue
-                uid, kind = header_values
-                is_human_manager = kind == staff_layout.human_kind
-                block = None
-                if not is_human_manager:
-                    block, *_ = _read_ability_block(game_db, header, staff_layout)
-                next_header = _next_header_after(boundaries, header)
-                closing = _closing_header(
-                    game_db, person_id, header, uid, next_header, staff_layout, ambiguous_player_headers
-                )
-                unique_id = None if closing is None else closing.uid
-                closing_offset = None if closing is None else closing.offset
-                human_floor = staff_layout.human_personality_floor
-                person_boundary = next_header
-                if closing_offset is not None and (
-                    layouts.person_blocks.require_unique_candidate
-                    or (is_human_manager and human_floor is not None)
-                ):
-                    person_boundary = closing_offset
-                own_records = records_by_person.get(person_id)
-                tag_offset = None if own_records is None else _latest_started(own_records)[0]
-                window_start, window_end = _person_block_window(
-                    game_db, header, tag_offset, person_boundary, staff_layout
-                )
-                person = person_decoder.decode(game_db, window_start, window_end)
-                if person is None and is_human_manager and human_floor is not None:
-                    person = person_decoder.decode(game_db, window_start, window_end, human_floor)
-                objects[person_id] = _PersonObject(
-                    header=header,
-                    uid=uid,
-                    unique_id=unique_id,
-                    is_human_manager=is_human_manager,
-                    person=person,
-                    block=block,
-                    end=min(closing_offset or len(game_db), next_header or len(game_db)),
-                    job_ratings=(
-                        None
-                        if is_human_manager
-                        else _read_job_ratings(
-                            game_db,
-                            header,
-                            tag_offset,
-                            person_decoder.last_block_start,
-                            layouts,
-                        )
-                    ),
-                    scouting_knowledge=(
-                        None
-                        if block is None or closing_offset is None or person is None
-                        else _read_scouting_knowledge(
-                            game_db,
-                            header,
-                            closing_offset,
-                            block,
-                            staff_layout,
-                        )
-                    ),
-                )
-
-            rows_by_club_and_person = {
-                k: v for k, v in rows_by_club_and_person.items() if k[1] in objects
-            }
-            roles = _row_roles(game_db, rows_by_club_and_person, no_contract_roles, layouts)
-            rows = _build_rows(
-                rows_by_club_and_person,
-                objects,
-                ci,
-                roles,
-                game_db,
-                contract_decoder,
-                staff_layout,
-            )
-            return list(rows)
-    except Exception as exc:
-        _record_fast_fallback("staff", exc)
-        return None
+    return _fmsave_adapter.extract_club_staff_fast(
+        save,
+        club_uid,
+        _STATE,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def step_3_1_finances() -> str:
@@ -5019,7 +4130,8 @@ def step_3_1_finances() -> str:
                 if primary_iter is not None:
                     try:
                         _scan_finances(primary_iter)
-                    except Exception:
+                    except Exception as exc:
+                        _record_fast_fallback("finances_primary_scan", exc)
                         if fallback_table is not None and not timed_out:
                             _scan_finances(fallback_table)
                     else:
@@ -5187,7 +4299,7 @@ def step_3_2_staff() -> str:
                         scaled_attrs = s_attrs.to_display_scale()
                         if scaled_attrs is not None:
                             s_attrs = scaled_attrs
-                    except Exception:
+                    except (AttributeError, TypeError, ValueError):
                         pass
                 s_wage, s_expires = _staff_contract_fields(s)
                 s_def = _clamp_attr(_first_attr(s_attrs, ("defending", "coaching_defending")) if s_attrs else _first_attr(s, ("coaching_defending", "defending")), 10)
@@ -5268,7 +4380,8 @@ def step_3_2_staff() -> str:
                     if primary_iter is not None:
                         try:
                             _scan_staff(primary_iter)
-                        except Exception:
+                        except Exception as exc:
+                            _record_fast_fallback("staff_primary_scan", exc)
                             if fallback_table is not None and not timed_out:
                                 _scan_staff(fallback_table)
                         else:
@@ -5320,7 +4433,7 @@ def step_3_2_staff() -> str:
                         from datetime import date as _dt_date
                         exp_dt = _dt_date(int(parts[2]), int(parts[1]), int(parts[0]))
                         exp_months = _months_until(exp_dt, _STATE.get("game_date"))
-                except Exception:
+                except (ValueError, TypeError, IndexError):
                     pass
             mc["available"] = bool(mc.get("available") or (wage_pw is not None and wage_pw > 0) or has_exp)
             mc["staffUid"] = mc.get("staffUid") or matched_mgr.get("uid")
@@ -5389,11 +4502,13 @@ def _extract_club_scoped_capped(
 
     try:
         _scan(primary_iter)
-    except Exception:
+    except Exception as exc:
+        _record_fast_fallback(f"{method_name}_primary_scan", exc)
         if fallback_table is not None and not tbl_timed_out:
             try:
                 _scan(fallback_table)
-            except Exception:
+            except Exception as fb_exc:
+                _record_warning(f"{method_name}_fallback_scan: {type(fb_exc).__name__}")
                 return default_val
         else:
             return default_val
@@ -5407,8 +4522,8 @@ def _extract_club_scoped_capped(
         ):
             try:
                 _scan(fallback_table)
-            except Exception:
-                pass
+            except Exception as fb_exc:
+                _record_warning(f"{method_name}_fallback_scan: {type(fb_exc).__name__}")
 
     if tbl_timed_out:
         _STATE["warnings"].append(f"{method_name}: {CLUB_OPS_TABLE_BUDGET_SEC:.0f}s budget reached")
@@ -6120,7 +5235,8 @@ def step_3_3_tactics_and_mentoring() -> str:
         if tac_iter is not None:
             try:
                 _scan_tactics(tac_iter)
-            except Exception:
+            except Exception as exc:
+                _record_fast_fallback("tactics_primary_scan", exc)
                 if tac_fb is not None and not tac_timed_out:
                     _scan_tactics(tac_fb)
             else:
@@ -6171,7 +5287,8 @@ def step_3_3_tactics_and_mentoring() -> str:
         if mg_iter is not None:
             try:
                 _scan_mentoring(mg_iter)
-            except Exception:
+            except Exception as exc:
+                _record_fast_fallback("mentoring_primary_scan", exc)
                 if mg_fb is not None and not mg_timed_out:
                     _scan_mentoring(mg_fb)
             else:
@@ -6235,10 +5352,9 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
         }
         return
 
-    try:
-        from fmsave._scan import decode_date as _fm_decode_date
-    except Exception:
-        _fm_decode_date = None
+    _fm_decode_date = (
+        _fmsave_adapter.decode_fm_date if _fmsave_adapter is not None else None
+    )
 
     info = getattr(ctx, "info", None)
     section_schemas = getattr(info, "section_schemas", None) or {}
@@ -6299,7 +5415,7 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
             for rel in range(0, len(chunk) - 3, 2):
                 try:
                     dt = _fm_decode_date(chunk, rel)
-                except Exception:
+                except (ValueError, TypeError, IndexError, OverflowError):
                     dt = None
                 if dt is not None and 2020 <= dt.year <= 2055:
                     dmy = _dmy(dt)
@@ -6385,7 +5501,8 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
                 if buf_len <= 0 or buf_len > 24 * 1024 * 1024:
                     continue
                 buf_bytes = bytes(raw_buf)
-        except Exception:
+        except Exception as exc:
+            _record_warning(f"section_scan_{sec_name}: {type(exc).__name__}")
             continue
 
         # Define high-signal anchors inside this section
@@ -6433,7 +5550,7 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
                         for rel in range(0, max(0, len(sub) - 3), 2):
                             try:
                                 dt = _fm_decode_date(sub, rel)
-                            except Exception:
+                            except (ValueError, TypeError, IndexError, OverflowError):
                                 dt = None
                             if (
                                 dt is not None
@@ -6486,7 +5603,7 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
                     for rel in range(0, max(0, len(w_slice) - 3), 2):
                         try:
                             dt = _fm_decode_date(w_slice, rel)
-                        except Exception:
+                        except (ValueError, TypeError, IndexError, OverflowError):
                             dt = None
                         if dt is not None:
                             delta_days = (dt - game_date).days
@@ -6557,83 +5674,19 @@ def _extract_club_injuries_fast(
     squad_uids: set[int],
     game_date: Any,
 ) -> list[dict[str, Any]] | None:
-    """Club-scoped direct injury_manager reader: checks squad pindex / club team_id BEFORE
-    decoding dates or building 100k global InjuryRecord objects (~0.04s instead of 3.7s)."""
-    ctx = getattr(save, "_context", None)
-    pindex_map = _STATE.get("squad_pindex_map")
-    if ctx is None or not pindex_map:
+    """Club-scoped direct injury_manager reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import INJURY_MANAGER_SECTION
-        from fmsave._scan import decode_date
-        from fmsave.readers.injuries import (
-            _NO_TEAM,
-            _typed_row_fields,
-            find_injury_manager_layout,
-            walk_injury_manager,
-        )
-
-        save_info = ctx.info
-        if INJURY_MANAGER_SECTION not in save_info.section_schemas:
-            return []
-        layout = find_injury_manager_layout(
-            save_info.section_schemas.get(INJURY_MANAGER_SECTION), save_info.build
-        )
-        typed_fields = _typed_row_fields(layout)
-        typed_stride = layout.array_strides[layout.typed_array_index]
-        unpack_typed = typed_fields.fields_struct.unpack_from
-        sel_idx = typed_fields.selector_index
-        subj_idx = typed_fields.subject_index
-
-        name_by_type_id: dict[int, str] = {}
-        try:
-            for it in save.injury_types():
-                name_by_type_id[it.id] = it.name
-        except Exception:
-            pass
-
-        results: list[dict[str, Any]] = []
-        seen_keys: set[tuple[Any, str, str]] = set()
-        with ctx.section(INJURY_MANAGER_SECTION) as section:
-            walk = walk_injury_manager(section, layout, save_info.file_name)
-            for row_idx in range(walk.typed_rows):
-                row_off = walk.typed_offset + row_idx * typed_stride
-                fv = unpack_typed(section, row_off)
-                pidx = fv[sel_idx] - 1
-                sp = pindex_map.get(pidx)
-                if sp is None:
-                    continue
-                inj_date = decode_date(section, row_off + layout.date_offset)
-                # Typed rows store expected return date; active if return date >= game_date (or within 30d)
-                is_active = (
-                    (game_date is not None and inj_date is not None and inj_date >= game_date)
-                )
-                if not is_active:
-                    continue
-                type_id = fv[subj_idx]
-                type_name = name_by_type_id.get(type_id) or "Injury"
-                formatted_date = _dmy(inj_date)
-                row = {
-                    "playerUid": sp.uid,
-                    "playerName": sp.name,
-                    "typeName": type_name,
-                    "date": formatted_date,
-                    "expectedReturn": formatted_date,
-                    "severity": None,
-                    "cause": None,
-                    "kind": "typed",
-                }
-                k = _injury_dedup_key(row)
-                if k in seen_keys:
-                    continue
-                seen_keys.add(k)
-                results.append(row)
-                if len(results) >= 25:
-                    break
-        return results
-    except Exception as exc:
-        _record_fast_fallback("injuries", exc)
-        return None
+    return _fmsave_adapter.extract_club_injuries_fast(
+        save,
+        club_uid,
+        squad_uids,
+        game_date,
+        _STATE,
+        format_dmy=_dmy,
+        injury_dedup_key=_injury_dedup_key,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def _format_facility_rating(val: Any) -> str | None:
@@ -6652,80 +5705,15 @@ def _format_facility_rating(val: Any) -> str | None:
 
 
 def _extract_club_facilities_fast(save: Any, club_uid: int | None) -> dict[str, Any] | None:
-    """Club-span direct facilities reader (~0.002s instead of scanning 38k clubs)."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-span direct facilities reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import GAME_DB_SECTION
-        from fmsave.readers.facilities import find_facility_layout, read_club_facilities
-        from fmsave.readers.finances import find_finance_layouts
-
-        save_info = ctx.info
-        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            ci = ctx.club_index()
-            spans = ctx.own_club_record_spans()
-            our_span = next((sp for sp in spans if sp.club_uid == club_uid), None)
-            our_club = ci.club_by_uid.get(club_uid)
-            if our_span is None or our_club is None:
-                return None
-
-            class _MiniClubs:
-                __slots__ = ("clubs", "table_layout", "uid_by_club_index")
-                def __init__(self, c: Any, src_ci: Any) -> None:
-                    self.clubs = (c,)
-                    self.table_layout = getattr(src_ci, "table_layout", None)
-                    self.uid_by_club_index = getattr(src_ci, "uid_by_club_index", {})
-
-            last_span = spans[-1]
-            facility_spans = (
-                (our_span,)
-                if last_span.club_uid == our_span.club_uid
-                else (our_span, last_span)
-            )
-            fin_layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
-            fac_layout = find_facility_layout(game_db_schema, save_info.build)
-            fac_kwargs: dict[str, Any] = {}
-            try:
-                if "read_fm27_grades" in inspect.signature(read_club_facilities).parameters:
-                    fac_kwargs["read_fm27_grades"] = (
-                        game_db_schema == 4000
-                        and save_info.build in _fm27_verified_builds()
-                    )
-            except (TypeError, ValueError):
-                pass
-            rows, _stats = read_club_facilities(
-                game_db, _MiniClubs(our_club, ci), facility_spans, fin_layouts, fac_layout, True, **fac_kwargs  # type: ignore[arg-type]
-            )
-            facilities: dict[str, Any] = {}
-            if rows:
-                f0 = rows[0]
-                corp = _format_facility_rating(getattr(f0, "corporate_facilities", None))
-                trn_raw = getattr(f0, "training_facilities", None)
-                if trn_raw is None:
-                    trn_raw = getattr(f0, "training", None)
-                yth_raw = getattr(f0, "youth_facilities", None)
-                if yth_raw is None:
-                    yth_raw = getattr(f0, "youth", None)
-                trn = _format_facility_rating(trn_raw)
-                yth = _format_facility_rating(yth_raw)
-                acad = _format_facility_rating(getattr(f0, "academy_coaching", None))
-                yrec = _format_facility_rating(getattr(f0, "youth_recruitment", None))
-                if corp:
-                    facilities["corporate"] = corp
-                if trn:
-                    facilities["training"] = trn
-                if yth:
-                    facilities["youth"] = yth
-                if acad:
-                    facilities["academyCoaching"] = acad
-                if yrec:
-                    facilities["youthRecruitment"] = yrec
-            return facilities
-    except Exception as exc:
-        _record_fast_fallback("facilities", exc)
-        return None
+    return _fmsave_adapter.extract_club_facilities_fast(
+        save,
+        club_uid,
+        format_facility_rating=_format_facility_rating,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def step_3_3_injuries(fast_sync: bool | None = None) -> str:
@@ -6809,7 +5797,8 @@ def step_3_3_injuries(fast_sync: bool | None = None) -> str:
                 if inj_iter is not None:
                     try:
                         _scan_injuries(inj_iter)
-                    except Exception:
+                    except Exception as exc:
+                        _record_fast_fallback("injuries_primary_scan", exc)
                         if inj_fb is not None and not inj_timed_out:
                             _scan_injuries(inj_fb)
                     else:
@@ -6861,7 +5850,8 @@ def step_3_3_facilities(fast_sync: bool | None = None) -> str:
                     if hasattr(raw_fac, "where"):
                         try:
                             rows = list(raw_fac.where(club_uid=club_uid))
-                        except Exception:
+                        except Exception as exc:
+                            _record_fast_fallback("facilities_where", exc)
                             rows = []
                     if not rows and raw_fac is not None:
                         for item in raw_fac:
@@ -7244,8 +6234,8 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                         c_id = _int(getattr(c, "uid", None), None)
                         if c_id is not None and c_div == club_div_id:
                             div_club_uids.add(c_id)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _record_warning(f"division_clubs: {type(exc).__name__}")
             if not div_club_uids and club_uid is not None and _STATE.get("game_db_cm") is None:
                 try:
                     for lt in _safe_call(save.league_tables, "league_tables", default=[]) or []:
@@ -7256,8 +6246,8 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                                 if r_cid is not None:
                                     div_club_uids.add(r_cid)
                             break
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _record_warning(f"division_league_tables: {type(exc).__name__}")
             if not div_club_uids and _STATE.get("game_db_cm") is not None:
                 # Defer division benchmarks to Stage 4 step_league_table() after span
                 # is evicted so game_db and span never overlap in RAM.
@@ -7290,39 +6280,12 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
 
 
 def _prefetch_fixture_gamedb_indexes(save: Any) -> None:
-    """Capture lightweight stage_index, competition_index, stadium_index, and match_summary_scores
-    while game_db is STILL warm in RAM so Stage 4 step_fixtures NEVER re-decompresses game_db."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None:
+    """Capture lightweight stage_index, competition_index, and match_summary_scores via adapter."""
+    if _fmsave_adapter is None:
         return
-    try:
-        from fmsave._save import GAME_DB_SECTION
-        from fmsave.readers.match_summaries import (
-            find_match_summary_layout,
-            locate_match_summary_scores,
-        )
-
-        save_info = ctx.info
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            if getattr(ctx, "competition_names", None):
-                try:
-                    save.competitions()
-                except Exception:
-                    pass
-            _STATE["prefetched_stage_index"] = ctx.stage_index()
-            _STATE["prefetched_competition_index"] = ctx.competition_index()
-            _STATE["prefetched_stadium_index"] = None
-            try:
-                _STATE["prefetched_match_summaries"] = locate_match_summary_scores(
-                    game_db,
-                    find_match_summary_layout(
-                        save_info.section_schemas.get(GAME_DB_SECTION), save_info.build
-                    ),
-                )
-            except Exception:
-                _STATE["prefetched_match_summaries"] = None
-    except Exception:
-        pass
+    _fmsave_adapter.prefetch_fixture_gamedb_indexes(
+        save, _STATE, record_fallback=_record_fast_fallback
+    )
 
 
 def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> str:
@@ -7367,391 +6330,45 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
 def _walk_season_stats_for_keys(
     body: bytes, layout: Any, file_name: str, wanted_keys: set[int]
 ) -> list[Any]:
-    """Walk the season-statistics records but keep only the squad's player keys.
-
-    The section can hold 160k+ records. The old reader built a RawSeasonRecord for every
-    one of them, which dominates phone time. This walk skips the payload of unwanted
-    records, so only the ~50 wanted records allocate tuples.
-    """
-    from fmsave.readers.season_stats import (
-        RawSeasonRecord,
-        _LIST_END,
-        _RECORD_PRESENT,
-        _SECTION_HEADER_BYTES,
-        _SECTION_MAGIC,
-        _U32,
-    )
-
-    if not body.startswith(_SECTION_MAGIC + struct.pack("<H", layout.section_schema)):
-        raise ValueError("season stats header mismatch")
-    end = len(body)
-    line_bytes = layout.line_bytes
-    line_marker = layout.line_marker
-    header_bytes = layout.header_bytes
-    own_slot_count = layout.own_slots
-    other_slot_count = layout.other_team_slots
-    lead_bytes = layout.other_team_lead_bytes
-
-    def read_slots(position: int, count: int, keep: bool) -> tuple[tuple[int | None, ...] | None, int]:
-        lines: list[int | None] | None = [] if keep else None
-        for _ in range(count):
-            if position >= end:
-                raise ValueError("season stats slot past frame")
-            if body[position] == 0:
-                if lines is not None:
-                    lines.append(None)
-                position += 1
-            elif body.startswith(line_marker, position) and position + line_bytes <= end:
-                if lines is not None:
-                    lines.append(position)
-                position += line_bytes
-            else:
-                raise ValueError(f"{file_name}: season stats slot is invalid")
-        return (tuple(lines) if lines is not None else None), position
-
-    def read_count(position: int, maximum: int) -> int:
-        if position + 4 > end:
-            raise ValueError("season stats count past frame")
-        count = _U32.unpack_from(body, position)[0]
-        if count > maximum:
-            raise ValueError("season stats count above maximum")
-        return count
-
-    records: list[Any] = []
-    position = _SECTION_HEADER_BYTES
-    while True:
-        if position >= end:
-            raise ValueError("season stats records past frame")
-        marker = body[position]
-        if marker == _LIST_END:
-            break
-        if marker != _RECORD_PRESENT or position + 1 + 4 + header_bytes > end:
-            raise ValueError(f"{file_name}: season stats record header invalid")
-        key = _U32.unpack_from(body, position + 1)[0]
-        keep = key in wanted_keys
-        position += 1 + 4 + header_bytes
-        own_lines, position = read_slots(position, own_slot_count, keep)
-        position += layout.block_bytes
-        other_count = read_count(position, layout.maximum_other_teams)
-        position += 4
-        other_teams: list[tuple[int, tuple[int | None, ...]]] = []
-        for _ in range(other_count):
-            team_at = position + lead_bytes
-            if team_at + 4 > end:
-                raise ValueError("season stats team id past frame")
-            team_id = _U32.unpack_from(body, team_at)[0] if keep else 0
-            team_lines, position = read_slots(team_at + 4, other_slot_count, keep)
-            if keep:
-                other_teams.append((team_id, team_lines or ()))
-        item_count = read_count(position, layout.maximum_rating_items)
-        position += 4 + item_count * layout.rating_item_bytes
-        if position >= end:
-            raise ValueError("season stats form list past frame")
-        form_entries = body[position]
-        if form_entries > layout.maximum_form_entries:
-            raise ValueError("season stats form list too long")
-        position += 1 + form_entries * layout.form_entry_bytes
-        if keep:
-            records.append(RawSeasonRecord(key, own_lines or (), tuple(other_teams)))
-    footer_end = position + 1 + layout.footer_bytes
-    if footer_end != end:
-        raise ValueError(f"{file_name}: season stats footer mismatch")
-    return records
+    """Walk the season-statistics records via fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
+        raise RuntimeError("fm_fmsave_adapter is unavailable")
+    return _fmsave_adapter.walk_season_stats_for_keys(body, layout, file_name, wanted_keys)
 
 
 def _read_season_stats_records_for_keys(
     container_index: Any, layout: Any, wanted_keys: set[int]
 ) -> tuple[bytes, list[Any]]:
-    from fmsave._container import read_chosen_region_frames, region_frame_heads
-    from fmsave.readers._common import SPAN_REGION
-    from fmsave.readers.season_stats import _SECTION_MAGIC
-
-    header = _SECTION_MAGIC + struct.pack("<H", layout.section_schema)
-    candidates = [
-        span
-        for span, head in region_frame_heads(container_index, SPAN_REGION, len(header))
-        if head == header
-    ]
-    if not candidates:
-        raise ValueError("no season stats frame found")
-    accepted: tuple[bytes, list[Any]] | None = None
-    first_error: Exception | None = None
-    for body in read_chosen_region_frames(container_index, SPAN_REGION, candidates):
-        try:
-            parsed = _walk_season_stats_for_keys(
-                body, layout, container_index.file_name, wanted_keys
-            )
-        except Exception as exc:
-            if first_error is None:
-                first_error = exc
-            continue
-        if accepted is not None:
-            raise ValueError("2 frames each walk as season stats")
-        accepted = (body, parsed)
-    if accepted is None:
-        if first_error is not None:
-            raise first_error
-        raise ValueError("no season stats frame walked")
-    return accepted
+    if _fmsave_adapter is None:
+        raise RuntimeError("fm_fmsave_adapter is unavailable")
+    return _fmsave_adapter.read_season_stats_records_for_keys(
+        container_index, layout, wanted_keys
+    )
 
 
 def _extract_club_season_stats_fast(save: Any) -> list[Any] | None:
-    """Club-scoped direct season_stats reader: decodes ONLY our ~47 managed squad players
-    from the season_stats section without re-opening game_db, re-parsing 100k global players,
-    or validating 400k other-club records. Returns None if fast-path is unavailable."""
-    pindex_map = _STATE.get("squad_pindex_map")
-    club_refs = _STATE.get("club_index_refs")
-    container_index = getattr(save, "_container_index", None)
-    ctx = getattr(save, "_context", None)
-    if not pindex_map or not club_refs or container_index is None or ctx is None:
+    """Club-scoped direct season_stats reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave.models import PlayerSeasonStats, SeasonStatsKind
-        from fmsave.readers.season_stats import (
-            _GOALS_POSITION,
-            _MINUTES_SINCE_GOAL_POSITION,
-            _club_fields,
-            _decode,
-            _line_readers,
-            find_season_stats_layout,
-        )
-
-        layout = find_season_stats_layout(ctx.info.build)
-        wanted_keys = {int(pidx) + 1 for pidx in pindex_map}
-        body, records = _read_season_stats_records_for_keys(
-            container_index, layout, wanted_keys
-        )
-        outfield_reader, goalkeeper_reader = _line_readers(layout)
-        decode_params = len(inspect.signature(_decode).parameters)
-        slot_kinds = tuple(SeasonStatsKind(kind) for kind in layout.slot_kinds)
-        rating_scale = layout.rating_scale
-        team_to_club, club_by_uid = club_refs
-
-        rows: list[Any] = []
-        keys_seen: set[int] = set()
-        for record in records:
-            pidx = record.key - 1
-            player = pindex_map.get(pidx)
-            if player is None or record.key in keys_seen:
-                continue
-            keys_seen.add(record.key)
-            line_reader = goalkeeper_reader if player.goalkeeper else outfield_reader
-            teams = [(player.team_id, record.own_lines), *record.other_teams]
-            for team_id, team_lines in teams:
-                c_uid, c_name, c_short, t_slot = _club_fields(
-                    team_id, team_to_club, club_by_uid
-                )
-                for slot, line in enumerate(team_lines):
-                    if line is None:
-                        continue
-                    kind = slot_kinds[slot]
-                    if decode_params == 3:
-                        values = line_reader.struct_object.unpack_from(
-                            body, line + line_reader.start_offset
-                        )
-                        decoded = _decode(values, line_reader, rating_scale)
-                    else:
-                        decoded = _decode(body, line, line_reader, rating_scale)
-                    minutes_since_goal = decoded.pop(_MINUTES_SINCE_GOAL_POSITION)
-                    if kind is not SeasonStatsKind.OVERALL or not decoded[_GOALS_POSITION]:
-                        minutes_since_goal = None
-                    rows.append(
-                        PlayerSeasonStats(
-                            player.uid,
-                            player.name,
-                            kind,
-                            team_id,
-                            c_uid,
-                            c_name,
-                            c_short,
-                            t_slot,
-                            *decoded,
-                            minutes_since_last_goal=minutes_since_goal,
-                        )
-                    )
-            if len(keys_seen) >= len(pindex_map):
-                break
-        return rows
-    except Exception as exc:
-        _record_fast_fallback("season_stats", exc)
-        return None
+    return _fmsave_adapter.extract_club_season_stats_fast(
+        save,
+        _STATE,
+        read_records_fn=_read_season_stats_records_for_keys,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def _extract_club_match_stats_fast(save: Any) -> dict[str, list[dict[str, Any]]] | None:
-    """Club-scoped direct player_match_stats reader: scans ONLY the ~47 managed squad players'
-    byte windows inside game_db instead of regex-scanning 800MB across 100k global players."""
-    match_windows = _STATE.get("squad_match_windows")
-    club_refs = _STATE.get("club_index_refs")
-    ctx = getattr(save, "_context", None)
-    game_date = _STATE.get("game_date")
-    if not match_windows or not club_refs or ctx is None or game_date is None:
+    """Club-scoped direct player_match_stats reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import GAME_DB_SECTION
-        from fmsave._scan import decode_date
-        from fmsave.readers import matches as _matches_reader
-        from fmsave.readers.matches import (
-            MISSING_REFERENCE,
-            _match_search,
-            _read_match_record,
-            find_match_record_layout,
-        )
-
-        save_info = ctx.info
-        layout = find_match_record_layout(
-            save_info.section_schemas.get(GAME_DB_SECTION), save_info.build
-        )
-        if not layout.nonempty_supported:
-            return {}
-        search = _match_search(layout, game_date.year)
-        _pos_labels_fn = getattr(_matches_reader, "_position_labels", None)
-        _pos_bits = getattr(layout, "position_bits", None)
-        pos_labels = _pos_labels_fn(_pos_bits) if callable(_pos_labels_fn) and _pos_bits else None
-        team_to_club, club_by_uid = club_refs
-        rating_scale = layout.rating_scale
-
-        out: dict[str, list[dict[str, Any]]] = {}
-
-        def _walk_child_local(game_db: bytes, first_at: int, count: int, end: int):
-            if count > (end - first_at) // search.header_bytes:
-                return None
-            at = first_at
-            recs = []
-            for _ in range(count):
-                decoded = _read_match_record(game_db, at, search, end)
-                if decoded is None:
-                    return None
-                rec, size = decoded
-                at += size
-                if (
-                    game_date.year - layout.years_before_clock
-                    <= rec.date.year
-                    <= game_date.year + layout.years_after_clock
-                    and search.lowest_team_id <= rec.opponent_team_id <= search.highest_team_id
-                    and search.lowest_competition_id <= rec.competition_id <= search.highest_competition_id
-                ):
-                    recs.append(rec)
-            return recs, at
-
-        with ctx.section(GAME_DB_SECTION) as game_db:
-            db_len = len(game_db)
-            for _pos_idx, (cur_off, nxt_off, p_uid, _sp) in match_windows.items():
-                owned_start = max(0, cur_off - search.owner_back_offset)
-                end = (
-                    max(owned_start, nxt_off - search.owner_back_offset)
-                    if nxt_off >= 0
-                    else db_len
-                )
-                cursor = owned_start
-                player_recs = []
-                while cursor < end:
-                    hit = search.parent_pattern.search(game_db, cursor, end)
-                    if hit is None:
-                        break
-                    parent_at = hit.start()
-                    cursor = parent_at + 1
-                    list_at = parent_at + layout.parent_header_bytes
-                    first_at = list_at + search.list_header_bytes
-                    if first_at + search.header_bytes > end:
-                        continue
-                    if decode_date(game_db, first_at + search.date_offset) is None:
-                        continue
-                    first_header = search.header_struct.unpack_from(game_db, first_at)
-                    if not (
-                        search.lowest_team_id
-                        <= first_header[search.opponent_team_id_index]
-                        <= search.highest_team_id
-                    ):
-                        continue
-                    first_comp = first_header[search.competition_id_index]
-                    if not (
-                        0 <= first_comp <= search.highest_competition_id
-                        or first_comp == MISSING_REFERENCE
-                    ):
-                        continue
-                    child_count = game_db[parent_at + layout.parent_count_offset]
-                    recs_batch = []
-                    ok = True
-                    for _ in range(child_count):
-                        if (
-                            list_at + search.list_header_bytes > end
-                            or game_db[list_at : list_at + 2] not in layout.list_markers
-                        ):
-                            ok = False
-                            break
-                        _team, cnt = search.list_header_struct.unpack_from(game_db, list_at)
-                        if cnt == 0:
-                            ok = False
-                            break
-                        walked = _walk_child_local(
-                            game_db, list_at + search.list_header_bytes, cnt, end
-                        )
-                        if walked is None:
-                            ok = False
-                            break
-                        child_recs, list_at = walked
-                        recs_batch.extend(child_recs)
-                        cursor = list_at
-                    if ok and recs_batch:
-                        cursor = list_at
-                        player_recs.extend(recs_batch)
-
-                season_start = (
-                    date(game_date.year if game_date.month >= 7 else game_date.year - 1, 7, 1)
-                    if game_date is not None
-                    else None
-                )
-                comp_name_map = _STATE.get("comp_name_by_id") or {}
-                uid_key = str(p_uid)
-                for rec in player_recs:
-                    if not getattr(rec, "has_stats", True):
-                        continue
-                    if season_start is not None and getattr(rec, "date", None) is not None and rec.date < season_start:
-                        continue
-                    comp_id = getattr(rec, "competition_id", None)
-                    if comp_id == MISSING_REFERENCE:
-                        continue
-                    comp_name_lower = str(comp_name_map.get(comp_id, "") or "").lower()
-                    if any(tok in comp_name_lower for tok in ("friendly", "non-comp", "non_comp", "reserve", "u21", "u19", "u18", "youth", "international")):
-                        continue
-                    raw_rating = getattr(rec, "rating_raw", None)
-                    if raw_rating is None:
-                        raw_rating = getattr(rec, "rating", None)
-                    if raw_rating is None or raw_rating <= 0:
-                        continue
-                    rating_v = (
-                        float(raw_rating) / float(rating_scale)
-                        if (rating_scale and raw_rating > 10)
-                        else float(raw_rating)
-                    )
-                    if rating_v <= 0 or rating_v > 10.5:
-                        continue
-                    opp_name = ""
-                    opp_entry = team_to_club.get(rec.opponent_team_id)
-                    if opp_entry is not None:
-                        opp_club = club_by_uid.get(opp_entry[0])
-                        if opp_club is not None:
-                            opp_name = getattr(opp_club, "name", None) or getattr(opp_club, "short_name", None) or ""
-                    entry: dict[str, Any] = {
-                        "date": _iso(rec.date) or "",
-                        "rating": round(rating_v, 2),
-                        "goals": _int(getattr(rec, "goals", None), 0) or 0,
-                        "assists": _int(getattr(rec, "assists", None), 0) or 0,
-                        "opponent": str(opp_name),
-                        "minutes": _int(getattr(rec, "minutes", None), 0) or 0,
-                        "_compId": comp_id,
-                    }
-                    pos_code = _format_match_position_code(
-                        position_mask=getattr(rec, "position_mask", None),
-                        position_labels=pos_labels,
-                    )
-                    if pos_code:
-                        entry["position"] = pos_code
-                    out.setdefault(uid_key, []).append(entry)
-        return out
-    except Exception as exc:
-        _record_fast_fallback("match_stats", exc)
-        return None
+    return _fmsave_adapter.extract_club_match_stats_fast(
+        save,
+        _STATE,
+        format_iso=_iso,
+        format_match_position_code=_format_match_position_code,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def _normalize_stat_kind(raw_kind: Any) -> str:
@@ -7847,243 +6464,42 @@ def _aggregate_competitive_season_history(
 def _parse_history_index_for_selectors(
     body: bytes, layout: Any, wanted_selectors: set[int]
 ) -> tuple[dict[int, tuple[int, ...]], int]:
-    """Walk the history index but materialise only the selectors the squad uses.
-
-    The full index holds ~165k lists and ~435k offsets on a 242 MB save. Parsing every
-    offset costs tens of seconds inside Pyodide even though only about 50 lists are needed.
-    Lists are read in selector order, so the walk stops after the highest wanted selector.
-    """
-    if not body.startswith(layout.index_header):
-        raise ValueError("history index header mismatch")
-    from fmsave.readers.season_history import _ABSENT
-
-    position = len(layout.index_header)
-    end = len(body)
-
-    def u32() -> int:
-        nonlocal position
-        if position + 4 > end:
-            raise ValueError("history index word past frame")
-        value = struct.unpack_from("<I", body, position)[0]
-        position += 4
-        return value
-
-    singles_count = u32()
-    if singles_count > (end - position) // 4:
-        raise ValueError("history index singles past frame")
-    position += singles_count * 4
-
-    list_count = u32()
-    if list_count > (end - position) // 4:
-        raise ValueError("history index list count past frame")
-    wanted = sorted(wanted_selectors)
-    max_selector = wanted[-1] if wanted else -1
-    lists: dict[int, tuple[int, ...]] = {}
-    for selector in range(list_count):
-        if selector > max_selector:
-            return lists, list_count
-        count = u32()
-        if count > (end - position) // 4:
-            raise ValueError("history index list past frame")
-        if selector in wanted_selectors:
-            values: list[int] = []
-            previous = 0
-            for _ in range(count):
-                value = u32()
-                values.append((value + previous) & _ABSENT)
-                previous = value
-            lists[selector] = tuple(values)
-        else:
-            position += count * 4
-
-    free_count = u32()
-    if free_count > (end - position) // 4:
-        raise ValueError("history index free list past frame")
-    position += free_count * 4
-    if u32() != layout.unit_bytes:
-        raise ValueError("history index unit size mismatch")
-    if body[position:] != layout.footer:
-        raise ValueError("history index footer mismatch")
-    return lists, list_count
+    if _fmsave_adapter is None:
+        raise RuntimeError("fm_fmsave_adapter is unavailable")
+    return _fmsave_adapter.parse_history_index_for_selectors(body, layout, wanted_selectors)
 
 
 def _read_section_prefix(container_index: Any, name: str, min_bytes: int) -> bytes | None:
-    """Decompress only the front of a listed section, up to `min_bytes`.
-
-    A zstd frame cannot be random-accessed, but the decoder can stop after the bytes we
-    actually need. The season-history archive is 73 MB on a 242 MB save while the squad's
-    last history line sits near 59 MB, so reading the whole section wastes phone CPU.
-    """
-    entry = container_index.sections.get(name)
-    if entry is None or min_bytes <= 0:
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._container import open_verified, read_exact, zstd
-
-        with open_verified(container_index) as save_file:
-            compressed = read_exact(
-                save_file,
-                entry.frame_offset,
-                entry.compressed_size,
-                container_index.file_name,
-            )
-        decompressor = zstd.ZstdDecompressor()
-        return decompressor.decompress(compressed, max_length=min_bytes)
-    except Exception:
-        return None
+    return _fmsave_adapter.read_section_prefix(
+        container_index, name, min_bytes, record_fallback=_record_fast_fallback
+    )
 
 
 def _read_history_index_for_selectors(
     container_index: Any, layout: Any, wanted_selectors: set[int]
 ) -> tuple[dict[int, tuple[int, ...]], int]:
-    from fmsave._container import read_chosen_region_frames, region_frame_heads
-    from fmsave._save import SPAN_REGION
-
-    header = layout.index_header
-    candidates = [
-        span
-        for span, head in region_frame_heads(container_index, SPAN_REGION, len(header))
-        if head == header
-    ]
-    accepted: tuple[dict[int, tuple[int, ...]], int] | None = None
-    first_error: Exception | None = None
-    for body in read_chosen_region_frames(container_index, SPAN_REGION, candidates):
-        try:
-            parsed = _parse_history_index_for_selectors(body, layout, wanted_selectors)
-        except Exception as exc:
-            if first_error is None:
-                first_error = exc
-            continue
-        if accepted is not None:
-            raise ValueError("2 frames each walk as the history index")
-        accepted = parsed
-    if accepted is None:
-        if first_error is not None:
-            raise first_error
-        raise ValueError("no history index frame found")
-    return accepted
+    if _fmsave_adapter is None:
+        raise RuntimeError("fm_fmsave_adapter is unavailable")
+    return _fmsave_adapter.read_history_index_for_selectors(
+        container_index, layout, wanted_selectors
+    )
 
 
 def _extract_club_season_history_fast(save: Any) -> dict[str, list[dict[str, Any]]] | None:
-    """Club-scoped direct player_season_history reader: decodes ONLY our ~47 managed squad
-    players' history lists from the archive section without re-opening game_db or validating
-    500,000 global archive units."""
-    players_by_uid = _STATE.get("squad_season_players_by_uid")
-    selectors = _STATE.get("squad_history_selectors")
-    omitted_selectors = _STATE.get("squad_omitted_history_selectors") or frozenset()
-    club_refs = _STATE.get("club_index_refs")
-    container_index = getattr(save, "_container_index", None)
-    ctx = getattr(save, "_context", None)
-    if (
-        not players_by_uid
-        or not selectors
-        or not club_refs
-        or container_index is None
-        or ctx is None
-    ):
+    """Club-scoped direct player_season_history reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._save import ARCHIVE_SECTION
-        from fmsave.models import SeasonStatsKind
-        from fmsave.readers.season_history import (
-            _ABSENT,
-            _METADATA,
-            find_history_layout,
-        )
-        from fmsave.readers.season_stats import (
-            _club_fields as season_club_fields,
-            decode_season_line,
-            find_season_stats_layout,
-        )
-
-        if ARCHIVE_SECTION not in container_index.sections:
-            return {}
-        layout = find_history_layout(ctx.info.build)
-        stat_layout = find_season_stats_layout(ctx.info.build)
-        wanted_selectors = {
-            int(selector)
-            for selector in selectors.values()
-            if isinstance(selector, int) and selector >= 0
-        }
-        lists_by_selector, list_count = _read_history_index_for_selectors(
-            container_index, layout, wanted_selectors
-        )
-        header_bytes = len(layout.archive_header)
-        kinds = tuple(SeasonStatsKind(name) for name in layout.kind_names)
-        team_to_club, club_by_uid = club_refs
-
-        out: dict[str, list[dict[str, Any]]] = {}
-        prefix_bytes = header_bytes + max(
-            (max(offsets) for offsets in lists_by_selector.values() if offsets), default=0
-        ) + 152
-        archive = _read_section_prefix(container_index, ARCHIVE_SECTION, prefix_bytes)
-        if archive is None or len(archive) < prefix_bytes:
-            with ctx.section(ARCHIVE_SECTION) as full_archive:
-                archive = full_archive
-        if not archive.startswith(layout.archive_header):
-            return None
-        arch_len = len(archive)
-        for uid, player in players_by_uid.items():
-            selector = selectors.get(uid, _ABSENT)
-            if (
-                selector == _ABSENT
-                or selector in omitted_selectors
-                or not (0 <= selector < list_count)
-            ):
-                continue
-            offsets = lists_by_selector.get(selector)
-            if not offsets:
-                continue
-            uid_key = str(uid)
-            raw_rows: list[tuple[int, str, str, int, int, int, int, float]] = []
-            for offset in offsets:
-                at = header_bytes + offset
-                if at + 152 > arch_len:
-                    continue
-                kind_idx = archive[at + 31]
-                kind_val = (
-                    _normalize_stat_kind(kinds[kind_idx])
-                    if kind_idx < len(kinds)
-                    else ""
-                )
-                team_id, _comp, _unk, year = _METADATA.unpack_from(archive, at + 1)
-                team_id = None if team_id == _ABSENT else team_id
-                _c_uid, c_name, _c_short, _t_slot = season_club_fields(
-                    team_id, team_to_club, club_by_uid
-                )
-                line = bytearray(stat_layout.line_bytes)
-                line[:2] = stat_layout.line_marker
-                line[2:6] = archive[at + 13 : at + 17]
-                line[6:11] = archive[at + 24 : at + 29]
-                line[11:14] = archive[at + 17 : at + 20]
-                line[14] = archive[at + 29]
-                line[15:19] = archive[at + 20 : at + 24]
-                line[19:139] = archive[at + 32 : at + 152]
-                decoded = decode_season_line(bytes(line), 0, player.goalkeeper, stat_layout)
-                # decoded tuple starts with: starts, substitute_appearances, minutes, rated_appearances, average_rating, potm, goals, assists, ...
-                starts = _int(decoded[0], 0) or 0
-                subs = _int(decoded[1], 0) or 0
-                rated_apps = _int(decoded[3], 0) or 0
-                avg_rat = _float(decoded[4], 0.0) or 0.0
-                goals = _int(decoded[6], 0) or 0
-                assists = _int(decoded[7], 0) or 0
-                raw_rows.append((
-                    _int(year, 0) or 0,
-                    str(c_name or "Club"),
-                    kind_val,
-                    starts + subs,
-                    rated_apps,
-                    goals,
-                    assists,
-                    avg_rat,
-                ))
-            merged = _aggregate_competitive_season_history(raw_rows)
-            if merged:
-                out[uid_key] = merged
-        return out
-    except Exception as exc:
-        _record_fast_fallback("season_history", exc)
-        return None
+    return _fmsave_adapter.extract_club_season_history_fast(
+        save,
+        _STATE,
+        normalize_stat_kind=_normalize_stat_kind,
+        aggregate_competitive_season_history=_aggregate_competitive_season_history,
+        read_history_index_fn=_read_history_index_for_selectors,
+        read_section_prefix_fn=_read_section_prefix,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
@@ -8265,7 +6681,8 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
             if primary_iter is not None:
                 try:
                     _scan_stream(primary_iter)
-                except Exception:
+                except Exception as exc:
+                    _record_fast_fallback("season_stats_primary_scan", exc)
                     if fallback_table is not None and not timed_out:
                         _scan_stream(fallback_table)
                 else:
@@ -8582,7 +6999,8 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
             if primary_iter is not None:
                 try:
                     _scan_pms(primary_iter)
-                except Exception:
+                except Exception as exc:
+                    _record_fast_fallback("match_stats_primary_scan", exc)
                     if fallback_table is not None and not timed_out:
                         _scan_pms(fallback_table)
                 else:
@@ -8723,7 +7141,8 @@ def step_4_3_season_history(fast_sync: bool | None = None) -> str:
             if primary_iter is not None:
                 try:
                     _scan_psh(primary_iter)
-                except Exception:
+                except Exception as exc:
+                    _record_fast_fallback("season_history_primary_scan", exc)
                     if fallback_table is not None and not timed_out:
                         _scan_psh(fallback_table)
                 else:
@@ -8860,7 +7279,8 @@ def step_4_4_contracts_and_suspensions(fast_sync: bool | None = None) -> str:
             if primary_iter is not None:
                 try:
                     _scan_contracts(primary_iter)
-                except Exception:
+                except Exception as exc:
+                    _record_fast_fallback("contracts_primary_scan", exc)
                     if fallback_table is not None and not contracts_timed_out and remaining_uids:
                         _scan_contracts(fallback_table)
                 else:
@@ -8980,12 +7400,13 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
         if primary_iter is not None:
             try:
                 _scan_tms(primary_iter)
-            except Exception:
+            except Exception as exc:
+                _record_fast_fallback("team_match_stats_primary_scan", exc)
                 if fallback_table is not None:
                     try:
                         _scan_tms(fallback_table)
-                    except Exception:
-                        pass
+                    except Exception as fb_exc:
+                        _record_warning(f"team_match_stats_fallback_scan: {type(fb_exc).__name__}")
             else:
                 if (
                     used_scoped
@@ -8995,8 +7416,8 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
                 ):
                     try:
                         _scan_tms(fallback_table)
-                    except Exception:
-                        pass
+                    except Exception as fb_exc:
+                        _record_warning(f"team_match_stats_fallback_scan: {type(fb_exc).__name__}")
 
         for t_stat in tms_rows:
             match_id = str(getattr(t_stat, "match_id", None) or getattr(t_stat, "fixture_id", None) or "")
@@ -9146,335 +7567,30 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
 
 
 def _extract_club_fixtures_fast(save: Any, club_uid: int | None) -> list[Any] | None:
-    """Club-scoped direct fixture extractor: streams span ONCE, filters 123k raw fixtures down
-    to ONLY our managed club's ~40 first-team matches BEFORE constructing Fixture objects, and
-    attaches exact scores via save._scored_fixtures() using pre-warmed match_summary_scores
-    (zero second game_db decompression)."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-scoped direct fixture extractor delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from fmsave._frozen import FrozenMapping
-        from fmsave._layouts import FixtureCalendarLayout, find_layout
-        from fmsave._save import SPAN_REGION
-        from fmsave._scan import decode_date
-        from fmsave.models.fixtures import Fixture
-        from fmsave.readers.fixtures import (
-            _DATE_WORDS,
-            _club_fields,
-            _split_span,
-            kick_off_time_of,
-        )
-        from fmsave.readers.results import find_result_layout
-
-        save_info = ctx.info
-        club_index = ctx.club_index()
-        stage_index = _STATE.get("prefetched_stage_index") or ctx.stage_index()
-        competition_index = _STATE.get("prefetched_competition_index") or ctx.competition_index()
-        stadium_index = _STATE.get("prefetched_stadium_index")
-        summaries = _STATE.get("prefetched_match_summaries")
-        calendar = find_layout(FixtureCalendarLayout, SPAN_REGION, None, save_info.build)
-        layout = calendar.layout
-
-        span_records = ctx.span_records()
-        cache_offsets = frozenset(span_records.fixture_cache_offsets)
-        split_span = _split_span(span_records.fixtures, layout.cluster_gap_bytes, cache_offsets)
-        kept_records = split_span.kept
-        if kept_records:
-            anchor_offsets = {record.span_offset for record in kept_records}
-            recovered: dict[int, Any] = {}
-            for continuation in span_records.fixture_continuations:
-                if (
-                    continuation.left_offset in anchor_offsets
-                    and continuation.right_offset in anchor_offsets
-                ):
-                    for record in continuation.fixtures:
-                        if (
-                            continuation.left_offset < record.span_offset < continuation.right_offset
-                            and record.span_offset not in cache_offsets
-                        ):
-                            recovered.setdefault(record.span_offset, record)
-            for anchor in kept_records:
-                recovered.pop(anchor.span_offset, None)
-            if recovered:
-                kept_records = tuple(
-                    sorted((*kept_records, *recovered.values()), key=lambda r: r.span_offset)
-                )
-
-        # Save kept_records for step_league_table() competition voting (cleared after step_league_table)
-        _STATE["span_kept_fixtures"] = kept_records
-
-        team_to_club = club_index.team_to_club
-        club_by_uid = club_index.club_by_uid
-        stage_by_id = stage_index.stage_by_id
-        name_for = competition_index.name_for
-        uid_by_ordinal = stadium_index.uid_by_ordinal if stadium_index is not None else {}
-        name_by_ordinal = (
-            {row.ordinal: row.name for row in stadium_index.rows if row.name is not None}
-            if stadium_index is not None
-            else {}
-        )
-        round_index_none_value = layout.round_index_none_value
-
-        # Build set of first-team (slot 0 / None) team IDs for our club
-        first_team_ids: set[int] = set()
-        first_tid = _STATE.get("first_team_id")
-        if first_tid is not None:
-            first_team_ids.add(int(first_tid))
-        for tid, entry in team_to_club.items():
-            if entry and entry[0] == club_uid and entry[1] in (None, 0):
-                first_team_ids.add(int(tid))
-        if not first_team_ids:
-            first_team_ids = set(_STATE.get("club_team_ids") or _resolve_club_team_ids(club_index, club_uid))
-        if not first_team_ids:
-            return None
-
-        # Filter to ONLY our club's fixtures before constructing Fixture dataclasses
-        club_raw = [
-            rec for rec in kept_records
-            if rec.home_team_id in first_team_ids or rec.away_team_id in first_team_ids
-        ]
-
-        played_by_offset: dict[int, bool | None] = {}
-        club_raw_offsets = {rec.span_offset for rec in club_raw}
-        for presence in span_records.fixture_presence:
-            if presence.span_offset not in club_raw_offsets:
-                continue
-            if (
-                presence.span_offset in played_by_offset
-                and played_by_offset[presence.span_offset] != presence.played
-            ):
-                played_by_offset[presence.span_offset] = None
-            else:
-                played_by_offset[presence.span_offset] = presence.played
-
-        built_pairs: list[tuple[Any, int]] = []
-        for raw_fixture in club_raw:
-            kick_off_date = decode_date(
-                _DATE_WORDS.pack(raw_fixture.packed_kick_off, raw_fixture.kick_off_year), 0
-            )
-            kick_off_time = kick_off_time_of(raw_fixture.packed_kick_off, layout)
-            home_club = team_to_club.get(raw_fixture.home_team_id)
-            away_club = team_to_club.get(raw_fixture.away_team_id)
-            home_uid, home_name, home_short_name, home_slot = _club_fields(home_club, club_by_uid)
-            away_uid, away_name, away_short_name, away_slot = _club_fields(away_club, club_by_uid)
-            is_home = home_uid == club_uid and home_slot in (None, 0)
-            is_away = away_uid == club_uid and away_slot in (None, 0)
-            if not (is_home or is_away):
-                continue
-            stage_id = raw_fixture.stage_id
-            stage = None if stage_id is None else stage_by_id.get(stage_id)
-            competition_id = None if stage is None else stage.competition_id
-            owned_played = played_by_offset.get(raw_fixture.span_offset)
-            played = raw_fixture.played if owned_played is None else owned_played
-            stored_round_index = raw_fixture.round_index
-            stadium_ordinal = raw_fixture.stadium_ordinal
-            fx = Fixture(
-                stage_id=stage_id,
-                competition_id=competition_id,
-                competition_name=name_for(competition_id),
-                round=None if stage is None else stage.round,
-                round_index=(
-                    None if stored_round_index == round_index_none_value else stored_round_index
-                ),
-                date=kick_off_date,
-                kick_off_time=kick_off_time,
-                season_start_year=raw_fixture.season_start_year,
-                home_team_id=raw_fixture.home_team_id,
-                home_club_uid=home_uid,
-                home_club_name=home_name,
-                home_club_short_name=home_short_name,
-                home_team_slot=home_slot,
-                away_team_id=raw_fixture.away_team_id,
-                away_club_uid=away_uid,
-                away_club_name=away_name,
-                away_club_short_name=away_short_name,
-                away_team_slot=away_slot,
-                home_goals=None,
-                away_goals=None,
-                played=played,
-                is_neutral_venue=None,
-                stadium_uid=(
-                    None if stadium_ordinal is None else uid_by_ordinal.get(stadium_ordinal)
-                ),
-                stadium_name=(
-                    None if stadium_ordinal is None else name_by_ordinal.get(stadium_ordinal)
-                ),
-                referee_id=raw_fixture.referee_id if played and calendar.exact else None,
-                match_rules_template=raw_fixture.match_rules_template,
-                unknown=FrozenMapping({
-                    "date2": raw_fixture.date2,
-                    "phase": raw_fixture.phase,
-                    "leg": raw_fixture.leg,
-                    "r39_42": raw_fixture.r39_42,
-                    "r47_54": raw_fixture.r47_54,
-                }),
-            )
-            built_pairs.append((fx, raw_fixture.span_offset))
-
-        built_pairs.sort(
-            key=lambda pair: (
-                pair[0].date or date(1900, 1, 1),
-                pair[0].kick_off_time or dt_time(0, 0),
-                pair[1],
-            )
-        )
-        if not built_pairs:
-            return []
-
-        fixtures_tuple = tuple(p[0] for p in built_pairs)
-        offsets_tuple = tuple(p[1] for p in built_pairs)
-        scored, _res_stats = save._scored_fixtures(
-            fixtures_tuple,
-            span_records,
-            stage_index,
-            find_result_layout(save_info.build),
-            summaries=summaries,
-            fixture_offsets=offsets_tuple,
-        )
-        return list(scored)
-    except Exception as exc:
-        _record_fast_fallback("fixtures", exc)
-        return None
+    return _fmsave_adapter.extract_club_fixtures_fast(
+        save,
+        club_uid,
+        _STATE,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def _extract_club_team_match_stats_fast(save: Any, first_team_id: int | None) -> list[Any] | None:
-    """Club-scoped direct team_match_stats reader: checks header.home_team_id/away_team_id
-    immediately before running regex squad framing & stat decoding (~0.8s instead of 14.1s),
-    enforcing a wall-clock cap (newest-first), expansion budget, and immediate memory release."""
-    ctx = getattr(save, "_context", None)
-    if ctx is None or first_team_id is None:
+    """Club-scoped direct team_match_stats reader delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None
-    try:
-        from collections import Counter
-        import inspect
-        from fmsave._layouts import MatchReportLayout, find_layout
-        from fmsave._save import MATCH_REPORTS_SECTION
-        from fmsave.models.team_match_stats import TeamMatchStats
-        from fmsave.readers.team_match_stats import (
-            _decompress,
-            _header,
-            _possession,
-            _shares_half_up,
-            _squads,
-            _team_values,
-            index_entries,
-        )
-
-        info = ctx.info
-        schema = info.section_schemas.get(MATCH_REPORTS_SECTION)
-        if schema is None:
-            return []
-        match = find_layout(MatchReportLayout, MATCH_REPORTS_SECTION, schema, info.build)
-        layout = match.layout
-        check_borrowed = not match.exact or not info.known_build
-
-        scan_t0 = time.monotonic()
-        framed: list[tuple[Any, bool, dict[str, Any], dict[str, Any]]] = []
-        key_counts: Counter[Any] = Counter()
-        trailing_walks = 0
-        budget_reached = False
-
-        with ctx.section(MATCH_REPORTS_SECTION) as section:
-            entries = index_entries(section, layout, info.file_name, check_borrowed=check_borrowed)
-            if not isinstance(entries, (list, tuple)):
-                entries = list(entries)
-            max_expansion = getattr(layout, "maximum_expansion", None)
-            max_report_bytes = getattr(layout, "maximum_report_bytes", None)
-            expansion_budget = (
-                int(max_expansion) * len(section) + int(max_report_bytes)
-                if isinstance(max_expansion, int) and isinstance(max_report_bytes, int)
-                else None
-            )
-            expanded_bytes = 0
-            view = memoryview(section)
-            try:
-                # Scan newest entries first so if a massive multi-season save hits the time cap,
-                # the most recent matches are guaranteed to be preserved.
-                for idx, (start, size) in enumerate(reversed(entries)):
-                    if (idx & 255) == 0 and idx > 0 and (time.monotonic() - scan_t0) >= PLAYER_MATCH_STATS_BUDGET_SEC:
-                        budget_reached = True
-                        break
-                    report = _decompress(view[start : start + size], layout)
-                    if report is None:
-                        continue
-                    if expansion_budget is not None:
-                        expanded_bytes += len(report)
-                        if expanded_bytes > expansion_budget:
-                            _record_warning("team_match_stats: decompression expansion budget reached")
-                            break
-                    header = _header(report, layout)
-                    if header is None:
-                        continue
-                    # Skip all non-club matches BEFORE expensive regex squad framing & stat decoding!
-                    if header.home_team_id != first_team_id and header.away_team_id != first_team_id:
-                        continue
-                    record_layout = next(
-                        (cand for prefix, cand in layout.record_variants if report.startswith(prefix)),
-                        layout,
-                    )
-                    squads = _squads(report, record_layout, layout.anchor_run)
-                    if squads is None:
-                        continue
-                    if getattr(squads, "trailing_walk", False):
-                        trailing_walks += 1
-                    try:
-                        home = _team_values(report, squads.home, squads.detailed, record_layout)
-                        away = _team_values(report, squads.away, squads.detailed, record_layout)
-                    except struct.error:
-                        continue
-                    key_counts[header] += 1
-                    framed.append((header, squads.detailed, home, away))
-            finally:
-                view.release()
-                del view
-            del entries
-        del section
-        gc.collect()
-
-        if budget_reached:
-            _record_warning(
-                f"team_match_stats: {PLAYER_MATCH_STATS_BUDGET_SEC:.0f}s budget reached ({len(framed)} recent matches decoded)"
-            )
-        if trailing_walks > 0:
-            _record_warning(
-                f"team_match_stats: {trailing_walks} match report(s) used trailing-walk recovery"
-            )
-
-        rows: list[Any] = []
-        for header, is_detailed, home, away in framed:
-            if key_counts[header] > 1:
-                continue
-            home_poss, away_poss = _possession(
-                int(home["passes_completed"] or 0), int(away["passes_completed"] or 0)
-            )
-            home_ball, away_ball = _shares_half_up(
-                int(home.pop("ball_distribution_units") or 0),
-                int(away.pop("ball_distribution_units") or 0),
-            )
-            for tid, is_home, values, poss, ball in (
-                (header.home_team_id, True, home, home_poss, home_ball),
-                (header.away_team_id, False, away, away_poss, away_ball),
-            ):
-                rows.append(
-                    TeamMatchStats(
-                        competition_id=header.competition_id,
-                        home_team_id=header.home_team_id,
-                        away_team_id=header.away_team_id,
-                        date=header.kick_off.date(),
-                        kick_off_time=header.kick_off.time(),
-                        team_id=tid,
-                        is_home=is_home,
-                        detailed_report=is_detailed,
-                        possession_percent=poss,
-                        ball_distribution_percent=ball,
-                        **values,
-                    )
-                )
-        return rows
-    except Exception as exc:
-        _record_fast_fallback("team_match_stats", exc)
-        return None
+    return _fmsave_adapter.extract_club_team_match_stats_fast(
+        save,
+        first_team_id,
+        budget_sec=PLAYER_MATCH_STATS_BUDGET_SEC,
+        record_warning=_record_warning,
+        record_fallback=_record_fast_fallback,
+        memoryview_fn=memoryview,
+    )
 
 
 def step_team_match_stats(fast_sync: bool | None = None) -> str:
@@ -9915,187 +8031,16 @@ def step_snapshot_payload(stage: str = "") -> str:
 def _extract_club_league_table_and_rules_fast(
     save: Any, club_uid: int | None
 ) -> tuple[Any | None, Any | None, dict[str, Any] | None]:
-    """Club-scoped direct league table + deferred competition_rules extractor:
-    deduplicates & groups span_records.table_blocks ONCE, builds rows ONLY for the group(s)
-    containing our managed club's first team, votes competition from span_kept_fixtures ONLY
-    for those ~16 clubs, and resolves our club's exact CompetitionRules preamble in ~0.08s."""
-    _STATE["league_table_fast_miss"] = False
-    ctx = getattr(save, "_context", None)
-    if ctx is None or club_uid is None:
+    """Club-scoped direct league table + deferred competition_rules extractor delegated to fm_fmsave_adapter."""
+    if _fmsave_adapter is None:
         return None, None, None
-    try:
-        from collections import Counter
-        from fmsave._layouts import LeagueTableLayout, find_layout
-        from fmsave._save import SPAN_REGION
-        from fmsave.models.league_tables import LeagueTable
-        from fmsave.readers.league_tables import (
-            _rows_for,
-            distinct_blocks,
-            drop_superseded_groups,
-            group_blocks,
-        )
-        from fmsave.readers.rules import _table_run_after_each_block
-
-        save_info = ctx.info
-        club_index = ctx.club_index()
-        stage_index = _STATE.get("prefetched_stage_index") or ctx.stage_index()
-        competition_index = _STATE.get("prefetched_competition_index") or ctx.competition_index()
-        layout = find_layout(LeagueTableLayout, SPAN_REGION, None, save_info.build).layout
-        span_records = ctx.span_records()
-
-        first_team_ids: set[int] = set()
-        first_tid = _STATE.get("first_team_id")
-        if first_tid is not None:
-            first_team_ids.add(int(first_tid))
-        for tid, entry in club_index.team_to_club.items():
-            if entry and entry[0] == club_uid and entry[1] in (None, 0):
-                first_team_ids.add(int(tid))
-        if not first_team_ids:
-            first_team_ids = set(_STATE.get("club_team_ids") or _resolve_club_team_ids(club_index, club_uid))
-        if not first_team_ids:
-            return None, None, None
-
-        _STATE["league_table_fast_miss"] = False
-        # If no stored table block belongs to this club, no group can contain it.
-        # Skip de-duplicating and grouping thousands of other divisions' blocks.
-        if not any(block.team_id in first_team_ids for block in span_records.table_blocks):
-            _STATE["league_table_fast_miss"] = True
-            return None, None, None
-
-        kept_blocks, _dups = distinct_blocks(span_records.table_blocks)
-        groups, _sup = drop_superseded_groups(group_blocks(kept_blocks, layout), layout)
-
-        # Keep ONLY groups containing our first team
-        candidate_groups = [
-            g for g in groups if any(block.team_id in first_team_ids for block in g)
-        ]
-        if not candidate_groups:
-            _STATE["league_table_fast_miss"] = True
-            return None, None, None
-
-        # Vote competition ID from kept span fixtures ONLY for teams inside our candidate groups
-        relevant_team_ids = {block.team_id for g in candidate_groups for block in g}
-        kept_fixtures = _STATE.get("span_kept_fixtures")
-        if kept_fixtures is None:
-            kept_fixtures = span_records.fixtures
-        stage_by_id = stage_index.stage_by_id
-        team_comp_counts: dict[int, Counter[int]] = {}
-        pair_comp_counts: dict[tuple[int, int], Counter[int]] = {}
-        for rf in kept_fixtures:
-            ht = rf.home_team_id
-            at = rf.away_team_id
-            if ht not in relevant_team_ids and at not in relevant_team_ids:
-                continue
-            st = None if rf.stage_id is None else stage_by_id.get(rf.stage_id)
-            cid = None if st is None else st.competition_id
-            if cid is None:
-                continue
-            if ht in relevant_team_ids:
-                team_comp_counts.setdefault(ht, Counter())[cid] += 1
-            if at in relevant_team_ids:
-                team_comp_counts.setdefault(at, Counter())[cid] += 1
-            if ht in relevant_team_ids and at in relevant_team_ids:
-                pk = (ht, at) if ht <= at else (at, ht)
-                pair_comp_counts.setdefault(pk, Counter())[cid] += 1
-
-        def _vote_group_comp(group: tuple[Any, ...]) -> int | None:
-            members = {b.team_id for b in group}
-            member_coverage: Counter[int] = Counter()
-            for tid in members:
-                for cid in team_comp_counts.get(tid, ()):
-                    member_coverage[cid] += 1
-            min_cov = (len(members) + 1) // 2
-            eligible = [cid for cid, cov in member_coverage.items() if cov >= min_cov]
-            if not eligible:
-                return None
-            meeting_counts: Counter[int] = Counter()
-            member_list = sorted(members)
-            for i in range(len(member_list)):
-                ti = member_list[i]
-                for j in range(i + 1, len(member_list)):
-                    tj = member_list[j]
-                    pc = pair_comp_counts.get((ti, tj))
-                    if pc:
-                        for cid in eligible:
-                            if cid in pc:
-                                meeting_counts[cid] += pc[cid]
-            return max(
-                eligible,
-                key=lambda cid: (member_coverage[cid], meeting_counts[cid], -cid),
-            )
-
-        name_for = competition_index.name_for
-        best_lt = None
-        best_row = None
-        for group in candidate_groups:
-            rows, _counts = _rows_for(group, club_index, layout)
-            my_row = next(
-                (r for r in rows if r.club_uid == club_uid and r.team_slot in (None, 0)),
-                None,
-            )
-            if my_row is None:
-                continue
-            comp_id = _vote_group_comp(group)
-            lt = LeagueTable(
-                competition_id=comp_id,
-                competition_name=name_for(comp_id),
-                club_count=len(rows),
-                rows=rows,
-            )
-            lt_size = len(rows)
-            best_size = len(best_lt.rows) if best_lt is not None else -1
-            if lt_size > best_size or (
-                lt_size == best_size
-                and int(getattr(my_row, "played", 0)) > int(getattr(best_row, "played", 0))
-            ):
-                best_lt = lt
-                best_row = my_row
-
-        # Resolve deferred competition_rules from span_records.rules_blocks in ~5ms!
-        resolved_rules: dict[str, Any] | None = None
-        if best_lt is not None and _STATE.get("defer_competition_rules"):
-            comp_map = _STATE.get("comp_name_by_id", {})
-            lt_comp_id = _int(getattr(best_lt, "competition_id", None), None)
-            lt_comp_name = (
-                getattr(best_lt, "competition_name", None)
-                or (comp_map.get(lt_comp_id) if lt_comp_id else None)
-                or "Domestic League"
-            )
-            target_team_set = frozenset(r.team_id for r in best_lt.rows)
-            matched_block = None
-            if span_records.rules_blocks:
-                runs = _table_run_after_each_block(
-                    span_records.rules_blocks, span_records.table_blocks
-                )
-                for block, run in zip(span_records.rules_blocks, runs):
-                    if run == target_team_set:
-                        matched_block = block
-                        break
-            resolved_rules = {
-                "competitionName": lt_comp_name,
-                "maxSquadSize": None,
-                "minHomegrownClub": None,
-                "minHomegrownNation": None,
-                "maxForeignPlayers": None,
-                "u21Exempt": None,
-                "matchdaySubsLimit": None,
-                "fixturesPerClub": (len(matched_block.rounds) or None) if matched_block is not None else None,
-                "promotionPlaces": matched_block.promotion_places if matched_block is not None else None,
-                "playoffPlaces": matched_block.playoff_places if matched_block is not None else None,
-                "relegationPlaces": matched_block.relegation_places if matched_block is not None else None,
-                # The raw span block may not carry prize money under this name yet;
-                # getattr keeps the shape stable for the typed path's keys.
-                "prizeMoney": _int(getattr(matched_block, "prize_money", None), None) if matched_block is not None else None,
-                "rounds": (len(matched_block.rounds) or None) if matched_block is not None else None,
-            }
-            _STATE["defer_competition_rules"] = False
-
-        if best_lt is None:
-            _STATE["league_table_fast_miss"] = True
-        return best_lt, best_row, resolved_rules
-    except Exception as exc:
-        _record_fast_fallback("league_table", exc)
-        return None, None, None
+    return _fmsave_adapter.extract_club_league_table_and_rules_fast(
+        save,
+        club_uid,
+        _STATE,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_fallback=_record_fast_fallback,
+    )
 
 
 def step_league_table() -> str:
@@ -10366,15 +8311,15 @@ def extract_fm_save_payload(
         if progress_cb:
             try:
                 progress_cb(step, label)
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"progress_cb: {type(exc).__name__}")
 
     def _emit_checkpoint(stage_name: str):
         if checkpoint_cb:
             try:
                 checkpoint_cb(stage_name, _build_checkpoint_payload_dict(stage_name))
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_warning(f"checkpoint_cb: {type(exc).__name__}")
 
     # Stage 1: Open save + Club & Squad (game_db borrowed ONCE for entire Phase A)
     _emit("Stage 1/4", "Opening .fm save...")
@@ -10535,11 +8480,11 @@ def _run_layout_attempt(
                 try:
                     proc.terminate()
                     proc.wait(timeout=5)
-                except Exception:
+                except (OSError, subprocess.SubprocessError):
                     try:
                         proc.kill()
                         proc.wait(timeout=2)
-                    except Exception:
+                    except (OSError, subprocess.SubprocessError):
                         pass
 
 
@@ -10548,7 +8493,7 @@ def _read_compat_file(path: str) -> dict[str, Any] | None:
         with open(path, "r", encoding="utf-8") as fh:
             value = json.load(fh)
         return value if isinstance(value, dict) else None
-    except Exception:
+    except (OSError, ValueError, TypeError):
         return None
 
 
@@ -10572,7 +8517,7 @@ def _copy_stage_checkpoints(source_file: str, target_file: str) -> list[str]:
                     os.path.join(target_dir, f"{target_base}{suffix}"),
                 )
                 copied_stages.append(suffix.lstrip("-").removesuffix(".json"))
-    except Exception:
+    except OSError:
         pass
     return copied_stages
 
@@ -10715,7 +8660,7 @@ def _run_auto_try_layout_cli(
                 with open(chosen_out, "rb") as fh:
                     shutil.copyfileobj(fh, sys.stdout.buffer)
                 sys.stdout.buffer.flush()
-            except Exception:
+            except OSError:
                 return 1
             return 0
     except _AutoTryTerminated as exc:
@@ -10821,7 +8766,7 @@ def _run_cli(argv: list[str] | None = None) -> int:
                 if clean_label:
                     sys.stderr.write(f"PROGRESS: {clean_label}\n")
                     sys.stderr.flush()
-            except Exception:
+            except OSError:
                 pass
 
         def _write_checkpoint(stage_name: str, snapshot: Any) -> None:
@@ -10841,7 +8786,7 @@ def _run_cli(argv: list[str] | None = None) -> int:
                 os.replace(tmp_cp, stage_cp_file)
                 sys.stderr.write(f"CHECKPOINT: {stage_name}\n")
                 sys.stderr.flush()
-            except Exception:
+            except (OSError, ValueError, TypeError):
                 pass
 
         global SEASON_HISTORY_BUDGET_SEC
@@ -10867,7 +8812,7 @@ def _run_cli(argv: list[str] | None = None) -> int:
                     with open(tmp_compat, "w", encoding="utf-8") as fh:
                         json.dump(compat, fh)
                     os.replace(tmp_compat, compat_out_file)
-            except Exception:
+            except (OSError, ValueError, TypeError):
                 pass
 
         json.dump(payload, sys.stdout)

@@ -76,6 +76,12 @@ def _note_fallback(section: str) -> None:
     fallbacks[section] = int(fallbacks.get(section, 0)) + 1
 
 
+def _note_patch_diagnostic(section: str, exc: Exception) -> None:
+    diagnostics = _PATCH_TELEMETRY.setdefault("diagnostics", [])
+    if len(diagnostics) < 32:
+        diagnostics.append(f"{section}: {type(exc).__name__}")
+
+
 def _fallback_count(section: str) -> int:
     return int(_PATCH_TELEMETRY["fallbacks"].get(section, 0))
 
@@ -295,15 +301,15 @@ def apply_fmsave_runtime_patches() -> bool:
         from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
         try:
             from fmsave._layouts import fm27_27_1_1
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
         try:
             from fmsave._layouts import fm27_27_2_0
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
         try:
             from fmsave._layouts import fm27_27_2_1
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
         import fmsave._context as context_mod
         import fmsave.readers.clubs as clubs_reader
@@ -311,7 +317,7 @@ def apply_fmsave_runtime_patches() -> bool:
         import fmsave.readers.squad_planner as planner_reader
         import fmsave.readers.managed as managed_reader
         from fmsave._scan import decode_date
-    except Exception:
+    except (ImportError, AttributeError):
         # Running under unit-test fmsave stub without internal submodules
         return False
 
@@ -329,7 +335,7 @@ def apply_fmsave_runtime_patches() -> bool:
                 for b in layouts_mod._orig_registered_fm27_builds_fn()
                 if str(b).startswith("27.")
             )
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             orig_lender_builds = ()
         if not orig_lender_builds:
             _base_27_0 = str(getattr(fm27_27_0_0, "BUILD", "") or "")
@@ -354,14 +360,14 @@ def apply_fmsave_runtime_patches() -> bool:
         _TESTED_FM27_BUILDS.update(
             str(b) for b in layouts_mod.known_builds() if str(b).startswith("27.")
         )
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         pass
     try:
         for _mod in layouts_mod._build_modules():
             _mod_build = str(getattr(_mod, "BUILD", "") or "")
             if _mod_build.startswith("27."):
                 _TESTED_FM27_BUILDS.add(_mod_build)
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         pass
     for _base_mod in (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1, fm27_27_2_0, fm27_27_2_1):
         if _base_mod is None:
@@ -514,6 +520,7 @@ def apply_fmsave_runtime_patches() -> bool:
             if res is not None:
                 return res
         except Exception as exc:
+            _note_patch_diagnostic("squad_planner_start", exc)
             orig_exc = exc
         # Anchor on 0f 2d 07 64 where +23..+29 == lead_tail (01 02 00 04) + group_marker (03 1b)
         expected_suffix = layout.lead_tail + layout.group_marker
@@ -603,7 +610,7 @@ def apply_fmsave_runtime_patches() -> bool:
         import fmsave._save as save_mod
 
         save_mod.read_planner_selectors = _patched_read_planner_selectors
-    except Exception:
+    except (ImportError, AttributeError):
         pass
 
     # ── 4. Patch ManagedClub _summary_links ('Bobby Dean') & scouting_budget ─────
@@ -760,17 +767,17 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
         from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
         try:
             from fmsave._layouts import fm27_27_1_1
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
         try:
             from fmsave._layouts import fm27_27_2_0
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
         try:
             from fmsave._layouts import fm27_27_2_1
-        except Exception:
+        except (ImportError, AttributeError):
             fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
-    except Exception:
+    except (ImportError, AttributeError):
         return False
 
     registry = getattr(layouts_mod, "_synthetic_modules_registry", None)
@@ -790,12 +797,12 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
             for upstream_mod in orig_build_modules_fn():
                 for kb in getattr(upstream_mod, "KNOWN_BUILDS", ()):
                     upstream_known_builds.add(str(kb))
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
     else:
         try:
             upstream_known_builds.update(str(kb) for kb in layouts_mod.known_builds())
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
 
     is_native_known = build_str in upstream_known_builds
@@ -841,7 +848,7 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
                 for entry in getattr(existing_mod, "LAYOUTS", ()):
                     if getattr(entry, "build", None) == build_str:
                         existing_for_build.add((entry.region, type(entry.layout)))
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             pass
         synthetic_layouts = tuple(
             LayoutEntry(e.region, e.schema, build_str, e.layout)

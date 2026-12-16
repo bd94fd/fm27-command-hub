@@ -31,9 +31,10 @@ from typing import Any
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PUBLIC_DIR = os.path.join(REPO_ROOT, "public")
 MAPPER = os.path.join(PUBLIC_DIR, "fm-save-mapper.py")
+ADAPTER = os.path.join(PUBLIC_DIR, "fm_fmsave_adapter.py")
 PATCHER = os.path.join(PUBLIC_DIR, "fm_layout_patcher.py")
 
-MAPPER_ALLOWED_PRIVATE_MODULES = {
+ADAPTER_ALLOWED_PRIVATE_MODULES = {
     "fmsave._container",
     "fmsave._frozen",
     "fmsave._layouts",
@@ -47,6 +48,53 @@ PATCHER_ALLOWED_PRIVATE_MODULES = {
     "fmsave._layouts",
     "fmsave._save",
     "fmsave._scan",
+}
+
+# Every private fmsave callable imported by public/fm_fmsave_adapter.py or
+# public/fm_layout_patcher.py mapped to (positional_param_count, sorted_kwonly_names).
+# Dynamic AST discovery in test_private_and_patched_callable_signatures fails if
+# any new private callable is imported without adding its contract entry here.
+EXPECTED_PRIVATE_CALLABLE_CONTRACTS: dict[tuple[str, str], tuple[int, tuple[str, ...]]] = {
+    ("fmsave._container", "open_verified"): (1, ()),
+    ("fmsave._container", "read_chosen_region_frames"): (3, ()),
+    ("fmsave._container", "read_exact"): (4, ()),
+    ("fmsave._container", "region_frame_heads"): (3, ()),
+    ("fmsave._layouts", "find_layout"): (4, ()),
+    ("fmsave._scan", "decode_date"): (2, ()),
+    ("fmsave.readers.fixtures", "_club_fields"): (2, ()),
+    ("fmsave.readers.fixtures", "_split_span"): (3, ()),
+    ("fmsave.readers.injuries", "_typed_row_fields"): (1, ()),
+    ("fmsave.readers.league_tables", "_rows_for"): (3, ()),
+    ("fmsave.readers.matches", "_match_search"): (2, ()),
+    ("fmsave.readers.matches", "_read_match_record"): (4, ()),
+    ("fmsave.readers.rules", "_table_run_after_each_block"): (2, ()),
+    ("fmsave.readers.season_stats", "_club_fields"): (3, ()),
+    ("fmsave.readers.season_stats", "_decode"): (3, ()),
+    ("fmsave.readers.season_stats", "_line_readers"): (1, ()),
+    ("fmsave.readers.staff", "_build_rows"): (7, ()),
+    ("fmsave.readers.staff", "_closing_header"): (7, ("limit",)),
+    ("fmsave.readers.staff", "_contract_header_with_kind"): (5, ()),
+    ("fmsave.readers.staff", "_header_reader"): (1, ()),
+    ("fmsave.readers.staff", "_header_values"): (4, ()),
+    ("fmsave.readers.staff", "_human_records"): (6, ("bound_terms",)),
+    ("fmsave.readers.staff", "_job_code"): (3, ()),
+    ("fmsave.readers.staff", "_latest_started"): (1, ()),
+    ("fmsave.readers.staff", "_merge_membership"): (5, ()),
+    ("fmsave.readers.staff", "_next_header_after"): (2, ()),
+    ("fmsave.readers.staff", "_person_block_window"): (5, ()),
+    ("fmsave.readers.staff", "_read_ability_block"): (3, ("object_end",)),
+    ("fmsave.readers.staff", "_read_job_ratings"): (5, ()),
+    ("fmsave.readers.staff", "_read_scouting_knowledge"): (5, ()),
+    ("fmsave.readers.staff", "_row_roles"): (4, ()),
+    ("fmsave.readers.suspensions", "_european_pattern"): (1, ()),
+    ("fmsave.readers.suspensions", "_parent_search"): (1, ()),
+    ("fmsave.readers.suspensions", "_suspension_search"): (1, ()),
+    ("fmsave.readers.team_match_stats", "_decompress"): (2, ()),
+    ("fmsave.readers.team_match_stats", "_header"): (2, ()),
+    ("fmsave.readers.team_match_stats", "_possession"): (2, ()),
+    ("fmsave.readers.team_match_stats", "_shares_half_up"): (2, ()),
+    ("fmsave.readers.team_match_stats", "_squads"): (3, ()),
+    ("fmsave.readers.team_match_stats", "_team_values"): (4, ()),
 }
 
 
@@ -112,6 +160,8 @@ def _keyword_only_names(fn: Any) -> set[str]:
 class TestFmsavePrivateSurface(unittest.TestCase):
     mapper_from_imports: list[tuple[str, list[str]]]
     mapper_plain_imports: list[str]
+    adapter_from_imports: list[tuple[str, list[str]]]
+    adapter_plain_imports: list[str]
     patcher_from_imports: list[tuple[str, list[str]]]
     patcher_plain_imports: list[str]
 
@@ -123,13 +173,22 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                     "FM27_REQUIRE_FMSAVE=1 is set, but real fmsave wheel is not installed"
                 )
             raise unittest.SkipTest("real fmsave wheel not installed")
-        mapper_source = open(MAPPER, encoding="utf-8").read()
-        patcher_source = open(PATCHER, encoding="utf-8").read()
+        with open(MAPPER, encoding="utf-8") as fh:
+            mapper_source = fh.read()
+        with open(ADAPTER, encoding="utf-8") as fh:
+            adapter_source = fh.read()
+        with open(PATCHER, encoding="utf-8") as fh:
+            patcher_source = fh.read()
         cls.mapper_from_imports, cls.mapper_plain_imports = _parse_imports(mapper_source)
+        cls.adapter_from_imports, cls.adapter_plain_imports = _parse_imports(adapter_source)
         cls.patcher_from_imports, cls.patcher_plain_imports = _parse_imports(patcher_source)
 
-    def test_imports_were_found_in_mapper_and_patcher(self) -> None:
-        self.assertGreater(len(self.mapper_from_imports), 15, "mapper AST import scan produced too few imports")
+    def test_imports_were_found_in_adapter_and_patcher(self) -> None:
+        self.assertGreater(
+            len(self.adapter_from_imports),
+            15,
+            "adapter AST import scan produced too few imports",
+        )
         patcher_modules = {m for m, _ in self.patcher_from_imports} | set(self.patcher_plain_imports)
         for expected_mod in (
             "fmsave._layouts",
@@ -147,6 +206,7 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         missing: list[str] = []
         for label, from_imports, plain_imports in (
             ("fm-save-mapper.py", self.mapper_from_imports, self.mapper_plain_imports),
+            ("fm_fmsave_adapter.py", self.adapter_from_imports, self.adapter_plain_imports),
             ("fm_layout_patcher.py", self.patcher_from_imports, self.patcher_plain_imports),
         ):
             for module_name in sorted(set(plain_imports)):
@@ -169,17 +229,36 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                             missing.append(f"{label}: {module_name}.{name}")
         self.assertEqual(missing, [], "fmsave moved or renamed symbols the Hub needs")
 
-    def test_private_modules_are_allowlisted_for_mapper_and_patcher(self) -> None:
-        """Record the private surface for both mapper and patcher so new dependencies are visible."""
-        mapper_all = {m for m, _ in self.mapper_from_imports} | set(self.mapper_plain_imports)
-        mapper_private = {m for m in mapper_all if "._" in m}
-        self.assertTrue(
-            mapper_private.issubset(MAPPER_ALLOWED_PRIVATE_MODULES),
-            f"unexpected private mapper modules: {sorted(mapper_private - MAPPER_ALLOWED_PRIVATE_MODULES)}",
+    def test_mapper_has_zero_private_fmsave_imports(self) -> None:
+        """All private fmsave imports must live in fm_fmsave_adapter.py or fm_layout_patcher.py."""
+        mapper_all_mods = {m for m, _ in self.mapper_from_imports} | set(self.mapper_plain_imports)
+        mapper_private_mods = sorted(m for m in mapper_all_mods if "._" in m)
+        self.assertEqual(
+            mapper_private_mods,
+            [],
+            f"public/fm-save-mapper.py must not import private fmsave modules: {mapper_private_mods}",
         )
-        self.assertIn("fmsave._layouts", mapper_private)
-        self.assertIn("fmsave._save", mapper_private)
-        self.assertIn("fmsave._scan", mapper_private)
+        mapper_private_syms = sorted(
+            f"{mod}.{name}"
+            for mod, names in self.mapper_from_imports
+            for name in names
+            if name.startswith("_")
+        )
+        self.assertEqual(
+            mapper_private_syms,
+            [],
+            f"public/fm-save-mapper.py must not import private fmsave symbols: {mapper_private_syms}",
+        )
+
+    def test_private_modules_are_allowlisted_for_adapter_and_patcher(self) -> None:
+        """Record the private surface for adapter and patcher so new dependencies are visible."""
+        adapter_all = {m for m, _ in self.adapter_from_imports} | set(self.adapter_plain_imports)
+        adapter_private = {m for m in adapter_all if "._" in m}
+        self.assertTrue(
+            adapter_private.issubset(ADAPTER_ALLOWED_PRIVATE_MODULES),
+            f"unexpected private adapter modules: {sorted(adapter_private - ADAPTER_ALLOWED_PRIVATE_MODULES)}",
+        )
+        self.assertEqual(adapter_private, ADAPTER_ALLOWED_PRIVATE_MODULES)
 
         patcher_all = {m for m, _ in self.patcher_from_imports} | set(self.patcher_plain_imports)
         patcher_private = {m for m in patcher_all if "._" in m}
@@ -194,21 +273,49 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         import fmsave._layouts as layouts_mod
         import fmsave.readers.clubs as clubs_reader
         import fmsave.readers.managed as managed_reader
-        import fmsave.readers.season_stats as season_stats_reader
         import fmsave.readers.squad_planner as planner_reader
         import fmsave.readers.tactics as tactics_reader
 
-        # Mapper private callables (season_stats._decode changed 4 -> 3 params in 0.18.6)
-        decode_pos = _positional_params(season_stats_reader._decode)
-        self.assertEqual(
-            len(decode_pos),
-            3,
-            f"season_stats._decode positional arg count changed: {inspect.signature(season_stats_reader._decode)}",
-        )
-        self.assertEqual(len(_positional_params(season_stats_reader._line_readers)), 1)
-        self.assertEqual(len(_positional_params(season_stats_reader._club_fields)), 3)
+        # Dynamically discover EVERY private fmsave callable imported by adapter or patcher.
+        discovered: dict[tuple[str, str], Any] = {}
+        for from_imports in (self.adapter_from_imports, self.patcher_from_imports):
+            for mod_name, names in from_imports:
+                mod = importlib.import_module(mod_name)
+                for sym in names:
+                    if "._" not in mod_name and not sym.startswith("_"):
+                        continue
+                    obj = getattr(mod, sym, None)
+                    if callable(obj) and not isinstance(obj, type):
+                        discovered[(mod_name, sym)] = obj
 
-        # Layout patcher monkey-patched callables
+        # Fail if a new unguarded private callable is imported, or if a recorded one went stale.
+        discovered_keys = set(discovered.keys())
+        expected_keys = set(EXPECTED_PRIVATE_CALLABLE_CONTRACTS.keys())
+        self.assertEqual(
+            discovered_keys,
+            expected_keys,
+            f"Private callable contract drift! "
+            f"Unguarded={sorted(discovered_keys - expected_keys)}, "
+            f"Stale={sorted(expected_keys - discovered_keys)}",
+        )
+
+        # Verify positional param count and keyword-only arguments for every single one.
+        for key, (expected_pos, expected_kwonly) in sorted(EXPECTED_PRIVATE_CALLABLE_CONTRACTS.items()):
+            fn = discovered[key]
+            actual_pos = len(_positional_params(fn))
+            actual_kwonly = tuple(sorted(_keyword_only_names(fn)))
+            self.assertEqual(
+                actual_pos,
+                expected_pos,
+                f"{key[0]}.{key[1]} positional param count changed: {inspect.signature(fn)}",
+            )
+            self.assertEqual(
+                actual_kwonly,
+                expected_kwonly,
+                f"{key[0]}.{key[1]} keyword-only params changed: {inspect.signature(fn)}",
+            )
+
+        # Layout patcher monkey-patched callables (accessed via module attribute)
         def _accepts_kwarg(fn: Any, kw_name: str) -> bool:
             params = inspect.signature(fn).parameters.values()
             return kw_name in _keyword_only_names(fn) or any(
@@ -529,6 +636,392 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             getattr(players_module.Ability, "__doc__", "") or ""
         )
         self.assertIn("range code", doc)
+
+    def test_fm27_build_parity_flags_match_fmsave_save(self) -> None:
+        """Adapter parity helpers must match fmsave._save on 27.1.1, 27.2.0, and 27.2.1."""
+        import datetime as dt
+
+        import fmsave._save as save_mod
+
+        adapter = _load_fresh_module("_fm_fmsave_adapter_parity", ADAPTER)
+        verified_builds = adapter.fm27_verified_builds()
+        self.assertEqual(
+            verified_builds,
+            (save_mod.FM27_27_1_1_BUILD, save_mod.FM27_27_2_0_BUILD),
+        )
+
+        # 27.1.1 and 27.2.0 have verified grades & training intensity; 27.2.1 does not.
+        for build, expected in (
+            ("27.1.1+2511875", True),
+            ("27.2.0+2531741", True),
+            ("27.2.1+2536568", False),
+        ):
+            self.assertEqual(
+                adapter.should_read_fm27_grades(4000, build),
+                expected,
+                f"should_read_fm27_grades mismatch on {build}",
+            )
+            self.assertFalse(
+                adapter.should_read_fm27_grades(3999, build),
+                f"should_read_fm27_grades must be False for non-4000 schema on {build}",
+            )
+            self.assertEqual(
+                adapter.has_verified_training_intensity(build),
+                expected,
+                f"has_verified_training_intensity mismatch on {build}",
+            )
+
+        # month_label_clock must match Save._finance_month_label_clock(clock)
+        for clock, sim_date in (
+            (dt.date(2027, 4, 30), dt.date(2027, 4, 29)),  # month-end rollover -> -1 day
+            (dt.date(2027, 4, 30), dt.date(2027, 4, 30)),  # same-day -> unchanged
+            (dt.date(2027, 4, 15), dt.date(2027, 4, 14)),  # mid-month -> unchanged
+        ):
+            fake_save = types.SimpleNamespace(
+                _simulation_date=sim_date,
+                _finance_month_label_clock=save_mod.Save._finance_month_label_clock.__get__(
+                    types.SimpleNamespace(_simulation_date=sim_date)
+                ),
+            )
+            expected_clock = save_mod.Save._finance_month_label_clock(fake_save, clock)
+            actual_clock = adapter.resolve_finance_month_label_clock(fake_save, clock)
+            self.assertEqual(
+                actual_clock,
+                expected_clock,
+                f"month_label_clock mismatch for clock={clock}, sim={sim_date}",
+            )
+
+    def test_adapter_fast_paths_smoke_on_fmsave_0186_without_fallback(self) -> None:
+        """Synthetic smoke tests for every adapter fast path verifying zero fallback on fmsave 0.18.6."""
+        import contextlib
+        import datetime as dt
+
+        adapter = _load_fresh_module("_fm_fmsave_adapter_smoke", ADAPTER)
+        fallbacks: list[tuple[str, Exception]] = []
+        warnings_list: list[str] = []
+
+        def _rec_fb(name: str, exc: Exception) -> None:
+            fallbacks.append((name, exc))
+
+        def _rec_warn(msg: str) -> None:
+            warnings_list.append(msg)
+
+        # 1. decode_fm_date (FM dates use 1-indexed day-of-year + u16 year)
+        encoded_date = (1).to_bytes(2, "little") + (2027).to_bytes(2, "little")
+        self.assertEqual(adapter.decode_fm_date(encoded_date, 0), dt.date(2027, 1, 1))
+
+        # 2. read_squad_cache_metadata (graceful default tuple when container/ctx absent)
+        self.assertEqual(
+            adapter.read_squad_cache_metadata(types.SimpleNamespace()),
+            (None, frozenset(), "GK"),
+        )
+
+        # Shared synthetic save/context for game_db-backed fast paths
+        from fmsave._layouts import PlayerRecordLayout, SuspensionLayout, find_layout
+
+        build = "27.1.1+2511875"
+        game_db_bytes = b"\x00" * 512
+        info = types.SimpleNamespace(
+            build=build,
+            known_build=True,
+            file_name="synthetic.fm",
+            game_date=dt.date(2027, 3, 15),
+            section_schemas={
+                "game_db": 4000,
+                "injury_man": 0,
+                "transfer_man": 0,
+                "history_index": 0,
+                "match_reports": 0,
+                "season_stats": 0,
+                "match_stats": 0,
+            },
+        )
+        club_obj = types.SimpleNamespace(
+            uid=50,
+            name="KVV Zelzate",
+            short_name="Zelzate",
+            database_id=50,
+            nation_id=1,
+            fa_nation_id=1,
+            division_id=10,
+            reputation=5000,
+            last_league_position=None,
+            parent_club_uid=None,
+            team_ids=(50,),
+        )
+        fake_club_index = types.SimpleNamespace(
+            by_uid={50: club_obj},
+            club_by_uid={50: club_obj},
+            by_id={50: club_obj},
+            clubs=(club_obj,),
+            team_to_club={50: (50, 0)},
+            affiliate_team_to_club={},
+            own_club_record_spans={},
+            record_spans=(),
+            team_name_by_id={50: "KVV Zelzate"},
+            by_team_id={50: club_obj},
+            by_db_id={50: club_obj},
+        )
+        player_layout = find_layout(PlayerRecordLayout, "game_db", 4000, build).layout
+        fake_player_records = types.SimpleNamespace(
+            layout=player_layout,
+            records=(),
+            record_offsets=(),
+            offsets=(),
+            person_ids=(),
+            uids=(),
+            ambiguous_positions=frozenset(),
+            ambiguous_pindexes=frozenset(),
+            position_by_pindex={},
+        )
+        fake_club_locations = types.SimpleNamespace(
+            own_club_record_spans={}, clubs=(), by_uid={}
+        )
+        fake_span_records = types.SimpleNamespace(
+            fixture_cache_offsets=(),
+            fixture_presence=frozenset(),
+            table_blocks=(),
+            rules_blocks=(),
+            fixtures=(),
+            match_records=(),
+        )
+        fake_stage_index = types.SimpleNamespace(stage_by_id={}, by_id={})
+        fake_comp_index = types.SimpleNamespace(name_for=lambda _cid: None, by_id={})
+        fake_ctx = types.SimpleNamespace(
+            info=info,
+            file_name="synthetic.fm",
+            competition_names={},
+            section=lambda _name: contextlib.nullcontext(game_db_bytes),
+            club_index=lambda: fake_club_index,
+            club_locations=lambda: fake_club_locations,
+            own_club_record_spans=lambda: {},
+            nation_index=lambda: types.SimpleNamespace(by_id={}, by_db_id={}),
+            stage_index=lambda: fake_stage_index,
+            competition_index=lambda: fake_comp_index,
+            stadium_index=lambda: {},
+            name_pools=lambda: types.SimpleNamespace(
+                first_names=(), surnames=(), common_names=()
+            ),
+            person_names=lambda: types.SimpleNamespace(
+                first_names={}, surnames={}, common_names={}
+            ),
+            player_records=lambda: fake_player_records,
+            span_records=lambda: fake_span_records,
+            contract_decoder=lambda: None,
+        )
+        fake_save = types.SimpleNamespace(
+            _context=fake_ctx,
+            _container_index=None,
+            _simulation_date=dt.date(2027, 3, 14),
+            competitions=lambda: (),
+        )
+
+        # 3. iter_division_players_fast
+        state: dict[str, Any] = {}
+        div_players = adapter.iter_division_players_fast(
+            fake_save, {50}, record_fallback=_rec_fb
+        )
+        self.assertIn(div_players, (None, []))
+
+        # 4. locate_club_suspensions_fast
+        susp_layout = find_layout(SuspensionLayout, "game_db", 4000, build).layout
+        susp = adapter.locate_club_suspensions_fast(
+            game_db_bytes, (), [], susp_layout
+        )
+        self.assertEqual(susp, {})
+
+        # 5. extract_club_players_fast
+        players_res = adapter.extract_club_players_fast(
+            fake_save, 50, state, record_fallback=_rec_fb
+        )
+        self.assertIn(players_res, (None, []))
+
+        # 6. extract_manager_shortlist_fast
+        shortlist_res = adapter.extract_manager_shortlist_fast(
+            fake_save,
+            50,
+            info.game_date,
+            state,
+            squad_uids=set(),
+            nation_lookup={},
+            scan_shortlist_entries=lambda _b, _d: [],
+            build_shortlist_target=lambda *_a: None,
+            record_warning=_rec_warn,
+        )
+        self.assertEqual(shortlist_res, [])
+
+        # 7. extract_club_finances_fast
+        fin_res = adapter.extract_club_finances_fast(
+            fake_save, 50, state, record_fallback=_rec_fb
+        )
+        self.assertIn(fin_res, (None, []))
+
+        # 8. extract_club_staff_fast
+        staff_res = adapter.extract_club_staff_fast(
+            fake_save, 50, state, record_fallback=_rec_fb
+        )
+        self.assertIn(staff_res, (None, []))
+
+        # 9. extract_club_injuries_fast
+        inj_res = adapter.extract_club_injuries_fast(
+            fake_save,
+            50,
+            {1001},
+            info.game_date,
+            state,
+            format_dmy=lambda _d: "",
+            injury_dedup_key=lambda row: (row.get("playerUid"), "", ""),
+            record_fallback=_rec_fb,
+        )
+        self.assertIn(inj_res, (None, []))
+
+        # 10. extract_club_facilities_fast
+        fac_res = adapter.extract_club_facilities_fast(
+            fake_save,
+            50,
+            format_facility_rating=lambda v: str(v) if v is not None else None,
+            record_fallback=_rec_fb,
+        )
+        self.assertIsNone(fac_res)
+
+        # 11. prefetch_fixture_gamedb_indexes
+        adapter.prefetch_fixture_gamedb_indexes(
+            fake_save, state, record_fallback=_rec_fb
+        )
+        self.assertIn("prefetched_stage_index", state)
+
+        # 12. extract_club_match_stats_fast (returns None cleanly when container_index is None)
+        self.assertIsNone(
+            adapter.extract_club_match_stats_fast(
+                fake_save,
+                state,
+                format_iso=lambda _d: "",
+                format_match_position_code=lambda *_a: None,
+                record_fallback=_rec_fb,
+            )
+        )
+
+        # 13. extract_club_season_history_fast (returns None cleanly when container_index is None)
+        state["squad_pindex_map"] = {1: types.SimpleNamespace(uid=1001, name="Test")}
+        hist_res = adapter.extract_club_season_history_fast(
+            fake_save,
+            state,
+            normalize_stat_kind=lambda _k: "league",
+            aggregate_competitive_season_history=lambda _rows: [],
+            record_fallback=_rec_fb,
+        )
+        self.assertIsNone(hist_res)
+
+        # 14. extract_club_fixtures_fast
+        fix_res = adapter.extract_club_fixtures_fast(
+            fake_save, 50, state, record_fallback=_rec_fb
+        )
+        self.assertIn(fix_res, (None, []))
+
+        # 15. extract_club_team_match_stats_fast (empty match_reports section)
+        tms_res = adapter.extract_club_team_match_stats_fast(
+            fake_save,
+            50,
+            record_warning=_rec_warn,
+            record_fallback=_rec_fb,
+        )
+        self.assertEqual(tms_res, [])
+
+        # 16. extract_club_league_table_and_rules_fast
+        lt_res = adapter.extract_club_league_table_and_rules_fast(
+            fake_save, 50, state, record_fallback=_rec_fb
+        )
+        self.assertEqual(lt_res, (None, None, None))
+
+        self.assertEqual(
+            fallbacks,
+            [],
+            f"Adapter fast paths triggered unexpected fallbacks on fmsave 0.18.6: {fallbacks}",
+        )
+
+
+class TestStaticExceptionAndImportHygiene(unittest.TestCase):
+    """Always-on AST lint tests (no fmsave wheel required)."""
+
+    DIAGNOSTIC_CALLS = {
+        "_record_fast_fallback",
+        "_record_warning",
+        "_note_fallback",
+        "_note_patch_diagnostic",
+        "record_fallback",
+        "record_warning",
+    }
+
+    @staticmethod
+    def _is_broad_handler(handler: ast.ExceptHandler) -> bool:
+        if handler.type is None:
+            return True
+        if isinstance(handler.type, ast.Name) and handler.type.id in ("Exception", "BaseException"):
+            return True
+        if isinstance(handler.type, ast.Tuple):
+            return any(
+                isinstance(elt, ast.Name) and elt.id in ("Exception", "BaseException")
+                for elt in handler.type.elts
+            )
+        return False
+
+    @classmethod
+    def _handler_records_or_reraises(cls, handler: ast.ExceptHandler) -> bool:
+        for node in ast.walk(handler):
+            if isinstance(node, ast.Raise):
+                return True
+            if isinstance(node, ast.Call):
+                fn = node.func
+                if isinstance(fn, ast.Name) and fn.id in cls.DIAGNOSTIC_CALLS:
+                    return True
+                if isinstance(fn, ast.Attribute) and fn.attr in cls.DIAGNOSTIC_CALLS:
+                    return True
+                if isinstance(fn, ast.Attribute) and fn.attr == "append":
+                    if (
+                        isinstance(fn.value, ast.Subscript)
+                        and isinstance(fn.value.slice, ast.Constant)
+                        and fn.value.slice.value in ("warnings", "diagnostics", "fallbacks")
+                    ):
+                        return True
+        return False
+
+    def test_no_silent_broad_exception_handlers_in_public_python(self) -> None:
+        """Reject any bare except: or broad except Exception that neither re-raises nor records diagnostics."""
+        violations: list[str] = []
+        for rel_path, abs_path in (
+            ("public/fm-save-mapper.py", MAPPER),
+            ("public/fm_fmsave_adapter.py", ADAPTER),
+            ("public/fm_layout_patcher.py", PATCHER),
+        ):
+            with open(abs_path, encoding="utf-8") as fh:
+                src = fh.read()
+            tree = ast.parse(src, filename=rel_path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ExceptHandler) and self._is_broad_handler(node):
+                    if not self._handler_records_or_reraises(node):
+                        violations.append(f"{rel_path}:{node.lineno}")
+        self.assertEqual(
+            violations,
+            [],
+            f"Silent broad except handler(s) found (narrow the exception type, re-raise, or record a diagnostic): {violations}",
+        )
+
+    def test_mapper_has_zero_private_fmsave_imports_static(self) -> None:
+        """Always-on guard ensuring public/fm-save-mapper.py never re-introduces private fmsave imports."""
+        with open(MAPPER, encoding="utf-8") as fh:
+            mapper_source = fh.read()
+        from_imports, plain_imports = _parse_imports(mapper_source)
+        priv_mods = sorted(
+            m for m in ({m for m, _ in from_imports} | set(plain_imports)) if "._" in m
+        )
+        priv_syms = sorted(
+            f"{mod}.{name}"
+            for mod, names in from_imports
+            for name in names
+            if name.startswith("_")
+        )
+        self.assertEqual(priv_mods, [], f"Private fmsave module imports in mapper: {priv_mods}")
+        self.assertEqual(priv_syms, [], f"Private fmsave symbol imports in mapper: {priv_syms}")
 
 
 if __name__ == "__main__":
