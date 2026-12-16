@@ -12,8 +12,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { CONFIRM_WINDOW_MS } from '../../hooks/useClearAllData';
+import { emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
+  PERSONAL_PLAYBOOK_STORAGE_KEY,
   cloneTemplateToCustomPlaybook,
   createBlankCustomPlaybook,
   getActivePlaybook,
@@ -49,7 +51,14 @@ export const PersonalPlaybookManager: React.FC = () => {
 
   const persistStore = (next: PersonalPlaybookStore) => {
     setStore(next);
-    writePersonalPlaybookStore(next);
+    const result = writePersonalPlaybookStore(next);
+    if (!result.ok) {
+      emitStorageQuotaWarning({
+        storeKey: PERSONAL_PLAYBOOK_STORAGE_KEY,
+        featureLabel: 'Personal playbooks',
+        quotaExceeded: result.quotaExceeded,
+      });
+    }
   };
 
   const handleActivate = (id: string) => {

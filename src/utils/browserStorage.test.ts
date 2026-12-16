@@ -1,6 +1,11 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  isQuotaExceededError,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+} from './browserStorage';
 
 function createFakeStorage(): StorageLike {
   const values = new Map<string, string>();
@@ -124,5 +129,65 @@ describe('resolveBrowserStorage', () => {
     });
 
     assert.equal(resolveBrowserStorage(), null);
+  });
+});
+
+describe('isQuotaExceededError and writeJsonStorage', () => {
+  it('detects browser quota errors across DOMException names, legacy codes, and messages', () => {
+    const quotaByName = new Error('Storage full');
+    quotaByName.name = 'QuotaExceededError';
+    assert.equal(isQuotaExceededError(quotaByName), true);
+
+    const firefoxQuota = new Error('Storage full');
+    firefoxQuota.name = 'NS_ERROR_DOM_QUOTA_REACHED';
+    assert.equal(isQuotaExceededError(firefoxQuota), true);
+
+    assert.equal(isQuotaExceededError({ code: 22 }), true);
+    assert.equal(isQuotaExceededError({ code: 1014 }), true);
+    assert.equal(isQuotaExceededError(new Error('The quota has been exceeded.')), true);
+
+    assert.equal(isQuotaExceededError(new Error('SecurityError')), false);
+    assert.equal(isQuotaExceededError(null), false);
+    assert.equal(isQuotaExceededError('quota'), false);
+  });
+
+  it('writes JSON and returns ok: true when storage accepts the payload', () => {
+    const storage = createFakeStorage();
+    const result = writeJsonStorage('test_key', { count: 3 }, storage);
+    assert.deepEqual(result, { ok: true, quotaExceeded: false, unavailable: false });
+    assert.equal(storage.getItem('test_key'), JSON.stringify({ count: 3 }));
+  });
+
+  it('returns unavailable: true when storage is null', () => {
+    const result = writeJsonStorage('test_key', { count: 1 }, null);
+    assert.deepEqual(result, { ok: false, quotaExceeded: false, unavailable: true });
+  });
+
+  it('returns quotaExceeded: true without throwing when setItem throws QuotaExceededError', () => {
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+      removeItem: () => {},
+    };
+    const result = writeJsonStorage('test_key', { count: 1 }, quotaStorage);
+    assert.deepEqual(result, { ok: false, quotaExceeded: true, unavailable: false });
+  });
+
+  it('returns ok: false and quotaExceeded: false for non-quota storage errors', () => {
+    const blockedStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('Access denied');
+        err.name = 'SecurityError';
+        throw err;
+      },
+      removeItem: () => {},
+    };
+    const result = writeJsonStorage('test_key', { count: 1 }, blockedStorage);
+    assert.deepEqual(result, { ok: false, quotaExceeded: false, unavailable: false });
   });
 });

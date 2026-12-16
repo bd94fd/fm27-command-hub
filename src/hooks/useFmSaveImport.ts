@@ -10,7 +10,7 @@ import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
 import { buildSaveHistoryPointDraft } from '../utils/saveHistoryPoint';
 import { finishSaveLoadBenchmark, markSaveLoadStage } from '../utils/saveLoadBenchmark';
-import { emitFeedback } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 
@@ -154,12 +154,15 @@ export function createFmSaveImportController(
 
     const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
 
-    const [{ hydrateAppFromDecodedFmSave }, { captureProgressionSnapshot }, saveCacheMod] =
-      await Promise.all([
-        import('../utils/fmSaveHydrator'),
-        import('../utils/progressionDiff'),
-        isInterim ? Promise.resolve(null) : import('../services/saveCache'),
-      ]);
+    const [
+      { hydrateAppFromDecodedFmSave },
+      { captureProgressionSnapshot, FM27_PROGRESSION_ARCHIVE_KEY },
+      saveCacheMod,
+    ] = await Promise.all([
+      import('../utils/fmSaveHydrator'),
+      import('../utils/progressionDiff'),
+      isInterim ? Promise.resolve(null) : import('../services/saveCache'),
+    ]);
 
     const hydrated = hydrateAppFromDecodedFmSave(decoded, baseline.players, baseline.matches);
 
@@ -173,7 +176,18 @@ export function createFmSaveImportController(
       importEpochRef.current += 1;
       preSyncBaselineRef.current = null;
       if (baseline.players.length > 0 && baseline.saveDate && baseline.saveDate !== '--') {
-        captureProgressionSnapshot(baseline.saveDate, baseline.clubName, baseline.players);
+        const baselineResult = captureProgressionSnapshot(
+          baseline.saveDate,
+          baseline.clubName,
+          baseline.players,
+        );
+        if (baselineResult.writeAttempted && !baselineResult.saved) {
+          emitStorageQuotaWarning({
+            storeKey: FM27_PROGRESSION_ARCHIVE_KEY,
+            featureLabel: 'Progression archive',
+            quotaExceeded: baselineResult.quotaExceeded,
+          });
+        }
       }
     }
 
@@ -188,11 +202,18 @@ export function createFmSaveImportController(
         listSaveHistoryPoints,
         buildDeepJourneyReport,
       } = saveCacheMod;
-      captureProgressionSnapshot(
+      const hydratedResult = captureProgressionSnapshot(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
         hydrated.updatedSquad,
       );
+      if (hydratedResult.writeAttempted && !hydratedResult.saved) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_PROGRESSION_ARCHIVE_KEY,
+          featureLabel: 'Progression archive',
+          quotaExceeded: hydratedResult.quotaExceeded,
+        });
+      }
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
       latestJourneyPromiseRef.current = putSaveHistoryPoint(snapshotPoint)
         .then(async () => {

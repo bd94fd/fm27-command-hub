@@ -6,6 +6,8 @@
  * checklist progress keyed by (saveDate, nextFixture) and wake-lock preference.
  */
 
+import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
+
 export const FM27_MATCHDAY_COMPANION_KEY = 'fm27_command_hub_matchday_companion_v1';
 const MAX_STORED_FIXTURES = 5;
 
@@ -73,43 +75,39 @@ export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
   }
 }
 
-export function saveMatchdayCompanionState(state: PersistedMatchdayCompanionState): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return false;
-  }
-  try {
-    const order = state.fixtureOrder
-      .filter((key) => {
-        const items = state.checkedByFixture[key];
-        return Boolean(items && Object.values(items).some(Boolean));
-      })
-      .slice(-MAX_STORED_FIXTURES);
-
-    const prunedChecked: Record<string, Record<string, boolean>> = {};
-    for (const key of order) {
+export function saveMatchdayCompanionState(
+  state: PersistedMatchdayCompanionState,
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): boolean {
+  const order = state.fixtureOrder
+    .filter((key) => {
       const items = state.checkedByFixture[key];
-      if (!items) continue;
-      const trueOnly: Record<string, boolean> = {};
-      for (const [id, checked] of Object.entries(items)) {
-        if (checked) trueOnly[id] = true;
-      }
-      if (Object.keys(trueOnly).length > 0) {
-        prunedChecked[key] = trueOnly;
-      }
-    }
+      return Boolean(items && Object.values(items).some(Boolean));
+    })
+    .slice(-MAX_STORED_FIXTURES);
 
-    window.localStorage.setItem(
-      FM27_MATCHDAY_COMPANION_KEY,
-      JSON.stringify({
-        checkedByFixture: prunedChecked,
-        fixtureOrder: order,
-        wakeLockEnabled: Boolean(state.wakeLockEnabled),
-      }),
-    );
-    return true;
-  } catch {
-    return false;
+  const prunedChecked: Record<string, Record<string, boolean>> = {};
+  for (const key of order) {
+    const items = state.checkedByFixture[key];
+    if (!items) continue;
+    const trueOnly: Record<string, boolean> = {};
+    for (const [id, checked] of Object.entries(items)) {
+      if (checked) trueOnly[id] = true;
+    }
+    if (Object.keys(trueOnly).length > 0) {
+      prunedChecked[key] = trueOnly;
+    }
   }
+
+  return writeJsonStorage(
+    FM27_MATCHDAY_COMPANION_KEY,
+    {
+      checkedByFixture: prunedChecked,
+      fixtureOrder: order,
+      wakeLockEnabled: Boolean(state.wakeLockEnabled),
+    },
+    storage,
+  ).ok;
 }
 
 export function toggleMatchdayChecklistItem(

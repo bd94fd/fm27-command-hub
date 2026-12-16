@@ -39,7 +39,9 @@ import {
 } from '../services/fmStorage';
 import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
+import { emitStorageQuotaWarning } from '../utils/feedbackBus';
 import {
+  FM27_MATCHDAY_COMPANION_KEY,
   buildMatchdayFixtureKey,
   clearMatchdayChecklistForFixture,
   loadMatchdayCompanionState,
@@ -236,7 +238,12 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     (itemId: string) => {
       setCompanionState((prev) => {
         const next = toggleMatchdayChecklistItem(prev, matchdayFixtureKey, itemId);
-        saveMatchdayCompanionState(next);
+        if (!saveMatchdayCompanionState(next)) {
+          emitStorageQuotaWarning({
+            storeKey: FM27_MATCHDAY_COMPANION_KEY,
+            featureLabel: 'Matchday companion',
+          });
+        }
         return next;
       });
     },
@@ -246,7 +253,12 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const handleResetCompanionChecklist = useCallback(() => {
     setCompanionState((prev) => {
       const next = clearMatchdayChecklistForFixture(prev, matchdayFixtureKey);
-      saveMatchdayCompanionState(next);
+      if (!saveMatchdayCompanionState(next)) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_MATCHDAY_COMPANION_KEY,
+          featureLabel: 'Matchday companion',
+        });
+      }
       return next;
     });
   }, [matchdayFixtureKey]);
@@ -257,7 +269,12 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         ...prev,
         wakeLockEnabled: enabled,
       };
-      saveMatchdayCompanionState(next);
+      if (!saveMatchdayCompanionState(next)) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_MATCHDAY_COMPANION_KEY,
+          featureLabel: 'Matchday companion',
+        });
+      }
       return next;
     });
   }, []);

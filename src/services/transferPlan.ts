@@ -1,4 +1,4 @@
-import { resolveBrowserStorage } from '../utils/browserStorage';
+import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
 import { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
 
 /**
@@ -84,18 +84,15 @@ export function loadPlanMoves(): PlanMove[] {
   }
 }
 
-export function savePlanMoves(moves: PlanMove[]): boolean {
-  const storage = resolveBrowserStorage();
-  if (!storage) return false;
-  try {
-    storage.setItem(
-      PLAN_STORAGE_KEY,
-      JSON.stringify({ version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) }),
-    );
-    return true;
-  } catch {
-    return false;
-  }
+export function savePlanMoves(
+  moves: PlanMove[],
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): boolean {
+  return writeJsonStorage(
+    PLAN_STORAGE_KEY,
+    { version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) },
+    storage,
+  ).ok;
 }
 
 export function clearPlanMoves(): void {

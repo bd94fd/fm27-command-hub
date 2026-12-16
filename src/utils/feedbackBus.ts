@@ -26,10 +26,35 @@ const TONE_DURATION_MS: Record<FeedbackTone, number> = {
 /** An undo toast has to outlive the user's surprise at what just happened. */
 export const UNDO_DURATION_MS = 10000;
 
+/** Cooldown window during which repeated storage warnings for the same store are suppressed. */
+export const STORAGE_WARNING_COOLDOWN_MS = 10000;
+
 type Listener = (message: FeedbackMessage) => void;
 
 const listeners = new Set<Listener>();
+const storageWarningLastEmittedAt = new Map<string, number>();
 let nextId = 1;
+
+export interface StorageQuotaWarningInput {
+  storeKey: string;
+  featureLabel: string;
+  quotaExceeded?: boolean;
+  cooldownMs?: number;
+  now?: number;
+}
+
+export function formatStorageWriteWarning(
+  featureLabel: string,
+  options?: { quotaExceeded?: boolean },
+): string {
+  const reason =
+    options?.quotaExceeded === true
+      ? 'browser storage is full'
+      : options?.quotaExceeded === false
+        ? 'browser storage is unavailable'
+        : 'browser storage is full or unavailable';
+  return `${featureLabel} could not be saved because ${reason}. Changes will not persist after reload.`;
+}
 
 export function feedbackDuration(tone: FeedbackTone, hasAction: boolean): number {
   return hasAction ? Math.max(UNDO_DURATION_MS, TONE_DURATION_MS[tone]) : TONE_DURATION_MS[tone];
@@ -52,6 +77,26 @@ export function emitFeedback(input: {
   return message;
 }
 
+/**
+ * Emits a deduplicated error toast when a companion store write fails.
+ * Suppresses repeated warnings for the same `storeKey` during `cooldownMs`.
+ */
+export function emitStorageQuotaWarning(input: StorageQuotaWarningInput): FeedbackMessage | null {
+  const now = input.now ?? Date.now();
+  const cooldownMs = input.cooldownMs ?? STORAGE_WARNING_COOLDOWN_MS;
+  const lastEmittedAt = storageWarningLastEmittedAt.get(input.storeKey);
+  if (lastEmittedAt !== undefined && now - lastEmittedAt < cooldownMs) {
+    return null;
+  }
+  storageWarningLastEmittedAt.set(input.storeKey, now);
+  return emitFeedback({
+    text: formatStorageWriteWarning(input.featureLabel, {
+      quotaExceeded: input.quotaExceeded,
+    }),
+    tone: 'error',
+  });
+}
+
 export function subscribeFeedback(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
@@ -69,5 +114,6 @@ export const feedback = {
 
 export function __resetFeedbackBusForTests(): void {
   listeners.clear();
+  storageWarningLastEmittedAt.clear();
   nextId = 1;
 }

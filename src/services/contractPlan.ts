@@ -1,7 +1,16 @@
-import type { ReadonlyStorage, WritableStorage } from '../utils/browserStorage';
+import {
+  writeJsonStorage,
+  type ReadonlyStorage,
+  type StorageWriteResult,
+  type WritableStorage,
+} from '../utils/browserStorage';
 import type { ContractDecision } from '../utils/contractExpiryCentre';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
+
+export interface ContractPlanWriteResult extends StorageWriteResult {
+  plan: ContractPlanDecisions;
+}
 
 export const CONTRACT_PLAN_STORAGE_KEY = 'fm27_contract_plan_v1';
 export const CONTRACT_PLAN_MAX_CLUBS = 12;
@@ -69,33 +78,75 @@ export function readContractPlan(
 }
 
 /**
- * Writes one decision and returns the club's new plan. Passing `null` clears the row, so the
- * same control both sets and unsets a plan.
+ * Writes one decision and returns the club's updated plan alongside storage
+ * write status. Passing `null` clears the row, so the same control both sets
+ * and unsets a plan.
  */
 export function writeContractDecision(
   storage: WritableStorage | null,
   clubKey: string,
   rowKey: string,
   decision: ContractDecision | null,
-): ContractPlanDecisions {
-  if (!storage || !isClubKey(clubKey)) return {};
-  if (!isRowKey(rowKey)) return readContractPlan(storage, clubKey);
-  try {
-    const plan = parseContractPlan(storage.getItem(CONTRACT_PLAN_STORAGE_KEY));
-    const current = { ...(plan.clubs[clubKey] ?? {}) };
-    if (decision === null) {
-      delete current[rowKey];
-    } else {
-      current[rowKey] = decision;
-    }
-    const next: StoredPlan = {
-      v: 1,
-      clubs: { ...plan.clubs, [clubKey]: current },
-    };
-    storage.setItem(CONTRACT_PLAN_STORAGE_KEY, JSON.stringify(next));
-    return current;
-  } catch {
-    // A full or blocked storage must not break the panel.
-    return readContractPlan(storage, clubKey);
+): ContractPlanWriteResult {
+  if (!storage || !isClubKey(clubKey)) {
+    return { plan: {}, ok: false, quotaExceeded: false, unavailable: !storage };
   }
+  if (!isRowKey(rowKey)) {
+    return {
+      plan: readContractPlan(storage, clubKey),
+      ok: false,
+      quotaExceeded: false,
+      unavailable: false,
+    };
+  }
+  let storedPlan: StoredPlan;
+  try {
+    storedPlan = parseContractPlan(storage.getItem(CONTRACT_PLAN_STORAGE_KEY));
+  } catch {
+    storedPlan = { v: 1, clubs: {} };
+  }
+  const current = { ...(storedPlan.clubs[clubKey] ?? {}) };
+  if (decision === null) {
+    delete current[rowKey];
+  } else {
+    current[rowKey] = decision;
+  }
+  const next: StoredPlan = {
+    v: 1,
+    clubs: { ...storedPlan.clubs, [clubKey]: current },
+  };
+  const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
+  return {
+    plan: current,
+    ...write,
+  };
+}
+
+/**
+ * Clears all contract decisions for a single club in one storage write.
+ */
+export function clearContractPlan(
+  storage: WritableStorage | null,
+  clubKey: string,
+): ContractPlanWriteResult {
+  if (!storage || !isClubKey(clubKey)) {
+    return { plan: {}, ok: false, quotaExceeded: false, unavailable: !storage };
+  }
+  let storedPlan: StoredPlan;
+  try {
+    storedPlan = parseContractPlan(storage.getItem(CONTRACT_PLAN_STORAGE_KEY));
+  } catch {
+    storedPlan = { v: 1, clubs: {} };
+  }
+  const nextClubs = { ...storedPlan.clubs };
+  delete nextClubs[clubKey];
+  const next: StoredPlan = {
+    v: 1,
+    clubs: nextClubs,
+  };
+  const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
+  return {
+    plan: {},
+    ...write,
+  };
 }
