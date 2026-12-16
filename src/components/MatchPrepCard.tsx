@@ -5,7 +5,12 @@
 
 import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
-import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import {
+  EMPTY_STATES,
+  PARTIAL_IMPORT_EMPTY_STATES,
+  resolveImportCoverage,
+  type ImportCoverage,
+} from '../utils/emptyStateCopy';
 import { AlertTriangle, Calendar, Compass, Flag, Shield, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, LeagueTableRow } from '../types/fmSave';
@@ -21,6 +26,7 @@ export interface MatchPrepCardProps {
   players: PlayerRecord[];
   activeSlots?: SolvedSlot[];
   hydratedFmSave: HydratedSaveState | null;
+  importCoverage?: ImportCoverage;
   activeSuspensions?: ActiveSuspensionRecord[];
   clubName: string;
   onRequestImport?: () => void;
@@ -57,6 +63,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   players,
   activeSlots = [],
   hydratedFmSave,
+  importCoverage,
   activeSuspensions = [],
   clubName,
   onRequestImport,
@@ -349,10 +356,20 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   }, [nextFixtureObj, opponentStanding, leagueStanding]);
 
   if (!hasLiveSave) {
+    const effectiveCoverage =
+      importCoverage ??
+      resolveImportCoverage({
+        hasHydratedFmSave: Boolean(hydratedFmSave),
+        playerCount: players.length,
+      });
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
         <EmptyStatePanel
-          copy={EMPTY_STATES.matchPrep}
+          copy={
+            effectiveCoverage === 'squad_view'
+              ? PARTIAL_IMPORT_EMPTY_STATES.matchPrep
+              : EMPTY_STATES.matchPrep
+          }
           onRequestImport={onRequestImport}
           icon={<Calendar className="h-5 w-5" />}
           className="border-0 dark:bg-transparent"

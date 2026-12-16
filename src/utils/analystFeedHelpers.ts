@@ -96,7 +96,9 @@ export function shouldShowPreFlightWarningBanner(options: {
   isImportInProgress: boolean;
   dismissedSignature: string | null;
   currentSignature: string | null;
+  hasHydratedFmSave?: boolean;
 }): boolean {
+  if (options.hasHydratedFmSave === false) return false;
   if (options.isImportInProgress) return false;
   if (!options.validation || options.validation.valid) return false;
   return options.dismissedSignature !== options.currentSignature;

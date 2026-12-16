@@ -251,4 +251,41 @@ test('parseFmStructuredExport parses FM27 Ctrl+P HTML table exports cleanly', ()
   assert.equal(parsed.parsedPlayers[0].name, 'Mbey Epolo');
   assert.equal(parsed.parsedPlayers[0].goals, 5);
   assert.equal(parsed.parsedPlayers[1].assists, 2);
+  assert.equal(parsed.validation.status, 'valid');
+  assert.deepEqual(parsed.validation.missingRequirements, []);
+  assert.equal(parsed.validation.message, null);
+});
+
+test('R239: parseFmStructuredExport returns typed validation diagnostics for missing columns and empty player rows', () => {
+  const missingBoth = parseFmStructuredExport(
+    'Club,Date,Competition\nKVV Zelzate,12/10/2027,League',
+    'squad-export.csv',
+  );
+  assert.equal(missingBoth.parsedPlayers.length, 0);
+  assert.equal(missingBoth.validation.status, 'missing_columns');
+  assert.deepEqual(missingBoth.validation.missingRequirements, [
+    'Player Name',
+    'at least 3 attributes, season stats, or wages',
+  ]);
+  assert.deepEqual(missingBoth.validation.detectedHeaders, ['Club', 'Date', 'Competition']);
+  assert.match(missingBoth.validation.message ?? '', /Missing required columns: Player Name/);
+
+  const missingDataCols = parseFmStructuredExport(
+    'Name,Pos,Club\nAlex Mercer,ST (C),KVV Zelzate',
+    'names-only.csv',
+  );
+  assert.equal(missingDataCols.parsedPlayers.length, 0);
+  assert.equal(missingDataCols.validation.status, 'missing_columns');
+  assert.deepEqual(missingDataCols.validation.missingRequirements, [
+    'at least 3 attributes, season stats, or wages',
+  ]);
+
+  const noPlayerRows = parseFmStructuredExport(
+    'Name,Pos,Wage p/w,Pac,Sta,Pas\n,ST (C),£1,000,14,13,12',
+    'empty-rows.csv',
+  );
+  assert.equal(noPlayerRows.parsedPlayers.length, 0);
+  assert.equal(noPlayerRows.validation.status, 'no_player_rows');
+  assert.deepEqual(noPlayerRows.validation.missingRequirements, ['at least 1 player row']);
+  assert.match(noPlayerRows.validation.message ?? '', /no player rows were detected/i);
 });
