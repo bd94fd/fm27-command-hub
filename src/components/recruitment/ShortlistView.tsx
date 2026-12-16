@@ -56,6 +56,7 @@ import {
 import { downloadTextFile } from '../../utils/reportDelivery';
 import { feedback } from '../../utils/feedbackBus';
 import { useRowSelection } from '../../hooks/useRowSelection';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { BulkSelectionBar } from '../BulkSelectionBar';
 import { IN_GAME_SHORTLIST_ID, ShortlistSwitcherStrip } from './ShortlistSwitcherStrip';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
@@ -224,6 +225,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   compareTrayTargets,
 }) => {
   const { currencySymbol } = useCurrency();
+  const isMobileViewport = useIsMobileViewport('sm');
   const [activeListId, setActiveListId] = useState<string>(IN_GAME_SHORTLIST_ID);
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
     drilldown?.tier ?? initialFilter,
@@ -1033,7 +1035,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 const { target } = item;
                 const isPinned = isScoutTargetTrackedInSet(trackedTargetKeys, target);
                 const inCompareTray = compareTrayUidSet.has(String(target.uid));
-                const relevantAttributes = getPositionRelevantAttributes(target);
+                const relevantAttributes = isMobileViewport
+                  ? []
+                  : getPositionRelevantAttributes(target);
                 const wageLabel =
                   item.budget.expectedWagePw > 0
                     ? `${formatExactWeeklyWage(item.budget.expectedWagePw, currencySymbol)}${
@@ -1125,69 +1129,74 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
 
                     {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
-                    <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
-                      <span className="font-semibold text-emerald-300">
-                        {item.ipRoleFitPct}% {item.bestIpRole}
-                      </span>
-                      <span className="text-slate-400">·</span>
-                      <span className="text-slate-200">{item.budget.feeLabel}</span>
-                      <span className="text-slate-400">·</span>
-                      <span className="text-amber-300">{wageLabel}</span>
-                      <span className="text-slate-400">·</span>
-                      <span className="font-sans text-sky-200">
-                        {item.character.personalityLabel}
-                      </span>
-                    </div>
-
-                    {/* Desktop 4-KPI Grid (sm+) */}
-                    <div className="hidden sm:grid sm:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
-                      <div className="min-w-0">
-                        <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
-                        <div className="mt-0.5 font-semibold text-emerald-300 truncate">
-                          {item.ipRoleFitPct}% · {item.bestIpRole}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="type-label text-slate-400 truncate">Personality</div>
-                        <div className="mt-0.5 font-semibold text-sky-200 truncate">
+                    {isMobileViewport && (
+                      <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                        <span className="font-semibold text-emerald-300">
+                          {item.ipRoleFitPct}% {item.bestIpRole}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-200">{item.budget.feeLabel}</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-amber-300">{wageLabel}</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-sans text-sky-200">
                           {item.character.personalityLabel}
-                        </div>
+                        </span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="type-label text-slate-400 truncate">Deal / Fee</div>
-                        <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
-                          {item.budget.feeLabel}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
-                        <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
-                          {wageLabel}
-                        </div>
-                      </div>
-                    </div>
+                    )}
 
-                    {/* Desktop 4 Position-Relevant Attributes (sm+) */}
-                    <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">
-                      {relevantAttributes.map((attrChip) => (
-                        <div key={attrChip.label} className="px-2 py-1.5 min-w-0">
-                          <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
-                            {attrChip.label}
+                    {/* Desktop 4-KPI Grid & 4 Position-Relevant Attributes (sm+) */}
+                    {!isMobileViewport && (
+                      <>
+                        <div className="hidden sm:grid sm:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
+                          <div className="min-w-0">
+                            <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
+                            <div className="mt-0.5 font-semibold text-emerald-300 truncate">
+                              {item.ipRoleFitPct}% · {item.bestIpRole}
+                            </div>
                           </div>
-                          <div
-                            className={`text-xs tabular-nums ${
-                              attrChip.value >= 14
-                                ? 'text-emerald-300 font-bold'
-                                : attrChip.value >= 11
-                                  ? 'text-slate-100 font-semibold'
-                                  : 'text-slate-400'
-                            }`}
-                          >
-                            {attrChip.value}
+                          <div className="min-w-0">
+                            <div className="type-label text-slate-400 truncate">Personality</div>
+                            <div className="mt-0.5 font-semibold text-sky-200 truncate">
+                              {item.character.personalityLabel}
+                            </div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="type-label text-slate-400 truncate">Deal / Fee</div>
+                            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                              {item.budget.feeLabel}
+                            </div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
+                            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
+                              {wageLabel}
+                            </div>
                           </div>
                         </div>
-                      ))}
-                    </div>
+
+                        <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">
+                          {relevantAttributes.map((attrChip) => (
+                            <div key={attrChip.label} className="px-2 py-1.5 min-w-0">
+                              <div className="type-meta uppercase tracking-wider text-slate-400 truncate">
+                                {attrChip.label}
+                              </div>
+                              <div
+                                className={`text-xs tabular-nums ${
+                                  attrChip.value >= 14
+                                    ? 'text-emerald-300 font-bold'
+                                    : attrChip.value >= 11
+                                      ? 'text-slate-100 font-semibold'
+                                      : 'text-slate-400'
+                                }`}
+                              >
+                                {attrChip.value}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
 
                     {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
                     <div className="text-micro space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
@@ -1195,17 +1204,23 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
                         <span className="truncate">{item.headline}</span>
                       </div>
-                      <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
-                        {item.howFitsNow}
-                      </p>
+                      {!isMobileViewport && (
+                        <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
+                          {item.howFitsNow}
+                        </p>
+                      )}
                     </div>
 
                     {/* Actions */}
-                    <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+                    <div
+                      className={`relative z-10 grid grid-cols-2 ${
+                        onLogAgentQuote ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                      } gap-1.5 pt-1 border-t border-slate-800/80`}
+                    >
                       <button
                         type="button"
                         onClick={() => handleToggleCompareTray(target)}
-                        className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                           inCompareTray
                             ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                             : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -1216,7 +1231,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setCompareTarget(target)}
-                        className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
                       >
                         <GitCompare className="h-3 w-3 shrink-0" />
                         <span>Compare</span>
@@ -1225,7 +1240,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onLogAgentQuote(target)}
-                          className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                          className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                             quote
                               ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
                               : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -1237,7 +1252,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleTrack(target)}
-                        className={`min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
                           isPinned
                             ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                             : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'

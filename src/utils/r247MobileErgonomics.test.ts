@@ -125,7 +125,7 @@ test('R247: short-viewport CSS variant and landscape modal guardrails are wired 
 
   // PlayerDetailModal preserves desktop/portrait classes while collapsing sticky chrome on short viewports
   assert.match(playerDetailSource, /sr-only sm:not-sr-only short-viewport:sr-only/);
-  assert.match(playerDetailSource, /hidden sm:inline-flex short-viewport:hidden/);
+  assert.match(playerDetailSource, /hidden sm:inline short-viewport:hidden/);
   assert.match(playerDetailSource, /hidden sm:block short-viewport:hidden/);
   assert.match(playerDetailSource, /sm:hidden short-viewport:block/);
 });

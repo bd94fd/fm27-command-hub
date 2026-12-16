@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { WindowVirtualizer } from 'virtua';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
@@ -97,6 +97,28 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
     };
   }, [players, divisionBenchmarks, lastMatchTactic, governance, transferVerdictById]);
 
+  const handleSelectPlayer = useCallback(
+    (player: PlayerRecord) => {
+      onSelectPlayer?.(player);
+    },
+    [onSelectPlayer],
+  );
+
+  const handleToggleSelectPlayer = useCallback(
+    (player: PlayerRecord) => {
+      onToggleSelect?.(player.id);
+    },
+    [onToggleSelect],
+  );
+
+  const activeSortBadgeById = useMemo(() => {
+    const map = new Map<string, { label: string; value: string } | null>();
+    for (const row of visibleRows) {
+      map.set(row.player.id, formatActiveSortBadge(row, sortBy, currencySymbol));
+    }
+    return map;
+  }, [visibleRows, sortBy, currencySymbol]);
+
   if (isMobileViewport) {
     return (
       <div className="min-w-0">
@@ -107,7 +129,7 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
               p.status === 'Surplus' ||
               /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
             const cardEval = cardEvalById.get(p);
-            const activeSortBadge = formatActiveSortBadge(row, sortBy);
+            const activeSortBadge = activeSortBadgeById.get(p.id) ?? null;
 
             return (
               <div key={p.id} className="pb-2.5">
@@ -123,10 +145,10 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                   monthsLeft={p.contractExpiryMonths ?? null}
                   isSurplus={isSurplus}
                   activeSortBadge={activeSortBadge}
-                  onSelect={(player) => onSelectPlayer?.(player)}
+                  onSelect={handleSelectPlayer}
                   onCompare={onComparePlayer}
                   selected={Boolean(selectedIds?.has(p.id))}
-                  onToggleSelect={onToggleSelect ? () => onToggleSelect(p.id) : undefined}
+                  onToggleSelect={onToggleSelect ? handleToggleSelectPlayer : undefined}
                 />
               </div>
             );

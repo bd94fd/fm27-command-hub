@@ -25,6 +25,7 @@ import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 import { WageValueChart } from '../charts/WageValueAndPulseCharts';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
 interface SquadAnalyticsViewProps {
   players: PlayerRecord[];
@@ -51,6 +52,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   setRadarPlayerId,
   squadTransferAudit,
 }) => {
+  const isMobileDeck = useIsMobileViewport('md');
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
     resolveInitialAnalyticsDeckTab(matches.length >= 2),
   );
@@ -102,43 +104,53 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       </div>
 
       {/* 1. Pitch Zone Strength Heatmap */}
-      <div className={activeDeckTab === 'pitch' ? 'block' : 'hidden md:block'}>
-        <PitchZoneHeatmap players={players} onSelectPlayer={onSelectPlayer} />
-      </div>
+      {(!isMobileDeck || activeDeckTab === 'pitch') && (
+        <div className={activeDeckTab === 'pitch' ? 'block' : 'hidden md:block'}>
+          <PitchZoneHeatmap players={players} onSelectPlayer={onSelectPlayer} />
+        </div>
+      )}
 
       {/* 2. Finishing Dumbbell & Squad Scatter Explorer */}
-      <div className={activeDeckTab === 'finishing' ? 'space-y-4' : 'hidden md:block space-y-4'}>
-        <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
-        <InteractiveScatterExplorer
-          players={players}
-          selectedPlayerId={activeRadarPlayer?.id || null}
-          onSelectPlayer={(p) => {
-            setRadarPlayerId(p.id);
-            onSelectPlayer?.(p);
-          }}
-        />
-      </div>
+      {(!isMobileDeck || activeDeckTab === 'finishing') && (
+        <div className={activeDeckTab === 'finishing' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+          <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
+          <InteractiveScatterExplorer
+            players={players}
+            selectedPlayerId={activeRadarPlayer?.id || null}
+            onSelectPlayer={(p) => {
+              setRadarPlayerId(p.id);
+              onSelectPlayer?.(p);
+            }}
+          />
+        </div>
+      )}
 
       {/* 3. Pressing Leaders Per 90 */}
-      <div className={activeDeckTab === 'pressing' ? 'block' : 'hidden md:block'}>
-        <PressingLeadersCard players={players} onSelectPlayer={onSelectPlayer} />
-      </div>
+      {(!isMobileDeck || activeDeckTab === 'pressing') && (
+        <div className={activeDeckTab === 'pressing' ? 'block' : 'hidden md:block'}>
+          <PressingLeadersCard players={players} onSelectPlayer={onSelectPlayer} />
+        </div>
+      )}
 
       {/* 4. Age-Curve, Minutes & Wage Value-for-Money */}
-      <div className={activeDeckTab === 'age' ? 'space-y-4' : 'hidden md:block space-y-4'}>
-        <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
-        <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
-      </div>
+      {(!isMobileDeck || activeDeckTab === 'age') && (
+        <div className={activeDeckTab === 'age' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+          <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
+          <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
+        </div>
+      )}
 
       {/* 5. 3-Tier Depth Verdicts & FM27 Squad Planner */}
-      <div className={activeDeckTab === 'depth' ? 'space-y-4' : 'hidden md:block space-y-4'}>
-        <SquadDepthVerdictCard players={players} onSelectPlayer={onSelectPlayer} />
-        <SquadDepthAndPlannerChart
-          positionalNeeds={squadTransferAudit.positionalNeeds}
-          squadPlanner={squadPlanner}
-          lastMatchTactic={lastMatchTactic}
-        />
-      </div>
+      {(!isMobileDeck || activeDeckTab === 'depth') && (
+        <div className={activeDeckTab === 'depth' ? 'space-y-4' : 'hidden md:block space-y-4'}>
+          <SquadDepthVerdictCard players={players} onSelectPlayer={onSelectPlayer} />
+          <SquadDepthAndPlannerChart
+            positionalNeeds={squadTransferAudit.positionalNeeds}
+            squadPlanner={squadPlanner}
+            lastMatchTactic={lastMatchTactic}
+          />
+        </div>
+      )}
     </div>
   );
 };

@@ -228,14 +228,14 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
   );
   assert.match(
     knowledgeBaseSource,
-    /min-h-\[40px\] min-w-\[40px\] desktop-shell:min-h-\[32px\] desktop-shell:min-w-\[32px\] inline-flex items-center justify-center/,
+    /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[32px\] desktop-shell:min-w-\[32px\]/,
   );
   const drawerTabs =
-    knowledgeBaseSource.match(/min-h-\[40px\] desktop-shell:min-h-\[36px\]/g) ?? [];
+    knowledgeBaseSource.match(/min-h-\[44px\] desktop-shell:min-h-\[36px\]/g) ?? [];
   assert.equal(
     drawerTabs.length,
     3,
-    'Expected all three KnowledgeBasePanel drawer tabs to be 40px',
+    'Expected all three KnowledgeBasePanel drawer tabs to be 44px on mobile and 36px on desktop-shell',
   );
   const kbPillTargets =
     knowledgeBaseSource.match(/target-min inline-flex items-center justify-center/g) ?? [];

@@ -56,6 +56,7 @@ import {
   type PrioritizedStatusPill,
 } from '../design/statusTokens';
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 
 const AttributesTab = lazy(() =>
   import('./player-detail/AttributesTab').then((m) => ({
@@ -101,6 +102,14 @@ interface PlayerDetailModalProps {
 
 type DetailTab = 'overview' | 'attributes' | 'positions' | 'metrics' | 'contract';
 
+const DETAIL_TAB_ORDER: readonly DetailTab[] = [
+  'overview',
+  'attributes',
+  'positions',
+  'metrics',
+  'contract',
+] as const;
+
 const DETAIL_TAB_LABELS: Record<DetailTab, string> = {
   overview: 'Overview',
   attributes: 'Attributes',
@@ -131,6 +140,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const detailTablist = useRovingTablist<DetailTab>({
+    items: DETAIL_TAB_ORDER,
+    activeId: activeTab,
+    onChange: setActiveTab,
+    ariaLabel: 'Player profile sections',
+    idPrefix: 'player-detail',
+  });
   const [mobileAttrGroup, setMobileAttrGroup] = useState<'all' | 'primary' | 'mental' | 'physical'>(
     'all',
   );
@@ -539,6 +555,31 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     });
   }
 
+  if (player.personality) {
+    headerPills.push({
+      id: 'personality',
+      label: player.personality,
+      ariaLabel: `Personality: ${player.personality}`,
+      tone: 'neutral',
+      priority: STATUS_PRIORITY.secondaryMeta + 4,
+      detailLabel: 'Personality',
+      detailValue: player.personality,
+    });
+  }
+
+  if (player.expires) {
+    const formattedExpiry = formatContractExpiry(player.expires);
+    headerPills.push({
+      id: 'contract-expiry',
+      label: `Exp ${formattedExpiry}`,
+      ariaLabel: `Contract expires ${formattedExpiry}`,
+      tone: 'neutral',
+      priority: STATUS_PRIORITY.secondaryMeta + 5,
+      detailLabel: 'Contract Expiry',
+      detailValue: formattedExpiry,
+    });
+  }
+
   const metaEval = evaluatePlayerMetaScore(player);
 
   return (
@@ -590,13 +631,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200">
                   {player.position}
                 </span>
-                <span className="hidden sm:inline-flex short-viewport:hidden">
+                <span className="inline-flex">
                   <StatusPillOverflow
                     pills={headerPills}
                     maxVisible={STATUS_PILL_CAPS.modalHeader}
                     popoverAriaLabel="Additional player status"
                     size="sm"
-                    trailingSlot={<MetaRatingBadge player={player} />}
+                    trailingSlot={
+                      metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null
+                    }
                   />
                 </span>
               </div>
@@ -643,6 +686,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       subHeader={
         <div className="relative border-b border-slate-800 bg-slate-950/60">
           <div
+            {...detailTablist.getTablistProps()}
             ref={tabStripRef}
             onScroll={updateTabScrollFade}
             className="flex gap-1 overflow-x-auto px-3 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar snap-x"
@@ -660,20 +704,19 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 { id: 'metrics', label: 'Engine & Charts', shortLabel: 'Charts', icon: Zap },
                 { id: 'contract', label: 'Stats & Contract', shortLabel: 'Contract', icon: User },
               ] as const
-            ).map((t) => {
+            ).map((t, index) => {
               const Icon = t.icon;
               return (
                 <button
                   key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
+                  {...detailTablist.getTabProps(t.id, index)}
                   className={`min-h-[44px] inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
                     activeTab === t.id
                       ? 'border-emerald-400 text-emerald-300'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   <span className="sm:hidden">{t.shortLabel}</span>
                   <span className="hidden sm:inline">{t.label}</span>
                 </button>
@@ -701,20 +744,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         </div>
       }
     >
-      {/* Mobile-only & short-viewport compact intelligence tags & 44px action bar */}
-      <div className="sm:hidden short-viewport:block space-y-2.5 rounded-xl border surface-recessed p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusPillOverflow
-            pills={headerPills}
-            maxVisible={STATUS_PILL_CAPS.modalHeader}
-            popoverAriaLabel="Additional player status"
-            size="sm"
-            trailingSlot={metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null}
-          />
-          <span className="rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 type-meta text-slate-400">
-            {player.personality} · exp {formatContractExpiry(player.expires)}
-          </span>
-        </div>
+      {/* Mobile-only & short-viewport 44px quick action bar (status pills live in the unified header StatusPillOverflow) */}
+      <div className="sm:hidden short-viewport:block rounded-xl border surface-recessed p-3">
         <PlayerQuickActionBar
           player={player}
           isManagedClubPlayer={isManagedClubPlayer}
@@ -767,103 +798,109 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           );
         })()}
 
-      {/* TAB 1: OVERVIEW (Instant Manager's Briefing) */}
-      {activeTab === 'overview' && (
-        <OverviewTab
-          player={player}
-          analysis={analysis}
-          cardIntel={cardIntel}
-          shortlistUpgrades={shortlistUpgrades}
-          onOpenShortlistTarget={onOpenShortlistTarget}
-          onClose={onClose}
-        />
-      )}
-
-      {/* TAB 2: ATTRIBUTES */}
-      {activeTab === 'attributes' && (
-        <LazyBoundary
-          scopeLabel="Player Attributes"
-          fallback={
-            <WorkspaceCardSkeleton label="Player attributes" heightClass="min-h-[320px]" rows={4} />
-          }
-        >
-          <AttributesTab
-            player={player}
-            scoutBadges={scoutBadges}
-            traits={traits}
-            formTrend={formTrend}
-            isGoalkeeper={isGoalkeeper}
-            gkAttrs={gkAttrs}
-            technicalAttrs={technicalAttrs}
-            mentalAttrs={mentalAttrs}
-            physicalAttrs={physicalAttrs}
-            highlightedKeys={highlightedKeys}
-            scopedIpRoles={scopedIpRoles}
-            scopedOopRoles={scopedOopRoles}
-            effectiveIpRole={effectiveIpRole}
-            effectiveOopRole={effectiveOopRole}
-            naturalDefaults={naturalDefaults}
-            mobileAttrGroup={mobileAttrGroup}
-            onMobileAttrGroupChange={setMobileAttrGroup}
-            onSelectIpRole={setSelectedIpRole}
-            onSelectOopRole={setSelectedOopRole}
-          />
-        </LazyBoundary>
-      )}
-
-      {/* TAB 3: ROLES & PITCH */}
-      {activeTab === 'positions' && (
-        <LazyBoundary
-          scopeLabel="Player Roles"
-          fallback={
-            <WorkspaceCardSkeleton
-              label="Player roles and pitch"
-              heightClass="min-h-[320px]"
-              rows={4}
-            />
-          }
-        >
-          <RolesTab player={player} analysis={analysis} />
-        </LazyBoundary>
-      )}
-
-      {/* TAB 4: ENGINE & CHARTS */}
-      {activeTab === 'metrics' && (
-        <LazyBoundary
-          scopeLabel="Player Engine & Charts"
-          fallback={<ChartStackSkeleton label="Player charts" cards={2} showRibbon={false} />}
-        >
-          <EngineTab
+      <div {...detailTablist.getPanelProps(activeTab)} className="space-y-4">
+        {/* TAB 1: OVERVIEW (Instant Manager's Briefing) */}
+        {activeTab === 'overview' && (
+          <OverviewTab
             player={player}
             analysis={analysis}
-            squadPlayers={squadPlayers}
-            divisionBenchmarks={divisionBenchmarks}
-            effectiveIpRole={effectiveIpRole}
-            effectiveOopRole={effectiveOopRole}
-            highlightedPrimaryKeys={highlightedKeys.keySet}
-            compareCandidates={compareCandidates}
-            comparePlayerId={comparePlayerId}
-            onComparePlayerChange={setComparePlayerId}
-            resolvedComparePlayer={resolvedComparePlayer}
+            cardIntel={cardIntel}
+            shortlistUpgrades={shortlistUpgrades}
+            onOpenShortlistTarget={onOpenShortlistTarget}
+            onClose={onClose}
           />
-        </LazyBoundary>
-      )}
+        )}
 
-      {/* TAB 5: STATS & CONTRACT */}
-      {activeTab === 'contract' && (
-        <LazyBoundary
-          scopeLabel="Player Contract & Stats"
-          fallback={
-            <WorkspaceCardSkeleton
-              label="Player contract and stats"
-              heightClass="min-h-[260px]"
-              rows={3}
+        {/* TAB 2: ATTRIBUTES */}
+        {activeTab === 'attributes' && (
+          <LazyBoundary
+            scopeLabel="Player Attributes"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Player attributes"
+                heightClass="min-h-[320px]"
+                rows={4}
+              />
+            }
+          >
+            <AttributesTab
+              player={player}
+              scoutBadges={scoutBadges}
+              traits={traits}
+              formTrend={formTrend}
+              isGoalkeeper={isGoalkeeper}
+              gkAttrs={gkAttrs}
+              technicalAttrs={technicalAttrs}
+              mentalAttrs={mentalAttrs}
+              physicalAttrs={physicalAttrs}
+              highlightedKeys={highlightedKeys}
+              scopedIpRoles={scopedIpRoles}
+              scopedOopRoles={scopedOopRoles}
+              effectiveIpRole={effectiveIpRole}
+              effectiveOopRole={effectiveOopRole}
+              naturalDefaults={naturalDefaults}
+              mobileAttrGroup={mobileAttrGroup}
+              onMobileAttrGroupChange={setMobileAttrGroup}
+              onSelectIpRole={setSelectedIpRole}
+              onSelectOopRole={setSelectedOopRole}
             />
-          }
-        >
-          <ContractTab player={player} analysis={analysis} />
-        </LazyBoundary>
-      )}
+          </LazyBoundary>
+        )}
+
+        {/* TAB 3: ROLES & PITCH */}
+        {activeTab === 'positions' && (
+          <LazyBoundary
+            scopeLabel="Player Roles"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Player roles and pitch"
+                heightClass="min-h-[320px]"
+                rows={4}
+              />
+            }
+          >
+            <RolesTab player={player} analysis={analysis} />
+          </LazyBoundary>
+        )}
+
+        {/* TAB 4: ENGINE & CHARTS */}
+        {activeTab === 'metrics' && (
+          <LazyBoundary
+            scopeLabel="Player Engine & Charts"
+            fallback={<ChartStackSkeleton label="Player charts" cards={2} showRibbon={false} />}
+          >
+            <EngineTab
+              player={player}
+              analysis={analysis}
+              squadPlayers={squadPlayers}
+              divisionBenchmarks={divisionBenchmarks}
+              effectiveIpRole={effectiveIpRole}
+              effectiveOopRole={effectiveOopRole}
+              highlightedPrimaryKeys={highlightedKeys.keySet}
+              compareCandidates={compareCandidates}
+              comparePlayerId={comparePlayerId}
+              onComparePlayerChange={setComparePlayerId}
+              resolvedComparePlayer={resolvedComparePlayer}
+            />
+          </LazyBoundary>
+        )}
+
+        {/* TAB 5: STATS & CONTRACT */}
+        {activeTab === 'contract' && (
+          <LazyBoundary
+            scopeLabel="Player Contract & Stats"
+            fallback={
+              <WorkspaceCardSkeleton
+                label="Player contract and stats"
+                heightClass="min-h-[260px]"
+                rows={3}
+              />
+            }
+          >
+            <ContractTab player={player} analysis={analysis} />
+          </LazyBoundary>
+        )}
+      </div>
     </MobileSheetFrame>
   );
 };

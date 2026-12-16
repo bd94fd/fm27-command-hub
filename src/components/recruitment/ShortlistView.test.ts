@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -331,8 +333,8 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
     /<h3\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h3>/,
   );
 
-  // Primary card: actions bar has relative z-10 and all four action buttons preserved
-  assert.match(primaryArticle, /class="relative z-10 grid grid-cols-3\b/);
+  // Primary card: actions bar has relative z-10, balanced 2x2/4-col grid, and all four action buttons preserved
+  assert.match(primaryArticle, /class="relative z-10 grid grid-cols-2 sm:grid-cols-4\b/);
   assert.match(primaryArticle, />\+ Tray<\/button>/);
   assert.match(primaryArticle, />Compare<\/span><\/button>/);
   assert.match(primaryArticle, />Agent Quote<\/span><\/button>/);
@@ -607,4 +609,55 @@ test('R250: MobilePlayerCard renders sibling 44x44px selection checkbox without 
     }),
   );
   assert.doesNotMatch(withoutCheckboxHtml, /type="checkbox"/);
+});
+
+test('R248: ShortlistView uses balanced 2x2 mobile / 4-col desktop action grid with 44px touch targets and gates desktop grids on mobile', () => {
+  const target = makeTarget({ uid: 90248, name: 'Luka Novak', primaryPosition: 'CM' });
+  const item = makeAdviceItem(target);
+  const baseProps = {
+    shortlistAudit: makeShortlistAudit([item]),
+    clubName: 'FC Test',
+    players: [],
+    trackedTargets: [],
+    compareTrayTargets: [],
+    handleAskAnalystCompareShortlist: () => {},
+    handleOpenTargetCard: () => {},
+    setCompareTarget: () => {},
+    handleToggleTrack: () => {},
+    handleToggleCompareTray: () => {},
+  };
+
+  // With onLogAgentQuote: grid-cols-2 sm:grid-cols-4 and 44px mobile touch targets
+  const withQuoteHtml = renderToStaticMarkup(
+    React.createElement(ShortlistView, {
+      ...baseProps,
+      onLogAgentQuote: () => {},
+    }),
+  );
+  assert.match(withQuoteHtml, /grid grid-cols-2 sm:grid-cols-4 gap-1\.5/);
+  assert.match(withQuoteHtml, /min-h-\[44px\] desktop-shell:min-h-\[32px\][^>]*>\+ Tray<\/button>/);
+  assert.match(withQuoteHtml, /Agent Quote/);
+
+  // Without onLogAgentQuote: grid-cols-2 sm:grid-cols-3
+  const withoutQuoteHtml = renderToStaticMarkup(React.createElement(ShortlistView, baseProps));
+  assert.match(withoutQuoteHtml, /grid grid-cols-2 sm:grid-cols-3 gap-1\.5/);
+
+  // Source gates getPositionRelevantAttributes and desktop grids behind isMobileViewport
+  const shortlistSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/recruitment/ShortlistView.tsx'),
+    'utf8',
+  );
+  assert.match(shortlistSrc, /useIsMobileViewport\('sm'\)/);
+  assert.match(
+    shortlistSrc,
+    /const relevantAttributes = isMobileViewport\s*\?\s*\[\]\s*:\s*getPositionRelevantAttributes\(target\)/,
+  );
+  assert.match(
+    shortlistSrc,
+    /\{isMobileViewport && \(\s*<div className="sm:hidden flex flex-wrap items-center/,
+  );
+  assert.match(
+    shortlistSrc,
+    /\{!isMobileViewport && \(\s*<>\s*<div className="hidden sm:grid sm:grid-cols-2/,
+  );
 });
