@@ -7,6 +7,7 @@ import type { LoanWatchSummary } from '../../utils/loanWatch';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { SectionHeading } from '../ui/SectionHeading';
 import { LoanWatchSection } from './LoanWatchSection';
 
 interface LoanStrategyViewProps {
@@ -127,10 +128,10 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       {/* 2. Incoming Loan Priorities */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+          <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <ArrowDownLeft className="h-4 w-4 text-sky-400" />
             Incoming Loan Strategy ({leagueLevelCalibration.competitionName})
-          </h3>
+          </SectionHeading>
           <span className="type-meta font-mono text-slate-400">
             Target parent clubs 1–2 tiers above {leagueLevelCalibration.competitionName}
           </span>
@@ -187,10 +188,10 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       {/* 3. Outgoing Development Loans */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+          <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <ArrowUpRight className="h-4 w-4 text-emerald-400" />
             Outgoing Development Loans (Age 18–23 · Blocked Pathway)
-          </h3>
+          </SectionHeading>
           <span className="text-micro font-mono text-slate-400">
             Lock &ldquo;Regular Starter&rdquo; + Recall Clause
           </span>
@@ -237,9 +238,9 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       {/* 4. Wage-Relief Loan Fallbacks & Active Loans / Do-Not-Loan Guardrails */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
-          <h3 className="text-xs sm:text-sm font-bold text-amber-300">
+          <SectionHeading level={3} scale="card" className="text-amber-300">
             Wage-Relief Loan Fallbacks (If Cash Sales Stall)
-          </h3>
+          </SectionHeading>
           {loanAdvice.wageReliefLoanFallbacks.length === 0 ? (
             <p className="text-xs text-slate-400">
               No paid surplus seniors flagged for wage-relief loans.
@@ -280,10 +281,14 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
-          <h3 className="text-xs sm:text-sm font-bold text-rose-300 flex items-center gap-1.5">
+          <SectionHeading
+            level={3}
+            scale="card"
+            className="text-rose-300 flex items-center gap-1.5"
+          >
             <ShieldAlert className="h-4 w-4 text-rose-400" />
             Do NOT Loan Out Guardrails
-          </h3>
+          </SectionHeading>
           {loanAdvice.doNotLoanGuardrails.length > 0 && (
             <div className="space-y-1.5">
               <p className="type-body text-slate-300">

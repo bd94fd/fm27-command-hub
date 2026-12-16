@@ -89,9 +89,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
         {summary.tactic && (
           <section aria-label="Active tactic" className="space-y-2">
-            <h2 className="type-card-title uppercase tracking-wider text-slate-400">
-              Active tactic
-            </h2>
+            <h2 className="heading-card uppercase tracking-wider text-slate-400">Active tactic</h2>
             <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white">
@@ -119,7 +117,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
         {summary.top.length > 0 && (
           <section aria-label="Highest rated players" className="space-y-2">
-            <h2 className="type-card-title uppercase tracking-wider text-slate-400">
+            <h2 className="heading-card uppercase tracking-wider text-slate-400">
               Highest rated players
             </h2>
             <ul className="divide-y divide-slate-800 rounded-xl border border-slate-700 bg-slate-900/70">

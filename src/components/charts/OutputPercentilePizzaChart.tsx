@@ -124,7 +124,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="type-card-title text-slate-100">
+          <div className="heading-card text-slate-100">
             Season Output Percentiles ({model.position})
           </div>
           <div className="type-meta text-slate-400 mt-0.5">{model.cohortLabel}</div>

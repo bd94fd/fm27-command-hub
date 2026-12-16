@@ -30,6 +30,7 @@ import {
   startBrowser,
   TAB_TARGETS,
 } from './lib/browser.mjs';
+import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 const TABS = Object.keys(TAB_TARGETS);
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     url: process.env.A11Y_URL || 'http://localhost:12000',
     cdp: process.env.CDP_URL || 'http://127.0.0.1:9222',
     save: null,
+    seed: null,
     profiles: ['desktop', 'mobile'],
     out: '.playwright-mcp/r30-a11y',
     json: false,
@@ -69,6 +71,7 @@ function parseArgs(argv) {
     if (key === '--url') args.url = value;
     else if (key === '--cdp') args.cdp = value;
     else if (key === '--save') args.save = value;
+    else if (key === '--seed') args.seed = value;
     else if (key === '--profile')
       args.profiles = value === 'both' ? ['desktop', 'mobile'] : [value];
     else if (key === '--out') args.out = value;
@@ -241,12 +244,23 @@ async function runHeadingOutlineChecks(client, label, results) {
       return true;
     };
 
+    const isVisuallyHidden = (el) => {
+      if (el.classList.contains('sr-only')) return true;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (rect.width <= 1 && rect.height <= 1 && style.overflow === 'hidden') return true;
+      if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return true;
+      return false;
+    };
+
     const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
       .filter(isExposedToAT)
       .map((el) => ({
         level: Number(el.tagName.slice(1)),
         tag: el.tagName.toLowerCase(),
         text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+        visuallyHidden: isVisuallyHidden(el),
       }));
 
     const violations = [];
@@ -263,10 +277,43 @@ async function runHeadingOutlineChecks(client, label, results) {
       prev = current;
     }
 
-    return JSON.stringify({ checked: headings.length, violations });
+    // Visual heading-scale monotonicity: on visible headings, a deeper heading level
+    // (e.g. h3) must not render visually larger than a higher heading level (e.g. h2).
+    const sizeInversions = [];
+    const visibleByLevel = new Map();
+    for (const h of headings) {
+      if (h.visuallyHidden || !Number.isFinite(h.fontSize) || h.fontSize <= 0) continue;
+      if (!visibleByLevel.has(h.level)) visibleByLevel.set(h.level, []);
+      visibleByLevel.get(h.level).push(h);
+    }
+    const levels = [...visibleByLevel.keys()].sort((a, b) => a - b);
+    for (let i = 0; i < levels.length; i += 1) {
+      for (let j = i + 1; j < levels.length; j += 1) {
+        const higherLevel = levels[i];
+        const lowerLevel = levels[j];
+        const minHigher = visibleByLevel
+          .get(higherLevel)
+          .reduce((best, item) => (item.fontSize < best.fontSize ? item : best));
+        const maxLower = visibleByLevel
+          .get(lowerLevel)
+          .reduce((best, item) => (item.fontSize > best.fontSize ? item : best));
+        if (maxLower.fontSize > minHigher.fontSize + 0.5) {
+          sizeInversions.push({
+            higherTag: minHigher.tag,
+            higherText: minHigher.text,
+            higherSize: Number(minHigher.fontSize.toFixed(1)),
+            lowerTag: maxLower.tag,
+            lowerText: maxLower.text,
+            lowerSize: Number(maxLower.fontSize.toFixed(1)),
+          });
+        }
+      }
+    }
+
+    return JSON.stringify({ checked: headings.length, violations, sizeInversions });
   })()`);
 
-  const { checked, violations } = JSON.parse(raw);
+  const { checked, violations, sizeInversions } = JSON.parse(raw);
   if (violations.length > 0) {
     const sample = violations
       .slice(0, 5)
@@ -282,6 +329,29 @@ async function runHeadingOutlineChecks(client, label, results) {
     results.push({
       profile: label.profile,
       check: 'heading-outline: no skipped heading levels',
+      ok: true,
+      detail: `${label.screen} (${checked} headings)`,
+    });
+  }
+
+  if (sizeInversions.length > 0) {
+    const sample = sizeInversions
+      .slice(0, 5)
+      .map(
+        (v) =>
+          `${v.higherTag}(${v.higherSize}px "${v.higherText}") < ${v.lowerTag}(${v.lowerSize}px "${v.lowerText}")`,
+      )
+      .join(', ');
+    results.push({
+      profile: label.profile,
+      check: 'heading-scale: monotonic visual font sizes (H1 >= H2 >= H3 >= H4)',
+      ok: false,
+      detail: `${sizeInversions.length} visual size inversion(s) on ${label.screen} — ${sample}`,
+    });
+  } else {
+    results.push({
+      profile: label.profile,
+      check: 'heading-scale: monotonic visual font sizes',
       ok: true,
       detail: `${label.screen} (${checked} headings)`,
     });
@@ -663,7 +733,18 @@ async function runLoadedSaveChecks(
   await client.navigate(args.url, 2500);
 
   if (shouldImportSave) {
-    await client.setFileInput('input[accept=".fm"]', savePath);
+    if (args.seed) {
+      const seedPayload =
+        args.seed === 'builtin' ? buildBuiltinCampaignSeed() : readFileSync(args.seed, 'utf8');
+      await client.evaluate(`(() => {
+        localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seedPayload)});
+        return true;
+      })()`);
+      await client.send('Page.reload', { ignoreCache: true });
+      await sleep(2200);
+    } else {
+      await client.setFileInput('input[accept=".fm"]', savePath);
+    }
     await client
       .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
         timeout: args.timeout,
@@ -923,13 +1004,15 @@ async function main() {
       await runFirstRunChecks(client, client.send, profile, args, axeSource, results);
     }
 
-    if (!args.save) {
-      console.log('  save audits skipped (no --save)');
+    if (!args.save && !args.seed) {
+      console.log('  save audits skipped (no --save or --seed)');
     } else {
       for (let idx = 0; idx < args.profiles.length; idx += 1) {
         const name = args.profiles[idx];
         const profile = VIEWPORTS[name];
-        console.log(`\n${name} ${profile.viewport.width}x${profile.viewport.height} (loaded save)`);
+        console.log(
+          `\n${name} ${profile.viewport.width}x${profile.viewport.height} (${args.seed ? 'seeded state' : 'loaded save'})`,
+        );
         await runLoadedSaveChecks(
           client,
           client.send,

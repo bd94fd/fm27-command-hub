@@ -144,7 +144,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onChipChange(chip.id)}
-                className={`shrink-0 whitespace-nowrap min-h-[38px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
+                className={`shrink-0 whitespace-nowrap min-h-[38px] desktop-shell:min-h-[32px] rounded-lg px-2.5 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ringClass} ${
                   isActive
                     ? ACTIVE_CHIP_CLS[tone]
                     : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'

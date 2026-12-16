@@ -30,6 +30,7 @@ import {
   sortShortlistItems,
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
+import { SectionHeading } from '../ui/SectionHeading';
 import {
   buildTrackedTargetKeySet,
   countShortlistQuickFilters,
@@ -605,10 +606,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         <div>
           {activeCustomShortlist ? (
             <>
-              <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="text-white flex items-center gap-1.5"
+              >
                 <Bookmark className="h-4 w-4 text-emerald-400" />
                 {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
-              </h3>
+              </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
                 {activeCustomShortlist.description ||
                   'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Squad table, or Player Detail modal.'}
@@ -616,15 +621,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             </>
           ) : (
             <>
-              <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="text-white flex flex-wrap items-center gap-1.5"
+              >
                 <Bookmark className="h-4 w-4 text-emerald-400" />
                 Your In-Game FM27 Shortlist ({shortlistAudit.items.length})
                 {shortlistAudit.actionableCount > 0 && (
-                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-micro font-mono text-emerald-200">
+                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 type-meta font-mono text-emerald-200">
                     {shortlistAudit.actionableCount} Budget-Ready Moves
                   </span>
                 )}
-              </h3>
+              </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
                 Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team
                 Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your
@@ -716,7 +725,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           />
                         </label>
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-white">
+                          <SectionHeading level={3} scale="card" className="text-white">
                             <button
                               type="button"
                               onClick={() => handleOpenTargetCard(target)}
@@ -724,7 +733,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             >
                               {target.name}
                             </button>
-                          </h4>
+                          </SectionHeading>
                           <p className="type-body text-slate-400 truncate">
                             {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
                             <span className="font-mono font-semibold text-emerald-300">
@@ -849,7 +858,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           />
                         </label>
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-white">
+                          <SectionHeading level={3} scale="card" className="text-white">
                             <button
                               type="button"
                               onClick={() => onSelectPlayer?.(player)}
@@ -857,7 +866,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             >
                               {player.name}
                             </button>
-                          </h4>
+                          </SectionHeading>
                           <p className="type-body text-slate-400 truncate">
                             {formatAge(player.age)}y · {formatNation(player.nation)} ·{' '}
                             <span className="font-mono font-semibold text-emerald-300">
@@ -1076,7 +1085,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           />
                         </label>
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-white">
+                          <SectionHeading level={3} scale="card" className="text-white">
                             <button
                               type="button"
                               onClick={() => handleOpenTargetCard(target)}
@@ -1084,7 +1093,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             >
                               {target.name}
                             </button>
-                          </h4>
+                          </SectionHeading>
                           <p className="type-body text-slate-400 truncate">
                             {formatAge(target.age)}y · {formatNation(target.nationality)} ·{' '}
                             <span className="font-mono font-semibold text-emerald-300">
@@ -1264,10 +1273,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                  <SectionHeading
+                    level={3}
+                    scale="card"
+                    className="text-amber-200 flex items-center gap-1.5"
+                  >
                     <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                     Closest Near Misses ({nearMisses.length})
-                  </h4>
+                  </SectionHeading>
                   <p className="type-body text-slate-400 mt-0.5">
                     Missed your active filter on 1 detail — tap a player to inspect or widen that
                     filter.

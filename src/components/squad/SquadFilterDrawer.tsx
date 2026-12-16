@@ -227,7 +227,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               key={grp}
               type="button"
               onClick={() => setPosFilter(grp)}
-              className={`target-min inline-flex items-center justify-center px-2 py-1 text-micro font-semibold rounded-md transition cursor-pointer ${
+              className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-semibold rounded-md transition cursor-pointer ${
                 posFilter === grp
                   ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -244,7 +244,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`target-min inline-flex items-center justify-center px-2 py-1 text-micro font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === st
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -271,7 +271,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
               key={opt.id}
               type="button"
               onClick={() => setAvailabilityFilter(opt.id)}
-              className={`target-min inline-flex items-center justify-center px-2 py-1 text-micro font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`target-min inline-flex items-center justify-center px-2 py-1 type-meta font-medium rounded-md transition whitespace-nowrap cursor-pointer ${
                 availabilityFilter === opt.id
                   ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -287,7 +287,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
             aria-label="Filter by contract expiry year"
             value={expiryYearFilter}
             onChange={(e) => setExpiryYearFilter(e.target.value)}
-            className="target-min px-2.5 py-1 text-micro font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg max-w-full"
+            className="target-min px-2.5 py-1 type-meta font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg max-w-full"
           >
             <option value="ALL">Expiry: All Years</option>
             {availableExpiryYears.map((yr) => (
@@ -397,7 +397,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setRoleMatchMode(opt.id)}
-                className={`target-min inline-flex items-center justify-center px-2.5 py-1 text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer tabular-nums ${
+                className={`target-min inline-flex items-center justify-center px-2.5 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer tabular-nums ${
                   roleMatchMode === opt.id
                     ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -410,7 +410,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
 
           {roleMatchMode === 'fit' && (
             <div className="flex items-center gap-1">
-              <span className="text-slate-500 dark:text-slate-400 text-micro font-medium">
+              <span className="text-slate-500 dark:text-slate-400 type-meta font-medium">
                 Min Fit %
               </span>
               <input
@@ -465,7 +465,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
                 ))}
               </select>
 
-              <span className="text-slate-500 text-micro">min</span>
+              <span className="text-slate-500 type-meta">min</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -481,7 +481,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
                 className="target-min w-12 px-1.5 py-0.5 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 font-mono tabular-nums text-center text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
 
-              <span className="text-slate-500 text-micro">max</span>
+              <span className="text-slate-500 type-meta">max</span>
               <input
                 type="number"
                 inputMode="numeric"

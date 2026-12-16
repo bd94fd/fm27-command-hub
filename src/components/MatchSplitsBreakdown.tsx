@@ -11,6 +11,7 @@ import type {
   VenueSplitRow,
 } from '../utils/matchScopeHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
+import { SectionHeading } from './ui/SectionHeading';
 
 export interface MatchSplitsBreakdownProps {
   venueSplits: VenueSplitRow[];
@@ -59,10 +60,10 @@ export const MatchSplitsBreakdown: React.FC<MatchSplitsBreakdownProps> = ({
         data-purpose="home-away-split"
       >
         <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
             Home vs Away Split
-          </h3>
-          <span className="text-micro text-slate-500 dark:text-slate-400">Click row to filter</span>
+          </SectionHeading>
+          <span className="type-meta text-slate-500 dark:text-slate-400">Click row to filter</span>
         </div>
         <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
           {venueSplits.map((row) => {
@@ -125,10 +126,10 @@ export const MatchSplitsBreakdown: React.FC<MatchSplitsBreakdownProps> = ({
         data-purpose="formation-performance"
       >
         <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
             Formation Performance
-          </h3>
-          <span className="text-micro text-slate-500 dark:text-slate-400">Click row to filter</span>
+          </SectionHeading>
+          <span className="type-meta text-slate-500 dark:text-slate-400">Click row to filter</span>
         </div>
         <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
           {formationSplits.map((row) => {

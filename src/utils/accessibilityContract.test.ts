@@ -496,3 +496,130 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(pizza, /aria-live="polite"/);
   assert.match(pizza, /aria-atomic="true"/);
 });
+
+test('R235 unified heading scale: type-section-title and type-card-title are removed and SectionHeading enforces monotonic scales', async () => {
+  const css = read('src/index.css');
+  assert.doesNotMatch(css, /@utility\s+type-section-title\b/);
+  assert.doesNotMatch(css, /@utility\s+type-card-title\b/);
+
+  const deprecatedUsage: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!/\.(?:ts|tsx)$/.test(entry.name) || entry.name.includes('.test.')) continue;
+      const src = read(full);
+      if (/\btype-(?:section|card)-title\b/.test(src)) {
+        deprecatedUsage.push(full);
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(
+    deprecatedUsage,
+    [],
+    'Use heading-section / heading-card instead of removed type-section-title / type-card-title utilities',
+  );
+
+  const { SectionHeading, resolveSectionHeadingScale } =
+    await import('../components/ui/SectionHeading');
+  assert.equal(resolveSectionHeadingScale(1), 'page');
+  assert.equal(resolveSectionHeadingScale(2), 'section');
+  assert.equal(resolveSectionHeadingScale(2, 'card'), 'card');
+  assert.equal(
+    resolveSectionHeadingScale(2, 'eyebrow'),
+    'section',
+    'level={2} must never collapse down to 12px eyebrow scale',
+  );
+  assert.equal(resolveSectionHeadingScale(3), 'card');
+  assert.equal(resolveSectionHeadingScale(4), 'eyebrow');
+
+  const h2Markup = renderToStaticMarkup(
+    React.createElement(SectionHeading, { level: 2, scale: 'section' }, 'Section Title'),
+  );
+  assert.match(h2Markup, /<h2 class="heading-section">Section Title<\/h2>/);
+});
+
+test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
+  const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
+    'src/components/AppErrorBoundary.tsx': 2,
+    'src/components/AutoSyncWorkspace.tsx': 4,
+    'src/components/ClubGovernanceBanner.tsx': 1,
+    'src/components/DataQualityPanel.tsx': 4,
+    'src/components/Fm27BinaryCalibrationLab.tsx': 9,
+    'src/components/KnowledgeBasePanel.tsx': 3,
+    'src/components/LastMatchTacticBlueprintCard.tsx': 1,
+    'src/components/MatchPrepCard.tsx': 1,
+    'src/components/MatchdayCompanionView.tsx': 1,
+    'src/components/MentoringOptimizerCard.tsx': 1,
+    'src/components/MetricInfoPopover.tsx': 2,
+    'src/components/MobileMoreSheet.tsx': 3,
+    'src/components/PlayVsInstructionsCard.tsx': 1,
+    'src/components/PlayerDetailModal.tsx': 1,
+    'src/components/SaveCompatibilityPanel.tsx': 1,
+    'src/components/SaveSnapshotDiffPanel.tsx': 1,
+    'src/components/ScoutTargetDetailModal.tsx': 1,
+    'src/components/SeasonRecapAwardsCard.tsx': 1,
+    'src/components/SetPiecesAndTraining.tsx': 2,
+    'src/components/ShareReportModal.tsx': 5,
+    'src/components/SharedReportView.tsx': 4,
+    'src/components/StaffDetailModal.tsx': 6,
+    'src/components/analyst/AnalystChatFeed.tsx': 3,
+    'src/components/analyst/AnalystLevelPicker.tsx': 2,
+    'src/components/analyst/NextMatchBriefingCard.tsx': 1,
+    'src/components/calibration/CalibrationGovernanceTab.tsx': 4,
+    'src/components/charts/AgeMinutesCurveChart.tsx': 1,
+    'src/components/charts/FinishingDumbbellChart.tsx': 1,
+    'src/components/charts/PitchZoneHeatmap.tsx': 1,
+    'src/components/charts/PressingLeadersCard.tsx': 1,
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx': 2,
+    'src/components/charts/WageValueAndPulseCharts.tsx': 1,
+    'src/components/meta/MetaRatingBadge.tsx': 5,
+    'src/components/mobile/QuickCompareSheet.tsx': 2,
+    'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
+    'src/components/playbook/PersonalPlaybookManager.tsx': 2,
+    'src/components/player-detail/AttributesTab.tsx': 4,
+    'src/components/player-detail/ContractTab.tsx': 4,
+    'src/components/player-detail/OverviewTab.tsx': 1,
+    'src/components/player-detail/RolesTab.tsx': 3,
+    'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
+    'src/components/recruitment/FilteredEmptyState.tsx': 1,
+    'src/components/recruitment/PositionalDepthView.tsx': 1,
+    'src/components/recruitment/SelectionCompareDock.tsx': 1,
+    'src/components/shell/AppHeader.tsx': 1,
+    'src/components/shell/MobileClubHome.tsx': 2,
+    'src/components/squad/SquadCompareView.tsx': 1,
+    'src/components/squad/SquadDepthVerdictCard.tsx': 1,
+    'src/components/squad/SquadProgressionView.tsx': 3,
+    'src/components/squad/SquadTrainingView.tsx': 2,
+    'src/components/staff/StaffActionPlanPanel.tsx': 1,
+    'src/components/staff/StaffOrgChartView.tsx': 2,
+  };
+
+  const violations: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      if (rel === 'src/components/ui/SectionHeading.tsx') continue;
+      const src = read(rel);
+      const count = (src.match(/<h[1-4]\b/g) ?? []).length;
+      const cap = LEGACY_RAW_HEADING_CAPS[rel] ?? 0;
+      if (count > cap) {
+        violations.push(
+          `${rel}: has ${count} raw <h1-h4> element(s) (cap ${cap}) — use <SectionHeading> from src/components/ui/SectionHeading.tsx instead`,
+        );
+      }
+    }
+  };
+  walk('src/components');
+  assert.deepEqual(violations, []);
+});

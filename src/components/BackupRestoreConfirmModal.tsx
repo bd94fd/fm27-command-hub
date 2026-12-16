@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowRight, Download, Loader2, Upload } from 'lucide-rea
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import type { BackupComparisonSummary, PendingBackupRestore } from '../hooks/useBackupTransfer';
+import { SectionHeading } from './ui/SectionHeading';
 
 export interface BackupRestoreConfirmModalProps {
   pending: PendingBackupRestore;
@@ -62,7 +63,9 @@ function ComparisonCard({ label, badge, summary, variant }: ComparisonCardProps)
       </div>
 
       <div className="mt-2.5">
-        <h3 className="text-base font-bold text-white truncate">{summary.clubName}</h3>
+        <SectionHeading level={3} scale="card" className="text-white truncate">
+          {summary.clubName}
+        </SectionHeading>
         <p className="text-xs text-slate-400">Save date: {summary.saveDate}</p>
       </div>
 
@@ -150,12 +153,14 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
         className="flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
       >
         <div className="shrink-0 border-b border-slate-800 px-6 py-4 sm:py-5">
-          <h2
+          <SectionHeading
+            level={2}
+            scale="section"
             id="backup-restore-dialog-title"
-            className="text-lg font-semibold tracking-tight text-white"
+            className="text-white"
           >
             Replace active campaign?
-          </h2>
+          </SectionHeading>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
             Restoring this backup will replace your current squad, tracked targets, and journey
             history.
