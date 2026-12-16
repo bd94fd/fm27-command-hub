@@ -8,7 +8,47 @@
  * reference card. Zero raw CA/PA, zero fake data.
  */
 
+import type { VerificationTier } from '../data/fm27KnowledgeBase';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from './metaScoreMetadata';
+
 export type AnalystLevelId = 'fast_lite' | 'deep_high' | 'max_xhigh';
+
+export const VERIFICATION_TIER_META: Readonly<
+  Record<
+    VerificationTier,
+    { readonly label: string; readonly shortLabel: string; readonly badgeClass: string }
+  >
+> = {
+  'developer-primary': {
+    label: 'Developer Primary',
+    shortLabel: 'Developer Primary',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  },
+  'reproducible-test': {
+    label: 'Reproducible Test',
+    shortLabel: 'Reproducible Test',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+  },
+  'community-benchmark': {
+    label: 'Community Benchmark',
+    shortLabel: 'Community Benchmark',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+  },
+  'personal-heuristic': {
+    label: 'Personal Heuristic',
+    shortLabel: 'Personal Heuristic',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+  },
+};
+
+function formatNaturalList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+const TOP_OUTFIELD_META_LIST = formatNaturalList(
+  getTopMetaWeights(false, 5).map((entry) => entry.label),
+);
 
 export interface AnalystLevelOption {
   id: AnalystLevelId;
@@ -65,6 +105,8 @@ export interface MetricExplainerEntry {
   title: string;
   short: string;
   howToRead: string;
+  verificationTier?: VerificationTier;
+  patchNote?: string;
 }
 
 export const METRIC_EXPLAINER_ORDER: readonly MetricExplainerId[] = [
@@ -81,10 +123,11 @@ export const METRIC_EXPLAINERS: Readonly<Record<MetricExplainerId, MetricExplain
   meta_score: {
     id: 'meta_score',
     title: 'Meta Score',
-    short:
-      'Scores how well a player’s visible attributes match what performs strongest in the FM27 match engine (pace, acceleration, stamina, jumping, and anticipation).',
+    short: `Scores how well a player’s visible attributes match FM-Arena community weights (led by ${TOP_OUTFIELD_META_LIST}). Projected Pot uses an age-tapered star-headroom heuristic.`,
     howToRead:
-      'Stays the same whatever tactic you pick. Treat it as a match-engine guide alongside Role Fit and real form — never as a hidden ability number.',
+      'Stays the same whatever tactic you pick. Treat it as a community benchmark alongside Role Fit and real form — never as a hidden ability number.',
+    verificationTier: META_SCORE_PROVENANCE.metaWeights.verificationTier,
+    patchNote: `${META_SCORE_PROVENANCE.metaWeights.patchStatus} · Pot: ${META_SCORE_PROVENANCE.projectedPotential.tierLabel}`,
   },
   club_dna_fit: {
     id: 'club_dna_fit',
