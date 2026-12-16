@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
-import { evaluatePlayerMetaScore, isGoalkeeperPlayer } from './metaScoreEngine.ts';
+import {
+  evaluatePlayerMetaScore,
+  FM_ARENA_GK_META_WEIGHTS,
+  FM_ARENA_OUTFIELD_META_WEIGHTS,
+  getTopMetaWeights,
+  isGoalkeeperPlayer,
+  META_SCORE_PROVENANCE,
+} from './metaScoreEngine.ts';
 
 function makeBaseAttrs(
   overrides: Partial<PlayerRecord['attributes']> = {},
@@ -140,4 +147,59 @@ test('R260: evaluatePlayerMetaScore requires >=50% weight coverage and guards no
   assert.ok(missingAbility.metaScore !== null && Number.isFinite(missingAbility.metaScore));
   assert.equal(missingAbility.paMetaScore, null);
   assert.equal(missingAbility.tier, 'Elite');
+});
+
+test('R274: META_SCORE_PROVENANCE exposes verification tiers and patch status with zero raw CA/PA', () => {
+  assert.equal(META_SCORE_PROVENANCE.metaWeights.verificationTier, 'community-benchmark');
+  assert.equal(META_SCORE_PROVENANCE.metaWeights.tierLabel, 'Community Benchmark');
+  assert.equal(META_SCORE_PROVENANCE.metaWeights.source, 'mavarobli/FMSuperScout');
+  assert.match(META_SCORE_PROVENANCE.metaWeights.patchStatus, /FM27/i);
+
+  assert.equal(META_SCORE_PROVENANCE.projectedPotential.verificationTier, 'personal-heuristic');
+  assert.equal(META_SCORE_PROVENANCE.projectedPotential.tierLabel, 'Personal Heuristic');
+
+  for (const provenance of [
+    META_SCORE_PROVENANCE.metaWeights,
+    META_SCORE_PROVENANCE.projectedPotential,
+  ]) {
+    for (const value of [
+      provenance.tierLabel,
+      provenance.source,
+      provenance.patchStatus,
+      provenance.note,
+    ]) {
+      assert.doesNotMatch(value, /\b(?:CA|PA)\b/);
+    }
+  }
+});
+
+test('R274: getTopMetaWeights derives descending top weights from outfield and goalkeeper tables', () => {
+  const expectedOutfield = Object.entries(FM_ARENA_OUTFIELD_META_WEIGHTS)
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+    .slice(0, 5)
+    .map(([key]) => key);
+  const topOutfield = getTopMetaWeights(false, 5);
+  assert.deepEqual(
+    topOutfield.map((entry) => entry.key),
+    expectedOutfield,
+  );
+  assert.deepEqual(
+    topOutfield.map((entry) => entry.label),
+    ['pace', 'acceleration', 'jumping reach', 'dribbling', 'balance'],
+  );
+
+  const expectedGk = Object.entries(FM_ARENA_GK_META_WEIGHTS)
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+    .slice(0, 5)
+    .map(([key]) => key);
+  const topGk = getTopMetaWeights(true, 5);
+  assert.deepEqual(
+    topGk.map((entry) => entry.key),
+    expectedGk,
+  );
+  assert.deepEqual(
+    topGk.map((entry) => entry.label),
+    ['reflexes', 'agility', 'acceleration', 'pace', 'aerial reach'],
+  );
+  assert.deepEqual(getTopMetaWeights(false, 0), []);
 });

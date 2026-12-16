@@ -3,7 +3,7 @@ import {
   FM27_GUIDANCE_REGISTRY,
   VERIFIED_FM27_PATCH_LABEL,
 } from '../src/data/fm27GuidanceRegistry.ts';
-import type { ReasoningMode } from './geminiService.ts';
+import { VALID_REASONING_MODES, type ReasoningMode } from './geminiService.ts';
 
 export type AnalystPersona = 'chief_analyst' | 'sporting_director' | 'assistant_manager';
 
@@ -23,6 +23,22 @@ export function buildReasoningDepthGuidance(reasoningMode: ReasoningMode = 'deep
     return 'RESPONSE DEPTH (MAX SYNTHESIS): Deliver a thorough, executive-grade multi-angle dossier (650–950 words) that earns the deeper wait. Synthesize tactical IP/OOP structure, player-by-player form/leadership/mentoring dynamics, wage/contract/cashflow impact, shortlist or loan succession options, and concrete matchday or transfer Plan B contingencies before finishing with 3 sequenced Immediate In-Game Clicks.';
   }
   return 'RESPONSE DEPTH (DEEP ANALYST): Deliver a sharp, complete coaching briefing (350–550 words). Open with a 1–2 sentence headline verdict, followed by 2–4 clean themed `###` sections weighing Dual-Phase IP/OOP fit, season production, squad dynamics, and financial trade-offs, then 3 concrete Immediate In-Game Clicks.';
+}
+
+export type ReasoningModeValidationResult =
+  { ok: true; value: ReasoningMode } | { ok: false; error: string };
+
+export function validateReasoningMode(raw: unknown): ReasoningModeValidationResult {
+  if (raw === undefined) {
+    return { ok: true, value: 'deep_high' };
+  }
+  if (typeof raw === 'string' && (VALID_REASONING_MODES as readonly string[]).includes(raw)) {
+    return { ok: true, value: raw as ReasoningMode };
+  }
+  return {
+    ok: false,
+    error: `Invalid reasoningMode. Expected one of: ${VALID_REASONING_MODES.join(', ')}.`,
+  };
 }
 
 export function normalizePersona(raw: unknown): AnalystPersona {
@@ -45,7 +61,9 @@ Core Analysis Guardrails:
   2) Plan substitutions around the 3 second-half stoppage windows (plus optional half-time free window) without burning stoppages unnecessarily.
   3) NEVER invent, fabricate, or guess any player stats, match xG, scores, wages, or dates not visible in the screenshot or user notes.
   4) NEVER cite or mention raw numeric CA/PA values—use relative star ratings and FM27 engine metrics only. Never use retired FM24 roles (Mezzala, Enganche, Trequartista, etc.) or legacy Defend/Support/Attack duties.
-- Analyze the uploaded FM27 screenshot or match notes and output structured JSON ready for Event #${eventNum}.`;
+- Analyze the uploaded FM27 screenshot or match notes and output structured JSON ready for Event #${eventNum}.
+
+${buildAnalystCitationPromptRules()}`;
 }
 
 export function buildTacticalChatSystemPrompt(options: {
@@ -128,7 +146,9 @@ Strict rules:
 - NEVER mention retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) or legacy Defend/Support/Attack duties.
 - NEVER cite or invent raw numeric CA/PA integers.
 - Calibrate all tactical expectations (pass completion, pressing intensity, technical execution) realistically to the club's division/league level and squad profile.
-- Ground every observation strictly in the provided scoreline, xG, shots, CCCs, possession, pass completion, and the club's active formation, IP/OOP roles, rest-defence balance, and substitution management.`;
+- Ground every observation strictly in the provided scoreline, xG, shots, CCCs, possession, pass completion, and the club's active formation, IP/OOP roles, rest-defence balance, and substitution management.
+
+${buildAnalystCitationPromptRules()}`;
 }
 
 export function buildJourneyReportSystemPrompt(targetClub: string): string {
@@ -142,5 +162,7 @@ STRICT RULES:
 5. Strictly separate football seasons (\`fromSeason\` vs \`toSeason\`) and competition scopes (**League**, **Cup**, and **Friendlies**). ALWAYS cite \`leagueTableSnapshot\` / \`competitionBreakdown.currentSave.league\` for league points, W-D-L record, and table position — Cup knockout ties award ZERO league points, so NEVER combine League + Cup points or claim e.g. "8 points from 6 competitive matches to sit 6th". Cite \`competitionBreakdown.currentCompetitiveOnly\` (League + Cup ONLY) strictly for total competitive match counts and competitive xG, and NEVER mix friendlies into competitive totals.
 6. Strictly distinguish **FM Club Wage Payroll vs Cap** (\`wageBreakdown.clubPayrollWeeklyTo\` vs \`wageBreakdown.clubWageBudgetWeeklyTo\`, which includes players, staff, and club commitments) from **Playing Squad Basic Wages** (\`wageBreakdown.playerBasicWagesWeeklyFrom\` → \`wageBreakdown.playerBasicWagesWeeklyTo\`, basic contracts of the tracked playing squad only). NEVER call playing-squad basic wages "total club weekly wages" when \`clubPayrollWeeklyTo\` is present — cite both cleanly when relevant.
 7. Calibrate \`priorityNextActions\` realistically to the club's league level, financial balance, and wage structure (e.g. using £0-fee Free Agents, 0%–30% wage-share parent-club Loans, outgoing U21 development loans, or 50%–100% wage-relief loans for surplus seniors rather than unrealistic cash transfers when in debt or in lower divisions).
-8. Keep every bullet concise, specific, and immediately actionable.`;
+8. Keep every bullet concise, specific, and immediately actionable.
+
+${buildAnalystCitationPromptRules()}`;
 }

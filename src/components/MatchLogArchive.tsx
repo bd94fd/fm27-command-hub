@@ -41,6 +41,7 @@ import { MatchLogCard } from './MatchLogCard';
 import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
+import { mergeAnalystCitations } from '../utils/analystCitations';
 
 const MatchXgMomentumChart = lazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
@@ -70,6 +71,7 @@ export interface PostMatchDebriefData {
   primaryTacticalFlaws: string[];
   subOptimalRoleCombinations: string[];
   inGameAdjustmentRecommendations: string[];
+  sourceCitations?: string[];
   source: 'Playbook v2.0 Engine' | 'Tactical Analyst';
 }
 
@@ -280,6 +282,16 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         'Live AI Match Debrief could not complete this request.',
       );
       if (data.headlineVerdict && Array.isArray(data.primaryTacticalFlaws)) {
+        const debriefProse = [
+          data.headlineVerdict,
+          data.xgAndExecutionAudit || '',
+          ...(data.primaryTacticalFlaws || []),
+          ...(data.subOptimalRoleCombinations || []),
+          ...(data.inGameAdjustmentRecommendations || []),
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const sourceCitations = mergeAnalystCitations(data.sourceCitations, debriefProse);
         setAiDebriefByMatchId((prev) => ({
           ...prev,
           [m.id]: {
@@ -288,6 +300,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             primaryTacticalFlaws: data.primaryTacticalFlaws || [],
             subOptimalRoleCombinations: data.subOptimalRoleCombinations || [],
             inGameAdjustmentRecommendations: data.inGameAdjustmentRecommendations || [],
+            ...(sourceCitations.length > 0 ? { sourceCitations } : {}),
             source: 'Tactical Analyst',
           },
         }));

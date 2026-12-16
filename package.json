@@ -43,6 +43,7 @@
     "radar:sweep": "node --import tsx .agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs",
     "sanity:check": "node --import tsx scripts/sanity-check.mjs",
     "eval:analyst": "promptfoo eval -c evals/analyst/promptfooconfig.yaml",
+    "smoke:analyst-eval": "node scripts/smoke-analyst-eval.mjs",
     "device:matrix": "node scripts/device-matrix.mjs",
     "offline:check": "node scripts/offline-check.mjs",
     "device:webkit": "node scripts/webkit-matrix.mjs",

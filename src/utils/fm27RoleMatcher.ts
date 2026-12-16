@@ -1,11 +1,23 @@
 import fm27RolesData from '../data/fm27Roles.json';
 import { PlayerRecord } from '../types/fm27';
+import {
+  FM27_LEGACY_ATTR_MAP,
+  resolveCanonicalAttributeKey,
+  type PlayerAttributeKey,
+} from './fm27AttributeRegistry';
+import { computeWeightedAttributeFit, type RoleAttributeSpec } from './roleAttributeFit';
 
 export interface Fm27RoleItem {
   positionGroup: string;
+  positionGroups?: string[];
   name: string;
   phase: 'In Possession' | 'Out of Possession';
-  priorities: Record<string, string>;
+  attributes?: RoleAttributeSpec;
+  priorities?: Record<string, string>;
+  patchVerified?: string;
+  verificationTier?: string;
+  sources?: Array<{ label: string; url: string; retrievedAt: string }>;
+  lastVerifiedBuild?: string;
 }
 
 export const FM27_ROLES: Fm27RoleItem[] = fm27RolesData as unknown as Fm27RoleItem[];
@@ -181,85 +193,38 @@ export function inferFm27Roles(
 }
 
 /**
- * Maps snake_case attribute priority keys in src/data/fm27Roles.json
- * to canonical camelCase keys on PlayerRecord['attributes'].
+ * Maps legacy snake_case attribute priority keys to canonical camelCase keys
+ * on PlayerRecord['attributes']. Maintained for compatibility with ad-hoc callers.
  */
 export const FM27_ROLE_ATTR_MAP: Record<string, keyof PlayerRecord['attributes']> = {
-  aerial_ability: 'aerialReach',
-  command_of_area: 'commandOfArea',
-  communication: 'communication',
-  eccentricity: 'eccentricity',
-  handling: 'handling',
-  kicking: 'kicking',
-  one_on_ones: 'oneOnOnes',
-  reflexes: 'reflexes',
-  rushing_out: 'rushingOut',
-  tendency_to_punch: 'punching',
-  throwing: 'throwing',
-  corners: 'corners',
-  crossing: 'crossing',
-  dribbling: 'dribbling',
-  finishing: 'finishing',
-  first_touch: 'firstTouch',
-  free_kicks: 'freeKicks',
-  heading: 'heading',
-  long_shots: 'longShots',
-  long_throws: 'longThrows',
-  marking: 'marking',
-  passing: 'passing',
-  penalty_taking: 'penalties',
-  tackling: 'tackling',
-  technique: 'technique',
-  aggression: 'aggression',
-  anticipation: 'anticipation',
-  bravery: 'bravery',
-  composure: 'composure',
-  concentration: 'concentration',
-  decisions: 'decisions',
-  determination: 'determination',
-  flair: 'flair',
-  leadership: 'leadership',
-  off_the_ball: 'offTheBall',
-  positioning: 'positioning',
-  team_work: 'teamwork',
-  vision: 'vision',
-  work_rate: 'workRate',
-  acceleration: 'acceleration',
-  agility: 'agility',
-  balance: 'balance',
-  jumping: 'jumpingReach',
-  jumping_reach: 'jumpingReach',
-  natural_fitness: 'naturalFitness',
-  pace: 'pace',
-  stamina: 'stamina',
-  strength: 'strength',
+  ...FM27_LEGACY_ATTR_MAP,
 };
 
-type CompiledPriorityTuple = readonly [keyof PlayerRecord['attributes'] | undefined, number];
-
-interface CompiledRolePriorities {
-  readonly entries: readonly CompiledPriorityTuple[];
-  readonly totalWeight: number;
-}
-
-function compileRolePriorities(role: Fm27RoleItem): CompiledRolePriorities {
+function compileRoleAttributeSpec(role: Fm27RoleItem): RoleAttributeSpec {
+  if (role.attributes) {
+    return role.attributes;
+  }
   const priorities = role.priorities;
   if (!priorities) {
-    return { entries: [], totalWeight: 0 };
+    return { primary: [], secondary: [] };
   }
-  const entries: CompiledPriorityTuple[] = [];
-  let totalWeight = 0;
-  for (const snakeKey in priorities) {
-    if (!Object.prototype.hasOwnProperty.call(priorities, snakeKey)) continue;
-    const w = priorities[snakeKey] === 'primary' ? 2.0 : 1.0;
-    entries.push([FM27_ROLE_ATTR_MAP[snakeKey], w]);
-    totalWeight += w;
+  const primary: PlayerAttributeKey[] = [];
+  const secondary: PlayerAttributeKey[] = [];
+  for (const rawKey in priorities) {
+    if (!Object.prototype.hasOwnProperty.call(priorities, rawKey)) continue;
+    const resolved = resolveCanonicalAttributeKey(rawKey);
+    if (!resolved) continue;
+    if (priorities[rawKey] === 'primary') {
+      primary.push(resolved);
+    } else {
+      secondary.push(resolved);
+    }
   }
-  return { entries, totalWeight };
+  return { primary, secondary };
 }
 
-const COMPILED_ROLE_PRIORITIES = new Map<Fm27RoleItem, CompiledRolePriorities>(
-  FM27_ROLES.map((role) => [role, compileRolePriorities(role)]),
+const COMPILED_ROLE_ATTRIBUTES = new Map<Fm27RoleItem, RoleAttributeSpec>(
+  FM27_ROLES.map((role) => [role, compileRoleAttributeSpec(role)]),
 );
 
 const KEYS_EMPTY: readonly string[] = [];
@@ -462,8 +427,8 @@ export function getRolePositionFamiliarity(
 
 /**
  * Computes a 0–100 role-fit percentage for a PlayerRecord against any pure FM27 IP/OOP role
- * from src/data/fm27Roles.json using weighted primary (2x) and secondary (1x) attributes
- * plus a strong positional-familiarity gate/multiplier.
+ * from src/data/fm27Roles.json using the shared 3:1 (primary : secondary) weighted
+ * attribute-fit helper plus a strong positional-familiarity gate/multiplier.
  */
 export function scorePlayerForFm27Role(
   player: PlayerRecord,
@@ -474,20 +439,11 @@ export function scorePlayerForFm27Role(
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
   },
 ): number {
-  const attrs = player.attributes;
-  const compiled = COMPILED_ROLE_PRIORITIES.get(role) ?? compileRolePriorities(role);
-  const { entries, totalWeight } = compiled;
-  if (entries.length === 0) return 50;
+  const spec = COMPILED_ROLE_ATTRIBUTES.get(role) ?? compileRoleAttributeSpec(role);
+  if (spec.primary.length === 0 && spec.secondary.length === 0) return 50;
 
-  let weightedSum = 0;
-  for (let i = 0; i < entries.length; i++) {
-    const [camelKey, w] = entries[i];
-    const rawVal = camelKey !== undefined ? attrs[camelKey] : undefined;
-    const val = typeof rawVal === 'number' && rawVal > 0 ? Math.min(20, Math.max(1, rawVal)) : 9;
-    weightedSum += (val / 20) * 100 * w;
-  }
-
-  let baseScore = totalWeight > 0 ? weightedSum / totalWeight : 50;
+  let baseScore =
+    computeWeightedAttributeFit(spec, player.attributes, { missingFallback: 9 }) ?? 50;
   const isGkPlayer = (player.position || '').toUpperCase().includes('GK');
   const effectivePosGroup = slotContext?.positionGroup || role.positionGroup;
   const effectiveFlank = slotContext?.flank;

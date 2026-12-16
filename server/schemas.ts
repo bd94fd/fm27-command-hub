@@ -1,6 +1,13 @@
 import { Type, type Schema } from '@google/genai';
 import { VERIFIED_FM27_PATCH_LABEL } from '../src/data/fm27GuidanceRegistry.ts';
 
+const SOURCE_CITATIONS_SCHEMA: Schema = {
+  type: Type.ARRAY,
+  items: { type: Type.STRING },
+  description:
+    'Exact UI card/section labels used for the answer, e.g. "Hub · Finances", "Squad · Player Detail", "Staff · Directory", "Knowledge Base". Must match the CITATION MAP labels, be de-duplicated, and include at least one label.',
+};
+
 export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -98,6 +105,7 @@ export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
       type: Type.STRING,
       description: '1-paragraph synthesis for Table 1G & Chronicles',
     },
+    sourceCitations: SOURCE_CITATIONS_SCHEMA,
   },
   required: [
     'screenDetected',
@@ -107,6 +115,7 @@ export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
     'executiveBullets',
     'recommendedClicks',
     'tacticalAuditSummary',
+    'sourceCitations',
   ],
 };
 
@@ -132,12 +141,7 @@ export const TACTICAL_CHAT_SCHEMA: Schema = {
       description:
         '3 concrete in-game clicks/actions tailored to this exact turn. Do NOT prefix items with "1.", "2.", "3." because the UI renders them in a numbered list.',
     },
-    sourceCitations: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        'Exact UI card/section labels used for the answer, e.g. "Hub · Finances", "Squad · Player Detail", "Staff · Directory", "Knowledge Base". Must match the CITATION MAP labels, be de-duplicated, and include at least one label.',
-    },
+    sourceCitations: SOURCE_CITATIONS_SCHEMA,
     followUpQuestions: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
@@ -238,6 +242,7 @@ export const TACTICAL_CHAT_SCHEMA: Schema = {
     'inGameDate',
     'analysisMarkdown',
     'immediateClicks',
+    'sourceCitations',
     'followUpQuestions',
     'isMatchResult',
   ],
@@ -269,6 +274,7 @@ export const MATCH_DEBRIEF_SCHEMA: Schema = {
       items: { type: Type.STRING },
       description: '3 actionable in-game tactical adjustments for the next fixture',
     },
+    sourceCitations: SOURCE_CITATIONS_SCHEMA,
   },
   required: [
     'headlineVerdict',
@@ -276,6 +282,7 @@ export const MATCH_DEBRIEF_SCHEMA: Schema = {
     'primaryTacticalFlaws',
     'subOptimalRoleCombinations',
     'inGameAdjustmentRecommendations',
+    'sourceCitations',
   ],
 };
 
@@ -323,6 +330,7 @@ export const JOURNEY_REPORT_SCHEMA: Schema = {
       items: { type: Type.STRING },
       description: '3-4 prioritized in-game actions to take next based on the journey trajectory',
     },
+    sourceCitations: SOURCE_CITATIONS_SCHEMA,
   },
   required: [
     'headline',
@@ -333,5 +341,6 @@ export const JOURNEY_REPORT_SCHEMA: Schema = {
     'tacticalEvolution',
     'governanceAndPromisesAudit',
     'priorityNextActions',
+    'sourceCitations',
   ],
 };

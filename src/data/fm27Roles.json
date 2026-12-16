@@ -6,32 +6,29 @@
     ],
     "name": "Goalkeeper",
     "phase": "In Possession",
-    "priorities": {
-      "aerial_ability": "primary",
-      "command_of_area": "primary",
-      "communication": "primary",
-      "handling": "primary",
-      "reflexes": "primary",
-      "agility": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "kicking": "secondary",
-      "one_on_ones": "secondary",
-      "throwing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary"
+    "attributes": {
+      "primary": [
+        "decisions",
+        "kicking",
+        "throwing",
+        "firstTouch"
+      ],
+      "secondary": [
+        "passing",
+        "composure",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Decisions",
-      "Kicking",
-      "Throwing",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Passing",
-      "Composure",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -40,35 +37,29 @@
     ],
     "name": "Ball-Playing Goalkeeper",
     "phase": "In Possession",
-    "priorities": {
-      "aerial_ability": "primary",
-      "command_of_area": "primary",
-      "communication": "primary",
-      "handling": "primary",
-      "kicking": "primary",
-      "reflexes": "primary",
-      "agility": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "eccentricity": "secondary",
-      "one_on_ones": "secondary",
-      "throwing": "secondary",
-      "anticipation": "secondary",
-      "composure": "secondary",
-      "decisions": "secondary",
-      "passing": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "firstTouch",
+        "decisions",
+        "composure"
+      ],
+      "secondary": [
+        "kicking",
+        "vision",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "First Touch",
-      "Decisions",
-      "Composure"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Kicking",
-      "Vision",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -77,29 +68,28 @@
     ],
     "name": "No-Nonsense Goalkeeper",
     "phase": "In Possession",
-    "priorities": {
-      "aerial_ability": "primary",
-      "command_of_area": "primary",
-      "communication": "primary",
-      "handling": "primary",
-      "reflexes": "primary",
-      "agility": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "one_on_ones": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary"
+    "attributes": {
+      "primary": [
+        "kicking",
+        "decisions",
+        "concentration"
+      ],
+      "secondary": [
+        "throwing",
+        "handling",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Kicking",
-      "Decisions",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Throwing",
-      "Handling",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -108,26 +98,29 @@
     ],
     "name": "Line-Holding Keeper",
     "phase": "Out of Possession",
-    "priorities": {
-      "reflexes": "primary",
-      "positioning": "primary",
-      "handling": "primary",
-      "concentration": "primary",
-      "one_on_ones": "secondary",
-      "aerial_ability": "secondary",
-      "communication": "secondary"
+    "attributes": {
+      "primary": [
+        "reflexes",
+        "positioning",
+        "handling",
+        "concentration"
+      ],
+      "secondary": [
+        "oneOnOnes",
+        "aerialReach",
+        "communication"
+      ]
     },
-    "touchlinePriority": [
-      "Reflexes",
-      "Positioning",
-      "Handling",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "One on Ones",
-      "Aerial Reach",
-      "Communication"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -136,26 +129,29 @@
     ],
     "name": "Sweeper Keeper",
     "phase": "Out of Possession",
-    "priorities": {
-      "rushing_out": "primary",
-      "anticipation": "primary",
-      "decisions": "primary",
-      "acceleration": "primary",
-      "one_on_ones": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary"
+    "attributes": {
+      "primary": [
+        "rushingOut",
+        "anticipation",
+        "decisions",
+        "acceleration"
+      ],
+      "secondary": [
+        "oneOnOnes",
+        "composure",
+        "concentration"
+      ]
     },
-    "touchlinePriority": [
-      "Rushing Out",
-      "Anticipation",
-      "Decisions",
-      "Acceleration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "One on Ones",
-      "Composure",
-      "Concentration"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -165,31 +161,28 @@
     ],
     "name": "Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "positioning": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "firstTouch",
+        "decisions"
+      ],
+      "secondary": [
+        "composure",
+        "technique",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "First Touch",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Technique",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -199,36 +192,29 @@
     ],
     "name": "Ball-Playing Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "passing": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "positioning": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "first_touch": "secondary",
-      "technique": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "vision": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "decisions",
+        "composure"
+      ],
+      "secondary": [
+        "firstTouch",
+        "technique",
+        "anticipation"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "Decisions",
-      "Composure"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Technique",
-      "Anticipation"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -238,30 +224,29 @@
     ],
     "name": "No-Nonsense Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "positioning": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "concentration": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "decisions",
+        "heading",
+        "strength",
+        "concentration"
+      ],
+      "secondary": [
+        "positioning",
+        "teamwork",
+        "passing"
+      ]
     },
-    "touchlinePriority": [
-      "Decisions",
-      "Heading",
-      "Strength",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Positioning",
-      "Teamwork",
-      "Passing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -270,37 +255,29 @@
     ],
     "name": "Wide Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "positioning": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "firstTouch",
+        "decisions",
+        "teamwork"
+      ],
+      "secondary": [
+        "composure",
+        "dribbling",
+        "stamina"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "First Touch",
-      "Decisions",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Dribbling",
-      "Stamina"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -310,39 +287,29 @@
     ],
     "name": "Advanced Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "passing": "primary",
-      "tackling": "primary",
-      "technique": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "first_touch": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "concentration": "secondary",
-      "vision": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "dribbling",
+        "passing",
+        "decisions",
+        "firstTouch"
+      ],
+      "secondary": [
+        "composure",
+        "offTheBall",
+        "anticipation"
+      ]
     },
-    "touchlinePriority": [
-      "Dribbling",
-      "Passing",
-      "Decisions",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Off the Ball",
-      "Anticipation"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -351,40 +318,29 @@
     ],
     "name": "Overlapping Centre-Back",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "work_rate": "primary",
-      "jumping": "primary",
-      "pace": "primary",
-      "stamina": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "technique": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "off_the_ball": "secondary",
-      "positioning": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "stamina",
+        "passing",
+        "decisions"
+      ],
+      "secondary": [
+        "crossing",
+        "dribbling",
+        "workRate"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Stamina",
-      "Passing",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Crossing",
-      "Dribbling",
-      "Work Rate"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -393,22 +349,29 @@
     ],
     "name": "Covering Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "anticipation": "primary",
-      "pace": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "anticipation",
+        "positioning",
+        "pace",
+        "concentration"
+      ],
+      "secondary": [
+        "marking",
+        "decisions",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Anticipation",
-      "Positioning",
-      "Pace",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Decisions",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -417,22 +380,29 @@
     ],
     "name": "Stopping Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "tackling": "primary",
-      "strength": "primary"
+    "attributes": {
+      "primary": [
+        "anticipation",
+        "tackling",
+        "decisions",
+        "strength"
+      ],
+      "secondary": [
+        "marking",
+        "aggression",
+        "heading"
+      ]
     },
-    "touchlinePriority": [
-      "Anticipation",
-      "Tackling",
-      "Decisions",
-      "Strength"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Aggression",
-      "Heading"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -441,22 +411,29 @@
     ],
     "name": "Covering Wide Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "anticipation": "primary",
-      "pace": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "anticipation",
+        "positioning",
+        "pace",
+        "decisions"
+      ],
+      "secondary": [
+        "marking",
+        "concentration",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Anticipation",
-      "Positioning",
-      "Pace",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Concentration",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -465,22 +442,29 @@
     ],
     "name": "Stopping Wide Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "tackling": "primary",
-      "strength": "primary"
+    "attributes": {
+      "primary": [
+        "anticipation",
+        "tackling",
+        "decisions",
+        "acceleration"
+      ],
+      "secondary": [
+        "strength",
+        "marking",
+        "workRate"
+      ]
     },
-    "touchlinePriority": [
-      "Anticipation",
-      "Tackling",
-      "Decisions",
-      "Acceleration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Strength",
-      "Marking",
-      "Work Rate"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -489,35 +473,29 @@
     ],
     "name": "Full-Back",
     "phase": "In Possession",
-    "priorities": {
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "acceleration": "primary",
-      "crossing": "secondary",
-      "dribbling": "secondary",
-      "passing": "secondary",
-      "technique": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "decisions",
+        "offTheBall",
+        "crossing"
+      ],
+      "secondary": [
+        "stamina",
+        "firstTouch",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Decisions",
-      "Off the Ball",
-      "Crossing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Stamina",
-      "First Touch",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -526,37 +504,29 @@
     ],
     "name": "Inside Full-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "positioning": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary",
-      "jumping": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "decisions",
+        "passing",
+        "firstTouch",
+        "teamwork"
+      ],
+      "secondary": [
+        "composure",
+        "anticipation",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Decisions",
-      "Passing",
-      "First Touch",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Anticipation",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -565,22 +535,29 @@
     ],
     "name": "Holding Full-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "concentration": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "marking",
+        "concentration",
+        "tackling"
+      ],
+      "secondary": [
+        "anticipation",
+        "decisions",
+        "pace"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Marking",
-      "Concentration",
-      "Tackling"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Anticipation",
-      "Decisions",
-      "Pace"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -589,22 +566,29 @@
     ],
     "name": "Pressing Full-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "work_rate": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "anticipation",
+        "acceleration",
+        "decisions"
+      ],
+      "secondary": [
+        "stamina",
+        "tackling",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Anticipation",
-      "Acceleration",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Stamina",
-      "Tackling",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -614,35 +598,29 @@
     ],
     "name": "Inside Wing-Back",
     "phase": "In Possession",
-    "priorities": {
-      "passing": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "acceleration": "primary",
-      "first_touch": "secondary",
-      "marking": "secondary",
-      "technique": "secondary",
-      "concentration": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "firstTouch",
+        "passing",
+        "decisions",
+        "offTheBall"
+      ],
+      "secondary": [
+        "composure",
+        "technique",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "First Touch",
-      "Passing",
-      "Decisions",
-      "Off the Ball"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Technique",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -652,39 +630,29 @@
     ],
     "name": "Playmaking Wing-Back",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "tackling": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "positioning": "secondary",
-      "team_work": "primary",
-      "vision": "primary",
-      "acceleration": "primary",
-      "crossing": "secondary",
-      "dribbling": "secondary",
-      "marking": "secondary",
-      "anticipation": "secondary",
-      "concentration": "secondary",
-      "off_the_ball": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "technique",
+        "decisions"
+      ],
+      "secondary": [
+        "firstTouch",
+        "composure",
+        "crossing"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "Technique",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Composure",
-      "Crossing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -694,38 +662,29 @@
     ],
     "name": "Wing-Back",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "team_work": "primary",
-      "work_rate": "primary",
-      "acceleration": "primary",
-      "pace": "primary",
-      "stamina": "primary",
-      "dribbling": "secondary",
-      "first_touch": "secondary",
-      "passing": "secondary",
-      "technique": "secondary",
-      "anticipation": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "off_the_ball": "secondary",
-      "positioning": "secondary",
-      "agility": "secondary",
-      "balance": "secondary"
+    "attributes": {
+      "primary": [
+        "stamina",
+        "crossing",
+        "offTheBall",
+        "workRate"
+      ],
+      "secondary": [
+        "acceleration",
+        "dribbling",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Stamina",
-      "Crossing",
-      "Off the Ball",
-      "Work Rate"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "Dribbling",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -734,38 +693,29 @@
     ],
     "name": "Advanced Wing-Back",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "dribbling": "primary",
-      "technique": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "work_rate": "primary",
-      "acceleration": "primary",
-      "agility": "primary",
-      "pace": "primary",
-      "stamina": "primary",
-      "first_touch": "secondary",
-      "marking": "secondary",
-      "passing": "secondary",
-      "tackling": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "flair": "secondary",
-      "positioning": "secondary",
-      "balance": "secondary"
+    "attributes": {
+      "primary": [
+        "stamina",
+        "offTheBall",
+        "crossing",
+        "acceleration"
+      ],
+      "secondary": [
+        "dribbling",
+        "workRate",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Stamina",
-      "Off the Ball",
-      "Crossing",
-      "Acceleration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Dribbling",
-      "Work Rate",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -774,22 +724,29 @@
     ],
     "name": "Holding Wing-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "concentration": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "marking",
+        "concentration"
+      ],
+      "secondary": [
+        "tackling",
+        "decisions",
+        "pace"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Marking",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Tackling",
-      "Decisions",
-      "Pace"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -798,22 +755,29 @@
     ],
     "name": "Pressing Wing-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "work_rate": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "acceleration",
+        "anticipation",
+        "stamina"
+      ],
+      "secondary": [
+        "tackling",
+        "decisions",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Acceleration",
-      "Anticipation",
-      "Stamina"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Tackling",
-      "Decisions",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -822,33 +786,29 @@
     ],
     "name": "Defensive Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "tackling": "primary",
-      "anticipation": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "first_touch": "secondary",
-      "marking": "secondary",
-      "passing": "secondary",
-      "aggression": "secondary",
-      "composure": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "stamina": "secondary",
-      "strength": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "firstTouch",
+        "decisions",
+        "teamwork"
+      ],
+      "secondary": [
+        "composure",
+        "technique",
+        "vision"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "First Touch",
-      "Decisions",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Technique",
-      "Vision"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -858,39 +818,29 @@
     ],
     "name": "Box-to-Box Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "passing": "primary",
-      "tackling": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "work_rate": "primary",
-      "stamina": "primary",
-      "dribbling": "secondary",
-      "finishing": "secondary",
-      "first_touch": "secondary",
-      "long_shots": "secondary",
-      "technique": "secondary",
-      "aggression": "secondary",
-      "anticipation": "secondary",
-      "composure": "secondary",
-      "decisions": "secondary",
-      "positioning": "secondary",
-      "acceleration": "secondary",
-      "balance": "secondary",
-      "pace": "secondary",
-      "strength": "secondary"
+    "attributes": {
+      "primary": [
+        "stamina",
+        "offTheBall",
+        "workRate",
+        "firstTouch"
+      ],
+      "secondary": [
+        "passing",
+        "anticipation",
+        "finishing"
+      ]
     },
-    "touchlinePriority": [
-      "Stamina",
-      "Off the Ball",
-      "Work Rate",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Passing",
-      "Anticipation",
-      "Finishing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -900,38 +850,29 @@
     ],
     "name": "Box-to-Box Playmaker",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "vision": "primary",
-      "work_rate": "primary",
-      "stamina": "primary",
-      "dribbling": "secondary",
-      "marking": "secondary",
-      "tackling": "secondary",
-      "anticipation": "secondary",
-      "positioning": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary",
-      "balance": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "stamina",
+        "decisions"
+      ],
+      "secondary": [
+        "firstTouch",
+        "technique",
+        "offTheBall"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "Stamina",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Technique",
-      "Off the Ball"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -940,35 +881,29 @@
     ],
     "name": "Deep-Lying Playmaker",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "secondary",
-      "team_work": "primary",
-      "vision": "primary",
-      "marking": "secondary",
-      "tackling": "secondary",
-      "anticipation": "secondary",
-      "concentration": "secondary",
-      "positioning": "secondary",
-      "work_rate": "secondary",
-      "balance": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "firstTouch",
+        "decisions"
+      ],
+      "secondary": [
+        "technique",
+        "composure",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "First Touch",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Composure",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -977,36 +912,29 @@
     ],
     "name": "Half-Back",
     "phase": "In Possession",
-    "priorities": {
-      "heading": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "concentration": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "first_touch": "secondary",
-      "passing": "secondary",
-      "aggression": "secondary",
-      "bravery": "secondary",
-      "composure": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "decisions",
+        "passing",
+        "firstTouch",
+        "teamwork"
+      ],
+      "secondary": [
+        "composure",
+        "anticipation",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Decisions",
-      "Passing",
-      "First Touch",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Anticipation",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1015,22 +943,29 @@
     ],
     "name": "Dropping Defensive Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "decisions": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "marking",
+        "concentration"
+      ],
+      "secondary": [
+        "heading",
+        "tackling",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Marking",
-      "Concentration"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Heading",
-      "Tackling",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1039,22 +974,29 @@
     ],
     "name": "Pressing Defensive Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "work_rate": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "anticipation",
+        "stamina",
+        "decisions"
+      ],
+      "secondary": [
+        "tackling",
+        "aggression",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Anticipation",
-      "Stamina",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Tackling",
-      "Aggression",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1063,22 +1005,29 @@
     ],
     "name": "Screening Defensive Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "concentration": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "concentration",
+        "teamwork"
+      ],
+      "secondary": [
+        "marking",
+        "decisions",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Concentration",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Decisions",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1087,22 +1036,29 @@
     ],
     "name": "Wide Covering Defensive Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "anticipation": "primary",
-      "pace": "primary",
-      "work_rate": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "stamina",
+        "teamwork"
+      ],
+      "secondary": [
+        "workRate",
+        "tackling",
+        "acceleration"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Stamina",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Work Rate",
-      "Tackling",
-      "Acceleration"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1111,33 +1067,29 @@
     ],
     "name": "Central Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "tackling": "primary",
-      "decisions": "primary",
-      "team_work": "primary",
-      "technique": "secondary",
-      "anticipation": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "off_the_ball": "secondary",
-      "positioning": "secondary",
-      "vision": "secondary",
-      "work_rate": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "firstTouch",
+        "decisions",
+        "offTheBall"
+      ],
+      "secondary": [
+        "teamwork",
+        "technique",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "First Touch",
-      "Decisions",
-      "Off the Ball"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Teamwork",
-      "Technique",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1147,33 +1099,29 @@
     ],
     "name": "Advanced Playmaker",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "vision": "primary",
-      "crossing": "secondary",
-      "dribbling": "secondary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary"
+    "attributes": {
+      "primary": [
+        "vision",
+        "passing",
+        "firstTouch",
+        "offTheBall"
+      ],
+      "secondary": [
+        "technique",
+        "composure",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Vision",
-      "Passing",
-      "First Touch",
-      "Off the Ball"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Composure",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1182,35 +1130,29 @@
     ],
     "name": "Midfield Playmaker",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "vision": "primary",
-      "dribbling": "secondary",
-      "tackling": "secondary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "positioning": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "firstTouch",
+        "decisions"
+      ],
+      "secondary": [
+        "technique",
+        "composure",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "First Touch",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Composure",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1219,36 +1161,29 @@
     ],
     "name": "Wide Central Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "passing": "primary",
-      "tackling": "primary",
-      "decisions": "primary",
-      "team_work": "primary",
-      "crossing": "secondary",
-      "dribbling": "secondary",
-      "technique": "secondary",
-      "anticipation": "secondary",
-      "composure": "secondary",
-      "concentration": "secondary",
-      "off_the_ball": "secondary",
-      "positioning": "secondary",
-      "vision": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "passing",
+        "decisions",
+        "stamina"
+      ],
+      "secondary": [
+        "firstTouch",
+        "technique",
+        "workRate"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Passing",
-      "Decisions",
-      "Stamina"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Technique",
-      "Work Rate"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1257,22 +1192,29 @@
     ],
     "name": "Pressing Central Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "aggression": "primary",
-      "work_rate": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "anticipation",
+        "acceleration",
+        "stamina"
+      ],
+      "secondary": [
+        "tackling",
+        "decisions",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Anticipation",
-      "Acceleration",
-      "Stamina"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Tackling",
-      "Decisions",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1281,22 +1223,29 @@
     ],
     "name": "Screening Central Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "concentration": "primary",
-      "marking": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "concentration",
+        "teamwork"
+      ],
+      "secondary": [
+        "marking",
+        "decisions",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Concentration",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Decisions",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1305,22 +1254,29 @@
     ],
     "name": "Wide Covering Central Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "anticipation": "primary",
-      "pace": "primary",
-      "work_rate": "primary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "teamwork",
+        "stamina",
+        "anticipation"
+      ],
+      "secondary": [
+        "workRate",
+        "marking",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Teamwork",
-      "Stamina",
-      "Anticipation"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Work Rate",
-      "Marking",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1329,34 +1285,29 @@
     ],
     "name": "Wide Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "team_work": "primary",
-      "work_rate": "primary",
-      "pace": "primary",
-      "stamina": "primary",
-      "dribbling": "secondary",
-      "first_touch": "secondary",
-      "anticipation": "secondary",
-      "composure": "secondary",
-      "off_the_ball": "secondary",
-      "vision": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary"
+    "attributes": {
+      "primary": [
+        "crossing",
+        "passing",
+        "decisions",
+        "firstTouch"
+      ],
+      "secondary": [
+        "teamwork",
+        "offTheBall",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Crossing",
-      "Passing",
-      "Decisions",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Teamwork",
-      "Off the Ball",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1365,22 +1316,29 @@
     ],
     "name": "Tracking Wide Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "marking": "primary",
-      "work_rate": "primary",
-      "stamina": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "stamina",
+        "marking",
+        "positioning"
+      ],
+      "secondary": [
+        "teamwork",
+        "anticipation",
+        "acceleration"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Stamina",
-      "Marking",
-      "Positioning"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Teamwork",
-      "Anticipation",
-      "Acceleration"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1389,22 +1347,29 @@
     ],
     "name": "Wide Outlet Wide Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "pace": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "firstTouch",
+        "acceleration",
+        "decisions"
+      ],
+      "secondary": [
+        "pace",
+        "passing",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "First Touch",
-      "Acceleration",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Pace",
-      "Passing",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1414,37 +1379,29 @@
     ],
     "name": "Inside Winger",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "team_work": "primary",
-      "acceleration": "primary",
-      "agility": "primary",
-      "crossing": "secondary",
-      "long_shots": "secondary",
-      "passing": "secondary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "off_the_ball": "secondary",
-      "vision": "secondary",
-      "work_rate": "secondary",
-      "balance": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "dribbling",
+        "passing",
+        "firstTouch",
+        "decisions"
+      ],
+      "secondary": [
+        "technique",
+        "vision",
+        "offTheBall"
+      ]
     },
-    "touchlinePriority": [
-      "Dribbling",
-      "Passing",
-      "First Touch",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Vision",
-      "Off the Ball"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1454,36 +1411,29 @@
     ],
     "name": "Playmaking Winger",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "vision": "primary",
-      "acceleration": "primary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "passing",
+        "vision",
+        "firstTouch",
+        "decisions"
+      ],
+      "secondary": [
+        "technique",
+        "composure",
+        "offTheBall"
+      ]
     },
-    "touchlinePriority": [
-      "Passing",
-      "Vision",
-      "First Touch",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Composure",
-      "Off the Ball"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1493,34 +1443,29 @@
     ],
     "name": "Winger",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "dribbling": "primary",
-      "technique": "primary",
-      "team_work": "primary",
-      "acceleration": "primary",
-      "agility": "primary",
-      "pace": "primary",
-      "first_touch": "secondary",
-      "passing": "secondary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "off_the_ball": "secondary",
-      "work_rate": "secondary",
-      "balance": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "dribbling",
+        "acceleration",
+        "crossing",
+        "offTheBall"
+      ],
+      "secondary": [
+        "technique",
+        "pace",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Dribbling",
-      "Acceleration",
-      "Crossing",
-      "Off the Ball"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Pace",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1530,34 +1475,29 @@
     ],
     "name": "Attacking Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "first_touch": "primary",
-      "long_shots": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "flair": "primary",
-      "off_the_ball": "primary",
-      "crossing": "secondary",
-      "dribbling": "secondary",
-      "finishing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "vision": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "firstTouch",
+        "decisions",
+        "passing"
+      ],
+      "secondary": [
+        "technique",
+        "anticipation",
+        "finishing"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "First Touch",
-      "Decisions",
-      "Passing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Technique",
-      "Anticipation",
-      "Finishing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1567,36 +1507,29 @@
     ],
     "name": "Channel Midfielder",
     "phase": "In Possession",
-    "priorities": {
-      "crossing": "primary",
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "work_rate": "primary",
-      "acceleration": "primary",
-      "dribbling": "secondary",
-      "long_shots": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "flair": "secondary",
-      "vision": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "stamina",
+        "acceleration",
+        "passing"
+      ],
+      "secondary": [
+        "firstTouch",
+        "anticipation",
+        "crossing"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Stamina",
-      "Acceleration",
-      "Passing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Anticipation",
-      "Crossing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1605,34 +1538,29 @@
     ],
     "name": "Free Role",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "long_shots": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "flair": "primary",
-      "off_the_ball": "primary",
-      "vision": "primary",
-      "crossing": "secondary",
-      "finishing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "acceleration": "secondary",
-      "agility": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "vision",
+        "decisions",
+        "technique"
+      ],
+      "secondary": [
+        "dribbling",
+        "passing",
+        "flair"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Vision",
-      "Decisions",
-      "Technique"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Dribbling",
-      "Passing",
-      "Flair"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1641,35 +1569,29 @@
     ],
     "name": "Second Striker",
     "phase": "In Possession",
-    "priorities": {
-      "finishing": "primary",
-      "first_touch": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "acceleration": "primary",
-      "dribbling": "secondary",
-      "long_shots": "secondary",
-      "passing": "secondary",
-      "technique": "secondary",
-      "concentration": "secondary",
-      "decisions": "secondary",
-      "work_rate": "secondary",
-      "agility": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "anticipation",
+        "finishing",
+        "composure"
+      ],
+      "secondary": [
+        "acceleration",
+        "firstTouch",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Anticipation",
-      "Finishing",
-      "Composure"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "First Touch",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1678,22 +1600,29 @@
     ],
     "name": "Central Outlet Attacking Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "decisions": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "firstTouch",
+        "composure",
+        "passing"
+      ],
+      "secondary": [
+        "vision",
+        "balance",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "First Touch",
-      "Composure",
-      "Passing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Vision",
-      "Balance",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1702,22 +1631,29 @@
     ],
     "name": "Splitting Outlet Attacking Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "pace": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "anticipation",
+        "acceleration",
+        "firstTouch"
+      ],
+      "secondary": [
+        "pace",
+        "composure",
+        "finishing"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Anticipation",
-      "Acceleration",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Pace",
-      "Composure",
-      "Finishing"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1726,22 +1662,29 @@
     ],
     "name": "Tracking Attacking Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "marking": "primary",
-      "work_rate": "primary",
-      "stamina": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "stamina",
+        "teamwork",
+        "positioning"
+      ],
+      "secondary": [
+        "marking",
+        "anticipation",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Stamina",
-      "Teamwork",
-      "Positioning"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Anticipation",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1750,35 +1693,29 @@
     ],
     "name": "Wide Forward",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "technique": "primary",
-      "anticipation": "primary",
-      "off_the_ball": "primary",
-      "acceleration": "primary",
-      "agility": "primary",
-      "pace": "primary",
-      "crossing": "secondary",
-      "finishing": "secondary",
-      "passing": "secondary",
-      "composure": "secondary",
-      "flair": "secondary",
-      "work_rate": "secondary",
-      "balance": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "acceleration",
+        "finishing",
+        "anticipation"
+      ],
+      "secondary": [
+        "pace",
+        "dribbling",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Acceleration",
-      "Finishing",
-      "Anticipation"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Pace",
-      "Dribbling",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1787,37 +1724,29 @@
     ],
     "name": "Inside Forward",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "technique": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "acceleration": "primary",
-      "agility": "primary",
-      "crossing": "secondary",
-      "finishing": "secondary",
-      "long_shots": "secondary",
-      "passing": "secondary",
-      "flair": "secondary",
-      "vision": "secondary",
-      "work_rate": "secondary",
-      "balance": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "finishing",
+        "dribbling",
+        "composure"
+      ],
+      "secondary": [
+        "acceleration",
+        "anticipation",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Finishing",
-      "Dribbling",
-      "Composure"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "Anticipation",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1826,22 +1755,29 @@
     ],
     "name": "Inside Outlet Winger",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "decisions": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "anticipation",
+        "acceleration",
+        "finishing"
+      ],
+      "secondary": [
+        "firstTouch",
+        "pace",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Anticipation",
-      "Acceleration",
-      "Finishing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "First Touch",
-      "Pace",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1850,22 +1786,29 @@
     ],
     "name": "Tracking Winger",
     "phase": "Out of Possession",
-    "priorities": {
-      "marking": "primary",
-      "work_rate": "primary",
-      "stamina": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "stamina",
+        "marking",
+        "teamwork"
+      ],
+      "secondary": [
+        "acceleration",
+        "positioning",
+        "anticipation"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Stamina",
-      "Marking",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "Positioning",
-      "Anticipation"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1874,22 +1817,29 @@
     ],
     "name": "Wide Outlet Winger",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "pace": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "acceleration",
+        "firstTouch",
+        "pace"
+      ],
+      "secondary": [
+        "dribbling",
+        "decisions",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Acceleration",
-      "First Touch",
-      "Pace"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Dribbling",
-      "Decisions",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -1898,35 +1848,29 @@
     ],
     "name": "Centre Forward",
     "phase": "In Possession",
-    "priorities": {
-      "finishing": "primary",
-      "first_touch": "primary",
-      "heading": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "acceleration": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "passing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "agility": "secondary",
-      "balance": "secondary",
-      "jumping": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "firstTouch",
+        "finishing",
+        "decisions"
+      ],
+      "secondary": [
+        "composure",
+        "strength",
+        "anticipation"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "First Touch",
-      "Finishing",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Composure",
-      "Strength",
-      "Anticipation"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -1935,36 +1879,29 @@
     ],
     "name": "Channel Forward",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "finishing": "primary",
-      "first_touch": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "work_rate": "primary",
-      "acceleration": "primary",
-      "crossing": "secondary",
-      "heading": "secondary",
-      "passing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "agility": "secondary",
-      "balance": "secondary",
-      "pace": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "anticipation",
+        "acceleration",
+        "finishing"
+      ],
+      "secondary": [
+        "pace",
+        "composure",
+        "firstTouch"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Anticipation",
-      "Acceleration",
-      "Finishing"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Pace",
-      "Composure",
-      "First Touch"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -1973,32 +1910,29 @@
     ],
     "name": "Deep-Lying Forward",
     "phase": "In Possession",
-    "priorities": {
-      "finishing": "primary",
-      "first_touch": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "strength": "primary",
-      "dribbling": "secondary",
-      "passing": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "team_work": "secondary",
-      "vision": "secondary",
-      "balance": "secondary"
+    "attributes": {
+      "primary": [
+        "firstTouch",
+        "passing",
+        "strength",
+        "decisions"
+      ],
+      "secondary": [
+        "teamwork",
+        "vision",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "First Touch",
-      "Passing",
-      "Strength",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Teamwork",
-      "Vision",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2007,34 +1941,29 @@
     ],
     "name": "False Nine",
     "phase": "In Possession",
-    "priorities": {
-      "dribbling": "primary",
-      "first_touch": "primary",
-      "passing": "primary",
-      "technique": "primary",
-      "composure": "primary",
-      "decisions": "primary",
-      "off_the_ball": "primary",
-      "team_work": "primary",
-      "vision": "primary",
-      "acceleration": "primary",
-      "finishing": "secondary",
-      "anticipation": "secondary",
-      "flair": "secondary",
-      "agility": "secondary",
-      "balance": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "firstTouch",
+        "passing",
+        "vision"
+      ],
+      "secondary": [
+        "dribbling",
+        "decisions",
+        "technique"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "First Touch",
-      "Passing",
-      "Vision"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Dribbling",
-      "Decisions",
-      "Technique"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2043,30 +1972,29 @@
     ],
     "name": "Poacher",
     "phase": "In Possession",
-    "priorities": {
-      "finishing": "primary",
-      "heading": "primary",
-      "anticipation": "primary",
-      "composure": "primary",
-      "concentration": "primary",
-      "off_the_ball": "primary",
-      "acceleration": "primary",
-      "first_touch": "secondary",
-      "technique": "secondary",
-      "decisions": "secondary",
-      "balance": "secondary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "anticipation",
+        "finishing",
+        "composure"
+      ],
+      "secondary": [
+        "acceleration",
+        "firstTouch",
+        "pace"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Anticipation",
-      "Finishing",
-      "Composure"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "First Touch",
-      "Pace"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2075,32 +2003,29 @@
     ],
     "name": "Target Forward",
     "phase": "In Possession",
-    "priorities": {
-      "finishing": "primary",
-      "heading": "primary",
-      "aggression": "primary",
-      "bravery": "primary",
-      "composure": "primary",
-      "off_the_ball": "primary",
-      "balance": "primary",
-      "jumping": "primary",
-      "strength": "primary",
-      "first_touch": "secondary",
-      "anticipation": "secondary",
-      "decisions": "secondary",
-      "team_work": "secondary"
+    "attributes": {
+      "primary": [
+        "jumpingReach",
+        "heading",
+        "strength",
+        "firstTouch"
+      ],
+      "secondary": [
+        "balance",
+        "teamwork",
+        "bravery"
+      ]
     },
-    "touchlinePriority": [
-      "Jumping Reach",
-      "Heading",
-      "Strength",
-      "First Touch"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Balance",
-      "Teamwork",
-      "Bravery"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2109,22 +2034,29 @@
     ],
     "name": "Central Outlet Centre Forward",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "decisions": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "firstTouch",
+        "strength",
+        "offTheBall",
+        "balance"
+      ],
+      "secondary": [
+        "heading",
+        "composure",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "First Touch",
-      "Strength",
-      "Off the Ball",
-      "Balance"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Heading",
-      "Composure",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2133,22 +2065,29 @@
     ],
     "name": "Splitting Outlet Centre Forward",
     "phase": "Out of Possession",
-    "priorities": {
-      "off_the_ball": "primary",
-      "pace": "primary",
-      "anticipation": "primary"
+    "attributes": {
+      "primary": [
+        "offTheBall",
+        "acceleration",
+        "anticipation",
+        "pace"
+      ],
+      "secondary": [
+        "finishing",
+        "firstTouch",
+        "composure"
+      ]
     },
-    "touchlinePriority": [
-      "Off the Ball",
-      "Acceleration",
-      "Anticipation",
-      "Pace"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Finishing",
-      "First Touch",
-      "Composure"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2157,22 +2096,29 @@
     ],
     "name": "Tracking Centre Forward",
     "phase": "Out of Possession",
-    "priorities": {
-      "marking": "primary",
-      "work_rate": "primary",
-      "stamina": "primary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "stamina",
+        "teamwork",
+        "marking"
+      ],
+      "secondary": [
+        "positioning",
+        "anticipation",
+        "decisions"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Stamina",
-      "Teamwork",
-      "Marking"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Positioning",
-      "Anticipation",
-      "Decisions"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -2181,26 +2127,29 @@
     ],
     "name": "Goalkeeper",
     "phase": "Out of Possession",
-    "priorities": {
-      "reflexes": "primary",
-      "positioning": "primary",
-      "handling": "primary",
-      "decisions": "primary",
-      "aerial_ability": "secondary",
-      "one_on_ones": "secondary",
-      "communication": "secondary"
+    "attributes": {
+      "primary": [
+        "reflexes",
+        "positioning",
+        "handling",
+        "decisions"
+      ],
+      "secondary": [
+        "aerialReach",
+        "oneOnOnes",
+        "communication"
+      ]
     },
-    "touchlinePriority": [
-      "Reflexes",
-      "Positioning",
-      "Handling",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Aerial Reach",
-      "One on Ones",
-      "Communication"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -2209,26 +2158,29 @@
     ],
     "name": "Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "heading": "primary",
-      "anticipation": "secondary",
-      "concentration": "secondary",
-      "strength": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "marking",
+        "tackling",
+        "heading"
+      ],
+      "secondary": [
+        "anticipation",
+        "concentration",
+        "strength"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Marking",
-      "Tackling",
-      "Heading"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Anticipation",
-      "Concentration",
-      "Strength"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -2237,26 +2189,29 @@
     ],
     "name": "Wide Centre-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "anticipation": "primary",
-      "marking": "primary",
-      "pace": "primary",
-      "tackling": "secondary",
-      "concentration": "secondary",
-      "strength": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "marking",
+        "pace"
+      ],
+      "secondary": [
+        "tackling",
+        "concentration",
+        "strength"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Marking",
-      "Pace"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Tackling",
-      "Concentration",
-      "Strength"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -2265,26 +2220,29 @@
     ],
     "name": "Full-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "anticipation": "primary",
-      "pace": "secondary",
-      "concentration": "secondary",
-      "team_work": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "marking",
+        "tackling",
+        "anticipation"
+      ],
+      "secondary": [
+        "pace",
+        "concentration",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Marking",
-      "Tackling",
-      "Anticipation"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Pace",
-      "Concentration",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -2293,26 +2251,29 @@
     ],
     "name": "Wing-Back",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "stamina": "primary",
-      "marking": "primary",
-      "tackling": "primary",
-      "work_rate": "secondary",
-      "anticipation": "secondary",
-      "pace": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "stamina",
+        "marking",
+        "tackling"
+      ],
+      "secondary": [
+        "workRate",
+        "anticipation",
+        "pace"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Stamina",
-      "Marking",
-      "Tackling"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Work Rate",
-      "Anticipation",
-      "Pace"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -2321,26 +2282,29 @@
     ],
     "name": "Defensive Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "anticipation": "primary",
-      "tackling": "primary",
-      "decisions": "primary",
-      "marking": "secondary",
-      "concentration": "secondary",
-      "team_work": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "tackling",
+        "decisions"
+      ],
+      "secondary": [
+        "marking",
+        "concentration",
+        "teamwork"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Tackling",
-      "Decisions"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Concentration",
-      "Teamwork"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -2349,26 +2313,29 @@
     ],
     "name": "Central Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "anticipation": "primary",
-      "team_work": "primary",
-      "tackling": "primary",
-      "work_rate": "secondary",
-      "concentration": "secondary",
-      "marking": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "teamwork",
+        "tackling"
+      ],
+      "secondary": [
+        "workRate",
+        "concentration",
+        "marking"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Teamwork",
-      "Tackling"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Work Rate",
-      "Concentration",
-      "Marking"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -2377,26 +2344,29 @@
     ],
     "name": "Wide Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "marking": "primary",
-      "work_rate": "primary",
-      "team_work": "primary",
-      "stamina": "secondary",
-      "anticipation": "secondary",
-      "tackling": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "marking",
+        "workRate",
+        "teamwork"
+      ],
+      "secondary": [
+        "stamina",
+        "anticipation",
+        "tackling"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Marking",
-      "Work Rate",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Stamina",
-      "Anticipation",
-      "Tackling"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -2405,26 +2375,29 @@
     ],
     "name": "Attacking Midfielder",
     "phase": "Out of Possession",
-    "priorities": {
-      "positioning": "primary",
-      "anticipation": "primary",
-      "team_work": "primary",
-      "work_rate": "primary",
-      "marking": "secondary",
-      "decisions": "secondary",
-      "stamina": "secondary"
+    "attributes": {
+      "primary": [
+        "positioning",
+        "anticipation",
+        "teamwork",
+        "workRate"
+      ],
+      "secondary": [
+        "marking",
+        "decisions",
+        "stamina"
+      ]
     },
-    "touchlinePriority": [
-      "Positioning",
-      "Anticipation",
-      "Teamwork",
-      "Work Rate"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Marking",
-      "Decisions",
-      "Stamina"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -2433,26 +2406,29 @@
     ],
     "name": "Winger",
     "phase": "Out of Possession",
-    "priorities": {
-      "work_rate": "primary",
-      "positioning": "primary",
-      "team_work": "primary",
-      "anticipation": "primary",
-      "stamina": "secondary",
-      "marking": "secondary",
-      "acceleration": "secondary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "positioning",
+        "teamwork",
+        "anticipation"
+      ],
+      "secondary": [
+        "stamina",
+        "marking",
+        "acceleration"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Positioning",
-      "Teamwork",
-      "Anticipation"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Stamina",
-      "Marking",
-      "Acceleration"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   },
   {
     "positionGroup": "Striker",
@@ -2461,25 +2437,28 @@
     ],
     "name": "Centre Forward",
     "phase": "Out of Possession",
-    "priorities": {
-      "work_rate": "primary",
-      "anticipation": "primary",
-      "stamina": "primary",
-      "team_work": "primary",
-      "acceleration": "secondary",
-      "decisions": "secondary",
-      "aggression": "secondary"
+    "attributes": {
+      "primary": [
+        "workRate",
+        "anticipation",
+        "stamina",
+        "teamwork"
+      ],
+      "secondary": [
+        "acceleration",
+        "decisions",
+        "aggression"
+      ]
     },
-    "touchlinePriority": [
-      "Work Rate",
-      "Anticipation",
-      "Stamina",
-      "Teamwork"
+    "patchVerified": "FM27 27.1.1",
+    "verificationTier": "community-benchmark",
+    "sources": [
+      {
+        "label": "FM27 Dual-Phase Touchline Role Catalog (SaveRay / Community Audit)",
+        "url": "https://github.com/Malm4l/SaveRay",
+        "retrievedAt": "2026-12-16"
+      }
     ],
-    "touchlineSupporting": [
-      "Acceleration",
-      "Decisions",
-      "Aggression"
-    ]
+    "lastVerifiedBuild": "27.1.1"
   }
 ]

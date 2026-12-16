@@ -326,10 +326,61 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                       </h4>
                     );
                   }
-                  if (block.type === 'bullet') {
+                  if (block.type === 'blockquote') {
                     return (
-                      <div key={blockIdx} className="flex items-start gap-2 pl-1.5">
-                        <span className="text-emerald-500 font-bold">•</span>
+                      <blockquote
+                        key={blockIdx}
+                        className="my-1 border-l-2 border-emerald-500/70 bg-emerald-500/5 dark:bg-emerald-500/10 rounded-r-lg px-3 py-1.5 text-slate-700 dark:text-slate-300"
+                      >
+                        {renderInlineMarkdown(block.text)}
+                      </blockquote>
+                    );
+                  }
+                  if (block.type === 'table') {
+                    return (
+                      <div
+                        key={blockIdx}
+                        className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
+                      >
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                            <tr>
+                              {block.headers.map((header, colIdx) => (
+                                <th
+                                  key={colIdx}
+                                  scope="col"
+                                  className="px-2 py-1.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap"
+                                >
+                                  {renderInlineMarkdown(header)}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-950">
+                            {block.rows.map((row, rowIdx) => (
+                              <tr key={rowIdx}>
+                                {row.map((cell, cellIdx) => (
+                                  <td
+                                    key={cellIdx}
+                                    className="px-2 py-1.5 text-slate-700 dark:text-slate-300 align-top"
+                                  >
+                                    {renderInlineMarkdown(cell)}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  }
+                  if (block.type === 'bullet') {
+                    const depthPadding =
+                      block.depth >= 2 ? 'pl-8' : block.depth === 1 ? 'pl-5' : 'pl-1.5';
+                    const bulletMarker = block.depth >= 1 ? '◦' : '•';
+                    return (
+                      <div key={blockIdx} className={`flex items-start gap-2 ${depthPadding}`}>
+                        <span className="text-emerald-500 font-bold">{bulletMarker}</span>
                         <div className="flex-1">{renderInlineMarkdown(block.text)}</div>
                       </div>
                     );

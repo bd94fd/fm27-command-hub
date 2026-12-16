@@ -3,11 +3,13 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Unified upstream check for FM27 Command Hub (R69 / R227).
+ * Unified upstream check for FM27 Command Hub (R69 / R227 / R282).
  * Checks:
  *  1. Pinned fmsave decoder version across all 5 pin sites vs PyPI
  *  2. All watched FM27 ecosystem & tooling GitHub repos parsed from TOOLING-WATCHLIST.md
  *  3. npm outdated summary (read-only report)
+ *  4. Official FM27 Steam News patch announcements (appid 4530370) vs config/fmsave-release.json
+ *  5. Provenance URL health for every source in src/data/fm27KnowledgeBase.ts
  *
  * Usage:
  *   npm run check:upstream
@@ -19,6 +21,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkKnowledgeBaseLinks, checkSteamFm27Patch } from './lib/upstream-watch.mjs';
 import { readWatchlistRepos } from './lib/watchlist.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -117,7 +120,7 @@ function formatSummaryMarkdown(report) {
     `- **Pinned:** \`${report.fmsave.uniquePinned.join(', ') || 'none'}\``,
     `- **Latest on PyPI:** \`${report.fmsave.latest ?? (report.fmsave.pypiError ? `unavailable (${report.fmsave.pypiError})` : 'unknown')}\``,
     `- **Internal Pin Status:** ${report.fmsave.pinMismatch ? 'MISMATCH / MISSING' : 'All 5 sites synced'}`,
-    `- **Drift Status:** ${report.hasDrift ? 'Drift detected' : 'Up to date'}`,
+    `- **Drift Status:** ${report.hasFmsaveDrift ? 'Drift detected' : 'Up to date'}`,
     '',
     '| Pin Site | Version |',
     '| :--- | :--- |',
@@ -142,20 +145,81 @@ function formatSummaryMarkdown(report) {
     '',
     `- **Outdated packages:** ${report.npmOutdated.count}`,
     '',
+    `### 4. FM27 Steam Patch Watch (AppID \`${report.fm27Patch.appId}\`)`,
+    '',
+    `- **Verified FM27 Patch (\`config/fmsave-release.json\`):** \`${report.fm27Patch.verifiedPatch ?? 'unknown'}\``,
+    `- **Latest Steam News Patch:** \`${report.fm27Patch.latestPatch ?? (report.fm27Patch.error ? `unavailable (${report.fm27Patch.error})` : 'none detected')}\``,
+    `- **Patch Drift Status:** ${report.fm27Patch.behind ? 'Drift detected (newer Steam patch available)' : report.fm27Patch.error ? 'Warning (Steam News unavailable)' : 'Up to date'}`,
   );
+
+  if (report.fm27Patch.announcements.length > 0) {
+    lines.push(
+      '',
+      '| Version | Published | Announcement |',
+      '| :--- | :--- | :--- |',
+      ...report.fm27Patch.announcements
+        .slice(0, 5)
+        .map(
+          (item) =>
+            `| \`${item.version}\` | ${item.publishedAt ?? '—'} | ${item.url ? `[${item.title}](${item.url})` : item.title} |`,
+        ),
+    );
+  }
+
+  if (report.fm27Patch.forumUrls.length > 0) {
+    lines.push('', '**Extracted Sports Interactive forum links:**');
+    for (const forumUrl of report.fm27Patch.forumUrls) {
+      lines.push(`- ${forumUrl}`);
+    }
+  }
+
+  lines.push(
+    '',
+    '### 5. Knowledge Base Provenance Links (`src/data/fm27KnowledgeBase.ts`)',
+    '',
+    `- **Checked entries:** ${report.knowledgeLinks.checked} (${report.knowledgeLinks.uniqueUrls} unique URLs)`,
+    `- **Healthy:** ${report.knowledgeLinks.healthy}`,
+    `- **Broken / unreachable:** ${report.knowledgeLinks.brokenCount}`,
+  );
+
+  if (report.knowledgeLinks.broken.length > 0) {
+    lines.push(
+      '',
+      '| Entry ID | Status | URL |',
+      '| :--- | :--- | :--- |',
+      ...report.knowledgeLinks.broken.map(
+        (item) =>
+          `| \`${item.entryId}\` | ${item.status ? `HTTP ${item.status}` : item.error || 'error'} | ${item.url} |`,
+      ),
+    );
+  }
+
+  lines.push('');
   return lines.join('\n');
 }
 
 const fmsave = runFmsaveCheck();
 const watchedSlugs = readWatchlistRepos(repoRoot);
-const watchedRepos = await Promise.all(watchedSlugs.map(checkGithubRepo));
+const [watchedRepos, fm27Patch, knowledgeLinks] = await Promise.all([
+  Promise.all(watchedSlugs.map(checkGithubRepo)),
+  checkSteamFm27Patch({ repoRoot }),
+  checkKnowledgeBaseLinks({ repoRoot }),
+]);
 const npmOutdated = checkNpmOutdated();
-const hasDrift = Boolean(fmsave.pinMismatch || fmsave.behind);
+const hasFmsaveDrift = Boolean(fmsave.pinMismatch || fmsave.behind);
+const hasPatchDrift = Boolean(fm27Patch.behind);
+const hasBrokenKnowledgeLinks = knowledgeLinks.brokenCount > 0;
+const hasDrift = Boolean(hasFmsaveDrift || hasPatchDrift || hasBrokenKnowledgeLinks);
 
 const report = {
   generatedAt: new Date().toISOString(),
   hasDrift,
+  hasFmsaveDrift,
+  hasPatchDrift,
+  hasBrokenKnowledgeLinks,
   fmsave,
+  fm27Patch,
+  knowledgeLinks,
   watchedRepos,
   npmOutdated: {
     count: npmOutdated.count,
@@ -203,6 +267,31 @@ if (jsonMode) {
   } else {
     console.log(
       `${npmOutdated.count} outdated npm package(s): ${report.npmOutdated.packages.join(', ')}`,
+    );
+  }
+
+  console.log(`\n=== 4. FM27 Steam Patch Watch (AppID ${fm27Patch.appId}) ===`);
+  console.log(`Verified FM27 patch: ${fm27Patch.verifiedPatch ?? '(unknown)'}`);
+  if (fm27Patch.error) {
+    console.warn(`Could not check Steam News: ${fm27Patch.error}`);
+  } else if (fm27Patch.latestPatch) {
+    console.log(`Latest Steam News patch: ${fm27Patch.latestPatch}`);
+    console.log(
+      fm27Patch.behind
+        ? 'A newer official FM27 patch is available on Steam News.'
+        : 'FM27 verified patch is up to date with Steam News.',
+    );
+  } else {
+    console.log('No FM27 semantic patch versions detected in recent Steam News announcements.');
+  }
+
+  console.log('\n=== 5. Knowledge Base Provenance Links ===');
+  console.log(
+    `Checked ${knowledgeLinks.checked} source entries (${knowledgeLinks.uniqueUrls} unique URLs): ${knowledgeLinks.healthy} healthy, ${knowledgeLinks.brokenCount} broken.`,
+  );
+  for (const item of knowledgeLinks.broken) {
+    console.warn(
+      `  - [${item.entryId}] ${item.status ? `HTTP ${item.status}` : item.error}: ${item.url}`,
     );
   }
 }

@@ -9,7 +9,6 @@ import {
   isQuotaRateLimitError,
   isRetiredGeminiModel,
   isTransientOverloadError,
-  type ReasoningMode,
 } from '../geminiService.ts';
 import {
   buildAnalyzeScreenshotSystemPrompt,
@@ -17,6 +16,7 @@ import {
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
   normalizePersona,
+  validateReasoningMode,
 } from '../prompts.ts';
 import {
   ANALYZE_SCREENSHOT_SCHEMA,
@@ -85,6 +85,26 @@ function measurePromptContentsTextChars(
     }
   }
   return total;
+}
+
+function collectCitationProseText(
+  payload: Record<string, unknown>,
+  fields: readonly string[],
+): string | null {
+  const chunks: string[] = [];
+  for (const field of fields) {
+    const value = payload[field];
+    if (typeof value === 'string' && value.trim()) {
+      chunks.push(value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === 'string' && item.trim()) {
+          chunks.push(item);
+        }
+      }
+    }
+  }
+  return chunks.length > 0 ? chunks.join('\n') : null;
 }
 
 export function createFm27Router(options: Fm27RoutesOptions = {}): express.Router {
@@ -323,7 +343,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const payload = extracted.value as Record<string, unknown>;
         payload.sourceCitations = mergeAnalystCitations(
           payload.sourceCitations,
-          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+          collectCitationProseText(payload, [
+            'tacticalAuditSummary',
+            'executiveBullets',
+            'recommendedClicks',
+            'defensiveWatchpoints',
+            'headlineTitle',
+            'outcomeMetric',
+            'analysisMarkdown',
+          ]),
         );
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/analyze-screenshot',
@@ -360,12 +388,18 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           images?: Array<{ base64: string; mimeType: string; name?: string }>;
           importedFileContext?: string;
           liveAppContext?: string;
-          reasoningMode?: ReasoningMode;
+          reasoningMode?: unknown;
           persona?: string;
           nextEventNumber?: number;
           currentSaveDate?: string;
           clubName?: string;
         };
+
+        const validatedReasoningMode = validateReasoningMode(reasoningMode);
+        if (!validatedReasoningMode.ok) {
+          return res.status(400).json({ error: validatedReasoningMode.error });
+        }
+        const resolvedReasoningMode = validatedReasoningMode.value;
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -378,7 +412,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const systemPrompt = buildTacticalChatSystemPrompt({
           targetClub,
           persona: normalizePersona(persona),
-          reasoningMode: reasoningMode ?? 'deep_high',
+          reasoningMode: resolvedReasoningMode,
           liveAppContext,
         });
 
@@ -444,7 +478,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             },
           },
           {
-            reasoningMode: reasoningMode ?? 'deep_high',
+            reasoningMode: resolvedReasoningMode,
             trace: {
               route: '/api/fm27/tactical-chat',
               traceId: res.locals.requestId as string | undefined,
@@ -462,7 +496,12 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const payload = extracted.value as Record<string, unknown>;
         payload.sourceCitations = mergeAnalystCitations(
           payload.sourceCitations,
-          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+          collectCitationProseText(payload, [
+            'analysisMarkdown',
+            'immediateClicks',
+            'chronicleTitle',
+            'chronicleOutcomeMetric',
+          ]),
         );
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/tactical-chat',
@@ -549,7 +588,14 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const payload = extracted.value as Record<string, unknown>;
         payload.sourceCitations = mergeAnalystCitations(
           payload.sourceCitations,
-          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+          collectCitationProseText(payload, [
+            'headlineVerdict',
+            'xgAndExecutionAudit',
+            'primaryTacticalFlaws',
+            'subOptimalRoleCombinations',
+            'inGameAdjustmentRecommendations',
+            'analysisMarkdown',
+          ]),
         );
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/match-debrief',
@@ -644,9 +690,26 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             error: 'The Tactical Analyst returned malformed Journey Briefing JSON.',
           });
         }
+        const rawBriefing = extracted.value as Record<string, unknown>;
+        const normalizedBriefing: Record<string, unknown> = {
+          ...rawBriefing,
+          sourceCitations: mergeAnalystCitations(
+            rawBriefing.sourceCitations,
+            collectCitationProseText(rawBriefing, [
+              'headline',
+              'journeyArc',
+              'whatImproved',
+              'whatWorsened',
+              'thingsToNote',
+              'tacticalEvolution',
+              'governanceAndPromisesAudit',
+              'priorityNextActions',
+            ]),
+          ),
+        };
         const journeyPayload: Record<string, unknown> = {
-          ...extracted.value,
-          briefing: extracted.value,
+          ...normalizedBriefing,
+          briefing: normalizedBriefing,
         };
         attachServerAccuracyWarnings(journeyPayload, {
           route: '/api/fm27/journey-report',

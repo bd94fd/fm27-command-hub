@@ -16,6 +16,7 @@ import { checkFm27ResponseWarnings } from '../utils/fm27AccuracyCheck';
 import { BUILT_IN_PLAYBOOK_TEMPLATES } from '../utils/personalPlaybook';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
+import { getTopMetaWeights } from '../utils/metaScoreEngine';
 import { PlayerRecord } from '../types/fm27';
 
 test('FM27 Knowledge Base contains verified Patch 27.1.0 entries across core categories', () => {
@@ -454,4 +455,87 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
   assert.ok(
     searchFm27KnowledgeBase('holding full back', 4).some((e) => e.id === 'patch-27-1-0-defending'),
   );
+});
+
+test('R274: engine-attribute-weights keyFacts match metaScoreEngine top-5 outfield weights and flag Pot as personal-heuristic', () => {
+  const entry = FM27_KNOWLEDGE_BASE.find((item) => item.id === 'engine-attribute-weights');
+  assert.ok(entry, 'Expected engine-attribute-weights entry in FM27_KNOWLEDGE_BASE');
+
+  const topFiveLabels = getTopMetaWeights(false, 5).map((item) => item.label);
+  const topWeightsFact = entry.keyFacts[0]?.toLowerCase() ?? '';
+  for (const label of topFiveLabels) {
+    assert.ok(
+      topWeightsFact.includes(label),
+      `Expected engine-attribute-weights first keyFact to include "${label}"`,
+    );
+  }
+  assert.ok(
+    entry.keyFacts.some((fact) => fact.includes('personal-heuristic')),
+    'Expected engine-attribute-weights keyFacts to note that projected potential is a personal-heuristic',
+  );
+  for (const fact of entry.keyFacts) {
+    assert.doesNotMatch(fact, /\b(?:CA|PA)\b/);
+  }
+});
+
+test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels and valid provenance metadata', async () => {
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const semverRe = /^\d+\.\d+\.\d+$/;
+  const forbiddenLabels = new Set(['Aerial Ability', 'Jumping', 'Team Work']);
+  const observedLabels = new Set<string>();
+
+  assert.equal(FM27_ROLE_CATALOG.length, 79);
+
+  for (const role of FM27_ROLE_CATALOG) {
+    assert.ok(role.primaryAttributes.length >= 3, `Expected >= 3 primary labels on ${role.name}`);
+    assert.ok(
+      role.secondaryAttributes.length >= 3,
+      `Expected >= 3 secondary labels on ${role.name}`,
+    );
+
+    for (const label of [...role.primaryAttributes, ...role.secondaryAttributes]) {
+      assert.equal(
+        forbiddenLabels.has(label),
+        false,
+        `Non-canonical attribute label "${label}" found on role "${role.name}"`,
+      );
+      observedLabels.add(label);
+    }
+
+    assert.ok(role.patchVerified.trim().length > 0, `Missing patchVerified on ${role.name}`);
+    assert.ok(
+      VERIFICATION_TIERS.includes(role.verificationTier),
+      `Invalid verificationTier "${role.verificationTier}" on ${role.name}`,
+    );
+    assert.match(role.lastVerifiedBuild, semverRe, `Invalid lastVerifiedBuild on ${role.name}`);
+    assert.ok(role.sources.length >= 1, `Missing provenance sources on ${role.name}`);
+    for (const src of role.sources) {
+      assert.ok(src.label.trim().length > 0, `Empty source label on ${role.name}`);
+      assert.match(src.retrievedAt, isoDateRe, `Invalid source retrievedAt on ${role.name}`);
+      const parsed = new URL(src.url);
+      assert.equal(parsed.protocol, 'https:', `Source URL must use HTTPS on ${role.name}`);
+    }
+  }
+
+  for (const expectedCanonical of [
+    'Aerial Reach',
+    'Jumping Reach',
+    'Teamwork',
+    'One on Ones',
+    'Rushing Out',
+  ]) {
+    assert.ok(
+      observedLabels.has(expectedCanonical),
+      `Expected canonical FM27 label "${expectedCanonical}" in FM27_ROLE_CATALOG`,
+    );
+  }
+
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const kbSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
+    'utf8',
+  );
+  assert.match(kbSource, /TIER_META\[role\.verificationTier\]/);
+  assert.match(kbSource, /role\.lastVerifiedBuild/);
 });

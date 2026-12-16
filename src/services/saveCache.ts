@@ -113,6 +113,7 @@ export interface AiJourneyBriefingResult {
   tacticalEvolution: string;
   governanceAndPromisesAudit: string;
   priorityNextActions: string[];
+  sourceCitations?: string[];
   generatedAtIso?: string;
 }
 

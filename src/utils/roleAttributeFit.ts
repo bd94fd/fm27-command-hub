@@ -1,0 +1,73 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Shared weighted attribute-fit helper used by both fm27RoleMatcher.ts and
+ * dualPhaseRoleEngine.ts so both engines evaluate identical attribute lists
+ * and weights while preserving each caller's positional-familiarity gating.
+ */
+
+import type { PlayerRecord } from '../types/fm27';
+import type { PlayerAttributeKey } from './fm27AttributeRegistry';
+
+export const ROLE_PRIMARY_WEIGHT = 3;
+export const ROLE_SECONDARY_WEIGHT = 1;
+
+export interface RoleAttributeSpec {
+  readonly primary: readonly PlayerAttributeKey[];
+  readonly secondary: readonly PlayerAttributeKey[];
+}
+
+export interface WeightedAttributeFitOptions {
+  /**
+   * Optional 1–20 fallback value used when an attribute is missing or <= 0.
+   * When omitted, missing attributes are skipped from the weighted average.
+   */
+  missingFallback?: number;
+}
+
+/**
+ * Computes a 0–100 weighted attribute fit score on the FM27 1–20 attribute scale
+ * using canonical 3:1 (primary : secondary) weights.
+ *
+ * Returns null when no attributes contribute positive weight.
+ */
+export function computeWeightedAttributeFit(
+  spec: RoleAttributeSpec,
+  attrs: Partial<PlayerRecord['attributes']> | null | undefined,
+  options?: WeightedAttributeFitOptions,
+): number | null {
+  const safeAttrs = attrs ?? {};
+  const fallback = options?.missingFallback;
+
+  let total = 0;
+  let weight = 0;
+
+  for (let i = 0; i < spec.primary.length; i++) {
+    const rawVal = safeAttrs[spec.primary[i]];
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) {
+      const clamped = Math.min(20, Math.max(1, rawVal));
+      total += ROLE_PRIMARY_WEIGHT * clamped;
+      weight += ROLE_PRIMARY_WEIGHT;
+    } else if (fallback !== undefined) {
+      total += ROLE_PRIMARY_WEIGHT * fallback;
+      weight += ROLE_PRIMARY_WEIGHT;
+    }
+  }
+
+  for (let i = 0; i < spec.secondary.length; i++) {
+    const rawVal = safeAttrs[spec.secondary[i]];
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) {
+      const clamped = Math.min(20, Math.max(1, rawVal));
+      total += ROLE_SECONDARY_WEIGHT * clamped;
+      weight += ROLE_SECONDARY_WEIGHT;
+    } else if (fallback !== undefined) {
+      total += ROLE_SECONDARY_WEIGHT * fallback;
+      weight += ROLE_SECONDARY_WEIGHT;
+    }
+  }
+
+  if (weight === 0) return null;
+  const avg = total / weight;
+  return Number((((avg - 1) / 19) * 100).toFixed(1));
+}

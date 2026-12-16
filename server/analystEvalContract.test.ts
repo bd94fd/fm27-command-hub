@@ -1,0 +1,395 @@
+import { describe, it, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { ThinkingLevel } from '@google/genai';
+import { createApp } from '../server.ts';
+import { loadServerConfig } from './config.ts';
+import {
+  AnalystTimeoutError,
+  DEEP_MODEL_ID,
+  FAST_MODEL_ID,
+  GeminiService,
+  VALID_REASONING_MODES,
+  resolveThinkingConfig,
+  type ReasoningMode,
+} from './geminiService.ts';
+import {
+  buildReasoningDepthGuidance,
+  buildTacticalChatSystemPrompt,
+  validateReasoningMode,
+} from './prompts.ts';
+import Fm27AnalystProvider from '../evals/analyst/fm27-provider.mjs';
+
+interface CapturedGeminiRequest {
+  model: string;
+  systemInstruction: string;
+  thinkingLevel: ThinkingLevel | undefined;
+}
+
+async function startServer(
+  handler: http.RequestListener,
+): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  const server = http.createServer(handler);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      }),
+  };
+}
+
+describe('reasoningMode validation and mode routing', () => {
+  it('defaults undefined to deep_high, accepts canonical modes, and rejects invalid values', () => {
+    assert.deepEqual(validateReasoningMode(undefined), { ok: true, value: 'deep_high' });
+    for (const mode of VALID_REASONING_MODES) {
+      assert.deepEqual(validateReasoningMode(mode), { ok: true, value: mode });
+    }
+
+    for (const invalid of ['fast', 'deep', 'FAST_LITE', '', null, 42, {}, []]) {
+      const result = validateReasoningMode(invalid);
+      assert.equal(result.ok, false, `expected ${JSON.stringify(invalid)} to be rejected`);
+      if (!result.ok) {
+        assert.match(result.error, /fast_lite/);
+        assert.match(result.error, /deep_high/);
+        assert.match(result.error, /max_xhigh/);
+      }
+    }
+  });
+
+  it('resolves distinct models, thinking levels, timeouts, and prompt depths for fast_lite, deep_high, and max_xhigh', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const service = new GeminiService({ config });
+
+    const fastModel = await service.resolveModel({ reasoningMode: 'fast_lite' });
+    const deepModel = await service.resolveModel({ reasoningMode: 'deep_high' });
+    const maxModel = await service.resolveModel({ reasoningMode: 'max_xhigh' });
+
+    assert.equal(fastModel, FAST_MODEL_ID);
+    assert.equal(deepModel, DEEP_MODEL_ID);
+    assert.equal(maxModel, DEEP_MODEL_ID);
+
+    assert.deepEqual(resolveThinkingConfig(fastModel, 'fast_lite'), {
+      thinkingLevel: ThinkingLevel.MINIMAL,
+    });
+    assert.deepEqual(resolveThinkingConfig(deepModel, 'deep_high'), {
+      thinkingLevel: ThinkingLevel.LOW,
+    });
+    assert.deepEqual(resolveThinkingConfig(maxModel, 'max_xhigh'), {
+      thinkingLevel: ThinkingLevel.MEDIUM,
+    });
+
+    assert.match(buildReasoningDepthGuidance('fast_lite'), /FAST CO-PILOT/);
+    assert.match(buildReasoningDepthGuidance('deep_high'), /DEEP ANALYST/);
+    assert.match(buildReasoningDepthGuidance('max_xhigh'), /MAX SYNTHESIS/);
+
+    assert.match(
+      buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate', reasoningMode: 'fast_lite' }),
+      /FAST CO-PILOT/,
+    );
+    assert.match(
+      buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate', reasoningMode: 'deep_high' }),
+      /DEEP ANALYST/,
+    );
+    assert.match(
+      buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate', reasoningMode: 'max_xhigh' }),
+      /MAX SYNTHESIS/,
+    );
+
+    // Verify fast_lite uses aiTimeoutMs (45s) while deep_high and max_xhigh use deepAiTimeoutMs (60s).
+    assert.equal(config.aiTimeoutMs, 45_000);
+    assert.equal(config.deepAiTimeoutMs, 60_000);
+    assert.ok(config.deepAiTimeoutMs > config.aiTimeoutMs);
+
+    for (const [mode, expectedSeconds] of [
+      ['fast_lite', '45s'],
+      ['deep_high', '60s'],
+      ['max_xhigh', '60s'],
+    ] as const) {
+      let ticks = 0;
+      const serviceWithClock = new GeminiService({
+        config,
+        now: () => {
+          ticks += 1;
+          // First call sets deadline = 0 + timeoutMs; second call jumps past deadline so timeout triggers immediately.
+          return ticks === 1 ? 0 : 100_000;
+        },
+        clientFactory: () => ({
+          models: {
+            list: async () => ({ models: [] }),
+            generateContent: (async () => ({ text: '{}' })) as never,
+          },
+        }),
+      });
+
+      await assert.rejects(
+        () => serviceWithClock.generateContent({ contents: 'test' }, { reasoningMode: mode }),
+        (error: unknown) => {
+          assert.ok(error instanceof AnalystTimeoutError);
+          assert.match(error.message, new RegExp(`after ${expectedSeconds}\\.`));
+          return true;
+        },
+      );
+    }
+  });
+});
+
+describe('POST /api/fm27/tactical-chat reasoningMode contract', () => {
+  let activeClose: (() => Promise<void>) | null = null;
+
+  afterEach(async () => {
+    if (activeClose) {
+      await activeClose();
+      activeClose = null;
+    }
+  });
+
+  async function setupTacticalChatServer() {
+    const captured: CapturedGeminiRequest[] = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [] }),
+          generateContent: (async (params: {
+            model: string;
+            config?: {
+              systemInstruction?: string;
+              thinkingConfig?: { thinkingLevel?: ThinkingLevel };
+            };
+          }) => {
+            captured.push({
+              model: params.model,
+              systemInstruction: String(params.config?.systemInstruction ?? ''),
+              thinkingLevel: params.config?.thinkingConfig?.thinkingLevel,
+            });
+            return {
+              text: JSON.stringify({
+                screenDetected: 'Tactical Follow-Up',
+                inGameDate: '15/09/2027',
+                analysisMarkdown:
+                  'René Vanden Borre is your strongest goalkeeper right now based on his 4.0★ rating and steady distribution for KVV Zelzate.',
+                immediateClicks: ['Start René Vanden Borre at GK'],
+                sourceCitations: ['Squad · Player Detail'],
+                followUpQuestions: ['Who should back him up in cup games?'],
+                isMatchResult: false,
+              }),
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startServer(app);
+    activeClose = srv.close;
+    return { baseUrl: srv.baseUrl, captured };
+  }
+
+  it('rejects invalid reasoningMode values with HTTP 400 before calling Gemini', async () => {
+    const { baseUrl, captured } = await setupTacticalChatServer();
+
+    for (const invalidMode of ['fast', 'deep', 'ultra', '', null, 123]) {
+      const res = await fetch(`${baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Who should start on the right wing?',
+          reasoningMode: invalidMode,
+        }),
+      });
+      assert.equal(res.status, 400, `expected HTTP 400 for ${JSON.stringify(invalidMode)}`);
+      const body = (await res.json()) as { error?: string };
+      assert.match(String(body.error), /fast_lite/);
+      assert.match(String(body.error), /deep_high/);
+      assert.match(String(body.error), /max_xhigh/);
+    }
+
+    assert.equal(captured.length, 0);
+  });
+
+  it('defaults omitted reasoningMode to deep_high and routes fast_lite, deep_high, and max_xhigh distinctly', async () => {
+    const { baseUrl, captured } = await setupTacticalChatServer();
+
+    const cases: Array<{
+      reasoningMode?: ReasoningMode;
+      expectedModel: string;
+      expectedThinking: ThinkingLevel;
+      expectedDepthMarker: RegExp;
+    }> = [
+      {
+        reasoningMode: undefined,
+        expectedModel: DEEP_MODEL_ID,
+        expectedThinking: ThinkingLevel.LOW,
+        expectedDepthMarker: /DEEP ANALYST/,
+      },
+      {
+        reasoningMode: 'fast_lite',
+        expectedModel: FAST_MODEL_ID,
+        expectedThinking: ThinkingLevel.MINIMAL,
+        expectedDepthMarker: /FAST CO-PILOT/,
+      },
+      {
+        reasoningMode: 'deep_high',
+        expectedModel: DEEP_MODEL_ID,
+        expectedThinking: ThinkingLevel.LOW,
+        expectedDepthMarker: /DEEP ANALYST/,
+      },
+      {
+        reasoningMode: 'max_xhigh',
+        expectedModel: DEEP_MODEL_ID,
+        expectedThinking: ThinkingLevel.MEDIUM,
+        expectedDepthMarker: /MAX SYNTHESIS/,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const payload: Record<string, unknown> = {
+        message: 'Who is my strongest goalkeeper right now?',
+      };
+      if (testCase.reasoningMode !== undefined) {
+        payload.reasoningMode = testCase.reasoningMode;
+      }
+
+      const res = await fetch(`${baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as { analysisMarkdown?: string };
+      assert.equal(typeof data.analysisMarkdown, 'string');
+    }
+
+    assert.equal(captured.length, cases.length);
+    for (let i = 0; i < cases.length; i += 1) {
+      assert.equal(captured[i].model, cases[i].expectedModel);
+      assert.equal(captured[i].thinkingLevel, cases[i].expectedThinking);
+      assert.match(captured[i].systemInstruction, cases[i].expectedDepthMarker);
+    }
+  });
+});
+
+describe('Fm27AnalystProvider contract', () => {
+  let activeClose: (() => Promise<void>) | null = null;
+  const originalEvalUrl = process.env.FM27_EVAL_URL;
+  const originalAccessToken = process.env.HUB_ACCESS_TOKEN;
+
+  afterEach(async () => {
+    if (originalEvalUrl === undefined) {
+      delete process.env.FM27_EVAL_URL;
+    } else {
+      process.env.FM27_EVAL_URL = originalEvalUrl;
+    }
+    if (originalAccessToken === undefined) {
+      delete process.env.HUB_ACCESS_TOKEN;
+    } else {
+      process.env.HUB_ACCESS_TOKEN = originalAccessToken;
+    }
+    if (activeClose) {
+      await activeClose();
+      activeClose = null;
+    }
+  });
+
+  it('sends canonical reasoningMode values, forwards auth header, and extracts analysisMarkdown strictly', async () => {
+    const receivedBodies: Array<Record<string, unknown>> = [];
+    const receivedTokens: Array<string | undefined> = [];
+    let responseMode: 'valid' | 'empty' | 'missing' | 'non_string' | 'bad_json' | 'http_400' =
+      'valid';
+
+    const srv = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedTokens.push(req.headers['x-hub-access-token'] as string | undefined);
+        receivedBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+
+        if (responseMode === 'http_400') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid reasoningMode' }));
+          return;
+        }
+        if (responseMode === 'bad_json') {
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          res.end('not-json');
+          return;
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (responseMode === 'valid') {
+          res.end(
+            JSON.stringify({
+              analysisMarkdown: 'Nathan Kaninda should start on the right wing for KVV Zelzate.',
+              reply: 'should-be-ignored',
+            }),
+          );
+        } else if (responseMode === 'empty') {
+          res.end(JSON.stringify({ analysisMarkdown: '' }));
+        } else if (responseMode === 'missing') {
+          res.end(JSON.stringify({ reply: 'legacy reply field without analysisMarkdown' }));
+        } else {
+          res.end(JSON.stringify({ analysisMarkdown: 12345 }));
+        }
+      });
+    });
+    activeClose = srv.close;
+    process.env.FM27_EVAL_URL = `${srv.baseUrl}/`;
+    process.env.HUB_ACCESS_TOKEN = 'eval-token-123';
+
+    for (const mode of VALID_REASONING_MODES) {
+      const provider = new Fm27AnalystProvider({ config: { mode } });
+      assert.equal(provider.id(), `fm27-analyst-${mode}`);
+      const result = await provider.callApi('Who should start on the right wing?');
+      assert.deepEqual(result, {
+        output: 'Nathan Kaninda should start on the right wing for KVV Zelzate.',
+      });
+    }
+
+    assert.deepEqual(
+      receivedBodies.map((body) => body.reasoningMode),
+      ['fast_lite', 'deep_high', 'max_xhigh'],
+    );
+    assert.deepEqual(receivedTokens, ['eval-token-123', 'eval-token-123', 'eval-token-123']);
+
+    // Empty string analysisMarkdown is returned as output so Promptfoo length assertions fail.
+    responseMode = 'empty';
+    const fastProvider = new Fm27AnalystProvider({ config: { mode: 'fast_lite' } });
+    assert.deepEqual(await fastProvider.callApi('Empty check'), { output: '' });
+
+    // Missing analysisMarkdown must return an error instead of falling back to JSON.stringify.
+    responseMode = 'missing';
+    const missingResult = await fastProvider.callApi('Missing check');
+    assert.equal('output' in missingResult, false);
+    assert.match(String(missingResult.error), /analysisMarkdown/);
+
+    // Non-string analysisMarkdown must return an error.
+    responseMode = 'non_string';
+    const nonStringResult = await fastProvider.callApi('Non-string check');
+    assert.equal('output' in nonStringResult, false);
+    assert.match(String(nonStringResult.error), /analysisMarkdown/);
+
+    // Non-JSON response returns an error.
+    responseMode = 'bad_json';
+    const badJsonResult = await fastProvider.callApi('Bad JSON check');
+    assert.match(String(badJsonResult.error), /valid JSON/i);
+
+    // HTTP error returns an error.
+    responseMode = 'http_400';
+    const httpErrorResult = await fastProvider.callApi('HTTP 400 check');
+    assert.match(String(httpErrorResult.error), /HTTP 400/);
+
+    // Invalid configured provider mode fails fast without calling fetch.
+    const countBeforeInvalid = receivedBodies.length;
+    const invalidProvider = new Fm27AnalystProvider({ config: { mode: 'fast' } });
+    const invalidModeResult = await invalidProvider.callApi('Invalid mode check');
+    assert.match(String(invalidModeResult.error), /Invalid reasoningMode/);
+    assert.equal(receivedBodies.length, countBeforeInvalid);
+  });
+});
