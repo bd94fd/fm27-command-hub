@@ -71,13 +71,16 @@ export function stripInlineCitations(markdown?: string | null): string {
   if (!markdown) return '';
   return markdown
     .split('\n')
-    .map((line) =>
-      line
+    .map((line) => {
+      const indentMatch = line.match(/^[ \t]*/);
+      const indent = indentMatch ? indentMatch[0] : '';
+      const cleanedBody = line
+        .slice(indent.length)
         .replace(INLINE_CITATION_PATTERN, '')
         .replace(/\s+([.,;:!?])/g, '$1')
-        .replace(/[ \t]{2,}/g, ' ')
-        .trimEnd(),
-    )
+        .replace(/[ \t]{2,}/g, ' ');
+      return `${indent}${cleanedBody}`.trimEnd();
+    })
     .join('\n');
 }
 
