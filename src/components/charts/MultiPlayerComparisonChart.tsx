@@ -8,6 +8,7 @@ import {
   getPaddedRadialViewBox,
   resolveTouchTooltipSelection,
 } from '../../utils/mobileChartHelpers';
+import { MISSING_VALUE } from '../../utils/formatting';
 
 export interface MultiPlayerComparisonChartProps {
   dataset: MultiPlayerComparisonDataset;
@@ -168,27 +169,36 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
               );
             })}
             {players.map((p, pIdx) => {
-              const polyPts = radarAxes
-                .map((ax, aIdx) =>
-                  getRadarPoint(aIdx, ax.values[pIdx] ?? 10, radarAxes.length).join(','),
-                )
-                .join(' ');
+              const validCoords = radarAxes
+                .map((ax, aIdx) => {
+                  const val = ax.values[pIdx];
+                  if (val === null) return null;
+                  return {
+                    key: ax.key,
+                    point: getRadarPoint(aIdx, val, radarAxes.length),
+                  };
+                })
+                .filter(
+                  (entry): entry is { key: string; point: [number, number] } => entry !== null,
+                );
+              const polyPts = validCoords.map((entry) => entry.point.join(',')).join(' ');
               const color = colors[pIdx];
               return (
                 <g key={p.id}>
-                  <polygon
-                    points={polyPts}
-                    fill={color}
-                    fillOpacity={0.16}
-                    stroke={color}
-                    strokeWidth={2}
-                  />
-                  {radarAxes.map((ax, aIdx) => {
-                    const [x, y] = getRadarPoint(aIdx, ax.values[pIdx] ?? 10, radarAxes.length);
-                    const isSelected = activeAxisKey === ax.key;
+                  {validCoords.length >= 3 && (
+                    <polygon
+                      points={polyPts}
+                      fill={color}
+                      fillOpacity={0.16}
+                      stroke={color}
+                      strokeWidth={2}
+                    />
+                  )}
+                  {validCoords.map(({ key, point: [x, y] }) => {
+                    const isSelected = activeAxisKey === key;
                     return (
                       <circle
-                        key={ax.key}
+                        key={key}
                         cx={x}
                         cy={y}
                         r={isSelected ? 4.5 : 3}
@@ -209,7 +219,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
               <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
                 {players.map((p, idx) => (
                   <span key={p.id} style={{ color: colors[idx] }}>
-                    {p.name.split(' ').slice(-1)[0]}: {activeAxis.values[idx] ?? 10}
+                    {p.name.split(' ').slice(-1)[0]}: {activeAxis.values[idx] ?? MISSING_VALUE}
                   </span>
                 ))}
               </div>
@@ -239,23 +249,28 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 </div>
                 <div className="space-y-1">
                   {players.map((p, idx) => {
-                    const pct = slice.percentiles[idx] ?? 50;
-                    const val = slice.values[idx] ?? 10;
+                    const pct = slice.percentiles[idx];
+                    const val = slice.values[idx];
                     const bucket = slice.buckets[idx];
+                    const isRated = val !== null && pct !== null;
                     return (
                       <div key={p.id} className="space-y-0.5">
                         <div className="flex items-center justify-between text-2xs font-mono">
                           <span className="text-slate-300 truncate max-w-[110px]">{p.name}</span>
-                          <span className="text-slate-200">
-                            {val} · <span style={{ color: colors[idx] }}>{pct}p</span>{' '}
-                            <span className="text-slate-500">({bucket})</span>
-                          </span>
+                          {isRated ? (
+                            <span className="text-slate-200">
+                              {val} · <span style={{ color: colors[idx] }}>{pct}p</span>{' '}
+                              <span className="text-slate-500">({bucket})</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">{MISSING_VALUE} · Unrated</span>
+                          )}
                         </div>
                         <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                           <div
                             className="h-full rounded-full transition-[width]"
                             style={{
-                              width: `${pct}%`,
+                              width: isRated ? `${pct}%` : '0%',
                               backgroundColor: colors[idx],
                             }}
                           />
@@ -291,8 +306,8 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
               </div>
               <div className="space-y-1">
                 {players.map((p, idx) => {
-                  const val = metric.values[idx] ?? 10;
-                  const widthPct = Math.round((val / 20) * 100);
+                  const val = metric.values[idx];
+                  const widthPct = val !== null ? Math.round((val / 20) * 100) : 0;
                   return (
                     <div key={p.id} className="flex items-center gap-2 text-micro">
                       <span className="w-24 truncate text-slate-400">{p.name}</span>
@@ -306,7 +321,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                         />
                       </div>
                       <span className="w-7 text-right font-mono font-semibold text-slate-200">
-                        {val}
+                        {val ?? MISSING_VALUE}
                       </span>
                     </div>
                   );

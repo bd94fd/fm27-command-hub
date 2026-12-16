@@ -43,6 +43,7 @@ import {
   solveBestXi,
   SolvedSlot,
 } from '../utils/bestXiSolver';
+import { readPlayerAttribute } from '../utils/attributeValidity';
 import {
   MAX_CUSTOM_TACTIC_PRESETS,
   type CustomTacticPreset,
@@ -211,12 +212,13 @@ export function evaluatePlaybookGuardrails(
           'Match sharpness is below 65% — consider rotating in for 30m or playing a friendly/reserve match to build match rhythm.',
       });
     }
-    if (durability.isInjuryProne && durability.stamina <= 11) {
+    const decodedStamina = readPlayerAttribute(p, 'stamina');
+    if (durability.isInjuryProne && decodedStamina !== null && decodedStamina <= 11) {
       alerts.push({
         id: `dur-${slot.slotId}`,
         severity: 'warning',
         category: 'availability',
-        title: `${slot.label}: ${p.name} Injury-Prone / Low Stamina (Sta ${durability.stamina})`,
+        title: `${slot.label}: ${p.name} Injury-Prone / Low Stamina (Sta ${decodedStamina})`,
         detail:
           'Plan a 62m substitution window and avoid back-to-back 90m starts in double gameweeks.',
       });
@@ -2310,9 +2312,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                               ? ' [CUP-BAN]'
                               : ' [OTHER-BAN]'
                             : '';
+                    const decodedSta = readPlayerAttribute(p, 'stamina');
                     return (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.position}) · {sc.combinedFitPct}% · Sta {dur.stamina}
+                        {p.name} ({p.position}) · {sc.combinedFitPct}% · Sta{' '}
+                        {decodedSta !== null ? decodedSta : '--'}
                         {dur.sharpness !== null ? ` · Shp ${dur.sharpness}%` : ''}
                         {tag}
                       </option>

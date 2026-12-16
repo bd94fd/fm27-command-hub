@@ -13,6 +13,7 @@ import {
   tierBadgeClass,
 } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
+import { MISSING_VALUE } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
@@ -41,7 +42,8 @@ const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
             {attr.missing ? ' (missing)' : ''}
           </span>
           <span className="font-mono text-slate-400 shrink-0 tabular-nums">
-            {attr.value}/20 · ×{attr.weight} · {attr.weightSharePct}%
+            {attr.value !== null ? `${attr.value}/20` : MISSING_VALUE} · ×{attr.weight} ·{' '}
+            {attr.weightSharePct}%
           </span>
         </div>
       ))}
@@ -121,7 +123,10 @@ export function OverviewTab({
               {analysis.bestOopRole?.role.name || player.oopRole || 'Standard'}
             </strong>{' '}
             (OOP) · {analysis.physical.durability.tier} durability (
-            {analysis.physical.durability.stamina}/20 Stamina).
+            {analysis.physical.durability.stamina !== null
+              ? `${analysis.physical.durability.stamina}/20 Stamina`
+              : 'Stamina unrated'}
+            ).
           </p>
         </div>
         <div className="rounded-xl surface-recessed p-4 space-y-1">

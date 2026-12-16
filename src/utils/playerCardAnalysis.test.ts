@@ -6,6 +6,7 @@ import {
   analyzePlayerCard,
   evaluateContractStanding,
   evaluateDurability,
+  evaluatePhysicalVerdict,
   evaluateSeasonProduction,
   evaluateSquadDepth,
   getRealShirtNumber,
@@ -94,9 +95,21 @@ test('analyzePlayerCard generates plain-English verdict, strengths, watchpoints,
   assert.ok(result.watchpoints.some((w) => w.label === 'Stamina' || w.label === 'Off The Ball'));
   assert.equal(result.physical.durability.tier, 'Fragile');
   assert.ok(result.physical.durability.headline.includes('60'));
-  assert.ok(result.physical.speedIndex >= 0 && result.physical.speedIndex <= 100);
-  assert.ok(result.physical.aerialIndex >= 0 && result.physical.aerialIndex <= 100);
-  assert.ok(result.physical.staminaIndex >= 0 && result.physical.staminaIndex <= 100);
+  assert.ok(
+    result.physical.speedIndex !== null &&
+      result.physical.speedIndex >= 0 &&
+      result.physical.speedIndex <= 100,
+  );
+  assert.ok(
+    result.physical.aerialIndex !== null &&
+      result.physical.aerialIndex >= 0 &&
+      result.physical.aerialIndex <= 100,
+  );
+  assert.ok(
+    result.physical.staminaIndex !== null &&
+      result.physical.staminaIndex >= 0 &&
+      result.physical.staminaIndex <= 100,
+  );
   assert.equal(result.physical.speedIndex, 77);
   assert.equal(result.squadDepth?.rank, 2);
   assert.equal(result.squadDepth?.bestTeammate?.name, 'Joran Triest');
@@ -194,7 +207,12 @@ test('role-fit explainability lists attribute weights, thresholds and a nearest 
   assert.ok(best.attributeWeights.length > 0);
   assert.ok(
     best.attributeWeights.every(
-      (attr) => attr.value >= 1 && attr.value <= 20 && attr.weight >= 1 && attr.weight <= 2,
+      (attr) =>
+        (attr.missing
+          ? attr.value === null && attr.weightedPoints === null
+          : attr.value !== null && attr.value >= 1 && attr.value <= 20) &&
+        attr.weight >= 1 &&
+        attr.weight <= 2,
     ),
   );
   const share = best.attributeWeights.reduce((sum, attr) => sum + attr.weightSharePct, 0);
@@ -226,7 +244,34 @@ test('missing role attributes are labelled and do not appear as supporting stren
   const best = rankRolesForPlayer(thin, 'In Possession')[0];
   const missing = best.attributeWeights.filter((attr) => attr.missing);
   assert.ok(missing.length > 0);
+  assert.ok(missing.every((m) => m.value === null && m.weightedPoints === null));
   assert.ok(best.topSupporting.every((item) => !missing.some((m) => m.label === item.label)));
+});
+
+test('R260: empty attributes produce Unrated durability/physical verdicts and empty keyThresholds without fabricated 9/10 values', () => {
+  const emptyPlayer = makePlayer({
+    position: 'STC',
+    positionRatings: undefined,
+    attributes: {} as unknown as PlayerRecord['attributes'],
+  });
+
+  const ranked = rankRolesForPlayer(emptyPlayer, 'In Possession');
+  assert.ok(ranked.length > 0);
+  const first = ranked[0];
+  assert.ok(first.attributeWeights.every((w) => w.value === null && w.weightedPoints === null));
+  assert.deepEqual(first.keyThresholds, []);
+
+  const durability = evaluateDurability(emptyPlayer);
+  assert.equal(durability.tier, 'Unrated');
+  assert.equal(durability.stamina, null);
+
+  const physical = evaluatePhysicalVerdict(emptyPlayer, [emptyPlayer]);
+  assert.equal(physical.tier, 'Unrated');
+  assert.equal(physical.score, null);
+  assert.equal(physical.speedIndex, null);
+  assert.equal(physical.aerialIndex, null);
+  assert.equal(physical.staminaIndex, null);
+  assert.equal(physical.durability.tier, 'Unrated');
 });
 
 test('the player sheet overview renders the role-fit explanation, not only a score', () => {

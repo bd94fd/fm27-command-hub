@@ -110,7 +110,7 @@ test('computePositionPercentilePizza produces 8 position-aware spokes for GK, DE
   const midSlices = computePositionPercentilePizza(pool[2], pool);
   assert.equal(midSlices.length, 8);
   assert.equal(midSlices[0].shortLabel, 'PAS');
-  assert.ok(midSlices[0].percentile >= 70);
+  assert.ok(midSlices[0].percentile !== null && midSlices[0].percentile >= 70);
 
   const gkSlices = computePositionPercentilePizza(
     makePlayer({
@@ -754,4 +754,83 @@ test('SquadCardsList memoizes lightweight card evaluations with includePizza: fa
   assert.match(memoMatch[0], /evaluateSquadPlayerCard\(/);
   assert.match(memoMatch[0], /includePizza:\s*false/);
   assert.match(memoMatch[0], /medianSquadWage/);
+});
+
+test('R260: computePositionPercentilePizza returns null for missing/0 attributes and filters unencoded peers', () => {
+  const strikerMissing = makePlayer({
+    id: 'st-missing',
+    position: 'STC',
+    attributes: {
+      ...makeAttrs(),
+      finishing: undefined as unknown as number,
+      pace: 0,
+      dribbling: 15,
+    },
+  });
+  const unencodedPeer = makePlayer({
+    id: 'st-unencoded',
+    position: 'STC',
+    attributes: {} as unknown as PlayerRecord['attributes'],
+  });
+  const validPeer = makePlayer({
+    id: 'st-valid',
+    position: 'STC',
+    attributes: makeAttrs({ dribbling: 12 }),
+  });
+
+  const slices = computePositionPercentilePizza(strikerMissing, [
+    strikerMissing,
+    unencodedPeer,
+    validPeer,
+  ]);
+  const finSlice = slices.find((s) => s.key === 'finishing');
+  const paceSlice = slices.find((s) => s.key === 'pace');
+  const driSlice = slices.find((s) => s.key === 'dribbling');
+
+  assert.equal(finSlice?.value, null);
+  assert.equal(finSlice?.percentile, null);
+  assert.equal(paceSlice?.value, null);
+  assert.equal(paceSlice?.percentile, null);
+  assert.equal(driSlice?.value, 15);
+  assert.ok(driSlice?.percentile !== null && driSlice.percentile >= 70);
+});
+
+test('R260: evaluateSquadPlayerCard and evaluateScoutTargetCard do not flag stamina fatigue for 0 or missing stamina', () => {
+  const zeroStaminaPlayer = makePlayer({
+    id: 'st-0',
+    position: 'STC',
+    contractExpiryMonths: 24,
+    attributes: { ...makeAttrs(), stamina: 0 },
+  });
+  const missingStaminaPlayer = makePlayer({
+    id: 'st-undef',
+    position: 'STC',
+    contractExpiryMonths: 24,
+    attributes: { ...makeAttrs(), stamina: undefined as unknown as number },
+  });
+
+  const cardZero = evaluateSquadPlayerCard(zeroStaminaPlayer, [zeroStaminaPlayer], {
+    includePizza: false,
+  });
+  const cardMissing = evaluateSquadPlayerCard(missingStaminaPlayer, [missingStaminaPlayer], {
+    includePizza: false,
+  });
+  assert.doesNotMatch(cardZero.primaryRisk, /Stamina/i);
+  assert.doesNotMatch(cardMissing.primaryRisk, /Stamina/i);
+
+  const scoutZero = evaluateScoutTargetCard(
+    {
+      uid: 7771,
+      name: 'Scout Zero Sta',
+      age: 22,
+      nationality: 'BEL',
+      primaryPosition: 'STC',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 400,
+      attributes: { stamina: 0 },
+    },
+    [zeroStaminaPlayer],
+  );
+  assert.doesNotMatch(scoutZero.primaryRisk, /Stamina/i);
 });

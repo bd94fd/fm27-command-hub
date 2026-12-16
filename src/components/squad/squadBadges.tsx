@@ -9,6 +9,7 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from '../../utils/formatting';
+import { readValidAttribute } from '../../utils/attributeValidity';
 import {
   getAvailabilityTone,
   getDurabilityTone,
@@ -35,6 +36,8 @@ export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): s
       return 'text-slate-300';
     case 'Below Par':
       return 'text-amber-400';
+    case 'Unrated':
+      return 'text-slate-400';
   }
 }
 
@@ -176,7 +179,7 @@ export function renderColumnValue(
     case 'staminaFit':
       return (
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-          {row.durability.stamina} /{' '}
+          {row.durability.stamina ?? MISSING_VALUE} /{' '}
           {row.durability.naturalFitness !== null ? row.durability.naturalFitness : MISSING_VALUE}
         </span>
       );
@@ -287,15 +290,17 @@ export function renderColumnValue(
             row.physical.tier,
           )}`}
         >
-          {row.physical.score}/100{' '}
+          {row.physical.score !== null ? `${row.physical.score}/100` : MISSING_VALUE}{' '}
           <span className="text-2xs font-sans font-semibold">{row.physical.tier}</span>
         </span>
       );
     case 'physCore':
       return (
         <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
-          {attrs?.pace ?? 10}/{attrs?.acceleration ?? 10}/{attrs?.stamina ?? 10}/
-          {attrs?.jumpingReach ?? 10}
+          {readValidAttribute(attrs?.pace) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.acceleration) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.stamina) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.jumpingReach) ?? MISSING_VALUE}
         </span>
       );
     case 'speedJump':
@@ -304,7 +309,8 @@ export function renderColumnValue(
           title="Speed Index / Aerial Index (0–100 from Pace, Acceleration, Jumping Reach & Heading)"
           className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
         >
-          Spd {row.physical.speedIndex} · Air {row.physical.aerialIndex}
+          Spd {row.physical.speedIndex ?? MISSING_VALUE} · Air{' '}
+          {row.physical.aerialIndex ?? MISSING_VALUE}
         </span>
       );
     case 'heightFoot':
@@ -317,8 +323,10 @@ export function renderColumnValue(
     case 'mentalKey':
       return (
         <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
-          {attrs?.determination ?? 10}/{attrs?.workRate ?? 10}/{attrs?.decisions ?? 10}/
-          {attrs?.offTheBall ?? 10}
+          {readValidAttribute(attrs?.determination) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.workRate) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.decisions) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.offTheBall) ?? MISSING_VALUE}
         </span>
       );
     case 'techKey':
@@ -328,8 +336,10 @@ export function renderColumnValue(
             title="GK: Reflexes / Handling / Command / Aerial Reach"
             className="font-mono tabular-nums text-sky-300 whitespace-nowrap"
           >
-            GK {attrs?.reflexes ?? 10}/{attrs?.handling ?? 10}/{attrs?.commandOfArea ?? 10}/
-            {attrs?.aerialReach ?? 10}
+            GK {readValidAttribute(attrs?.reflexes) ?? MISSING_VALUE}/
+            {readValidAttribute(attrs?.handling) ?? MISSING_VALUE}/
+            {readValidAttribute(attrs?.commandOfArea) ?? MISSING_VALUE}/
+            {readValidAttribute(attrs?.aerialReach) ?? MISSING_VALUE}
           </span>
         );
       }
@@ -338,8 +348,10 @@ export function renderColumnValue(
           title="Passing / First Touch / Finishing / Tackling"
           className="font-mono tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap"
         >
-          {attrs?.passing ?? 10}/{attrs?.firstTouch ?? 10}/{attrs?.finishing ?? 10}/
-          {attrs?.tackling ?? 10}
+          {readValidAttribute(attrs?.passing) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.firstTouch) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.finishing) ?? MISSING_VALUE}/
+          {readValidAttribute(attrs?.tackling) ?? MISSING_VALUE}
         </span>
       );
     case 'wage':

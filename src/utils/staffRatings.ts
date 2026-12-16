@@ -1,12 +1,13 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import { parseFmDate } from './fmDate';
+import { readStaffAttribute, readValidAttribute } from './attributeValidity';
 
 export interface StaffRoleRating {
   key: string;
   label: string;
   category: 'Coaching' | 'Goalkeeping' | 'Fitness' | 'Scouting & Analysis' | 'Medical';
-  stars: number; // 0.5 - 5.0 in 0.5 increments
-  score: number; // 0 - 100 normalized rating
+  stars: number | null; // 0.5 - 5.0 in 0.5 increments, or null when unrated
+  score: number | null; // 0 - 100 normalized rating, or null when unrated
 }
 
 export const STAFF_ATTRIBUTE_LABELS: Record<keyof StaffAttributes, string> = {
@@ -40,19 +41,40 @@ export const STAFF_ATTRIBUTE_LABELS: Record<keyof StaffAttributes, string> = {
  * - Dual-attribute coaching (Attacking/Defending/Possession/Set Pieces): 6x primary + 3x secondary + 2x DDM (÷ 15)
  * - Single-attribute coaching (Fitness/Goalkeeping): 9x primary + 2x DDM (÷ 15)
  */
-function ddmWeighted2x(a: StaffAttributes): number {
-  return (a.determination + a.authority + a.motivating) * 2;
+function ddmWeighted2x(a: StaffAttributes | undefined): number | null {
+  const det = readStaffAttribute(a, 'determination');
+  const auth = readStaffAttribute(a, 'authority');
+  const mot = readStaffAttribute(a, 'motivating');
+  if (det === null || auth === null || mot === null) return null;
+  return (det + auth + mot) * 2;
 }
 
-function dualAttrCoachingScore(primary: number, secondary: number, attrs: StaffAttributes): number {
-  return (primary * 6 + secondary * 3 + ddmWeighted2x(attrs)) / 15;
+function dualAttrCoachingScore(
+  primary: unknown,
+  secondary: unknown,
+  attrs: StaffAttributes | undefined,
+): number | null {
+  const p = readValidAttribute(primary);
+  const s = readValidAttribute(secondary);
+  const ddm = ddmWeighted2x(attrs);
+  if (p === null || s === null || ddm === null) return null;
+  return (p * 6 + s * 3 + ddm) / 15;
 }
 
-function singleAttrCoachingScore(primary: number, attrs: StaffAttributes): number {
-  return (primary * 9 + ddmWeighted2x(attrs)) / 15;
+function singleAttrCoachingScore(
+  primary: unknown,
+  attrs: StaffAttributes | undefined,
+): number | null {
+  const p = readValidAttribute(primary);
+  const ddm = ddmWeighted2x(attrs);
+  if (p === null || ddm === null) return null;
+  return (p * 9 + ddm) / 15;
 }
 
-function toStars(rawOutOf20: number): { stars: number; score: number } {
+function toStars(rawOutOf20: number | null): { stars: number | null; score: number | null } {
+  if (rawOutOf20 === null || !Number.isFinite(rawOutOf20) || rawOutOf20 <= 0) {
+    return { stars: null, score: null };
+  }
   const clamped = Math.max(1, Math.min(20, rawOutOf20));
   const stars = Math.round((clamped / 20) * 5 * 2) / 2;
   return {
@@ -62,90 +84,107 @@ function toStars(rawOutOf20: number): { stars: number; score: number } {
 }
 
 export function calculateAllStaffRoleRatings(attrs: StaffAttributes): StaffRoleRating[] {
+  const jpa = readStaffAttribute(attrs, 'judging_player_ability');
+  const jpp = readStaffAttribute(attrs, 'judging_player_potential');
+  const ada = readStaffAttribute(attrs, 'adaptability');
+  const scoutingValue =
+    jpa !== null && jpp !== null && ada !== null ? jpa * 0.4 + jpp * 0.4 + ada * 0.2 : null;
+
+  const dataAttr = readStaffAttribute(attrs, 'analysing_data');
+  const tacKnow = readStaffAttribute(attrs, 'tactical_knowledge');
+  const det = readStaffAttribute(attrs, 'determination');
+  const analysisValue =
+    dataAttr !== null && tacKnow !== null && det !== null
+      ? dataAttr * 0.55 + tacKnow * 0.3 + det * 0.15
+      : null;
+
+  const physio = readStaffAttribute(attrs, 'physiotherapy');
+  const sportSci = readStaffAttribute(attrs, 'sports_science');
+  const manMgmt = readStaffAttribute(attrs, 'man_management');
+  const medLead =
+    physio !== null && sportSci !== null ? Math.max(physio, sportSci) : (physio ?? sportSci);
+  const medicalValue =
+    medLead !== null && det !== null && manMgmt !== null
+      ? medLead * 0.65 + det * 0.2 + manMgmt * 0.15
+      : null;
+
   const defs: Array<{
     key: string;
     label: string;
     category: StaffRoleRating['category'];
-    value: number;
+    value: number | null;
   }> = [
     {
       key: 'att_tech',
       label: 'Attacking — Technical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.attacking, attrs.technical, attrs),
+      value: dualAttrCoachingScore(attrs?.attacking, attrs?.technical, attrs),
     },
     {
       key: 'att_tac',
       label: 'Attacking — Tactical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.attacking, attrs.tactical, attrs),
+      value: dualAttrCoachingScore(attrs?.attacking, attrs?.tactical, attrs),
     },
     {
       key: 'def_tech',
       label: 'Defending — Technical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.defending, attrs.technical, attrs),
+      value: dualAttrCoachingScore(attrs?.defending, attrs?.technical, attrs),
     },
     {
       key: 'def_tac',
       label: 'Defending — Tactical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.defending, attrs.tactical, attrs),
+      value: dualAttrCoachingScore(attrs?.defending, attrs?.tactical, attrs),
     },
     {
       key: 'pos_tech',
       label: 'Possession — Technical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.possession, attrs.technical, attrs),
+      value: dualAttrCoachingScore(attrs?.possession, attrs?.technical, attrs),
     },
     {
       key: 'pos_tac',
       label: 'Possession — Tactical',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.possession, attrs.tactical, attrs),
+      value: dualAttrCoachingScore(attrs?.possession, attrs?.tactical, attrs),
     },
     {
       key: 'set_pieces',
       label: 'Set Pieces Coaching',
       category: 'Coaching',
-      value: dualAttrCoachingScore(attrs.set_pieces, attrs.tactical, attrs),
+      value: dualAttrCoachingScore(attrs?.set_pieces, attrs?.tactical, attrs),
     },
     {
       key: 'fitness',
       label: 'Fitness — Strength & Quickness',
       category: 'Fitness',
-      value: singleAttrCoachingScore(attrs.fitness, attrs),
+      value: singleAttrCoachingScore(attrs?.fitness, attrs),
     },
     {
       key: 'goalkeeping',
       label: 'Goalkeeping Coaching',
       category: 'Goalkeeping',
-      value: singleAttrCoachingScore(attrs.goalkeeping, attrs),
+      value: singleAttrCoachingScore(attrs?.goalkeeping, attrs),
     },
     {
       key: 'scouting',
       label: 'Player Scouting & Recruitment',
       category: 'Scouting & Analysis',
-      value:
-        attrs.judging_player_ability * 0.4 +
-        attrs.judging_player_potential * 0.4 +
-        attrs.adaptability * 0.2,
+      value: scoutingValue,
     },
     {
       key: 'analysis',
       label: 'Performance & Data Analysis',
       category: 'Scouting & Analysis',
-      value:
-        attrs.analysing_data * 0.55 + attrs.tactical_knowledge * 0.3 + attrs.determination * 0.15,
+      value: analysisValue,
     },
     {
       key: 'medical',
       label: 'Medical & Sports Science',
       category: 'Medical',
-      value:
-        Math.max(attrs.physiotherapy, attrs.sports_science) * 0.65 +
-        attrs.determination * 0.2 +
-        attrs.man_management * 0.15,
+      value: medicalValue,
     },
   ];
 
@@ -160,7 +199,7 @@ export function calculateAllStaffRoleRatings(attrs: StaffAttributes): StaffRoleR
         score,
       };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
 
 export type StaffJobEligibility = 'coaching' | 'recruitment' | 'medical' | 'board';
@@ -191,8 +230,10 @@ export function resolveStaffJobEligibility(member: StaffRecord): StaffJobEligibi
   if (RECRUITMENT_ROLE_RE.test(role)) return 'recruitment';
   if (COACHING_ROLE_RE.test(role)) return 'coaching';
   const best = calculateAllStaffRoleRatings(member.attributes)[0];
-  if (best?.category === 'Medical') return 'medical';
-  if (best?.category === 'Scouting & Analysis') return 'recruitment';
+  if (best && best.stars !== null) {
+    if (best.category === 'Medical') return 'medical';
+    if (best.category === 'Scouting & Analysis') return 'recruitment';
+  }
   return 'coaching';
 }
 
@@ -250,6 +291,9 @@ export function getStaffHeadlineDisplay(staff: StaffRecord): StaffHeadlineDispla
     };
   }
   const headline = getHeadlineStaffRoleRating(staff);
+  if (headline.stars === null) {
+    return { label: 'Unrated', stars: null };
+  }
   return { label: headline.label, stars: headline.stars };
 }
 
@@ -344,15 +388,16 @@ export function evaluateBackroomDepartmentEfficiency(
       const ratings = calculateAllStaffRoleRatings(member.attributes);
       for (const r of ratings) {
         if (!dept.ratingKeys.includes(r.key)) continue;
-        if (!bestRating || r.score > bestRating.score) {
+        if (r.stars === null || r.score === null) continue;
+        if (!bestRating || bestRating.score === null || r.score > bestRating.score) {
           bestRating = r;
           bestLead = member;
         }
       }
     }
 
-    const stars = bestRating ? bestRating.stars : 0.5;
-    const efficiencyScore = bestRating ? bestRating.score : 15;
+    const stars = bestRating?.stars ?? 0.5;
+    const efficiencyScore = bestRating?.score ?? 15;
     const status: BackroomDepartmentSummary['status'] =
       stars >= 3.5 ? 'Elite' : stars >= 2.5 ? 'Solid' : 'Weak / Upgrade Needed';
 
@@ -430,19 +475,19 @@ export function buildCoachingCategoryMatrix(staffList: StaffRecord[]): CoachingC
 
     for (const member of pool) {
       const rating = calculateAllStaffRoleRatings(member.attributes).find((r) => r.key === cat.key);
-      if (!rating) continue;
+      if (!rating || rating.stars === null || rating.score === null) continue;
       if (rating.stars >= 2.5) {
         qualifiedCount += 1;
       }
       // Best attributes win: never force the GK Coach ahead of a Manager who scores higher.
-      if (!bestRating || rating.score > bestRating.score) {
+      if (!bestRating || bestRating.score === null || rating.score > bestRating.score) {
         bestRating = rating;
         bestMember = member;
       }
     }
 
-    const stars = bestRating ? bestRating.stars : 0.5;
-    const score = bestRating ? bestRating.score : 15;
+    const stars = bestRating?.stars ?? 0.5;
+    const score = bestRating?.score ?? 15;
 
     return {
       key: cat.key,
@@ -543,11 +588,13 @@ export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffM
 
     for (const member of eligible) {
       const ratings = calculateAllStaffRoleRatings(member.attributes);
-      const scoped = ratings.filter((r) => spec.ratingKeys.includes(r.key));
+      const scoped = ratings.filter(
+        (r) => spec.ratingKeys.includes(r.key) && r.stars !== null && r.score !== null,
+      );
       const bestForMember = scoped[0];
-      if (!bestForMember) continue;
+      if (!bestForMember || bestForMember.stars === null || bestForMember.score === null) continue;
       if (bestForMember.stars >= 2.5) qualifiedCount += 1;
-      if (!bestRating || bestForMember.score > bestRating.score) {
+      if (!bestRating || bestRating.score === null || bestForMember.score > bestRating.score) {
         bestRating = bestForMember;
         bestMember = member;
       }
@@ -559,8 +606,8 @@ export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffM
       group: spec.group,
       leadStaffName: bestMember ? bestMember.name : 'Unassigned',
       leadStaffRole: bestMember ? bestMember.role : '--',
-      stars: bestRating ? bestRating.stars : 0.5,
-      score: bestRating ? bestRating.score : 15,
+      stars: bestRating?.stars ?? 0.5,
+      score: bestRating?.score ?? 15,
       qualifiedCount,
       workload: 'n/a' as const,
       leadUnitCount: 0,
@@ -590,15 +637,15 @@ export function computeStaffKpiSummary(
   const expiringSoonCount = list.filter((s) =>
     isStaffContractExpiringSoon(s.expires, saveDate),
   ).length;
-  // Board/Executive members have no coaching rating, so they never drag the staff average.
-  const ratedStaff = list.filter((s) => classifyStaffDepartment(s) !== 'board');
+  // Board/Executive members and staff without decoded attributes never drag or corrupt the average.
+  const ratedStars = list
+    .filter((s) => classifyStaffDepartment(s) !== 'board')
+    .map((s) => getHeadlineStaffRoleRating(s).stars)
+    .filter((stars): stars is number => typeof stars === 'number' && Number.isFinite(stars));
   const averageHeadlineStars =
-    ratedStaff.length > 0
-      ? Math.round(
-          (ratedStaff.reduce((sum, s) => sum + getHeadlineStaffRoleRating(s).stars, 0) /
-            ratedStaff.length) *
-            10,
-        ) / 10
+    ratedStars.length > 0
+      ? Math.round((ratedStars.reduce((sum, stars) => sum + stars, 0) / ratedStars.length) * 10) /
+        10
       : null;
   const weakDepartmentCount = evaluateBackroomDepartmentEfficiency(list).filter(
     (d) => d.status === 'Weak / Upgrade Needed',

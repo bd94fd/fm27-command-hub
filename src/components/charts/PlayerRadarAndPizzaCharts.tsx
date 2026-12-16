@@ -784,7 +784,11 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
           const startAngle = idx * sliceAngle - Math.PI / 2 + 0.04;
           const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.04;
           const midAngle = (startAngle + endAngle) / 2;
-          const r = Math.max(maxR * 0.16, (slice.percentile / 100) * maxR);
+          const isRated = slice.value !== null && slice.percentile !== null;
+          const r =
+            slice.value !== null && slice.percentile !== null
+              ? Math.max(maxR * 0.16, (slice.percentile / 100) * maxR)
+              : 0;
           const style = getSliceStyle(slice.category);
           const isSelected = activeKey === slice.key;
           const lx = cx + (maxR + 23) * Math.cos(midAngle);
@@ -804,13 +808,15 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
                 stroke="rgba(51, 65, 85, 0.5)"
                 strokeWidth={0.65}
               />
-              <path
-                d={buildWedgePath(cx, cy, r, startAngle, endAngle)}
-                fill={style.fill}
-                fillOpacity={isSelected ? 0.94 : 0.68}
-                stroke={isSelected ? '#ffffff' : style.stroke}
-                strokeWidth={isSelected ? 1.9 : 0.9}
-              />
+              {isRated && (
+                <path
+                  d={buildWedgePath(cx, cy, r, startAngle, endAngle)}
+                  fill={style.fill}
+                  fillOpacity={isSelected ? 0.94 : 0.68}
+                  stroke={isSelected ? '#ffffff' : style.stroke}
+                  strokeWidth={isSelected ? 1.9 : 0.9}
+                />
+              )}
               <text
                 x={lx}
                 y={ly - 4}
@@ -827,9 +833,9 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
                 y={ly + 7}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className="fill-emerald-300 type-meta font-mono tabular-nums"
+                className={`${isRated ? 'fill-emerald-300' : 'fill-slate-500'} type-meta font-mono tabular-nums`}
               >
-                {slice.value} ({slice.percentile}p)
+                {isRated ? `${slice.value} (${slice.percentile}p)` : '--'}
               </text>
             </g>
           );
@@ -840,7 +846,9 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
         <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-slate-100">{activeSlice.label}</span>
           <span className="font-mono tabular-nums text-emerald-300">
-            {activeSlice.value}/20 · {activeSlice.percentile}th pct
+            {activeSlice.value !== null && activeSlice.percentile !== null
+              ? `${activeSlice.value}/20 · ${activeSlice.percentile}th pct`
+              : 'Unrated'}
             {typeof activeSlice.benchmarkValue === 'number'
               ? ` · Div avg ${activeSlice.benchmarkValue.toFixed(1)}`
               : ''}

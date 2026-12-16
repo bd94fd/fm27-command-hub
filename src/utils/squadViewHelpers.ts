@@ -626,6 +626,7 @@ const DURABILITY_RANK: Record<DurabilityAssessment['tier'], number> = {
   Reliable: 3,
   'Manage Load': 2,
   Fragile: 1,
+  Unrated: 0,
 };
 
 export interface EnrichedSquadRow {
@@ -1083,8 +1084,8 @@ export function filterAndSortSquadRows(
       const pot = (a.player.potential || 0) - (b.player.potential || 0);
       if (pot !== 0) return pot * dir;
     } else if (opts.sortKey === 'durability') {
-      const sta = a.durability.stamina - b.durability.stamina;
-      if (sta !== 0) return sta * dir;
+      const sta = compareNullableNumbers(a.durability.stamina, b.durability.stamina, dir);
+      if (sta !== 0) return sta;
     } else if (opts.sortKey === 'apps') {
       const appDiff = parseAppsCount(a.player.apps) - parseAppsCount(b.player.apps);
       if (appDiff !== 0) return appDiff * dir;
