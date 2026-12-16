@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { RecruitmentTarget } from '../types/fmSave';
 import { FORMATION_PRESETS, FormationPresetKey } from '../utils/bestXiSolver';
 import { MobileSheetFrame } from './MobileSheetFrame';
@@ -222,8 +223,8 @@ export function buildCommandPaletteNavItems({
     {
       id: 'nav-kb',
       category: 'Navigation',
-      title: 'FM27 Patch 27.1.0 Verified Knowledge Base',
-      subtitle: 'Open Dual-Phase IP/OOP role definitions and Playbook v2.0 laws',
+      title: `FM27 ${VERIFIED_FM27_PATCH_LABEL} Verified Knowledge Base`,
+      subtitle: 'Open Dual-Phase IP/OOP role definitions and playbook laws',
       badge: 'Modal',
       onSelect: () => {
         onOpenKnowledgeBase();

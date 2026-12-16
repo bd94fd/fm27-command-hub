@@ -136,7 +136,7 @@ test('user-facing status and sync copy avoids internal decoder and QA jargon', (
   assert.match(clearData, /All saved data and cached snapshots cleared\./);
   assert.doesNotMatch(clearData, /ready to test fresh/i);
 
-  assert.match(baseline, /Live save data · FM27 Patch 27\.1\.0/);
+  assert.match(baseline, /Live save data · FM27 \$\{VERIFIED_FM27_PATCH_LABEL\}/);
   assert.doesNotMatch(baseline, /Zero Mock Baseline|Decoded locally via fmsave/i);
 
   assert.match(proofCard, /departed player.*removed\s+on sync:/);

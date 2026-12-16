@@ -16,7 +16,15 @@ import {
   DOUBLE_GW_CONGESTION_DAYS,
   FM27_GUIDANCE_REGISTRY,
   FM27_GUIDANCE_RULES,
+  VERIFIED_FM27_PATCH,
+  VERIFIED_FM27_PATCH_LABEL,
 } from './fm27GuidanceRegistry';
+import {
+  buildAnalyzeScreenshotSystemPrompt,
+  buildJourneyReportSystemPrompt,
+  buildMatchDebriefSystemPrompt,
+  buildTacticalChatSystemPrompt,
+} from '../../server/prompts';
 
 function collectNonTestSourceFiles(rootDir: string): string[] {
   const results: string[] = [];
@@ -90,22 +98,80 @@ test('R225: no non-test file under src/ or server/ contains unsourced percentage
     { label: 'removed topSpeedMps formula', regex: /8\.05\s*\+\s*0\.11\s*\*\s*pace/ },
     { label: 'removed jumpHeightMeters formula', regex: /\(jumpingReach\s*\+\s*5\)\s*\/\s*30/ },
     { label: 'removed sprintDrainRate formula', regex: /2\.5\s*-\s*0\.075\s*\*\s*stamina/ },
+    { label: 'unverified sprint-decay threshold claim', regex: /sprint-decay\s+threshold/i },
+    { label: 'unverified slashes injury roll claim', regex: /slashes\s+injury\s+roll/i },
   ];
+
+  const historicalPatch2710Allowlist = new Set([
+    'src/data/fm27KnowledgeBase.ts',
+    'src/data/fm27GuidanceRegistry.ts',
+    'src/utils/fm27SaveCompatibility.ts',
+    'src/utils/fm27NativeBinaryDecoder.ts',
+  ]);
 
   const violations: string[] = [];
   for (const filePath of files) {
     const content = readFileSync(filePath, 'utf8');
-    const rel = path.relative(repoRoot, filePath);
+    const rel = path.relative(repoRoot, filePath).split(path.sep).join('/');
     for (const check of forbiddenPatterns) {
       if (check.regex.test(content)) {
         violations.push(`${rel}: matched ${check.label}`);
       }
+    }
+    if (!historicalPatch2710Allowlist.has(rel) && /Patch\s+27\.1\.0/i.test(content)) {
+      violations.push(`${rel}: contains stale "Patch 27.1.0" literal outside historical allowlist`);
     }
   }
 
   assert.deepEqual(
     violations,
     [],
-    `Found forbidden unsourced claims or formulas:\n${violations.join('\n')}`,
+    `Found forbidden unsourced claims, formulas, or stale patch literals:\n${violations.join('\n')}`,
   );
+});
+
+test('R280: VERIFIED_FM27_PATCH matches config/fmsave-release.json and core server prompts decouple Playbook v2.0', () => {
+  const manifestPath = path.join(process.cwd(), 'config', 'fmsave-release.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    verifiedFm27Patch?: string;
+  };
+  assert.equal(VERIFIED_FM27_PATCH, manifest.verifiedFm27Patch);
+  assert.equal(VERIFIED_FM27_PATCH_LABEL, `Patch ${VERIFIED_FM27_PATCH}`);
+
+  const chatPromptWithoutPlaybook = buildTacticalChatSystemPrompt({
+    targetClub: 'KVV Zelzate',
+    persona: 'chief_analyst',
+    reasoningMode: 'deep_high',
+  });
+  const screenshotPrompt = buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 12);
+  const debriefPrompt = buildMatchDebriefSystemPrompt('KVV Zelzate');
+  const journeyPrompt = buildJourneyReportSystemPrompt('KVV Zelzate');
+
+  for (const [name, prompt] of [
+    ['tacticalChat', chatPromptWithoutPlaybook],
+    ['analyzeScreenshot', screenshotPrompt],
+    ['matchDebrief', debriefPrompt],
+    ['journeyReport', journeyPrompt],
+  ] as const) {
+    assert.ok(
+      prompt.includes(VERIFIED_FM27_PATCH_LABEL),
+      `${name} prompt should include ${VERIFIED_FM27_PATCH_LABEL}`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /Patch\s+27\.1\.0/i,
+      `${name} prompt must not hardcode Patch 27.1.0`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /Playbook\s+v2\.0/i,
+      `${name} prompt must not embed Playbook v2.0 in core system identity`,
+    );
+  }
+
+  assert.match(
+    chatPromptWithoutPlaybook,
+    /Dual-Phase In-Possession \(IP\) and Out-of-Possession \(OOP\)/,
+  );
+  assert.match(chatPromptWithoutPlaybook, /do NOT assume any preset personal playbook/i);
 });

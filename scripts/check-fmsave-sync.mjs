@@ -11,6 +11,7 @@
  *   - public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)
  *   - src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX buildPrefixes and verified level)
  *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
+ *   - src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH constant)
  *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
  *   - docs/upstream-fmsave-watch.md
  *
@@ -350,6 +351,25 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     if (!watchDoc.includes(fmsaveVersion)) {
       errors.push(`docs/upstream-fmsave-watch.md: missing pinned fmsave version ${fmsaveVersion}`);
     }
+  }
+
+  // 11. src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH)
+  const patchVersionSource = await readText('src/data/fm27PatchVersion.ts');
+  if (patchVersionSource !== null) {
+    const patchConstMatch = patchVersionSource.match(
+      /export\s+const\s+VERIFIED_FM27_PATCH\s*=\s*['"](\d+\.\d+\.\d+)['"]/,
+    );
+    if (!patchConstMatch) {
+      errors.push('src/data/fm27PatchVersion.ts: missing VERIFIED_FM27_PATCH constant');
+    } else if (patchConstMatch[1] !== verifiedFm27Patch) {
+      errors.push(
+        `src/data/fm27PatchVersion.ts: VERIFIED_FM27_PATCH (${patchConstMatch[1]}) does not match manifest (${verifiedFm27Patch})`,
+      );
+    }
+  }
+  const guidanceSource = await readText('src/data/fm27GuidanceRegistry.ts');
+  if (guidanceSource !== null && !guidanceSource.includes('VERIFIED_FM27_PATCH')) {
+    errors.push('src/data/fm27GuidanceRegistry.ts: missing VERIFIED_FM27_PATCH re-export');
   }
 
   return {

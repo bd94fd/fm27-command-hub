@@ -8,6 +8,7 @@ import {
   TacticSlotAssignment,
 } from '../types/fmSave';
 import { normalizeTacticPositionToPlannerCode } from './squadPlannerHelper';
+import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
 
 export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
 export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
@@ -97,7 +98,7 @@ export interface Fm27TeamInstructionCatalogItem {
   options: string[];
 }
 
-/** Authentic FM27 (Patch 27.1.0) Team Instruction catalog for Calibration Lab dropdowns. */
+/** Authentic FM27 Team Instruction catalog for Calibration Lab dropdowns. */
 export const FM27_TEAM_INSTRUCTION_CATALOG: Fm27TeamInstructionCatalogItem[] = [
   // In Possession
   {
@@ -373,7 +374,9 @@ export function buildRoleDictionaryKey(params: {
   return `${bucket}::${params.phase}::${coreKey}`;
 }
 
-export function createSeedFm27BinaryDictionary(fmBuild = '27.1.0+2505117'): Fm27BinaryDictionary {
+export function createSeedFm27BinaryDictionary(
+  fmBuild: string = VERIFIED_FM27_PATCH,
+): Fm27BinaryDictionary {
   const now = new Date().toISOString();
   return {
     schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
@@ -449,7 +452,9 @@ export function saveFm27BinaryDictionary(dict: Fm27BinaryDictionary): Fm27Binary
   return updated;
 }
 
-export function resetFm27BinaryDictionary(fmBuild = '27.1.0+2505117'): Fm27BinaryDictionary {
+export function resetFm27BinaryDictionary(
+  fmBuild: string = VERIFIED_FM27_PATCH,
+): Fm27BinaryDictionary {
   const seed = createSeedFm27BinaryDictionary(fmBuild);
   return saveFm27BinaryDictionary(seed);
 }

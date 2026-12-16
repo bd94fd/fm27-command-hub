@@ -1,4 +1,5 @@
 import { Type, type Schema } from '@google/genai';
+import { VERIFIED_FM27_PATCH_LABEL } from '../src/data/fm27GuidanceRegistry.ts';
 
 export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -123,8 +124,7 @@ export const TACTICAL_CHAT_SCHEMA: Schema = {
     },
     analysisMarkdown: {
       type: Type.STRING,
-      description:
-        'Clever, context-aware Markdown response directly answering the manager’s question or auditing the save/screenshot using FM27 Patch 27.1.0 physics, Dual-Phase IP/OOP mechanics, Playbook v2.0 rules, and the live squad/fixture data without fabricating any missing numbers.',
+      description: `Clever, context-aware Markdown response directly answering the manager’s question or auditing the save/screenshot using FM27 ${VERIFIED_FM27_PATCH_LABEL} Dual-Phase IP/OOP mechanics, the club’s active tactic (plus any active manager playbook in context), and the live squad/fixture data without fabricating any missing numbers.`,
     },
     immediateClicks: {
       type: Type.ARRAY,
@@ -311,8 +311,7 @@ export const JOURNEY_REPORT_SCHEMA: Schema = {
     },
     tacticalEvolution: {
       type: Type.STRING,
-      description:
-        'FM27 Patch 27.1.0 Dual-Phase IP/OOP tactical reflection referencing the club tactic, formation, xG trend, and role balance',
+      description: `FM27 ${VERIFIED_FM27_PATCH_LABEL} Dual-Phase IP/OOP tactical reflection referencing the club tactic, formation, xG trend, and role balance`,
     },
     governanceAndPromisesAudit: {
       type: Type.STRING,

@@ -19,6 +19,7 @@ import { StatusBanner } from './StatusBanner';
 import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { MISSING_VALUE } from '../utils/formatting';
+import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
 import {
   applyDictionaryMerge,
   buildRoleCoreKey,
@@ -460,7 +461,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               type="button"
               onClick={() =>
                 downloadTextFile(
-                  `fm27-role-rules-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                  `fm27-role-rules-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                   exportDictionaryJson(dict),
                   'application/json',
                 )
@@ -1663,7 +1664,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     type="button"
                     onClick={() =>
                       downloadTextFile(
-                        `fm27-binary-dictionary-${(decodedPayload?.meta?.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                        `fm27-binary-dictionary-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                         exportDictionaryJson(dict),
                         'application/json',
                       )

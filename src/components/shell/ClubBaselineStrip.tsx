@@ -10,6 +10,7 @@ import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
 
 export interface ClubBaselineStripProps {
@@ -68,7 +69,7 @@ export function ClubBaselineStrip({
       <section
         aria-label="Club context"
         data-surface="recessed"
-        title="Live save data · FM27 Patch 27.1.0"
+        title={`Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`}
         className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">

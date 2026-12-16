@@ -60,7 +60,10 @@ test('filterMeaningfulInstructions strips opaque binary placeholders and dedupli
 
 test('describeFm27RoleBrief explains authentic FM27 IP and OOP roles in plain English', () => {
   assert.match(describeFm27RoleBrief('Tracking Winger') ?? '', /overlapping full-backs/i);
-  assert.match(describeFm27RoleBrief('Holding Full-Back') ?? '', /Patch 27\.1\.0/i);
+  assert.match(
+    describeFm27RoleBrief('Holding Full-Back') ?? '',
+    /presses aggressively on the flank in FM27/i,
+  );
   assert.match(describeFm27RoleBrief('Channel Forward') ?? '', /channels/i);
   assert.equal(describeFm27RoleBrief(''), null);
 });

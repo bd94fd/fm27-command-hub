@@ -23,6 +23,8 @@ export interface Fm27GuidanceRule {
   readonly shortDirective: string;
 }
 
+export { VERIFIED_FM27_PATCH, VERIFIED_FM27_PATCH_LABEL } from './fm27PatchVersion';
+
 /** Maximum days between adjacent fixtures classified as a congested double-gameweek turnaround. */
 export const DOUBLE_GW_CONGESTION_DAYS = 4;
 
@@ -71,4 +73,4 @@ export const FM27_GUIDANCE_REGISTRY = {
 } as const satisfies Record<string, Fm27GuidanceRule>;
 
 export const FM27_GUIDANCE_RULES: readonly Fm27GuidanceRule[] =
-  Object.values(FM27_GUIDANCE_REGISTRY);
+  /*#__PURE__*/ Object.values(FM27_GUIDANCE_REGISTRY);

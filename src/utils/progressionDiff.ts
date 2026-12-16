@@ -320,7 +320,7 @@ function extractNumericCamelCaseAttributes(
 }
 
 /**
- * Computes the FM27 Patch 27.1.0 Physical Engine Score (0-100) from 1-20 attributes.
+ * Computes the FM27 Physical Engine Score (0-100) from 1-20 attributes.
  */
 function computeSnapshotPhysicalEngineScore(attrs: Record<string, number>): number {
   const pace = Number(attrs.pace) || 10;

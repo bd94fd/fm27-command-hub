@@ -1,4 +1,5 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
 import { parseScoreGoals } from './matchScopeHelpers';
 
 export type ChartViewMode = 'chart' | 'list';
@@ -159,7 +160,7 @@ export function classifyScatterQuadrant(
   const highY = yVal >= midY;
 
   if (preset === 'transitionEngine') {
-    if (highX && highY) return { label: 'Elite 27.1.0 Runner', tone: 'emerald' };
+    if (highX && highY) return { label: `Elite ${VERIFIED_FM27_PATCH} Runner`, tone: 'emerald' };
     if (highX && !highY) return { label: 'Explosive (Sub Risk)', tone: 'amber' };
     if (!highX && highY) return { label: 'Tireless Engine', tone: 'sky' };
     return { label: 'Fatigue / Speed Risk', tone: 'rose' };
@@ -206,7 +207,7 @@ export function rankScatterExplorerPlayers(
 
     let score = 0;
     if (preset === 'transitionEngine') {
-      // FM27 27.1.0 weights Pace + Stamina equally for high-tempo transitions
+      // Pace + Stamina combined score for high-tempo transitions
       score = xVal + yVal;
     } else if (preset === 'attackOutput') {
       score = xVal + yVal;

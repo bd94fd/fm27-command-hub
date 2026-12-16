@@ -59,7 +59,11 @@ import {
   resolveSaveCompatibility,
 } from './fm27SaveCompatibility';
 import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
-import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
+import {
+  DOUBLE_GW_CONGESTION_DAYS,
+  FM27_GUIDANCE_REGISTRY,
+  VERIFIED_FM27_PATCH_LABEL,
+} from '../data/fm27GuidanceRegistry';
 import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
@@ -786,7 +790,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     });
   }
 
-  // 2c. Last Match / Active FM27 Save Tactic Blueprint (Full IP/OOP Roles + Instructions + Patch 27.1.0 Audit)
+  // 2c. Last Match / Active FM27 Save Tactic Blueprint (Full IP/OOP Roles + Instructions + Engine Audit)
   const roleOverrides = loadTacticRoleOverrides();
   const lastTactic =
     state.liveLastMatchTactic ??
@@ -802,7 +806,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   if (lastTactic) {
     const tacLines: string[] = [
       `=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (${lastTactic.tacticName}) ===`,
-      `Formations: IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} | Mentality: ${lastTactic.mentality} | Style: ${lastTactic.styleName} | Patch 27.1.0 Effectiveness: ${lastTactic.tacticalEffectivenessScore}/100`,
+      `Formations: IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} | Mentality: ${lastTactic.mentality} | Style: ${lastTactic.styleName} | ${VERIFIED_FM27_PATCH_LABEL} Effectiveness: ${lastTactic.tacticalEffectivenessScore}/100`,
     ];
     if (lastTactic.opponent) {
       tacLines.push(
@@ -888,13 +892,14 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           .join(' | ')}`,
       );
     }
+    const auditPrefix = `${VERIFIED_FM27_PATCH_LABEL} Audit: `;
     if (lastTactic.tacticalEffectivenessNotes.length > 0) {
       tacLines.push(
-        `Patch 27.1.0 Audit: ${lastTactic.tacticalEffectivenessNotes.slice(0, 3).join(' | ')}`,
+        `${auditPrefix}${lastTactic.tacticalEffectivenessNotes.slice(0, 3).join(' | ')}`,
       );
     }
     const tacCompactLines = tacLines.filter(
-      (line) => !line.startsWith('Matchday Subs: ') && !line.startsWith('Patch 27.1.0 Audit: '),
+      (line) => !line.startsWith('Matchday Subs: ') && !line.startsWith(auditPrefix),
     );
     blocks.push({
       id: 'last_tactic',
