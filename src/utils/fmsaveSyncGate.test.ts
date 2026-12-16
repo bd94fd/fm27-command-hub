@@ -112,22 +112,38 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.ok(docStatusFail.errors.some((e) => e.includes('docs/save-compatibility-matrix.md')));
     await fs.writeFile(docPath, docOriginal);
 
-    // 6. Mutate .github/workflows/smoke-e2e.yml pin
+    // 6. Mutate .github/workflows/smoke-e2e.yml pin (drift and missing)
     const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
     const smokeOriginal = await fs.readFile(smokePath, 'utf8');
     await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'));
     const smokeFail = await checkFmsaveSync(tmpDir);
     assert.equal(smokeFail.ok, false);
     assert.ok(smokeFail.errors.some((e) => e.includes('smoke-e2e.yml')));
+    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave'));
+    const smokeMissingFail = await checkFmsaveSync(tmpDir);
+    assert.equal(smokeMissingFail.ok, false);
+    assert.ok(
+      smokeMissingFail.errors.some(
+        (e) => e.includes('smoke-e2e.yml') && e.includes('missing fmsave==<version> pin'),
+      ),
+    );
     await fs.writeFile(smokePath, smokeOriginal);
 
-    // 7. Mutate .github/workflows/release.yml pin
+    // 7. Mutate .github/workflows/release.yml pin (drift and missing)
     const releasePath = path.join(tmpDir, '.github/workflows/release.yml');
     const releaseOriginal = await fs.readFile(releasePath, 'utf8');
     await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'));
     const releaseFail = await checkFmsaveSync(tmpDir);
     assert.equal(releaseFail.ok, false);
     assert.ok(releaseFail.errors.some((e) => e.includes('release.yml')));
+    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave'));
+    const releaseMissingFail = await checkFmsaveSync(tmpDir);
+    assert.equal(releaseMissingFail.ok, false);
+    assert.ok(
+      releaseMissingFail.errors.some(
+        (e) => e.includes('release.yml') && e.includes('missing fmsave==<version> pin'),
+      ),
+    );
     await fs.writeFile(releasePath, releaseOriginal);
 
     // 8. Mutate src/data/fm27PatchVersion.ts VERIFIED_FM27_PATCH

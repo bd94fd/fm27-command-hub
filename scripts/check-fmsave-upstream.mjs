@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
  * Reports whether the Hub's pinned fmsave decoder is behind PyPI and enforces
- * internal parity across all 5 active pin sites:
+ * internal parity across all 6 active pin sites:
  *   1. Dockerfile (`fmsave==<version>`)
  *   2. public/fm-save-worker.js (`FMSAVE_VERSION`)
  *   3. public/fm-save-worker.js (`FMSAVE_WHEEL_URL`)
  *   4. .github/workflows/ci.yml (`fmsave==<version>`, all jobs)
  *   5. .github/workflows/smoke-e2e.yml (`fmsave==<version>`)
+ *   6. .github/workflows/release.yml (`fmsave==<version>`)
  *
  * Exit codes:
- *   0 — All 5 pin sites agree and (when `--strict` is set) PyPI is up to date.
+ *   0 — All 6 pin sites agree and (when `--strict` is set) PyPI is up to date.
  *   1 — `--strict` was passed and PyPI is ahead or unreachable.
  *   2 — One or more expected pin sites are missing, or internal pins diverge.
  *
@@ -53,6 +54,12 @@ export const EXPECTED_PIN_SITES = [
   {
     id: '.github/workflows/smoke-e2e.yml',
     relativePath: '.github/workflows/smoke-e2e.yml',
+    pattern: /fmsave==(\d+\.\d+\.\d+)/g,
+    minMatches: 1,
+  },
+  {
+    id: '.github/workflows/release.yml',
+    relativePath: '.github/workflows/release.yml',
     pattern: /fmsave==(\d+\.\d+\.\d+)/g,
     minMatches: 1,
   },

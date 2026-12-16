@@ -11,7 +11,7 @@ function read(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
 
-test('fmsave pins agree across all 5 active pin sites and release workflow', async () => {
+test('fmsave pins agree across all 6 active pin sites including release workflow', async () => {
   const dockerfile = read('../../Dockerfile').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
   const workerSrc = read('../../public/fm-save-worker.js');
   const workerVersion = workerSrc.match(/FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/)?.[1];
@@ -40,7 +40,7 @@ test('fmsave pins agree across all 5 active pin sites and release workflow', asy
   assert.equal(audit.pinMismatch, false);
   assert.deepEqual(audit.missingSites, []);
   assert.deepEqual(audit.uniquePinned, [dockerfile]);
-  assert.equal(audit.pins.length, 5);
+  assert.equal(audit.pins.length, 6);
 });
 
 test('readPins flags divergence when any single pin site drifts', async () => {
@@ -50,6 +50,7 @@ test('readPins flags divergence when any single pin site drifts', async () => {
     'public/fm-save-worker.js',
     '.github/workflows/ci.yml',
     '.github/workflows/smoke-e2e.yml',
+    '.github/workflows/release.yml',
   ];
   try {
     for (const rel of files) {
@@ -59,12 +60,30 @@ test('readPins flags divergence when any single pin site drifts', async () => {
     }
 
     const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
-    const original = await fs.readFile(smokePath, 'utf8');
-    await fs.writeFile(smokePath, original.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'));
+    const smokeOriginal = await fs.readFile(smokePath, 'utf8');
+    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'));
 
-    const drifted = await readPins(tmpDir);
-    assert.equal(drifted.pinMismatch, true);
-    assert.equal(drifted.uniquePinned.length, 2);
+    const smokeDrifted = await readPins(tmpDir);
+    assert.equal(smokeDrifted.pinMismatch, true);
+    assert.equal(smokeDrifted.uniquePinned.length, 2);
+    await fs.writeFile(smokePath, smokeOriginal);
+
+    const releasePath = path.join(tmpDir, '.github/workflows/release.yml');
+    const releaseOriginal = await fs.readFile(releasePath, 'utf8');
+    await fs.writeFile(
+      releasePath,
+      releaseOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'),
+    );
+
+    const releaseDrifted = await readPins(tmpDir);
+    assert.equal(releaseDrifted.pinMismatch, true);
+    assert.equal(releaseDrifted.uniquePinned.length, 2);
+
+    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave'));
+    const releaseMissing = await readPins(tmpDir);
+    assert.equal(releaseMissing.pinMismatch, true);
+    assert.ok(releaseMissing.missingSites.some((s) => s.includes('.github/workflows/release.yml')));
+    await fs.writeFile(releasePath, releaseOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
