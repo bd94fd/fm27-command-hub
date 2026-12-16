@@ -20,6 +20,7 @@ import {
   VERIFICATION_TIERS,
   VerificationTier,
   verifyFm27Accuracy,
+  type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
 import { PlayerRecord } from '../types/fm27';
 import {
@@ -56,6 +57,7 @@ interface KnowledgeBasePanelProps {
 }
 
 type DrawerTab = 'mechanics' | 'roles' | 'playbook';
+type LifecycleStatusFilter = 'active' | 'all' | 'deprecated';
 
 const DRAWER_TAB_ORDER: readonly DrawerTab[] = ['mechanics', 'roles', 'playbook'] as const;
 
@@ -64,6 +66,26 @@ const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGO
 const TIER_META = VERIFICATION_TIER_META;
 
 const TIER_FILTERS: Array<'All' | VerificationTier> = ['All', ...VERIFICATION_TIERS];
+
+const STATUS_FILTERS: ReadonlyArray<{ id: LifecycleStatusFilter; label: string }> = [
+  { id: 'active', label: 'Active' },
+  { id: 'all', label: 'All' },
+  { id: 'deprecated', label: 'Deprecated / Superseded' },
+];
+
+function isEntryDeprecatedForBuild(
+  entry: Fm27KnowledgeEntry,
+  activeCompatibility: SaveCompatibilityResolution | null,
+): boolean {
+  return (
+    entry.status !== 'active' ||
+    Boolean(
+      entry.deprecatedInBuild &&
+      activeCompatibility &&
+      isBuildAtOrAfter(activeCompatibility, entry.deprecatedInBuild),
+    )
+  );
+}
 
 const POSITION_GROUPS: string[] = [
   'All',
@@ -83,8 +105,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const [query, setQuery] = useState(initialQuery === '__playbook__' ? '' : initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
   const [selectedTier, setSelectedTier] = useState<'All' | VerificationTier>('All');
+  const [selectedStatus, setSelectedStatus] = useState<LifecycleStatusFilter>('active');
+  const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
   const [verifyInput, setVerifyInput] = useState('');
   const accuracyCheckerHeadingId = useId();
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(() => {
     if (saveCompatibility) return saveCompatibility;
@@ -103,6 +128,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           setDrawerTab('mechanics');
           setSelectedCategory('All');
           setSelectedTier('All');
+          setSelectedStatus('active');
         }
       }
     }
@@ -126,17 +152,47 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     const base = query.trim()
       ? searchFm27KnowledgeBase(query, FM27_KNOWLEDGE_BASE.length)
       : FM27_KNOWLEDGE_BASE;
-    return base.filter((e) => {
+    const filtered = base.filter((e) => {
       if (selectedCategory !== 'All' && e.category !== selectedCategory) return false;
       if (selectedTier !== 'All' && e.verificationTier !== selectedTier) return false;
+      const deprecated = isEntryDeprecatedForBuild(e, activeCompatibility);
+      if (selectedStatus === 'active' && deprecated) return false;
+      if (selectedStatus === 'deprecated' && !deprecated) return false;
       return true;
     });
-  }, [query, selectedCategory, selectedTier]);
+    return [...filtered].sort((a, b) => {
+      const aDeprecated = isEntryDeprecatedForBuild(a, activeCompatibility) ? 1 : 0;
+      const bDeprecated = isEntryDeprecatedForBuild(b, activeCompatibility) ? 1 : 0;
+      return aDeprecated - bDeprecated;
+    });
+  }, [query, selectedCategory, selectedTier, selectedStatus, activeCompatibility]);
+
+  useEffect(() => {
+    if (!highlightedEntryId) return;
+    const targetEl = cardRefs.current[highlightedEntryId];
+    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const timer = window.setTimeout(() => {
+      setHighlightedEntryId((current) => (current === highlightedEntryId ? null : current));
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [highlightedEntryId, results]);
+
+  const handleJumpToReplacement = (replacement: Fm27KnowledgeEntry) => {
+    setQuery('');
+    setSelectedCategory('All');
+    setSelectedTier('All');
+    setSelectedStatus('active');
+    setHighlightedEntryId(replacement.id);
+  };
 
   const handleResetFilters = () => {
     setQuery('');
     setSelectedCategory('All');
     setSelectedTier('All');
+    setSelectedStatus('active');
+    setHighlightedEntryId(null);
   };
 
   const filteredRoles = useMemo(() => {
@@ -321,6 +377,33 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     );
                   })}
                 </div>
+                <div
+                  className="flex flex-wrap items-center gap-2 pt-0.5"
+                  role="group"
+                  aria-label="Filter by lifecycle status"
+                >
+                  <span className="type-meta font-medium text-slate-400">Status:</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {STATUS_FILTERS.map((opt) => {
+                      const active = selectedStatus === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSelectedStatus(opt.id)}
+                          className={`target-min inline-flex items-center justify-center rounded-full px-2.5 py-0.5 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                            active
+                              ? 'bg-emerald-700 text-white border-emerald-500'
+                              : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* Single "How Ratings & Scores Work" Reference Card (R130) */}
@@ -400,8 +483,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       No matching FM27 knowledge entries
                     </p>
                     <p className="text-xs text-slate-400">
-                      Try a broader search term or clear your category and verification tier
-                      filters.
+                      Try a broader search term or clear your category, verification tier, and
+                      status filters.
                     </p>
                     <button
                       type="button"
@@ -415,13 +498,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 ) : (
                   results.map((entry) => {
                     const tierInfo = TIER_META[entry.verificationTier];
-                    const isDeprecatedForBuild =
-                      entry.status !== 'active' ||
-                      Boolean(
-                        entry.deprecatedInBuild &&
-                        activeCompatibility &&
-                        isBuildAtOrAfter(activeCompatibility, entry.deprecatedInBuild),
-                      );
+                    const isDeprecatedForBuild = isEntryDeprecatedForBuild(
+                      entry,
+                      activeCompatibility,
+                    );
+                    const isHighlighted = highlightedEntryId === entry.id;
                     const replacement = entry.supersededById
                       ? entryById.get(entry.supersededById)
                       : null;
@@ -429,7 +510,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     return (
                       <div
                         key={entry.id}
-                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                        id={`kb-entry-${entry.id}`}
+                        ref={(node) => {
+                          cardRefs.current[entry.id] = node;
+                        }}
+                        className={`rounded-xl border bg-slate-950/60 p-4 space-y-2.5 transition ${
+                          isHighlighted
+                            ? 'border-emerald-500/60 ring-2 ring-emerald-400/50'
+                            : isDeprecatedForBuild
+                              ? 'border-slate-800/70 opacity-65'
+                              : 'border-slate-800'
+                        }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -453,17 +544,28 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                               aria-hidden="true"
                               className="h-4 w-4 shrink-0 text-amber-400 mt-0.5"
                             />
-                            <div>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold">
                                 {entry.status === 'superseded' ? 'Superseded' : 'Deprecated'}
                                 {entry.deprecatedInBuild
                                   ? ` in build ${entry.deprecatedInBuild}`
                                   : ''}
                                 .
-                              </span>{' '}
-                              {replacement
-                                ? `Replaced by: ${replacement.title}.`
-                                : 'Excluded from verified AI Analyst grounding for newer builds.'}
+                              </span>
+                              {replacement ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpToReplacement(replacement)}
+                                  className="target-min inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 type-meta font-semibold text-white hover:opacity-90 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                >
+                                  <span>Jump to replacement: {replacement.title}</span>
+                                  <span aria-hidden="true">→</span>
+                                </button>
+                              ) : (
+                                <span>
+                                  Excluded from verified AI Analyst grounding for newer builds.
+                                </span>
+                              )}
                             </div>
                           </div>
                         )}

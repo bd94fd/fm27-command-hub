@@ -190,3 +190,125 @@ test('R224: filterKnowledgeEntriesForGrounding excludes entries deprecated at or
     ['active-entry', 'heuristic-entry'],
   );
 });
+
+test('R285: filterKnowledgeEntriesForGrounding enforces introducedInBuild on known builds and excludes non-active/deprecated entries on unknown builds', () => {
+  const mockEntries: Fm27KnowledgeEntry[] = [
+    {
+      id: 'base-27-0',
+      title: 'Base 27.0 Rule',
+      category: 'Match Engine & Patch Notes',
+      patchVerified: 'FM27 27.2.1',
+      verificationTier: 'developer-primary',
+      sources: [
+        { label: 'SI', url: 'https://www.footballmanager.com/', retrievedAt: '2026-12-14' },
+      ],
+      verifiedDate: '2026-12-14',
+      introducedInBuild: '27.0.0',
+      lastVerifiedBuild: '27.2.1',
+      status: 'active',
+      summary: 'Base summary',
+      keyFacts: ['Base fact'],
+      tags: ['test'],
+    },
+    {
+      id: 'patch-27-1-0',
+      title: 'Patch 27.1.0 Rule',
+      category: 'Match Engine & Patch Notes',
+      patchVerified: 'FM27 27.2.1',
+      verificationTier: 'developer-primary',
+      sources: [
+        { label: 'SI', url: 'https://www.footballmanager.com/', retrievedAt: '2026-12-14' },
+      ],
+      verifiedDate: '2026-12-14',
+      introducedInBuild: '27.1.0',
+      lastVerifiedBuild: '27.2.1',
+      status: 'active',
+      summary: '27.1.0 summary',
+      keyFacts: ['27.1.0 fact'],
+      tags: ['test'],
+    },
+    {
+      id: 'patch-27-1-1',
+      title: 'Patch 27.1.1 Rule',
+      category: 'Training & Fatigue',
+      patchVerified: 'FM27 27.2.1',
+      verificationTier: 'reproducible-test',
+      sources: [
+        { label: 'SI', url: 'https://www.footballmanager.com/', retrievedAt: '2026-12-14' },
+      ],
+      verifiedDate: '2026-12-14',
+      introducedInBuild: '27.1.1',
+      lastVerifiedBuild: '27.2.1',
+      status: 'active',
+      summary: '27.1.1 summary',
+      keyFacts: ['27.1.1 fact'],
+      tags: ['test'],
+    },
+    {
+      id: 'superseded-27-0',
+      title: 'Superseded 27.0 Rule',
+      category: 'Match Engine & Patch Notes',
+      patchVerified: 'FM27 27.0.1',
+      verificationTier: 'developer-primary',
+      sources: [
+        { label: 'SI', url: 'https://www.footballmanager.com/', retrievedAt: '2026-11-01' },
+      ],
+      verifiedDate: '2026-11-01',
+      introducedInBuild: '27.0.0',
+      lastVerifiedBuild: '27.0.1',
+      status: 'superseded',
+      deprecatedInBuild: '27.1.0',
+      supersededById: 'patch-27-1-0',
+      summary: 'Superseded summary',
+      keyFacts: ['Superseded fact'],
+      tags: ['test'],
+    },
+    {
+      id: 'deprecated-no-build-flag',
+      title: 'Deprecated Rule Without Build',
+      category: 'Match Engine & Patch Notes',
+      patchVerified: 'FM27 27.0.1',
+      verificationTier: 'developer-primary',
+      sources: [
+        { label: 'SI', url: 'https://www.footballmanager.com/', retrievedAt: '2026-11-01' },
+      ],
+      verifiedDate: '2026-11-01',
+      introducedInBuild: '27.0.0',
+      lastVerifiedBuild: '27.0.1',
+      status: 'deprecated',
+      summary: 'Deprecated summary',
+      keyFacts: ['Deprecated fact'],
+      tags: ['test'],
+    },
+  ];
+
+  // 27.0.1 save must exclude 27.1.0 and 27.1.1 entries, while keeping 27.0.0 entries not yet deprecated
+  const on2701 = filterKnowledgeEntriesForGrounding(mockEntries, { activeBuild: '27.0.1+2503222' });
+  assert.deepEqual(
+    on2701.map((e) => e.id),
+    ['base-27-0', 'superseded-27-0'],
+  );
+
+  // Unknown, null, empty, and unparseable builds must exclude all non-active and deprecated entries
+  for (const unknownBuild of ['unknown', null, '', 'dev-preview']) {
+    const filtered = filterKnowledgeEntriesForGrounding(mockEntries, { activeBuild: unknownBuild });
+    assert.deepEqual(
+      filtered.map((e) => e.id),
+      ['base-27-0', 'patch-27-1-0', 'patch-27-1-1'],
+      `Expected unknown build "${String(unknownBuild)}" to exclude non-active/deprecated entries`,
+    );
+  }
+});
+
+test('R285: buildLiveKnowledgeGroundingBlock flags entries when activeBuild is newer than lastVerifiedBuild', () => {
+  const newerBuildBlock = buildLiveKnowledgeGroundingBlock({
+    userQuery: 'dual-phase pressing',
+    activeBuild: '27.3.0+2600001',
+    compatibilityLevel: 'verified',
+    maxEntries: 1,
+    maxChars: 900,
+  });
+  assert.ok(newerBuildBlock, 'Expected non-null grounding block for newer build');
+  assert.match(newerBuildBlock, /verified 27\.2\.1 · unconfirmed on 27\.3\.0\+2600001/);
+  assert.ok(newerBuildBlock.length <= 900);
+});

@@ -14,7 +14,12 @@ import {
   type Fm27KnowledgeEntry,
   type VerificationTier,
 } from '../data/fm27KnowledgeBase';
-import { isBuildAtOrAfter, type SaveCompatibilityLevel } from './fm27SaveCompatibility';
+import {
+  compareFm27Builds,
+  isBuildAtOrAfter,
+  parseFm27BuildSemver,
+  type SaveCompatibilityLevel,
+} from './fm27SaveCompatibility';
 
 export const VERIFIED_GROUNDING_TIERS: readonly VerificationTier[] = [
   'developer-primary',
@@ -84,8 +89,10 @@ function buildSignalQueryTerms(signals?: LiveKnowledgeSignals): string[] {
 }
 
 /**
- * Pure filter for knowledge grounding: enforces allowed verification tiers and
- * excludes entries deprecated at or before `activeBuild`.
+ * Pure filter for knowledge grounding: enforces allowed verification tiers,
+ * excludes non-active/deprecated entries on unknown builds, excludes entries
+ * introduced after `activeBuild`, and excludes entries deprecated at or before
+ * `activeBuild`.
  */
 export function filterKnowledgeEntriesForGrounding(
   entries: readonly Fm27KnowledgeEntry[],
@@ -95,13 +102,25 @@ export function filterKnowledgeEntriesForGrounding(
   } = {},
 ): Fm27KnowledgeEntry[] {
   const allowed = new Set<VerificationTier>(options.allowedTiers ?? VERIFIED_GROUNDING_TIERS);
-  const activeBuild = options.activeBuild ?? null;
+  const rawBuild = options.activeBuild ?? null;
+  const hasKnownBuild = rawBuild !== null && parseFm27BuildSemver(rawBuild) !== null;
 
   return entries.filter((entry) => {
     if (!allowed.has(entry.verificationTier)) return false;
 
+    if (!hasKnownBuild) {
+      if (entry.status !== 'active' || entry.deprecatedInBuild) {
+        return false;
+      }
+      return true;
+    }
+
+    if (!isBuildAtOrAfter(rawBuild, entry.introducedInBuild)) {
+      return false;
+    }
+
     if (entry.deprecatedInBuild) {
-      if (!activeBuild || isBuildAtOrAfter(activeBuild, entry.deprecatedInBuild)) {
+      if (isBuildAtOrAfter(rawBuild, entry.deprecatedInBuild)) {
         return false;
       }
     } else if (entry.status !== 'active') {
@@ -112,12 +131,32 @@ export function filterKnowledgeEntriesForGrounding(
   });
 }
 
-function formatEntryCompact(entry: Fm27KnowledgeEntry, maxFacts: number): string {
+function isBuildNewerThanVerified(
+  activeBuild: string | null | undefined,
+  lastVerifiedBuild: string,
+): boolean {
+  const cmp = compareFm27Builds(activeBuild, lastVerifiedBuild);
+  return cmp !== null && cmp > 0;
+}
+
+function formatEntryHeader(entry: Fm27KnowledgeEntry, activeBuild: string | null): string {
+  const verifiedTag =
+    activeBuild && isBuildNewerThanVerified(activeBuild, entry.lastVerifiedBuild)
+      ? `verified ${entry.lastVerifiedBuild} · unconfirmed on ${activeBuild}`
+      : `verified ${entry.lastVerifiedBuild}`;
+  return `[${entry.category} · ${entry.verificationTier} · ${verifiedTag}] ${entry.title}`;
+}
+
+function formatEntryCompact(
+  entry: Fm27KnowledgeEntry,
+  maxFacts: number,
+  activeBuild: string | null,
+): string {
   const facts = entry.keyFacts
     .slice(0, maxFacts)
     .map((f) => `  - ${f}`)
     .join('\n');
-  return `[${entry.category} · ${entry.verificationTier} · verified ${entry.lastVerifiedBuild}] ${entry.title}:\n${facts}`;
+  return `${formatEntryHeader(entry, activeBuild)}:\n${facts}`;
 }
 
 /**
@@ -163,13 +202,13 @@ export function buildLiveKnowledgeGroundingBlock({
   let used = prefix.length;
 
   for (const entry of entries) {
-    const fullText = formatEntryCompact(entry, 3);
+    const fullText = formatEntryCompact(entry, 3, activeBuild);
     if (used + fullText.length + 2 <= maxChars) {
       renderedEntries.push(fullText);
       used += fullText.length + 2;
       continue;
     }
-    const shortText = formatEntryCompact(entry, 1);
+    const shortText = formatEntryCompact(entry, 1, activeBuild);
     if (used + shortText.length + 2 <= maxChars) {
       renderedEntries.push(shortText);
       used += shortText.length + 2;
@@ -177,7 +216,7 @@ export function buildLiveKnowledgeGroundingBlock({
   }
 
   if (renderedEntries.length === 0) {
-    const fallback = `${prefix}\n[${entries[0].category} · ${entries[0].verificationTier} · verified ${entries[0].lastVerifiedBuild}] ${entries[0].title}: ${entries[0].summary}`;
+    const fallback = `${prefix}\n${formatEntryHeader(entries[0], activeBuild)}: ${entries[0].summary}`;
     return fallback.length <= maxChars ? fallback : fallback.slice(0, maxChars - 1) + '…';
   }
 

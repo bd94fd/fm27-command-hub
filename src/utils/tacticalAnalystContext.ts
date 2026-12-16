@@ -470,6 +470,32 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       fullText:
         '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
     });
+    const hasExplicitQuery = Boolean(state.userQuery && state.userQuery.trim().length > 0);
+    if (hasExplicitQuery) {
+      const noSaveKnowledgeBlock = buildLiveKnowledgeGroundingBlock({
+        userQuery: state.userQuery,
+        activeBuild: null,
+        compatibilityLevel: null,
+        maxEntries: 2,
+        maxChars: 900,
+      });
+      if (noSaveKnowledgeBlock) {
+        const compactNoSaveKnowledgeBlock =
+          buildLiveKnowledgeGroundingBlock({
+            userQuery: state.userQuery,
+            activeBuild: null,
+            compatibilityLevel: null,
+            maxEntries: 1,
+            maxChars: 420,
+          }) ?? undefined;
+        blocks.push({
+          id: 'fm27_knowledge_grounding',
+          tier: 'P1',
+          fullText: noSaveKnowledgeBlock,
+          compactText: compactNoSaveKnowledgeBlock,
+        });
+      }
+    }
     return assemblePriorityBudgetedContext(
       blocks,
       MAX_LIVE_ANALYST_CONTEXT_CHARS,
@@ -1970,9 +1996,6 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     maxChars: hasExplicitQuery ? 900 : 480,
   });
   if (knowledgeBlock) {
-    const congestionDirective = hasFixtureCongestion
-      ? `\n[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
-      : '';
     const compactKnowledgeBlock =
       buildLiveKnowledgeGroundingBlock({
         userQuery: state.userQuery,
@@ -1985,8 +2008,21 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     blocks.push({
       id: 'fm27_knowledge_grounding',
       tier: hasExplicitQuery ? 'P1' : 'P2',
-      fullText: `${knowledgeBlock}${congestionDirective}`,
+      fullText: knowledgeBlock,
       compactText: compactKnowledgeBlock,
+    });
+  }
+
+  if (hasFixtureCongestion) {
+    const guidelineText = [
+      '=== FM27 COACHING GUIDELINES (QUALITATIVE BEST PRACTICE) ===',
+      `[Coaching Guideline · ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.title}] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
+    ].join('\n');
+    blocks.push({
+      id: 'fm27_coaching_guidelines',
+      tier: 'P2',
+      fullText: guidelineText,
+      compactText: `[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
     });
   }
 
