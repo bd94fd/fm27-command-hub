@@ -9,6 +9,28 @@ import type { CalibrationLabTab } from '../components/Fm27BinaryCalibrationLab';
 import type { ReportKind } from '../utils/reportExport';
 import { useSheetHistory } from './useHistoryNavigation';
 
+export interface OverlayOpenFlags {
+  showMoreSheet: boolean;
+  showShareModal: boolean;
+  showCommandPalette: boolean;
+  showKnowledgeBase: boolean;
+  calibrationLabOpen: boolean;
+  hasSelectedPlayer: boolean;
+  hasSelectedStaff: boolean;
+}
+
+export function isAnyOverlayOpen(flags: OverlayOpenFlags): boolean {
+  return (
+    flags.showMoreSheet ||
+    flags.showShareModal ||
+    flags.showCommandPalette ||
+    flags.showKnowledgeBase ||
+    flags.calibrationLabOpen ||
+    flags.hasSelectedPlayer ||
+    flags.hasSelectedStaff
+  );
+}
+
 /**
  * Every surface that floats over the workspace, and the two global shortcuts
  * that open one. Kept in one place so the shell does not carry a dozen
@@ -46,13 +68,15 @@ export function useOverlayState() {
     setShowShareModal(true);
   }, []);
 
-  const anyOverlayOpen =
-    showMoreSheet ||
-    showCommandPalette ||
-    showKnowledgeBase ||
-    calibrationLabOpen ||
-    Boolean(selectedPlayer) ||
-    Boolean(selectedStaff);
+  const anyOverlayOpen = isAnyOverlayOpen({
+    showMoreSheet,
+    showShareModal,
+    showCommandPalette,
+    showKnowledgeBase,
+    calibrationLabOpen,
+    hasSelectedPlayer: Boolean(selectedPlayer),
+    hasSelectedStaff: Boolean(selectedStaff),
+  });
 
   const closeAll = useCallback(() => {
     setShowMoreSheet(false);

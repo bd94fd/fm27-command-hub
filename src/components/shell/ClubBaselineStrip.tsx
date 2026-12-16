@@ -149,18 +149,20 @@ export function ClubBaselineStrip({
           </div>
         </ScrollableTableRegion>
 
-        <button
-          type="button"
-          onClick={() => onOpenDataAndSave?.()}
-          aria-current={isDataAndSaveActive ? 'page' : undefined}
-          className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-            isDataAndSaveActive
-              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
-              : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'
-          }`}
-        >
-          Data &amp; Save
-        </button>
+        {onOpenDataAndSave && (
+          <button
+            type="button"
+            onClick={onOpenDataAndSave}
+            aria-current={isDataAndSaveActive ? 'page' : undefined}
+            className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              isDataAndSaveActive
+                ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
+                : 'text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400'
+            }`}
+          >
+            Data &amp; Save
+          </button>
+        )}
       </section>
     </div>
   );
