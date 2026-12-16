@@ -11,15 +11,15 @@ The code is `src/utils/fm27SaveCompatibility.ts`. The Hub Data tab and the Analy
 | FM27 27.1.1+ (`27.1.1`, `27.1.1+2511875`) | Verified | 27.1 | 0.18.0 – 0.18.6 | Player `individualTrainingIntensity` (27.1.1+), `weakerFootTraining`, `scoutingKnowledge`, `captaincy`, `boardObjectives` (`competition_objectives`), plain-integer `1..20` facility grades |
 | FM27 27.1.x (`27.1.0`, `27.1.0+2505117`) | Verified | 27.1 | 0.14.1 – 0.18.6 | Staff Preferred Jobs (`job_ratings`), staff secondary job, sponsorship `dates_reordered`, ClubTable 5-byte finance tail, tactics set-piece markers |
 | FM27 27.0.x (`27.0`, `27.0.1`) | Supported | 27.0 | 0.14.0 – 0.18.6 | ClubTable 0-byte finance tail, no staff Preferred Jobs, older tactics set-piece layout |
-| FM27 27.2.x (`27.2.0+2531741`, `27.2.1+2536568`) | Untested | 27.2 native | 0.18.6 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, and 63-marker `TACTICS` patching; dynamic `27.2.x` inheritance |
+| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified | 27.2 native | 0.18.6 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, and 63-marker `TACTICS` patching; later `27.2.2+` builds inherit `27.2` as Untested |
 | Any other build | Unsupported | none | unknown | none trusted |
 
 ## What happens by status
 
-- Verified: the known 27.1 layout is used. The Hub expects the 27.1 fields above to decode.
+- Verified: the known 27.1 or 27.2 native layout is used. The Hub expects the verified fields above to decode cleanly.
 - Supported: the save uses the 27.0 layout. The Hub decodes it, but 27.1-only fields can be absent.
 - Untested: the import continues with the closest 27.x layout. The Hub and the Analyst say so, and the user should check fallback or unavailable sections before trusting edge-case fields.
-- Unsupported: this is not a recognised FM27 27.x save. The Hub does not trust any FM27 field from it. Import a save from a supported 27.0 or 27.1 build.
+- Unsupported: this is not a recognised FM27 27.x save. The Hub does not trust any FM27 field from it. Import a save from a supported 27.0, 27.1, or 27.2 build.
 
 A build that reports `isFm27: false` or a non-FM27 game name is always unsupported, even if its version string looks like 27.x.
 

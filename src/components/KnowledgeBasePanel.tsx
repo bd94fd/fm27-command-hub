@@ -227,7 +227,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 <p className="text-xs text-slate-400">
                   {activeCompatibility
                     ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
-                    : 'Verified through FM27 27.1.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
+                    : 'Verified through FM27 27.2.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
                 </p>
               </div>
             </div>
@@ -298,7 +298,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.1, corners, SCR, fatigue)…"
+                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.2.1, corners, SCR, fatigue)…"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   />
                 </div>

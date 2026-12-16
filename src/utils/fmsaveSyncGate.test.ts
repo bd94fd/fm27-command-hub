@@ -11,7 +11,10 @@ const SYNCED_FILES = [
   'config/fmsave-release.json',
   'Dockerfile',
   'public/fm-save-worker.js',
+  'public/fm_layout_patcher.py',
   '.github/workflows/ci.yml',
+  '.github/workflows/smoke-e2e.yml',
+  '.github/workflows/release.yml',
   'src/utils/fm27SaveCompatibility.ts',
   'src/data/fm27KnowledgeBase.ts',
   'docs/save-compatibility-matrix.md',
@@ -28,14 +31,16 @@ async function copySyncedFixture(): Promise<string> {
   return tmpDir;
 }
 
-test('R224: check-fmsave-sync passes on the synced repository without network access', async () => {
+test('R224 / R273: check-fmsave-sync passes on the synced repository without network access', async () => {
   const result = await checkFmsaveSync(REPO_ROOT);
   assert.equal(result.ok, true, `Expected synced repo to pass, got: ${result.errors.join('; ')}`);
   assert.equal(result.manifest?.fmsaveVersion, '0.18.6');
-  assert.equal(result.manifest?.verifiedFm27Patch, '27.1.1');
+  assert.equal(result.manifest?.verifiedFm27Patch, '27.2.1');
+  assert.ok(result.manifest?.verifiedBuilds?.includes('27.2.1+2536568'));
+  assert.ok(result.manifest?.verifiedBuilds?.includes('27.2.0+2531741'));
 });
 
-test('R224: check-fmsave-sync fails when a pin, matrix row, or doc drifts from the release manifest', async () => {
+test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix row, KB entry, workflow, or doc drifts from the release manifest', async () => {
   const tmpDir = await copySyncedFixture();
   try {
     // 1. Mutate Dockerfile pin
@@ -47,22 +52,81 @@ test('R224: check-fmsave-sync fails when a pin, matrix row, or doc drifts from t
     assert.ok(dockerFail.errors.some((e) => e.includes('Dockerfile')));
     await fs.writeFile(dockerPath, dockerOriginal);
 
-    // 2. Mutate compatibility matrix row
+    // 2. Mutate public/fm_layout_patcher.py _VERIFIED_FM27_BUILD_CORES
+    const patcherPath = path.join(tmpDir, 'public/fm_layout_patcher.py');
+    const patcherOriginal = await fs.readFile(patcherPath, 'utf8');
+    await fs.writeFile(patcherPath, patcherOriginal.replace(', "27.2.1"', ''));
+    const patcherFail = await checkFmsaveSync(tmpDir);
+    assert.equal(patcherFail.ok, false);
+    assert.ok(patcherFail.errors.some((e) => e.includes('public/fm_layout_patcher.py')));
+    await fs.writeFile(patcherPath, patcherOriginal);
+
+    // 3. Mutate compatibility matrix buildPrefixes and verified level
     const compatPath = path.join(tmpDir, 'src/utils/fm27SaveCompatibility.ts');
     const compatOriginal = await fs.readFile(compatPath, 'utf8');
-    await fs.writeFile(compatPath, compatOriginal.replace("id: '27.1.1'", "id: '27.1.9'"));
-    const compatFail = await checkFmsaveSync(tmpDir);
-    assert.equal(compatFail.ok, false);
-    assert.ok(compatFail.errors.some((e) => e.includes('fm27SaveCompatibility.ts')));
+    await fs.writeFile(
+      compatPath,
+      compatOriginal.replace("buildPrefixes: ['27.2.0', '27.2.1']", "buildPrefixes: ['27.2.0']"),
+    );
+    const compatPrefixFail = await checkFmsaveSync(tmpDir);
+    assert.equal(compatPrefixFail.ok, false);
+    assert.ok(compatPrefixFail.errors.some((e) => e.includes('fm27SaveCompatibility.ts')));
+    await fs.writeFile(
+      compatPath,
+      compatOriginal.replace(
+        "buildPrefixes: ['27.2.0', '27.2.1'],\n    layoutBase: '27.2',\n    level: 'verified',",
+        "buildPrefixes: ['27.2.0', '27.2.1'],\n    layoutBase: '27.2',\n    level: 'untested',",
+      ),
+    );
+    const compatLevelFail = await checkFmsaveSync(tmpDir);
+    assert.equal(compatLevelFail.ok, false);
+    assert.ok(compatLevelFail.errors.some((e) => e.includes('expected "verified"')));
     await fs.writeFile(compatPath, compatOriginal);
 
-    // 3. Mutate docs/save-compatibility-matrix.md
+    // 4. Mutate FM27_KNOWLEDGE_BASE dedicated patch entry
+    const kbPath = path.join(tmpDir, 'src/data/fm27KnowledgeBase.ts');
+    const kbOriginal = await fs.readFile(kbPath, 'utf8');
+    await fs.writeFile(
+      kbPath,
+      kbOriginal.replace("id: 'patch-27-2-1-hotfix'", "id: 'patch-27-2-0-other'"),
+    );
+    const kbFail = await checkFmsaveSync(tmpDir);
+    assert.equal(kbFail.ok, false);
+    assert.ok(kbFail.errors.some((e) => e.includes('fm27KnowledgeBase.ts')));
+    await fs.writeFile(kbPath, kbOriginal);
+
+    // 5. Mutate docs/save-compatibility-matrix.md status from Verified to Untested
     const docPath = path.join(tmpDir, 'docs/save-compatibility-matrix.md');
     const docOriginal = await fs.readFile(docPath, 'utf8');
-    await fs.writeFile(docPath, docOriginal.replace(/0\.18\.6/g, '0.14.5'));
-    const docFail = await checkFmsaveSync(tmpDir);
-    assert.equal(docFail.ok, false);
-    assert.ok(docFail.errors.some((e) => e.includes('docs/save-compatibility-matrix.md')));
+    await fs.writeFile(
+      docPath,
+      docOriginal.replace(
+        '| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified |',
+        '| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Untested |',
+      ),
+    );
+    const docStatusFail = await checkFmsaveSync(tmpDir);
+    assert.equal(docStatusFail.ok, false);
+    assert.ok(docStatusFail.errors.some((e) => e.includes('docs/save-compatibility-matrix.md')));
+    await fs.writeFile(docPath, docOriginal);
+
+    // 6. Mutate .github/workflows/smoke-e2e.yml pin
+    const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
+    const smokeOriginal = await fs.readFile(smokePath, 'utf8');
+    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'));
+    const smokeFail = await checkFmsaveSync(tmpDir);
+    assert.equal(smokeFail.ok, false);
+    assert.ok(smokeFail.errors.some((e) => e.includes('smoke-e2e.yml')));
+    await fs.writeFile(smokePath, smokeOriginal);
+
+    // 7. Mutate .github/workflows/release.yml pin
+    const releasePath = path.join(tmpDir, '.github/workflows/release.yml');
+    const releaseOriginal = await fs.readFile(releasePath, 'utf8');
+    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'));
+    const releaseFail = await checkFmsaveSync(tmpDir);
+    assert.equal(releaseFail.ok, false);
+    assert.ok(releaseFail.errors.some((e) => e.includes('release.yml')));
+    await fs.writeFile(releasePath, releaseOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

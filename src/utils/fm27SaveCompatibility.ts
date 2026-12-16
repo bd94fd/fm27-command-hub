@@ -14,10 +14,11 @@ export interface SaveCompatibilityMatrixRow {
 }
 
 /**
- * Known FM27 patches and the save-format fields they changed. 27.1.1 is the latest
- * verified baseline (fmsave 0.18.6); 27.1.0 remains verified on the 27.1 layout;
- * 27.0 is accepted on its own layout; later 27.x builds inherit 27.1 and must be
- * treated as untested until their sections decode cleanly.
+ * Known FM27 patches and the save-format fields they changed. 27.2.1 is the latest
+ * verified baseline (fmsave 0.18.6), with 27.2.0 and 27.2.1 verified on the native
+ * 27.2 layout; 27.1.1 and 27.1.0 remain verified on the 27.1 layout; 27.0 is accepted
+ * on its own layout; later 27.2.2+ and unseen 27.x builds inherit the closest layout
+ * and must be treated as untested until their sections decode cleanly.
  */
 export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
   {
@@ -152,7 +153,7 @@ export interface SaveCompatibilityResolution {
 }
 
 const UNSUPPORTED_MESSAGE =
-  'Unsupported save. This is not a recognised FM27 27.x build, so the Hub does not trust any FM27 field from it. Import a save from a supported FM27 27.0 or 27.1 build.';
+  'Unsupported save. This is not a recognised FM27 27.x build, so the Hub does not trust any FM27 field from it. Import a save from a supported FM27 27.0, 27.1, or 27.2 build.';
 
 function unsupported(
   build: string,
