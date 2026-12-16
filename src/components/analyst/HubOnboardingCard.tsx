@@ -14,6 +14,7 @@ import {
   SQUAD_VIEW_EXPORT_TIP,
 } from '../../utils/onboardingCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
+import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 export interface HubOnboardingCardProps {
@@ -71,7 +72,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
       <div className="max-w-2xl mx-auto space-y-3 text-center">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 type-meta font-semibold text-emerald-300">
           <Sparkles className="w-3.5 h-3.5" />
-          Football Manager 27 · Patch 27.1.0 ready
+          Football Manager 27 · {VERIFIED_FM27_PATCH_LABEL} ready
         </div>
 
         <div className="space-y-1.5">

@@ -178,7 +178,7 @@ export function buildWeeklyPlannerFromDynamicSchedule(
         idx === 5 ? 'Matchday Slot' : idx === 6 ? 'Post-Match Recovery' : 'Training Day',
       directive:
         idx === 6
-          ? 'Playbook v2.0: Mandatory Post-Match Rest slashes injury roll.'
+          ? FM27_GUIDANCE_REGISTRY.postMatchRecoveryBuffer.shortDirective
           : 'Balanced IP/OOP periodisation.',
       slots: [
         classifyTrainingSession(fallbackSlots[0]),

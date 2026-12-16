@@ -12,6 +12,7 @@ import {
 } from '../../utils/fm27BinaryDictionary';
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
 import { LabeledTextarea } from '../form/FormField';
+import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { DataTable } from '../DataTable';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
@@ -196,7 +197,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 type="button"
                 onClick={() =>
                   onDownloadTextFile(
-                    `fm27-anonymized-structure-probe-${(decodedPayload.meta.build || '27.1.0').replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                    `fm27-anonymized-structure-probe-${(decodedPayload.meta.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
                     exportAnonymizedProbeSummary({
                       fmBuild: decodedPayload.meta.build || 'unknown',
                       fmsaveVersion: decodedPayload.meta.fmsaveVersion,

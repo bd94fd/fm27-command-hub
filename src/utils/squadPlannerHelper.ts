@@ -176,7 +176,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
   // Full-Backs / Wing-Backs
   [
     /holding full-back/i,
-    'Tucks narrow to form a 3-man rest-defence base in possession; presses aggressively on the flank in Patch 27.1.0.',
+    'Tucks narrow to form a 3-man rest-defence base in possession; presses aggressively on the flank in FM27.',
   ],
   [
     /inverted wing-back|inside wing-back|inside full-back/i,

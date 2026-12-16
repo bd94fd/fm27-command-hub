@@ -21,6 +21,7 @@ import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedLi
 import { formatDynamicCurrency, computeDynamicScatterScale } from './chartScaleHelpers';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 
 export interface InteractiveScatterExplorerProps {
@@ -57,10 +58,10 @@ const SCATTER_PRESETS: Array<{
   },
   {
     key: 'transitionEngine',
-    label: 'Pace vs Stamina (27.1.0)',
+    label: `Pace vs Stamina (${VERIFIED_FM27_PATCH})`,
     xLabel: 'Pace',
     yLabel: 'Stamina',
-    quadrantTopRight: 'Elite 27.1.0 Runner',
+    quadrantTopRight: `Elite ${VERIFIED_FM27_PATCH} Runner`,
     quadrantBottomLeft: 'Fatigue / Speed Risk',
   },
   {

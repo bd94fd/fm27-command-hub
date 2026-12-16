@@ -1,4 +1,5 @@
 import express from 'express';
+import { VERIFIED_FM27_PATCH_LABEL } from '../../src/data/fm27GuidanceRegistry.ts';
 import {
   AnalystOverloadError,
   AnalystTimeoutError,
@@ -454,7 +455,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         currentTurnParts.push({
           text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${currentSaveDate || '--'} | Next Chronicle Event #${eventNum}):\n${
             message ||
-            'Analyze the attached FM27 save / file(s) / screenshot(s) against Bobby Dean Playbook v2.0, update everything possible, and produce a complete tactical & squad plan from the current in-game date.'
+            "Analyze the attached FM27 save / file(s) / screenshot(s) against the club's active tactic and any active manager playbook, update everything possible, and produce a complete tactical & squad plan from the current in-game date."
           }`,
         });
 
@@ -549,7 +550,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             role: 'user',
             parts: [
               {
-                text: `Generate a structured FM27 Patch 27.1.0 Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
+                text: `Generate a structured FM27 ${VERIFIED_FM27_PATCH_LABEL} Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
               },
             ],
           },
@@ -649,7 +650,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             role: 'user',
             parts: [
               {
-                text: `Generate a structured FM27 Patch 27.1.0 Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
+                text: `Generate a structured FM27 ${VERIFIED_FM27_PATCH_LABEL} Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
               },
             ],
           },

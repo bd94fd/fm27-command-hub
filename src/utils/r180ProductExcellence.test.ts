@@ -179,7 +179,7 @@ test('R180: user-facing copy replaces internal decoder and QA jargon across shel
 
   assert.doesNotMatch(baseline, /Zero Mock Baseline/);
   assert.doesNotMatch(baseline, /Decoded locally via fmsave/);
-  assert.match(baseline, /Live save data · FM27 Patch 27\.1\.0/);
+  assert.match(baseline, /Live save data · FM27 \$\{VERIFIED_FM27_PATCH_LABEL\}/);
 
   assert.doesNotMatch(proofCard, /UID-first hydration/);
   assert.doesNotMatch(proofCard, /Decode Timings/);

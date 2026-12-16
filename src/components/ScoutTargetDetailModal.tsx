@@ -14,6 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import {
   ClubGovernanceState,
   DivisionBenchmarks,
@@ -206,8 +207,8 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   const handleAsk = () => {
     if (!onAskAnalyst) return;
     const prompt = verifiedQuoteBadge
-      ? `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, VERIFIED ${verifiedQuoteBadge.label}${agentQuote?.notes ? ` · Note: "${agentQuote.notes}"` : ''}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and give a clear go/no-go verdict using our real club finances and verified agent quote.`
-      : `Give me a realistic FM27 Patch 27.1.0 shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
+      ? `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, VERIFIED ${verifiedQuoteBadge.label}${agentQuote?.notes ? ` · Note: "${agentQuote.notes}"` : ''}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, and give a clear go/no-go verdict using our real club finances and verified agent quote.`
+      : `Give me a realistic FM27 ${VERIFIED_FM27_PATCH_LABEL} shortlist verdict on ${target.name} (${target.primaryPosition}, Age ${formatAge(target.age)}, ${clubLabel}, Personality: ${personality}, ${wageStatusLabel}, ${shortlistAdvice?.budget.feeLabel || intel.valueTag}, expires ${formatContractExpiry(target.expires)}). Evaluate his tactical fit NOW vs long-term (keeping any loan strictly as 1-season cover), compare him directly against ${incumbentName || 'our current starter'} for ${displayIpRole} IP / ${displayOopRole} OOP, be honest about what is unverified (interest, real wage demand, listing/loan terms, sell-on clauses, and unbanked exits), and tell me what to ask his agent in FM27 so I can reply with the real numbers.`;
     onClose();
     onAskAnalyst(prompt);
   };

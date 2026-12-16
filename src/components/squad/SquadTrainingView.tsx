@@ -12,6 +12,7 @@ import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
+import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
 import type { PersistedImportedTrainingSchedule } from '../../services/fmStorage';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
@@ -428,7 +429,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             </p>
           </div>
           <span className="text-micro font-mono text-emerald-700 dark:text-emerald-400">
-            FM27 Patch 27.1.0
+            FM27 {VERIFIED_FM27_PATCH_LABEL}
           </span>
         </div>
 

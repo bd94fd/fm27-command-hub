@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { DisclosureButton } from './DisclosureButton';
 import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
@@ -158,7 +159,7 @@ export function evaluatePlaybookGuardrails(
         id: `wide-oop-${wide.slotId}`,
         severity: fbIsAttacking ? 'error' : 'warning',
         category: 'wide-oop',
-        title: `Patch 27.1.0 Wide OOP Overload (${wide.label})`,
+        title: `${VERIFIED_FM27_PATCH_LABEL} Wide OOP Overload (${wide.label})`,
         detail: fbIsAttacking
           ? `${wide.label} is set to Wide Outlet Winger OOP on the same flank as attacking ${sameFlankFb?.label} (${sameFlankFb?.ipRole}). Switch ${wide.label} to Tracking Winger OOP to prevent 2v1 flank overloads.`
           : `${wide.label} is set to Wide Outlet Winger OOP. Playbook v2.0 recommends Tracking Winger OOP to protect full-backs against overlapping opponents.`,
