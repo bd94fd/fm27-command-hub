@@ -11,7 +11,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { InteractivePitchBuilder } from '../components/InteractivePitchBuilder';
 import { MatchdayCompanionView } from '../components/MatchdayCompanionView';
 import { SquadTrainingView } from '../components/squad/SquadTrainingView';
-import { buildFmStateBackupJson, importFmStateBackupJson } from '../services/fmBackup';
+import {
+  buildFmStateBackupJson,
+  commitFmStateBackup,
+  parseFmStateBackupJson,
+} from '../services/fmBackup';
 import {
   loadPersistedFmState,
   migratePersistedState,
@@ -305,8 +309,12 @@ test('R196: fmStorage validates, migrates, and round-trips customSlotsByShape & 
     assert.equal(loaded.importedTrainingSchedule?.days.length, 7);
 
     const backupJson = buildFmStateBackupJson(loaded as FmHubPersistedState);
-    const imported = await importFmStateBackupJson(backupJson);
-    assert.ok(imported);
+    const parsed = parseFmStateBackupJson(backupJson);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) throw new Error('Expected backup parse to succeed');
+    const committed = await commitFmStateBackup(parsed.backup);
+    assert.equal(committed.ok, true);
+    const imported = committed.state;
     assert.deepEqual(imported.customSlotsByShape?.['4-3-3 DM Wide'], slots433);
     assert.equal(imported.importedTrainingSchedule?.sourceLabel, schedule.sourceLabel);
   });

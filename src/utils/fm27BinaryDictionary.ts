@@ -324,7 +324,10 @@ export function scoreToFm27LetterGrade(score: number): string {
   return 'F';
 }
 
-export function getCanonicalPositionBucket(positionCode: string | null | undefined): string {
+export type SlotPositionBucket =
+  'GK' | 'DC' | 'FB' | 'WB' | 'DM' | 'MC' | 'WM' | 'W' | 'AMC' | 'ST';
+
+export function getSlotPositionBucket(positionCode: string | null | undefined): SlotPositionBucket {
   const code = normalizeTacticPositionToPlannerCode(positionCode);
   if (code === 'GK') return 'GK';
   if (code === 'DC' || code === 'DCR' || code === 'DCL' || code === 'SW') return 'DC';
@@ -366,7 +369,7 @@ export function buildRoleDictionaryKey(params: {
 }): string | null {
   const coreKey = buildRoleCoreKey(params);
   if (!coreKey) return null;
-  const bucket = getCanonicalPositionBucket(params.positionCode);
+  const bucket = getSlotPositionBucket(params.positionCode);
   return `${bucket}::${params.phase}::${coreKey}`;
 }
 
@@ -468,7 +471,7 @@ export function upsertRoleDictionaryMapping(
 ): Fm27BinaryDictionary {
   const key = buildRoleDictionaryKey(params);
   if (!key || !params.roleName.trim()) return dict;
-  const bucket = getCanonicalPositionBucket(params.positionCode);
+  const bucket = getSlotPositionBucket(params.positionCode);
   const entry: RoleDictionaryEntry = {
     key,
     positionBucket: bucket,
@@ -667,7 +670,7 @@ export function decodeRoleFromDictionary(
 
   // Fallback: match by (positionBucket, phase, roleBits) if trailBits differed slightly
   if (params.roleBits) {
-    const bucket = getCanonicalPositionBucket(params.positionCode);
+    const bucket = getSlotPositionBucket(params.positionCode);
     const normBits = params.roleBits.trim().toLowerCase();
     const candidates = Object.values(dict.roleMappings).filter(
       (entry) =>

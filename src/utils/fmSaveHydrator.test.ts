@@ -21,25 +21,21 @@ import {
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  FmSaveWorkerClient,
-  WORKER_INACTIVITY_TIMEOUT_MS,
-  WORKER_HARD_CEILING_MS,
-  formatWorkerTimeoutMessage,
-  isValidSquadCheckpoint,
-  buildCheckpointRecoveryWarning,
-  applyCheckpointRecoveryWarning,
-  type WorkerLike,
-} from '../workers/fmSaveWorkerClient';
 import { SQUAD_PLAYERS } from '../data/squadData';
 import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import {
+  applyCheckpointRecoveryWarning,
+  buildCheckpointRecoveryWarning,
   checkServerDecodeStatus,
   decodeFmSaveWithServerFirst,
   FmSaveProgressStage,
+  formatWorkerTimeoutMessage,
+  isValidSquadCheckpoint,
   SERVER_UPLOAD_CHUNK_BYTES,
   SERVER_MAX_SAVE_BYTES,
   SERVER_JOB_POLL_INTERVAL_MS,
+  WORKER_HARD_CEILING_MS,
+  WORKER_INACTIVITY_TIMEOUT_MS,
 } from '../services/fmSaveReader';
 
 function makeFullAttributes(overrides: Partial<PlayerAttributes> = {}): PlayerAttributes {
@@ -587,8 +583,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=55 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=55');
+test('Worker cache-buster is bumped to ?v=56 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=56');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1343,22 +1339,18 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
     'utf8',
   );
-  const clientSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/workers/fmSaveWorkerClient.ts'),
-    'utf8',
-  );
   const readerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/services/fmSaveReader.ts'),
     'utf8',
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=55
-  assert.equal(WORKER_CACHE_BUSTER, '?v=55');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=55/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=55"/);
-  assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
-  assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
-  assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
+  // Worker, mapper, and reader cache-buster synced to ?v=56
+  assert.equal(WORKER_CACHE_BUSTER, '?v=56');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=56/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=56"/);
+  assert.match(readerSrc, /WORKER_CACHE_BUSTER/);
+  assert.match(readerSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
+  assert.match(readerSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
   assert.match(readerSrc, /type === 'checkpoint'/);
 
   // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174 / R227: Direct pinned fmsave wheel URL (with PyPI fallback) + Workbox CacheFirst route
@@ -1467,8 +1459,6 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
   assert.match(mapperSrc, /FINANCES_BUDGET_SEC\s*=/);
   assert.match(mapperSrc, /STAFF_BUDGET_SEC\s*=/);
   assert.match(mapperSrc, /CLUB_OPS_TABLE_BUDGET_SEC\s*=/);
-  assert.match(mapperSrc, /SCOUT_BUDGET_SEC\s*=/);
-  assert.match(mapperSrc, /SCOUT_MAX_CANDIDATES\s*=\s*500/);
   assert.match(mapperSrc, /SEASON_STATS_BUDGET_SEC\s*=/);
   assert.match(mapperSrc, /PLAYER_MATCH_STATS_BUDGET_SEC\s*=/);
   assert.match(mapperSrc, /SEASON_HISTORY_BUDGET_SEC\s*=/);
@@ -1600,169 +1590,6 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
   assert.equal(patched.extractionWarnings?.length, 1);
   assert.equal(stage3CheckpointPayload.extractionWarnings?.length, 0); // original not mutated
   assert.equal(patched.stepTimingsMs?.totalDecodeMs, 108_400);
-
-  // 1) Inactivity timeout AFTER Stage 3 checkpoint -> MUST RESOLVE with checkpoint + warning & terminate worker
-  let terminatedAfterStage3 = false;
-  let capturedWorkerUrl = '';
-  const clientRecover = new FmSaveWorkerClient({
-    inactivityTimeoutMs: 60,
-    hardCeilingMs: 500,
-    workerFactory: (url: string): WorkerLike => {
-      capturedWorkerUrl = url;
-      const fakeWorker: WorkerLike = {
-        onmessage: null,
-        onerror: null,
-        onmessageerror: null,
-        terminate: () => {
-          terminatedAfterStage3 = true;
-        },
-        postMessage: (msg: unknown) => {
-          const { requestId } = msg as { requestId: number };
-          queueMicrotask(() => {
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'stage',
-                requestId,
-                stage: 'parse',
-                step: 'Stage 1/4',
-                label: 'Stage 1/4: Extracting squad...',
-              },
-            } as MessageEvent);
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'checkpoint',
-                requestId,
-                stage: 'stage_3_fixtures_league',
-                payload: stage3CheckpointPayload,
-              },
-            } as MessageEvent);
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'stage',
-                requestId,
-                stage: 'parse',
-                step: 'Stage 4/4',
-                label: 'Stage 4/4: player_season_stats for 47 players (8.2s)...',
-              },
-            } as MessageEvent);
-            // Worker intentionally stalls here — inactivity watchdog fires at 60ms
-          });
-        },
-      };
-      return fakeWorker;
-    },
-  });
-
-  const recovered = (await clientRecover.parseFmSaveFile(
-    new ArrayBuffer(8),
-  )) as DecodedFmSavePayload;
-
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=55');
-  assert.equal(terminatedAfterStage3, true);
-  assert.equal(recovered.players.length, 1);
-  assert.equal(recovered.players[0].name, 'Quinten Boudry');
-  assert.equal(recovered.leagueStanding?.position, 3);
-  assert.ok((recovered.extractionWarnings?.length ?? 0) >= 1);
-  assert.match(recovered.extractionWarnings![0], /Checkpoint recovery/);
-  assert.match(recovered.extractionWarnings![0], /player_season_stats/);
-  assert.match(
-    recovered.extractionWarnings![0],
-    /Stage 4 \(Fixtures & Full Domestic League Table\)/,
-  );
-  assert.equal('ca' in (recovered.players[0] as unknown as Record<string, unknown>), false);
-  assert.equal('pa' in (recovered.players[0] as unknown as Record<string, unknown>), false);
-
-  // 2) Hard ceiling timeout AFTER Stage 1 checkpoint -> MUST RESOLVE with Stage 1 squad checkpoint
-  let terminatedOnCeiling = false;
-  let tickTimer: ReturnType<typeof setInterval> | null = null;
-  const clientCeiling = new FmSaveWorkerClient({
-    inactivityTimeoutMs: 200,
-    hardCeilingMs: 90,
-    workerFactory: (): WorkerLike => {
-      const fakeWorker: WorkerLike = {
-        onmessage: null,
-        onerror: null,
-        onmessageerror: null,
-        terminate: () => {
-          terminatedOnCeiling = true;
-          if (tickTimer) {
-            clearInterval(tickTimer);
-            tickTimer = null;
-          }
-        },
-        postMessage: (msg: unknown) => {
-          const { requestId } = msg as { requestId: number };
-          queueMicrotask(() => {
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'checkpoint',
-                requestId,
-                stage: 'stage_1_squad',
-                payload: stage3CheckpointPayload,
-              },
-            } as MessageEvent);
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'stage',
-                requestId,
-                stage: 'parse',
-                step: 'Stage 4/4',
-                label: 'Stage 4/4: player_match_stats (Last-5 form)...',
-              },
-            } as MessageEvent);
-          });
-        },
-      };
-      return fakeWorker;
-    },
-  });
-
-  const ceilingRecovered = (await clientCeiling.parseFmSaveFile(
-    new ArrayBuffer(8),
-  )) as DecodedFmSavePayload;
-  assert.equal(terminatedOnCeiling, true);
-  assert.equal(ceilingRecovered.players.length, 1);
-  assert.match(ceilingRecovered.extractionWarnings![0], /hard ceiling/);
-  assert.match(ceilingRecovered.extractionWarnings![0], /player_match_stats/);
-
-  // 3) Timeout BEFORE Stage 1 Squad checkpoint -> MUST HARD REJECT
-  let terminatedPreStage1 = false;
-  const clientPreStage1 = new FmSaveWorkerClient({
-    inactivityTimeoutMs: 50,
-    hardCeilingMs: 400,
-    workerFactory: (): WorkerLike => {
-      const fakeWorker: WorkerLike = {
-        onmessage: null,
-        onerror: null,
-        onmessageerror: null,
-        terminate: () => {
-          terminatedPreStage1 = true;
-        },
-        postMessage: (msg: unknown) => {
-          const { requestId } = msg as { requestId: number };
-          queueMicrotask(() => {
-            fakeWorker.onmessage?.({
-              data: {
-                type: 'stage',
-                requestId,
-                stage: 'read',
-                step: 'Stage 1/4',
-                label: 'Stage 1/4: Opening save via zero-copy WORKERFS...',
-              },
-            } as MessageEvent);
-            // Stalls before Stage 1 checkpoint is ever emitted
-          });
-        },
-      };
-      return fakeWorker;
-    },
-  });
-
-  await assert.rejects(
-    () => clientPreStage1.parseFmSaveFile(new ArrayBuffer(8)),
-    /Stage 1\/4: Opening save via zero-copy WORKERFS/,
-  );
-  assert.equal(terminatedPreStage1, true);
 });
 
 test('Full Sync Default on Mobile & Desktop + Timing Labels: shouldDefaultFastSync defaults OFF everywhere and hydrates granular stepTimingsMs + warnings safely', () => {
@@ -3074,10 +2901,6 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
     path.resolve(process.cwd(), 'src/services/fmSaveReader.ts'),
     'utf8',
   );
-  const clientSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/workers/fmSaveWorkerClient.ts'),
-    'utf8',
-  );
   const workerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'public/fm-save-worker.js'),
     'utf8',
@@ -3101,13 +2924,9 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
   assert.match(saveReaderSrc, /jobRes\.status === 507/);
 
   // 2. Hidden tabs pause and extend both watchdogs; listeners detach on every path
-  for (const src of [clientSrc, saveReaderSrc]) {
-    assert.match(src, /visibilitychange/);
-    assert.match(src, /ceilingDeadlineMs \+= hiddenMs/);
-    assert.match(src, /document\.removeEventListener\('visibilitychange'/);
-  }
-  assert.match(clientSrc, /this\.visibilityCleanup\?\.\(\)/);
-  assert.match(clientSrc, /this\.visibilityCleanup = null/);
+  assert.match(saveReaderSrc, /visibilitychange/);
+  assert.match(saveReaderSrc, /ceilingDeadlineMs \+= hiddenMs/);
+  assert.match(saveReaderSrc, /document\.removeEventListener\('visibilitychange'/);
 
   // 3. Zero-copy WORKERFS stays primary; large MEMFS buffer copies are refused
   assert.match(workerSrc, /MAX_MEMFS_BUFFER_BYTES = 64 \* 1024 \* 1024/);

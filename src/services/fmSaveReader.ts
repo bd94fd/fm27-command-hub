@@ -5,14 +5,6 @@ import {
   WORKER_CACHE_BUSTER,
   shouldDefaultFastSync,
 } from '../utils/fmSaveHydrator';
-import {
-  WORKER_INACTIVITY_TIMEOUT_MS,
-  WORKER_HARD_CEILING_MS,
-  formatWorkerTimeoutMessage,
-  isValidSquadCheckpoint,
-  buildCheckpointRecoveryWarning,
-  applyCheckpointRecoveryWarning,
-} from '../workers/fmSaveWorkerClient';
 import { markSaveLoadStage, recordSaveLoadDetails } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
 import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
@@ -28,6 +20,104 @@ import {
 
 export type { FmImportScope, UploadController, UploadPauseReason };
 export { createUploadController };
+
+export const WORKER_INACTIVITY_TIMEOUT_MS = 150_000;
+export const WORKER_HARD_CEILING_MS = 480_000;
+
+export function isValidSquadCheckpoint(payload: unknown): payload is DecodedFmSavePayload {
+  if (!payload || typeof payload !== 'object') return false;
+  const candidate = payload as { players?: unknown };
+  return Array.isArray(candidate.players) && candidate.players.length > 0;
+}
+
+function formatCheckpointStageLabel(stage: string): string {
+  switch (stage) {
+    case 'stage_1_squad':
+      return 'Stage 1 (Club & Squad)';
+    case 'stage_2_club_core':
+      return 'Stage 2 (Finances, Staff, Tactics & Mentoring)';
+    case 'stage_3_club_ops':
+      return 'Stage 3 (Club Ops, Last-5 Form, Contracts & Market Scan)';
+    case 'stage_3_fixtures_league':
+    case 'stage_4_fixtures_league':
+      return 'Stage 4 (Fixtures & Full Domestic League Table)';
+    case 'stage_4_club_ops':
+      return 'Stage 4 (Club Ops, Market Scan & Match xG)';
+    case 'stage_4_player_stats':
+      return 'Stage 4 (Match xG, Player Season Stats & Last-5 Form)';
+    default:
+      return stage || 'Squad Checkpoint';
+  }
+}
+
+export function buildCheckpointRecoveryWarning(
+  reason: 'inactivity' | 'ceiling' | 'error',
+  stalledStageLabel: string,
+  elapsedSec: number,
+  checkpointStage: string,
+  limitSec?: number,
+): string {
+  const safeElapsed = Math.max(0, Number(elapsedSec.toFixed(1)));
+  const checkpointDesc = formatCheckpointStageLabel(checkpointStage);
+  if (reason === 'inactivity') {
+    const cap = limitSec ?? Math.round(WORKER_INACTIVITY_TIMEOUT_MS / 1000);
+    return `Checkpoint recovery (${checkpointDesc}): "${stalledStageLabel}" stalled for ${cap}s at ${safeElapsed}s total — terminated stuck worker and preserved decoded squad & earlier stages.`;
+  }
+  if (reason === 'ceiling') {
+    const cap = limitSec ?? Math.round(WORKER_HARD_CEILING_MS / 1000);
+    return `Checkpoint recovery (${checkpointDesc}): "${stalledStageLabel}" hit the ${cap}s hard ceiling at ${safeElapsed}s total — terminated stuck worker and preserved decoded squad & earlier stages.`;
+  }
+  return `Checkpoint recovery (${checkpointDesc}): "${stalledStageLabel}" failed at ${safeElapsed}s total — preserved decoded squad & earlier stages.`;
+}
+
+export function applyCheckpointRecoveryWarning<T extends DecodedFmSavePayload>(
+  checkpointPayload: T,
+  warning: string,
+  totalElapsedMs?: number,
+): T {
+  const cloned = { ...(checkpointPayload as unknown as Record<string, unknown>) };
+  const existingExtraction = Array.isArray(cloned.extractionWarnings)
+    ? [...(cloned.extractionWarnings as string[])]
+    : [];
+  if (!existingExtraction.includes(warning)) {
+    existingExtraction.push(warning);
+  }
+  cloned.extractionWarnings = existingExtraction;
+
+  if ('warnings' in cloned || 'players' in cloned) {
+    const existingWarnings = Array.isArray(cloned.warnings)
+      ? [...(cloned.warnings as string[])]
+      : [];
+    if (!existingWarnings.includes(warning)) {
+      existingWarnings.push(warning);
+    }
+    cloned.warnings = existingWarnings;
+  }
+
+  if (typeof totalElapsedMs === 'number' && Number.isFinite(totalElapsedMs)) {
+    const existingTimings =
+      cloned.stepTimingsMs && typeof cloned.stepTimingsMs === 'object'
+        ? { ...(cloned.stepTimingsMs as Record<string, number>) }
+        : {};
+    existingTimings.totalDecodeMs = Math.max(0, Math.round(totalElapsedMs));
+    cloned.stepTimingsMs = existingTimings;
+  }
+
+  return cloned as unknown as T;
+}
+
+export function formatWorkerTimeoutMessage(
+  kind: 'inactivity' | 'ceiling',
+  lastStageLabel: string,
+  elapsedSec: number,
+  limitSec: number,
+): string {
+  const safeElapsed = Math.max(0, Math.round(elapsedSec));
+  if (kind === 'inactivity') {
+    return `Save decoding stalled for ${limitSec}s with no progress during "${lastStageLabel}" (total elapsed: ${safeElapsed}s). You can enable "Fast Sync (Quick Preview)" next to the .fm file picker for very large saves.`;
+  }
+  return `Save decoding exceeded the ${limitSec}s hard ceiling during "${lastStageLabel}" (total elapsed: ${safeElapsed}s). You can enable "Fast Sync (Quick Preview)" next to the .fm file picker to decode squad, attributes, league table, fixtures, finances, and staff in seconds.`;
+}
 
 export interface FmSaveProgressStage {
   stage: 'boot' | 'install' | 'read' | 'parse';

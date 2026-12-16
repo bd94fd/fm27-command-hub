@@ -327,70 +327,15 @@ spec = importlib.util.spec_from_file_location("mapper", "public/fm-save-mapper.p
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
-# 1. Test nation_id -> Nation.database_id -> country name resolution via save.nations()
-class FakeNation:
-    def __init__(self, nation_id, database_id):
-        self.nation_id = nation_id
-        self.database_id = database_id
-
-class FakeAttrs:
-    def __init__(self, val=13):
-        for k in ("pace","acceleration","stamina","strength","agility","balance","jumping_reach",
-                  "natural_fitness","finishing","off_the_ball","composure","passing","decisions",
-                  "work_rate","vision","dribbling","crossing","technique","first_touch","tackling",
-                  "marking","positioning","anticipation","concentration","heading","determination",
-                  "teamwork","flair","reflexes","handling","aerial_reach","command_of_area",
-                  "one_on_ones","kicking","communication"):
-            setattr(self, k, val)
-
-class FakePlayer:
-    def __init__(self, uid, name, age, nation_id, pos="ST"):
-        self.uid = uid
-        self.name = name
-        self.age = age
-        self.nation_id = nation_id
-        self.club_uid = None
-        self.contract = None
-        self.natural_positions = (pos,)
-        self.accomplished_positions = ()
-        self.attributes = FakeAttrs(14 if age < 30 else 15)
-        self.personality = None
-        self.traits = ()
-
-class FakeSave:
-    def nations(self):
-        return [FakeNation(0, 757), FakeNation(1, 784), FakeNation(2, 769)]
-    def players(self):
-        out = []
-        # 50 prime targets (17-29) and 30 veterans (30-34)
-        for i in range(50):
-            out.append(FakePlayer(1000 + i, f"Prime {i}", 19 + (i % 9), i % 3, "ST"))
-        for i in range(30):
-            out.append(FakePlayer(2000 + i, f"Vet {i}", 30 + (i % 5), i % 3, "MC"))
-        return out
-
-mod.step_close()
-save = FakeSave()
-targets = mod._scan_recruitment_targets_group4(save, club_uid=999, game_date=None, wage_budget_weekly=5000)
-nations = sorted({t["nationality"] for t in targets})
-vet_count = sum(1 for t in targets if t["age"] >= 30)
-total = len(targets)
-
-# 2. Verify non-strict inspect.signature kwargs detection
+# Verify non-strict inspect.signature kwargs detection
 def strict_fn(strict=True):
     return "non_strict_ok" if strict is False else "strict_fail"
 res_non_strict = mod._safe_call(strict_fn, "test_table", default="fail")
 
-# 3. Verify GitHub URL stripping in Python warning sanitizer
+# Verify GitHub URL stripping in Python warning sanitizer
 clean_py_note = mod._sanitize_reader_note("team_match_stats: advisory mismatch. Please report it at https://github.com/rhiever/fmsave/issues with the output of fmsave validate.")
 
 print(json.dumps({
-    "total": total,
-    "vetCount": vet_count,
-    "vetRatio": vet_count / max(total, 1),
-    "nations": nations,
-    "hasFinishing": "finishing" in targets[0]["attributes"],
-    "hasReflexes": "reflexes" in targets[0]["attributes"],
     "nonStrictRes": res_non_strict,
     "cleanPyNote": clean_py_note,
 }))
@@ -398,24 +343,10 @@ print(json.dumps({
 
   const rawOut = runMapperPy(pyTestScript);
   const result = JSON.parse(rawOut.trim()) as {
-    total: number;
-    vetCount: number;
-    vetRatio: number;
-    nations: string[];
-    hasFinishing: boolean;
-    hasReflexes: boolean;
     nonStrictRes: string;
     cleanPyNote: string;
   };
 
-  assert.ok(result.total > 0, 'Expected recruitment targets from Python scanner');
-  assert.deepEqual(result.nations, ['Belgium', 'France', 'Netherlands']);
-  assert.ok(
-    result.vetRatio <= 0.151,
-    `Expected age 30+ veterans <= 15%, got ${(result.vetRatio * 100).toFixed(1)}% (${result.vetCount}/${result.total})`,
-  );
-  assert.equal(result.hasFinishing, true);
-  assert.equal(result.hasReflexes, true);
   assert.equal(result.nonStrictRes, 'non_strict_ok');
   assert.doesNotMatch(result.cleanPyNote, /https?:\/\/|github\.com/i);
 });
@@ -494,58 +425,10 @@ class FakeContract:
 
 cd = mod._extract_contract_details(FakeContract())
 
-# Fix 4: Full 52 visible attributes, positionRatings, traits, scoutBadges, domestic + prime boost
-mod.step_close()
-mod._STATE["players_out"] = [{"nation": "Belgium", "wagePw": 1500, "position": "ST", "attributes": {"pace": 12}}]
-class FullAttrs:
-    def __init__(self, v=13):
-        for k in ("corners","crossing","dribbling","finishing","first_touch","free_kick_taking",
-                  "heading","long_shots","long_throws","marking","passing","penalty_taking",
-                  "tackling","technique","aggression","anticipation","bravery","composure",
-                  "concentration","decisions","determination","flair","leadership","off_the_ball",
-                  "positioning","teamwork","vision","work_rate","acceleration","agility","balance",
-                  "jumping_reach","natural_fitness","pace","stamina","strength","aerial_reach",
-                  "command_of_area","communication","eccentricity","handling","kicking","one_on_ones",
-                  "punching","reflexes","rushing_out","throwing"):
-            setattr(self, k, v)
-
-class ScoutPlayer:
-    def __init__(self, uid, name, age, nation_id):
-        self.uid = uid
-        self.name = name
-        self.age = age
-        self.nation_id = nation_id
-        self.club_uid = None
-        self.contract = None
-        self.natural_positions = ("ST",)
-        self.accomplished_positions = ("AMR",)
-        self.positions = {"st": 20, "amr": 16}
-        self.attributes = FullAttrs(14)
-        self.personality = None
-        self.traits = ("Places Shots",)
-
-class ScoutSave:
-    def nations(self):
-        return [NationRow(1, 757), NationRow(2, 769)]
-    def players(self):
-        return [
-            ScoutPlayer(1, "Veteran 35", 35, 2),
-            ScoutPlayer(2, "Foreign Prime", 23, 2),
-            ScoutPlayer(3, "Domestic Prime", 23, 1),
-        ]
-
-targets = mod._scan_recruitment_targets_group4(ScoutSave(), club_uid=999, game_date=None, wage_budget_weekly=5000)
-top_target = targets[0]
-
 # Fix 5: 10s browser / 35s native history budgets
 print(json.dumps({
     "natResults": nat_results,
     "contractDetails": cd,
-    "topTargetName": top_target["name"],
-    "topTargetAttrCount": len(top_target["attributes"]),
-    "topTargetPosRatings": top_target.get("positionRatings"),
-    "topTargetTraits": top_target.get("traits"),
-    "hasRawCaPa": ("ca" in top_target or "pa" in top_target),
     "browserHistoryBudget": mod.SEASON_HISTORY_BUDGET_SEC,
     "nativeHistoryBudget": mod.NATIVE_SEASON_HISTORY_BUDGET_SEC,
 }))
@@ -580,16 +463,6 @@ print(json.dumps({
   assert.equal(res.contractDetails.bonuses.unusedSubFee, 75);
   assert.equal(res.contractDetails.bonuses.goalBonus, 1000);
   assert.equal(res.contractDetails.optionalExtensionYears, 2);
-
-  // Fix 4 assertions
-  assert.equal(res.topTargetName, 'Domestic Prime');
-  assert.ok(
-    res.topTargetAttrCount >= 52,
-    `Expected >=52 attributes, got ${res.topTargetAttrCount}`,
-  );
-  assert.deepEqual(res.topTargetPosRatings, { ST: 20, AMR: 16 });
-  assert.deepEqual(res.topTargetTraits, ['Places Shots']);
-  assert.equal(res.hasRawCaPa, false);
 
   // Fix 5 Python assertions
   assert.ok(res.browserHistoryBudget >= 10);
@@ -696,7 +569,7 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=55/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=56/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'

@@ -5,9 +5,13 @@ import { normalizeTacticPositionToPlannerCode } from './squadPlannerHelper';
 import {
   decodeRoleFromDictionary,
   Fm27BinaryDictionary,
+  getSlotPositionBucket,
   loadFm27BinaryDictionary,
+  type SlotPositionBucket,
   upsertRoleDictionaryMapping,
 } from './fm27BinaryDictionary';
+
+export { getSlotPositionBucket, type SlotPositionBucket };
 import { decodeFm27RoleFromBinary } from './fm27NativeBinaryDecoder';
 
 export type TacticRoleResolutionSource =
@@ -144,24 +148,6 @@ export function clearTacticRoleOverrides(tacticKey?: string): StoredTacticRoleOv
     }
   }
   return current;
-}
-
-export type SlotPositionBucket =
-  'GK' | 'DC' | 'FB' | 'WB' | 'DM' | 'MC' | 'WM' | 'W' | 'AMC' | 'ST';
-
-export function getSlotPositionBucket(positionCode: string | null | undefined): SlotPositionBucket {
-  const code = normalizeTacticPositionToPlannerCode(positionCode);
-  if (code === 'GK') return 'GK';
-  if (code === 'DC' || code === 'DCR' || code === 'DCL' || code === 'SW') return 'DC';
-  if (code === 'DR' || code === 'DL') return 'FB';
-  if (code === 'WBR' || code === 'WBL') return 'WB';
-  if (code === 'DM' || code === 'DMR' || code === 'DML') return 'DM';
-  if (code === 'MC' || code === 'MCR' || code === 'MCL') return 'MC';
-  if (code === 'MR' || code === 'ML') return 'WM';
-  if (code === 'AMR' || code === 'AML') return 'W';
-  if (code === 'AMC' || code === 'AMCR' || code === 'AMCL') return 'AMC';
-  if (code === 'STC' || code === 'STCR' || code === 'STCL') return 'ST';
-  return 'MC';
 }
 
 const BUCKET_TO_FM27_GROUP: Record<SlotPositionBucket, string> = {
