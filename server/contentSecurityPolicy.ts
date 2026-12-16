@@ -26,6 +26,7 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
         "'self'",
         "'wasm-unsafe-eval'",
         'https://cdn.jsdelivr.net/pyodide/',
+        'https://us-assets.i.posthog.com',
         'https://eu-assets.i.posthog.com',
       ],
       'worker-src': ["'self'", 'blob:'],
@@ -36,8 +37,10 @@ export function buildContentSecurityPolicy(nodeEnv: string): ContentSecurityPoli
         'https://pypi.org',
         'https://files.pythonhosted.org',
         'https://*.sentry.io',
-        // PostHog (EU cloud): event ingestion + lazy-loaded recorder/surveys assets.
+        // PostHog (US & EU clouds): event ingestion + lazy-loaded recorder/surveys/remote-config assets.
+        'https://us.i.posthog.com',
         'https://eu.i.posthog.com',
+        'https://us-assets.i.posthog.com',
         'https://eu-assets.i.posthog.com',
       ],
       // React inline styles and the theme switcher write style attributes.
