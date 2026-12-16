@@ -6,6 +6,7 @@ import {
   DECODED_CACHE_SCHEMA_VERSION,
   getCachedDecodedSavePayload,
   isDecodedCacheSyncModeCompatible,
+  isPartialDecodedCheckpoint,
   listSaveHistoryPoints,
   putCachedDecodedSavePayload,
   putSaveHistoryPoint,
@@ -222,4 +223,71 @@ test('cache key uses the decoded payload mode, not the requested mode', () => {
   assert.equal(isDecodedCacheSyncModeCompatible(false, false), true);
   assert.equal(isDecodedCacheSyncModeCompatible(true, false), false);
   assert.equal(isDecodedCacheSyncModeCompatible(false, true), false);
+});
+
+test('R266: isPartialDecodedCheckpoint detects non-empty checkpointStage values and ignores blank or missing stages', () => {
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: 'stage_1_squad' }), true);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: 'stage_2_club_core' }), true);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: 'stage_3_club_ops' }), true);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: 'stage_4_league' }), true);
+
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: '' }), false);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: '   ' }), false);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: undefined }), false);
+  assert.equal(isPartialDecodedCheckpoint({ checkpointStage: 123 }), false);
+  assert.equal(isPartialDecodedCheckpoint({}), false);
+  assert.equal(isPartialDecodedCheckpoint(null), false);
+  assert.equal(isPartialDecodedCheckpoint(undefined), false);
+  assert.equal(isPartialDecodedCheckpoint([]), false);
+});
+
+test('R266: decoded payload cache rejects partial checkpoints on write and treats pre-existing poisoned entries as misses', async () => {
+  const stores = new Map<string, Map<string, unknown>>([[SAVE_CACHE_STORE, new Map()]]);
+  const restore = installIndexedDbMock(stores);
+  try {
+    const fingerprint = 'r16:250:partial123';
+    const partialPayload = {
+      meta: { clubName: 'Partial United' },
+      players: [],
+      checkpointStage: 'stage_1_squad',
+    };
+
+    assert.equal(
+      await putCachedDecodedSavePayload(fingerprint, 'club_and_division', false, partialPayload),
+      false,
+      'Partial checkpoint payloads must not be written to SAVE_CACHE_STORE',
+    );
+    assert.equal(stores.get(SAVE_CACHE_STORE)?.size, 0);
+
+    // Simulate a pre-existing poisoned entry stored before this fix.
+    const cacheKey = buildFingerprintSaveCacheKey(fingerprint, 'club_and_division', false);
+    stores.get(SAVE_CACHE_STORE)?.set(cacheKey, {
+      key: cacheKey,
+      payload: partialPayload,
+      cachedAt: '2026-12-01T10:00:00.000Z',
+    });
+
+    assert.equal(
+      await getCachedDecodedSavePayload(fingerprint, 'club_and_division', false),
+      null,
+      'Pre-existing poisoned checkpoint entries must behave as cache misses',
+    );
+
+    // A whitespace-only checkpointStage is treated as complete and overwrites the poisoned entry.
+    const completePayload = {
+      meta: { clubName: 'Complete United' },
+      players: [],
+      checkpointStage: '   ',
+    };
+    assert.equal(
+      await putCachedDecodedSavePayload(fingerprint, 'club_and_division', false, completePayload),
+      true,
+    );
+    assert.deepEqual(
+      await getCachedDecodedSavePayload(fingerprint, 'club_and_division', false),
+      completePayload,
+    );
+  } finally {
+    restore();
+  }
 });

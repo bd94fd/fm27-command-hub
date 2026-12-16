@@ -183,3 +183,52 @@ test('the Hub validates both final and checkpoint payloads before hydration', ()
   assert.match(src, /assertValidDecodedFmSavePayload\(/);
   assert.match(src, /mode: 'checkpoint'/);
 });
+
+test('R266: allowPartialCheckpoint defaults to true, rejects non-empty checkpointStage when false, and validates type', () => {
+  const partial = {
+    ...validPayload(),
+    checkpointStage: 'stage_1_squad',
+  };
+
+  // Default (allowPartialCheckpoint = true) and checkpoint mode accept partial snapshots for live recovery.
+  assert.equal(assertValidDecodedFmSavePayload(partial), partial);
+  assert.equal(assertValidDecodedFmSavePayload(partial, { mode: 'checkpoint' }), partial);
+  assert.equal(isValidDecodedFmSavePayload(partial), true);
+
+  // Strict mode rejects non-empty checkpointStage values with path 'checkpointStage'.
+  for (const stage of [
+    'stage_1_squad',
+    'stage_2_club_core',
+    'stage_3_club_ops',
+    'stage_4_league',
+  ]) {
+    const staged = { ...validPayload(), checkpointStage: stage };
+    assert.throws(
+      () => assertValidDecodedFmSavePayload(staged, { allowPartialCheckpoint: false }),
+      (error: unknown) =>
+        error instanceof FmSaveValidationError &&
+        error.issues.some((issue) => issue.path === 'checkpointStage'),
+    );
+    assert.equal(isValidDecodedFmSavePayload(staged, { allowPartialCheckpoint: false }), false);
+  }
+
+  // Undefined or whitespace-only checkpointStage is treated as complete even in strict mode.
+  const blankStage = { ...validPayload(), checkpointStage: '   ' };
+  assert.equal(
+    assertValidDecodedFmSavePayload(blankStage, { allowPartialCheckpoint: false }),
+    blankStage,
+  );
+  assert.equal(
+    isValidDecodedFmSavePayload(validPayload(), { allowPartialCheckpoint: false }),
+    true,
+  );
+
+  // Non-string checkpointStage fails optional collection validation regardless of allowPartialCheckpoint.
+  const invalidStageType = { ...validPayload(), checkpointStage: 123 as unknown as string };
+  assert.throws(
+    () => assertValidDecodedFmSavePayload(invalidStageType),
+    (error: unknown) =>
+      error instanceof FmSaveValidationError &&
+      error.issues.some((issue) => issue.path === 'checkpointStage'),
+  );
+});
