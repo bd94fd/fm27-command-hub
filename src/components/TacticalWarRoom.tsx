@@ -433,7 +433,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     !includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   First Team ({firstTeamPlayers.length})
@@ -444,7 +444,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   All ({players.length})
@@ -469,8 +469,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 onClick={() => setCompanionMode((v) => !v)}
                 className={`inline-flex items-center gap-1.5 min-h-[36px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
                   companionMode
-                    ? 'bg-emerald-500 text-slate-950 border-white shadow-md'
-                    : 'bg-slate-950 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                    ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
+                    : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
                 }`}
               >
                 <Smartphone className="w-3.5 h-3.5" />
@@ -508,26 +508,26 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   const nextComp =
                     hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
                   return (
-                    <div className="p-2.5 sm:p-3.5 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2">
+                    <div className="p-2.5 sm:p-3.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-slate-900/70 space-y-2">
                       <button
                         type="button"
                         onClick={() => setShowMobileSuspensions((prev) => !prev)}
                         aria-expanded={showMobileSuspensions}
-                        className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-300 cursor-pointer"
+                        className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
                       >
                         <span className="flex items-center gap-1.5 truncate">
-                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                           <span className="truncate">
                             {combinedSuspensions.length} Active Suspension
                             {combinedSuspensions.length === 1 ? '' : 's'}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-micro text-amber-200">
+                        <span className="shrink-0 font-mono text-micro text-amber-800 dark:text-amber-200">
                           {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
                         </span>
                       </button>
-                      <div className="hidden md:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div className="hidden md:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                        <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                         <span>Active Suspensions ({combinedSuspensions.length})</span>
                       </div>
                       <div
@@ -544,21 +544,25 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                               key={`${ban.playerUid}-${ban.competitionName}-${idx}`}
                               className={`rounded-lg border px-2.5 py-1 text-xs ${
                                 appliesNext
-                                  ? 'border-rose-500/45 bg-rose-950/40 text-rose-200'
-                                  : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                                  ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/45 dark:bg-rose-950/40 dark:text-rose-200'
+                                  : 'border-amber-300 bg-amber-100/70 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200'
                               }`}
                             >
-                              <strong className="text-white">{ban.playerName}</strong>{' '}
+                              <strong className="text-slate-950 dark:text-white">
+                                {ban.playerName}
+                              </strong>{' '}
                               <span
                                 className={`font-mono font-bold ${
-                                  appliesNext ? 'text-rose-300' : 'text-amber-300'
+                                  appliesNext
+                                    ? 'text-rose-700 dark:text-rose-300'
+                                    : 'text-amber-800 dark:text-amber-300'
                                 }`}
                               >
                                 ({ban.matchesRemaining}m)
                               </span>{' '}
                               · {ban.competitionName}{' '}
                               {!appliesNext && (
-                                <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-200">
+                                <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-900 dark:text-amber-200">
                                   {ban.scope === 'cup'
                                     ? 'Cup Ban Only — Eligible Next Match'
                                     : 'Other-Comp Ban — Eligible Next Match'}
@@ -747,7 +751,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               </div>
 
               {competitionRules?.matchdaySubsLimit && (
-                <div className="px-4 py-2.5 rounded-xl border border-sky-500/30 bg-sky-950/20 text-xs text-sky-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-2.5 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 text-xs text-sky-900 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>Competition Rule:</strong> Max {competitionRules.matchdaySubsLimit}{' '}
                     matchday substitutions
@@ -755,7 +759,9 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       ? ` · ${competitionRules.fixturesPerClub}-match season`
                       : ''}
                   </span>
-                  <span className="font-mono text-micro text-sky-300">Save Date: {saveDate}</span>
+                  <span className="font-mono text-micro text-sky-700 dark:text-sky-300">
+                    Save Date: {saveDate}
+                  </span>
                 </div>
               )}
             </>

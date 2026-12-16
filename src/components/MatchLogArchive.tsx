@@ -561,25 +561,30 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     id: 'league' as const,
                     label: 'League',
                     rec: seasonScopeBreakdown.league,
-                    activeCls: 'border-emerald-500/60 bg-emerald-950/35',
-                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-emerald-500/35',
-                    accent: 'text-emerald-300',
+                    activeCls:
+                      'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
+                    idleCls:
+                      'border-slate-200 bg-white hover:border-emerald-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-emerald-500/35',
+                    accent: 'text-emerald-700 dark:text-emerald-300',
                   },
                   {
                     id: 'cup' as const,
                     label: 'Cup',
                     rec: seasonScopeBreakdown.cup,
-                    activeCls: 'border-sky-500/60 bg-sky-950/35',
-                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-sky-500/35',
-                    accent: 'text-sky-300',
+                    activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
+                    idleCls:
+                      'border-slate-200 bg-white hover:border-sky-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-sky-500/35',
+                    accent: 'text-sky-700 dark:text-sky-300',
                   },
                   {
                     id: 'friendly' as const,
                     label: 'Friendlies',
                     rec: seasonScopeBreakdown.friendly,
-                    activeCls: 'border-amber-500/60 bg-amber-950/25',
-                    idleCls: 'border-slate-800 bg-slate-950/60 hover:border-amber-500/35',
-                    accent: 'text-amber-300',
+                    activeCls:
+                      'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
+                    idleCls:
+                      'border-slate-200 bg-white hover:border-amber-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-amber-500/35',
+                    accent: 'text-amber-700 dark:text-amber-300',
                   },
                 ] as const
               ).map((card) => {
@@ -597,19 +602,19 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   >
                     <div className="flex items-center justify-between gap-1 type-label">
                       <span className={`truncate ${card.accent}`}>{card.label}</span>
-                      <span className="font-mono text-sm font-bold text-slate-200 shrink-0">
+                      <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-200 shrink-0">
                         {card.rec.played}
                       </span>
                     </div>
                     {card.rec.played === 0 ? (
-                      <div className="mt-1 text-xs text-slate-400">0 GP</div>
+                      <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">0 GP</div>
                     ) : (
                       <div className="mt-1 flex items-baseline justify-between gap-1 sm:gap-2 font-mono tabular-nums text-xs sm:text-sm">
-                        <span className="text-white font-semibold">
+                        <span className="text-slate-900 dark:text-white font-semibold">
                           {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
                           {card.rec.goalsAgainst})
                         </span>
-                        <span className="type-meta text-slate-300">
+                        <span className="type-meta text-slate-600 dark:text-slate-300">
                           {card.rec.xgDiff !== null
                             ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
                             : 'No xG'}
@@ -627,24 +632,22 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 <KpiTile
                   label="Record & Pace"
                   value={`${wins}W-${draws}D-${losses}L`}
-                  valueClassName="text-white"
                   sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
-                  sublabelClassName="font-mono tabular-nums text-emerald-300"
+                  sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
                 />
                 <KpiTile
                   label="Goals & Shutouts"
                   value={
                     <>
                       {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                      <span className="text-sm font-semibold text-slate-400">
+                      <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                         ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
                         {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
                       </span>
                     </>
                   }
-                  valueClassName="text-white"
                   sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
-                  sublabelClassName="font-mono tabular-nums text-sky-300"
+                  sublabelClassName="font-mono tabular-nums text-sky-700 dark:text-sky-300"
                 />
                 <KpiTile
                   label="xG & Finishing"
@@ -653,7 +656,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
                       : '--'
                   }
-                  valueClassName={filteredXgStats.count > 0 ? 'text-white' : 'text-slate-400'}
+                  valueClassName={
+                    filteredXgStats.count > 0 ? undefined : 'text-slate-500 dark:text-slate-400'
+                  }
                   sublabel={
                     filteredXgStats.count > 0
                       ? `xGD ${filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0 ? '+' : ''}${(filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst).toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
@@ -663,18 +668,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     filteredXgStats.count > 0
                       ? `font-mono tabular-nums ${
                           filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst >= 0
-                            ? 'text-emerald-300'
-                            : 'text-rose-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-rose-700 dark:text-rose-300'
                         }`
-                      : 'text-slate-400'
+                      : 'text-slate-500 dark:text-slate-400'
                   }
                 />
                 <KpiTile
                   label="Home vs Away"
                   value={`H: ${filteredXgStats.homeRecord}`}
-                  valueClassName="text-white"
                   sublabel={`A: ${filteredXgStats.awayRecord}`}
-                  sublabelClassName="font-mono tabular-nums text-slate-300"
+                  sublabelClassName="font-mono tabular-nums text-slate-600 dark:text-slate-300"
                 />
               </KpiStrip>
             )}
@@ -832,8 +836,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             onClick={() => setChronicleScope(opt.id)}
                             className={`inline-flex items-center justify-center min-h-[36px] desktop-shell:min-h-[26px] px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-200'
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                             }`}
                           >
                             {opt.label}
@@ -851,7 +855,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             <span className="font-mono font-semibold text-slate-900 dark:text-white">
                               {s.seasonLabel}
                             </span>
-                            <span className="font-mono tabular-nums type-meta text-slate-400">
+                            <span className="font-mono tabular-nums type-meta text-slate-500 dark:text-slate-400">
                               ({s.played} GP)
                             </span>
                             <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">

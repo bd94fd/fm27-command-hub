@@ -623,3 +623,77 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
   walk('src/components');
   assert.deepEqual(violations, []);
 });
+
+test('R237 light-mode contrast: six migrated views avoid KpiTile text-white overrides and unpaired dark-only utilities', () => {
+  const migratedViews = [
+    'src/components/MatchLogArchive.tsx',
+    'src/components/analyst/AnalystComposer.tsx',
+    'src/components/AutoSyncWorkspace.tsx',
+    'src/components/TacticalWarRoom.tsx',
+    'src/components/MatchPrepCard.tsx',
+    'src/components/squad/SquadProgressionView.tsx',
+  ];
+
+  // 1. No KpiTile valueClassName="text-white" (or ternary 'text-white') overrides
+  const kpiWhiteOffenders: string[] = [];
+  for (const rel of migratedViews) {
+    const src = read(rel);
+    if (/valueClassName\s*=\s*(?:"[^"]*\btext-white\b|\{[^}]*\btext-white\b)/.test(src)) {
+      kpiWhiteOffenders.push(rel);
+    }
+  }
+  assert.deepEqual(
+    kpiWhiteOffenders,
+    [],
+    'KpiTile must inherit light-safe text-slate-900 dark:text-white instead of forcing text-white',
+  );
+
+  // 2. No unpaired dark-only surfaces, pale semantic ink, or hover:text-slate-200 in the six views
+  const darkOnlySurface =
+    /(?:^|\s)bg-(?:slate-9[05]0|slate-800|(?:emerald|sky|amber|rose)-950)(?:\/\d+)?(?:\s|$)/;
+  const darkOnlyPaleInk =
+    /(?:^|\s)text-(?:(?:emerald|rose)-[23]00|(?:sky|amber)-[123]00|indigo-300)(?:\/\d+)?(?:\s|$)/;
+  const darkOnlyHover = /(?:^|\s)hover:text-slate-200(?:\s|$)/;
+
+  const offenders: string[] = [];
+  for (const rel of migratedViews) {
+    const src = read(rel);
+    const literals = src.matchAll(/(?:className\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\}))|'([^']*)'/g);
+    for (const m of literals) {
+      const cls = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+      if (!cls) continue;
+      if (darkOnlySurface.test(cls)) {
+        offenders.push(`${rel} [unpaired dark bg]: ${cls.slice(0, 120)}`);
+      }
+      if (darkOnlyPaleInk.test(cls)) {
+        offenders.push(`${rel} [unpaired pale ink]: ${cls.slice(0, 120)}`);
+      }
+      if (darkOnlyHover.test(cls)) {
+        offenders.push(`${rel} [unpaired hover:text-slate-200]: ${cls.slice(0, 120)}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    'Migrated views must pair dark-mode backgrounds, pale semantic ink, and hover states with light-mode counterparts',
+  );
+
+  // 3. Canonical statusTokens adoption in AnalystComposer, AutoSyncWorkspace, and SquadProgressionView
+  assert.match(
+    read('src/components/analyst/AnalystComposer.tsx'),
+    /getStatusTextClass\('warning'\)/,
+  );
+  assert.match(
+    read('src/components/AutoSyncWorkspace.tsx'),
+    /STATUS_TONE_CLASSES\.critical\.interactiveBadge/,
+  );
+  assert.match(
+    read('src/components/AutoSyncWorkspace.tsx'),
+    /STATUS_TONE_CLASSES\.positive\.badge/,
+  );
+  assert.match(
+    read('src/components/squad/SquadProgressionView.tsx'),
+    /STATUS_TONE_CLASSES\.warning\.badge/,
+  );
+});
