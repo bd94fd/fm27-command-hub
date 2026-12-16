@@ -486,4 +486,426 @@ describe('offlineBriefingEngine', () => {
       assert.ok(res.followUpQuestions.length > 0);
     }
   });
+
+  it('R287: classifies shortlist, staff, and named player intents without false positives on generic words', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK' }),
+      makePlayer({ id: 'st-1', name: 'Mbey Epolo', position: 'ST' }),
+      makePlayer({ id: 'mc-1', name: 'Kévin De Bruyne', position: 'MC' }),
+    ];
+
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'Which shortlisted midfielders have high stamina?',
+        null,
+        players,
+      ),
+      'shortlist_and_recruitment',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Review my backroom coaching staff and physios', null, players),
+      'staff_review',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Evaluate Mbey Epolo this season', null, players),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('How is Epolo performing?', null, players),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Should we renew Kevin De Bruyne?', null, players),
+      'player_evaluation',
+    );
+    // Stopword safety: "keeper" alone must not trigger player_evaluation for "Jan Keeper"
+    assert.equal(
+      classifyOfflineBriefingIntent('Who should start as goalkeeper?', null, players),
+      'tactics_and_xi',
+    );
+  });
+
+  it('R287: routes corners, contracts, shortlist, staff, and named player queries to distinct tailored briefings with FM27 in-game clicks only', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        ability: 3.5,
+        potential: 3.5,
+        contractExpiryMonths: 4,
+        wagePw: 1100,
+      }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Mbey Epolo',
+        position: 'ST',
+        apps: '18',
+        minutes: 1520,
+        goals: 11,
+        xG: 8.6,
+        assists: 4,
+        xA: 2.9,
+        rating: 7.42,
+        ability: 4.0,
+        potential: 4.5,
+        wagePw: 1450,
+        expires: '2027-06-30',
+        contractExpiryMonths: 5,
+        positionRatings: { ST: 20, AML: 15 },
+        isCaptain: true,
+        attributes: {
+          pace: 16,
+          acceleration: 16,
+          stamina: 15,
+          jumpingReach: 13,
+          heading: 12,
+          corners: 9,
+          crossing: 11,
+          technique: 13,
+          passing: 12,
+          finishing: 15,
+          tackling: 8,
+          decisions: 13,
+          workRate: 14,
+          offTheBall: 15,
+        },
+      }),
+      makePlayer({
+        id: 'dc-1',
+        name: 'Koen Aerial',
+        position: 'DC',
+        ability: 3.8,
+        preferredFoot: 'Right',
+        attributes: {
+          pace: 12,
+          acceleration: 12,
+          stamina: 14,
+          jumpingReach: 17,
+          heading: 16,
+          corners: 8,
+          crossing: 9,
+          technique: 10,
+          passing: 11,
+          finishing: 7,
+          tackling: 15,
+          firstTouch: 11,
+          decisions: 14,
+          workRate: 13,
+          offTheBall: 10,
+        },
+      }),
+      makePlayer({
+        id: 'dl-1',
+        name: 'Lukas Leftfoot',
+        position: 'DL',
+        ability: 3.5,
+        preferredFoot: 'Left',
+        leftFoot: 20,
+        rightFoot: 8,
+        attributes: {
+          pace: 15,
+          acceleration: 15,
+          stamina: 15,
+          jumpingReach: 10,
+          heading: 9,
+          corners: 15,
+          crossing: 15,
+          technique: 14,
+          passing: 13,
+          finishing: 8,
+          tackling: 13,
+          decisions: 13,
+          workRate: 14,
+        },
+      }),
+      makePlayer({
+        id: 'dr-1',
+        name: 'Bram Recovery',
+        position: 'DR',
+        ability: 3.5,
+        preferredFoot: 'Right',
+        attributes: {
+          pace: 17,
+          acceleration: 16,
+          stamina: 15,
+          jumpingReach: 10,
+          heading: 10,
+          corners: 14,
+          crossing: 14,
+          technique: 13,
+          passing: 13,
+          finishing: 8,
+          tackling: 15,
+          decisions: 14,
+          workRate: 14,
+        },
+      }),
+    ];
+
+    const trackedTargets = [
+      {
+        uid: 1001,
+        name: 'Niels Engine',
+        primaryPosition: 'MC',
+        secondaryPositions: ['DM'],
+        age: 22,
+        nationality: 'BEL',
+        currentClub: 'Deinze',
+        isFreeAgent: true,
+        currentWagePw: 550,
+        demandedWageEur: 550,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Professional',
+        attributes: {
+          pace: 14,
+          stamina: 17,
+          passing: 14,
+          workRate: 16,
+          tackling: 13,
+          decisions: 14,
+          jumpingReach: 11,
+          finishing: 10,
+        },
+      },
+      {
+        uid: 1002,
+        name: 'Expensive Star',
+        primaryPosition: 'MC',
+        secondaryPositions: [],
+        age: 25,
+        nationality: 'FRA',
+        currentClub: 'Club Brugge',
+        isFreeAgent: false,
+        currentWagePw: 12000,
+        demandedWageEur: 12000,
+        transferValue: 2500000,
+        expires: '2029-06-30',
+        contractExpiryMonths: 28,
+        personality: 'Driven',
+        attributes: {
+          pace: 15,
+          stamina: 18,
+          passing: 16,
+          workRate: 15,
+          tackling: 14,
+          decisions: 15,
+          jumpingReach: 12,
+          finishing: 13,
+        },
+      },
+    ];
+
+    const recruitmentCases = [
+      {
+        id: 'rc-1',
+        playerName: 'Niels Engine',
+        position: 'MC',
+        age: 22,
+        currentClub: 'Deinze',
+        targetIpRole: 'Central Midfielder',
+        targetOopRole: 'Central Midfielder',
+        interest: 'Interested' as const,
+        stage: 'Agent Enquiry' as const,
+        estimatedFee: 'Free',
+        estimatedWagePw: 600,
+        expiresOn: '2027-06-30',
+        notes: 'High stamina engine',
+        updatedAt: '2027-02-14',
+      },
+    ];
+
+    const staff = [
+      {
+        id: 'stf-1',
+        name: 'Pieter Coach',
+        role: 'Coach',
+        age: 42,
+        nation: 'BEL',
+        club: 'KVV Zelzate',
+        wagePw: 450,
+        expires: '2027-06-30',
+        attributes: {
+          attacking: 12,
+          defending: 11,
+          fitness: 10,
+          goalkeeping: 5,
+          mental: 11,
+          possession: 12,
+          set_pieces: 10,
+          tactical: 12,
+          technical: 11,
+          working_with_youngsters: 12,
+          adaptability: 10,
+          authority: 12,
+          determination: 13,
+          judging_player_ability: 11,
+          judging_player_potential: 11,
+          judging_staff_ability: 10,
+          man_management: 11,
+          motivating: 12,
+          negotiating: 8,
+          physiotherapy: 4,
+          sports_science: 4,
+          tactical_knowledge: 12,
+          analysing_data: 10,
+        },
+      },
+    ];
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd in 1e Nationale',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      staff,
+      recruitmentCases,
+      trackedTargets,
+      hydratedFmSave: {
+        canonicalBalanceNum: 245000,
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '14/02/2027',
+            gameDateIso: '2027-02-14',
+            saveName: 'zelzate.fm',
+          },
+          finances: {
+            balance: 245000,
+            wagePayrollWeekly: 18400,
+            wageBudgetWeekly: 20000,
+            transferBudgetRemaining: 50000,
+            currencySymbol: '€',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    };
+
+    const cornersRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Who should take our corners and set pieces?',
+    });
+    const contractsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Which expiring contracts should I renew vs. release?',
+    });
+    const shortlistRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Which shortlisted midfielders have the best stamina within budget?',
+    });
+    const staffRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Audit my backroom coaching staff and missing roles',
+    });
+    const playerRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Evaluate Mbey Epolo for me',
+    });
+    const overviewRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: '',
+    });
+
+    // Distinct tailored outputs
+    const markdowns = new Set([
+      cornersRes.analysisMarkdown,
+      contractsRes.analysisMarkdown,
+      shortlistRes.analysisMarkdown,
+      staffRes.analysisMarkdown,
+      playerRes.analysisMarkdown,
+      overviewRes.analysisMarkdown,
+    ]);
+    assert.equal(markdowns.size, 6, 'all six queries must produce distinct analysisMarkdown');
+
+    // Corners: aerial threats, L/R takers, AND rest-defence recovery defenders
+    assert.match(cornersRes.screenDetected, /Set Pieces/);
+    assert.match(cornersRes.analysisMarkdown, /Koen Aerial/);
+    assert.match(cornersRes.analysisMarkdown, /Lukas Leftfoot/);
+    assert.match(cornersRes.analysisMarkdown, /Rest-Defence Recovery Defenders/);
+    assert.match(cornersRes.analysisMarkdown, /Bram Recovery/);
+
+    // Shortlist: attribute sorting, budget-blocked caveat, recruitment cases, and realism note
+    assert.match(shortlistRes.screenDetected, /Shortlist & Recruitment/);
+    assert.match(shortlistRes.analysisMarkdown, /Stamina/);
+    assert.match(shortlistRes.analysisMarkdown, /Niels Engine/);
+    assert.match(shortlistRes.analysisMarkdown, /Expensive Star/);
+    assert.match(shortlistRes.analysisMarkdown, /Budget-Blocked Caveat/);
+    assert.match(shortlistRes.analysisMarkdown, /current club wage/i);
+    assert.match(shortlistRes.analysisMarkdown, /Active Recruitment Cases/);
+    assert.ok(
+      shortlistRes.immediateClicks.some((c) => c.includes('Ask Agent About Availability')),
+      `Expected FM27 agent click, got: ${JSON.stringify(shortlistRes.immediateClicks)}`,
+    );
+
+    // Staff review: uses buildStaffActionPlan on local staff
+    assert.match(staffRes.screenDetected, /Backroom Staff Review/);
+    assert.match(staffRes.analysisMarkdown, /Missing Backroom Roles|Overloaded Pitch Coaches/);
+    assert.match(staffRes.analysisMarkdown, /Pieter Coach/);
+
+    // Named player evaluation: stars, PosFam, full season stats, contract, transfer audit verdict
+    assert.match(playerRes.screenDetected, /Player Evaluation \(Mbey Epolo\)/);
+    assert.match(playerRes.analysisMarkdown, /4\.0★/);
+    assert.match(playerRes.analysisMarkdown, /4\.5★/);
+    assert.match(playerRes.analysisMarkdown, /ST \(20\/20\)/);
+    assert.match(playerRes.analysisMarkdown, /Apps 18 \(1520 mins\)/);
+    assert.match(playerRes.analysisMarkdown, /Goals 11 vs 8\.60 xG \(\+2\.40\)/);
+    assert.match(playerRes.analysisMarkdown, /Assists 4 vs 2\.90 xA/);
+    assert.match(playerRes.analysisMarkdown, /Avg Rating 7\.42/);
+    assert.match(playerRes.analysisMarkdown, /Transfer Audit Verdict/);
+
+    // Global guardrails: zero raw CA/PA and zero Command Hub web tabs in immediateClicks
+    const forbiddenWebTabs =
+      /Tactical War Room|Open Transfers|Open Squad|Tactics & Corners|Open Hub|in Matches/i;
+    for (const res of [cornersRes, contractsRes, shortlistRes, staffRes, playerRes, overviewRes]) {
+      assert.doesNotMatch(res.analysisMarkdown, /\bCA\s*[:=]|\bPA\s*[:=]/i);
+      assert.ok(res.immediateClicks.length > 0);
+      assert.ok(res.followUpQuestions.length > 0);
+      for (const click of res.immediateClicks) {
+        assert.doesNotMatch(
+          click,
+          forbiddenWebTabs,
+          `immediateClicks must not reference Command Hub web tabs: "${click}"`,
+        );
+      }
+    }
+  });
+
+  it('R287: handles empty staff and empty shortlist gracefully without fabricating records', () => {
+    const players = [makePlayer({ id: 'st-1', name: 'Mbey Epolo', position: 'ST' })];
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£10,000/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+    };
+
+    const emptyStaffRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Review my coaching staff',
+    });
+    assert.match(emptyStaffRes.screenDetected, /Backroom Staff Review/);
+    assert.match(emptyStaffRes.analysisMarkdown, /No backroom staff records are loaded/i);
+
+    const emptyShortlistRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Who should I sign from my shortlist?',
+    });
+    assert.match(emptyShortlistRes.screenDetected, /Shortlist & Recruitment/);
+    assert.match(emptyShortlistRes.analysisMarkdown, /No shortlisted targets are loaded/i);
+  });
 });
