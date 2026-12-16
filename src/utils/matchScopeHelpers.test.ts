@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MatchLogEntry } from '../types/fm27.ts';
 import {
+  buildBucketRecord,
   buildFormationSplits,
   buildVenueSplits,
   classifyMatchCompetitionBucket,
@@ -285,7 +286,7 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
     // 1 loss per season in Croky Cup -> stays cup in both seasons
     makeMatch({ id: 'ck1', date: '10/10/2026', competition: 'Croky Cup', result: 'L' }),
     makeMatch({ id: 'ck2', date: '10/10/2027', competition: 'Croky Cup', result: 'L' }),
-    // 2 losses in same season in FA Cup -> reclassified to friendly
+    // 2 losses in same season in named FA Cup -> stays cup (only generic Domestic Cup / Cup reclassifies)
     makeMatch({ id: 'fa1', date: '12/11/2027', competition: 'FA Cup', result: 'L' }),
     makeMatch({ id: 'fa2', date: '20/11/2027', competition: 'FA Cup', result: 'L' }),
     // 3+ generic Domestic Cup matches all inside pre-season window (DMY + ISO) -> friendly
@@ -303,7 +304,7 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
     // Group-stage cup with 2+ losses -> stays cup
     makeMatch({ id: 'gs1', date: '17/09/2027', competition: 'UEFA Champions League', result: 'L' }),
     makeMatch({ id: 'gs2', date: '01/10/2027', competition: 'UEFA Champions League', result: 'L' }),
-    // Unknown dates: 2 losses in same domestic cup -> friendly
+    // Unknown dates: 2 losses in named League Cup -> stays cup
     makeMatch({ id: 'ud1', date: 'invalid', competition: 'League Cup', result: 'L' }),
     makeMatch({ id: 'ud2', date: '', competition: 'League Cup', result: 'L' }),
     // Unknown dates: 3 generic Cup wins -> stays cup (isPreSeasonCalendarWindow is false)
@@ -323,8 +324,8 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
 
   assert.equal(classifyMatchEntryBucket(mixedMatches[0], mixedMatches), 'cup');
   assert.equal(classifyMatchEntryBucket(mixedMatches[1], mixedMatches), 'cup');
-  assert.equal(classifyMatchEntryBucket(mixedMatches[2], mixedMatches), 'friendly');
-  assert.equal(classifyMatchEntryBucket(mixedMatches[3], mixedMatches), 'friendly');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[2], mixedMatches), 'cup');
+  assert.equal(classifyMatchEntryBucket(mixedMatches[3], mixedMatches), 'cup');
   // ps1 is alone in 2026/27 and ps2/ps3 are only 2 matches in 2027/28 -> stays cup
   assert.equal(classifyMatchEntryBucket(mixedMatches[4], mixedMatches), 'cup');
   assert.equal(classifyMatchEntryBucket(mixedMatches[5], mixedMatches), 'cup');
@@ -341,8 +342,8 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
   assert.equal(classifyMatchEntryBucket(mixedMatches[10], mixedMatches), 'cup');
   // Group-stage UCL with 2 losses -> cup
   assert.equal(classifyMatchEntryBucket(mixedMatches[13], mixedMatches), 'cup');
-  // Unknown dates: 2 losses in League Cup -> friendly; 3 generic Cup wins -> cup
-  assert.equal(classifyMatchEntryBucket(mixedMatches[15], mixedMatches), 'friendly');
+  // Unknown dates: 2 losses in named League Cup -> stays cup; 3 generic Cup wins -> cup
+  assert.equal(classifyMatchEntryBucket(mixedMatches[15], mixedMatches), 'cup');
   assert.equal(classifyMatchEntryBucket(mixedMatches[17], mixedMatches), 'cup');
   // Match not present in contextMatches -> falls back to base bucket ('cup')
   const absentCup = makeMatch({
@@ -361,8 +362,8 @@ test('R199: WeakMap cup index preserves exact parity across domestic cups, pre-s
 
 test('R199: WeakMap cup index invalidates and rebuilds when contextMatches.length changes', () => {
   const mutableContext: MatchLogEntry[] = [
-    makeMatch({ id: 'm1', date: '10/10/2027', competition: 'Croky Cup', result: 'W' }),
-    makeMatch({ id: 'm2', date: '24/10/2027', competition: 'Croky Cup', result: 'L' }),
+    makeMatch({ id: 'm1', date: '10/10/2027', competition: 'Domestic Cup', result: 'W' }),
+    makeMatch({ id: 'm2', date: '24/10/2027', competition: 'Domestic Cup', result: 'L' }),
   ];
 
   // Initial pass caches index at length 2 (1 loss -> cup)
@@ -370,7 +371,7 @@ test('R199: WeakMap cup index invalidates and rebuilds when contextMatches.lengt
 
   // Mutating length by pushing a 2nd loss must invalidate the cached index
   mutableContext.push(
-    makeMatch({ id: 'm3', date: '07/11/2027', competition: 'Croky Cup', result: 'L' }),
+    makeMatch({ id: 'm3', date: '07/11/2027', competition: 'Domestic Cup', result: 'L' }),
   );
   assert.equal(classifyMatchEntryBucket(mutableContext[0], mutableContext), 'friendly');
 
@@ -669,4 +670,63 @@ test('R220: normalizeMatchFormation, venue/formation filters, and list update/de
     restoreMatchAtIndex(restored, removedResult.removed!, removedResult.index).map((m) => m.id),
     ['m1', 'm2', 'm3'],
   );
+});
+
+test('R256: parseScoreGoals handles ASCII hyphen, Unicode dashes/minus, colon, AET, and penalty suffixes', () => {
+  assert.deepEqual(parseScoreGoals('2-1 AET'), [2, 1]);
+  assert.deepEqual(parseScoreGoals('2-2 (4-3p)'), [2, 2]);
+  assert.deepEqual(parseScoreGoals('3\u20132'), [3, 2]);
+  assert.deepEqual(parseScoreGoals('4\u20141'), [4, 1]);
+  assert.deepEqual(parseScoreGoals('1\u22120'), [1, 0]);
+  assert.deepEqual(parseScoreGoals('3:1'), [3, 1]);
+  assert.deepEqual(parseScoreGoals('unreadable'), [0, 0]);
+  assert.deepEqual(parseScoreGoals(null), [0, 0]);
+});
+
+test('R256: classifyMatchEntryBucket keeps two-legged named play-off losses in cup/competitive while preserving legacy generic cup reclassification', () => {
+  const playoffLosses = [
+    makeMatch({ id: 'po1', date: '14/05/2027', competition: 'Championship Play-Off', result: 'L' }),
+    makeMatch({ id: 'po2', date: '18/05/2027', competition: 'Championship Play-Off', result: 'L' }),
+  ];
+  assert.equal(classifyMatchEntryBucket(playoffLosses[0], playoffLosses), 'cup');
+  assert.equal(classifyMatchEntryBucket(playoffLosses[1], playoffLosses), 'cup');
+  assert.equal(matchesEntryCompetitionFilter(playoffLosses[0], 'competitive', playoffLosses), true);
+  assert.equal(matchesEntryCompetitionFilter(playoffLosses[0], 'cup', playoffLosses), true);
+
+  const legacyCupLosses = [
+    makeMatch({ id: 'lc1', date: '12/07/2027', competition: 'Cup', result: 'L' }),
+    makeMatch({ id: 'lc2', date: '19/07/2027', competition: 'Cup', result: 'L' }),
+  ];
+  assert.equal(classifyMatchEntryBucket(legacyCupLosses[0], legacyCupLosses), 'friendly');
+  assert.equal(
+    matchesEntryCompetitionFilter(legacyCupLosses[0], 'competitive', legacyCupLosses),
+    false,
+  );
+});
+
+test('R256: buildBucketRecord excludes NaN and non-finite xG values without poisoning totals', () => {
+  const mixed = buildBucketRecord([
+    makeMatch({ id: 'ok', score: '2-1', result: 'W', xGFor: 1.8, xGAgainst: 0.7 }),
+    makeMatch({ id: 'nan-for', score: '1-1', result: 'D', xGFor: Number.NaN, xGAgainst: 1.1 }),
+    makeMatch({
+      id: 'inf-against',
+      score: '0-1',
+      result: 'L',
+      xGFor: 0.9,
+      xGAgainst: Number.POSITIVE_INFINITY,
+    }),
+  ]);
+  assert.equal(mixed.played, 3);
+  assert.equal(mixed.xgMatchesCount, 1);
+  assert.equal(mixed.xgFor, 1.8);
+  assert.equal(mixed.xgAgainst, 0.7);
+  assert.equal(mixed.xgDiff, 1.1);
+
+  const allNonFinite = buildBucketRecord([
+    makeMatch({ id: 'nan-only', score: '1-0', result: 'W', xGFor: Number.NaN, xGAgainst: 0.5 }),
+  ]);
+  assert.equal(allNonFinite.xgMatchesCount, 0);
+  assert.equal(allNonFinite.xgFor, null);
+  assert.equal(allNonFinite.xgAgainst, null);
+  assert.equal(allNonFinite.xgDiff, null);
 });

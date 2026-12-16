@@ -206,8 +206,8 @@ export function classifyMatchEntryBucket(
   const agg = index.aggregates.get(`${matchSeason}\0${compKey}`);
   if (!agg) return base;
 
-  // Impossible in a single-elimination domestic cup to lose 2+ matches in the same season.
-  if (agg.losses >= 2) {
+  // Impossible in a single-elimination generic domestic cup to lose 2+ matches in the same season.
+  if (GENERIC_CUP_RE.test(compRaw) && agg.losses >= 2) {
     return 'friendly';
   }
 
@@ -252,7 +252,7 @@ export function formatCompetitionFilterLabel(filter: MatchCompetitionFilter): st
 }
 
 export function parseScoreGoals(score?: string | null): [number, number] {
-  const m = (score || '').match(/(\d+)\s*[-–:]\s*(\d+)/);
+  const m = (score || '').match(/(\d+)\s*[-\u2013\u2014\u2212:]\s*(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : [0, 0];
 }
 
@@ -275,7 +275,12 @@ export function buildBucketRecord(matches: MatchLogEntry[]): CompetitionBucketRe
     goalsFor += gf;
     goalsAgainst += ga;
 
-    if (typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number') {
+    if (
+      typeof m.xGFor === 'number' &&
+      Number.isFinite(m.xGFor) &&
+      typeof m.xGAgainst === 'number' &&
+      Number.isFinite(m.xGAgainst)
+    ) {
       xgMatchesCount += 1;
       xgForSum += m.xGFor;
       xgAgainstSum += m.xGAgainst;

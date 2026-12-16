@@ -49,7 +49,27 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=56"
+MAPPER_CACHE_BUSTER = "?v=57"
+
+_FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
+    "27.1.1+2511875",
+    "27.2.0+2531741",
+)
+
+
+def _fm27_verified_builds() -> tuple[str, ...]:
+    """Return FM27 builds with verified training intensity and secondary facility grades."""
+    try:
+        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD
+
+        builds = tuple(
+            b for b in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD) if isinstance(b, str) and b
+        )
+        if builds:
+            return builds
+    except Exception:
+        pass
+    return _FALLBACK_FM27_VERIFIED_BUILDS
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -3277,7 +3297,7 @@ def _extract_club_players_fast(save: Any, club_uid: int | None) -> list[Any] | N
                     )
                 if "has_verified_training_intensity" in decoder_params:
                     player_decoder_kwargs["has_verified_training_intensity"] = (
-                        save_info.build == "27.1.1+2511875"
+                        save_info.build in _fm27_verified_builds()
                     )
             except (TypeError, ValueError):
                 pass
@@ -4605,8 +4625,23 @@ def _extract_club_finances_fast(save: Any, club_uid: int | None) -> list[Any] | 
             if our_span is None:
                 return None
             layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
+            month_label_clock = clock
+            label_clock_fn = getattr(save, "_finance_month_label_clock", None)
+            if callable(label_clock_fn):
+                try:
+                    resolved_clock = label_clock_fn(clock)
+                    if resolved_clock is not None:
+                        month_label_clock = resolved_clock
+                except Exception:
+                    pass
+            fin_kwargs: dict[str, Any] = {}
+            try:
+                if "month_label_clock" in inspect.signature(read_club_finances).parameters:
+                    fin_kwargs["month_label_clock"] = month_label_clock
+            except (TypeError, ValueError):
+                pass
             months, sponsorships, _stats = read_club_finances(
-                game_db, ci, (our_span,), clock, layouts, True
+                game_db, ci, (our_span,), clock, layouts, True, **fin_kwargs
             )
             _STATE["prefetched_sponsorships"] = list(sponsorships)
             return list(months)
@@ -6558,7 +6593,7 @@ def _extract_club_injuries_fast(
             pass
 
         results: list[dict[str, Any]] = []
-        seen_keys: set[tuple[Any, str]] = set()
+        seen_keys: set[tuple[Any, str, str]] = set()
         with ctx.section(INJURY_MANAGER_SECTION) as section:
             walk = walk_injury_manager(section, layout, save_info.file_name)
             for row_idx in range(walk.typed_rows):
@@ -6577,19 +6612,22 @@ def _extract_club_injuries_fast(
                     continue
                 type_id = fv[subj_idx]
                 type_name = name_by_type_id.get(type_id) or "Injury"
-                k = (sp.uid, type_name.lower())
-                if k in seen_keys:
-                    continue
-                seen_keys.add(k)
-                results.append({
+                formatted_date = _dmy(inj_date)
+                row = {
                     "playerUid": sp.uid,
                     "playerName": sp.name,
                     "typeName": type_name,
-                    "date": _dmy(inj_date),
+                    "date": formatted_date,
+                    "expectedReturn": formatted_date,
                     "severity": None,
                     "cause": None,
                     "kind": "typed",
-                })
+                }
+                k = _injury_dedup_key(row)
+                if k in seen_keys:
+                    continue
+                seen_keys.add(k)
+                results.append(row)
                 if len(results) >= 25:
                     break
         return results
@@ -6634,22 +6672,31 @@ def _extract_club_facilities_fast(save: Any, club_uid: int | None) -> dict[str, 
                 return None
 
             class _MiniClubs:
-                __slots__ = ("clubs",)
-                def __init__(self, c: Any) -> None:
+                __slots__ = ("clubs", "table_layout", "uid_by_club_index")
+                def __init__(self, c: Any, src_ci: Any) -> None:
                     self.clubs = (c,)
+                    self.table_layout = getattr(src_ci, "table_layout", None)
+                    self.uid_by_club_index = getattr(src_ci, "uid_by_club_index", {})
 
+            last_span = spans[-1]
+            facility_spans = (
+                (our_span,)
+                if last_span.club_uid == our_span.club_uid
+                else (our_span, last_span)
+            )
             fin_layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
             fac_layout = find_facility_layout(game_db_schema, save_info.build)
             fac_kwargs: dict[str, Any] = {}
             try:
                 if "read_fm27_grades" in inspect.signature(read_club_facilities).parameters:
                     fac_kwargs["read_fm27_grades"] = (
-                        save_info.build == "27.1.1+2511875" and game_db_schema == 4000
+                        game_db_schema == 4000
+                        and save_info.build in _fm27_verified_builds()
                     )
             except (TypeError, ValueError):
                 pass
             rows, _stats = read_club_facilities(
-                game_db, _MiniClubs(our_club), (our_span,), fin_layouts, fac_layout, True, **fac_kwargs  # type: ignore[arg-type]
+                game_db, _MiniClubs(our_club, ci), facility_spans, fin_layouts, fac_layout, True, **fac_kwargs  # type: ignore[arg-type]
             )
             facilities: dict[str, Any] = {}
             if rows:
