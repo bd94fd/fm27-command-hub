@@ -211,8 +211,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 </h2>
                 <p className="text-xs text-slate-400">
                   {activeCompatibility
-                    ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalog`
-                    : 'Verified through FM27 27.1.1 · Pure IP/OOP role catalog (zero legacy duties)'}
+                    ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
+                    : 'Verified through FM27 27.1.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
                 </p>
               </div>
             </div>

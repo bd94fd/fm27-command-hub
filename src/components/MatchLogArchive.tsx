@@ -136,13 +136,13 @@ export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchD
 
   const subOptimalRoleCombinations: string[] = [
     'Ensure both AML and AMR remain on Tracking Winger OOP (never Wide Outlet Winger OOP) when protecting parity or leads.',
-    'Maintain a 2-3 or 3-2 Rest-Defense Base (Screening DM + Holding Full-Backs) so both flanks never vacate simultaneously.',
+    'Maintain a 2-3 or 3-2 Rest-Defence Base (Screening DM + Holding Full-Backs) so both flanks never vacate simultaneously.',
   ];
 
   const inGameAdjustmentRecommendations: string[] = [
     ga >= 2
       ? 'Drop OOP Defensive Line 1 notch & lock DM to Screening Defensive Midfielder OOP for the next fixture.'
-      : 'Keep Balanced Ground Build-Up + Short/Mixed GK Distribution to protect Zone 5 rest-defense.',
+      : 'Keep Balanced Ground Build-Up + Short/Mixed GK Distribution to protect Zone 5 rest-defence.',
     gf === 0
       ? 'At 60m if level/behind: trigger "Play With More Urgency" + "Swap Wings" while keeping 3 midfielders on pitch.'
       : 'Execute 2-Window Substitution Script (62m lowest-stamina wide/CM runners; 75m closer window without touching both CBs).',
@@ -642,7 +642,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   sublabelClassName="font-mono tabular-nums text-emerald-700 dark:text-emerald-300"
                 />
                 <KpiTile
-                  label="Goals & Shutouts"
+                  label="Goals & Clean Sheets"
                   value={
                     <>
                       {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}

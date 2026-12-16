@@ -132,7 +132,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
       const parsed = parseFm27TrainerSchedule(text);
       if (!parsed) {
         setImportError(
-          'Could not parse schedule. Upload a SemHiel2003/fm27-trainer JSON or Mon–Sun 3-slot CSV file.',
+          'Could not read that schedule. Upload an exported FM27 training schedule (.json) or a Mon–Sun 3-slot CSV file.',
         );
         return;
       }

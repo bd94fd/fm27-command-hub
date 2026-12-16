@@ -45,10 +45,10 @@ function renderHeader(hasData: boolean): string {
 
 test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses secondary utilities into an overflow menu when loaded, and emphasises Sync .fm in dark mode', () => {
   const emptyHtml = renderHeader(false);
-  assert.match(emptyHtml, /Restore previous campaign from a JSON backup file/);
+  assert.match(emptyHtml, /Restore previous campaign from a backup file/);
   assert.match(emptyHtml, />Restore</);
   assert.doesNotMatch(emptyHtml, /aria-label="More actions"/);
-  assert.doesNotMatch(emptyHtml, /Export campaign snapshot as JSON backup/);
+  assert.doesNotMatch(emptyHtml, /Export campaign snapshot as a backup file/);
   assert.match(emptyHtml, /desktop-shell:dark:bg-emerald-400/);
   assert.match(emptyHtml, /desktop-shell:dark:text-slate-950/);
   assert.match(emptyHtml, /desktop-shell:dark:border-0/);
@@ -59,12 +59,12 @@ test('R180 + R187: desktop AppHeader keeps Restore inline when empty, collapses 
   assert.match(loadedHtml, /aria-expanded="false"/);
   assert.doesNotMatch(
     loadedHtml,
-    /Export campaign snapshot as JSON backup/,
+    /Export campaign snapshot as a backup file/,
     'Secondary utilities should be collapsed inside the overflow menu while closed',
   );
   assert.doesNotMatch(
     loadedHtml,
-    /Restore previous campaign from a JSON backup file/,
+    /Restore previous campaign from a backup file/,
     'Restore should move into the desktop overflow menu when hasData is true',
   );
 

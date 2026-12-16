@@ -75,6 +75,14 @@ test('R185: findProhibitedPlayerCopyTerms catches every prohibited engineering t
     'Strict auto-extract mode',
     'Gemini 3.5 Tactical Analyst',
     'Export JSON Backup',
+    'Restore from a JSON backup file',
+    'Bucket Category',
+    'SemHiel2003/fm27-trainer JSON',
+    'partial checkpoint recovery or table timeout',
+    'Goals & Shutouts',
+    'Rest-Defense Base',
+    'Analyzing…',
+    'Pure IP/OOP role catalog',
     'Reset Local Memory',
     'Inspect Raw Decoded .fm Data',
   ];
@@ -409,4 +417,58 @@ test('R214: FmUploadProgressCard renders device-aware fallback wording for deskt
   );
   assert.match(mobileHtml, /Decode on phone instead/);
   assert.doesNotMatch(mobileHtml, /Decode on this device/);
+});
+
+test('R243: player-facing components and hooks contain zero denylisted jargon or US spellings', () => {
+  const r243Patterns: ReadonlyArray<{ term: string; pattern: RegExp }> = [
+    { term: 'JSON backup', pattern: /\bJSON backup\b/i },
+    { term: 'Bucket Category', pattern: /\bBucket Category\b/i },
+    { term: 'SemHiel2003', pattern: /\bSemHiel2003\b/i },
+    { term: 'table timeout', pattern: /\btable timeout\b/i },
+    { term: 'Shutouts', pattern: /\bShutouts?\b/i },
+    { term: 'Rest-Defense', pattern: /\bRest-Defense\b/i },
+    { term: 'Analyzing…', pattern: /\bAnalyzing(?:\u2026|\.\.\.)/i },
+    { term: 'role catalog', pattern: /\brole catalog\b/i },
+  ];
+
+  const auditedFiles = [
+    'src/components/analyst/HubFinancesPanel.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/MatchdayCompanionView.tsx',
+    'src/components/MatchLogCard.tsx',
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/SetPiecesAndTraining.tsx',
+    'src/components/player-detail/ContractTab.tsx',
+    'src/components/squad/SquadStatsNotice.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
+    'src/components/shell/AppHeader.tsx',
+    'src/App.tsx',
+    'src/hooks/useSavePersistence.ts',
+    'src/utils/mobileNavHelpers.ts',
+  ];
+
+  for (const relPath of auditedFiles) {
+    const src = readSrc(relPath);
+    for (const { term, pattern } of r243Patterns) {
+      assert.doesNotMatch(
+        src,
+        pattern,
+        `Prohibited player-facing term "${term}" found in ${relPath}`,
+      );
+    }
+  }
+
+  const financesSrc = readSrc('src/components/analyst/HubFinancesPanel.tsx');
+  assert.doesNotMatch(financesSrc, /\bselectors\b/i);
+  assert.doesNotMatch(financesSrc, /\bfmsave\b/i);
+
+  const matchArchiveSrc = readSrc('src/components/MatchLogArchive.tsx');
+  assert.match(matchArchiveSrc, /Goals & Clean Sheets/);
+  assert.match(matchArchiveSrc, /Rest-Defence Base/);
+
+  const matchCardSrc = readSrc('src/components/MatchLogCard.tsx');
+  assert.match(matchCardSrc, /Analysing…/);
+
+  const kbSrc = readSrc('src/components/KnowledgeBasePanel.tsx');
+  assert.match(kbSrc, /role catalogue/);
 });

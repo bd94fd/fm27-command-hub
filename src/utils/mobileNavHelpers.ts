@@ -145,7 +145,7 @@ export function buildLocalCacheStatusSummary(
 
   const subline = hasLoadedSave
     ? `${playersCount} players · ${matchesCount} matches · ${staffCount} staff stored locally`
-    : 'No club loaded yet — upload a .fm save or restore a JSON backup to cache data on this phone.';
+    : 'No club loaded yet — upload a .fm save or restore a backup to save data on this phone.';
 
   const savesLabel =
     cacheStats.cachedSavesCount === 1

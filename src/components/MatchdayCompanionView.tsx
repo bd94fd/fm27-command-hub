@@ -326,7 +326,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
             <Shield className="w-4 h-4" />
-            Active Starting XI — Dual-Phase IP / OOP &amp; Rest-Defense Assignments
+            Active Starting XI — Dual-Phase IP / OOP &amp; Rest-Defence Assignments
           </span>
           <span className="font-mono text-slate-400">
             Transition Stability: {restMatrix.stabilityScore}/100

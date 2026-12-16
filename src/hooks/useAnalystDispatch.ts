@@ -38,6 +38,7 @@ import {
   toApiResponseError,
 } from '../utils/apiResponse';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
+import { getActivePlaybook } from '../utils/personalPlaybook';
 import type { PersistedCustomSlot } from '../services/fmStorage';
 import {
   buildCompactFmImportDeltaContext,
@@ -260,9 +261,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       ...imagesToSend.map((img) => img.name),
     ];
 
+    const activePlaybookName = getActivePlaybook().name;
+
     const finalPrompt =
       promptText ||
-      `Imported ${attachedNames.join(', ')} — analyse my squad, played results, league standing, finances, and injuries against Bobby Dean's Playbook v2.0, and give me a concise tactical & rotation plan from ${detectedExportDate || currentSaveDate} forward.`;
+      `Imported ${attachedNames.join(', ')} — analyse my squad, played results, league standing, finances, and injuries against ${activePlaybookName}, and give me a concise tactical & rotation plan from ${detectedExportDate || currentSaveDate} forward.`;
 
     // Only override live React squad/matches when a brand-new .fm save is attached on THIS turn;
     // on subsequent turns keep live `players`/`matches` so Analyst updates, CSV merges & match logs persist.
@@ -649,7 +652,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           tacticalAudit:
             mf.tacticalAudit ||
             data.chronicleOutcomeMetric ||
-            'Audited against Bobby Dean Playbook v2.0',
+            `Audited against ${getActivePlaybook().name}`,
           source: 'CHAT',
         };
         onAddMatch(newMatch);

@@ -552,7 +552,7 @@ export default function App() {
     resumeAutosave: persistence.resumeAutosave,
     onExported: () => {
       captureEvent('campaign_backup_exported');
-      showGlobalToast('Campaign JSON backup exported');
+      showGlobalToast('Campaign backup exported');
     },
     onImport: (result) => {
       captureEvent('campaign_backup_restored', {

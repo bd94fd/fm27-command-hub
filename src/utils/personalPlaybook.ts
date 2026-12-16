@@ -284,6 +284,8 @@ export function readPersonalPlaybookStore(
   }
 }
 
+export const PERSONAL_PLAYBOOK_UPDATED_EVENT = 'fm27:personal-playbook-updated';
+
 export function writePersonalPlaybookStore(
   store: PersonalPlaybookStore,
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
@@ -291,9 +293,36 @@ export function writePersonalPlaybookStore(
   if (!storage) return;
   try {
     storage.setItem(PERSONAL_PLAYBOOK_STORAGE_KEY, JSON.stringify(store));
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      const evt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent(PERSONAL_PLAYBOOK_UPDATED_EVENT, {
+              detail: { activePlaybookId: store.activePlaybookId },
+            })
+          : new Event(PERSONAL_PLAYBOOK_UPDATED_EVENT);
+      window.dispatchEvent(evt);
+    }
   } catch {
     // Ignore storage quota or private-mode errors cleanly
   }
+}
+
+export function subscribePersonalPlaybookUpdates(listener: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const onUpdate = () => listener();
+  const onStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === PERSONAL_PLAYBOOK_STORAGE_KEY) {
+      listener();
+    }
+  };
+  window.addEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
+    window.removeEventListener('storage', onStorage);
+  };
 }
 
 export function getAllPlaybooks(store: PersonalPlaybookStore): PersonalPlaybook[] {

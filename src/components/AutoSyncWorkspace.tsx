@@ -29,6 +29,7 @@ import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
 import { FIRST_TASKS } from '../utils/onboardingCopy';
+import { getActivePlaybook, subscribePersonalPlaybookUpdates } from '../utils/personalPlaybook';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -320,6 +321,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const chatClubKeyRef = useRef<string>(chatClubKey);
   chatClubKeyRef.current = chatClubKey;
   const analystAbortRef = useRef<AbortController | null>(null);
+
+  const [activePlaybookName, setActivePlaybookName] = useState<string>(
+    () => getActivePlaybook().name,
+  );
+
+  useEffect(
+    () => subscribePersonalPlaybookUpdates(() => setActivePlaybookName(getActivePlaybook().name)),
+    [],
+  );
 
   const [chatState, setChatState] = useState<{
     clubKey: string;
@@ -1755,7 +1765,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 prompt:
                   players.length > 0
                     ? `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`
-                    : 'Explain how Bobby Dean’s FM27 Playbook v2.0 Dual-Phase 4-3-3 and 62m/75m substitution script work.',
+                    : `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
               },
               {
                 label: players.length > 0 ? 'Squad & Wage Audit' : 'Countering 3-5-2',

@@ -33,7 +33,55 @@ export interface ClearAllDataDeps {
   notifyError?: (text: string) => void;
 }
 
-const CONFIRM_WINDOW_MS = 5000;
+export const CONFIRM_WINDOW_MS = 5000;
+
+export type ClearBrowserStorageDeps = Pick<
+  ClearAllDataDeps,
+  'clearPersisted' | 'clearProgression' | 'clearSaveCache' | 'clearChatHistory' | 'loadClearModules'
+> & {
+  pauseAutosave?: () => void;
+  cancelPendingRestore?: () => void;
+};
+
+/**
+ * Shared storage teardown used by both `useClearAllData` and `AppErrorBoundary`.
+ * Pauses autosave when callbacks are available, wipes persisted state, progression
+ * history, chat history, and cached saves, then clears persisted state once more
+ * to catch any late IndexedDB write.
+ */
+export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {}): Promise<void> {
+  const {
+    pauseAutosave,
+    cancelPendingRestore,
+    clearPersisted = clearPersistedFmState,
+    clearProgression,
+    clearSaveCache,
+    clearChatHistory,
+    loadClearModules = () =>
+      Promise.all([
+        import('../utils/progressionDiff'),
+        import('../services/saveCache'),
+        import('../services/chatStorage'),
+      ]),
+  } = deps;
+
+  pauseAutosave?.();
+  cancelPendingRestore?.();
+  await clearPersisted();
+  if (clearProgression && clearSaveCache && clearChatHistory) {
+    await clearProgression();
+    await clearChatHistory();
+    await clearSaveCache();
+  } else {
+    const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
+      await loadClearModules();
+    await (clearProgression ? clearProgression() : clearProgressionArchive());
+    await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
+    await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
+  }
+  // A late auto-save IndexedDB write may land after the wipe; clear once more.
+  await clearPersisted();
+}
 
 export async function runClearAllData(
   callbacks: Pick<
@@ -56,16 +104,6 @@ export async function runClearAllData(
     showToast,
   } = callbacks;
   const {
-    clearPersisted = clearPersistedFmState,
-    clearProgression,
-    clearSaveCache,
-    clearChatHistory,
-    loadClearModules = () =>
-      Promise.all([
-        import('../utils/progressionDiff'),
-        import('../services/saveCache'),
-        import('../services/chatStorage'),
-      ]),
     scheduleResume = (fn) => {
       globalThis.setTimeout(fn, 0);
     },
@@ -74,23 +112,12 @@ export async function runClearAllData(
 
   // Block auto-save while the reset is applied, and stop an in-flight IndexedDB
   // restore from writing cleared state back.
-  pauseAutosave();
-  cancelPendingRestore();
   try {
-    await clearPersisted();
-    if (clearProgression && clearSaveCache && clearChatHistory) {
-      await clearProgression();
-      await clearChatHistory();
-      await clearSaveCache();
-    } else {
-      const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
-        await loadClearModules();
-      await (clearProgression ? clearProgression() : clearProgressionArchive());
-      await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
-      await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
-    }
-    // A late auto-save IndexedDB write may land after the wipe; clear once more.
-    await clearPersisted();
+    await clearAllBrowserStorage({
+      ...deps,
+      pauseAutosave,
+      cancelPendingRestore,
+    });
     onCleared();
     onResetNonce();
     showToast('All saved data and cached snapshots cleared.');

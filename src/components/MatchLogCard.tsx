@@ -676,7 +676,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   onClick={onRequestAiDebrief}
                   className="min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer whitespace-nowrap"
                 >
-                  {isLoadingAi ? 'Analyzing…' : 'Deep AI Debrief'}
+                  {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
                 </button>
               )}
             </div>
