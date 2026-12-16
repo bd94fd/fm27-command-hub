@@ -173,7 +173,7 @@ describe('server routes & JSON 404', () => {
   it('returns structured JSON (never HTML) for /api root, malformed JSON, and rate limits', async () => {
     const config = loadServerConfig({
       GEMINI_API_KEY: 'test-key',
-      RATE_LIMIT_MAX_REQUESTS: '1',
+      RATE_LIMIT_MAX_REQUESTS: '2',
     } as NodeJS.ProcessEnv);
     const geminiService = new GeminiService({
       config,
@@ -2207,6 +2207,256 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     } finally {
       console.warn = originalWarn;
       await srv.close();
+    }
+  });
+
+  it('R233: runs pre-body rate limiting before express.json on all six POST routes and preserves backward-compatible createSecurityGuard', async () => {
+    const { createPreBodySecurityGuard, createPayloadSecurityGuard, createSecurityGuard } =
+      await import('./middleware/securityGuard.ts');
+
+    // 1. Unit check: createPreBodySecurityGuard enforces auth & rate limit without touching req.body
+    let nowMs = 1_000_000;
+    const preGuard = createPreBodySecurityGuard({
+      hubAccessToken: 'unit-secret',
+      rateLimitWindowMs: 60_000,
+      rateLimitMaxRequests: 1,
+      now: () => nowMs,
+    });
+    const makeMockRes = () => {
+      let statusCode = 200;
+      let payload: unknown = null;
+      const res = {
+        status(code: number) {
+          statusCode = code;
+          return res;
+        },
+        json(body: unknown) {
+          payload = body;
+          return res;
+        },
+      };
+      return {
+        res: res as unknown as express.Response,
+        getStatus: () => statusCode,
+        getPayload: () => payload,
+      };
+    };
+
+    const unauthMock = makeMockRes();
+    let nextCalled = false;
+    preGuard({ headers: {}, ip: '10.0.0.1' } as unknown as express.Request, unauthMock.res, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, false);
+    assert.equal(unauthMock.getStatus(), 401);
+
+    const okMock = makeMockRes();
+    preGuard(
+      {
+        headers: { authorization: 'Bearer unit-secret' },
+        ip: '10.0.0.1',
+      } as unknown as express.Request,
+      okMock.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, true);
+
+    const limitMock = makeMockRes();
+    nextCalled = false;
+    preGuard(
+      {
+        headers: { authorization: 'Bearer unit-secret' },
+        ip: '10.0.0.1',
+      } as unknown as express.Request,
+      limitMock.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(limitMock.getStatus(), 429);
+
+    // 2. Unit check: createPayloadSecurityGuard enforces field caps independently
+    const payloadGuard = createPayloadSecurityGuard({ maxMessageChars: 5 });
+    const overMock = makeMockRes();
+    nextCalled = false;
+    payloadGuard(
+      { body: { message: '123456' } } as unknown as express.Request,
+      overMock.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(overMock.getStatus(), 413);
+
+    // 3. Unit check: createSecurityGuard composes both guards without double-counting
+    const combinedGuard = createSecurityGuard({
+      rateLimitWindowMs: 60_000,
+      rateLimitMaxRequests: 2,
+      maxMessageChars: 5,
+      now: () => nowMs,
+    });
+    const c1 = makeMockRes();
+    nextCalled = false;
+    combinedGuard(
+      { headers: {}, ip: '10.0.0.2', body: { message: 'ok' } } as unknown as express.Request,
+      c1.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, true);
+
+    const c2 = makeMockRes();
+    nextCalled = false;
+    combinedGuard(
+      { headers: {}, ip: '10.0.0.2', body: { message: 'toolong' } } as unknown as express.Request,
+      c2.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(c2.getStatus(), 413);
+
+    const c3 = makeMockRes();
+    nextCalled = false;
+    combinedGuard(
+      { headers: {}, ip: '10.0.0.2', body: { message: 'ok' } } as unknown as express.Request,
+      c3.res,
+      () => {
+        nextCalled = true;
+      },
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(c3.getStatus(), 429);
+    nowMs += 61_000;
+
+    // 4. Integration check across all six POST routes (full createApp + standalone createFm27Router):
+    //    - malformed JSON from non-rate-limited IP returns 400 AND consumes a rate-limit token
+    //    - once rate limit is exhausted, malformed JSON and oversized bodies return 429 (never 400/413)
+    //    - /api/health remains exempt and /api/fm27/decode-save/* uses its own decodeGuard budget
+    const sixPostRoutes = [
+      '/api/fm27/client-error',
+      '/api/fm27/usage',
+      '/api/fm27/analyze-screenshot',
+      '/api/fm27/tactical-chat',
+      '/api/fm27/match-debrief',
+      '/api/fm27/journey-report',
+    ] as const;
+
+    for (const route of sixPostRoutes) {
+      const config = loadServerConfig({
+        GEMINI_API_KEY: 'test-key',
+        RATE_LIMIT_MAX_REQUESTS: '2',
+        RATE_LIMIT_WINDOW_MS: '60000',
+      } as NodeJS.ProcessEnv);
+      const app = await createApp({ config, serveFrontend: false });
+      const srv = await startTestServer(app);
+      try {
+        // Request 1: malformed JSON consumes token 1 and returns 400
+        const bad1 = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{invalid',
+        });
+        assert.equal(bad1.status, 400, `${route}: 1st malformed JSON should return 400`);
+
+        // Request 2: malformed JSON consumes token 2 and returns 400
+        const bad2 = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{invalid',
+        });
+        assert.equal(bad2.status, 400, `${route}: 2nd malformed JSON should return 400`);
+
+        // Request 3: rate-limited malformed JSON MUST return 429 (not 400)
+        const limitedMalformed = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{invalid',
+        });
+        assert.equal(
+          limitedMalformed.status,
+          429,
+          `${route}: rate-limited malformed JSON must return 429 before express.json`,
+        );
+
+        // Request 4: rate-limited oversized JSON MUST return 429 (not 413)
+        const limitedOversized = await fetch(`${srv.baseUrl}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pad: 'X'.repeat(200_000) }),
+        });
+        assert.equal(
+          limitedOversized.status,
+          429,
+          `${route}: rate-limited oversized JSON must return 429 before express.json`,
+        );
+
+        // /api/health must remain exempt from rate limiting
+        const healthRes = await fetch(`${srv.baseUrl}/api/health`);
+        assert.equal(healthRes.status, 200, `${route}: /api/health must stay exempt`);
+
+        // /api/fm27/decode-save/init must not be blocked by the FM27 AI rate limiter
+        const decodeInitRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 8 }),
+        });
+        assert.notEqual(
+          decodeInitRes.status,
+          429,
+          `${route}: /api/fm27/decode-save/init must keep its own decodeGuard budget`,
+        );
+        assert.ok(
+          decodeInitRes.status === 200 || decodeInitRes.status === 503,
+          `${route}: /api/fm27/decode-save/init should reach handler (200 or 503), got ${decodeInitRes.status}`,
+        );
+        if (decodeInitRes.status === 200) {
+          const initJson = (await decodeInitRes.json()) as { uploadId?: string };
+          if (initJson.uploadId) {
+            await fetch(`${srv.baseUrl}/api/fm27/decode-save/upload/${initJson.uploadId}`, {
+              method: 'DELETE',
+            });
+          }
+        }
+      } finally {
+        await srv.close();
+      }
+    }
+
+    // 5. Standalone createFm27Router mount also rejects rate-limited malformed JSON with 429
+    const standaloneConfig = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '1',
+      RATE_LIMIT_WINDOW_MS: '60000',
+    } as NodeJS.ProcessEnv);
+    const standaloneApp = express();
+    standaloneApp.use(
+      '/api',
+      createFm27Router({ geminiService: new GeminiService({ config: standaloneConfig }) }),
+    );
+    const standaloneSrv = await startTestServer(standaloneApp);
+    try {
+      const r1 = await fetch(`${standaloneSrv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid',
+      });
+      assert.equal(r1.status, 400);
+
+      const r2 = await fetch(`${standaloneSrv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid',
+      });
+      assert.equal(r2.status, 429);
+    } finally {
+      await standaloneSrv.close();
     }
   });
 });

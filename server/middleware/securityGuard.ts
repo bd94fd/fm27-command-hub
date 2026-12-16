@@ -92,36 +92,11 @@ export function verifyHubAccessToken(provided: string, expected: string): boolea
   return timingSafeEqual(providedDigest, expectedDigest);
 }
 
-export function createSecurityGuard(options: SecurityGuardOptions = {}) {
+export function createPreBodySecurityGuard(options: SecurityGuardOptions = {}) {
   const hubAccessToken = options.hubAccessToken ?? null;
-  const maxImageBytes = options.maxImageBytes ?? MAX_IMAGE_BYTES;
-  const maxContextChars = options.maxContextChars ?? MAX_CONTEXT_CHARS;
-  const maxMessageChars = options.maxMessageChars ?? MAX_MESSAGE_CHARS;
-  const maxClubNameChars = options.maxClubNameChars ?? MAX_CLUB_NAME_CHARS;
-  const maxSaveDateChars = options.maxSaveDateChars ?? MAX_SAVE_DATE_CHARS;
-  const maxActiveShapeChars = options.maxActiveShapeChars ?? MAX_ACTIVE_SHAPE_CHARS;
-  const maxTacticSummaryChars = options.maxTacticSummaryChars ?? MAX_TACTIC_SUMMARY_CHARS;
-  const maxMatchSummaryChars = options.maxMatchSummaryChars ?? MAX_MATCH_SUMMARY_CHARS;
-  const maxJourneySummaryChars = options.maxJourneySummaryChars ?? MAX_JOURNEY_SUMMARY_CHARS;
-  const maxHistoryInputChars = options.maxHistoryInputChars ?? MAX_HISTORY_INPUT_CHARS;
-  const maxAggregatePromptChars = options.maxAggregatePromptChars ?? MAX_AGGREGATE_PROMPT_CHARS;
   const windowMs = options.rateLimitWindowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS;
   const maxRequests = options.rateLimitMaxRequests ?? DEFAULT_RATE_LIMIT_MAX_REQUESTS;
   const now = options.now ?? (() => Date.now());
-
-  const stringFieldLimits: ReadonlyArray<readonly [string, number]> = [
-    ['message', maxMessageChars],
-    ['clubName', maxClubNameChars],
-    ['currentSaveDate', maxSaveDateChars],
-    ['activeShape', maxActiveShapeChars],
-    ['activeTacticSummary', maxTacticSummaryChars],
-  ];
-
-  const structuredFieldLimits: ReadonlyArray<readonly [string, number]> = [
-    ['matchSummary', maxMatchSummaryChars],
-    ['journeySummary', maxJourneySummaryChars],
-    ['journeyData', maxJourneySummaryChars],
-  ];
 
   const requestTimestampsByIp = new Map<string, number[]>();
   const MAX_TRACKED_IPS = 2000;
@@ -148,7 +123,7 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
     }
   }
 
-  return function securityGuard(req: Request, res: Response, next: NextFunction) {
+  return function preBodySecurityGuard(req: Request, res: Response, next: NextFunction) {
     // 1. Optional HUB_ACCESS_TOKEN verification
     if (hubAccessToken) {
       const provided = extractProvidedHubToken(req);
@@ -174,6 +149,38 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
     recent.push(currentMs);
     requestTimestampsByIp.set(ip, recent);
 
+    return next();
+  };
+}
+
+export function createPayloadSecurityGuard(options: SecurityGuardOptions = {}) {
+  const maxImageBytes = options.maxImageBytes ?? MAX_IMAGE_BYTES;
+  const maxContextChars = options.maxContextChars ?? MAX_CONTEXT_CHARS;
+  const maxMessageChars = options.maxMessageChars ?? MAX_MESSAGE_CHARS;
+  const maxClubNameChars = options.maxClubNameChars ?? MAX_CLUB_NAME_CHARS;
+  const maxSaveDateChars = options.maxSaveDateChars ?? MAX_SAVE_DATE_CHARS;
+  const maxActiveShapeChars = options.maxActiveShapeChars ?? MAX_ACTIVE_SHAPE_CHARS;
+  const maxTacticSummaryChars = options.maxTacticSummaryChars ?? MAX_TACTIC_SUMMARY_CHARS;
+  const maxMatchSummaryChars = options.maxMatchSummaryChars ?? MAX_MATCH_SUMMARY_CHARS;
+  const maxJourneySummaryChars = options.maxJourneySummaryChars ?? MAX_JOURNEY_SUMMARY_CHARS;
+  const maxHistoryInputChars = options.maxHistoryInputChars ?? MAX_HISTORY_INPUT_CHARS;
+  const maxAggregatePromptChars = options.maxAggregatePromptChars ?? MAX_AGGREGATE_PROMPT_CHARS;
+
+  const stringFieldLimits: ReadonlyArray<readonly [string, number]> = [
+    ['message', maxMessageChars],
+    ['clubName', maxClubNameChars],
+    ['currentSaveDate', maxSaveDateChars],
+    ['activeShape', maxActiveShapeChars],
+    ['activeTacticSummary', maxTacticSummaryChars],
+  ];
+
+  const structuredFieldLimits: ReadonlyArray<readonly [string, number]> = [
+    ['matchSummary', maxMatchSummaryChars],
+    ['journeySummary', maxJourneySummaryChars],
+    ['journeyData', maxJourneySummaryChars],
+  ];
+
+  return function payloadSecurityGuard(req: Request, res: Response, next: NextFunction) {
     // 3. Payload guards for AI JSON endpoints (10 MB image cap, 10k-char context cap)
     if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
       const body = req.body as Record<string, unknown>;
@@ -274,5 +281,19 @@ export function createSecurityGuard(options: SecurityGuardOptions = {}) {
     }
 
     return next();
+  };
+}
+
+export function createSecurityGuard(options: SecurityGuardOptions = {}) {
+  const preBodyGuard = createPreBodySecurityGuard(options);
+  const payloadGuard = createPayloadSecurityGuard(options);
+
+  return function securityGuard(req: Request, res: Response, next: NextFunction) {
+    preBodyGuard(req, res, (err?: unknown) => {
+      if (err !== undefined) {
+        return next(err);
+      }
+      return payloadGuard(req, res, next);
+    });
   };
 }

@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -46,7 +48,7 @@ jobs:
             curl -sf http://localhost:12000/api/health >/dev/null && break
             sleep 0.5
           done
-          npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml --max-concurrency 3 --output eval-results.json
+          npx --no-install promptfoo eval -c evals/analyst/promptfooconfig.yaml --max-concurrency 3 --output eval-results.json
 
       - name: Publish scorecard summary
         if: always()
