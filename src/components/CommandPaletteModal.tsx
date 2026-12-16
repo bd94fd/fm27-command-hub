@@ -535,7 +535,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           </button>
         </div>
       }
-      footerClassName="hidden sm:block"
+      footerClassName="hidden sm:block short-viewport:hidden"
       footer={
         <div className="flex items-center justify-between text-micro text-slate-400">
           <div className="flex items-center gap-3">
