@@ -337,8 +337,8 @@ export const SQUAD_COLUMNS: Record<SquadColumnId, SquadColumnMeta> = {
   },
   speedJump: {
     id: 'speedJump',
-    label: 'Top Speed / Jump',
-    shortLabel: 'Speed / Jump',
+    label: 'Speed / Aerial',
+    shortLabel: 'Spd / Air',
     align: 'right',
     group: 'physical',
   },

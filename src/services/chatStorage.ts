@@ -27,6 +27,7 @@ export interface ChatTurnPayload {
   chronicleOutcomeMetric?: string;
   eventNumber?: number;
   playerUpdatesApplied?: string[];
+  accuracyWarnings?: string[];
 }
 
 export interface StoredClubChatRecord {
@@ -112,6 +113,8 @@ export function sanitizePersistedTurn(raw: unknown): ChatTurnPayload | null {
   }
   const playerUpdatesApplied = sanitizeStringArray(obj.playerUpdatesApplied, 24);
   if (playerUpdatesApplied) turn.playerUpdatesApplied = playerUpdatesApplied;
+  const accuracyWarnings = sanitizeStringArray(obj.accuracyWarnings, 12);
+  if (accuracyWarnings) turn.accuracyWarnings = accuracyWarnings;
 
   return turn;
 }

@@ -1,36 +1,49 @@
 import { PlayerRecord, SetPieceRoutine, TrainingSessionDay } from '../types/fm27';
+import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 export { computeCompetitiveSummary } from './competitiveSummary';
 
+function clampIndex0To100(value: number): number {
+  if (!Number.isFinite(value)) return 50;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function readAttr1To20(value: unknown, fallback = 10): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.max(1, Math.min(20, num));
+}
+
 /**
- * Calculates the FM27 physical match engine speed & aerial index for a player
- * based on the community-verified Patch 27.1.0 formulas from the FM27 guide.
+ * Computes transparent 0–100 physical attribute indexes for a player from visible
+ * FM27 attributes only (zero raw CA/PA and zero unverified physical unit conversions).
  */
 export function computeFm27EngineMetrics(player: PlayerRecord): {
-  topSpeedMps: number;
-  jumpHeightMeters: number;
-  sprintDrainRate: number;
+  speedIndex: number;
+  aerialIndex: number;
+  staminaIndex: number;
   physicalEngineScore: number;
 } {
-  const pace = Number(player.attributes?.pace) || 10;
-  const acceleration = Number(player.attributes?.acceleration) || 10;
-  const jumpingReach = Number(player.attributes?.jumpingReach) || 10;
-  const stamina = Number(player.attributes?.stamina) || 10;
-  // Top speed: 8.05 + 0.11 * Pace m/s
-  const topSpeedMps = Number((8.05 + 0.11 * pace).toFixed(2));
-  // Jumping reach height above standing reach: (Jumping Reach + 5) / 30 m
-  const jumpHeightMeters = Number(((jumpingReach + 5) / 30).toFixed(2));
-  // Sprint drain rate: 2.5 - 0.075 * Stamina (lower is better)
-  const sprintDrainRate = Number((2.5 - 0.075 * stamina).toFixed(2));
+  const pace = readAttr1To20(player.attributes?.pace, 10);
+  const acceleration = readAttr1To20(player.attributes?.acceleration, 10);
+  const jumpingReach = readAttr1To20(player.attributes?.jumpingReach, 10);
+  const heading = readAttr1To20(player.attributes?.heading, jumpingReach);
+  const stamina = readAttr1To20(player.attributes?.stamina, 10);
+  const naturalFitness = readAttr1To20(player.attributes?.naturalFitness, stamina);
+
+  // Transparent 0–100 attribute-weighted relative indexes (1–20 scale normalized to 0–100)
+  const speedIndex = clampIndex0To100(((pace * 0.55 + acceleration * 0.45) / 20) * 100);
+  const aerialIndex = clampIndex0To100(((jumpingReach * 0.7 + heading * 0.3) / 20) * 100);
+  const staminaIndex = clampIndex0To100(((stamina * 0.7 + naturalFitness * 0.3) / 20) * 100);
 
   // Weighted physical score (0-100) emphasizing Pace, Acceleration, Jumping Reach, Stamina
   const raw = pace * 1.4 + acceleration * 1.5 + jumpingReach * 1.1 + stamina * 1.0;
-  const physicalEngineScore = Math.min(100, Math.round((raw / 100) * 100));
+  const physicalEngineScore = clampIndex0To100(raw);
 
   return {
-    topSpeedMps,
-    jumpHeightMeters,
-    sprintDrainRate,
+    speedIndex,
+    aerialIndex,
+    staminaIndex,
     physicalEngineScore,
   };
 }
@@ -438,8 +451,7 @@ export function buildDynamicTrainingSchedule(
         slot1: 'Build Up',
         slot2: 'Chance Creation',
         slot3: 'Individual Development',
-        directive:
-          'Target FM27 Tactical Effectiveness 51+ threshold in Build Up & Chance Creation while monitoring squad condition.',
+        directive: `${FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.shortDirective} Monitor squad condition across sessions.`,
       },
     ];
   }
@@ -459,7 +471,7 @@ export function buildDynamicTrainingSchedule(
     }
     prevIso = fix.dateIso;
 
-    const isCongested = daysBetween <= 4;
+    const isCongested = daysBetween <= DOUBLE_GW_CONGESTION_DAYS;
 
     if (idx === 0) {
       schedule.push({
@@ -478,8 +490,8 @@ export function buildDynamicTrainingSchedule(
         fixtureContext: `CONGESTED GW — vs ${fix.opponent} (${venueStr})`,
         slot1: 'Recovery',
         slot2: 'Defensive Positioning',
-        slot3: 'Rest (Stamina Buffer — 13.8% → 4.0% Injury Roll)',
-        directive: `CRITICAL DOUBLE-GW BUFFER (${daysBetween} days after previous match): Mandatory Recovery + full Rest slot and <=125m outfield rotation cap.`,
+        slot3: 'Rest (Post-Match Recovery Buffer)',
+        directive: `CRITICAL DOUBLE-GW BUFFER (${daysBetween} days after previous match): ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
       });
     } else {
       schedule.push({
@@ -488,8 +500,8 @@ export function buildDynamicTrainingSchedule(
         fixtureContext: `vs ${fix.opponent} (${venueStr} · ${fix.competition})`,
         slot1: 'Build Up',
         slot2: 'Chance Creation',
-        slot3: 'Pressing Trap & Individual Dev',
-        directive: `Full ${daysBetween}-day training cycle: push Build Up & Chance Creation familiarity above 51+ before ${fix.opponent} (${venueStr}).`,
+        slot3: 'Pressing Intensity & Individual Dev',
+        directive: `Full ${daysBetween}-day training cycle before ${fix.opponent} (${venueStr}): ${FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.shortDirective}`,
       });
     }
   });

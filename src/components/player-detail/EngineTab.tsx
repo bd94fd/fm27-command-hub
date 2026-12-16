@@ -115,20 +115,15 @@ export function EngineTab({
           sublabelClassName="hidden sm:block text-slate-400"
         />
         <KpiTile
-          label="Sprint Speed"
-          value={
-            <>
-              {analysis.physical.topSpeedKmh}{' '}
-              <span className="text-xs sm:text-sm font-normal">km/h</span>
-            </>
-          }
+          label="Speed Index"
+          value={`${analysis.physical.speedIndex}/100`}
           valueClassName="text-sky-300"
           sublabel={`Pace ${a.pace} · Acc ${a.acceleration}`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />
         <KpiTile
-          label="Aerial Reach"
-          value={`+${analysis.physical.jumpHeightMeters} m`}
+          label="Aerial Index"
+          value={`${analysis.physical.aerialIndex}/100`}
           valueClassName="text-amber-300"
           sublabel={`Jump ${a.jumpingReach}/20 · Head ${a.heading ?? MISSING_VALUE}/20`}
           sublabelClassName="font-mono tabular-nums text-slate-400"

@@ -2004,4 +2004,209 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       await srv.close();
     }
   });
+
+  it('R225: validates all four AI endpoints with checkFm27ResponseWarnings, attaching accuracyWarnings on flagged text and omitting on clean text', async () => {
+    const app = express();
+    let mode: 'flagged' | 'clean' = 'flagged';
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const gemini = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [] }),
+          generateContent: (async (params: { config?: { systemInstruction?: string } }) => {
+            const sys = params.config?.systemInstruction ?? '';
+            if (mode === 'clean') {
+              if (sys.includes('Analyze the uploaded FM27 screenshot')) {
+                return {
+                  text: JSON.stringify({
+                    screenDetected: 'Match Summary',
+                    inGameDate: '12/10/2027',
+                    headlineTitle: 'Clean Win',
+                    outcomeMetric: '2-0 W',
+                    executiveBullets: ['Tracking Centre Forward pressed cleanly.'],
+                    recommendedClicks: ['Keep Tracking Winger OOP on both flanks.'],
+                    tacticalAuditSummary: 'Solid dual-phase shape with Holding Full-Back cover.',
+                  }),
+                };
+              }
+              if (
+                sys.includes('Post-Match Tactical Debrief') ||
+                sys.includes('post-match tactical debrief')
+              ) {
+                return {
+                  text: JSON.stringify({
+                    headlineVerdict: 'Balanced dual-phase display.',
+                    xgAndExecutionAudit: '1.8 xG vs 0.6 xGA.',
+                    primaryTacticalFlaws: ['Slow buildup on left side.'],
+                    subOptimalRoleCombinations: [
+                      'Pair Inside Forward IP with Tracking Winger OOP.',
+                    ],
+                    inGameAdjustmentRecommendations: ['Keep Holding Full-Back on the weak side.'],
+                  }),
+                };
+              }
+              if (sys.includes('Journey Report')) {
+                return {
+                  text: JSON.stringify({
+                    headline: 'Steady progression across autumn.',
+                    journeyArc: 'Improved xG differential with Tracking Centre Forward OOP.',
+                    whatImproved: ['Rest defence'],
+                    whatWorsened: ['Corner conversion'],
+                    thingsToNote: ['Wage headroom stable'],
+                    tacticalEvolution: 'Adopted Inside Full-Back IP cleanly.',
+                    governanceAndPromisesAudit: 'All promises on track.',
+                    priorityNextActions: ['Rotate during congested weeks.'],
+                  }),
+                };
+              }
+              return {
+                text: JSON.stringify({
+                  screenDetected: 'Tactical Chat',
+                  inGameDate: '12/10/2027',
+                  analysisMarkdown: 'Use Tracking Centre Forward OOP and Holding Full-Back OOP.',
+                  immediateClicks: ['Set AMR to Tracking Winger OOP'],
+                  followUpQuestions: ['Should we rotate on Wednesday?'],
+                  isMatchResult: false,
+                }),
+              };
+            }
+
+            // Flagged responses with retired FM24 roles across all 4 endpoints
+            if (sys.includes('Analyze the uploaded FM27 screenshot')) {
+              return {
+                text: JSON.stringify({
+                  screenDetected: 'Match Summary',
+                  inGameDate: '12/10/2027',
+                  headlineTitle: 'Pressing Audit',
+                  outcomeMetric: '1-1 D',
+                  executiveBullets: ['Switch the striker to Pressing Forward to press higher.'],
+                  recommendedClicks: ['Keep 4-3-3'],
+                  tacticalAuditSummary: 'Midfield lacked bite.',
+                }),
+              };
+            }
+            if (
+              sys.includes('Post-Match Tactical Debrief') ||
+              sys.includes('post-match tactical debrief')
+            ) {
+              return {
+                text: JSON.stringify({
+                  headlineVerdict: 'Midfield overrun.',
+                  xgAndExecutionAudit: '0.9 xG vs 1.5 xGA.',
+                  primaryTacticalFlaws: ['Space behind midfield.'],
+                  subOptimalRoleCombinations: ['Use a Mezzala next to a Libero.'],
+                  inGameAdjustmentRecommendations: ['Drop defensive line slightly.'],
+                }),
+              };
+            }
+            if (sys.includes('Journey Report')) {
+              return {
+                text: JSON.stringify({
+                  headline: 'Tactical drift',
+                  journeyArc: 'Switched to a Regista in midfield.',
+                  whatImproved: ['Possession'],
+                  whatWorsened: ['Transitions'],
+                  thingsToNote: ['Stamina dips'],
+                  tacticalEvolution: 'Tried Inverted Wing-Back on the left.',
+                  governanceAndPromisesAudit: 'Board satisfied.',
+                  priorityNextActions: ['Review midfield roles.'],
+                }),
+              };
+            }
+            return {
+              text: JSON.stringify({
+                screenDetected: 'Tactical Chat',
+                inGameDate: '12/10/2027',
+                analysisMarkdown: 'Try a Ball-Winning Midfielder with a Shadow Striker ahead.',
+                immediateClicks: ['Switch CM to Roaming Playmaker'],
+                followUpQuestions: ['Want a set-piece plan?'],
+                isMatchResult: false,
+              }),
+            };
+          }) as never,
+        },
+      }),
+    });
+    app.use('/api', createFm27Router({ geminiService: gemini }));
+    const srv = await startTestServer(app);
+
+    const warnLogs: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnLogs.push(args.map((arg) => String(arg)).join(' '));
+    };
+
+    try {
+      const cases: Array<{
+        path: string;
+        body: Record<string, unknown>;
+        expectedRole: string;
+      }> = [
+        {
+          path: '/api/fm27/analyze-screenshot',
+          body: { notes: 'audit match' },
+          expectedRole: 'Pressing Forward',
+        },
+        {
+          path: '/api/fm27/tactical-chat',
+          body: { message: 'Midfield setup?' },
+          expectedRole: 'Ball-Winning Midfielder',
+        },
+        {
+          path: '/api/fm27/match-debrief',
+          body: { clubName: 'Test FC', matchSummary: { score: '1-1' } },
+          expectedRole: 'Libero',
+        },
+        {
+          path: '/api/fm27/journey-report',
+          body: { clubName: 'Test FC', journeySummary: { fromDate: '01/09/2027' } },
+          expectedRole: 'Regista',
+        },
+      ];
+
+      mode = 'flagged';
+      for (const item of cases) {
+        const res = await fetch(`${srv.baseUrl}${item.path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.body),
+        });
+        assert.equal(res.status, 200, `${item.path} should return HTTP 200`);
+        const json = (await res.json()) as { accuracyWarnings?: string[] };
+        assert.ok(
+          Array.isArray(json.accuracyWarnings) && json.accuracyWarnings.length > 0,
+          `${item.path} must attach non-empty accuracyWarnings on flagged text`,
+        );
+        assert.ok(
+          json.accuracyWarnings.some((w) => w.includes(item.expectedRole)),
+          `${item.path} warnings should mention "${item.expectedRole}"`,
+        );
+      }
+      assert.equal(
+        warnLogs.filter((l) => l.includes('[FM27 accuracy warning]')).length,
+        4,
+        'Expected one structured server accuracy warning log per flagged endpoint',
+      );
+
+      mode = 'clean';
+      for (const item of cases) {
+        const res = await fetch(`${srv.baseUrl}${item.path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.body),
+        });
+        assert.equal(res.status, 200, `${item.path} clean call should return HTTP 200`);
+        const json = (await res.json()) as { accuracyWarnings?: string[] };
+        assert.equal(
+          json.accuracyWarnings,
+          undefined,
+          `${item.path} must omit accuracyWarnings on clean text`,
+        );
+      }
+    } finally {
+      console.warn = originalWarn;
+      await srv.close();
+    }
+  });
 });

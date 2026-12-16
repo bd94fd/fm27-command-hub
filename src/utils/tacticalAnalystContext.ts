@@ -59,6 +59,7 @@ import {
   resolveSaveCompatibility,
 } from './fm27SaveCompatibility';
 import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
+import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
@@ -406,7 +407,7 @@ export function hasUpcomingFixtureCongestion(
       const diffMs = currentMs - prevMs;
       if (diffMs > 0) {
         const daysBetween = Math.round(diffMs / (1000 * 60 * 60 * 24));
-        if (daysBetween <= 4) return true;
+        if (daysBetween <= DOUBLE_GW_CONGESTION_DAYS) return true;
       }
     }
     prevMs = currentMs;
@@ -1939,6 +1940,9 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     maxChars: hasExplicitQuery ? 900 : 480,
   });
   if (knowledgeBlock) {
+    const congestionDirective = hasFixtureCongestion
+      ? `\n[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
+      : '';
     const compactKnowledgeBlock =
       buildLiveKnowledgeGroundingBlock({
         userQuery: state.userQuery,
@@ -1951,7 +1955,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     blocks.push({
       id: 'fm27_knowledge_grounding',
       tier: hasExplicitQuery ? 'P1' : 'P2',
-      fullText: knowledgeBlock,
+      fullText: `${knowledgeBlock}${congestionDirective}`,
       compactText: compactKnowledgeBlock,
     });
   }

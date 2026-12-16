@@ -12,6 +12,8 @@ import {
   verifyFm27Accuracy,
 } from './fm27KnowledgeBase';
 import { compareFm27Builds } from '../utils/fm27SaveCompatibility';
+import { checkFm27ResponseWarnings } from '../utils/fm27AccuracyCheck';
+import { BUILT_IN_PLAYBOOK_TEMPLATES } from '../utils/personalPlaybook';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
 import { PlayerRecord } from '../types/fm27';
@@ -344,4 +346,79 @@ test('R224: searchFm27KnowledgeBase returns [] on unmatched queries, buildFm27Kn
   const unmatchedCheck = verifyFm27Accuracy('zzzz-unmatched-topic-xyz');
   assert.equal(unmatchedCheck.matchedTopicCount, 0);
   assert.equal(unmatchedCheck.passed, true);
+});
+
+test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27ResponseWarnings with zero retired roles', () => {
+  for (const entry of FM27_KNOWLEDGE_BASE) {
+    const titleCheck = checkFm27ResponseWarnings(entry.title);
+    assert.deepEqual(
+      titleCheck.warnings,
+      [],
+      `KB entry "${entry.id}" title failed accuracy check: ${titleCheck.warnings.join('; ')}`,
+    );
+
+    const summaryCheck = checkFm27ResponseWarnings(entry.summary);
+    assert.deepEqual(
+      summaryCheck.warnings,
+      [],
+      `KB entry "${entry.id}" summary failed accuracy check: ${summaryCheck.warnings.join('; ')}`,
+    );
+
+    for (const fact of entry.keyFacts) {
+      // Explicit negative-example sentence documenting what FM24 roles do NOT exist in FM27
+      if (entry.id === 'dual-phase-ip-oop' && fact.startsWith('Retired FM24 roles (')) {
+        continue;
+      }
+      const factCheck = checkFm27ResponseWarnings(fact);
+      assert.deepEqual(
+        factCheck.warnings,
+        [],
+        `KB entry "${entry.id}" fact failed accuracy check: ${factCheck.warnings.join('; ')}`,
+      );
+    }
+  }
+
+  for (const template of BUILT_IN_PLAYBOOK_TEMPLATES) {
+    const chunks = [
+      template.name,
+      template.subtitle,
+      template.playingStyle,
+      template.clubAims,
+      template.recruitmentPhilosophy,
+      ...template.nonNegotiables,
+      ...template.rules.flatMap((r) => [r.title, r.summary, r.inGameSetting ?? '']),
+    ];
+    for (const chunk of chunks) {
+      const check = checkFm27ResponseWarnings(chunk);
+      assert.deepEqual(
+        check.warnings,
+        [],
+        `Built-in playbook "${template.id}" failed accuracy check: ${check.warnings.join('; ')}`,
+      );
+      assert.doesNotMatch(
+        chunk,
+        /\binverted full-back\b/i,
+        `Built-in playbook "${template.id}" must not use retired "inverted full-back" wording`,
+      );
+    }
+  }
+
+  const pressingCheck = verifyFm27Accuracy('Assign him as a Pressing Forward to lead the press.');
+  assert.equal(pressingCheck.passed, false);
+  assert.ok(pressingCheck.warnings.some((w) => w.includes('Pressing Forward')));
+
+  const holdingCheck = verifyFm27Accuracy(
+    'Use Holding Full-Back OOP alongside Tracking Centre Forward OOP.',
+  );
+  assert.equal(holdingCheck.passed, true);
+  assert.ok(holdingCheck.citedVerifiedRoles.includes('Holding Full-Back'));
+  assert.ok(holdingCheck.citedVerifiedRoles.includes('Tracking Centre Forward'));
+
+  // Search must match both hyphenated and space-separated queries
+  assert.ok(
+    searchFm27KnowledgeBase('holding full-back', 4).some((e) => e.id === 'patch-27-1-0-defending'),
+  );
+  assert.ok(
+    searchFm27KnowledgeBase('holding full back', 4).some((e) => e.id === 'patch-27-1-0-defending'),
+  );
 });

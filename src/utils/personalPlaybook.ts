@@ -98,7 +98,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
         tag: 'COUNTER-PRESS',
         title: 'Trigger Press High with Athletic Front Four',
         summary:
-          'Pin opposition build-up early using a Pressing Forward and energetic attacking midfielders with Work Rate and Stamina >= 13.',
+          'Pin opposition build-up early using a Tracking Centre Forward and energetic attacking midfielders with Work Rate and Stamina >= 13.',
         inGameSetting:
           'Out of Possession -> Higher Line + Trigger Press More Often + Prevent Short GK Distribution.',
       },
@@ -171,8 +171,8 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
       'Prioritise First Touch, Passing, Decisions, Composure, and press resistance across every outfield line.',
     nonNegotiables: [
       'Keep Passing Directness short and avoid low-percentage long shots',
-      'Always provide a central pivot and inverted full-back passing triangle during build-up',
-      'Use a Ball-Playing Goalkeeper or Sweeper Keeper comfortable distributing short',
+      'Always provide a central pivot and Inside Full-Back or Inside Wing-Back passing triangle during build-up',
+      'Use a Ball-Playing Goalkeeper for short distribution in possession paired with a Sweeper Keeper out of possession',
     ],
     rules: [
       {

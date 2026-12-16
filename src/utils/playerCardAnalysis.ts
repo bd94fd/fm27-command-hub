@@ -82,11 +82,11 @@ export interface PhysicalVerdictCard {
   score: number;
   tier: 'Elite' | 'Strong' | 'Average' | 'Below Par';
   explanation: string;
-  topSpeedMps: number;
-  topSpeedKmh: number;
+  speedIndex: number;
   speedVerdict: string;
-  jumpHeightMeters: number;
+  aerialIndex: number;
   aerialVerdict: string;
+  staminaIndex: number;
   durability: DurabilityAssessment;
 }
 
@@ -587,7 +587,6 @@ export function evaluatePhysicalVerdict(
             ? 'Weighted for forwards (Pace, Acceleration, Stamina & Aerial presence).'
             : 'Weighted for midfielders (Stamina, Pace, Acceleration & Duels).';
 
-  const topSpeedKmh = Number((base.topSpeedMps * 3.6).toFixed(1));
   let speedVerdict =
     pace >= 15 || acc >= 15
       ? 'Explosive — stretches any defence'
@@ -621,11 +620,11 @@ export function evaluatePhysicalVerdict(
     score,
     tier,
     explanation,
-    topSpeedMps: base.topSpeedMps,
-    topSpeedKmh,
+    speedIndex: base.speedIndex,
     speedVerdict,
-    jumpHeightMeters: base.jumpHeightMeters,
+    aerialIndex: base.aerialIndex,
     aerialVerdict,
+    staminaIndex: base.staminaIndex,
     durability: evaluateDurability(player),
   };
 }

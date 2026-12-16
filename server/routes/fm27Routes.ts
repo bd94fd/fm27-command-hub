@@ -38,6 +38,7 @@ import {
   type UsageEvent,
 } from '../usageSignals.ts';
 import { extractStructuredJsonObject, normalizeTacticalChatHistory } from '../jsonExtractor.ts';
+import { attachServerAccuracyWarnings } from '../accuracyValidator.ts';
 import { mergeAnalystCitations } from '../../src/utils/analystCitations.ts';
 
 const AI_KEY_MISSING_RESPONSE = {
@@ -298,6 +299,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         payload.sourceCitations,
         typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
       );
+      attachServerAccuracyWarnings(payload, {
+        route: '/api/fm27/analyze-screenshot',
+        requestId: res.locals.requestId as string | undefined,
+      });
       return res.json(payload);
     } catch (error: unknown) {
       return respondFailure(req, res, error);
@@ -427,6 +432,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         payload.sourceCitations,
         typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
       );
+      attachServerAccuracyWarnings(payload, {
+        route: '/api/fm27/tactical-chat',
+        requestId: res.locals.requestId as string | undefined,
+      });
       return res.json(payload);
     } catch (error: unknown) {
       return respondFailure(req, res, error);
@@ -505,6 +514,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         payload.sourceCitations,
         typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
       );
+      attachServerAccuracyWarnings(payload, {
+        route: '/api/fm27/match-debrief',
+        requestId: res.locals.requestId as string | undefined,
+      });
       return res.json(payload);
     } catch (error: unknown) {
       return respondFailure(req, res, error);
@@ -580,10 +593,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           error: 'The Tactical Analyst returned malformed Journey Briefing JSON.',
         });
       }
-      return res.json({
+      const journeyPayload: Record<string, unknown> = {
         ...extracted.value,
         briefing: extracted.value,
+      };
+      attachServerAccuracyWarnings(journeyPayload, {
+        route: '/api/fm27/journey-report',
+        requestId: res.locals.requestId as string | undefined,
       });
+      return res.json(journeyPayload);
     } catch (error: unknown) {
       return respondFailure(req, res, error);
     }

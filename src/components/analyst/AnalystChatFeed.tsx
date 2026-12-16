@@ -267,19 +267,21 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                 </div>
               )}
 
-              {turn.analysisMarkdown &&
-                (() => {
-                  const check = checkFm27ResponseWarnings(turn.analysisMarkdown);
-                  if (check.passed) return null;
-                  return (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-micro text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                      <span className="min-w-0 break-words">
-                        Notice: {check.warnings.join(' · ')}
-                      </span>
-                    </div>
-                  );
-                })()}
+              {(() => {
+                const warnings =
+                  turn.accuracyWarnings && turn.accuracyWarnings.length > 0
+                    ? turn.accuracyWarnings
+                    : turn.analysisMarkdown
+                      ? checkFm27ResponseWarnings(turn.analysisMarkdown).warnings
+                      : [];
+                if (warnings.length === 0) return null;
+                return (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-micro text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span className="min-w-0 break-words">Notice: {warnings.join(' · ')}</span>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed min-w-0 break-words">
                 {parseAnalystMarkdownBlocks(turn.analysisMarkdown).map((block, blockIdx) => {

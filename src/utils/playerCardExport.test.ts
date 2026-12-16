@@ -54,7 +54,9 @@ const analysis = {
   physical: {
     score: 78,
     tier: 'Elite',
-    topSpeedKmh: 31.4,
+    speedIndex: 74,
+    aerialIndex: 80,
+    staminaIndex: 65,
     durability: { tier: 'Reliable' },
   },
 } as unknown as Parameters<typeof buildPlayerCardModel>[0]['analysis'];
@@ -137,7 +139,10 @@ test('the engine summary and role lines carry the numbers a manager reads', () =
     isGoalkeeper: true,
     scoutBadges: [],
   });
-  assert.equal(model.engineSummary, 'Physical 78/100 (Elite) · 31.4 km/h · Durability: Reliable');
+  assert.equal(
+    model.engineSummary,
+    'Physical 78/100 (Elite) · Speed 74/100 · Aerial 80/100 · Durability: Reliable',
+  );
   assert.match(model.ipLine, /^IN POSSESSION \(IP\): Goalkeeper \(\d+% Fit\)$/);
   assert.match(model.oopLine, /^OUT OF POSSESSION \(OOP\): Goalkeeper \(\d+% Fit\)$/);
 });

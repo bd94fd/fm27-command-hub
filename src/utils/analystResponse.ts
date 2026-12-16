@@ -54,6 +54,7 @@ export interface AnalystChatResponse {
   playerUpdates: AnalystPlayerUpdate[];
   matchFields: AnalystMatchFields | null;
   sourceCitations: string[];
+  accuracyWarnings?: string[];
   /** Repairs the parser had to make. Empty means the model answered in the documented shape. */
   issues: string[];
 }
@@ -183,6 +184,10 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     issues.push('isMatchResult was true but no usable matchFields arrived');
   }
 
+  const parsedAccuracyWarnings = Array.isArray(raw.accuracyWarnings)
+    ? stringList(raw.accuracyWarnings)
+    : undefined;
+
   return {
     screenDetected: text(raw.screenDetected),
     inGameDate: text(raw.inGameDate),
@@ -195,6 +200,9 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     playerUpdates,
     matchFields,
     sourceCitations: stringList(raw.sourceCitations),
+    ...(parsedAccuracyWarnings && parsedAccuracyWarnings.length > 0
+      ? { accuracyWarnings: parsedAccuracyWarnings }
+      : {}),
     issues,
   };
 }

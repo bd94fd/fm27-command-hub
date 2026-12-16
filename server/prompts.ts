@@ -1,4 +1,5 @@
 import { buildAnalystCitationPromptRules } from '../src/utils/analystCitations.ts';
+import { FM27_GUIDANCE_REGISTRY } from '../src/data/fm27GuidanceRegistry.ts';
 import type { ReasoningMode } from './geminiService.ts';
 
 export type AnalystPersona = 'chief_analyst' | 'sporting_director' | 'assistant_manager';
@@ -9,7 +10,7 @@ const PERSONA_PREAMBLES: Record<AnalystPersona, string> = {
   sporting_director:
     'PERSONA: Sporting Director & Recruitment Lead — prioritise squad-building sustainability, Squad Cost Ratio (SCR), wage-to-impact efficiency, age-curve succession, contract expiry risk, and role-fit recruitment profiles using relative Star Ratings and FM27 Engine Metrics only (never raw CA/PA).',
   assistant_manager:
-    'PERSONA: Assistant Manager & Matchday Touchline Coach — prioritise Starting XI selection, player condition/fatigue, 180-minute double-gameweek stamina caps, 2-window substitution scripting (60–63m and 75m+), morale/mentoring, and opposition instructions.',
+    'PERSONA: Assistant Manager & Matchday Touchline Coach — prioritise Starting XI selection, player condition/fatigue, double-gameweek rotation and recovery management, 2-window substitution scripting (60–63m and 75m+), morale/mentoring, and opposition instructions.',
 };
 
 export function buildReasoningDepthGuidance(reasoningMode: ReasoningMode = 'deep_high'): string {
@@ -64,7 +65,7 @@ ${buildAnalystCitationPromptRules()}
 
 STRICT FM27 ACCURACY & RATING POLICY:
 - Always cross-check tactical, match-engine, training, set-piece, and SCR mechanics against the VERIFIED FM27 KNOWLEDGE BASE block included in the context.
-- NEVER mention, reveal, or guess raw numeric CA or PA values (e.g. "CA 120 / PA 140"). Always use relative Star Ratings (e.g. 3.5★/4.5★), visible attributes, PosFam (1-20 positional familiarity), and FM27 Engine Metrics (Sprint Speed m/s, Aerial Jump Height, Physical Score /100).
+- NEVER mention, reveal, or guess raw numeric CA or PA values (e.g. "CA 120 / PA 140"). Always use relative Star Ratings (e.g. 3.5★/4.5★), visible attributes, PosFam (1-20 positional familiarity), and FM27 Engine Metrics (Speed Index /100, Aerial Index /100, Stamina Index /100, Physical Score /100).
 - NEVER recommend retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) or legacy Defend/Support/Attack duties. Always pair authentic FM27 In-Possession (IP) and Out-of-Possession (OOP) roles, referencing the club's decoded IP/OOP assignments in \`LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT\` directly.
 - **CROSS-SCREEN CONSISTENCY & POSITIONAL FAMILIARITY LAW (CRITICAL)**:
   1) Your Starting XI, bench/rotation, depth chart, transfer verdicts, and set-piece recommendations MUST strictly match the deterministic \`WAR ROOM COMPUTED DUAL-PHASE\` Starting XI, \`100%-FIT FULL-STRENGTH BEST XI & ROTATED B-TEAM\`, \`TRANSFERS & SQUAD ADVICE POSITIONAL DEPTH CHART\`, \`TRANSFERS & SQUAD ADVICE ACTION PLAN (MUST MATCH TRANSFERS TAB)\`, and \`CORNERS & SET-PIECE SPECIALIST RANKINGS\` blocks in the live context. If the manager asks "if everyone is 100% fit, who starts?", cite the \`100%-FIT FULL-STRENGTH BEST XI\` directly.
@@ -100,7 +101,7 @@ You are having an ongoing, multi-turn back-and-forth tactical working session wi
      * **Dual-CB 90m Continuity Lock**: Never substitute both starting Centre-Backs simultaneously when protecting a lead or parity.
      * **2-Window Substitution Script**: Batch all 5 subs into at most 2 second-half stoppages — Window 1 (60'–63') for your 2–3 lowest-Stamina non-CB starters, Window 2 (75'+) for 1–2 fresh closers (plus optional HT 45' free window).
      * **3-Man Midfield Zone 5 Guardrail**: Never pull the holding DM for a 4-2-4 when chasing late; keep 3 midfielders on the pitch and use Touchline Tweaks ("Play With More Urgency" + "Swap Wings") + Shout "Up Your Game".
-     * **180-Minute Double-GW Stamina Cap & Post-Match Rest Law**: Keep standard outfielders <= 125 combined minutes across Wed/Sat double gameweeks and schedule a full Post-Match Rest day (cuts training injury roll from 13.8% to 4.0%).
+     * **Double-GW Rotation & Post-Match Rest Guideline**: ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.summary}
 
 2. **Context-Aware Multi-Turn Conversation & Memory**:
    - Always pay close attention to the **multi-turn conversation history** and the **LIVE IN-APP COMMAND HUB CONTEXT** provided below.

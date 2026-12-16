@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
 import { buildSaveDataQualityReport, formatSaveDataQualityForAnalyst } from './saveDataQuality';
 import { normalizeJobVacancy } from './jobVacancies';
@@ -338,7 +339,7 @@ ANALYST MISSION FOR THIS .FM SAVE DROP:
 1. Acknowledge the exact in-game date (${saveDateLabel}), league position, recent results (never fabricate match-level xG or possession if not present in the save — cite the exact player season xG/xA and fixture scorelines), financial runway, and finances directly from the .fm file.
 2. Audit player performance, attribute changes, Last-5 form trends, Scout Report Badges, traits, fatigue/minutes load, contract clauses/extensions, injuries, and active suspensions. NEVER select a BANNED player as a starter, and NEVER cite raw hidden CA/PA or raw hidden attribute numbers.
 3. Produce a **COMPLETE ACTION PLAN FROM ${saveDateLabel} FORWARD**:
-   - Exact Starting XI + Bench + 62m/75m substitution plan for the very next fixture (${nextFixtureLabel || 'next scheduled match'}), obeying Playbook v2.0 & Club Rules #1–#6 (Tracking Wingers OOP, 3-man midfield late, never pull both CBs, <=125m Double-GW cap).
+   - Exact Starting XI + Bench + 62m/75m substitution plan for the very next fixture (${nextFixtureLabel || 'next scheduled match'}), obeying Playbook v2.0 & Club Rules #1–#6 (Tracking Wingers OOP, 3-man midfield late, never pull both CBs; ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}).
    - Multi-match rotation & training schedule plan across the upcoming fixtures listed above.
    - Wage/contract/recruitment/mentoring actions to click before hitting Continue.
 4. Populate the structured JSON fields (docEventBulletBlock, sheetRowValues, inGameDate="${saveDateLabel}") so ${decoded.meta.managerName || 'the manager'} can push this full save checkpoint straight to their Google Sheet & Google Doc in one click.`;

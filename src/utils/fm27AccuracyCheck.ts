@@ -11,9 +11,18 @@ export const RETIRED_FM24_ROLES = [
   'Carrilero',
   'Raumdeuter',
   'Segundo Volante',
-  'Inverted Wing-Back (Attack)',
+  'Inverted Wing-Back',
   'Complete Wing-Back',
   'Roam From Position',
+  'Pressing Forward',
+  'Advanced Forward',
+  'Complete Forward',
+  'Shadow Striker',
+  'Regista',
+  'Roaming Playmaker',
+  'Roam Playmaker',
+  'Ball-Winning Midfielder',
+  'Libero',
 ] as const;
 
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
@@ -38,7 +47,7 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
   const warnings: string[] = [];
 
   for (const retired of RETIRED_FM24_ROLES) {
-    const regex = new RegExp(`\\b${retired.replace(/[()]/g, '\\$&')}\\b`, 'i');
+    const regex = new RegExp(`\\b${retired.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
     if (regex.test(safeText)) {
       warnings.push(
         `Mentioned retired FM24 role "${retired}" — use an authentic FM27 IP/OOP role instead.`,

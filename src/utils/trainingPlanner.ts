@@ -6,6 +6,8 @@
  * category color-coding, intensity/fatigue summary, and SemHiel2003/fm27-trainer JSON/CSV import.
  */
 
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
+
 export type TrainingSlotCategory =
   'match' | 'tactics' | 'attacking' | 'defending' | 'physical' | 'set_pieces' | 'recovery' | 'rest';
 
@@ -486,8 +488,7 @@ export function summarizeWeeklyTrainingLoad(days: WeeklyTrainingDay[]): WeeklyTr
   const fatigueIndex = Math.max(0, Math.min(100, Math.round((rawLoad / 115) * 100)));
 
   let riskTier: WeeklyTrainingLoadSummary['riskTier'] = 'Optimal / Low Injury Risk';
-  let summaryNote =
-    'Balanced weekly load with post-match recovery slots keeping training injury risk near the 4.0% Playbook v2.0 target.';
+  let summaryNote: string = FM27_GUIDANCE_REGISTRY.postMatchRecoveryBuffer.summary;
 
   if (fatigueIndex >= 72 || restCount < 2) {
     riskTier = 'High Fatigue / Injury Risk';
