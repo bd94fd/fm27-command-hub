@@ -40,7 +40,8 @@ test('R148: SharedReportView stays lazy and ingest-only helpers load dynamically
     'utf8',
   );
 
-  assert.match(overlaysSource, /const SharedReportView = lazy\(/);
+  assert.match(appSource, /const SharedReportView = lazy\(/);
+  assert.doesNotMatch(overlaysSource, /SharedReportView/);
   assert.match(shareModalSource, /buildFinancesPanelFromSave/);
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*assertValidDecodedFmSavePayload/m);
   assert.doesNotMatch(ingestSource, /^import\s+\{[^}]*recordFm27BuildRun/m);
