@@ -502,7 +502,7 @@ function computeSettingCountAffinity(roleName: string, settingCount: number): nu
 }
 
 /**
- * FM27 Patch 27.1.0 built-in tactical tendencies for each role (3 crisp behavioural cues).
+ * FM27 built-in tactical tendencies for each role (3 crisp behavioural cues).
  */
 const FM27_ROLE_TENDENCIES: Array<[RegExp, string[]]> = [
   [
@@ -559,7 +559,7 @@ const FM27_ROLE_TENDENCIES: Array<[RegExp, string[]]> = [
   ],
   [
     /holding full-back/i,
-    ['Tucks narrow in rest-defence', 'Aggressive flank press (27.1.0)', 'Limits forward overlaps'],
+    ['Tucks narrow in rest-defence', 'Aggressive flank press', 'Limits forward overlaps'],
   ],
   [
     /pressing full-back/i,

@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { DeepTacticRecord, LastMatchTacticBlueprint, TacticSlotAssignment } from '../types/fmSave';
 import { buildLastMatchTacticBlueprint } from '../utils/clubGovernanceAndTactics';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -167,7 +168,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const handleAuditTactic = () => {
     if (!onAskAnalyst) return;
     onAskAnalyst(
-      `Audit my exact last-game / active FM27 tactic "${blueprint.tacticName}" (IP ${blueprint.inPossessionFormation} / OOP ${blueprint.outOfPossessionFormation}, ${blueprint.mentality} mentality, ${blueprint.styleName}). Check every starter's IP & OOP role, decoded In-Possession / Transition / Out-of-Possession instructions, and Patch 27.1.0 risks (especially Holding Full-Back pressing, wide OOP Tracking Winger cover, and counter transitions). Give me the top 3 concrete tactical improvements.`,
+      `Audit my exact last-game / active FM27 tactic "${blueprint.tacticName}" (IP ${blueprint.inPossessionFormation} / OOP ${blueprint.outOfPossessionFormation}, ${blueprint.mentality} mentality, ${blueprint.styleName}). Check every starter's IP & OOP role, decoded In-Possession / Transition / Out-of-Possession instructions, and ${VERIFIED_FM27_PATCH_LABEL} risks (especially Holding Full-Back pressing, wide OOP Tracking Winger cover, and counter transitions). Give me the top 3 concrete tactical improvements.`,
     );
   };
 
@@ -699,7 +700,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         </div>
       )}
 
-      {/* Matchday Substitutes + FM27 Patch 27.1.0 Tactical Effectiveness Audit */}
+      {/* Matchday Substitutes + FM27 Tactical Effectiveness Audit */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs pt-1 border-t border-slate-800">
         {blueprint.substitutes.length > 0 && (
           <div className="space-y-1.5">
@@ -724,7 +725,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
         {blueprint.tacticalEffectivenessNotes.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 type-label text-emerald-400">
-              <Sparkles className="h-3.5 w-3.5" /> FM27 Patch 27.1.0 Engine Audit
+              <Sparkles className="h-3.5 w-3.5" /> FM27 {VERIFIED_FM27_PATCH_LABEL} Engine Audit
             </div>
             <ul className="space-y-1 type-meta text-slate-300">
               {blueprint.tacticalEffectivenessNotes.map((note, idx) => (

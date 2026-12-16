@@ -16,7 +16,15 @@ import {
   DOUBLE_GW_CONGESTION_DAYS,
   FM27_GUIDANCE_REGISTRY,
   FM27_GUIDANCE_RULES,
+  VERIFIED_FM27_PATCH,
+  VERIFIED_FM27_PATCH_LABEL,
 } from './fm27GuidanceRegistry';
+import {
+  buildAnalyzeScreenshotSystemPrompt,
+  buildJourneyReportSystemPrompt,
+  buildMatchDebriefSystemPrompt,
+  buildTacticalChatSystemPrompt,
+} from '../../server/prompts';
 
 function collectNonTestSourceFiles(rootDir: string): string[] {
   const results: string[] = [];
@@ -36,7 +44,42 @@ function collectNonTestSourceFiles(rootDir: string): string[] {
   return results;
 }
 
-test('R225: FM27_GUIDANCE_REGISTRY enforces valid provenance tags and primary HTTPS URLs for verified_patch entries', () => {
+const VERIFIED_PATCH_ALLOWED_HOSTS = new Set([
+  'www.footballmanager.com',
+  'community.sports-interactive.com',
+  'steamstore-a.akamaihd.net',
+]);
+
+const FORBIDDEN_GUIDANCE_URL_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: 'fabricated SI topic 590001', regex: /\/forums\/topic\/590001\b/i },
+  {
+    label: 'dead footballmanager.com/news FM27 slug',
+    regex: /footballmanager\.com\/news\/football-manager-27-/i,
+  },
+];
+
+function validateVerifiedPatchSourceUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return `Malformed URL: ${rawUrl}`;
+  }
+  if (parsed.protocol !== 'https:') {
+    return `sourceUrl must use HTTPS: ${rawUrl}`;
+  }
+  if (!VERIFIED_PATCH_ALLOWED_HOSTS.has(parsed.hostname)) {
+    return `Host "${parsed.hostname}" is not an exact canonical Sports Interactive / Steam host`;
+  }
+  for (const forbidden of FORBIDDEN_GUIDANCE_URL_PATTERNS) {
+    if (forbidden.regex.test(rawUrl)) {
+      return `Rejected forbidden URL pattern (${forbidden.label}): ${rawUrl}`;
+    }
+  }
+  return null;
+}
+
+test('R225 / R278: FM27_GUIDANCE_REGISTRY enforces exact canonical host allowlists and rejects dead/fabricated URLs for verified_patch entries', () => {
   assert.equal(DOUBLE_GW_CONGESTION_DAYS, 4);
   assert.ok(FM27_GUIDANCE_RULES.length >= 4);
 
@@ -58,18 +101,39 @@ test('R225: FM27_GUIDANCE_REGISTRY enforces valid provenance tags and primary HT
         typeof rule.sourceUrl === 'string' && rule.sourceUrl.trim().length > 0,
         `verified_patch rule "${rule.id}" must include a primary sourceUrl`,
       );
-      const parsed = new URL(rule.sourceUrl);
-      assert.equal(parsed.protocol, 'https:', `sourceUrl on "${rule.id}" must use HTTPS`);
-      assert.ok(
-        parsed.hostname.includes('footballmanager.com') ||
-          parsed.hostname.includes('sports-interactive.com'),
-        `verified_patch rule "${rule.id}" must link to a primary Sports Interactive domain`,
+      const urlError = validateVerifiedPatchSourceUrl(rule.sourceUrl);
+      assert.equal(
+        urlError,
+        null,
+        `verified_patch rule "${rule.id}" failed URL validation: ${urlError ?? ''}`,
       );
     }
   }
 
   assert.equal(FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.provenance, 'coaching_guideline');
   assert.equal(FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.provenance, 'verified_patch');
+
+  // Negative checks: non-canonical/spoofed hosts and known fabricated/dead URLs must fail
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl('https://evil-footballmanager.com/fm27/features/tactics'),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl('https://fm-arena.com/table/fm27-attribute-testing/'),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl(
+      'https://community.sports-interactive.com/forums/topic/590001-fm27-update-2710-changelist/',
+    ),
+    null,
+  );
+  assert.notEqual(
+    validateVerifiedPatchSourceUrl(
+      'https://www.footballmanager.com/news/football-manager-27-training-recovery-concussion-protocol',
+    ),
+    null,
+  );
 });
 
 test('R225: no non-test file under src/ or server/ contains unsourced percentages, conflicting minute caps, or removed physics formulas', () => {
@@ -90,22 +154,80 @@ test('R225: no non-test file under src/ or server/ contains unsourced percentage
     { label: 'removed topSpeedMps formula', regex: /8\.05\s*\+\s*0\.11\s*\*\s*pace/ },
     { label: 'removed jumpHeightMeters formula', regex: /\(jumpingReach\s*\+\s*5\)\s*\/\s*30/ },
     { label: 'removed sprintDrainRate formula', regex: /2\.5\s*-\s*0\.075\s*\*\s*stamina/ },
+    { label: 'unverified sprint-decay threshold claim', regex: /sprint-decay\s+threshold/i },
+    { label: 'unverified slashes injury roll claim', regex: /slashes\s+injury\s+roll/i },
   ];
+
+  const historicalPatch2710Allowlist = new Set([
+    'src/data/fm27KnowledgeBase.ts',
+    'src/data/fm27GuidanceRegistry.ts',
+    'src/utils/fm27SaveCompatibility.ts',
+    'src/utils/fm27NativeBinaryDecoder.ts',
+  ]);
 
   const violations: string[] = [];
   for (const filePath of files) {
     const content = readFileSync(filePath, 'utf8');
-    const rel = path.relative(repoRoot, filePath);
+    const rel = path.relative(repoRoot, filePath).split(path.sep).join('/');
     for (const check of forbiddenPatterns) {
       if (check.regex.test(content)) {
         violations.push(`${rel}: matched ${check.label}`);
       }
+    }
+    if (!historicalPatch2710Allowlist.has(rel) && /Patch\s+27\.1\.0/i.test(content)) {
+      violations.push(`${rel}: contains stale "Patch 27.1.0" literal outside historical allowlist`);
     }
   }
 
   assert.deepEqual(
     violations,
     [],
-    `Found forbidden unsourced claims or formulas:\n${violations.join('\n')}`,
+    `Found forbidden unsourced claims, formulas, or stale patch literals:\n${violations.join('\n')}`,
   );
+});
+
+test('R280: VERIFIED_FM27_PATCH matches config/fmsave-release.json and core server prompts decouple Playbook v2.0', () => {
+  const manifestPath = path.join(process.cwd(), 'config', 'fmsave-release.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    verifiedFm27Patch?: string;
+  };
+  assert.equal(VERIFIED_FM27_PATCH, manifest.verifiedFm27Patch);
+  assert.equal(VERIFIED_FM27_PATCH_LABEL, `Patch ${VERIFIED_FM27_PATCH}`);
+
+  const chatPromptWithoutPlaybook = buildTacticalChatSystemPrompt({
+    targetClub: 'KVV Zelzate',
+    persona: 'chief_analyst',
+    reasoningMode: 'deep_high',
+  });
+  const screenshotPrompt = buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 12);
+  const debriefPrompt = buildMatchDebriefSystemPrompt('KVV Zelzate');
+  const journeyPrompt = buildJourneyReportSystemPrompt('KVV Zelzate');
+
+  for (const [name, prompt] of [
+    ['tacticalChat', chatPromptWithoutPlaybook],
+    ['analyzeScreenshot', screenshotPrompt],
+    ['matchDebrief', debriefPrompt],
+    ['journeyReport', journeyPrompt],
+  ] as const) {
+    assert.ok(
+      prompt.includes(VERIFIED_FM27_PATCH_LABEL),
+      `${name} prompt should include ${VERIFIED_FM27_PATCH_LABEL}`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /Patch\s+27\.1\.0/i,
+      `${name} prompt must not hardcode Patch 27.1.0`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /Playbook\s+v2\.0/i,
+      `${name} prompt must not embed Playbook v2.0 in core system identity`,
+    );
+  }
+
+  assert.match(
+    chatPromptWithoutPlaybook,
+    /Dual-Phase In-Possession \(IP\) and Out-of-Possession \(OOP\)/,
+  );
+  assert.match(chatPromptWithoutPlaybook, /do NOT assume any preset personal playbook/i);
 });

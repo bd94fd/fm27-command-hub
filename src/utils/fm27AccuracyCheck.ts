@@ -1,5 +1,5 @@
 /**
- * Lightweight FM27 Patch 27.1.0 accuracy guard with zero JSON catalog imports.
+ * Lightweight FM27 accuracy guard with zero JSON catalog imports.
  * Used by AutoSyncWorkspace for instant chat-turn fact-checking without pulling
  * fm27KnowledgeBase.ts and fm27Roles.json into the cold-start bundle.
  */

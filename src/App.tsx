@@ -20,6 +20,7 @@ import { CompareTrayProvider } from './context/CompareTrayContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
 import { EMPTY_CLUB_META } from './data/squadData';
+import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
 import { MatchLogEntry } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
@@ -960,7 +961,8 @@ function CommandHubApp() {
 
           <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
             <span>
-              FM27 Command Hub · Football Manager 27 (Patch 27.1.0 Verified Knowledge Base)
+              FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified Knowledge
+              Base)
             </span>
             <span>Dual-Phase IP/OOP Tactics · Live .fm Save Analytics</span>
           </footer>

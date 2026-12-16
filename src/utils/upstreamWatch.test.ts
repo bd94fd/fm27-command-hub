@@ -183,8 +183,8 @@ test('R282: checkKnowledgeBaseLinks falls back from HEAD to GET and flags persis
     if (url.includes('pypi.org')) {
       return new Response('', { status: method === 'HEAD' ? 405 : 200 });
     }
-    // Simulate a persistent 404 on fm-arena
-    if (url.includes('fm-arena.com')) {
+    // Simulate a persistent 404 on the engine-attribute-weights community benchmark URL
+    if (url.includes('mavarobli/FMSuperScout')) {
       return new Response('Not Found', { status: 404 });
     }
     return new Response('', { status: 200 });
@@ -211,7 +211,7 @@ test('R282: checkKnowledgeBaseLinks falls back from HEAD to GET and flags persis
   assert.equal(report.brokenCount, 1);
   assert.equal(report.broken[0].entryId, 'engine-attribute-weights');
   assert.equal(report.broken[0].status, 404);
-  assert.match(report.broken[0].url, /fm-arena\.com/);
+  assert.match(report.broken[0].url, /mavarobli\/FMSuperScout/);
 });
 
 test('R282: weekly workflow, knowledge-sync skill, runbook, and analyst evals meet contract', () => {

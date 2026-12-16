@@ -1,4 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import {
   ActiveTransferOffer,
   AgentContractDiscussionRecord,
@@ -846,10 +847,10 @@ export function formatPlayerPressingSummary(player: {
 }
 
 /**
- * Reconstructs the club's Last-Game / Active FM27 (Patch 27.1.0) Tactic Blueprint
+ * Reconstructs the club's Last-Game / Active FM27 Tactic Blueprint
  * in full: IP & OOP formations, mentality, style, 3-lane Team Instructions, all 11
  * starters with IP/OOP roles & decoded player instructions, matchday bench, and
- * FM27 Patch 27.1.0 Tactical Effectiveness assessment.
+ * FM27 Tactical Effectiveness assessment.
  */
 export function buildLastMatchTacticBlueprint(
   decoded: DecodedFmSavePayload | null | undefined,
@@ -1124,7 +1125,7 @@ export function buildLastMatchTacticBlueprint(
   );
   const hasDecodedInstructions = totalTeamInstr > 0 || totalSlotInstr > 0;
 
-  // FM27 Patch 27.1.0 Tactical Effectiveness computation across dual-phase IP/OOP roles
+  // FM27 Tactical Effectiveness computation across dual-phase IP/OOP roles
   let fitSum = 0;
   let fitCount = 0;
   const effNotes: string[] = [];
@@ -1197,12 +1198,12 @@ export function buildLastMatchTacticBlueprint(
   if (wowFlankCount > 0) {
     effScore = Math.max(40, effScore - wowFlankCount * 5);
     effNotes.push(
-      `Patch 27.1.0 Flank Risk: ${wowFlankCount} wide slot(s) set to Wide Outlet Winger OOP — Tracking Winger OOP protects against 2v1 overlaps.`,
+      `${VERIFIED_FM27_PATCH_LABEL} Flank Risk: ${wowFlankCount} wide slot(s) set to Wide Outlet Winger OOP — Tracking Winger OOP protects against 2v1 overlaps.`,
     );
   }
   if (holdingFbCount > 0) {
     effNotes.push(
-      `Patch 27.1.0 Note: Holding Full-Back has increased pressing aggression in 27.1.0 — verify CB recovery Pace covers behind.`,
+      `${VERIFIED_FM27_PATCH_LABEL} Note: Holding Full-Back has increased pressing aggression — verify CB recovery Pace covers behind.`,
     );
   }
   if (lowStaminaDualPhase.length > 0) {

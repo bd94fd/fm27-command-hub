@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckSquare, Flag, Shield, Smartphone, Square, Sun, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
 import { FormationPresetKey, SolvedSlot } from '../utils/bestXiSolver';
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import {
   analyzeRestDefenseMatrix,
   classifySlotRestDefenseCategory,
@@ -229,8 +230,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         id: 'w62',
         minute: "62' Window 1",
         title: `Primary Energy Double-Sub: ${sub62Names}`,
-        detail:
-          'Replace lowest-stamina wide/box-to-box starters before Patch 27.1.0 sprint-decay threshold.',
+        detail: FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective,
       },
       {
         id: 'w75',

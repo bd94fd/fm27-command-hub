@@ -20,6 +20,7 @@ import type { AppActiveTabId } from '../../utils/mobileNavHelpers';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { BackgroundSyncStatus } from './backgroundSync';
+import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import {
   isPrimaryMobileSectionId,
   MOBILE_PRIMARY_SECTION_ORDER,
@@ -382,8 +383,8 @@ export function AppHeader({
             <button
               type="button"
               onClick={() => onOpenKnowledgeBase()}
-              aria-label="FM27 KB: open the Patch 27.1.0 knowledge base"
-              title="Open FM27 Patch 27.1.0 Knowledge Base"
+              aria-label={`FM27 KB: open the ${VERIFIED_FM27_PATCH_LABEL} knowledge base`}
+              title={`Open FM27 ${VERIFIED_FM27_PATCH_LABEL} Knowledge Base`}
               className="hidden desktop-shell:inline-flex items-center justify-center gap-1 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />

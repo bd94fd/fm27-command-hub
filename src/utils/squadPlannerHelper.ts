@@ -176,7 +176,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
   // Full-Backs / Wing-Backs
   [
     /holding full-back/i,
-    'Holds a conservative wide defensive position out of possession to protect the flank and preserve back-line shape; presses aggressively on the flank in Patch 27.1.0.',
+    'Holds a conservative wide defensive position out of possession to protect the flank and preserve back-line shape; presses aggressively on the flank in FM27.',
   ],
   [
     /inside wing-back|inside full-back/i,

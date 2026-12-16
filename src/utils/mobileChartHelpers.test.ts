@@ -152,7 +152,7 @@ test('rankScatterExplorerPlayers sorts transitionEngine by Pace + Stamina and ta
 
   assert.equal(ranked[0].player.id, 'runner');
   assert.equal(ranked[0].rank, 1);
-  assert.equal(ranked[0].quadrantLabel, 'Elite 27.1.0 Runner');
+  assert.equal(ranked[0].quadrantLabel, 'Elite 27.2.1 Runner');
   assert.equal(ranked[0].quadrantTone, 'emerald');
 
   assert.equal(ranked[1].player.id, 'sprinter');

@@ -17,6 +17,8 @@ const SYNCED_FILES = [
   '.github/workflows/release.yml',
   'src/utils/fm27SaveCompatibility.ts',
   'src/data/fm27KnowledgeBase.ts',
+  'src/data/fm27PatchVersion.ts',
+  'src/data/fm27GuidanceRegistry.ts',
   'docs/save-compatibility-matrix.md',
   'docs/upstream-fmsave-watch.md',
 ];
@@ -127,6 +129,21 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.equal(releaseFail.ok, false);
     assert.ok(releaseFail.errors.some((e) => e.includes('release.yml')));
     await fs.writeFile(releasePath, releaseOriginal);
+
+    // 8. Mutate src/data/fm27PatchVersion.ts VERIFIED_FM27_PATCH
+    const patchVersionPath = path.join(tmpDir, 'src/data/fm27PatchVersion.ts');
+    const patchVersionOriginal = await fs.readFile(patchVersionPath, 'utf8');
+    await fs.writeFile(
+      patchVersionPath,
+      patchVersionOriginal.replace(
+        "VERIFIED_FM27_PATCH = '27.2.1'",
+        "VERIFIED_FM27_PATCH = '27.1.0'",
+      ),
+    );
+    const patchVersionFail = await checkFmsaveSync(tmpDir);
+    assert.equal(patchVersionFail.ok, false);
+    assert.ok(patchVersionFail.errors.some((e) => e.includes('fm27PatchVersion.ts')));
+    await fs.writeFile(patchVersionPath, patchVersionOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
