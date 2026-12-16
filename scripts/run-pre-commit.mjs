@@ -5,12 +5,15 @@
  *
  * Fast, read-only staged-file pre-commit runner invoked by `.githooks/pre-commit`.
  * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
- * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), and the UI formatting contract check
- * on matching staged files without mutating the working tree.
+ * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the formatting contract check
+ * (`src/components/` and `src/utils/`), and the offline fmsave / FM27 release
+ * sync check on matching staged files without mutating the working tree.
  */
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
@@ -20,6 +23,21 @@ const PRETTIER_ROOT_FILES = new Set([
   'vercel.json',
   'server.ts',
   'vite.config.ts',
+]);
+const FMSAVE_SYNC_FILES = new Set([
+  'config/fmsave-release.json',
+  'Dockerfile',
+  'public/fm-save-worker.js',
+  'public/fm_layout_patcher.py',
+  '.github/workflows/ci.yml',
+  '.github/workflows/smoke-e2e.yml',
+  '.github/workflows/release.yml',
+  'src/utils/fm27SaveCompatibility.ts',
+  'src/data/fm27KnowledgeBase.ts',
+  'src/data/fm27PatchVersion.ts',
+  'src/data/fm27GuidanceRegistry.ts',
+  'docs/save-compatibility-matrix.md',
+  'docs/upstream-fmsave-watch.md',
 ]);
 
 function getStagedFiles() {
@@ -42,11 +60,11 @@ function getStagedFiles() {
     .map((file) => file.replace(/\\/g, '/'));
 }
 
-function isOxlintFile(file) {
+export function isOxlintFile(file) {
   return /^(?:src|server|scripts)\/.*\.(?:ts|tsx|js|mjs)$/.test(file);
 }
 
-function isPrettierFile(file) {
+export function isPrettierFile(file) {
   if (PRETTIER_ROOT_FILES.has(file)) return true;
   if (/^\.github\/.*\.yml$/.test(file)) return true;
   if (/^scripts\/.*\.mjs$/.test(file)) return true;
@@ -55,16 +73,20 @@ function isPrettierFile(file) {
   return false;
 }
 
-function isPublicPythonFile(file) {
+export function isPublicPythonFile(file) {
   return /^public\/[^/]+\.py$/.test(file);
 }
 
-function isComponentContractFile(file) {
+export function isFormattingContractFile(file) {
   return (
-    /^src\/components\/.*\.(?:ts|tsx)$/.test(file) &&
+    /^src\/(?:components|utils)\/.*\.(?:ts|tsx)$/.test(file) &&
     !file.endsWith('.test.ts') &&
     !file.endsWith('.test.tsx')
   );
+}
+
+export function isFmsaveSyncFile(file) {
+  return FMSAVE_SYNC_FILES.has(file) || /^\.github\/workflows\/[^/]+\.yml$/.test(file);
 }
 
 function runCheck(label, command, args, env = process.env) {
@@ -93,13 +115,15 @@ function main() {
   const oxlintFiles = stagedFiles.filter(isOxlintFile);
   const prettierFiles = stagedFiles.filter(isPrettierFile);
   const pythonFiles = stagedFiles.filter(isPublicPythonFile);
-  const needsFormattingContract = stagedFiles.some(isComponentContractFile);
+  const needsFormattingContract = stagedFiles.some(isFormattingContractFile);
+  const needsFmsaveSync = stagedFiles.some(isFmsaveSyncFile);
 
   if (
     oxlintFiles.length === 0 &&
     prettierFiles.length === 0 &&
     pythonFiles.length === 0 &&
-    !needsFormattingContract
+    !needsFormattingContract &&
+    !needsFmsaveSync
   ) {
     process.exit(0);
   }
@@ -145,6 +169,13 @@ function main() {
     }
   }
 
+  if (needsFmsaveSync) {
+    console.log('pre-commit: check-fmsave-sync');
+    if (!runCheck('check-fmsave-sync', 'node', ['scripts/check-fmsave-sync.mjs'])) {
+      ok = false;
+    }
+  }
+
   if (!ok) {
     console.error(
       'pre-commit: one or more staged checks failed. Fix the issues above and re-stage before committing.',
@@ -153,4 +184,9 @@ function main() {
   }
 }
 
-main();
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectExecution) {
+  main();
+}
