@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Check fmsave, watched FM27 GitHub repos, and npm packages
+      - name: Check fmsave, Steam FM27 patches, KB links, watched repos, and npm packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -38,34 +38,26 @@ jobs:
           exit 0
         id: upstream
 
-      - name: Upsert drift alert issue when fmsave trails PyPI or pins diverge
+      - name: Upsert upstream drift and link-health alert issues
         if: always() && hashFiles('/tmp/upstream-report.json') != ''
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs');
             const report = JSON.parse(fs.readFileSync('/tmp/upstream-report.json', 'utf8'));
-            if (!report.hasDrift) {
-              core.info('No fmsave drift detected; skipping issue alert.');
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const hasFmsaveDrift = Boolean(report.fmsave?.pinMismatch || report.fmsave?.behind);
+            const hasPatchDrift = Boolean(report.fm27Patch?.behind);
+            const brokenLinks = Array.isArray(report.knowledgeLinks?.broken)
+              ? report.knowledgeLinks.broken
+              : [];
+            const hasBrokenLinks = brokenLinks.length > 0;
+
+            if (!hasFmsaveDrift && !hasPatchDrift && !hasBrokenLinks) {
+              core.info('No fmsave drift, FM27 patch drift, or broken knowledge links detected; skipping issue alerts.');
               return;
             }
-            const title = '[Upstream Watch] fmsave drift detected';
-            const pinned = (report.fmsave?.uniquePinned || []).join(', ') || 'none';
-            const latest = report.fmsave?.latest || 'unknown';
-            const missing = (report.fmsave?.missingSites || []).join(', ');
-            const lines = [
-              'Automated weekly upstream check detected `fmsave` drift:',
-              '',
-              `- **Pinned version(s):** \`${pinned}\``,
-              `- **Latest on PyPI:** \`${latest}\``,
-              `- **Internal pin mismatch:** ${report.fmsave?.pinMismatch ? 'Yes' : 'No'}`,
-              ...(missing ? [`- **Missing pin sites:** ${missing}`] : []),
-              `- **Checked at:** ${report.generatedAt}`,
-              `- **Workflow run:** ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-              '',
-              'Review upstream release notes and run `npm run check:fmsave` / `npm run check:fmsave:sync` before bumping.',
-            ];
-            const body = lines.join('\n');
 
             const { data: openIssues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
@@ -73,23 +65,123 @@ jobs:
               state: 'open',
               per_page: 100,
             });
-            const existing = openIssues.find((issue) => !issue.pull_request && issue.title === title);
-            if (existing) {
-              await github.rest.issues.update({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body,
-              });
-              core.info(`Updated existing drift issue #${existing.number}`);
-            } else {
-              const created = await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-              });
-              core.info(`Created drift issue #${created.data.number}`);
+
+            async function upsertIssue(title, body) {
+              const existing = openIssues.find(
+                (issue) => !issue.pull_request && issue.title === title,
+              );
+              if (existing) {
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existing.number,
+                  body,
+                });
+                core.info(`Updated existing issue #${existing.number}: ${title}`);
+              } else {
+                const created = await github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title,
+                  body,
+                });
+                core.info(`Created issue #${created.data.number}: ${title}`);
+              }
+            }
+
+            if (hasFmsaveDrift) {
+              const title = '[Upstream Watch] fmsave drift detected';
+              const pinned = (report.fmsave?.uniquePinned || []).join(', ') || 'none';
+              const latest = report.fmsave?.latest || 'unknown';
+              const missing = (report.fmsave?.missingSites || []).join(', ');
+              const lines = [
+                'Automated weekly upstream check detected `fmsave` drift:',
+                '',
+                `- **Pinned version(s):** \`${pinned}\``,
+                `- **Latest on PyPI:** \`${latest}\``,
+                `- **Internal pin mismatch:** ${report.fmsave?.pinMismatch ? 'Yes' : 'No'}`,
+                ...(missing ? [`- **Missing pin sites:** ${missing}`] : []),
+                `- **Checked at:** ${report.generatedAt}`,
+                `- **Workflow run:** ${runUrl}`,
+                '',
+                'Review upstream release notes and run `npm run check:fmsave` / `npm run check:fmsave:sync` before bumping.',
+              ];
+              await upsertIssue(title, lines.join('\n'));
+            }
+
+            if (hasPatchDrift) {
+              const title = '[Upstream Watch] FM27 patch drift detected';
+              const verified = report.fm27Patch?.verifiedPatch || 'unknown';
+              const latest = report.fm27Patch?.latestPatch || 'unknown';
+              const announcements = Array.isArray(report.fm27Patch?.announcements)
+                ? report.fm27Patch.announcements
+                : [];
+              const forumUrls = Array.isArray(report.fm27Patch?.forumUrls)
+                ? report.fm27Patch.forumUrls
+                : [];
+              const lines = [
+                'Automated weekly upstream check detected a newer official Football Manager 27 patch on Steam News (`appid 4530370`):',
+                '',
+                `- **Verified FM27 patch (\`config/fmsave-release.json\`):** \`${verified}\``,
+                `- **Latest Steam News patch:** \`${latest}\``,
+                `- **Checked at:** ${report.generatedAt}`,
+                `- **Workflow run:** ${runUrl}`,
+              ];
+
+              if (announcements.length > 0) {
+                lines.push('', '### Official Steam News announcements');
+                for (const item of announcements.slice(0, 5)) {
+                  const datePart = item.publishedAt ? ` (${item.publishedAt})` : '';
+                  const linkPart = item.url ? `[${item.title}](${item.url})` : item.title;
+                  lines.push(`- \`${item.version}\`${datePart}: ${linkPart}`);
+                }
+              }
+
+              if (forumUrls.length > 0) {
+                lines.push('', '### Extracted Sports Interactive forum links');
+                for (const url of forumUrls) {
+                  lines.push(`- ${url}`);
+                }
+              }
+
+              if (hasBrokenLinks) {
+                lines.push('', '### Broken knowledge-base provenance URLs also detected');
+                for (const item of brokenLinks) {
+                  const statusText = item.status ? `HTTP ${item.status}` : item.error || 'error';
+                  lines.push(`- \`${item.entryId}\` (${statusText}): ${item.url}`);
+                }
+              }
+
+              lines.push(
+                '',
+                '### Triage steps',
+                '1. Invoke `.agents/skills/fm27-knowledge-sync/SKILL.md` and follow `docs/fm27-patch-ingestion-runbook.md`.',
+                '2. Verify official changelist facts, exclude rumours, and update `src/data/fm27KnowledgeBase.ts` (including `deprecatedInBuild` / `supersededById` where superseded).',
+                '3. Synchronize `config/fmsave-release.json`, `src/utils/fm27SaveCompatibility.ts`, and docs once verified, then run `npm run check:fmsave:sync` and `npm run verify:gate`.',
+              );
+              await upsertIssue(title, lines.join('\n'));
+            }
+
+            if (hasBrokenLinks) {
+              const title = '[Upstream Watch] Knowledge base provenance link failures';
+              const lines = [
+                'Automated weekly upstream check detected broken or unreachable provenance URLs in `src/data/fm27KnowledgeBase.ts`:',
+                '',
+                `- **Checked entries:** ${report.knowledgeLinks?.checked ?? brokenLinks.length}`,
+                `- **Broken links:** ${brokenLinks.length}`,
+                `- **Checked at:** ${report.generatedAt}`,
+                `- **Workflow run:** ${runUrl}`,
+                '',
+                '| Entry ID | Status | URL |',
+                '| :--- | :--- | :--- |',
+                ...brokenLinks.map(
+                  (item) =>
+                    `| \`${item.entryId}\` | ${item.status ? `HTTP ${item.status}` : item.error || 'error'} | ${item.url} |`,
+                ),
+                '',
+                'Replace dead URLs with verified HTTPS official sources per `docs/fm27-patch-ingestion-runbook.md` and run `npm run verify:gate`.',
+              ];
+              await upsertIssue(title, lines.join('\n'));
             }
 
       - name: Run security and licence checks
