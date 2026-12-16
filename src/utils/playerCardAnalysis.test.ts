@@ -7,6 +7,7 @@ import {
   evaluateContractStanding,
   evaluateDurability,
   evaluateSeasonProduction,
+  evaluateSquadDepth,
   getRealShirtNumber,
   rankRolesForPlayer,
 } from './playerCardAnalysis';
@@ -238,4 +239,66 @@ test('the player sheet overview renders the role-fit explanation, not only a sco
   assert.match(source, /attributeWeights\.map/);
   assert.match(source, /keyThresholds\.map/);
   assert.match(source, /Nearest alternative/);
+});
+
+test('R258: evaluateContractStanding resolves expires against saveDate, returns null wages when missing/zero, and clears trialist fields', () => {
+  const expiring = makePlayer({
+    expires: '30/06/2027',
+    contractExpiryMonths: undefined,
+    wagePw: 0,
+  });
+  const standing = evaluateContractStanding(expiring, '15/02/2027');
+  assert.equal(standing.renewalRisk, 'Expiring Soon');
+  assert.equal(standing.monthsRemaining, 5);
+  assert.equal(standing.annualWage, null);
+
+  const missingWage = makePlayer({
+    expires: '30/06/2029',
+    wagePw: Number.NaN,
+  });
+  assert.equal(evaluateContractStanding(missingWage, '15/02/2027').annualWage, null);
+
+  const trialist = makePlayer({
+    onTrial: true,
+    wagePw: 500,
+    expires: '30/06/2027',
+    contractExpiryMonths: 4,
+  });
+  const trialStanding = evaluateContractStanding(trialist, '15/02/2027');
+  assert.equal(trialStanding.annualWage, null);
+  assert.equal(trialStanding.monthsRemaining, null);
+  assert.equal(trialStanding.promisedPlayingTime, 'On Trial');
+  assert.equal(trialStanding.renewalRisk, 'Secure');
+
+  const card = analyzePlayerCard(expiring, [expiring], null, undefined, '15/02/2027');
+  assert.equal(card.contractStanding.renewalRisk, 'Expiring Soon');
+  assert.equal(card.contractStanding.monthsRemaining, 5);
+});
+
+test('R258: evaluateSquadDepth ranks non-squad scout targets by hypothetical insertion position', () => {
+  const squad = [
+    makePlayer({ id: 'st-1', position: 'ST', ability: 3.0, potential: 3.5 }),
+    makePlayer({ id: 'st-2', position: 'ST', ability: 2.5, potential: 3.0 }),
+    makePlayer({ id: 'st-3', position: 'ST', ability: 2.0, potential: 2.5 }),
+  ];
+
+  const eliteTarget = makePlayer({ id: 'target-1', position: 'ST', ability: 5.0, potential: 5.0 });
+  const eliteDepth = evaluateSquadDepth(eliteTarget, squad);
+  assert.ok(eliteDepth);
+  assert.equal(eliteDepth.rank, 1);
+  assert.equal(eliteDepth.totalAtPosition, 4);
+  assert.equal(eliteDepth.summary, 'Would rank #1 among your 3 Strikers');
+
+  const tieBreakTarget = makePlayer({
+    id: 'target-2',
+    position: 'ST',
+    ability: 2.5,
+    potential: 4.0,
+  });
+  const tieDepth = evaluateSquadDepth(tieBreakTarget, squad);
+  assert.equal(tieDepth?.rank, 2);
+
+  const backupTarget = makePlayer({ id: 'target-3', position: 'ST', ability: 1.5, potential: 2.0 });
+  const backupDepth = evaluateSquadDepth(backupTarget, squad);
+  assert.equal(backupDepth?.rank, 4);
 });

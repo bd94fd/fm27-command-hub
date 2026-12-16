@@ -1401,7 +1401,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       })
       .filter((entry): entry is string => Boolean(entry))
       .slice(0, 4);
-    const staffPayrollLabel = formatWeeklyStaffPayroll(computeWeeklyStaffPayroll(effectiveStaff));
+    const staffPayrollLabel = formatWeeklyStaffPayroll(
+      computeWeeklyStaffPayroll(effectiveStaff),
+      currencySymbol,
+    );
     // Ratings come from the same staffRatings selectors the Staff tab renders, so the
     // Analyst cannot quote a different best coach/scout/physio than the UI.
     const ratedStaff = (effectiveStaff as StaffRecord[]).filter(

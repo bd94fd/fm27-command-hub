@@ -157,7 +157,10 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     return result;
   }, [staff, saveDate]);
 
-  const kpi = useMemo(() => computeStaffKpiSummary(staff, saveDate), [staff, saveDate]);
+  const kpi = useMemo(
+    () => computeStaffKpiSummary(staff, saveDate, currencySymbol),
+    [staff, saveDate, currencySymbol],
+  );
 
   const actionPlan = useMemo(
     () => buildStaffActionPlan(staff, saveDate, clubName),

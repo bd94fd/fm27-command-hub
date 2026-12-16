@@ -1,4 +1,5 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
+import { parseFmDate } from './fmDate';
 
 export interface StaffRoleRating {
   key: string;
@@ -583,6 +584,7 @@ export interface StaffKpiSummary {
 export function computeStaffKpiSummary(
   staffList: StaffRecord[],
   saveDate?: string,
+  currencySymbol = '£',
 ): StaffKpiSummary {
   const list = staffList ?? [];
   const expiringSoonCount = list.filter((s) =>
@@ -605,7 +607,7 @@ export function computeStaffKpiSummary(
 
   return {
     totalStaff: list.length,
-    weeklyPayrollLabel: formatWeeklyStaffPayroll(payroll),
+    weeklyPayrollLabel: formatWeeklyStaffPayroll(payroll, currencySymbol),
     excludedBoardCount: payroll.excludedWithoutContractCount,
     expiringSoonCount,
     averageHeadlineStars,
@@ -615,37 +617,6 @@ export function computeStaffKpiSummary(
   };
 }
 
-function parseFmDate(raw: string | undefined): Date | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === '--' || trimmed === 'Unknown') return null;
-
-  // UK FM27 format: DD/MM/YYYY (or DD-MM-YYYY)
-  const dmy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
-  if (dmy) {
-    const day = Number(dmy[1]);
-    const month = Number(dmy[2]);
-    const year = Number(dmy[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
-  }
-
-  // ISO format: YYYY-MM-DD
-  const iso = trimmed.match(/^(20\d{2})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    const year = Number(iso[1]);
-    const month = Number(iso[2]);
-    const day = Number(iso[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
-  }
-
-  const parsed = Date.parse(trimmed);
-  return Number.isNaN(parsed) ? null : new Date(parsed);
-}
-
 /**
  * Single "expiring soon" window for staff contracts, in days. The Staff tab and the Analyst
  * context both call `isStaffContractExpiringSoon`, so neither can drift from the other.
@@ -653,13 +624,9 @@ function parseFmDate(raw: string | undefined): Date | null {
 export const STAFF_CONTRACT_EXPIRY_WINDOW_DAYS = 190;
 
 /**
- * Flags staff contracts expiring within STAFF_CONTRACT_EXPIRY_WINDOW_DAYS of the save date
- * (or in the current save year when only a year can be parsed).
- */
-/**
- * Days between the save date and a staff contract expiry. Null when the date cannot be
- * parsed, so a caller can show "unknown" instead of inventing a number. Shares the same
- * parser and reference date as `isStaffContractExpiringSoon`.
+ * Days between the save date and a staff contract expiry. Null when either date cannot be
+ * parsed, so a caller can show "unknown" instead of falling back to wall-clock time. Shares
+ * the same parser and reference date as `isStaffContractExpiringSoon`.
  */
 export function staffContractDaysRemaining(
   expires: string | undefined,
@@ -667,28 +634,25 @@ export function staffContractDaysRemaining(
 ): number | null {
   const parsedExp = parseFmDate(expires);
   if (!parsedExp) return null;
-  const refDate = parseFmDate(saveDate) ?? new Date();
+  const refDate = parseFmDate(saveDate, { allowBareYear: false });
+  if (!refDate) return null;
   return Math.round((parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/**
+ * Flags staff contracts expiring within STAFF_CONTRACT_EXPIRY_WINDOW_DAYS of the save date.
+ * Returns false when either `expires` or `saveDate` is missing or unparseable.
+ */
 export function isStaffContractExpiringSoon(
   expires: string | undefined,
   saveDate?: string,
 ): boolean {
-  if (!expires || expires === '--' || expires === 'Unknown') return false;
-  const expYearMatch = expires.match(/(20\d{2})/);
-  if (!expYearMatch) return false;
-  const expYear = Number(expYearMatch[1]);
-
-  const refDate = parseFmDate(saveDate) ?? new Date();
-  const refYear = refDate.getUTCFullYear();
-
+  const refDate = parseFmDate(saveDate, { allowBareYear: false });
+  if (!refDate) return false;
   const parsedExp = parseFmDate(expires);
-  if (parsedExp) {
-    const diffDays = (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
-    return diffDays <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
-  }
-  return expYear <= refYear;
+  if (!parsedExp) return false;
+  const diffDays = (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
+  return diffDays <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
 }
 
 export interface WeeklyStaffPayroll {
@@ -742,12 +706,15 @@ export function computeWeeklyStaffPayroll(
  * decode still shows the known sum, matching the squad wage subtotal's honest wording;
  * `--` is reserved for a save with zero decoded staff wages.
  */
-export function formatWeeklyStaffPayroll(payroll: WeeklyStaffPayroll): string {
+export function formatWeeklyStaffPayroll(
+  payroll: WeeklyStaffPayroll,
+  currencySymbol = '£',
+): string {
   if (payroll.staffCount === 0 || payroll.knownWeekly <= 0) return '--';
   if (payroll.missingWageCount === 0) {
-    return `£${payroll.knownWeekly.toLocaleString()}/wk`;
+    return `${currencySymbol}${payroll.knownWeekly.toLocaleString()}/wk`;
   }
-  return `£${payroll.knownWeekly.toLocaleString()}/wk known (${payroll.missingWageCount} of ${payroll.staffCount} without wage)`;
+  return `${currencySymbol}${payroll.knownWeekly.toLocaleString()}/wk known (${payroll.missingWageCount} of ${payroll.staffCount} without wage)`;
 }
 
 /**

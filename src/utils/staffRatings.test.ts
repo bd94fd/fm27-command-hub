@@ -18,6 +18,7 @@ import {
   PREFERRED_JOB_AFFINITY_CAPTION,
   resolveStaffJobEligibility,
   STAFF_CONTRACT_EXPIRY_WINDOW_DAYS,
+  staffContractDaysRemaining,
 } from './staffRatings';
 
 const sampleCoach: StaffRecord = {
@@ -578,4 +579,35 @@ test('formatStaffJobRatings includes extended fmsave 0.14.7 preferred job rating
     scout: 15,
   });
   assert.equal(formatted, 'Fit 10/GK 4/Set 12/Loan 8/Phy 2/Sci 3/DoF 16/Mgr 18/Scout 15');
+});
+
+test('R258: staffContractDaysRemaining and isStaffContractExpiringSoon never fall back to wall-clock Date when saveDate is missing or unparseable', () => {
+  assert.equal(staffContractDaysRemaining('30/06/2027', undefined), null);
+  assert.equal(staffContractDaysRemaining('30/06/2027', ''), null);
+  assert.equal(staffContractDaysRemaining('30/06/2027', 'View Export'), null);
+  assert.equal(isStaffContractExpiringSoon('30/06/2020', undefined), false);
+  assert.equal(isStaffContractExpiringSoon('30/06/2020', ''), false);
+  assert.equal(isStaffContractExpiringSoon('30/06/2020', 'not-a-date'), false);
+
+  // Consistent across UK, ISO, and text save dates
+  assert.equal(staffContractDaysRemaining('30/06/2027', '15/02/2027'), 135);
+  assert.equal(staffContractDaysRemaining('2027-06-30', '2027-02-15'), 135);
+  assert.equal(staffContractDaysRemaining('30 Jun 2027', '15 Feb 2027'), 135);
+});
+
+test('R258: formatWeeklyStaffPayroll and computeStaffKpiSummary respect custom currencySymbol', () => {
+  const payroll = computeWeeklyStaffPayroll([{ wagePw: 1000, role: 'Coach' }]);
+  assert.equal(formatWeeklyStaffPayroll(payroll), '£1,000/wk');
+  assert.equal(formatWeeklyStaffPayroll(payroll, '€'), '€1,000/wk');
+  assert.equal(formatWeeklyStaffPayroll(payroll, '$'), '$1,000/wk');
+
+  const partial = computeWeeklyStaffPayroll([
+    { wagePw: 1000, role: 'Coach' },
+    { wagePw: null, role: 'Scout' },
+  ]);
+  assert.equal(formatWeeklyStaffPayroll(partial, '€'), '€1,000/wk known (1 of 2 without wage)');
+
+  const coach = makeStaff('Coach', { wagePw: 1000, expires: '30/06/2028' });
+  const kpiEur = computeStaffKpiSummary([coach], '15/02/2028', '€');
+  assert.equal(kpiEur.weeklyPayrollLabel, '€1,000/wk');
 });

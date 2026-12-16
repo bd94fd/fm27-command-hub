@@ -667,6 +667,7 @@ export function buildEnrichedSquadRows(
   nextCompetitionName?: string | null,
   divisionBenchmarks?: Parameters<typeof evaluatePlayerClubDna>[3],
   extraScores?: SquadExtraScoreMaps,
+  saveDate?: string | null,
 ): EnrichedSquadRow[] {
   const weights = dnaWeights || loadPersistedClubDnaWeights() || DEFAULT_CLUB_DNA_WEIGHTS;
   return players.map((player) => {
@@ -679,7 +680,7 @@ export function buildEnrichedSquadRows(
       weights,
       divisionBenchmarks ?? null,
     );
-    const contract = evaluateContractStanding(player);
+    const contract = evaluateContractStanding(player, saveDate);
     const development = evaluateDevelopmentAdvice(player, null);
     const bans = Array.isArray(player.activeSuspensions) ? player.activeSuspensions : [];
     const activeNextBan =

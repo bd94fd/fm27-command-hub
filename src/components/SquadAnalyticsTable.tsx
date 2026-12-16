@@ -276,8 +276,9 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         nextCompetitionName,
         divisionBenchmarks,
         extraScoreMaps,
+        saveDate,
       ),
-    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps],
+    [players, nextCompetitionName, divisionBenchmarks, extraScoreMaps, saveDate],
   );
 
   const squadPoolCounts = useMemo(() => countSquadPool(players), [players]);
