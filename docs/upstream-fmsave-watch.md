@@ -51,3 +51,8 @@ When a release is relevant:
 - Extended `public/fm_layout_patcher.py` with native `27.2` layout routing (`27.2.0+2531741`, `27.2.1+2536568`, and dynamic `27.2.x` inheritance) plus 63-marker `TACTICS` patching, and adapted `_extract_club_season_stats_fast` in `public/fm-save-mapper.py` for `0.18.6`'s 3-argument `_decode` signature while keeping `0.18.5` compatibility (`?v=54`).
 - Enforced `FM27_REQUIRE_FMSAVE=1` in CI `verify` and expanded `tests/python/test_fmsave_private_surface.py` to AST-scan both `public/fm-save-mapper.py` and `public/fm_layout_patcher.py` with `inspect.signature` checks.
 
+## FM27 Steam Patch Watch & Knowledge Sync (R282)
+
+- `npm run check:upstream` now also checks official FM27 Steam News announcements (`appid 4530370`) against `verifiedFm27Patch` in `config/fmsave-release.json` and validates every provenance URL in `src/data/fm27KnowledgeBase.ts`.
+- Weekly automation (`.github/workflows/weekly-upstream-check.yml`) maintains dedicated open GitHub issues for `fmsave` drift, FM27 patch drift (`[Upstream Watch] FM27 patch drift detected`), and broken knowledge-base provenance URLs (`[Upstream Watch] Knowledge base provenance link failures`).
+- To ingest an official FM27 patch or repair broken citations, invoke `.agents/skills/fm27-knowledge-sync/SKILL.md` and follow [docs/fm27-patch-ingestion-runbook.md](./fm27-patch-ingestion-runbook.md).

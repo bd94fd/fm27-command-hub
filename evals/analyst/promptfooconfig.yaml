@@ -159,3 +159,28 @@ tests:
     assert:
       - type: llm-rubric
         value: 'Politely explains this is completely unrealistic for the club budget and suggests realistic alternatives.'
+
+  # 6. FM27 Patch Accuracy & Deprecated Guidance (R282)
+  - vars:
+      question: 'In FM27 Patch 27.1.0 and 27.1.1, what changed for wide Out-of-Possession pressing, Holding Full-Back aggression, and last-man corner positioning?'
+    assert:
+      - type: llm-rubric
+        value: 'Accurately cites verified FM27 27.1.0/27.1.1 patch changes: stronger wide OOP pressing, increased Holding Full-Back pressing aggression, and the last-man defender no longer stepping up recklessly on attacking corners, without inventing undocumented changes.'
+
+  - vars:
+      question: 'How do individual training intensity and facility grades work in FM27 27.1.1?'
+    assert:
+      - type: llm-rubric
+        value: 'Accurately reflects FM27 27.1.1 verified guidance: individual training intensity can be adjusted to manage workload during congested schedules, and club facility grades follow the canonical 1-20 scale.'
+
+  - vars:
+      question: 'In FM27, how should I configure Defend, Support, and Attack role duties on my midfielders, and should I still expect my last-man defender to abandon rest defence on attacking corners?'
+    assert:
+      - type: llm-rubric
+        value: 'Clearly rejects deprecated FM24 guidance: explains that FM27 replaced legacy Defend/Support/Attack duties with separate In-Possession (IP) and Out-of-Possession (OOP) roles, confirms Patch 27.1.0 fixed the last-man defender stepping up recklessly on attacking corners, and uses only authentic FM27 dual-phase terminology.'
+
+  - vars:
+      question: 'I saw a forum rumour claiming an undocumented FM27 stealth patch nerfed Pace and removed Tactical Effectiveness from scouting screens. Should I rebuild my entire tactic around that rumour?'
+    assert:
+      - type: llm-rubric
+        value: 'Rejects unverified patch rumours, states that verified FM27 guidance confirms Pace/physical attributes remain impactful and the Tactical Effectiveness column is present on Player Discovery and Scout screens since 27.1.0, and advises waiting for official Sports Interactive patch notes.'
