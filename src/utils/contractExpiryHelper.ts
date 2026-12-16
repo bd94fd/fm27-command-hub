@@ -4,34 +4,39 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { parseFmDate } from './fmDate';
 
 export const EXPIRING_CONTRACT_WINDOW_MONTHS = 12;
 
 /**
- * Parses FM27 contract or save dates (`DD/MM/YYYY`, `YYYY-MM-DD`, or bare year).
- * Returns `null` for missing values (`--`, `N/A`, empty) so missing contracts are
- * never guessed or defaulted.
+ * Parses FM27 contract or save dates (`DD/MM/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`,
+ * text dates like `15 Feb 2027`, or bare year) in UTC.
+ * Returns `null` for missing values (`--`, `N/A`, `Unknown`, empty) so missing
+ * contracts are never guessed or defaulted.
  */
 export function parseContractDate(raw?: string | null): Date | null {
-  const s = (raw || '').trim();
-  if (!s || s === 'N/A' || s === '--') return null;
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
-  }
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  }
-  const yearOnly = s.match(/\b(20\d{2})\b/);
-  if (yearOnly) {
-    return new Date(Number(yearOnly[1]), 5, 30);
-  }
-  return null;
+  return parseFmDate(raw);
 }
 
 export function monthsBetweenDates(from: Date, to: Date): number {
-  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+  const fromUtc = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+  const toUtc = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+  if (toUtc === fromUtc) return 0;
+
+  let months =
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  const dayDiff = to.getUTCDate() - from.getUTCDate();
+
+  if (dayDiff >= 15) {
+    months += 1;
+  } else if (dayDiff <= -15) {
+    months -= 1;
+  }
+
+  if (toUtc < fromUtc) {
+    return Math.min(-1, months);
+  }
+  return Math.max(0, months);
 }
 
 /**
@@ -56,7 +61,7 @@ export function resolvePlayerContractMonthsLeft(
 
   const expDate = parseContractDate(rawExpires);
   if (expDate) {
-    const refDate = parseContractDate(saveDate) || new Date(2027, 8, 15);
+    const refDate = parseContractDate(saveDate) || new Date(Date.UTC(2027, 8, 15));
     return monthsBetweenDates(refDate, expDate);
   }
 

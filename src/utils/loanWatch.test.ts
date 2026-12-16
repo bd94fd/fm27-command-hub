@@ -167,3 +167,28 @@ test('loans in without club match count are not starved by share', () => {
   assert.equal(s.loansIn[0].verdict, 'Early Days');
   assert.equal(s.loansIn[0].minutesShare, null);
 });
+
+test('R258: buildLoanWatchSummary flags 0-minute loanee as underused across ISO, UK, and text save dates', () => {
+  for (const saveDate of ['2027-02-15', '15/02/2027', '15 Feb 2027']) {
+    const summary = buildLoanWatchSummary({
+      saveDate,
+      players: [],
+      loansOut: [
+        out({
+          uid: 9001,
+          name: 'Benched Prospect',
+          apps: '0',
+          minutes: 0,
+          rating: null,
+          goals: 0,
+          assists: 0,
+        }),
+      ],
+    });
+    assert.equal(
+      summary.loansOut[0]?.verdict,
+      'Underused — Recall?',
+      `Expected recall verdict for saveDate "${saveDate}"`,
+    );
+  }
+});

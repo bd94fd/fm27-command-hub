@@ -9,6 +9,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer, PlayerMatchRating } from '../types/fmSave';
 import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
+import { parseFmDate } from './fmDate';
 
 export type LoanDirection = 'out' | 'in';
 
@@ -96,10 +97,9 @@ function wageSplitLabel(
 
 /** Rough months elapsed in the season, from 1 July. */
 function seasonMonthsElapsed(saveDate?: string | null): number | null {
-  if (!saveDate) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(saveDate);
-  if (!m) return null;
-  const month = Number(m[2]);
+  const parsed = parseFmDate(saveDate, { allowBareYear: false });
+  if (!parsed) return null;
+  const month = parsed.getUTCMonth() + 1;
   return (month - 7 + 12) % 12;
 }
 

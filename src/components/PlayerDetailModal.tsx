@@ -87,6 +87,7 @@ interface PlayerDetailModalProps {
   governance?: ClubGovernanceState | null;
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   nextCompetitionName?: string | null;
+  saveDate?: string;
   isFastSync?: boolean;
   playedMatchesCount?: number;
   shortlists: ShortlistRecord[];
@@ -126,6 +127,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   governance = null,
   lastMatchTactic = null,
   nextCompetitionName = null,
+  saveDate,
   isFastSync = false,
   playedMatchesCount,
   shortlists,
@@ -209,12 +211,18 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const analysis = useMemo(
     () =>
       player
-        ? analyzePlayerCard(player, squadPlayers, divisionBenchmarks, {
-            isFastSync,
-            playedMatchesCount,
-          })
+        ? analyzePlayerCard(
+            player,
+            squadPlayers,
+            divisionBenchmarks,
+            {
+              isFastSync,
+              playedMatchesCount,
+            },
+            saveDate,
+          )
         : null,
-    [player, squadPlayers, divisionBenchmarks, isFastSync, playedMatchesCount],
+    [player, squadPlayers, divisionBenchmarks, isFastSync, playedMatchesCount, saveDate],
   );
 
   const cardIntel = useMemo(

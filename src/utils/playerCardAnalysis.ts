@@ -18,6 +18,7 @@ import {
   evaluatePlayerClubDna,
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
+import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 
 export interface PlayerTraitInsight {
   attrKey: string;
@@ -123,7 +124,7 @@ export interface SeasonStatsContextOptions {
 }
 
 export interface ContractStandingInsight {
-  annualWage: number;
+  annualWage: number | null;
   monthsRemaining: number | null;
   renewalRisk: 'Expiring Soon' | 'Monitor' | 'Secure';
   promisedPlayingTime: string | null;
@@ -714,7 +715,17 @@ export function evaluateSquadDepth(
   if (peers.length === 0) return null;
 
   const idx = peers.findIndex((p) => p.id === player.id);
-  const rank = idx >= 0 ? idx + 1 : peers.length + 1;
+  let rank: number;
+  if (idx >= 0) {
+    rank = idx + 1;
+  } else {
+    const insertIdx = peers.findIndex(
+      (p) =>
+        player.ability > p.ability ||
+        (player.ability === p.ability && player.potential > p.potential),
+    );
+    rank = insertIdx >= 0 ? insertIdx + 1 : peers.length + 1;
+  }
   const bestTeammate = peers.find((p) => p.id !== player.id) || null;
   const label = slotLabels[targetSlot];
 
@@ -730,15 +741,14 @@ export function evaluateSquadDepth(
   };
 }
 
-export function evaluateContractStanding(player: PlayerRecord): ContractStandingInsight {
+export function evaluateContractStanding(
+  player: PlayerRecord,
+  saveDate?: string | null,
+): ContractStandingInsight {
   if (player.onTrial === true) {
     return {
-      annualWage: NaN,
-      monthsRemaining:
-        typeof player.contractExpiryMonths === 'number' &&
-        Number.isFinite(player.contractExpiryMonths)
-          ? player.contractExpiryMonths
-          : null,
+      annualWage: null,
+      monthsRemaining: null,
       renewalRisk: 'Secure',
       promisedPlayingTime: 'On Trial',
       promiseMismatch: null,
@@ -748,11 +758,17 @@ export function evaluateContractStanding(player: PlayerRecord): ContractStanding
   const annualWage =
     typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
       ? Math.round(player.wagePw * 52)
-      : NaN;
-  const monthsRemaining =
-    typeof player.contractExpiryMonths === 'number' && Number.isFinite(player.contractExpiryMonths)
-      ? player.contractExpiryMonths
       : null;
+  const rawExpires = (player.expires || '').trim();
+  const hasValidSaveDate = parseContractDate(saveDate) !== null;
+  const monthsRemaining =
+    !hasValidSaveDate &&
+    rawExpires !== '--' &&
+    rawExpires !== 'N/A' &&
+    typeof player.contractExpiryMonths === 'number' &&
+    Number.isFinite(player.contractExpiryMonths)
+      ? player.contractExpiryMonths
+      : resolvePlayerContractMonthsLeft(player, saveDate);
 
   const renewalRisk: ContractStandingInsight['renewalRisk'] =
     monthsRemaining !== null && monthsRemaining <= 6
@@ -834,6 +850,7 @@ export function analyzePlayerCard(
   squadPlayers: PlayerRecord[] = [],
   divisionBenchmarks?: DivisionBenchmarks | null,
   seasonStatsContext?: SeasonStatsContextOptions,
+  saveDate?: string | null,
 ): PlayerCardAnalysis {
   const topIpRoles = rankRolesForPlayer(player, 'In Possession');
   const topOopRoles = rankRolesForPlayer(player, 'Out of Possession');
@@ -916,7 +933,7 @@ export function analyzePlayerCard(
   const squadDepth = evaluateSquadDepth(player, squadPlayers);
   const development = evaluateDevelopmentAdvice(player, bestIpRole);
   const seasonProduction = evaluateSeasonProduction(player, squadPlayers, seasonStatsContext);
-  const contractStanding = evaluateContractStanding(player);
+  const contractStanding = evaluateContractStanding(player, saveDate);
 
   // Build concise, plain-English scouting verdict anchored to team & league level
   const topStrengthText =
