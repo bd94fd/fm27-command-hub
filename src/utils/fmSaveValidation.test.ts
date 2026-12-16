@@ -73,7 +73,7 @@ test('rejects malformed players and names the first bad field', () => {
     uid: 2,
     name: '',
     position: 'CB',
-    attributes: null,
+    attributes: [],
   } as never);
   assert.throws(
     () => assertValidDecodedFmSavePayload(payload),
@@ -81,8 +81,34 @@ test('rejects malformed players and names the first bad field', () => {
       error instanceof FmSaveValidationError &&
       error.issues[0].path === 'players[1].name' &&
       error.message.includes('players[1].name') &&
-      error.issues.some((issue) => issue.path === 'players[1].attributes'),
+      error.issues.some(
+        (issue) =>
+          issue.path === 'players[1].attributes' &&
+          issue.message === 'expected an attribute object or null',
+      ),
   );
+});
+
+test('accepts null player attributes while rejecting undefined, arrays, and primitives', () => {
+  const payload = validPayload();
+  payload.players[0].attributes = null as never;
+  assert.equal(assertValidDecodedFmSavePayload(payload), payload);
+  assert.equal(assertValidDecodedFmSavePayload(payload, { mode: 'checkpoint' }), payload);
+
+  for (const invalidAttributes of [undefined, [], 'invalid', 42, true]) {
+    const bad = validPayload();
+    bad.players[0].attributes = invalidAttributes as never;
+    assert.throws(
+      () => assertValidDecodedFmSavePayload(bad),
+      (error: unknown) =>
+        error instanceof FmSaveValidationError &&
+        error.issues.some(
+          (issue) =>
+            issue.path === 'players[0].attributes' &&
+            issue.message === 'expected an attribute object or null',
+        ),
+    );
+  }
 });
 
 test('rejects wrong collection types', () => {
@@ -98,13 +124,46 @@ test('rejects wrong collection types', () => {
   );
 });
 
-test('accepts a checkpoint without meta but still requires players', () => {
-  const checkpoint = {
+test('checkpoints require meta, hydrator arrays, and players', () => {
+  const checkpoint = validPayload();
+  assert.equal(assertValidDecodedFmSavePayload(checkpoint, { mode: 'checkpoint' }), checkpoint);
+
+  const missingMetaAndArrays = {
     players: [{ uid: 1, name: 'Player One', position: 'ST', attributes: {} }],
   };
-  assert.equal(assertValidDecodedFmSavePayload(checkpoint, { mode: 'checkpoint' }), checkpoint);
   assert.throws(
-    () => assertValidDecodedFmSavePayload({ players: [] }, { mode: 'checkpoint' }),
+    () => assertValidDecodedFmSavePayload(missingMetaAndArrays, { mode: 'checkpoint' }),
+    (error: unknown) =>
+      error instanceof FmSaveValidationError &&
+      error.issues.some((issue) => issue.path === 'meta') &&
+      error.issues.some((issue) => issue.path === 'playedMatches') &&
+      error.issues.some((issue) => issue.path === 'upcomingFixtures') &&
+      error.issues.some((issue) => issue.path === 'tactics') &&
+      error.issues.some((issue) => issue.path === 'activeInjuries') &&
+      error.issues.some((issue) => issue.path === 'mentoring'),
+  );
+
+  for (const requiredArray of [
+    'playedMatches',
+    'upcomingFixtures',
+    'tactics',
+    'activeInjuries',
+    'mentoring',
+  ]) {
+    const incomplete = validPayload() as Record<string, unknown>;
+    delete incomplete[requiredArray];
+    assert.throws(
+      () => assertValidDecodedFmSavePayload(incomplete, { mode: 'checkpoint' }),
+      (error: unknown) =>
+        error instanceof FmSaveValidationError &&
+        error.issues.some((issue) => issue.path === requiredArray),
+    );
+  }
+
+  const emptyPlayers = validPayload();
+  emptyPlayers.players = [];
+  assert.throws(
+    () => assertValidDecodedFmSavePayload(emptyPlayers, { mode: 'checkpoint' }),
     (error: unknown) =>
       error instanceof FmSaveValidationError && error.issues[0].path === 'players',
   );
