@@ -1,6 +1,6 @@
 {
   "name": "FM27 Command Hub",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-26-bookworm",
   "forwardPorts": [3000],
   "portsAttributes": {
     "3000": {

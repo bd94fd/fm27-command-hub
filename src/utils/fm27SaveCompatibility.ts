@@ -15,7 +15,7 @@ export interface SaveCompatibilityMatrixRow {
 
 /**
  * Known FM27 patches and the save-format fields they changed. 27.1.1 is the latest
- * verified baseline (fmsave 0.18.5); 27.1.0 remains verified on the 27.1 layout;
+ * verified baseline (fmsave 0.18.6); 27.1.0 remains verified on the 27.1 layout;
  * 27.0 is accepted on its own layout; later 27.x builds inherit 27.1 and must be
  * treated as untested until their sections decode cleanly.
  */
@@ -34,7 +34,7 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Club boardObjectives (competition_objectives)',
       'Plain-integer 1..20 facility grades',
     ],
-    note: 'Verified on fmsave 0.18.5. All 27.1.1+ and fmsave 0.18.0+ fields decode cleanly.',
+    note: 'Verified on fmsave 0.18.6. All 27.1.1+ and fmsave 0.18.0+ fields decode cleanly.',
   },
   {
     id: '27.1',

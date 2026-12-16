@@ -1,6 +1,6 @@
 # FM27 tooling watchlist
 
-Last updated: 6 December 2026
+Last updated: 15 December 2026
 Purpose: remember tools and skills worth adding later, so we do not search for them again.
 
 ## How to use this list
@@ -76,7 +76,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.18.0` via R150 across Dockerfile, Pyodide `?v=43`, and CI — extracting `#152` club captain/vice-captain, `#151` player individual training intensity & weaker-foot training, plain-int `0..20` training/youth facilities, staff `scouting_knowledge`, loan `playing_wage_percent`/`unused_wage_percent`, and `SponsorType.OTHER_INCOME`; still tracking `#143` Inbox, `#141` Board/Supporter confidence, confirmed agreed future transfers limit, and upcoming FM27 `27.2.0` patch support). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.18.6` via R227 across Dockerfile, Pyodide `?v=54`, `ci.yml`, `smoke-e2e.yml`, and `release.yml` — adding FM27 `27.2.0+2531741` & `27.2.1+2536568` layouts, compact competition tail decoding, `#152` club captain/vice-captain, `#151` player individual training intensity & weaker-foot training, plain-int `0..20` training/youth facilities, staff `scouting_knowledge`, loan `playing_wage_percent`/`unused_wage_percent`, and `SponsorType.OTHER_INCOME`; still tracking `#143` Inbox, `#141` Board/Supporter confidence, and confirmed agreed future transfers limit). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
 | `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave` (v0.3.1). | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
 | `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod (v5.17.11, prepping for FM27 `27.2.0`). | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |

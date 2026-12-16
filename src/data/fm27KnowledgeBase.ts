@@ -225,17 +225,17 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'reproducible-test',
     sources: [
       {
-        label: 'fmsave 0.18.5 Release & FM27 27.1.1 Schema Verification',
-        url: 'https://pypi.org/project/fmsave/0.18.5/',
-        retrievedAt: '2026-12-14',
+        label: 'fmsave 0.18.6 Release & FM27 27.1.1 Schema Verification',
+        url: 'https://pypi.org/project/fmsave/0.18.6/',
+        retrievedAt: '2026-12-15',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-15',
     introducedInBuild: '27.1.1',
     lastVerifiedBuild: '27.1.1',
     status: 'active',
     summary:
-      'FM27 27.1.1 (verified with fmsave 0.18.5 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
+      'FM27 27.1.1 (verified with fmsave 0.18.6 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
     keyFacts: [
       'Individual training intensity (`individualTrainingIntensity`) and weaker-foot training (`weakerFootTraining`) decode directly on 27.1.1+ saves with fmsave 0.18.0+.',
       'Player scouting knowledge (`scoutingKnowledge`), club captaincy (`isCaptain` / `isViceCaptain`), and board competition objectives (`boardObjectives`) decode cleanly on 27.1.1.',
@@ -246,7 +246,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'patch',
       '27.1.1',
       'fmsave',
-      '0.18.5',
+      '0.18.6',
       'training intensity',
       'weaker foot',
       'scouting knowledge',
