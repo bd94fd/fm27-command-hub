@@ -289,7 +289,108 @@ describe('offlineBriefingEngine', () => {
       true,
       'Playbook local replies must not trip FM27 retired-role warnings',
     );
-    assert.ok(res.sourceCitations.some((c) => c.startsWith('FM27 Playbook ·')));
+    assert.ok(
+      res.sourceCitations.some((c) =>
+        /^(Developer Primary|Reproducible Test|Community Benchmark) · .+ \(verified 27\.\d+\.\d+\)$/.test(
+          c,
+        ),
+      ),
+      `Expected tier-and-build citation, got: ${JSON.stringify(res.sourceCitations)}`,
+    );
+    assert.equal(
+      res.sourceCitations.some((c) => c.startsWith('FM27 Playbook ·')),
+      false,
+      'Offline briefing must not flatten citations to FM27 Playbook',
+    );
+  });
+
+  it('R285: excludes out-of-build and personal-heuristic entries and uses FM27_GUIDANCE_REGISTRY training copy', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        ability: 3.5,
+      }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Lars Striker',
+        position: 'ST',
+        ability: 4.0,
+      }),
+    ];
+
+    // 1. Out-of-build filtering: 27.0.1 save must not receive 27.1.0/27.2.0/27.2.1 patch entries
+    const build2701 = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Patch 27.2.1 hotfix instant result highlights',
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '14/02/2027',
+            gameDateIso: '2027-02-14',
+            saveName: 'old2701.fm',
+            build: '27.0.1+2503222',
+          },
+          players: [],
+          staff: [],
+          playedMatches: [],
+          upcomingFixtures: [],
+        },
+      } as never,
+    });
+    assert.doesNotMatch(build2701.analysisMarkdown, /27\.2\.1 Hotfix/i);
+
+    // 2. Personal-heuristic entries must be excluded from verified offline responses
+    const heuristicQuery = buildOfflineTacticalBriefing({
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      userQuery: '3-player model citizen mentoring group playbook',
+    });
+    assert.doesNotMatch(
+      heuristicQuery.analysisMarkdown,
+      /3-Player Mentoring Group Construction Playbook/i,
+    );
+    assert.equal(
+      heuristicQuery.sourceCitations.some((c) => c.includes('Personal Heuristic')),
+      false,
+    );
+
+    // 3. Training copy must come from FM27_GUIDANCE_REGISTRY and omit retired session names
+    const tacticsBriefing = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Show my strongest IP/OOP lineup',
+    });
+    assert.match(
+      tacticsBriefing.analysisMarkdown,
+      /Build Up, Chance Creation, and Pressing Intensity|Post-Match Recovery \+ Rest/,
+    );
+    assert.doesNotMatch(
+      tacticsBriefing.analysisMarkdown,
+      /Match Tactics|Positional Role|Match Preview|Team Bonding/,
+    );
   });
 
   it('R244: routes loaded-save offline queries to focused sections without Zero-API-Key jargon', () => {
