@@ -4,6 +4,7 @@ import { useAnalystDispatch } from './useAnalystDispatch.ts';
 import type { AnalystDispatchOptions } from './useAnalystDispatch.ts';
 import type { AttachedFmFile } from './useAnalystDispatch.ts';
 import type { ChatTurnPayload } from '../services/chatStorage.ts';
+import { MISSING_VALUE } from '../utils/displayValue.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
 
 /**
@@ -490,6 +491,74 @@ test('R244: fallback notices stay plain-language across 404, missing-key, 429, 5
         `${scenario.name} leaked jargon in offline reply`,
       );
     }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R279: chat match logging uses MISSING_VALUE instead of literal U+2014 when optional fields are absent', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const addedMatches: import('../types/fm27.ts').MatchLogEntry[] = [];
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        screenDetected: 'Match Result',
+        inGameDate: '29/09/2027',
+        analysisMarkdown: 'Compact away draw.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: true,
+        chronicleTitle: 'vs Deinze',
+        chronicleOutcomeMetric: 'D 0-0',
+        playerUpdates: [],
+        matchFields: {
+          opponent: 'Deinze',
+          score: '0 - 0',
+          competition: 'Challenger Pro League',
+          venue: 'A',
+          result: 'D',
+          xGFor: 0.72,
+          xGAgainst: 0.65,
+          possession: 49,
+          passCompletion: 81,
+          shotsFor: null,
+          shotsAgainst: null,
+          cccFor: 0,
+          cccAgainst: 0,
+          goalTimeline: null,
+          potm: null,
+          defensiveWatchpoints: null,
+          tacticalAudit: 'Controlled block',
+        },
+        sourceCitations: [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        onAddMatch: (match) => {
+          addedMatches.push(match);
+        },
+      }),
+    );
+
+    await dispatch({
+      promptText: 'Log this match',
+      imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'match.png' }],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(addedMatches.length, 1);
+    assert.equal(addedMatches[0].shotsFor, MISSING_VALUE);
+    assert.equal(addedMatches[0].shotsAgainst, MISSING_VALUE);
+    assert.equal(addedMatches[0].potm, MISSING_VALUE);
+    assert.equal(addedMatches[0].defensiveWatchpoints, MISSING_VALUE);
+    assert.notEqual(addedMatches[0].shotsFor, '—');
+    assert.notEqual(addedMatches[0].potm, '—');
   } finally {
     globalThis.fetch = originalFetch;
   }

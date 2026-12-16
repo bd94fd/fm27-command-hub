@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { checkFm27ResponseWarnings, RETIRED_FM24_ROLES } from './fm27AccuracyCheck.ts';
+import {
+  checkFm27ResponseWarnings,
+  HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  isRetiredFm24Role,
+  RETIRED_FM24_ROLES,
+} from './fm27AccuracyCheck.ts';
+import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
 import { formatStepTimingLabel, shouldDefaultFastSync } from './fmSaveUiHelpers.ts';
 
 test('checkFm27ResponseWarnings flags all 18 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
@@ -49,7 +55,7 @@ test('R225: evals/analyst/promptfooconfig.yaml not-regex matches every entry in 
     path.resolve(process.cwd(), 'src/utils/fm27AccuracyCheck.ts'),
     'utf8',
   );
-  assert.doesNotMatch(guardSource, /^\s*import\b.*(?:fm27Roles|fm27KnowledgeBase)/m);
+  assert.doesNotMatch(guardSource, /^\s*import\b.*(?:fm27Roles|fm27KnowledgeBase|\.json)/m);
 
   const evalSource = readFileSync(
     path.resolve(process.cwd(), 'src/utils/analystEvalAssertions.ts'),
@@ -59,7 +65,85 @@ test('R225: evals/analyst/promptfooconfig.yaml not-regex matches every entry in 
     evalSource,
     /import\s*\{[^}]*RETIRED_FM24_ROLES[^}]*\}\s*from\s*'\.\/fm27AccuracyCheck'/,
   );
+  assert.match(
+    evalSource,
+    /import\s*\{[^}]*HIDDEN_ATTRIBUTE_LEAK_PATTERNS[^}]*\}\s*from\s*'\.\/fm27AccuracyCheck'/,
+  );
   assert.doesNotMatch(evalSource, /const\s+RETIRED_FM24_ROLES\s*=/);
+  assert.doesNotMatch(evalSource, /const\s+hiddenPattern\s*=/);
+});
+
+test('R279: checkFm27ResponseWarnings and attachServerAccuracyWarnings flag numeric hidden attributes', () => {
+  assert.ok(HIDDEN_ATTRIBUTE_LEAK_PATTERNS.length > 0);
+
+  const clean = checkFm27ResponseWarnings(
+    'Scout reports highlight strong consistency, reliable big-match temperament, and low injury risk.',
+  );
+  assert.equal(clean.passed, true);
+  assert.deepEqual(clean.warnings, []);
+
+  for (const sample of [
+    'His Consistency: 14 makes him dependable.',
+    'Important Matches = 16 for finals.',
+    'Watch his Injury Proneness: 16 before extending.',
+    'Dirtiness: 13 increases card risk.',
+  ]) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected hidden attribute leak to be flagged: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('hidden attribute')),
+      `Expected hidden-attribute warning for "${sample}"`,
+    );
+  }
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const leakyPayload: Record<string, unknown> = {
+      analysisMarkdown: 'Rotate him carefully due to Injury Proneness: 16.',
+    };
+    const warnings = attachServerAccuracyWarnings(leakyPayload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.ok(warnings.length > 0);
+    assert.ok(warnings.some((w) => w.includes('Injury Proneness: 16')));
+    assert.deepEqual(leakyPayload.accuracyWarnings, warnings);
+
+    const cleanPayload: Record<string, unknown> = {
+      analysisMarkdown: 'Rotate him carefully based on recent match sharpness and workload.',
+    };
+    const cleanWarnings = attachServerAccuracyWarnings(cleanPayload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.deepEqual(cleanWarnings, []);
+    assert.equal('accuracyWarnings' in cleanPayload, false);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R279: isRetiredFm24Role rejects retired FM24 roles and variants while passing all 79 valid FM27 roles', () => {
+  for (const role of RETIRED_FM24_ROLES) {
+    assert.equal(isRetiredFm24Role(role), true, `Expected "${role}" to be rejected`);
+  }
+  assert.equal(isRetiredFm24Role('  mezzala  '), true);
+  assert.equal(isRetiredFm24Role('Mezzala (Attack)'), true);
+  assert.equal(isRetiredFm24Role('Segundo Volante (Support)'), true);
+  assert.equal(isRetiredFm24Role(''), false);
+  assert.equal(isRetiredFm24Role('   '), false);
+  assert.equal(isRetiredFm24Role(null), false);
+  assert.equal(isRetiredFm24Role(undefined), false);
+
+  const rolesPath = path.resolve(process.cwd(), 'src/data/fm27Roles.json');
+  const catalog = JSON.parse(readFileSync(rolesPath, 'utf8')) as Array<{ name: string }>;
+  assert.equal(catalog.length, 79);
+  for (const entry of catalog) {
+    assert.equal(
+      isRetiredFm24Role(entry.name),
+      false,
+      `Valid FM27 role "${entry.name}" must not be flagged as retired`,
+    );
+  }
 });
 
 test('fmSaveUiHelpers defaults to Full Sync across mobile/desktop and formats step timing labels', () => {
