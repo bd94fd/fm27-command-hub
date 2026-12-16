@@ -7,19 +7,30 @@
  * exact system prompt, context builder, and Gemini Fast/Deep failover path.
  */
 
+export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
+
 export default class Fm27AnalystProvider {
   constructor(options = {}) {
     this.config = options.config || {};
-    this.label = options.id || `fm27-analyst-${this.config.mode || 'fast'}`;
+    this.providerId = `fm27-analyst-${this.config.mode || 'fast_lite'}`;
+    if (options.label) {
+      this.label = options.label;
+    }
   }
 
   id() {
-    return this.label;
+    return this.label || this.providerId;
   }
 
   async callApi(prompt, context) {
     const baseUrl = (process.env.FM27_EVAL_URL || 'http://localhost:12000').replace(/\/$/, '');
-    const mode = this.config.mode || 'fast';
+    const mode = this.config.mode ?? 'fast_lite';
+    if (typeof mode !== 'string' || !VALID_REASONING_MODES.includes(mode)) {
+      return {
+        error: `Invalid reasoningMode "${String(mode)}". Expected one of: ${VALID_REASONING_MODES.join(', ')}.`,
+      };
+    }
+
     const saveContext =
       context?.vars?.saveContext ||
       'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).';
@@ -35,7 +46,7 @@ export default class Fm27AnalystProvider {
       body: JSON.stringify({
         message: prompt,
         liveAppContext: saveContext,
-        reasoningMode: mode === 'deep' ? 'deep' : 'fast',
+        reasoningMode: mode,
         clubName: 'KVV Zelzate',
         currentSaveDate: '15/09/2027',
         history: [],
@@ -46,9 +57,22 @@ export default class Fm27AnalystProvider {
       const text = await res.text().catch(() => '');
       return { error: `HTTP ${res.status}: ${text.slice(0, 200)}` };
     }
-    const data = await res.json();
+
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      return { error: 'Response from /api/fm27/tactical-chat was not valid JSON.' };
+    }
+
+    if (!data || typeof data.analysisMarkdown !== 'string') {
+      return {
+        error: 'Missing or non-string analysisMarkdown in /api/fm27/tactical-chat response.',
+      };
+    }
+
     return {
-      output: typeof data.reply === 'string' ? data.reply : JSON.stringify(data),
+      output: data.analysisMarkdown,
     };
   }
 }

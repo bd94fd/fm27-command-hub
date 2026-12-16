@@ -1,6 +1,6 @@
 import { buildAnalystCitationPromptRules } from '../src/utils/analystCitations.ts';
 import { FM27_GUIDANCE_REGISTRY } from '../src/data/fm27GuidanceRegistry.ts';
-import type { ReasoningMode } from './geminiService.ts';
+import { VALID_REASONING_MODES, type ReasoningMode } from './geminiService.ts';
 
 export type AnalystPersona = 'chief_analyst' | 'sporting_director' | 'assistant_manager';
 
@@ -21,6 +21,22 @@ export function buildReasoningDepthGuidance(reasoningMode: ReasoningMode = 'deep
     return 'RESPONSE DEPTH (MAX SYNTHESIS): Deliver a thorough, executive-grade multi-angle dossier (650–950 words) that earns the deeper wait. Synthesize tactical IP/OOP structure, player-by-player form/leadership/mentoring dynamics, wage/contract/cashflow impact, shortlist or loan succession options, and concrete matchday or transfer Plan B contingencies before finishing with 3 sequenced Immediate In-Game Clicks.';
   }
   return 'RESPONSE DEPTH (DEEP ANALYST): Deliver a sharp, complete coaching briefing (350–550 words). Open with a 1–2 sentence headline verdict, followed by 2–4 clean themed `###` sections weighing Dual-Phase IP/OOP fit, season production, squad dynamics, and financial trade-offs, then 3 concrete Immediate In-Game Clicks.';
+}
+
+export type ReasoningModeValidationResult =
+  { ok: true; value: ReasoningMode } | { ok: false; error: string };
+
+export function validateReasoningMode(raw: unknown): ReasoningModeValidationResult {
+  if (raw === undefined) {
+    return { ok: true, value: 'deep_high' };
+  }
+  if (typeof raw === 'string' && (VALID_REASONING_MODES as readonly string[]).includes(raw)) {
+    return { ok: true, value: raw as ReasoningMode };
+  }
+  return {
+    ok: false,
+    error: `Invalid reasoningMode. Expected one of: ${VALID_REASONING_MODES.join(', ')}.`,
+  };
 }
 
 export function normalizePersona(raw: unknown): AnalystPersona {
