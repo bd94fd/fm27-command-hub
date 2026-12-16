@@ -2534,4 +2534,151 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       await standaloneSrv.close();
     }
   });
+
+  it('sends compact valid JSON to Gemini for rich match-debrief (11k-16k) and journey-report (14k-24k) payloads', async () => {
+    const capturedPrompts: Array<{ route: string; text: string }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (request: {
+            contents?: Array<{ parts?: Array<{ text?: string }> }>;
+          }) => {
+            const text = request.contents?.[0]?.parts?.[0]?.text ?? '';
+            const isJourney = text.includes('Executive Save-to-Save Journey Briefing');
+            capturedPrompts.push({
+              route: isJourney ? 'journey-report' : 'match-debrief',
+              text,
+            });
+            return {
+              get text() {
+                if (isJourney) {
+                  return JSON.stringify({
+                    headline: 'Strong mid-season climb with squad turnover intact.',
+                    journeyArc: 'Points rose from 14 to 39.',
+                    whatImproved: ['Attacking conversion'],
+                    whatWorsened: ['Set-piece xGA'],
+                    thingsToNote: ['Two youth arrivals embedded'],
+                    tacticalEvolution: 'Shifted to 4-3-3 DM Wide.',
+                    governanceAndPromisesAudit: 'Board satisfied.',
+                    priorityNextActions: ['Renew key striker contract'],
+                  });
+                }
+                return JSON.stringify({
+                  headlineVerdict: 'Controlled 3-1 home victory.',
+                  xgAndExecutionAudit: '2.41 xG vs 0.78 xGA.',
+                  primaryTacticalFlaws: ['Late wing fatigue'],
+                  subOptimalRoleCombinations: ['None'],
+                  inGameAdjustmentRecommendations: ['Rotate full-backs at 70m'],
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // 1. Rich match-debrief payload (~13.5k matchSummary + activeTacticSummary)
+    const richMatchSummary = {
+      date: '2026-12-12',
+      competition: 'Belgian National Division 1',
+      opponent: 'KVK Ninove',
+      venue: 'Home',
+      result: 'W',
+      score: '3 - 1',
+      xGFor: 2.41,
+      xGAgainst: 0.78,
+      events: Array.from({ length: 75 }, (_, idx) => ({
+        minute: idx + 1,
+        note: `Phase ${idx + 1}: ${'M'.repeat(140)}`,
+      })),
+      tailMarker: 'MATCH_TAIL_INTACT',
+    };
+    const matchJsonLen = JSON.stringify(richMatchSummary).length;
+    assert.ok(matchJsonLen > 12_000 && matchJsonLen <= 16_000);
+
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        activeShape: '4-3-3 DM Wide',
+        activeTacticSummary: `ST: Pressing Forward (IP) | ${'R'.repeat(1_200)}`,
+        matchSummary: richMatchSummary,
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+
+    // 2. Rich journey-report payload (~18k journeySummary, above old 14k slice cap)
+    const richJourneySummary = {
+      clubName: 'KVV Zelzate',
+      fromDate: '2026-09-01',
+      toDate: '2026-12-15',
+      leagueTableSnapshot: {
+        previous: { position: 6, points: 14 },
+        current: { position: 2, points: 39 },
+      },
+      competitionBreakdown: {
+        currentCompetitiveOnly: { played: 18, won: 12 },
+      },
+      wageBreakdown: {
+        clubPayrollWeeklyFrom: 42000,
+        clubPayrollWeeklyTo: 45500,
+      },
+      kpiDeltas: { pointsDelta: 25 },
+      timeline: Array.from({ length: 8 }, (_, idx) => ({
+        date: `2026-10-${String(idx + 10).padStart(2, '0')}`,
+        detail: `Checkpoint ${idx + 1}: ${'T'.repeat(700)}`,
+      })),
+      thingsToNote: Array.from({ length: 16 }, (_, idx) => `Note ${idx + 1}: ${'N'.repeat(650)}`),
+      topProductionDeltas: [{ name: 'J. Peeters', goalsDelta: 9, assistsDelta: 4 }],
+      arrivals: ['K. Vermeulen (AMR, 19y)'],
+      departures: ['R. Maes (DL, 31y)'],
+      contractChanges: [{ name: 'J. Peeters', currentExpiry: '2030-06-30' }],
+    };
+    const journeyJsonLen = JSON.stringify(richJourneySummary).length;
+    assert.ok(journeyJsonLen > 16_000 && journeyJsonLen <= 24_000);
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        journeySummary: richJourneySummary,
+      }),
+    });
+    assert.equal(journeyRes.status, 200);
+
+    assert.equal(capturedPrompts.length, 2);
+
+    const debriefPrompt = capturedPrompts.find((p) => p.route === 'match-debrief');
+    assert.ok(debriefPrompt);
+    const debriefPayloadStr = debriefPrompt.text.slice(debriefPrompt.text.indexOf('\n') + 1);
+    assert.ok(!debriefPayloadStr.includes('\n  '), 'Match debrief JSON should be compact');
+    const parsedDebrief = JSON.parse(debriefPayloadStr) as {
+      clubName: string;
+      activeShape: string;
+      match: { tailMarker: string };
+    };
+    assert.equal(parsedDebrief.clubName, 'KVV Zelzate');
+    assert.equal(parsedDebrief.activeShape, '4-3-3 DM Wide');
+    assert.equal(parsedDebrief.match.tailMarker, 'MATCH_TAIL_INTACT');
+
+    const journeyPrompt = capturedPrompts.find((p) => p.route === 'journey-report');
+    assert.ok(journeyPrompt);
+    const journeyPayloadStr = journeyPrompt.text.slice(journeyPrompt.text.indexOf('\n') + 1);
+    const parsedJourney = JSON.parse(journeyPayloadStr) as Record<string, unknown>;
+    assert.deepEqual(parsedJourney.topProductionDeltas, richJourneySummary.topProductionDeltas);
+    assert.deepEqual(parsedJourney.arrivals, richJourneySummary.arrivals);
+    assert.deepEqual(parsedJourney.departures, richJourneySummary.departures);
+    assert.deepEqual(parsedJourney.contractChanges, richJourneySummary.contractChanges);
+  });
 });
