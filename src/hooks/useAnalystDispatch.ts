@@ -39,6 +39,7 @@ import {
   toApiResponseError,
 } from '../utils/apiResponse';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
+import { MISSING_VALUE } from '../utils/displayValue';
 import { getActivePlaybook } from '../utils/personalPlaybook';
 import type { PersistedCustomSlot } from '../services/fmStorage';
 import {
@@ -653,13 +654,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           xGAgainst: mf.xGAgainst,
           possession: mf.possession,
           passCompletion: mf.passCompletion,
-          shotsFor: mf.shotsFor || '—',
-          shotsAgainst: mf.shotsAgainst || '—',
+          shotsFor: mf.shotsFor || MISSING_VALUE,
+          shotsAgainst: mf.shotsAgainst || MISSING_VALUE,
           cccFor: mf.cccFor,
           cccAgainst: mf.cccAgainst,
           goalTimeline: mf.goalTimeline || 'Logged from screenshot',
-          potm: mf.potm || '—',
-          defensiveWatchpoints: mf.defensiveWatchpoints || '—',
+          potm: mf.potm || MISSING_VALUE,
+          defensiveWatchpoints: mf.defensiveWatchpoints || MISSING_VALUE,
           tacticalAudit:
             mf.tacticalAudit ||
             data.chronicleOutcomeMetric ||

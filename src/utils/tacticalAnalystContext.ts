@@ -1,4 +1,5 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
+import { isRetiredFm24Role } from './fm27AccuracyCheck';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
@@ -2197,9 +2198,14 @@ export function applyAnalystPlayerUpdates(
       assists: player.assists + addAssists,
       minutes: player.minutes + addMinutes,
       apps: addMinutes > 0 ? `${player.apps} (+1)` : player.apps,
-      ipRole: match.ipRole && match.ipRole.trim().length > 0 ? match.ipRole.trim() : player.ipRole,
+      ipRole:
+        match.ipRole && match.ipRole.trim().length > 0 && !isRetiredFm24Role(match.ipRole)
+          ? match.ipRole.trim()
+          : player.ipRole,
       oopRole:
-        match.oopRole && match.oopRole.trim().length > 0 ? match.oopRole.trim() : player.oopRole,
+        match.oopRole && match.oopRole.trim().length > 0 && !isRetiredFm24Role(match.oopRole)
+          ? match.oopRole.trim()
+          : player.oopRole,
       status: nextStatus,
       condition:
         typeof match.condition === 'number' && match.condition >= 1 && match.condition <= 100

@@ -1,4 +1,5 @@
 import type { PlayerRecord } from '../types/fm27';
+import { isRetiredFm24Role } from './fm27AccuracyCheck';
 
 export const ANALYST_SQUAD_STATUSES = [
   'Starter',
@@ -77,7 +78,7 @@ function parseStatus(value: unknown): PlayerRecord['status'] | undefined {
   return ANALYST_SQUAD_STATUSES.find((status) => status.toLowerCase() === raw.toLowerCase());
 }
 
-function parsePlayerUpdate(value: unknown): AnalystPlayerUpdate | null {
+function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdate | null {
   if (!isRecord(value)) return null;
   const name = text(value.name);
   if (!name) return null;
@@ -87,8 +88,20 @@ function parsePlayerUpdate(value: unknown): AnalystPlayerUpdate | null {
   const ipRole = text(value.ipRole);
   const oopRole = text(value.oopRole);
   const status = parseStatus(value.status);
-  if (ipRole) update.ipRole = ipRole;
-  if (oopRole) update.oopRole = oopRole;
+  if (ipRole) {
+    if (isRetiredFm24Role(ipRole)) {
+      issues.push(`dropped retired FM24 ipRole "${ipRole}" for ${name}`);
+    } else {
+      update.ipRole = ipRole;
+    }
+  }
+  if (oopRole) {
+    if (isRetiredFm24Role(oopRole)) {
+      issues.push(`dropped retired FM24 oopRole "${oopRole}" for ${name}`);
+    } else {
+      update.oopRole = oopRole;
+    }
+  }
   if (status) update.status = status;
 
   const condition = finite(value.condition);
@@ -168,7 +181,7 @@ export function parseAnalystChatResponse(raw: unknown): AnalystChatResponse {
     issues.push('playerUpdates was not an array');
   }
   const playerUpdates = rawUpdates
-    .map(parsePlayerUpdate)
+    .map((item) => parsePlayerUpdate(item, issues))
     .filter((update): update is AnalystPlayerUpdate => update !== null);
   const droppedUpdates = rawUpdates.length - playerUpdates.length;
   if (droppedUpdates > 0) {
