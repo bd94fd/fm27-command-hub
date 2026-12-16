@@ -400,3 +400,96 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     }
   }
 });
+
+test('R270: persistSnapshotWithFeedback fires onPersistFailed on double quota failure and onPersisted when hydrated localStorage fallback succeeds', async () => {
+  const localMap = new Map<string, string>();
+  let maxLocalChars = 0;
+
+  const failingOpenIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {};
+      queueMicrotask(() => {
+        if (typeof req.onerror === 'function') (req.onerror as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (v.length > maxLocalChars) {
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: failingOpenIdb,
+  };
+
+  const snapshot = {
+    ...empty(),
+    saveDate: '15/01/2027',
+    players: [{ id: 'p1', name: 'Keeper' }],
+    hydratedFmSave: {
+      saveDateLabel: '15/01/2027',
+      updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+      updatedMatches: [],
+      updatedStaff: [],
+      recruitmentTargets: Array.from({ length: 50 }, (_, i) => ({
+        uid: 500 + i,
+        name: `Target ${i}`,
+      })),
+      analystPromptContext: 'x'.repeat(2_000),
+      decodedPayload: { meta: { clubName: 'KVV Zelzate' } },
+    },
+  } as unknown as PersistableSnapshot;
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const persistedCalls: number[] = [];
+    const failureReasons: string[] = [];
+    const failureNotifiedRef = { current: false };
+
+    // 1. Tight quota fits only the compact shell, not any hydrated fallback tier -> must fail and roll back.
+    maxLocalChars = 450;
+    const failed = await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => persistedCalls.push(1),
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef,
+    });
+    assert.equal(failed, false);
+    assert.equal(persistedCalls.length, 0);
+    assert.deepEqual(failureReasons, [DEFAULT_PERSIST_FAILED_REASON]);
+    assert.equal(
+      localMap.has(FM27_STORAGE_KEY),
+      false,
+      'orphaned compact shell must be removed after double quota failure',
+    );
+
+    // 2. When localStorage has space for hydrated fallback, persistSnapshotWithFeedback recovers and calls onPersisted.
+    maxLocalChars = Number.POSITIVE_INFINITY;
+    const recovered = await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => persistedCalls.push(1),
+      onPersistFailed: (reason) => failureReasons.push(reason),
+      failureNotifiedRef,
+    });
+    assert.equal(recovered, true);
+    assert.equal(persistedCalls.length, 1);
+    assert.equal(failureNotifiedRef.current, false);
+    assert.ok(localMap.has(FM27_STORAGE_KEY));
+  } finally {
+    console.warn = originalWarn;
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
