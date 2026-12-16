@@ -430,7 +430,6 @@ function buildKnowledgeGroundingContextBlock(options: {
   signals?: LiveKnowledgeSignals;
   activeBuild?: string | null;
   compatibilityLevel?: SaveCompatibilityLevel | null;
-  hasFixtureCongestion?: boolean;
   maxEntries?: number;
   maxChars?: number;
 }): PriorityContextBlock | null {
@@ -445,9 +444,6 @@ function buildKnowledgeGroundingContextBlock(options: {
   });
   if (!knowledgeBlock) return null;
 
-  const congestionDirective = options.hasFixtureCongestion
-    ? `\n[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
-    : '';
   const compactKnowledgeBlock =
     buildLiveKnowledgeGroundingBlock({
       userQuery: options.userQuery,
@@ -461,7 +457,7 @@ function buildKnowledgeGroundingContextBlock(options: {
   return {
     id: 'fm27_knowledge_grounding',
     tier: hasExplicitQuery ? 'P1' : 'P2',
-    fullText: `${knowledgeBlock}${congestionDirective}`,
+    fullText: knowledgeBlock,
     compactText: compactKnowledgeBlock,
   };
 }
@@ -2026,10 +2022,22 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     signals: knowledgeSignals,
     activeBuild: resolvedCompatibility?.build ?? null,
     compatibilityLevel: resolvedCompatibility?.level ?? null,
-    hasFixtureCongestion,
   });
   if (knowledgeContextBlock) {
     blocks.push(knowledgeContextBlock);
+  }
+
+  if (hasFixtureCongestion) {
+    const guidelineText = [
+      '=== FM27 COACHING GUIDELINES (QUALITATIVE BEST PRACTICE) ===',
+      `[Coaching Guideline · ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.title}] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
+    ].join('\n');
+    blocks.push({
+      id: 'fm27_coaching_guidelines',
+      tier: 'P2',
+      fullText: guidelineText,
+      compactText: `[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
+    });
   }
 
   // Active Manager Playbook (R140): injects the user's selected template or custom

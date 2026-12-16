@@ -365,6 +365,133 @@ test('R224: every FM27_KNOWLEDGE_BASE entry carries valid provenance metadata, H
   }
 });
 
+function validateKnowledgeBaseLifecycleInvariants(
+  entries: readonly (typeof FM27_KNOWLEDGE_BASE)[number][],
+): string[] {
+  const errors: string[] = [];
+  const seenIds = new Set<string>();
+  const byId = new Map<string, (typeof FM27_KNOWLEDGE_BASE)[number]>();
+
+  for (const entry of entries) {
+    if (seenIds.has(entry.id)) {
+      errors.push(`Duplicate entry ID: "${entry.id}"`);
+    } else {
+      seenIds.add(entry.id);
+      byId.set(entry.id, entry);
+    }
+  }
+
+  for (const entry of entries) {
+    if (
+      (entry.status === 'deprecated' || entry.status === 'superseded') &&
+      !entry.deprecatedInBuild
+    ) {
+      errors.push(`Entry "${entry.id}" with status "${entry.status}" requires deprecatedInBuild`);
+    }
+    if (entry.status === 'superseded' && !entry.supersededById) {
+      errors.push(`Entry "${entry.id}" with status "superseded" requires supersededById`);
+    }
+    if (entry.deprecatedInBuild) {
+      const depOrder = compareFm27Builds(entry.introducedInBuild, entry.deprecatedInBuild);
+      if (depOrder === null || depOrder > 0) {
+        errors.push(
+          `Entry "${entry.id}" has introducedInBuild (${entry.introducedInBuild}) > deprecatedInBuild (${entry.deprecatedInBuild})`,
+        );
+      }
+    }
+    if (entry.supersededById) {
+      if (!byId.has(entry.supersededById)) {
+        errors.push(
+          `Entry "${entry.id}" references missing supersededById "${entry.supersededById}"`,
+        );
+      } else {
+        const visited = new Set<string>([entry.id]);
+        let cursor: string | undefined = entry.supersededById;
+        while (cursor) {
+          if (visited.has(cursor)) {
+            errors.push(`Circular supersededById chain detected starting at "${entry.id}"`);
+            break;
+          }
+          visited.add(cursor);
+          cursor = byId.get(cursor)?.supersededById;
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+test('R285: FM27_KNOWLEDGE_BASE enforces unique IDs, required deprecation/superseding metadata, valid build ranges, and acyclic replacement chains', () => {
+  assert.deepEqual(validateKnowledgeBaseLifecycleInvariants(FM27_KNOWLEDGE_BASE), []);
+
+  const baseEntry = FM27_KNOWLEDGE_BASE[0];
+  assert.ok(baseEntry);
+
+  // Duplicate ID fails
+  assert.ok(
+    validateKnowledgeBaseLifecycleInvariants([baseEntry, { ...baseEntry }]).some((e) =>
+      e.includes('Duplicate entry ID'),
+    ),
+  );
+
+  // Deprecated without deprecatedInBuild fails
+  assert.ok(
+    validateKnowledgeBaseLifecycleInvariants([
+      { ...baseEntry, id: 'dep-missing-build', status: 'deprecated', deprecatedInBuild: undefined },
+    ]).some((e) => e.includes('requires deprecatedInBuild')),
+  );
+
+  // Superseded without supersededById fails
+  assert.ok(
+    validateKnowledgeBaseLifecycleInvariants([
+      {
+        ...baseEntry,
+        id: 'sup-missing-target',
+        status: 'superseded',
+        deprecatedInBuild: '27.2.1',
+        supersededById: undefined,
+      },
+    ]).some((e) => e.includes('requires supersededById')),
+  );
+
+  // introducedInBuild > deprecatedInBuild fails
+  assert.ok(
+    validateKnowledgeBaseLifecycleInvariants([
+      {
+        ...baseEntry,
+        id: 'bad-range',
+        introducedInBuild: '27.2.0',
+        lastVerifiedBuild: '27.2.1',
+        status: 'deprecated',
+        deprecatedInBuild: '27.1.0',
+      },
+    ]).some((e) => e.includes('introducedInBuild (27.2.0) > deprecatedInBuild (27.1.0)')),
+  );
+
+  // Circular supersededById chain fails
+  assert.ok(
+    validateKnowledgeBaseLifecycleInvariants([
+      {
+        ...baseEntry,
+        id: 'cycle-a',
+        introducedInBuild: '27.0.0',
+        status: 'superseded',
+        deprecatedInBuild: '27.1.0',
+        supersededById: 'cycle-b',
+      },
+      {
+        ...baseEntry,
+        id: 'cycle-b',
+        introducedInBuild: '27.0.0',
+        status: 'superseded',
+        deprecatedInBuild: '27.1.0',
+        supersededById: 'cycle-a',
+      },
+    ]).some((e) => e.includes('Circular supersededById chain')),
+  );
+});
+
 const OFFICIAL_PRIMARY_HOSTS = new Set([
   'www.footballmanager.com',
   'community.sports-interactive.com',
@@ -635,4 +762,35 @@ test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels
   );
   assert.match(kbSource, /TIER_META\[role\.verificationTier\]/);
   assert.match(kbSource, /role\.lastVerifiedBuild/);
+});
+
+test('R285: KnowledgeBasePanel renders lifecycle Status filter defaulting to Active, demotes deprecated cards, and provides clickable replacement jump button', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { KnowledgeBasePanel } = await import('../components/KnowledgeBasePanel');
+
+  const markup = renderToStaticMarkup(
+    React.createElement(KnowledgeBasePanel, {
+      isOpen: true,
+      onClose: () => {},
+      players: [],
+    }),
+  );
+
+  assert.match(markup, /aria-label="Filter by lifecycle status"/);
+  assert.match(markup, /Status:/);
+  assert.match(markup, /aria-pressed="true"[^>]*>Active<\/button>/);
+  assert.match(markup, /aria-pressed="false"[^>]*>All<\/button>/);
+  assert.match(markup, /aria-pressed="false"[^>]*>Deprecated \/ Superseded<\/button>/);
+
+  const kbSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/KnowledgeBasePanel.tsx'),
+    'utf8',
+  );
+  assert.match(kbSource, /handleJumpToReplacement/);
+  assert.match(kbSource, /Jump to replacement:/);
+  assert.match(kbSource, /opacity-65/);
+  assert.match(kbSource, /scrollIntoView/);
 });
