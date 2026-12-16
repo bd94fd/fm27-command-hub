@@ -6,6 +6,7 @@
  * checklist progress keyed by (saveDate, nextFixture) and wake-lock preference.
  */
 
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 
 export const FM27_MATCHDAY_COMPANION_KEY = 'fm27_command_hub_matchday_companion_v1';
@@ -99,7 +100,7 @@ export function saveMatchdayCompanionState(
     }
   }
 
-  return writeJsonStorage(
+  const result = writeJsonStorage(
     FM27_MATCHDAY_COMPANION_KEY,
     {
       checkedByFixture: prunedChecked,
@@ -107,7 +108,11 @@ export function saveMatchdayCompanionState(
       wakeLockEnabled: Boolean(state.wakeLockEnabled),
     },
     storage,
-  ).ok;
+  );
+  if (result.ok) {
+    publishCrossTabUpdate('matchdayCompanion');
+  }
+  return result.ok;
 }
 
 export function toggleMatchdayChecklistItem(

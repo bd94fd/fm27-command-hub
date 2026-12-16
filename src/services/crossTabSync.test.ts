@@ -1,0 +1,953 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  CROSS_TAB_CHANNEL_NAME,
+  CROSS_TAB_STORAGE_KEY_TO_STORE_ID,
+  getCrossTabId,
+  publishCrossTabUpdate,
+  resetCrossTabSyncForTests,
+  subscribeAllCrossTabStores,
+  subscribeCrossTabStore,
+  type CrossTabSyncMessage,
+} from './crossTabSync.ts';
+import {
+  FM27_HYDRATED_SAVE_KEY,
+  FM27_STORAGE_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+  loadPersistedFmState,
+  loadTrackedScoutTargets,
+  migratePersistedState,
+  readStoredCampaignRevision,
+  readSyncRevision,
+  savePersistedFmState,
+  saveTrackedScoutTargets,
+  validateStateSchema,
+  type FmHubPersistedState,
+  type SaveRevisionConflict,
+} from './fmStorage.ts';
+import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores.ts';
+import { loadPlanMoves, savePlanMoves } from './transferPlan.ts';
+import { readContractPlan, writeContractDecision } from './contractPlan.ts';
+import { loadClubChatHistory, saveClubChatHistory } from './chatStorage.ts';
+import {
+  readPersonalPlaybookStore,
+  subscribePersonalPlaybookUpdates,
+  writePersonalPlaybookStore,
+} from '../utils/personalPlaybook.ts';
+import {
+  readShortlistAgentQuotes,
+  writeShortlistAgentQuotes,
+} from '../utils/shortlistAgentQuotes.ts';
+import { loadProgressionArchive, saveProgressionArchive } from '../utils/progressionDiff.ts';
+import {
+  loadMatchdayCompanionState,
+  saveMatchdayCompanionState,
+} from '../utils/matchdayCompanionState.ts';
+import {
+  useSavePersistence,
+  type ExternalSyncInfo,
+  type PersistableSnapshot,
+} from '../hooks/useSavePersistence.ts';
+import { PwaStatusBanners } from '../components/PwaStatusBanners.tsx';
+
+function makeSnapshot(overrides: Partial<PersistableSnapshot> = {}): PersistableSnapshot {
+  return {
+    saveDate: '15/01/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [{ id: 's1', name: 'Primary', playerIds: ['p1'] }] as never,
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    ...overrides,
+  };
+}
+
+interface MockChannelInstance {
+  name: string;
+  onmessage: ((event: MessageEvent) => void) | null;
+  postMessage: (data: unknown) => void;
+  close: () => void;
+  closed: boolean;
+}
+
+function createMockBroadcastHub() {
+  const channels = new Set<MockChannelInstance>();
+  const postedMessages: unknown[] = [];
+
+  class MockBroadcastChannel implements MockChannelInstance {
+    name: string;
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    closed = false;
+
+    constructor(name: string) {
+      this.name = name;
+      channels.add(this);
+    }
+
+    postMessage(data: unknown): void {
+      postedMessages.push(data);
+      for (const peer of [...channels]) {
+        if (peer !== this && !peer.closed && peer.name === this.name) {
+          peer.onmessage?.({ data } as MessageEvent);
+        }
+      }
+    }
+
+    close(): void {
+      this.closed = true;
+      channels.delete(this);
+    }
+  }
+
+  const broadcastFromPeer = (data: unknown) => {
+    for (const peer of [...channels]) {
+      if (!peer.closed && peer.name === CROSS_TAB_CHANNEL_NAME) {
+        peer.onmessage?.({ data } as MessageEvent);
+      }
+    }
+  };
+
+  return { MockBroadcastChannel, postedMessages, broadcastFromPeer, channels };
+}
+
+function createMockBrowserEnv(options: { withBroadcastChannel?: boolean; withIdb?: boolean } = {}) {
+  const { withBroadcastChannel = true, withIdb = true } = options;
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const windowListeners = new Map<string, Set<(event: unknown) => void>>();
+  const docListeners = new Map<string, Set<(event: unknown) => void>>();
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  let localWriteCount = 0;
+  let idbPutCount = 0;
+
+  const bcHub = createMockBroadcastHub();
+
+  const addWinListener = (type: string, cb: (event: unknown) => void) => {
+    let set = windowListeners.get(type);
+    if (!set) {
+      set = new Set();
+      windowListeners.set(type, set);
+    }
+    set.add(cb);
+  };
+  const removeWinListener = (type: string, cb: (event: unknown) => void) => {
+    windowListeners.get(type)?.delete(cb);
+  };
+  const dispatchWinEvent = (type: string, event: unknown) => {
+    for (const cb of [...(windowListeners.get(type) ?? [])]) {
+      cb(event);
+    }
+  };
+
+  const addDocListener = (type: string, cb: (event: unknown) => void) => {
+    let set = docListeners.get(type);
+    if (!set) {
+      set = new Set();
+      docListeners.set(type, set);
+    }
+    set.add(cb);
+  };
+  const removeDocListener = (type: string, cb: (event: unknown) => void) => {
+    docListeners.get(type)?.delete(cb);
+  };
+  const dispatchDocEvent = (type: string, event: unknown) => {
+    for (const cb of [...(docListeners.get(type) ?? [])]) {
+      cb(event);
+    }
+  };
+
+  const mockDocument = {
+    visibilityState: 'visible' as DocumentVisibilityState,
+    addEventListener: addDocListener,
+    removeEventListener: removeDocListener,
+  };
+
+  const mockIndexedDb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = idbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') {
+                      (getReq.onsuccess as () => void)();
+                    }
+                  });
+                  return getReq;
+                },
+                put: (val: unknown, key: string) => {
+                  idbPutCount += 1;
+                  idbStore.set(key, val);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                delete: (key: string) => {
+                  idbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+          close: () => {},
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockWindow: Record<string, unknown> = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: addWinListener,
+    removeEventListener: removeWinListener,
+    dispatchEvent: (evt: { type?: string }) => {
+      if (evt?.type) dispatchWinEvent(evt.type, evt);
+      return true;
+    },
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localWriteCount += 1;
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+    },
+    ...(withIdb ? { indexedDB: mockIndexedDb } : {}),
+    ...(withBroadcastChannel ? { BroadcastChannel: bcHub.MockBroadcastChannel } : {}),
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { window?: unknown }).window = mockWindow;
+  (globalThis as { document?: unknown }).document = mockDocument;
+  resetCrossTabSyncForTests();
+
+  const restore = () => {
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  };
+
+  return {
+    localMap,
+    idbStore,
+    scheduledTimers,
+    bcHub,
+    mockDocument,
+    mockWindow,
+    dispatchWinEvent,
+    dispatchDocEvent,
+    getCounts: () => ({ localWriteCount, idbPutCount }),
+    resetCounts: () => {
+      localWriteCount = 0;
+      idbPutCount = 0;
+    },
+    restore,
+  };
+}
+
+function createHookHarness() {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const hooks: Array<
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+    | { kind: 'effect'; entry: EffectEntry }
+  > = [];
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const dispatcher = {
+      useRef<T>(initial: T): { current: T } {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx] as { current: T };
+      },
+      useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          const entry: EffectEntry = { effect, deps: nextDeps };
+          pendingEffects.push({ idx, entry });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  const unmount = () => {
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+  };
+
+  return { renderHook, unmount };
+}
+
+test('R272: coordinator key registry covers primary campaign, tracked targets, and all 8 companion stores', () => {
+  assert.equal(CROSS_TAB_STORAGE_KEY_TO_STORE_ID[FM27_STORAGE_KEY], 'campaign');
+  assert.equal(CROSS_TAB_STORAGE_KEY_TO_STORE_ID[FM27_TRACKED_TARGETS_KEY], 'trackedTargets');
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    assert.equal(
+      CROSS_TAB_STORAGE_KEY_TO_STORE_ID[entry.storageKey],
+      entry.id,
+      `missing coordinator key mapping for companion store ${entry.id}`,
+    );
+  }
+  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 10);
+});
+
+test('R272: missing syncRevision in legacy v1/v2/v3 backups defaults to 0 and schema rejects invalid revisions', () => {
+  assert.equal(readSyncRevision(null), 0);
+  assert.equal(readSyncRevision({}), 0);
+  assert.equal(readSyncRevision({ syncRevision: -1 }), 0);
+  assert.equal(readSyncRevision({ syncRevision: 1.5 }), 0);
+  assert.equal(readSyncRevision({ syncRevision: 7 }), 7);
+
+  const migrated = migratePersistedState({
+    version: 1,
+    lastSyncedAt: '2026-12-01T00:00:00.000Z',
+    players: [],
+    matches: [],
+  });
+  assert.ok(migrated);
+  assert.equal(readSyncRevision(migrated), 0);
+
+  const invalid = validateStateSchema({
+    players: [],
+    matches: [],
+    syncRevision: -3,
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.some((err) => err.includes('syncRevision')));
+});
+
+test('R272: savePersistedFmState stamps monotonic syncRevision and blocks stale writes before localStorage or IndexedDB', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  try {
+    const firstOk = await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    assert.equal(firstOk, true);
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    // Tab A writes revision 2 with updated formation and shortlist
+    const tabAOk = await savePersistedFmState(
+      makeSnapshot({
+        activeShape: '4-2-3-1 DM AM Wide',
+        shortlists: [{ id: 's-tab-a', name: 'Tab A Shortlist', playerIds: ['p1'] }] as never,
+      }),
+      { expectedRevision: 1 },
+    );
+    assert.equal(tabAOk, true);
+    assert.equal(readStoredCampaignRevision().revision, 2);
+
+    // Verify BroadcastChannel payload carries metadata only (no full campaign snapshot)
+    const lastBroadcast = env.bcHub.postedMessages.at(-1) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(lastBroadcast).sort(), [
+      'revision',
+      'sourceTabId',
+      'storeId',
+      'syncedAt',
+    ]);
+    assert.equal(lastBroadcast.storeId, 'campaign');
+    assert.equal(lastBroadcast.revision, 2);
+
+    // Tab B still holds revision 1 and attempts to write stale state
+    env.resetCounts();
+    let conflictSeen: SaveRevisionConflict | null = null;
+    const staleOk = await savePersistedFmState(
+      makeSnapshot({
+        activeShape: '4-4-2',
+        shortlists: [{ id: 's-stale', name: 'Stale', playerIds: [] }] as never,
+      }),
+      {
+        expectedRevision: 1,
+        onConflict: (c) => {
+          conflictSeen = c;
+        },
+      },
+    );
+
+    assert.equal(staleOk, false);
+    assert.ok(conflictSeen);
+    assert.equal((conflictSeen as SaveRevisionConflict).expectedRevision, 1);
+    assert.equal((conflictSeen as SaveRevisionConflict).storedRevision, 2);
+    assert.equal(env.getCounts().localWriteCount, 0, 'stale write must not touch localStorage');
+    assert.equal(env.getCounts().idbPutCount, 0, 'stale write must not enqueue IndexedDB write');
+
+    const persisted = loadPersistedFmState();
+    assert.equal(persisted?.activeShape, '4-2-3-1 DM AM Wide');
+    assert.equal(persisted?.shortlists?.[0]?.id, 's-tab-a');
+  } finally {
+    env.restore();
+  }
+});
+
+test('R272: two-tab overwrite protection blocks stale pagehide and hidden visibilitychange flushes', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    // Seed initial revision 1
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    const conflicts: Array<SaveRevisionConflict | null> = [];
+    const failures: string[] = [];
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({
+          activeShape: saved.activeShape,
+          shortlists: saved.shortlists,
+        });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onPersistFailed: (reason: string) => failures.push(reason),
+      onConflict: (c: SaveRevisionConflict | null) => conflicts.push(c),
+    };
+
+    // Mount Tab B (loads rev 1)
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Tab B makes a local edit (debounced timer pending)
+    currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+
+    // Meanwhile Tab A writes rev 2 directly into storage (without BC reaching Tab B yet)
+    await savePersistedFmState(
+      makeSnapshot({
+        activeShape: '3-4-2-1',
+        shortlists: [{ id: 's-tab-a', name: 'Tab A Targets', playerIds: ['p1'] }] as never,
+      }),
+      { force: true },
+    );
+    assert.equal(readStoredCampaignRevision().revision, 2);
+
+    // Tab B hides -> visibilitychange triggers immediate flush -> MUST be blocked by rev 2
+    env.resetCounts();
+    env.mockDocument.visibilityState = 'hidden';
+    env.dispatchDocEvent('visibilitychange', {});
+    env.dispatchWinEvent('pagehide', {});
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(env.getCounts().localWriteCount, 0, 'hidden Tab B must not overwrite Tab A');
+    assert.equal(env.getCounts().idbPutCount, 0, 'hidden Tab B must not overwrite IndexedDB');
+    assert.equal(failures.length, 0, 'revision conflict must not fire storage-quota failure');
+    assert.ok(conflicts.some((c) => c?.storedRevision === 2 && c?.expectedRevision === 1));
+    assert.equal(loadPersistedFmState()?.activeShape, '3-4-2-1');
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R272: clean idle tab rehydrates external updates without echo writeback and ignores same-tab messages', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+
+    const externalSyncs: ExternalSyncInfo[] = [];
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({
+          activeShape: saved.activeShape,
+          nextFixture: saved.nextFixture,
+        });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalSync: (info: ExternalSyncInfo) => externalSyncs.push(info),
+    };
+
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Same-tab BroadcastChannel message is ignored
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 99,
+      sourceTabId: getCrossTabId(),
+      syncedAt: new Date().toISOString(),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(externalSyncs.length, 0, 'same-tab message must be ignored');
+
+    // Tab A writes revision 2 into storage + IDB and broadcasts with a different sourceTabId
+    const tabASnapshot: FmHubPersistedState = {
+      ...makeSnapshot({ activeShape: '3-4-2-1', nextFixture: 'vs Club Brugge' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-16T15:00:00.000Z',
+      syncRevision: 2,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(tabASnapshot));
+    env.idbStore.set(FM27_STORAGE_KEY, tabASnapshot);
+    env.resetCounts();
+
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 2,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: tabASnapshot.lastSyncedAt,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(externalSyncs.length, 1);
+    assert.equal(currentSnapshot.activeShape, '3-4-2-1');
+    assert.equal(currentSnapshot.nextFixture, 'vs Club Brugge');
+
+    // React commits the externally restored snapshot -> MUST NOT schedule an echo writeback
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(
+      env.scheduledTimers.size,
+      0,
+      'external rehydration must not schedule echo autosave',
+    );
+    assert.equal(env.getCounts().localWriteCount, 0);
+    assert.equal(env.getCounts().idbPutCount, 0);
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R272: dirty tab conflict recovery supports Load Latest and Keep Local with new monotonic revision', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+
+    let activeConflict: SaveRevisionConflict | null = null;
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: SaveRevisionConflict | null) => {
+        activeConflict = c;
+      },
+    };
+
+    let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Tab B starts an unsaved local edit
+    currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 1);
+
+    // Tab A writes revision 2 and broadcasts
+    const tabASnapshot: FmHubPersistedState = {
+      ...makeSnapshot({ activeShape: '3-4-2-1' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-16T15:05:00.000Z',
+      syncRevision: 2,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(tabASnapshot));
+    env.idbStore.set(FM27_STORAGE_KEY, tabASnapshot);
+
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 2,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: tabASnapshot.lastSyncedAt,
+    });
+
+    assert.ok(activeConflict, 'dirty tab must raise conflict when external revision arrives');
+    assert.equal(
+      env.scheduledTimers.size,
+      0,
+      'pending debounce timer must be cancelled on conflict',
+    );
+
+    // Action 1: Load Latest restores Tab A's state and clears conflict without echo writeback
+    env.resetCounts();
+    const loaded = await api.loadLatestFromStorage();
+    assert.equal(loaded, true);
+    assert.equal(activeConflict, null);
+    assert.equal(currentSnapshot.activeShape, '3-4-2-1');
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 0);
+    assert.equal(env.getCounts().localWriteCount, 0);
+
+    // Trigger a second conflict and resolve via Action 2: Keep Local
+    currentSnapshot = makeSnapshot({ activeShape: '4-2-3-1 DM AM Wide' });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    const tabARev3: FmHubPersistedState = {
+      ...makeSnapshot({ activeShape: '4-3-3 DM Wide' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-16T15:10:00.000Z',
+      syncRevision: 3,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(tabARev3));
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 3,
+      sourceTabId: 'tab-remote-a',
+      syncedAt: tabARev3.lastSyncedAt,
+    });
+    assert.ok(activeConflict);
+
+    const kept = await api.forceKeepLocal();
+    assert.equal(kept, true);
+    assert.equal(activeConflict, null);
+    assert.equal(readStoredCampaignRevision().revision, 4);
+    assert.equal(loadPersistedFmState()?.activeShape, '4-2-3-1 DM AM Wide');
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R272: PwaStatusBanners renders assertive StatusBanner for cross-tab conflict with Load Latest and Keep Local actions', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: true,
+      clubName: 'KVV Zelzate',
+      hasLoadedSave: true,
+      showCrossTabConflict: true,
+      onLoadLatestTabState: () => {},
+      onKeepLocalTabState: () => {},
+      showUpdateBanner: false,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    }),
+  );
+
+  assert.match(html, /data-testid="cross-tab-conflict-banner"/);
+  assert.match(html, /role="alert"/);
+  assert.match(html, /aria-live="assertive"/);
+  assert.match(html, /aria-atomic="true"/);
+  assert.match(html, /Autosave paused: another tab saved newer changes/);
+  assert.match(html, />Load Latest</);
+  assert.match(html, />Keep Local</);
+});
+
+test('R272: all 8 companion stores and tracked targets broadcast metadata-only updates and re-read on subscribers', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: false });
+  try {
+    const receivedByStore = new Map<string, CrossTabSyncMessage[]>();
+    const unsubAll = subscribeAllCrossTabStores((msg) => {
+      const list = receivedByStore.get(msg.storeId) ?? [];
+      list.push(msg);
+      receivedByStore.set(msg.storeId, list);
+    });
+
+    // 1. Transfer plan
+    assert.equal(
+      savePlanMoves([
+        {
+          id: 'm1',
+          kind: 'sign',
+          playerId: null,
+          playerName: 'Striker One',
+          position: 'FWD',
+          age: 22,
+          wagePw: 5000,
+          fee: 100000,
+          note: null,
+        },
+      ]),
+      true,
+    );
+    assert.equal(loadPlanMoves().length, 1);
+
+    // 2. Contract plan
+    const storage = env.mockWindow.localStorage as Storage;
+    const contractWrite = writeContractDecision(storage, 'club:zelzate', 'player:p1', 'renew');
+    assert.equal(contractWrite.ok, true);
+    assert.deepEqual(readContractPlan(storage, 'club:zelzate'), { 'player:p1': 'renew' });
+
+    // 3. Chat history
+    assert.equal(
+      saveClubChatHistory('club:zelzate', [{ id: 't1', role: 'user', userText: 'Press high' }]),
+      true,
+    );
+    assert.equal(loadClubChatHistory('club:zelzate').length, 1);
+
+    // 4. Personal playbook (also verify subscribePersonalPlaybookUpdates)
+    let playbookEvents = 0;
+    const unsubPlaybook = subscribePersonalPlaybookUpdates(() => {
+      playbookEvents += 1;
+    });
+    assert.equal(
+      writePersonalPlaybookStore({ activePlaybookId: 'high-press-youth', customPlaybooks: [] }).ok,
+      true,
+    );
+    assert.equal(readPersonalPlaybookStore().activePlaybookId, 'high-press-youth');
+    assert.equal(playbookEvents, 1);
+
+    // 5. Shortlist agent quotes
+    assert.equal(
+      writeShortlistAgentQuotes({
+        '101': {
+          targetUid: 101,
+          interest: 'interested',
+          dealType: 'free',
+          quotedWagePw: 3000,
+          quotedFee: 0,
+          updatedAt: '2026-12-16',
+        },
+      }).ok,
+      true,
+    );
+    assert.equal(readShortlistAgentQuotes()['101']?.interest, 'interested');
+
+    // 6. Progression archive
+    assert.equal(
+      saveProgressionArchive([
+        { saveDate: '15/01/2027', clubName: 'Zelzate', players: {} } as never,
+      ]).ok,
+      true,
+    );
+    assert.equal(loadProgressionArchive().length, 1);
+
+    // 7. Matchday companion
+    assert.equal(
+      saveMatchdayCompanionState({
+        checkedByFixture: { '15/01/2027::vs Lommel': { c1: true } },
+        fixtureOrder: ['15/01/2027::vs Lommel'],
+        wakeLockEnabled: true,
+      }),
+      true,
+    );
+    assert.equal(loadMatchdayCompanionState().wakeLockEnabled, true);
+
+    // 8. Tracked scout targets
+    assert.equal(saveTrackedScoutTargets([{ uid: 777, name: 'Target Alpha' } as never]), true);
+    assert.equal(loadTrackedScoutTargets()[0]?.name, 'Target Alpha');
+
+    // 9. Bulk replaceCompanionStores broadcasts all 8 including clubDnaWeights
+    assert.equal(
+      replaceCompanionStores({
+        clubDnaWeights: {
+          physicalIntensity: 40,
+          technicalSecurity: 30,
+          tacticalDiscipline: 20,
+          aerialDominance: 10,
+        },
+      }),
+      true,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const postedStoreIds = new Set(
+      env.bcHub.postedMessages.map((m) => (m as CrossTabSyncMessage).storeId),
+    );
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.ok(postedStoreIds.has(entry.id), `expected BroadcastChannel post for ${entry.id}`);
+    }
+    assert.ok(
+      postedStoreIds.has('trackedTargets'),
+      'expected BroadcastChannel post for trackedTargets',
+    );
+
+    // Simulate external peer delivery for transferPlan + personalPlaybook
+    env.bcHub.broadcastFromPeer({
+      storeId: 'transferPlan',
+      revision: 9,
+      sourceTabId: 'tab-remote-peer',
+      syncedAt: '2026-12-16T16:00:00.000Z',
+    });
+    env.bcHub.broadcastFromPeer({
+      storeId: 'personalPlaybook',
+      revision: 9,
+      sourceTabId: 'tab-remote-peer',
+      syncedAt: '2026-12-16T16:00:00.000Z',
+    });
+    assert.equal(receivedByStore.get('transferPlan')?.length, 1);
+    assert.equal(receivedByStore.get('personalPlaybook')?.length, 1);
+    assert.equal(playbookEvents, 2);
+
+    unsubPlaybook();
+    unsubAll();
+  } finally {
+    env.restore();
+  }
+});
+
+test('R272: BroadcastChannel-disabled fallback uses native window storage events for rehydration and companion updates', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: false, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    // Confirm BroadcastChannel is absent
+    assert.equal('BroadcastChannel' in env.mockWindow, false);
+
+    // Seed initial revision 1
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const externalSyncs: ExternalSyncInfo[] = [];
+    const companionHits: string[] = [];
+
+    const unsubPlan = subscribeCrossTabStore('transferPlan', () =>
+      companionHits.push('transferPlan'),
+    );
+    const unsubTracked = subscribeCrossTabStore('trackedTargets', () =>
+      companionHits.push('trackedTargets'),
+    );
+
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalSync: (info: ExternalSyncInfo) => externalSyncs.push(info),
+    };
+
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Another tab writes revision 2 into localStorage + IDB and browser fires `storage` event
+    const remoteState: FmHubPersistedState = {
+      ...makeSnapshot({ activeShape: '4-2-3-1 DM AM Wide' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-16T17:00:00.000Z',
+      syncRevision: 2,
+    };
+    const serialized = JSON.stringify(remoteState);
+    env.localMap.set(FM27_STORAGE_KEY, serialized);
+    env.idbStore.set(FM27_STORAGE_KEY, remoteState);
+    env.idbStore.delete(FM27_HYDRATED_SAVE_KEY);
+    env.resetCounts();
+
+    env.dispatchWinEvent('storage', {
+      key: FM27_STORAGE_KEY,
+      newValue: serialized,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(
+      externalSyncs.length,
+      1,
+      'storage event fallback must trigger campaign rehydration',
+    );
+    assert.equal(currentSnapshot.activeShape, '4-2-3-1 DM AM Wide');
+
+    // No echo writeback on commit
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 0);
+    assert.equal(env.getCounts().localWriteCount, 0);
+
+    // Companion & tracked target storage events also fire subscribers without BroadcastChannel
+    env.dispatchWinEvent('storage', {
+      key: 'fm27_command_hub_transfer_plan_v1',
+      newValue: JSON.stringify({ version: 1, moves: [] }),
+    });
+    env.dispatchWinEvent('storage', {
+      key: FM27_TRACKED_TARGETS_KEY,
+      newValue: JSON.stringify([]),
+    });
+    assert.deepEqual(companionHits, ['transferPlan', 'trackedTargets']);
+
+    // Publishing with BroadcastChannel disabled does not throw
+    const msg = publishCrossTabUpdate('chatHistory');
+    assert.equal(msg.storeId, 'chatHistory');
+
+    unsubPlan();
+    unsubTracked();
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBanner } from './StatusBanner';
 import { AlertTriangle, Calculator, Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -15,7 +15,8 @@ import {
   PlanPositionGroup,
   buildPlanImpact,
 } from '../utils/transferPlan';
-import { formatStorageWriteWarning } from '../utils/feedbackBus';
+import { emitFeedback, formatStorageWriteWarning } from '../utils/feedbackBus';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   clearPlanMoves,
   loadPlanMoves,
@@ -98,8 +99,22 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   const [fee, setFee] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const skipNextPersistRef = useRef(true);
 
   useEffect(() => {
+    return subscribeCrossTabStore('transferPlan', () => {
+      skipNextPersistRef.current = true;
+      setMoves(loadPlanMoves());
+      setSavedNote(null);
+      emitFeedback({ text: 'Transfer plan updated from another tab.', tone: 'info' });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
     if (moves.length === 0) {
       clearPlanMoves();
       setSavedNote(null);

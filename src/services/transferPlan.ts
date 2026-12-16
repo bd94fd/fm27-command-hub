@@ -1,5 +1,6 @@
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
 import { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
+import { publishCrossTabUpdate } from './crossTabSync';
 
 /**
  * A plan lives in its own key. It is never merged into the save state, so planning can never
@@ -88,11 +89,15 @@ export function savePlanMoves(
   moves: PlanMove[],
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
 ): boolean {
-  return writeJsonStorage(
+  const result = writeJsonStorage(
     PLAN_STORAGE_KEY,
     { version: 1, moves: moves.slice(0, PLAN_MAX_MOVES) },
     storage,
-  ).ok;
+  );
+  if (result.ok) {
+    publishCrossTabUpdate('transferPlan');
+  }
+  return result.ok;
 }
 
 export function clearPlanMoves(): void {
@@ -100,6 +105,7 @@ export function clearPlanMoves(): void {
   if (!storage) return;
   try {
     storage.removeItem(PLAN_STORAGE_KEY);
+    publishCrossTabUpdate('transferPlan');
   } catch {
     // Ignore storage failures; a plan that cannot be cleared is not worth crashing over.
   }

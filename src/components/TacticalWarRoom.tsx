@@ -39,7 +39,8 @@ import {
 } from '../services/fmStorage';
 import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
-import { emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   FM27_MATCHDAY_COMPANION_KEY,
   buildMatchdayFixtureKey,
@@ -173,6 +174,15 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       setCompanionState(loadMatchdayCompanionState());
     }
   }, [snapshotResetNonce]);
+
+  useEffect(
+    () =>
+      subscribeCrossTabStore('matchdayCompanion', () => {
+        setCompanionState(loadMatchdayCompanionState());
+        emitFeedback({ text: 'Matchday companion updated from another tab.', tone: 'info' });
+      }),
+    [],
+  );
   const handleSubTabChange = useCallback(
     (next: TacticsSubTab) => {
       setSubTab(next);

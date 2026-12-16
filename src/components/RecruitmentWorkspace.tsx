@@ -51,7 +51,9 @@ import {
   writeContractDecision,
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { resolveBrowserStorage } from '../utils/browserStorage';
+import { emitFeedback } from '../utils/feedbackBus';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -488,6 +490,15 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     setContractDecisions(readContractPlan(planStorage, planClubKey));
   }, [planStorage, planClubKey, snapshotResetNonce]);
 
+  useEffect(
+    () =>
+      subscribeCrossTabStore('contractPlan', () => {
+        setContractDecisions(readContractPlan(planStorage, planClubKey));
+        emitFeedback({ text: 'Contract decisions updated from another tab.', tone: 'info' });
+      }),
+    [planStorage, planClubKey],
+  );
+
   const contractCentre = useMemo(
     () =>
       buildContractExpiryCentre({
@@ -561,6 +572,21 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     setClubDnaWeights(loadPersistedClubDnaWeights());
     setAgentQuotes(readShortlistAgentQuotes());
   }, [snapshotResetNonce]);
+
+  useEffect(() => {
+    const unsubQuotes = subscribeCrossTabStore('shortlistAgentQuotes', () => {
+      setAgentQuotes(readShortlistAgentQuotes());
+      emitFeedback({ text: 'Shortlist agent quotes updated from another tab.', tone: 'info' });
+    });
+    const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
+      setClubDnaWeights(loadPersistedClubDnaWeights());
+      emitFeedback({ text: 'Club DNA weights updated from another tab.', tone: 'info' });
+    });
+    return () => {
+      unsubQuotes();
+      unsubDna();
+    };
+  }, []);
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
 
   const handleSaveAgentQuote = useCallback((quote: ShortlistAgentQuote) => {

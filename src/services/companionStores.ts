@@ -8,6 +8,7 @@
  */
 
 import { resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
+import { publishCrossTabUpdate } from './crossTabSync';
 import type { ChatTurnPayload, StoredClubChatRecord } from './chatStorage';
 import type {
   PersonalPlaybook,
@@ -581,6 +582,7 @@ export function clearAllCompanionStores(
   for (const entry of COMPANION_STORE_REGISTRY) {
     try {
       storage.removeItem(entry.storageKey);
+      publishCrossTabUpdate(entry.id);
     } catch (err) {
       allCleared = false;
       console.warn(`Failed to clear companion store "${entry.id}":`, err);
@@ -616,6 +618,9 @@ export function replaceCompanionStores(
       } else {
         storage.removeItem(entry.storageKey);
       }
+    }
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      publishCrossTabUpdate(entry.id);
     }
     return true;
   } catch (err) {

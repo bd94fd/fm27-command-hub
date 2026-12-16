@@ -46,6 +46,17 @@ export function isIndexedDbSnapshotNewer(
   localState: FmHubPersistedState | null | undefined,
 ): boolean {
   if (!hasPersistedContent(idbState)) return false;
+  const idbRev =
+    typeof idbState.syncRevision === 'number' && Number.isInteger(idbState.syncRevision)
+      ? idbState.syncRevision
+      : 0;
+  const localRev =
+    typeof localState?.syncRevision === 'number' && Number.isInteger(localState.syncRevision)
+      ? localState.syncRevision
+      : 0;
+  if (idbRev > 0 && localRev > 0 && idbRev !== localRev) {
+    return idbRev > localRev;
+  }
   const idbMs = persistedStateTimestamp(idbState);
   const localMs = persistedStateTimestamp(localState);
   if (idbMs > localMs) return true;

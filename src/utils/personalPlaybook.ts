@@ -10,6 +10,7 @@
  */
 
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
+import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
 
 export const PERSONAL_PLAYBOOK_STORAGE_KEY = 'fm27_personal_playbook_v1';
@@ -291,33 +292,31 @@ export function writePersonalPlaybookStore(
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const result = writeJsonStorage(PERSONAL_PLAYBOOK_STORAGE_KEY, store, storage);
-  if (result.ok && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    const evt =
-      typeof CustomEvent === 'function'
-        ? new CustomEvent(PERSONAL_PLAYBOOK_UPDATED_EVENT, {
-            detail: { activePlaybookId: store.activePlaybookId },
-          })
-        : new Event(PERSONAL_PLAYBOOK_UPDATED_EVENT);
-    window.dispatchEvent(evt);
+  if (result.ok) {
+    publishCrossTabUpdate('personalPlaybook');
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      const evt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent(PERSONAL_PLAYBOOK_UPDATED_EVENT, {
+              detail: { activePlaybookId: store.activePlaybookId },
+            })
+          : new Event(PERSONAL_PLAYBOOK_UPDATED_EVENT);
+      window.dispatchEvent(evt);
+    }
   }
   return result;
 }
 
 export function subscribePersonalPlaybookUpdates(listener: () => void): () => void {
+  const unsubCrossTab = subscribeCrossTabStore('personalPlaybook', () => listener());
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
-    return () => {};
+    return unsubCrossTab;
   }
   const onUpdate = () => listener();
-  const onStorage = (event: StorageEvent) => {
-    if (!event.key || event.key === PERSONAL_PLAYBOOK_STORAGE_KEY) {
-      listener();
-    }
-  };
   window.addEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
-  window.addEventListener('storage', onStorage);
   return () => {
     window.removeEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
-    window.removeEventListener('storage', onStorage);
+    unsubCrossTab();
   };
 }
 

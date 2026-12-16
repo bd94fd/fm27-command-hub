@@ -5,6 +5,7 @@ import {
   type WritableStorage,
 } from '../utils/browserStorage';
 import type { ContractDecision } from '../utils/contractExpiryCentre';
+import { publishCrossTabUpdate } from './crossTabSync';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
 
@@ -116,6 +117,9 @@ export function writeContractDecision(
     clubs: { ...storedPlan.clubs, [clubKey]: current },
   };
   const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
+  if (write.ok) {
+    publishCrossTabUpdate('contractPlan');
+  }
   return {
     plan: current,
     ...write,
@@ -145,6 +149,9 @@ export function clearContractPlan(
     clubs: nextClubs,
   };
   const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
+  if (write.ok) {
+    publishCrossTabUpdate('contractPlan');
+  }
   return {
     plan: {},
     ...write,
