@@ -113,3 +113,109 @@ test('BackupRestoreConfirmModal renders busy states with aria-busy and disabled 
   assert.match(exportingHtml, /aria-busy="true"/);
   assert.match(exportingHtml, /Exporting Backup…/);
 });
+
+test('BackupRestoreConfirmModal displays current and incoming companion counts for v3 backups and legacy notice for v1/v2 backups', () => {
+  const v3Pending = makePendingRestore();
+  v3Pending.backup.backupFormatVersion = 3;
+  v3Pending.backup.companionStores = {};
+  v3Pending.currentSummary.companionSummary = {
+    transferPlanMoves: 4,
+    contractDecisions: 3,
+    customPlaybooks: 2,
+    hasCustomDna: true,
+    analystChatTurns: 14,
+    agentQuotes: 5,
+    progressionSnapshots: 9,
+    matchdayChecklists: 2,
+  };
+  v3Pending.incomingSummary.backupFormatVersion = 3;
+  v3Pending.incomingSummary.companionSummary = {
+    transferPlanMoves: 3,
+    contractDecisions: 2,
+    customPlaybooks: 1,
+    hasCustomDna: false,
+    analystChatTurns: 8,
+    agentQuotes: 3,
+    progressionSnapshots: 6,
+    matchdayChecklists: 1,
+  };
+
+  const v3Html = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: v3Pending,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+
+  assert.match(v3Html, /Backup v3/);
+  assert.match(v3Html, /Companion Data/);
+  assert.match(v3Html, /7 transfer &amp; contract moves/);
+  assert.match(v3Html, /2 custom playbooks · Custom DNA/);
+  assert.match(v3Html, /14 analyst turns · 5 quotes/);
+  assert.match(v3Html, /9 progression · 2 matchday/);
+  assert.match(v3Html, /5 transfer &amp; contract moves/);
+  assert.match(v3Html, /1 custom playbook · Default DNA/);
+  assert.match(v3Html, /8 analyst turns · 3 quotes/);
+  assert.match(v3Html, /6 progression · 1 matchday/);
+  assert.doesNotMatch(v3Html, /data-testid="legacy-backup-notice"/);
+
+  const legacyPending = makePendingRestore();
+  legacyPending.backup.backupFormatVersion = 2;
+  legacyPending.backup.companionStores = undefined;
+  legacyPending.incomingSummary.backupFormatVersion = 2;
+  legacyPending.incomingSummary.companionSummary = undefined;
+
+  const legacyHtml = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: legacyPending,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+
+  assert.match(legacyHtml, /Backup v2/);
+  assert.match(legacyHtml, /data-testid="legacy-backup-notice"/);
+  assert.match(legacyHtml, /Legacy v2 backup file/);
+  assert.match(legacyHtml, /Not included in this legacy v2 backup/);
+});
+
+test('BackupRestoreConfirmModal enforces mobile safe-area padding, unified vertical scroll, flex-wrap footer, and 44px min-h-11 touch targets', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending: makePendingRestore(),
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+
+  // Backdrop safe-area insets on all four sides
+  assert.match(html, /padding-top:calc\(1rem \+ env\(safe-area-inset-top, 0px\)\)/);
+  assert.match(html, /padding-right:calc\(1rem \+ env\(safe-area-inset-right, 0px\)\)/);
+  assert.match(html, /padding-bottom:calc\(1rem \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  assert.match(html, /padding-left:calc\(1rem \+ env\(safe-area-inset-left, 0px\)\)/);
+
+  // Dialog container scrolls as one unit without trapping header/footer in overflow-hidden
+  assert.match(
+    html,
+    /role="dialog"[^>]*class="[^"]*max-h-full[^"]*overflow-y-auto[^"]*overscroll-contain/,
+  );
+  assert.doesNotMatch(html, /max-h-\[90dvh\]/);
+  assert.doesNotMatch(html, /overflow-hidden/);
+  assert.doesNotMatch(html, /flex-1 overflow-y-auto/);
+
+  // Footer action group wraps and all three buttons use min-h-11 (44px) without min-h-[38px]
+  assert.match(html, /flex flex-wrap items-center justify-end/);
+  assert.doesNotMatch(html, /min-h-\[38px\]/);
+  const minH11Matches = html.match(/\bmin-h-11\b/g) ?? [];
+  assert.equal(minH11Matches.length, 3, 'All three footer buttons must use min-h-11');
+});

@@ -15,6 +15,7 @@ import {
   putCachedJourneyBriefing,
   putCachedSavePayload,
   putSaveHistoryPointsBatch,
+  replaceSaveHistoryPoints,
   SAVE_CACHE_CACHED_AT_INDEX,
   SAVE_CACHE_DB_NAME,
   SAVE_CACHE_DB_VERSION,
@@ -23,7 +24,7 @@ import {
   SNAPSHOT_HISTORY_STORE,
 } from './saveCache.ts';
 import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
-import { importFmStateBackupJson } from './fmStorage.ts';
+import { importFmStateBackupJson } from './fmBackup.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -622,7 +623,7 @@ test('importFmStateBackupJson restores multi-snapshot saveHistory with a single 
       'restoreBackupExtras must open the save-cache DB once for the entire history batch',
     );
     assert.equal(stats.historyWriteTxCount, 1);
-    assert.equal(stats.cursorOpenCount, 1);
+    assert.equal(stats.cursorOpenCount, 0);
     assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 8);
   } finally {
     if (prevWindow === undefined) {
@@ -630,6 +631,34 @@ test('importFmStateBackupJson restores multi-snapshot saveHistory with a single 
     } else {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+    mock.restore();
+  }
+});
+
+test('replaceSaveHistoryPoints atomically clears prior snapshots and writes incoming points, including empty arrays', async () => {
+  const mock = installBatchMockIndexedDb();
+  try {
+    // Seed prior club snapshots + a cached save that must remain untouched
+    const oldPoints = [makeBatchPoint(1), makeBatchPoint(2), makeBatchPoint(3)];
+    assert.equal(await putSaveHistoryPointsBatch(oldPoints), true);
+    mock.stores.get(SAVE_CACHE_STORE)?.set('keep_me.fm::01_01_2027', {
+      cacheKey: 'keep_me.fm::01_01_2027',
+      cachedAt: '2027-01-01T00:00:00.000Z',
+    });
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 3);
+
+    // Replace with 1 incoming snapshot from a different club
+    const incoming = [makeBatchPoint(10)];
+    assert.equal(await replaceSaveHistoryPoints(incoming), true);
+    const afterReplace = Array.from(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.keys() ?? []);
+    assert.deepEqual(afterReplace, [incoming[0].cacheKey]);
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('keep_me.fm::01_01_2027'), true);
+
+    // Replace with empty saveHistory: [] must clear SNAPSHOT_HISTORY_STORE completely
+    assert.equal(await replaceSaveHistoryPoints([]), true);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 0);
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('keep_me.fm::01_01_2027'), true);
+  } finally {
     mock.restore();
   }
 });

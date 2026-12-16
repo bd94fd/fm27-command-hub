@@ -4,7 +4,7 @@
  */
 
 import React, { useRef } from 'react';
-import { AlertTriangle, ArrowRight, Download, Loader2, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Download, Info, Loader2, Upload } from 'lucide-react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import type { BackupComparisonSummary, PendingBackupRestore } from '../hooks/useBackupTransfer';
@@ -28,20 +28,32 @@ interface ComparisonCardProps {
   badge: string;
   summary: BackupComparisonSummary;
   variant: 'current' | 'incoming';
+  isLegacyIncoming?: boolean;
+  legacyVersion?: number;
 }
 
-function ComparisonCard({ label, badge, summary, variant }: ComparisonCardProps) {
+function ComparisonCard({
+  label,
+  badge,
+  summary,
+  variant,
+  isLegacyIncoming = false,
+  legacyVersion = 2,
+}: ComparisonCardProps) {
   const isIncoming = variant === 'incoming';
+  const companion = summary.companionSummary;
+  const totalPlanMoves = companion ? companion.transferPlanMoves + companion.contractDecisions : 0;
+
   return (
     <div
       className={
         isIncoming
-          ? 'rounded-xl border border-blue-500/40 bg-blue-950/20 p-4 ring-1 ring-blue-500/15'
-          : 'rounded-xl border border-slate-800 bg-slate-900/70 p-4'
+          ? 'min-w-0 rounded-xl border border-blue-500/40 bg-blue-950/20 p-4 ring-1 ring-blue-500/15'
+          : 'min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 p-4'
       }
       data-testid={isIncoming ? 'incoming-backup-card' : 'current-campaign-card'}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={
             isIncoming
@@ -70,35 +82,89 @@ function ComparisonCard({ label, badge, summary, variant }: ComparisonCardProps)
       </div>
 
       <ul
-        className={`mt-3.5 space-y-1.5 border-t pt-3 text-xs text-slate-300 ${
+        className={`mt-3 space-y-1.5 border-t pt-3 text-xs text-slate-300 ${
           isIncoming ? 'border-blue-500/20' : 'border-slate-800'
         }`}
       >
-        <li className="flex items-center justify-between gap-2">
+        <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <span className="text-slate-400">Squad</span>
           <span className={`font-medium ${isIncoming ? 'text-white' : 'text-slate-200'}`}>
             {formatPlural(summary.playerCount, 'player', 'players')}
           </span>
         </li>
-        <li className="flex items-center justify-between gap-2">
+        <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <span className="text-slate-400">Matches</span>
           <span className={`font-medium ${isIncoming ? 'text-white' : 'text-slate-200'}`}>
             {formatPlural(summary.matchCount, 'match', 'matches')}
           </span>
         </li>
-        <li className="flex items-center justify-between gap-2">
+        <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <span className="text-slate-400">Scouting</span>
           <span className={`font-medium ${isIncoming ? 'text-white' : 'text-slate-200'}`}>
             {formatPlural(summary.trackedTargetsCount, 'tracked target', 'tracked targets')}
           </span>
         </li>
-        <li className="flex items-center justify-between gap-2">
+        <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <span className="text-slate-400">Timeline</span>
           <span className={`font-medium ${isIncoming ? 'text-white' : 'text-slate-200'}`}>
             {formatPlural(summary.saveHistoryCount, 'journey snapshot', 'journey snapshots')}
           </span>
         </li>
       </ul>
+
+      {(companion || isLegacyIncoming) && (
+        <div
+          className={`mt-3 border-t pt-3 ${isIncoming ? 'border-blue-500/20' : 'border-slate-800'}`}
+        >
+          <div
+            className={`mb-2 text-xs font-semibold uppercase tracking-wider ${
+              isIncoming ? 'text-blue-300' : 'text-slate-400'
+            }`}
+          >
+            Companion Data
+          </div>
+          {companion ? (
+            <ul className="space-y-1 text-xs">
+              <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-slate-400">Plans</span>
+                <span className={`text-right ${isIncoming ? 'text-slate-100' : 'text-slate-300'}`}>
+                  {formatPlural(
+                    totalPlanMoves,
+                    'transfer & contract move',
+                    'transfer & contract moves',
+                  )}
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-slate-400">Playbooks</span>
+                <span className={`text-right ${isIncoming ? 'text-slate-100' : 'text-slate-300'}`}>
+                  {formatPlural(companion.customPlaybooks, 'custom playbook', 'custom playbooks')} ·{' '}
+                  {companion.hasCustomDna ? 'Custom DNA' : 'Default DNA'}
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-slate-400">Chats &amp; Quotes</span>
+                <span className={`text-right ${isIncoming ? 'text-slate-100' : 'text-slate-300'}`}>
+                  {formatPlural(companion.analystChatTurns, 'analyst turn', 'analyst turns')} ·{' '}
+                  {formatPlural(companion.agentQuotes, 'quote', 'quotes')}
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <span className="text-slate-400">Archives</span>
+                <span className={`text-right ${isIncoming ? 'text-slate-100' : 'text-slate-300'}`}>
+                  {companion.progressionSnapshots} progression · {companion.matchdayChecklists}{' '}
+                  matchday
+                </span>
+              </li>
+            </ul>
+          ) : (
+            <p className="text-xs leading-relaxed text-slate-400">
+              Not included in this legacy v{legacyVersion} backup — current companion data will be
+              cleared.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -132,10 +198,21 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
     trapTabKey(event, surfaceRef.current, document.activeElement);
   };
 
+  const isLegacyBackup = pending.backup.companionStores === undefined;
+  const backupVersion =
+    pending.incomingSummary.backupFormatVersion ?? pending.backup.backupFormatVersion ?? 1;
+  const incomingBadge = isLegacyBackup ? `Backup v${backupVersion}` : `Backup v${backupVersion}`;
+
   return (
     <div
       ref={rootRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm"
+      style={{
+        paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))',
+        paddingRight: 'calc(1rem + env(safe-area-inset-right, 0px))',
+        paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+        paddingLeft: 'calc(1rem + env(safe-area-inset-left, 0px))',
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget && !isRestoring) {
           onCancel();
@@ -150,9 +227,9 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
         aria-describedby="backup-restore-dialog-description"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
+        className="flex w-full max-w-2xl max-h-full flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
       >
-        <div className="shrink-0 border-b border-slate-800 px-6 py-4 sm:py-5">
+        <div className="shrink-0 border-b border-slate-800 px-4 py-4 sm:px-6 sm:py-5">
           <SectionHeading
             level={2}
             scale="section"
@@ -162,13 +239,14 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
             Replace active campaign?
           </SectionHeading>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
-            Restoring this backup will replace your current squad, tracked targets, and journey
-            history.
+            {isLegacyBackup
+              ? 'Restoring this legacy backup will replace your current squad, tracked targets, and journey history, and clear existing companion stores.'
+              : 'Restoring this v3 backup replaces your squad, tracked targets, journey timeline, and all eight companion campaign stores.'}
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 sm:py-5 space-y-4">
-          <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
+        <div className="px-4 py-4 sm:px-6 sm:py-5 space-y-4">
+          <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
             <ComparisonCard
               label="Current Campaign"
               badge="Active"
@@ -184,46 +262,65 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
 
             <ComparisonCard
               label="Incoming Backup"
-              badge="Backup"
+              badge={incomingBadge}
               summary={pending.incomingSummary}
               variant="incoming"
+              isLegacyIncoming={isLegacyBackup}
+              legacyVersion={backupVersion}
             />
           </div>
 
+          {isLegacyBackup && (
+            <div
+              data-testid="legacy-backup-notice"
+              className="flex items-start gap-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+              <span className="leading-relaxed">
+                Legacy v{backupVersion} backup file: companion stores (plans, playbooks, agent
+                quotes, analyst chats, Club DNA, progression &amp; matchday archives) are not
+                bundled and will be cleared on restore.
+              </span>
+            </div>
+          )}
+
           <div
             role="alert"
-            className="flex items-center gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
           >
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-            <span>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <span className="leading-relaxed">
               Unsaved changes in {pending.currentSummary.clubName} will be overwritten. You can
               export a backup first.
             </span>
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="shrink-0 flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-900/50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           <button
             type="button"
             onClick={onExportFirst}
             disabled={isExporting || isRestoring}
             aria-busy={isExporting || undefined}
-            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2 text-center text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isExporting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" aria-hidden="true" />
+              <Loader2
+                className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-400"
+                aria-hidden="true"
+              />
             ) : (
-              <Download className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <Download className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
             )}
             <span>{isExporting ? 'Exporting Backup…' : 'Export Current Backup First'}</span>
           </button>
 
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onCancel}
               disabled={isRestoring}
-              className="min-h-[38px] rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="min-h-11 max-w-full flex-1 sm:flex-initial rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-center text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -233,12 +330,12 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
               onClick={onConfirm}
               disabled={isRestoring}
               aria-busy={isRestoring || undefined}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="inline-flex min-h-11 max-w-full flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-center text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isRestoring ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
               ) : (
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
               <span>{isRestoring ? 'Restoring…' : 'Replace Active Save'}</span>
             </button>

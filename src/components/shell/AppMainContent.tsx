@@ -572,6 +572,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onAskAnalyst={onAskAnalystPrompt}
                 onSelectPlayer={onSelectPlayer}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
+                snapshotResetNonce={snapshotResetNonce}
                 dictionaryVersion={dictionaryVersion}
                 developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                 onOpenCalibrationLab={gatedOpenCalibrationLab}
@@ -611,6 +612,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 shortlists={shortlists}
                 onCreateShortlist={onCreateShortlist}
                 onAddPlayersToShortlist={onAddPlayersToShortlist}
+                snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>
           </AppErrorBoundary>
@@ -664,6 +666,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onRemoveFromShortlist={onRemoveFromShortlist}
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
+                snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>
           </AppErrorBoundary>

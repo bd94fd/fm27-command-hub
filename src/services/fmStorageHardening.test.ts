@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearPersistedFmState,
-  exportFmStateBackupJson,
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
-  importFmStateBackupJson,
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
   loadTrackedScoutTargets,
@@ -13,6 +11,7 @@ import {
   saveTrackedScoutTargets,
   type FmHubPersistedState,
 } from './fmStorage.ts';
+import { exportFmStateBackupJson, importFmStateBackupJson } from './fmBackup.ts';
 import {
   clearSaveHistoryPoints,
   createSaveHistoryPoint,
@@ -997,7 +996,7 @@ test('backup and restore drill restores full hub state, tracked targets, and sav
     const backup = await exportFmStateBackupJson();
     assert.ok(backup);
     const parsed = JSON.parse(backup);
-    assert.equal(parsed.backupFormatVersion, 2);
+    assert.equal(parsed.backupFormatVersion, 3);
     assert.equal(
       parsed.players.length,
       1,

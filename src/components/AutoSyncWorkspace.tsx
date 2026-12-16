@@ -2057,7 +2057,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <WorkspaceCardSkeleton label="Club finances" heightClass="min-h-[220px]" rows={3} />
               }
             >
-              <HubFinancesPanel data={financesPanel} players={players} saveDate={currentSaveDate} />
+              <HubFinancesPanel
+                data={financesPanel}
+                players={players}
+                saveDate={currentSaveDate}
+                snapshotResetNonce={snapshotResetNonce}
+              />
             </LazyBoundary>
           ) : !liveGovernance ? (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">

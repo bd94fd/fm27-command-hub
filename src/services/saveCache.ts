@@ -491,6 +491,75 @@ export async function putSaveHistoryPointsBatch(
 }
 
 /**
+ * Atomically clears SNAPSHOT_HISTORY_STORE and writes incoming points in a
+ * single readwrite transaction. Runs even when `points` is empty so prior
+ * campaign timelines never survive a backup restore.
+ */
+async function replaceSaveHistoryPointsOnce(
+  db: IDBDatabase,
+  points: ReadonlyArray<SaveHistoryPoint>,
+): Promise<{ ok: boolean; quotaExceeded: boolean }> {
+  const capped =
+    points.length > MAX_SNAPSHOT_POINTS
+      ? [...points]
+          .sort((a, b) => (b.capturedAt || '').localeCompare(a.capturedAt || ''))
+          .slice(0, MAX_SNAPSHOT_POINTS)
+      : points;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean, quotaExceeded: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok, quotaExceeded });
+    };
+    try {
+      const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
+      const store = tx.objectStore(SNAPSHOT_HISTORY_STORE);
+      store.clear();
+      for (const point of capped) {
+        store.put(point, point.cacheKey);
+      }
+      tx.oncomplete = () => finish(true, false);
+      tx.onerror = () => finish(false, isQuotaError(tx.error));
+      tx.onabort = () => finish(false, isQuotaError(tx.error));
+    } catch (err) {
+      finish(false, isQuotaError(err));
+    }
+  });
+}
+
+/**
+ * Replaces all stored SaveHistoryPoint snapshots inside a single IndexedDB
+ * readwrite transaction (clearing existing entries first, even when `points`
+ * is empty, with automatic 1-shot QuotaExceededError eviction of cached saves).
+ */
+export async function replaceSaveHistoryPoints(
+  points: ReadonlyArray<SaveHistoryPoint>,
+): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db) return false;
+  try {
+    const first = await replaceSaveHistoryPointsOnce(db, points);
+    if (first.ok) return true;
+    if (first.quotaExceeded) {
+      const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
+      if (evicted > 0) {
+        const retry = await replaceSaveHistoryPointsOnce(db, points);
+        return retry.ok;
+      }
+    }
+    return false;
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
+/**
  * Persists a compact SaveHistoryPoint in IndexedDB (pruning oldest beyond MAX_SNAPSHOT_POINTS,
  * with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
