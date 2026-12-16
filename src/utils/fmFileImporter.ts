@@ -36,6 +36,15 @@ export interface ParsedPlayerDelta {
   attributes?: Partial<PlayerRecord['attributes']>;
 }
 
+export type FmExportValidationStatus = 'valid' | 'missing_columns' | 'no_player_rows';
+
+export interface FmExportValidationSummary {
+  status: FmExportValidationStatus;
+  missingRequirements: string[];
+  detectedHeaders: string[];
+  message: string | null;
+}
+
 export interface ParsedFmExportResult {
   fileName: string;
   format: 'CSV' | 'HTML' | 'RTF_TEXT';
@@ -48,6 +57,7 @@ export interface ParsedFmExportResult {
   detectedClubName: string | null;
   attributeCoverageCount: number;
   hasWagesSynced: boolean;
+  validation: FmExportValidationSummary;
   promptContext: string;
 }
 
@@ -586,6 +596,39 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
 Columns: ${headers.join(', ')}
 ${rawPreviewLines.join('\n')}`;
 
+  const detectedHeaders = headers.filter((header) => header.trim().length > 0).slice(0, 12);
+  const missingRequirements: string[] = [];
+  if (nameIdx === -1) {
+    missingRequirements.push('Player Name');
+  }
+  if (!hasAttributes && !hasSeasonStats && wageIdx === -1) {
+    missingRequirements.push('at least 3 attributes, season stats, or wages');
+  }
+
+  let validation: FmExportValidationSummary;
+  if (missingRequirements.length > 0) {
+    validation = {
+      status: 'missing_columns',
+      missingRequirements,
+      detectedHeaders,
+      message: `Could not read players from ${fileName}. Missing required columns: ${missingRequirements.join(', and ')}.`,
+    };
+  } else if (parsedPlayers.length === 0) {
+    validation = {
+      status: 'no_player_rows',
+      missingRequirements: ['at least 1 player row'],
+      detectedHeaders,
+      message: `Could not read players from ${fileName}. Matching headers were found, but no player rows were detected.`,
+    };
+  } else {
+    validation = {
+      status: 'valid',
+      missingRequirements: [],
+      detectedHeaders,
+      message: null,
+    };
+  }
+
   return {
     fileName,
     format,
@@ -598,6 +641,7 @@ ${rawPreviewLines.join('\n')}`;
     detectedClubName,
     attributeCoverageCount: populatedAttrKeys.size,
     hasWagesSynced,
+    validation,
     promptContext,
   };
 }

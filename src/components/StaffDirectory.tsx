@@ -19,7 +19,11 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
-import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import {
+  EMPTY_STATES,
+  PARTIAL_IMPORT_EMPTY_STATES,
+  type ImportCoverage,
+} from '../utils/emptyStateCopy';
 import { StaffRecord } from '../types/fm27';
 import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -49,6 +53,7 @@ import {
 
 interface StaffDirectoryProps {
   staff: StaffRecord[];
+  importCoverage?: ImportCoverage;
   clubName?: string;
   saveDate?: string;
   jobVacancies?: JobVacancyEntry[];
@@ -110,6 +115,7 @@ const StaffKpiStrip: React.FC<{ kpi: StaffKpiSummary }> = ({ kpi }) => (
 
 export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
+  importCoverage = 'none',
   staff,
   clubName,
   saveDate,
@@ -232,7 +238,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         </SectionHeading>
         <StaffKpiStrip kpi={kpi} />
         <EmptyStatePanel
-          copy={EMPTY_STATES.staff}
+          copy={
+            importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
+          }
           onRequestImport={onRequestImport}
           icon={<UserCheck className="h-5 w-5" />}
           headingLevel={2}

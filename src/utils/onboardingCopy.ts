@@ -11,10 +11,10 @@ import type { NavTab } from './navigationUrl';
 export const ONBOARDING_TITLE = 'Start with your save or squad view';
 
 export const ONBOARDING_INTRO =
-  'Import a Football Manager 27 .fm save or a Ctrl+P squad view (.html, .rtf, .csv) to unlock squad ratings, wages, an XI builder and tactical analysis.';
+  'Import a Football Manager 27 .fm save or an exported squad view (.html, .rtf, .csv) to unlock squad ratings, wages, an XI builder and tactical analysis.';
 
 export const ONBOARDING_UPLOAD_HELPER =
-  'Supports .fm saves and Ctrl+P view exports (.html, .rtf, .csv) with all 47 attributes and wages';
+  'Supports .fm saves and exported squad views (.html, .rtf, .csv) with all 47 attributes and wages';
 
 export interface SaveFileLocation {
   platform: string;
@@ -54,7 +54,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'find',
     title: 'Pick a save or view',
-    body: 'Use your .fm save or press Ctrl+P in FM27 to export your squad as HTML, RTF, or CSV.',
+    body: 'Use your .fm save or export a squad view from FM27 as HTML, RTF, or CSV.',
   },
   {
     id: 'import',
@@ -63,8 +63,8 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   },
   {
     id: 'wait',
-    title: 'Wait for the sync',
-    body: 'The screen fills in panel by panel as it decodes, so you can keep this screen open.',
+    title: 'Review your data',
+    body: 'Squad views load instantly, while full .fm saves fill in panel by panel.',
   },
 ];
 

@@ -13,6 +13,7 @@ import {
   SQUAD_VIEW_EXPORT_STEPS,
   SQUAD_VIEW_EXPORT_TIP,
 } from '../../utils/onboardingCopy';
+import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 interface HubOnboardingCardProps {
@@ -94,7 +95,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           name="welcomeFmSave"
           aria-label="Import .fm save file or squad view export"
           type="file"
-          accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
+          accept={FM_IMPORT_ACCEPT}
           multiple
           onChange={onFilesSelected}
           className="hidden"
@@ -119,9 +120,12 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             </div>
           </details>
 
-          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+          <details
+            id="squad-view-export-guide"
+            className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
+          >
             <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
-              <span>How to export a squad view (Ctrl+P)</span>
+              <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
             <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">

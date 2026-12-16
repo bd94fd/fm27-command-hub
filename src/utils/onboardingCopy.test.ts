@@ -9,8 +9,10 @@ import {
   FIRST_TASKS,
   ONBOARDING_INTRO,
   ONBOARDING_STEPS,
+  ONBOARDING_UPLOAD_HELPER,
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
+  SQUAD_VIEW_EXPORT_STEPS,
 } from './onboardingCopy';
 
 const readSrc = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
@@ -99,13 +101,21 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.match(onboardingCard, /FIRST_TASKS\.map/);
   assert.doesNotMatch(onboardingCard, /onNavigate/);
   assert.match(onboardingCard, /<summary[\s\S]{0,200}Where is my save file\?/);
-  assert.match(onboardingCard, /<summary[\s\S]{0,200}How to export a squad view \(Ctrl\+P\)/);
+  assert.match(onboardingCard, /<summary[\s\S]{0,200}How to export a squad view<\/span>/);
   assert.match(onboardingCard, /<summary[\s\S]{0,200}Import &amp; privacy options/);
   assert.match(onboardingCard, /Import \.fm Save or Squad View/);
   assert.match(ONBOARDING_INTRO, /\.fm/);
   assert.match(ONBOARDING_INTRO, /\.html/);
   assert.match(ONBOARDING_INTRO, /\.rtf/);
   assert.match(ONBOARDING_INTRO, /\.csv/);
+  assert.doesNotMatch(ONBOARDING_INTRO, /Ctrl\+P/i);
+  assert.doesNotMatch(ONBOARDING_UPLOAD_HELPER, /Ctrl\+P/i);
+  assert.doesNotMatch(ONBOARDING_STEPS.map((s) => `${s.title} ${s.body}`).join(' '), /Ctrl\+P/i);
+  assert.match(SQUAD_VIEW_EXPORT_STEPS.join(' '), /Ctrl\+P/);
+  assert.match(ONBOARDING_STEPS[2].body, /Squad views load instantly/i);
+  assert.match(ONBOARDING_STEPS[2].body, /panel by panel/i);
+  const composer = readSrc('src/components/analyst/AnalystComposer.tsx');
+  assert.doesNotMatch(composer, /Ctrl\+P/i);
   assert.match(hub, /FIRST_TASKS\.map/);
   assert.match(hub, /onNavigate\?\.\(task\.tab\)/);
   assert.match(hub, /mobileHubView === 'finances'/);
