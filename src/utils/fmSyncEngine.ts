@@ -1,7 +1,14 @@
 import { PlayerRecord, SetPieceRoutine, TrainingSessionDay } from '../types/fm27';
 import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { readValidAttribute } from './attributeValidity';
+import { MISSING_VALUE } from './formatting';
 export { computeCompetitiveSummary } from './competitiveSummary';
+
+function formatAttrDisplay(value: number | undefined): string {
+  const valid = readValidAttribute(value);
+  return valid !== null ? String(valid) : MISSING_VALUE;
+}
 
 function clampIndex0To100(value: number): number {
   if (!Number.isFinite(value)) return 50;
@@ -261,55 +268,55 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
         {
           code: 'A1',
           role: 'Aerial Threat 1',
-          player: `${a1.name} (JR ${a1.attributes.jumpingReach}, Hdr ${a1.attributes.heading ?? 10})`,
+          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a1.attributes.heading)})`,
           instruction: 'Attack Near Post',
         },
         {
           code: 'A2',
           role: 'Aerial Threat 2',
-          player: `${a2.name} (JR ${a2.attributes.jumpingReach}, Hdr ${a2.attributes.heading ?? 10})`,
+          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a2.attributes.heading)})`,
           instruction: 'Mark Keeper',
         },
         {
           code: 'A3',
           role: 'Aerial Threat 3',
-          player: `${a3.name} (JR ${a3.attributes.jumpingReach}, Hdr ${a3.attributes.heading ?? 10})`,
+          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a3.attributes.heading)})`,
           instruction: 'Attack Far Post',
         },
         {
           code: 'B1',
           role: 'Box Threat 1',
-          player: `${b1.name} (Fin ${b1.attributes.finishing}, OtB ${b1.attributes.offTheBall})`,
+          player: `${b1.name} (Fin ${formatAttrDisplay(b1.attributes.finishing)}, OtB ${formatAttrDisplay(b1.attributes.offTheBall)})`,
           instruction: 'Attack Ball from Edge of Area',
         },
         {
           code: 'C1',
           role: 'Creator 1',
-          player: `${c1.name} (Fir ${c1.attributes.firstTouch}, Pas ${c1.attributes.passing})`,
+          player: `${c1.name} (Fir ${formatAttrDisplay(c1.attributes.firstTouch)}, Pas ${formatAttrDisplay(c1.attributes.passing)})`,
           instruction: 'Lurk Outside Area (Near Side)',
         },
         {
           code: 'C2',
           role: 'Creator 2',
-          player: `${c2.name} (Fin ${c2.attributes.finishing}, Pas ${c2.attributes.passing})`,
+          player: `${c2.name} (Fin ${formatAttrDisplay(c2.attributes.finishing)}, Pas ${formatAttrDisplay(c2.attributes.passing)})`,
           instruction: 'Lurk Outside Area (Far Side)',
         },
         {
           code: 'D1',
           role: 'Recovery Def 1',
-          player: `${d1.name} (Pac ${d1.attributes.pace}, Acc ${d1.attributes.acceleration})`,
+          player: `${d1.name} (Pac ${formatAttrDisplay(d1.attributes.pace)}, Acc ${formatAttrDisplay(d1.attributes.acceleration)})`,
           instruction: 'Stay Back',
         },
         {
           code: 'D2',
           role: 'Recovery Def 2',
-          player: `${d2.name} (Pac ${d2.attributes.pace}, Acc ${d2.attributes.acceleration})`,
+          player: `${d2.name} (Pac ${formatAttrDisplay(d2.attributes.pace)}, Acc ${formatAttrDisplay(d2.attributes.acceleration)})`,
           instruction: 'Stay Back',
         },
         {
           code: 'D3',
           role: 'Recovery Def 3',
-          player: `${d3.name} (Dec ${d3.attributes.decisions}, Tck ${d3.attributes.tackling})`,
+          player: `${d3.name} (Dec ${formatAttrDisplay(d3.attributes.decisions)}, Tck ${formatAttrDisplay(d3.attributes.tackling)})`,
           instruction: 'Lurk Outside Area (Centre)',
         },
       ],
@@ -325,19 +332,19 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
         {
           code: 'A1',
           role: 'Aerial Threat 1',
-          player: `${a1.name} (JR ${a1.attributes.jumpingReach})`,
+          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)})`,
           instruction: 'Attack Far Post (1v1 Isolation)',
         },
         {
           code: 'A2',
           role: 'Aerial Threat 2',
-          player: `${a2.name} (JR ${a2.attributes.jumpingReach})`,
+          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)})`,
           instruction: 'Attack Near Post',
         },
         {
           code: 'A3',
           role: 'Aerial Threat 3',
-          player: `${a3.name} (JR ${a3.attributes.jumpingReach})`,
+          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)})`,
           instruction: 'Mark Keeper',
         },
         {
@@ -365,7 +372,7 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
           instruction: 'Stay Back',
         },
       ],
-      auditNote: `Isolates #1 aerial target ${a1.name} (JR ${a1.attributes.jumpingReach}) at the Far Post while ${a2.name} pins the near-post zone.`,
+      auditNote: `Isolates #1 aerial target ${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}) at the Far Post while ${a2.name} pins the near-post zone.`,
     },
     {
       id: 'defending-corners',
@@ -377,37 +384,37 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
         {
           code: 'A1',
           role: '6-Yard Centre',
-          player: `${a1.name} (JR ${a1.attributes.jumpingReach})`,
+          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)})`,
           instruction: 'Zonal Mark 6-Yd Centre',
         },
         {
           code: 'A2',
           role: '6-Yard Near Centre',
-          player: `${a2.name} (JR ${a2.attributes.jumpingReach})`,
+          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)})`,
           instruction: 'Zonal Mark 6-Yd Near Centre',
         },
         {
           code: 'A3',
           role: '6-Yard Far Centre',
-          player: `${a3.name} (JR ${a3.attributes.jumpingReach})`,
+          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)})`,
           instruction: 'Zonal Mark 6-Yd Far Centre',
         },
         {
           code: 'B1',
           role: 'Tracker 1',
-          player: `${d1.name} (Tck ${d1.attributes.tackling})`,
+          player: `${d1.name} (Tck ${formatAttrDisplay(d1.attributes.tackling)})`,
           instruction: 'Player Mark Secondary Runner',
         },
         {
           code: 'B2',
           role: 'Second-Ball Hub',
-          player: `${c1.name} (Fir ${c1.attributes.firstTouch}, Pas ${c1.attributes.passing})`,
+          player: `${c1.name} (Fir ${formatAttrDisplay(c1.attributes.firstTouch)}, Pas ${formatAttrDisplay(c1.attributes.passing)})`,
           instruction: 'Edge of Area (Win 2nd Balls & Launch Counter)',
         },
         {
           code: 'C1',
           role: 'Counter Outlet',
-          player: `${d2.name} (Pac ${d2.attributes.pace}, Acc ${d2.attributes.acceleration})`,
+          player: `${d2.name} (Pac ${formatAttrDisplay(d2.attributes.pace)}, Acc ${formatAttrDisplay(d2.attributes.acceleration)})`,
           instruction: 'Stay Forward (Centre)',
         },
       ],

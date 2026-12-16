@@ -215,16 +215,23 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             `- Matched all ${mergeRes.matchedCount} players from ${fmFile.name} (0 numerical diffs vs current database).`,
           );
         }
-        if (fmFile.parsedExport.detectedDate) {
-          detectedExportDate = fmFile.parsedExport.detectedDate;
+        if (
+          typeof fmFile.parsedExport.detectedDate === 'string' &&
+          fmFile.parsedExport.detectedDate.trim().length > 0
+        ) {
+          detectedExportDate = fmFile.parsedExport.detectedDate.trim();
         }
       } else {
         resolvedFmFiles.push(fmFile);
       }
     }
 
-    if (detectedExportDate && onUpdateSaveDate) {
-      onUpdateSaveDate(detectedExportDate);
+    if (
+      typeof detectedExportDate === 'string' &&
+      detectedExportDate.trim().length > 0 &&
+      onUpdateSaveDate
+    ) {
+      onUpdateSaveDate(detectedExportDate.trim());
     }
 
     const newlyAttachedHydratedSave =

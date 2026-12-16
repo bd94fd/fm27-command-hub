@@ -189,8 +189,8 @@ export function classifyScatterQuadrant(
 export function rankScatterExplorerPlayers(
   players: PlayerRecord[],
   preset: ScatterExplorerPresetKey,
-  getX: (p: PlayerRecord) => number,
-  getY: (p: PlayerRecord) => number,
+  getX: (p: PlayerRecord) => number | undefined,
+  getY: (p: PlayerRecord) => number | undefined,
   midX: number,
   midY: number,
 ): RankedScatterRow[] {
@@ -198,8 +198,10 @@ export function rankScatterExplorerPlayers(
   const safeMidY = Math.max(0.01, Math.abs(midY));
 
   const scored = players.map((player) => {
-    const xVal = getX(player);
-    const yVal = getY(player);
+    const rawX = getX(player);
+    const rawY = getY(player);
+    const xVal = typeof rawX === 'number' && Number.isFinite(rawX) ? rawX : 0;
+    const yVal = typeof rawY === 'number' && Number.isFinite(rawY) ? rawY : 0;
     const quadrant = classifyScatterQuadrant(preset, xVal, yVal, midX, midY);
 
     let score = 0;

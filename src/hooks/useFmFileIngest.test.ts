@@ -139,6 +139,50 @@ test('R223: structured view export enriches FM_EXPORT badge and forwards club, d
   ]);
 });
 
+test('R262: squad view export with contract Expires dates never overwrites active saveDate', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const dateUpdates: string[] = [];
+  const metaUpdates: Array<{
+    clubName: string | null;
+    detectedDate: string | null;
+    weeklyWageTotal: number | null;
+  }> = [];
+
+  const csvFile = new File(
+    [
+      [
+        'Name;Pos;Mins;Av Rat;xG;Wage p/w;Expires',
+        'Koen De Vries;ST (C);1.240;7,45;1,82;€1.200 p/w;30/6/2029',
+      ].join('\n'),
+    ],
+    'euro-squad-expires.csv',
+    { type: 'text/csv' },
+  );
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async (parsedPlayers) => {
+        const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter.ts');
+        return mergeParsedPlayersIntoSquad([], parsedPlayers);
+      },
+      onUpdateSaveDate: (nextDate) => {
+        dateUpdates.push(nextDate);
+      },
+      onApplyExportMetadata: (meta) => {
+        metaUpdates.push(meta);
+      },
+      setAttachedFmFiles: () => {},
+    }),
+  );
+
+  await ingest([csvFile]);
+
+  assert.deepEqual(dateUpdates, []);
+  assert.equal(metaUpdates.length, 1);
+  assert.equal(metaUpdates[0].detectedDate, null);
+  assert.equal(metaUpdates[0].weeklyWageTotal, 1200);
+});
+
 test('R239: zero-player structured export reports missing columns, emits error toast, and marks attachment chip as warning', async () => {
   const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
   const attached: Array<{ badgeLabel: string; kind: string; isWarning?: boolean }> = [];

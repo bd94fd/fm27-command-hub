@@ -6,6 +6,7 @@ import {
   MISSING_VALUE,
   formatCappedMarketValueLabel,
   formatCompactCurrency,
+  formatStarRating,
   formatWeeklyWage,
   type CurrencySymbol,
 } from '../../utils/formatting';
@@ -65,8 +66,8 @@ export function renderColumnValue(
     case 'stars':
       return (
         <span className="font-mono font-bold tabular-nums text-amber-500 whitespace-nowrap">
-          {(p.ability || 0).toFixed(1)}★ <span className="font-normal text-slate-400">/</span>{' '}
-          {(p.potential || 0).toFixed(1)}★
+          {formatStarRating(p.ability)} <span className="font-normal text-slate-400">/</span>{' '}
+          {formatStarRating(p.potential)}
         </span>
       );
     case 'roles': {

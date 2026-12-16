@@ -24,6 +24,7 @@ import {
   SquadViewPresetId,
 } from '../../utils/squadViewHelpers';
 import { formatActiveSortBadge } from '../../utils/squadSortCatalog';
+import { formatStarRating } from '../../utils/formatting';
 import { renderColumnValue } from './squadBadges';
 import { useCurrency } from '../../context/CurrencyContext';
 import { CompareTrayToggle } from '../CompareTrayToggle';
@@ -307,9 +308,9 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                     )}
                   </div>
                   <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
-                    {(p.ability || 0).toFixed(1)}★
+                    {formatStarRating(p.ability)}
                     <span className="text-slate-600 dark:text-slate-400 font-normal">
-                      /{(p.potential || 0).toFixed(1)}★
+                      /{formatStarRating(p.potential)}
                     </span>
                   </div>
                 </div>

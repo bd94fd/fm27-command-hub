@@ -13,7 +13,7 @@ import {
   tierBadgeClass,
 } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
@@ -103,8 +103,8 @@ export function OverviewTab({
         </div>
         <p className="text-sm text-slate-200 leading-relaxed">{analysis.scoutingVerdict}</p>
         <p className="type-body text-slate-400">
-          Stars ({player.ability.toFixed(1)}★ / {player.potential.toFixed(1)}★) are measured
-          relative to your current squad.
+          Stars ({formatStarRating(player.ability)} / {formatStarRating(player.potential)}) are
+          measured relative to your current squad.
         </p>
       </div>
 

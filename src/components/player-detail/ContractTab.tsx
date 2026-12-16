@@ -11,6 +11,7 @@ import {
   formatAnnualMoney,
   formatExactMoney,
   formatMarketValue,
+  formatStarRating,
   formatWeeklyWage,
 } from '../../utils/formatting';
 import {
@@ -212,7 +213,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                   : undefined
               }
             >
-              {player.ability.toFixed(1)}★ / {player.potential.toFixed(1)}★
+              {formatStarRating(player.ability)} / {formatStarRating(player.potential)}
               {player.potentialUncertain ? ' (Ranged)' : ''}
             </span>
           </div>

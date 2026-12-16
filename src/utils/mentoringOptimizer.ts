@@ -10,6 +10,8 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { readValidAttribute } from './attributeValidity';
+import { formatStarRating, MISSING_VALUE } from './formatting';
 
 export interface DecodedMentoringGroup {
   groupNumber: number;
@@ -32,7 +34,7 @@ export interface BadInfluenceAlert {
   position: string;
   age: number;
   personality: string;
-  determination: number;
+  determination: number | null;
   leadership: number | null;
   inActiveGroup: string | null;
   reason: string;
@@ -44,7 +46,7 @@ export interface MentoringMemberSlot {
   position: string;
   age: number;
   personality: string;
-  determination: number;
+  determination: number | null;
   role: 'mentor' | 'mentee';
   ability: number;
   potential: number;
@@ -74,7 +76,7 @@ export interface YouthPromotionCandidate {
   squadUnit: string;
   age: number;
   personality: string;
-  determination: number;
+  determination: number | null;
   ability: number;
   potential: number;
   suggestedGroupLabel: string;
@@ -222,7 +224,7 @@ function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemb
     position: p.position,
     age: p.age,
     personality: p.personality || 'Unknown',
-    determination: p.attributes.determination,
+    determination: readValidAttribute(p.attributes.determination),
     role,
     ability: p.ability,
     potential: p.potential,
@@ -292,9 +294,8 @@ export function buildMentoringOptimizationPlan(
       position: player.position,
       age: player.age,
       personality: player.personality || 'Unknown',
-      determination: player.attributes.determination,
-      leadership:
-        typeof player.attributes.leadership === 'number' ? player.attributes.leadership : null,
+      determination: readValidAttribute(player.attributes.determination),
+      leadership: readValidAttribute(player.attributes.leadership),
       inActiveGroup: activeGroupByMember.get(normalizeName(player.name)) ?? null,
       reason: assessment.reason,
     }));
@@ -412,7 +413,7 @@ export function buildMentoringOptimizationPlan(
       alreadySetUp,
       mentors: pickedMentors.map((m) => toMemberSlot(m, 'mentor')),
       mentees: pickedMentees.map((m) => toMemberSlot(m, 'mentee')),
-      rationale: `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${leadMentor.attributes.determination}) anchors ${pickedMentees.length} ${unit.toLowerCase()} prospect${pickedMentees.length === 1 ? '' : 's'} training in the same unit.`,
+      rationale: `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE}) anchors ${pickedMentees.length} ${unit.toLowerCase()} prospect${pickedMentees.length === 1 ? '' : 's'} training in the same unit.`,
     });
   }
 
@@ -458,11 +459,11 @@ export function buildMentoringOptimizationPlan(
               squadUnit: p.squadUnit || 'Youth',
               age: p.age,
               personality: p.personality || 'Unknown',
-              determination: p.attributes.determination,
+              determination: readValidAttribute(p.attributes.determination),
               ability: p.ability,
               potential: p.potential,
               suggestedGroupLabel: matchingGroup ? matchingGroup.unitLabel : `${unit} Mentor Group`,
-              reason: `${p.potential.toFixed(1)}★ potential (${p.personality || 'Neutral'}, Det ${p.attributes.determination}) — move to First Team training to join mentoring while still available for ${p.squadUnit || 'Youth'} matches.`,
+              reason: `${formatStarRating(p.potential)} potential (${p.personality || 'Neutral'}, Det ${readValidAttribute(p.attributes.determination) ?? MISSING_VALUE}) — move to First Team training to join mentoring while still available for ${p.squadUnit || 'Youth'} matches.`,
             };
           });
 
@@ -495,7 +496,7 @@ export function formatMentoringPlanForAnalyst(plan: MentoringOptimizationPlan): 
       .slice(0, 4)
       .map(
         (b) =>
-          `${b.name} (${b.position}, ${b.age}y, ${b.personality}, Det ${b.determination}${b.inActiveGroup ? ` · IN ${b.inActiveGroup}` : ''})`,
+          `${b.name} (${b.position}, ${b.age}y, ${b.personality}, Det ${b.determination ?? MISSING_VALUE}${b.inActiveGroup ? ` · IN ${b.inActiveGroup}` : ''})`,
       )
       .join('; ');
     lines.push(`- Bad Influences to Keep Out: ${badList}`);
@@ -514,7 +515,7 @@ export function formatMentoringPlanForAnalyst(plan: MentoringOptimizationPlan): 
       .slice(0, 3)
       .map(
         (y) =>
-          `${y.name} (${y.position}, ${y.squadUnit}, ${y.age}y, ${y.potential.toFixed(1)}★ pot)`,
+          `${y.name} (${y.position}, ${y.squadUnit}, ${y.age}y, ${formatStarRating(y.potential)} pot)`,
       )
       .join('; ');
     lines.push(`- Youth Worth Promoting for Mentoring: ${promo}`);
