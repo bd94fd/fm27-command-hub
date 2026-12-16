@@ -417,21 +417,21 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 
       {/* Phase 3.2 (v3.0): Pre-Match Opposition Tactical Intelligence & Counter-Plan */}
       {oppositionIntel && (
-        <div className="p-4 rounded-xl bg-slate-950/85 border border-emerald-500/30 space-y-2.5">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/85 border border-emerald-500/30 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <Compass className="w-4 h-4 text-emerald-400" />
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               Pre-Match Opposition Tactical Intelligence: {oppositionIntel.oppName}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-micro font-mono">
-              <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-indigo-300 font-semibold">
+              <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-indigo-800 dark:text-indigo-300 font-semibold">
                 {oppositionIntel.tierLabel}
               </span>
-              <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-amber-300">
+              <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-amber-800 dark:text-amber-300">
                 {oppositionIntel.threatProfile}
               </span>
               {oppositionIntel.ppg && (
-                <span className="rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-slate-300">
+                <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-300">
                   {oppositionIntel.ppg} PPG
                   {oppositionIntel.gfPerGame
                     ? ` · ${oppositionIntel.gfPerGame} GF/g · ${oppositionIntel.gaPerGame} GA/g`
@@ -441,13 +441,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-300">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300">
             {oppositionIntel.counterAdjustments.map((adj, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex items-start gap-2"
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex items-start gap-2"
               >
-                <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{adj}</span>
               </div>
             ))}
