@@ -38,6 +38,7 @@ import {
   METRIC_EXPLAINER_ORDER,
   METRIC_EXPLAINERS,
   shouldAutoOpenRatingsGuide,
+  VERIFICATION_TIER_META,
 } from '../utils/metricExplainers';
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
@@ -60,31 +61,7 @@ const DRAWER_TAB_ORDER: readonly DrawerTab[] = ['mechanics', 'roles', 'playbook'
 
 const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGORIES];
 
-const TIER_META: Record<
-  VerificationTier,
-  { label: string; shortLabel: string; badgeClass: string }
-> = {
-  'developer-primary': {
-    label: 'Developer Primary',
-    shortLabel: 'Developer Primary',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  },
-  'reproducible-test': {
-    label: 'Reproducible Test',
-    shortLabel: 'Reproducible Test',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  },
-  'community-benchmark': {
-    label: 'Community Benchmark',
-    shortLabel: 'Community Benchmark',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  },
-  'personal-heuristic': {
-    label: 'Personal Heuristic',
-    shortLabel: 'Personal Heuristic',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  },
-};
+const TIER_META = VERIFICATION_TIER_META;
 
 const TIER_FILTERS: Array<'All' | VerificationTier> = ['All', ...VERIFICATION_TIERS];
 
@@ -227,7 +204,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 <p className="text-xs text-slate-400">
                   {activeCompatibility
                     ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
-                    : 'Verified through FM27 27.1.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
+                    : 'Verified through FM27 27.2.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
                 </p>
               </div>
             </div>
@@ -298,7 +275,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.1.1, corners, SCR, fatigue)…"
+                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.2.1, corners, SCR, fatigue)…"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   />
                 </div>
@@ -367,12 +344,29 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {METRIC_EXPLAINER_ORDER.map((id) => {
                       const item = METRIC_EXPLAINERS[id];
+                      const itemTier = item.verificationTier
+                        ? TIER_META[item.verificationTier]
+                        : null;
                       return (
                         <div
                           key={item.id}
                           className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1"
                         >
-                          <div className="text-xs font-bold text-white">{item.title}</div>
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="text-xs font-bold text-white">{item.title}</div>
+                            {itemTier && (
+                              <span
+                                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${itemTier.badgeClass}`}
+                              >
+                                {itemTier.label}
+                              </span>
+                            )}
+                          </div>
+                          {item.patchNote && (
+                            <p className="type-meta text-slate-400 leading-snug">
+                              {item.patchNote}
+                            </p>
+                          )}
                           <p className="type-body text-slate-300 leading-snug">{item.short}</p>
                           <p className="type-body text-emerald-300 leading-snug">
                             {item.howToRead}
@@ -653,14 +647,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 {(() => {
                   const permanentPlayers = players.filter((p) => !p.onTrial);
                   return filteredRoles.map((role) => {
+                    const tierInfo = TIER_META[role.verificationTier];
                     const topMatches =
                       permanentPlayers.length > 0
                         ? rankSquadForFm27Role(
                             permanentPlayers,
                             {
                               positionGroup: role.positionGroup,
+                              positionGroups: role.positionGroups,
                               name: role.name,
                               phase: role.rawPhase,
+                              attributes: role.attributes,
                               priorities: role.priorities,
                             },
                             3,
@@ -672,7 +669,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-bold text-white">{role.name}</h3>
                             <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
                               {role.positionGroup}
@@ -686,6 +683,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             }`}
                           >
                             {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
+                          >
+                            {tierInfo.label}
+                          </span>
+                          <span className="type-meta font-mono text-slate-400">
+                            Verified v{role.lastVerifiedBuild} · {role.patchVerified}
                           </span>
                         </div>
 

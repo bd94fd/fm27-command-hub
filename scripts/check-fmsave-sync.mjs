@@ -6,9 +6,12 @@
  *   - Dockerfile (fmsave==<version>)
  *   - public/fm-save-worker.js (FMSAVE_VERSION and FMSAVE_WHEEL_URL)
  *   - .github/workflows/ci.yml (verify and real-save-regression fmsave pins)
- *   - src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX row)
- *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries)
- *   - docs/save-compatibility-matrix.md
+ *   - .github/workflows/smoke-e2e.yml (fmsave pin)
+ *   - .github/workflows/release.yml (fmsave pin)
+ *   - public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)
+ *   - src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX buildPrefixes and verified level)
+ *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
+ *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
  *   - docs/upstream-fmsave-watch.md
  *
  * Usage:
@@ -23,6 +26,58 @@ const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractBuildCore(build) {
+  return build.trim().split('+')[0];
+}
+
+function matchesBuildPrefix(buildCore, prefix) {
+  if (!buildCore.startsWith(prefix)) return false;
+  if (buildCore.length === prefix.length) return true;
+  const nextChar = buildCore[prefix.length];
+  const isThreePart = prefix.split('.').length >= 3;
+  return isThreePart ? nextChar === '+' : nextChar === '.' || nextChar === '+';
+}
+
+function parseCompatibilityMatrixRows(source) {
+  const matrixMatch = source.match(
+    /export\s+const\s+FM27_SAVE_COMPATIBILITY_MATRIX[\s\S]*?=\s*\[([\s\S]*?)\n\];/,
+  );
+  if (!matrixMatch) return [];
+
+  const rows = [];
+  const blockRe = /\{[^{}]*\}/g;
+  for (const match of matrixMatch[1].matchAll(blockRe)) {
+    const block = match[0];
+    const idMatch = block.match(/id:\s*'([^']+)'/);
+    const levelMatch = block.match(/level:\s*'([^']+)'/);
+    const prefixesMatch = block.match(/buildPrefixes:\s*\[([^\]]*)\]/);
+    if (!idMatch || !levelMatch || !prefixesMatch) continue;
+    const buildPrefixes = [...prefixesMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    rows.push({
+      id: idMatch[1],
+      level: levelMatch[1],
+      buildPrefixes,
+    });
+  }
+  return rows;
+}
+
+function parseMarkdownTableRows(doc) {
+  const rows = [];
+  for (const rawLine of doc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('|') || !line.endsWith('|')) continue;
+    const cells = line
+      .slice(1, -1)
+      .split('|')
+      .map((cell) => cell.trim());
+    if (cells.length < 2) continue;
+    if (cells.every((cell) => /^[-:\s]+$/.test(cell))) continue;
+    rows.push(cells);
+  }
+  return rows;
 }
 
 export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
@@ -44,6 +99,12 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     typeof manifest?.fmsaveVersion === 'string' ? manifest.fmsaveVersion.trim() : '';
   const verifiedFm27Patch =
     typeof manifest?.verifiedFm27Patch === 'string' ? manifest.verifiedFm27Patch.trim() : '';
+  const verifiedBuilds = Array.isArray(manifest?.verifiedBuilds)
+    ? manifest.verifiedBuilds
+        .filter((value) => typeof value === 'string')
+        .map((value) => value.trim())
+        .filter(Boolean)
+    : [];
 
   if (!/^\d+\.\d+\.\d+$/.test(fmsaveVersion)) {
     errors.push(`config/fmsave-release.json has invalid fmsaveVersion: "${fmsaveVersion}"`);
@@ -51,9 +112,28 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
   if (!/^\d+\.\d+\.\d+$/.test(verifiedFm27Patch)) {
     errors.push(`config/fmsave-release.json has invalid verifiedFm27Patch: "${verifiedFm27Patch}"`);
   }
+  if (verifiedBuilds.length === 0) {
+    errors.push('config/fmsave-release.json must list at least one build in verifiedBuilds');
+  } else {
+    for (const build of verifiedBuilds) {
+      if (!/^\d+\.\d+\.\d+(?:\+\d+)?$/.test(build)) {
+        errors.push(`config/fmsave-release.json has invalid verifiedBuilds entry: "${build}"`);
+      }
+    }
+    const buildCores = verifiedBuilds.map(extractBuildCore);
+    if (verifiedFm27Patch && !buildCores.includes(verifiedFm27Patch)) {
+      errors.push(
+        `config/fmsave-release.json verifiedBuilds (${verifiedBuilds.join(', ')}) does not include verifiedFm27Patch "${verifiedFm27Patch}"`,
+      );
+    }
+  }
   if (errors.length > 0) {
     return { ok: false, manifest, errors };
   }
+
+  const verifiedBuildCores = [
+    ...new Set([verifiedFm27Patch, ...verifiedBuilds.map(extractBuildCore)]),
+  ];
 
   const readText = async (relativePath) => {
     try {
@@ -116,21 +196,80 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
-  // 4. src/utils/fm27SaveCompatibility.ts
+  // 4. .github/workflows/smoke-e2e.yml
+  const smokeWorkflow = await readText('.github/workflows/smoke-e2e.yml');
+  if (smokeWorkflow !== null) {
+    const matches = [...smokeWorkflow.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    if (matches.length === 0) {
+      errors.push('.github/workflows/smoke-e2e.yml: missing fmsave==<version> pin');
+    } else if (matches.some((v) => v !== fmsaveVersion)) {
+      errors.push(
+        `.github/workflows/smoke-e2e.yml: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
+      );
+    }
+  }
+
+  // 5. .github/workflows/release.yml
+  const releaseWorkflow = await readText('.github/workflows/release.yml');
+  if (releaseWorkflow !== null) {
+    const matches = [...releaseWorkflow.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    if (matches.length === 0) {
+      errors.push('.github/workflows/release.yml: missing fmsave==<version> pin');
+    } else if (matches.some((v) => v !== fmsaveVersion)) {
+      errors.push(
+        `.github/workflows/release.yml: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
+      );
+    }
+  }
+
+  // 6. public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)
+  const patcherSource = await readText('public/fm_layout_patcher.py');
+  if (patcherSource !== null) {
+    const coresMatch = patcherSource.match(/_VERIFIED_FM27_BUILD_CORES\s*=\s*\(([\s\S]*?)\)/);
+    if (!coresMatch) {
+      errors.push('public/fm_layout_patcher.py: missing _VERIFIED_FM27_BUILD_CORES tuple');
+    } else {
+      const patcherCores = [...coresMatch[1].matchAll(/['"](\d+\.\d+\.\d+)['"]/g)].map((m) => m[1]);
+      for (const core of verifiedBuildCores) {
+        if (!patcherCores.includes(core)) {
+          errors.push(
+            `public/fm_layout_patcher.py: _VERIFIED_FM27_BUILD_CORES is missing verified build core "${core}"`,
+          );
+        }
+      }
+    }
+  }
+
+  // 7. src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX)
   const compatSource = await readText('src/utils/fm27SaveCompatibility.ts');
   if (compatSource !== null) {
-    const rowPattern = new RegExp(`id:\\s*'${escapeRegex(verifiedFm27Patch)}'`);
-    if (!rowPattern.test(compatSource)) {
+    const rows = parseCompatibilityMatrixRows(compatSource);
+    if (rows.length === 0) {
       errors.push(
-        `src/utils/fm27SaveCompatibility.ts: missing FM27_SAVE_COMPATIBILITY_MATRIX row for "${verifiedFm27Patch}"`,
+        'src/utils/fm27SaveCompatibility.ts: unable to parse FM27_SAVE_COMPATIBILITY_MATRIX rows',
       );
+    } else {
+      for (const core of verifiedBuildCores) {
+        const matchedRow = rows.find((row) =>
+          row.buildPrefixes.some((prefix) => matchesBuildPrefix(core, prefix)),
+        );
+        if (!matchedRow) {
+          errors.push(
+            `src/utils/fm27SaveCompatibility.ts: missing FM27_SAVE_COMPATIBILITY_MATRIX buildPrefixes match for "${core}"`,
+          );
+        } else if (matchedRow.level !== 'verified') {
+          errors.push(
+            `src/utils/fm27SaveCompatibility.ts: FM27_SAVE_COMPATIBILITY_MATRIX row "${matchedRow.id}" for "${core}" has level "${matchedRow.level}" (expected "verified")`,
+          );
+        }
+      }
     }
     if (!compatSource.includes(fmsaveVersion)) {
       errors.push(`src/utils/fm27SaveCompatibility.ts: does not reference fmsave ${fmsaveVersion}`);
     }
   }
 
-  // 5. src/data/fm27KnowledgeBase.ts
+  // 8. src/data/fm27KnowledgeBase.ts
   const kbSource = await readText('src/data/fm27KnowledgeBase.ts');
   if (kbSource !== null) {
     const verifiedBuildPattern = new RegExp(
@@ -141,6 +280,20 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
         `src/data/fm27KnowledgeBase.ts: no FM27_KNOWLEDGE_BASE entry verified for build "${verifiedFm27Patch}"`,
       );
     }
+    const patchIdSlug = verifiedFm27Patch.replace(/\./g, '-');
+    const entryChunks = kbSource.split(/\bid:\s*'/);
+    const hasDedicatedEntry = entryChunks.slice(1).some((chunk) => {
+      const idEnd = chunk.indexOf("'");
+      if (idEnd === -1) return false;
+      const entryId = chunk.slice(0, idEnd);
+      if (!entryId.includes(patchIdSlug)) return false;
+      return verifiedBuildPattern.test(chunk);
+    });
+    if (!hasDedicatedEntry) {
+      errors.push(
+        `src/data/fm27KnowledgeBase.ts: missing dedicated FM27_KNOWLEDGE_BASE entry for verified patch "${verifiedFm27Patch}" (id containing "${patchIdSlug}")`,
+      );
+    }
     if (!kbSource.includes(fmsaveVersion)) {
       errors.push(
         `src/data/fm27KnowledgeBase.ts: does not document pinned fmsave ${fmsaveVersion}`,
@@ -148,7 +301,7 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
-  // 6. docs/save-compatibility-matrix.md
+  // 9. docs/save-compatibility-matrix.md
   const compatDoc = await readText('docs/save-compatibility-matrix.md');
   if (compatDoc !== null) {
     if (!compatDoc.includes(verifiedFm27Patch)) {
@@ -161,9 +314,32 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
         `docs/save-compatibility-matrix.md: missing pinned fmsave version ${fmsaveVersion}`,
       );
     }
+    const tableRows = parseMarkdownTableRows(compatDoc);
+    const latestRow = tableRows.find((cells) => cells[0] && cells[0].includes(verifiedFm27Patch));
+    if (!latestRow) {
+      errors.push(
+        `docs/save-compatibility-matrix.md: missing matrix table row for latest verified patch "${verifiedFm27Patch}"`,
+      );
+    } else if (latestRow[1] !== 'Verified') {
+      errors.push(
+        `docs/save-compatibility-matrix.md: matrix table row for "${verifiedFm27Patch}" has status "${latestRow[1]}" (expected "Verified")`,
+      );
+    }
+    for (const build of verifiedBuilds) {
+      const buildRow = tableRows.find((cells) => cells[0] && cells[0].includes(build));
+      if (!buildRow) {
+        errors.push(
+          `docs/save-compatibility-matrix.md: missing matrix table row for verified build "${build}"`,
+        );
+      } else if (buildRow[1] !== 'Verified') {
+        errors.push(
+          `docs/save-compatibility-matrix.md: matrix table row for "${build}" has status "${buildRow[1]}" (expected "Verified")`,
+        );
+      }
+    }
   }
 
-  // 7. docs/upstream-fmsave-watch.md
+  // 10. docs/upstream-fmsave-watch.md
   const watchDoc = await readText('docs/upstream-fmsave-watch.md');
   if (watchDoc !== null) {
     if (!watchDoc.includes(verifiedFm27Patch)) {

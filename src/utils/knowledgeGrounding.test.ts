@@ -23,8 +23,8 @@ test('R123: buildLiveKnowledgeGroundingBlock grounds pressing/tactical questions
   assert.ok(block, 'Expected non-null knowledge grounding block');
   assert.match(block, /VERIFIED FM27 KNOWLEDGE BASE/);
   assert.match(block, /developer-primary|reproducible-test/);
-  assert.match(block, /verified 27\.1\.1/);
-  assert.match(block, /27\.1|Dual-Phase|Defending/i);
+  assert.match(block, /verified 27\.2\.1/);
+  assert.match(block, /27\.1|27\.2|Dual-Phase|Defending/i);
   assert.ok(block.length <= 1100, `Block length ${block.length} exceeded 1100 char cap`);
 });
 

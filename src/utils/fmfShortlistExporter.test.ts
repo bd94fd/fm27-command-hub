@@ -77,7 +77,11 @@ test('buildAiResearchContextBlock respects empty-state rule and never leaks raw 
     ],
   });
   assert.match(populated, /Top Squad Meta Scores/);
+  assert.match(populated, /Community Benchmark/);
+  assert.match(populated, /unverified on FM27 27\.1\.x/i);
+  assert.match(populated, /Pot = Personal Heuristic/);
   assert.match(populated, /Tactical Effectiveness Priority Training/);
   assert.match(populated, /\[High\] Tactical Understanding/);
   assert.equal(/\bCA\s*\d+|\bPA\s*\d+/i.test(populated), false);
+  assert.doesNotMatch(populated, /\b(?:CA|PA)\b/);
 });

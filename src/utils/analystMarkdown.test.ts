@@ -25,14 +25,96 @@ test('parseAnalystMarkdownBlocks parses headings, dividers, bullets, numbered it
     {
       type: 'bullet',
       text: 'Switch both wingers to **Tracking Winger (TW)** OOP.',
+      depth: 0,
     },
     {
       type: 'bullet',
       text: 'Avoid *Wide Outlet Winger* against overlapping full-backs.',
+      depth: 0,
     },
     { type: 'divider' },
     { type: 'numbered', index: '1', text: 'Keep `4-3-3 DM Wide` compact in Zone 5.' },
     { type: 'numbered', index: '2', text: 'Monitor fatigue at 62 minutes.' },
+  ]);
+});
+
+test('parseAnalystMarkdownBlocks parses blockquotes, markdown tables, and depth-clamped nested bullets', () => {
+  const sample = [
+    '> *Local Tactical Briefing — Offline Playbook Mode.* [Hub · Auto-Sync]',
+    '> Second line of the callout.',
+    '',
+    '| Player | Role | Fit |',
+    '| :--- | :---: | ---: |',
+    '| **Wolf Ackx** | Inside Forward IP | `88/100` |',
+    '| J. Peeters | Tracking Winger OOP | 82/100 |',
+    '',
+    '- **Positional Weak Spots:**',
+    '  - **AMR** (Depth 1, 2 spaces) [Squad · Best XI]',
+    '    - Sub-detail (Depth 2, 4 spaces)',
+    '      - Over-indented (clamped to Depth 2)',
+    '\t- Tab-indented (Depth 1)',
+  ].join('\n');
+
+  const blocks = parseAnalystMarkdownBlocks(sample);
+  assert.deepEqual(blocks, [
+    {
+      type: 'blockquote',
+      text: '*Local Tactical Briefing — Offline Playbook Mode.* Second line of the callout.',
+    },
+    { type: 'spacer' },
+    {
+      type: 'table',
+      headers: ['Player', 'Role', 'Fit'],
+      rows: [
+        ['**Wolf Ackx**', 'Inside Forward IP', '`88/100`'],
+        ['J. Peeters', 'Tracking Winger OOP', '82/100'],
+      ],
+    },
+    { type: 'spacer' },
+    { type: 'bullet', text: '**Positional Weak Spots:**', depth: 0 },
+    { type: 'bullet', text: '**AMR** (Depth 1, 2 spaces)', depth: 1 },
+    { type: 'bullet', text: 'Sub-detail (Depth 2, 4 spaces)', depth: 2 },
+    { type: 'bullet', text: 'Over-indented (clamped to Depth 2)', depth: 2 },
+    { type: 'bullet', text: 'Tab-indented (Depth 1)', depth: 1 },
+  ]);
+});
+
+test('parseAnalystMarkdownBlocks falls back to regular blocks for prose pipes and malformed table rows', () => {
+  const sample = [
+    '- **Save Date:** 15/12/2026 | **Standing:** 2nd (39 pts)',
+    '- **Squad Health:** 14 Core | 3 Sell Candidates | 2 Dev Loans Out',
+    '',
+    'Not a table | because next line is not a separator',
+    'Still regular prose | with a pipe',
+    '',
+    '| Col A | Col B |',
+    '| --- |',
+    '| Mismatched separator | stays paragraph |',
+  ].join('\n');
+
+  const blocks = parseAnalystMarkdownBlocks(sample);
+  assert.equal(
+    blocks.some((b) => b.type === 'table'),
+    false,
+  );
+  assert.deepEqual(blocks, [
+    {
+      type: 'bullet',
+      text: '**Save Date:** 15/12/2026 | **Standing:** 2nd (39 pts)',
+      depth: 0,
+    },
+    {
+      type: 'bullet',
+      text: '**Squad Health:** 14 Core | 3 Sell Candidates | 2 Dev Loans Out',
+      depth: 0,
+    },
+    { type: 'spacer' },
+    { type: 'paragraph', text: 'Not a table | because next line is not a separator' },
+    { type: 'paragraph', text: 'Still regular prose | with a pipe' },
+    { type: 'spacer' },
+    { type: 'paragraph', text: '| Col A | Col B |' },
+    { type: 'paragraph', text: '| --- |' },
+    { type: 'paragraph', text: '| Mismatched separator | stays paragraph |' },
   ]);
 });
 

@@ -73,6 +73,12 @@ test('R282: semver and Steam News extraction parse FM27 patch versions and SI fo
 });
 
 test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failures gracefully', async () => {
+  const manifest = JSON.parse(readRepoFile('../../config/fmsave-release.json')) as {
+    verifiedFm27Patch: string;
+  };
+  const verifiedPatch = manifest.verifiedFm27Patch;
+  assert.match(verifiedPatch, /^27\.\d+\.\d+$/);
+
   const driftMockFetch = (async () =>
     new Response(
       JSON.stringify({
@@ -80,7 +86,7 @@ test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failur
           appid: STEAM_FM27_APP_ID,
           newsitems: [
             {
-              title: 'FM27 Update 27.2.1 Changelist',
+              title: 'FM27 Update 27.3.0 Changelist',
               url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133652',
               contents:
                 'Full notes: https://community.sports-interactive.com/forums/topic/613834-fm27-update-2720-official-patch-notes',
@@ -97,8 +103,8 @@ test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failur
     fetchImpl: driftMockFetch,
   });
   assert.equal(driftResult.appId, STEAM_FM27_APP_ID);
-  assert.equal(driftResult.verifiedPatch, '27.1.1');
-  assert.equal(driftResult.latestPatch, '27.2.1');
+  assert.equal(driftResult.verifiedPatch, verifiedPatch);
+  assert.equal(driftResult.latestPatch, '27.3.0');
   assert.equal(driftResult.behind, true);
   assert.equal(driftResult.error, null);
   assert.equal(driftResult.announcementUrls.length, 1);
@@ -110,7 +116,7 @@ test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failur
           appid: STEAM_FM27_APP_ID,
           newsitems: [
             {
-              title: 'FM27 Update 27.1.1 Changelist',
+              title: `FM27 Update ${verifiedPatch} Changelist`,
               url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/100',
               contents: 'Hotfix notes.',
               date: 1795000000,
@@ -126,7 +132,7 @@ test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failur
     fetchImpl: upToDateMockFetch,
   });
   assert.equal(currentResult.behind, false);
-  assert.equal(currentResult.latestPatch, '27.1.1');
+  assert.equal(currentResult.latestPatch, verifiedPatch);
 
   const httpFailFetch = (async () => new Response('Unavailable', { status: 503 })) as typeof fetch;
   const httpFailResult = await checkSteamFm27Patch({

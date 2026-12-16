@@ -6,6 +6,21 @@ import {
   RETIRED_FM24_DUTY_PATTERNS,
   RETIRED_FM24_ROLES,
 } from '../utils/fm27AccuracyCheck';
+import {
+  getCanonicalAttributeLabel,
+  type PlayerAttributeKey,
+} from '../utils/fm27AttributeRegistry';
+import type { RoleAttributeSpec } from '../utils/roleAttributeFit';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreEngine';
+
+const TOP_OUTFIELD_META_FACT_LIST = (() => {
+  const names = getTopMetaWeights(false, 5).map((entry) =>
+    entry.label.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+  );
+  return names.length > 1
+    ? `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
+    : (names[0] ?? '');
+})();
 
 export { RETIRED_FM24_ROLES, RETIRED_FM24_DUTY_PATTERNS, RAW_CA_PA_LEAK_PATTERNS };
 
@@ -66,24 +81,34 @@ export interface Fm27AccuracyCheckResult {
 
 interface RawRoleDef {
   positionGroup: string;
+  positionGroups: string[];
   name: string;
   phase: 'In Possession' | 'Out of Possession';
-  priorities?: Record<string, string>;
+  attributes: {
+    primary: PlayerAttributeKey[];
+    secondary: PlayerAttributeKey[];
+  };
+  patchVerified: string;
+  verificationTier: VerificationTier;
+  sources: KnowledgeSource[];
+  lastVerifiedBuild: string;
 }
 
 export interface Fm27RoleCatalogEntry {
   id: string;
   positionGroup: string;
+  positionGroups: string[];
   name: string;
   phase: 'IP' | 'OOP';
   rawPhase: 'In Possession' | 'Out of Possession';
+  attributes: RoleAttributeSpec;
   primaryAttributes: string[];
   secondaryAttributes: string[];
   priorities: Record<string, string>;
-}
-
-function formatAttrLabel(snake: string): string {
-  return snake.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  patchVerified: string;
+  verificationTier: VerificationTier;
+  sources: KnowledgeSource[];
+  lastVerifiedBuild: string;
 }
 
 const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
@@ -91,27 +116,33 @@ const RAW_ROLES: RawRoleDef[] = Array.isArray(fm27RolesRaw)
   : [];
 
 /**
- * Pure FM27 Patch 27.1.0 Dual-Phase Role Catalog sourced strictly from src/data/fm27Roles.json.
+ * Pure FM27 Dual-Phase Role Catalog sourced strictly from src/data/fm27Roles.json.
  * Zero legacy Defend/Support/Attack duties and zero retired FM24 roles.
  */
 export const FM27_ROLE_CATALOG: Fm27RoleCatalogEntry[] = RAW_ROLES.map((r, idx) => {
-  const priorities = r.priorities || {};
-  const primaryAttributes: string[] = [];
-  const secondaryAttributes: string[] = [];
-  for (const [k, tier] of Object.entries(priorities)) {
-    if (tier === 'primary') primaryAttributes.push(formatAttrLabel(k));
-    else secondaryAttributes.push(formatAttrLabel(k));
-  }
+  const primaryKeys = r.attributes?.primary ?? [];
+  const secondaryKeys = r.attributes?.secondary ?? [];
+  const primaryAttributes = primaryKeys.map((key) => getCanonicalAttributeLabel(key));
+  const secondaryAttributes = secondaryKeys.map((key) => getCanonicalAttributeLabel(key));
+  const priorities: Record<string, string> = {};
+  for (const key of primaryKeys) priorities[key] = 'primary';
+  for (const key of secondaryKeys) priorities[key] = 'secondary';
   const phase: 'IP' | 'OOP' = r.phase === 'Out of Possession' ? 'OOP' : 'IP';
   return {
     id: `${phase.toLowerCase()}-${r.positionGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
     positionGroup: r.positionGroup,
+    positionGroups: r.positionGroups,
     name: r.name,
     phase,
     rawPhase: r.phase,
+    attributes: { primary: primaryKeys, secondary: secondaryKeys },
     primaryAttributes,
     secondaryAttributes,
     priorities,
+    patchVerified: r.patchVerified,
+    verificationTier: r.verificationTier,
+    sources: r.sources,
+    lastVerifiedBuild: r.lastVerifiedBuild,
   };
 });
 
@@ -119,10 +150,152 @@ const CANONICAL_ROLE_NAMES: string[] = FM27_ROLE_CATALOG.map((r) => r.name);
 
 export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   {
+    id: 'patch-27-2-1-hotfix',
+    title: 'Patch 27.2.1 Hotfix & Native 27.2 Save Layout Verification',
+    category: 'Match Engine & Patch Notes',
+    patchVerified: 'FM27 27.2.1',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.2.1 Changelist (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133652',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'fmsave 0.18.6 Release & FM27 27.2 Native Layout Verification',
+        url: 'https://pypi.org/project/fmsave/0.18.6/',
+        retrievedAt: '2026-12-16',
+      },
+    ],
+    verifiedDate: '2026-12-16',
+    introducedInBuild: '27.2.1',
+    lastVerifiedBuild: '27.2.1',
+    status: 'active',
+    summary:
+      'Update 27.2.1 (rolling out 15 December 2026, save-compatible) fixes reloaded match highlights, an Instant Result match-outcome edge case, and a Start Screen legacy-save soft lock, and is verified on build 27.2.1+2536568 with fmsave 0.18.6.',
+    keyFacts: [
+      'Resolved an error causing some previous matches to display incorrect details and highlights when reloaded (applies to existing saves).',
+      'Resolved rare instances of a match outcome being altered when selecting Instant Result at specific moments during a match.',
+      'Resolved instances of a soft lock on the Start Screen when selecting the option to load saved games from previous versions.',
+      'Verified on FM27 build 27.2.1+2536568 (and 27.2.0+2531741) with fmsave 0.18.6 on the native 27.2 save layout (184-byte StadiumTable rows, 27.2 weekly training records, compact competition ID pairs, and 63-marker Tactics schema 27).',
+    ],
+    tags: [
+      'patch',
+      '27.2.1',
+      '27.2',
+      'hotfix',
+      'instant result',
+      'highlights',
+      'save compatibility',
+      'fmsave',
+      '0.18.6',
+      'match engine',
+    ],
+  },
+  {
+    id: 'patch-27-2-0-match-engine',
+    title: 'Patch 27.2.0 Match Engine Attacking, Defending & Referee Changes',
+    category: 'Match Engine & Patch Notes',
+    patchVerified: 'FM27 27.2.0 (verified on 27.2.1)',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.2.0 Changelist (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567587143',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive — FM27 27.2.0 Update Out Now (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137110145',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive Forums — FM27 Update 27.2.0 Official Patch Notes',
+        url: 'https://community.sports-interactive.com/forums/topic/613834-fm27-update-2720-official-patch-notes',
+        retrievedAt: '2026-12-16',
+      },
+    ],
+    verifiedDate: '2026-12-16',
+    introducedInBuild: '27.2.0',
+    lastVerifiedBuild: '27.2.1',
+    status: 'active',
+    summary:
+      'Update 27.2.0 refined attacking decision-making, wide movement, defensive jockeying, goalkeeper box passing, defensive line positioning, and referee offside/set-piece logic (carried forward into 27.2.1).',
+    keyFacts: [
+      'Attacking: improved attackers’ decision-making in front of goal, wide player movement toward the far post and runs in behind, tweaked first-time pass frequency, reduced uninstructed long shots, kept defensive midfielders from venturing as far forward during attacks, and stopped slight deflections from being given as own goals.',
+      'Defending: improved defensive jockeying and out-of-possession positioning from goal kicks; goalkeepers make fewer risky passes in their own penalty box; full-backs no longer sit noticeably deeper during counter-attacks; centre-backs no longer step out wide too early.',
+      'General & Set Pieces: improved AI manager set-piece logic, fixed rare occasions of free-kick instructions not being followed, unlocked some player instructions for the Inside Wing-Back role, fixed referees ignoring offside after advantage or delaying clear offside calls, and fixed Instant Result making no substitutions when no match plan is set.',
+      'Also fixed injured goalkeepers failing to be substituted off, shortened penalty shootout highlights, and improved U21 AI team selection so U18 players are not overwhelmingly picked.',
+    ],
+    tags: [
+      'patch',
+      '27.2.0',
+      '27.2.1',
+      '27.2',
+      'match engine',
+      'attacking',
+      'defending',
+      'jockeying',
+      'long shots',
+      'goal kicks',
+      'offside',
+      'set pieces',
+      'inside wing-back',
+      'instant result',
+    ],
+  },
+  {
+    id: 'patch-27-2-0-tactical-effectiveness-gameplay',
+    title: 'Patch 27.2.0 Tactical Effectiveness, Training & Recruitment Updates',
+    category: 'Tactical Effectiveness',
+    patchVerified: 'FM27 27.2.0 (verified on 27.2.1)',
+    verificationTier: 'developer-primary',
+    sources: [
+      {
+        label: 'Sports Interactive — FM27 Update 27.2.0 Changelist (Steam News)',
+        url: 'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567587143',
+        retrievedAt: '2026-12-16',
+      },
+      {
+        label: 'Sports Interactive Forums — FM27 Update 27.2.0 Official Patch Notes',
+        url: 'https://community.sports-interactive.com/forums/topic/613834-fm27-update-2720-official-patch-notes',
+        retrievedAt: '2026-12-16',
+      },
+    ],
+    verifiedDate: '2026-12-16',
+    introducedInBuild: '27.2.0',
+    lastVerifiedBuild: '27.2.1',
+    status: 'active',
+    summary:
+      'Update 27.2.0 rebalanced Tactical Effectiveness across Match Exposure, season breaks, and lower-league clubs, integrated it across scouting and advice workflows, and upgraded delegated training and transfer/wage governance.',
+    keyFacts: [
+      'Rebalanced Tactical Effectiveness around Match Exposure, season breaks, and lower-league clubs; added descriptor strings, Trending Arrows with timeframe comparisons on full-screen reports, and Projected Tactical Effectiveness impact in Training Scheduling and Pre-Season messages.',
+      'Integrated Tactical Effectiveness into the Advice system, Recruitment Focus, Press Conferences, Scout Report Pros/Cons, Transfer Speculation news, Reduced Playing Time, and Loan interactions.',
+      'Delegated team training now prioritises Tactical Understanding sessions on lowest-scoring areas, recent changes appear in Training Review messages, and custom training schedules created at semi-pro clubs can now be applied to the training calendar.',
+      'Tweaked AI transfer behaviour, youth players’ wage demands, and player contract promise demands; fixed Potential Wage Budget Impact for outgoing transfers, prevented selecting out-of-budget scouting ranges, and added key-attribute highlighting in Player Comparison and Player Search.',
+    ],
+    tags: [
+      'patch',
+      '27.2.0',
+      '27.2.1',
+      '27.2',
+      'tactical effectiveness',
+      'tactical understanding',
+      'training',
+      'delegated training',
+      'recruitment',
+      'scouting',
+      'semi-pro',
+      'transfers',
+      'wages',
+      'promises',
+    ],
+  },
+  {
     id: 'dual-phase-ip-oop',
     title: 'Dual-Phase Tactics: In-Possession (IP) vs Out-of-Possession (OOP)',
     category: 'Dual-Phase Tactics (IP/OOP)',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -131,9 +304,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'FM27 replaces legacy FM24 role duties (Defend/Support/Attack) with separate In-Possession (IP) and Out-of-Possession (OOP) roles for every position slot.',
@@ -161,7 +334,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'dual-phase-flank-protection-heuristic',
     title: 'Tracking Winger OOP Flank-Protection Playbook Rule',
     category: 'Dual-Phase Tactics (IP/OOP)',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'personal-heuristic',
     sources: [
       {
@@ -170,9 +343,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-12-14',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Personal tactical preference favoring Tracking Winger (TW) OOP on both flanks over Wide Outlet Winger OOP to prevent 2v1 full-back overlaps.',
@@ -186,7 +359,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'tactical-effectiveness',
     title: 'Tactical Effectiveness System (FM27 Core Loop)',
     category: 'Tactical Effectiveness',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -195,9 +368,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Tactical Effectiveness links your IP/OOP setup, player positional familiarity, match-prep training, scout reports, and opposition analysis into one execution multiplier.',
@@ -221,7 +394,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'patch-27-1-1-save-and-training',
     title: 'Patch 27.1.1 Save Schema, Training Intensity & Facility Grades',
     category: 'Match Engine & Patch Notes',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.1.1 (verified on 27.2.1)',
     verificationTier: 'reproducible-test',
     sources: [
       {
@@ -230,9 +403,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-12-15',
       },
     ],
-    verifiedDate: '2026-12-15',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.1',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'FM27 27.1.1 (verified with fmsave 0.18.6 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
@@ -260,7 +433,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'patch-27-1-0-attacking',
     title: 'Patch 27.1.0 Attacking Match Engine Changes',
     category: 'Match Engine & Patch Notes',
-    patchVerified: 'FM27 27.1.0 (verified on 27.1.1)',
+    patchVerified: 'FM27 27.1.0 (verified on 27.2.1)',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -269,9 +442,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Update 27.1.0 refined attacking transitions, offside timing, short/long passing accuracy, and AMC wide movement (carried forward into 27.1.1).',
@@ -298,7 +471,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'patch-27-1-0-defending',
     title: 'Patch 27.1.0 Defending, Pressing & Goalkeeper Changes',
     category: 'Match Engine & Patch Notes',
-    patchVerified: 'FM27 27.1.0 (verified on 27.1.1)',
+    patchVerified: 'FM27 27.1.0 (verified on 27.2.1)',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -307,9 +480,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full-Back aggression, and last-man corner discipline (carried forward into 27.1.1).',
@@ -336,7 +509,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'engine-attribute-weights',
     title: 'Match Engine Attribute Weights & Physical Dominance',
     category: 'Attributes & Engine Metrics',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'community-benchmark',
     sources: [
       {
@@ -345,14 +518,15 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-28',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Community match-engine benchmarks on 27.1.x show physical attributes, condition, and sharpness outweigh raw star labels or minor slider tweaks.',
     keyFacts: [
-      'Top outfield match-engine drivers: Pace, Acceleration, Jumping Reach, Stamina, and Dribbling/Work Rate.',
+      `Top outfield Meta Score weights (${META_SCORE_PROVENANCE.metaWeights.tierLabel}, ${META_SCORE_PROVENANCE.metaWeights.source}): ${TOP_OUTFIELD_META_FACT_LIST}.`,
+      `Projected potential (Pot) uplift is a ${META_SCORE_PROVENANCE.projectedPotential.tierLabel} (${META_SCORE_PROVENANCE.projectedPotential.verificationTier}) based on remaining star headroom and age taper, not an official FM27 formula.`,
       'Match Condition and Match Sharpness exert massive influence over duel win rates and late-game error rates.',
       'Always evaluate players via relative Star Ratings plus custom FM27 Engine Metrics (Speed Index, Aerial Index, Role Fit Score, Stamina Load Risk) rather than hidden internal numbers.',
       'High Pace + Acceleration on wide forwards and full-backs creates disproportionate xG and recovery-tackle value across all tiers.',
@@ -362,6 +536,8 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'pace',
       'acceleration',
       'jumping reach',
+      'dribbling',
+      'balance',
       'stamina',
       'condition',
       'sharpness',
@@ -374,7 +550,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'training-fatigue-subs',
     title: 'Fixture Congestion Load, Recovery & Concussion Protocol',
     category: 'Training & Fatigue',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'reproducible-test',
     sources: [
       {
@@ -383,9 +559,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Managing match load across congested 4-day turnarounds protects condition, reduces injury risk, and enforces mandatory recovery protocols.',
@@ -411,7 +587,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'training-sub-windows-heuristic',
     title: 'Double-GW Minute Cap & 2H Substitution Window Playbook',
     category: 'Training & Fatigue',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'personal-heuristic',
     sources: [
       {
@@ -420,9 +596,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-12-14',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Personal match-management heuristics for capping double-gameweek minutes and batching second-half substitutions.',
@@ -437,7 +613,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'set-pieces-fm27',
     title: 'Attacking & Defending Set Pieces in FM27',
     category: 'Set Pieces',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'reproducible-test',
     sources: [
       {
@@ -446,9 +622,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Inswinging deliveries paired with high Jumping Reach + Heading targets remain one of the highest-ROI xG sources in FM27.',
@@ -473,7 +649,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'recruitment-scr-contracts',
     title: 'Recruitment, Squad Cost Ratio (SCR) & Contract Governance',
     category: 'Recruitment, SCR & Contracts',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -482,9 +658,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'FM27 enforces tighter 2026/27 Squad Cost Ratio (SCR) wage/amortization ceilings alongside Tactical Effectiveness scouting columns.',
@@ -510,7 +686,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'mentoring-dynamics',
     title: 'Squad Dynamics, Hidden Personality & Mentoring Mechanics',
     category: 'Squad Dynamics & Mentoring',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'developer-primary',
     sources: [
       {
@@ -519,9 +695,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-11-17',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Mentoring groups transfer Professionalism, Determination, and Pressure handling according to squad hierarchy influence, while playing-time promises drive morale.',
@@ -545,7 +721,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'mentoring-group-rules-heuristic',
     title: '3-Player Mentoring Group Construction Playbook',
     category: 'Squad Dynamics & Mentoring',
-    patchVerified: 'FM27 27.1.1',
+    patchVerified: 'FM27 27.2.1',
     verificationTier: 'personal-heuristic',
     sources: [
       {
@@ -554,9 +730,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
         retrievedAt: '2026-12-14',
       },
     ],
-    verifiedDate: '2026-12-14',
+    verifiedDate: '2026-12-16',
     introducedInBuild: '27.1.0',
-    lastVerifiedBuild: '27.1.1',
+    lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
       'Personal mentoring group template anchoring 3-player pods around one Model Citizen, Professional, or Driven senior leader.',
@@ -619,7 +795,7 @@ export function searchFm27KnowledgeBase(query: string, limit = 4): Fm27Knowledge
 
 /**
  * Formats retrieved FM27 Knowledge Base entries into a compact prompt grounding block
- * so the AI Analyst cross-checks every response against verified FM27 27.1.1 facts.
+ * so the AI Analyst cross-checks every response against verified FM27 27.2.1 facts.
  * Returns "" when no entries match the query.
  */
 export function buildFm27KnowledgeGroundingBlock(query: string, limit = 3): string {

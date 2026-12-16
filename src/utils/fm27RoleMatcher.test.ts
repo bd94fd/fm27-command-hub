@@ -541,3 +541,174 @@ test('Line-Holding Keeper and Sweeper Keeper priorities align with Touchline sho
     `Expected Sweeper Keeper parity within 15 pts, got matcher=${skMatcher} vs touchline=${skTouchline.overall}`,
   );
 });
+
+test('R275: all 79 roles conform to single canonical schema and maintain cross-engine score parity', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { FM27_ROLES, scorePlayerForFm27Role } = await import('./fm27RoleMatcher');
+  const { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } = await import('./dualPhaseRoleEngine');
+  const { FM27_ATTRIBUTE_LABELS, getCanonicalAttributeLabel, isCanonicalAttributeKey } =
+    await import('./fm27AttributeRegistry');
+
+  const rawJson = JSON.parse(
+    readFileSync(new URL('../data/fm27Roles.json', import.meta.url), 'utf8'),
+  ) as Array<Record<string, unknown>>;
+
+  assert.equal(rawJson.length, 79);
+  assert.equal(FM27_ROLES.length, 79);
+  assert.equal(FM27_TOUCHLINE_ROLES.length, 79);
+
+  // Build a representative full-attribute profile with varied values across all 47 attributes
+  const allAttrKeys = Object.keys(FM27_ATTRIBUTE_LABELS) as Array<
+    keyof typeof FM27_ATTRIBUTE_LABELS
+  >;
+  const representativeAttrs: Record<string, number> = {};
+  allAttrKeys.forEach((key, idx) => {
+    representativeAttrs[key] = 7 + ((idx * 5) % 12); // deterministic 7..18 spread
+  });
+
+  const posMapForGroup = (
+    positionGroup: string,
+  ): { position: string; positionRatings: Record<string, number> } => {
+    const grp = positionGroup.toUpperCase();
+    if (grp.includes('GOALKEEPER')) return { position: 'GK', positionRatings: { GK: 20 } };
+    if (grp.includes('CENTRE-BACK')) return { position: 'D (C)', positionRatings: { DC: 20 } };
+    if (grp.includes('FULL-BACK') || grp.includes('WING-BACK')) {
+      return { position: 'D/WB (R)', positionRatings: { DR: 20, WBR: 20 } };
+    }
+    if (grp.includes('DEFENSIVE MIDFIELDER')) {
+      return { position: 'DM', positionRatings: { DM: 20 } };
+    }
+    if (grp.includes('CENTRAL MIDFIELDER')) {
+      return { position: 'M (C)', positionRatings: { MC: 20 } };
+    }
+    if (grp.includes('ATTACKING MIDFIELDER')) {
+      return { position: 'AM (C)', positionRatings: { AMC: 20 } };
+    }
+    if (grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
+      return { position: 'M/AM (R)', positionRatings: { MR: 20, AMR: 20 } };
+    }
+    return { position: 'ST (C)', positionRatings: { ST: 20, STC: 20 } };
+  };
+
+  const previouslyZeroOverlapIpRoles = new Set([
+    'Goalkeeper',
+    'Ball-Playing Goalkeeper',
+    'Centre-Back',
+    'Wide Centre-Back',
+    'Full-Back',
+    'Inside Full-Back',
+  ]);
+
+  for (let i = 0; i < rawJson.length; i++) {
+    const raw = rawJson[i];
+    const role = FM27_ROLES[i];
+    const touchline = FM27_TOUCHLINE_ROLES[i];
+
+    // Zero legacy duplicate schemas in fm27Roles.json
+    assert.equal('priorities' in raw, false, `Role ${role.name} still contains legacy priorities`);
+    assert.equal(
+      'touchlinePriority' in raw,
+      false,
+      `Role ${role.name} still contains legacy touchlinePriority`,
+    );
+    assert.equal(
+      'touchlineSupporting' in raw,
+      false,
+      `Role ${role.name} still contains legacy touchlineSupporting`,
+    );
+
+    assert.ok(role.attributes, `Role ${role.name} missing canonical attributes object`);
+    assert.ok(
+      role.attributes.primary.length >= 3,
+      `Role ${role.name} (${role.phase}) must have >= 3 primary attributes`,
+    );
+    assert.ok(
+      role.attributes.secondary.length >= 3,
+      `Role ${role.name} (${role.phase}) must have >= 3 secondary attributes`,
+    );
+
+    const seen = new Set<string>();
+    for (const key of [...role.attributes.primary, ...role.attributes.secondary]) {
+      assert.equal(
+        isCanonicalAttributeKey(key),
+        true,
+        `Non-canonical attribute key "${key}" on role "${role.name}"`,
+      );
+      assert.equal(seen.has(key), false, `Duplicate attribute "${key}" on role "${role.name}"`);
+      seen.add(key);
+    }
+
+    if (role.phase === 'In Possession' && previouslyZeroOverlapIpRoles.has(role.name)) {
+      assert.equal(
+        role.attributes.primary.includes('marking'),
+        false,
+        `IP role "${role.name}" must not list defensive marking as primary`,
+      );
+      assert.equal(
+        role.attributes.primary.includes('tackling'),
+        false,
+        `IP role "${role.name}" must not list defensive tackling as primary`,
+      );
+    }
+
+    // Identical attribute sets across both engines
+    assert.deepEqual(
+      touchline.priority,
+      role.attributes.primary.map((k) => getCanonicalAttributeLabel(k)),
+      `Primary attribute mismatch between engines on ${role.name} (${role.phase})`,
+    );
+    assert.deepEqual(
+      touchline.supporting,
+      role.attributes.secondary.map((k) => getCanonicalAttributeLabel(k)),
+      `Secondary attribute mismatch between engines on ${role.name} (${role.phase})`,
+    );
+
+    // Cross-engine score parity within documented +8 natural familiarity delta
+    const { position, positionRatings } = posMapForGroup(role.positionGroup);
+    const player = {
+      id: `rep-${i}`,
+      number: 10,
+      name: `Rep ${role.name}`,
+      position,
+      positionRatings,
+      age: 25,
+      ability: 3.5,
+      potential: 4.0,
+      wagePw: 1000,
+      expires: '2029-06-30',
+      nation: 'BEL',
+      personality: 'Professional',
+      status: 'Starter' as const,
+      ipRole: role.phase === 'In Possession' ? role.name : 'Central Midfielder',
+      oopRole: role.phase === 'Out of Possession' ? role.name : 'Pressing Central Midfielder',
+      apps: '10',
+      minutes: 900,
+      rating: 7.0,
+      goals: 0,
+      xG: 0,
+      xGPer90: 0,
+      assists: 0,
+      xA: 0,
+      xAPer90: 0,
+      drbPer90: 0,
+      prPassesPer90: 0,
+      hdrPct: 50,
+      intPer90: 1,
+      tckPct: 70,
+      notes: '',
+      attributes: representativeAttrs,
+    };
+
+    const matcherScore = scorePlayerForFm27Role(player, role);
+    const touchlineScore = scoreTouchlineRole(touchline, player);
+    assert.ok(
+      touchlineScore !== null && touchlineScore.overall !== null,
+      `Expected eligible touchline score for ${role.name} (${role.phase})`,
+    );
+    const delta = Math.abs(matcherScore - touchlineScore.overall);
+    assert.ok(
+      delta <= 8.5,
+      `Expected natural-position parity <= 8.5 pts for ${role.name} (${role.phase}), got matcher=${matcherScore} vs touchline=${touchlineScore.overall} (delta=${delta.toFixed(1)})`,
+    );
+  }
+});
