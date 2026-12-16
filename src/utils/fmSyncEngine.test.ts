@@ -210,13 +210,15 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
   assert.match(schedule[1].fixtureContext, /CONGESTED GW — vs Chelsea/);
 });
 
-test('computeFm27EngineMetrics computes accurate Patch 27.1.0 physics metrics', () => {
+test('computeFm27EngineMetrics computes transparent 0-100 attribute-based physical indexes', () => {
   const mockPlayer = {
     attributes: {
       pace: 15,
       acceleration: 15,
       jumpingReach: 14,
+      heading: 12,
       stamina: 7,
+      naturalFitness: 11,
       determination: 12,
       passing: 9,
       finishing: 7,
@@ -229,7 +231,26 @@ test('computeFm27EngineMetrics computes accurate Patch 27.1.0 physics metrics', 
   } as PlayerRecord;
 
   const metrics = computeFm27EngineMetrics(mockPlayer);
-  assert.equal(metrics.topSpeedMps, 9.7);
-  assert.equal(metrics.jumpHeightMeters, 0.63);
-  assert.equal(metrics.sprintDrainRate, 1.98);
+  assert.equal(metrics.speedIndex, 75);
+  assert.equal(metrics.aerialIndex, 67);
+  assert.equal(metrics.staminaIndex, 41);
+  assert.equal(metrics.physicalEngineScore, 66);
+
+  // Higher physical attributes produce strictly higher indexes bounded to 0–100
+  const elitePlayer = {
+    attributes: {
+      ...mockPlayer.attributes,
+      pace: 20,
+      acceleration: 20,
+      jumpingReach: 20,
+      heading: 20,
+      stamina: 20,
+      naturalFitness: 20,
+    },
+  } as PlayerRecord;
+  const elite = computeFm27EngineMetrics(elitePlayer);
+  assert.equal(elite.speedIndex, 100);
+  assert.equal(elite.aerialIndex, 100);
+  assert.equal(elite.staminaIndex, 100);
+  assert.equal(elite.physicalEngineScore, 100);
 });

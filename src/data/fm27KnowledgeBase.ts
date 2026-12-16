@@ -1,4 +1,5 @@
 import fm27RolesRaw from './fm27Roles.json';
+import { FM27_GUIDANCE_REGISTRY } from './fm27GuidanceRegistry';
 import {
   checkFm27ResponseWarnings,
   RAW_CA_PA_LEAK_PATTERNS,
@@ -140,7 +141,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'Every outfield slot requires an authentic IP role and an authentic OOP role from the 79-role FM27 dual-phase catalog.',
       'Retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) and legacy Defend/Support/Attack duties do not exist in FM27.',
       'Out-of-Possession roles (such as Tracking Winger OOP) govern defensive block shape and pressing triggers independently of In-Possession ball progression.',
-      'Outlet Centre Forward (OCF) OOP stays high as a counter-attacking reference while Pressing Forward OOP triggers high-line harassment.',
+      'Central Outlet Centre Forward and Splitting Outlet Centre Forward stay high as counter-attacking references while Tracking Centre Forward triggers high-line harassment out of possession.',
     ],
     tags: [
       'ip',
@@ -311,9 +312,9 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.1.1',
     status: 'active',
     summary:
-      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full Back aggression, and last-man corner discipline (carried forward into 27.1.1).',
+      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full-Back aggression, and last-man corner discipline (carried forward into 27.1.1).',
     keyFacts: [
-      'Improved OOP pressing in wide areas and increased pressing aggression of the Holding Full Back role.',
+      'Improved OOP pressing in wide areas and increased pressing aggression of the Holding Full-Back role.',
       'Reworked secondary markers covering positions and pressure when defending.',
       'Last-man defender no longer steps up recklessly, especially when your team takes attacking corners.',
       'Improved 50/50 duel reactions, reduced pushes/yellow cards, and improved GK reactions on back passes (fewer own goals).',
@@ -325,7 +326,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'defending',
       'pressing',
       'oop',
-      'holding full back',
+      'holding full-back',
       'goalkeeper',
       'corners',
       'markers',
@@ -389,9 +390,8 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     summary:
       'Managing match load across congested 4-day turnarounds protects condition, reduces injury risk, and enforces mandatory recovery protocols.',
     keyFacts: [
-      'Short fixture turnarounds (<= 4 days between matches) accelerate condition decay and injury risk, especially for players with low Stamina.',
-      'Schedule Recovery and Match Review sessions after congested fixtures while using Chance Creation and Pressing Intensity sessions to build Tactical Effectiveness.',
-      'FM27 includes the PFA Concussion Recovery Protocol—always rotate concussed players strictly through medical clearance.',
+      FM27_GUIDANCE_REGISTRY.congestionLoadAndConcussion.summary,
+      'Schedule Recovery and Match Review sessions after congested fixtures while using Build Up, Chance Creation, and Pressing Intensity sessions to build Tactical Effectiveness.',
       'Use individual training intensity adjustments on 27.1.1+ saves to ease workload during double-gameweek stretches.',
     ],
     tags: [
@@ -427,7 +427,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     summary:
       'Personal match-management heuristics for capping double-gameweek minutes and batching second-half substitutions.',
     keyFacts: [
-      'Double Gameweek cap: avoid exceeding 125–135 minutes across two fixtures in 4 days for players with Stamina <= 10.',
+      FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.summary,
       'Batch all 5 substitutions into 2 second-half windows (60m–65m and 75m+) so you never exhaust all 3 stoppages early.',
       'Never substitute both starting Centre-Backs simultaneously when protecting a lead, and keep a 3-man midfield structure late instead of dropping the DM.',
     ],

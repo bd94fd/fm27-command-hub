@@ -93,7 +93,10 @@ test('analyzePlayerCard generates plain-English verdict, strengths, watchpoints,
   assert.ok(result.watchpoints.some((w) => w.label === 'Stamina' || w.label === 'Off The Ball'));
   assert.equal(result.physical.durability.tier, 'Fragile');
   assert.ok(result.physical.durability.headline.includes('60'));
-  assert.equal(result.physical.topSpeedKmh, Number((result.physical.topSpeedMps * 3.6).toFixed(1)));
+  assert.ok(result.physical.speedIndex >= 0 && result.physical.speedIndex <= 100);
+  assert.ok(result.physical.aerialIndex >= 0 && result.physical.aerialIndex <= 100);
+  assert.ok(result.physical.staminaIndex >= 0 && result.physical.staminaIndex <= 100);
+  assert.equal(result.physical.speedIndex, 77);
   assert.equal(result.squadDepth?.rank, 2);
   assert.equal(result.squadDepth?.bestTeammate?.name, 'Joran Triest');
 });

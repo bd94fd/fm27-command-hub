@@ -10,6 +10,7 @@ import {
   MAX_STORED_CLUBS,
   MAX_TURNS_PER_CLUB,
   resolveChatClubKey,
+  sanitizePersistedTurn,
   saveClubChatHistory,
   StorageLike,
 } from './chatStorage.ts';
@@ -162,4 +163,29 @@ test('resolveChatTurnReasoningMode defaults to Deep Analyst and honours opt-in F
     resolveChatTurnReasoningMode('fast_lite', { explicitOverride: 'deep_high' }),
     'deep_high',
   );
+});
+
+test('R225: sanitizePersistedTurn preserves valid server accuracyWarnings and drops invalid entries', () => {
+  const sanitized = sanitizePersistedTurn({
+    id: 'assistant-warn-1',
+    role: 'assistant',
+    analysisMarkdown: 'Use Tracking Winger OOP.',
+    accuracyWarnings: [
+      'Mentioned retired FM24 role "Pressing Forward" — use an authentic FM27 IP/OOP role instead.',
+      '',
+      42,
+    ],
+  });
+  assert.ok(sanitized);
+  assert.deepEqual(sanitized.accuracyWarnings, [
+    'Mentioned retired FM24 role "Pressing Forward" — use an authentic FM27 IP/OOP role instead.',
+  ]);
+
+  const clean = sanitizePersistedTurn({
+    id: 'assistant-clean-1',
+    role: 'assistant',
+    analysisMarkdown: 'Clean turn.',
+  });
+  assert.ok(clean);
+  assert.equal(clean.accuracyWarnings, undefined);
 });

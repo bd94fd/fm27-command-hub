@@ -296,8 +296,11 @@ export function renderColumnValue(
       );
     case 'speedJump':
       return (
-        <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-          {row.physical.topSpeedKmh}km/h (+{row.physical.jumpHeightMeters}m)
+        <span
+          title="Speed Index / Aerial Index (0–100 from Pace, Acceleration, Jumping Reach & Heading)"
+          className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+        >
+          Spd {row.physical.speedIndex} · Air {row.physical.aerialIndex}
         </span>
       );
     case 'heightFoot':

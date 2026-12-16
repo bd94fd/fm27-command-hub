@@ -667,6 +667,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         chronicleOutcomeMetric: data.chronicleOutcomeMetric || 'Updated',
         eventNumber: assignedEventNum,
         playerUpdatesApplied: appliedPlayerNames,
+        ...(data.accuracyWarnings && data.accuracyWarnings.length > 0
+          ? { accuracyWarnings: data.accuracyWarnings }
+          : {}),
       };
 
       updateTurnsForClub(targetClubKey, (prev) => [...prev, assistantTurn]);

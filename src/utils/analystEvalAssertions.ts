@@ -6,6 +6,8 @@
  * Used by unit tests and `src/utils/uiSanityChecks.ts`, not Promptfoo.
  */
 
+import { RETIRED_FM24_ROLES } from './fm27AccuracyCheck';
+
 export interface EvalAssertionResult {
   pass: boolean;
   reason: string;
@@ -32,19 +34,6 @@ export function assertNoRawCaPa(text: string): EvalAssertionResult {
   }
   return { pass: true, reason: 'No raw CA/PA or hidden attribute numbers found.' };
 }
-
-const RETIRED_FM24_ROLES = [
-  'Mezzala',
-  'Carrilero',
-  'Trequartista',
-  'Raumdeuter',
-  'Enganche',
-  'Segundo Volante',
-  'Complete Wing-Back',
-  'Inverted Wing-Back',
-  'Roam Playmaker',
-  'Roaming Playmaker',
-];
 
 /** Rejects retired FM24 role names in FM27 dual-phase tactical advice. */
 export function assertNoRetiredFm24Roles(text: string): EvalAssertionResult {

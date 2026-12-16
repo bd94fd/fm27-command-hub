@@ -1,4 +1,5 @@
 import { MatchLogEntry } from '../types/fm27';
+import { FM27_GUIDANCE_REGISTRY } from './fm27GuidanceRegistry';
 
 /**
  * Zero pre-loaded mock match logs.
@@ -58,13 +59,12 @@ export const PLAYBOOK_V2_REFERENCE_RULES: PlaybookRuleCard[] = [
   },
   {
     id: 'rule-familiarity-rest',
-    section: 'Section 6 · 8 Familiarity Areas & Post-Match Rest Buffer',
-    title: 'Chance Creation & Pressing Intensity + 13.8% → 4.0% Injury Cut',
+    section: 'Section 6 · Tactical Effectiveness & Post-Match Rest Buffer',
+    title: 'Chance Creation & Pressing Intensity + Double-GW Recovery Buffer',
     tag: 'PERIODISATION',
-    summary:
-      'Among FM27’s 8 Tactical Effectiveness areas, Chance Creation, Build Up, and Pressing Intensity carry the highest match engine weight (target 51+ threshold). In Double Gameweeks, cap standard outfielders at <=125 combined minutes and schedule a full Post-Match Rest day to cut training injury rolls from 13.8% to 4.0%.',
+    summary: `${FM27_GUIDANCE_REGISTRY.tacticalEffectivenessFocus.shortDirective} ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.summary}`,
     inGameSetting:
-      'Training -> Post-Match Day & Double-GW MD-1: Recovery + Rest (Stamina Buffer) · Open Weeks: Build Up + Chance Creation + Pressing Trap.',
+      'Training -> Post-Match Day & Double-GW MD-1: Recovery + Rest (Stamina Buffer) · Open Weeks: Build Up + Chance Creation + Pressing Intensity.',
   },
   {
     id: 'rule-setpieces-mentoring',
