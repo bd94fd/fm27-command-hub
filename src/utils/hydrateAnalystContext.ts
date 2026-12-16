@@ -350,5 +350,5 @@ ANALYST MISSION FOR THIS .FM SAVE DROP:
    - Exact Starting XI + Bench + 62m/75m substitution plan for the very next fixture (${nextFixtureLabel || 'next scheduled match'}), obeying Playbook v2.0 & Club Rules #1–#6 (Tracking Wingers OOP, 3-man midfield late, never pull both CBs; ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}).
    - Multi-match rotation & training schedule plan across the upcoming fixtures listed above.
    - Wage/contract/recruitment/mentoring actions to click before hitting Continue.
-4. Populate the structured JSON fields (docEventBulletBlock, sheetRowValues, inGameDate="${saveDateLabel}") so ${decoded.meta.managerName || 'the manager'} can push this full save checkpoint straight to their Google Sheet & Google Doc in one click.`;
+4. Populate the active structured JSON fields (inGameDate="${saveDateLabel}", analysisMarkdown, immediateClicks, and followUpQuestions) so ${decoded.meta.managerName || 'the manager'} gets an immediately actionable save checkpoint in the Command Hub.`;
 }

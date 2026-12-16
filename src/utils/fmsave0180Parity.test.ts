@@ -487,6 +487,12 @@ test('R150: ?v=42 legacy payload degrades cleanly while fmsave 0.18.0 payload re
   assert.match(context, /Tr:Double intensity · Weaker foot/);
   assert.match(context, /60% playing wage/);
   assert.match(hydrated180.analystPromptContext, /Training=12\/20/);
+  assert.doesNotMatch(
+    hydrated180.analystPromptContext,
+    /docEventBulletBlock|sheetRowValues/,
+    'buildAnalystSaveContext must not request retired Google Docs/Sheets export fields',
+  );
+  assert.match(hydrated180.analystPromptContext, /inGameDate=/);
   assert.match(context, /Scope \(fmsave 0\.18\.0\):/);
   assert.ok(context.length <= 18000, `Analyst context exceeded 18k chars (${context.length})`);
 });

@@ -57,14 +57,13 @@ import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { normalizeJobVacancy } from './jobVacancies';
 import {
   formatSaveCompatibilityForAnalyst,
+  resolveFm27PatchLabel,
+  resolveFmsaveVersion,
   resolveSaveCompatibility,
+  type SaveCompatibilityLevel,
 } from './fm27SaveCompatibility';
 import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
-import {
-  DOUBLE_GW_CONGESTION_DAYS,
-  FM27_GUIDANCE_REGISTRY,
-  VERIFIED_FM27_PATCH_LABEL,
-} from '../data/fm27GuidanceRegistry';
+import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
@@ -94,7 +93,7 @@ import {
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
 import { buildDecodedTrainingSummary, formatDecodedSetPiecesSummary } from './trainingPlanner';
-import { buildLiveKnowledgeGroundingBlock } from './knowledgeGrounding';
+import { buildLiveKnowledgeGroundingBlock, type LiveKnowledgeSignals } from './knowledgeGrounding';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -426,6 +425,47 @@ export function hasUpcomingFixtureCongestion(
   return false;
 }
 
+function buildKnowledgeGroundingContextBlock(options: {
+  userQuery?: string;
+  signals?: LiveKnowledgeSignals;
+  activeBuild?: string | null;
+  compatibilityLevel?: SaveCompatibilityLevel | null;
+  hasFixtureCongestion?: boolean;
+  maxEntries?: number;
+  maxChars?: number;
+}): PriorityContextBlock | null {
+  const hasExplicitQuery = Boolean(options.userQuery && options.userQuery.trim().length > 0);
+  const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
+    userQuery: options.userQuery,
+    signals: options.signals,
+    activeBuild: options.activeBuild ?? null,
+    compatibilityLevel: options.compatibilityLevel ?? null,
+    maxEntries: options.maxEntries ?? (hasExplicitQuery ? 2 : 1),
+    maxChars: options.maxChars ?? (hasExplicitQuery ? 900 : 480),
+  });
+  if (!knowledgeBlock) return null;
+
+  const congestionDirective = options.hasFixtureCongestion
+    ? `\n[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
+    : '';
+  const compactKnowledgeBlock =
+    buildLiveKnowledgeGroundingBlock({
+      userQuery: options.userQuery,
+      signals: options.signals,
+      activeBuild: options.activeBuild ?? null,
+      compatibilityLevel: options.compatibilityLevel ?? null,
+      maxEntries: 1,
+      maxChars: 420,
+    }) ?? undefined;
+
+  return {
+    id: 'fm27_knowledge_grounding',
+    tier: hasExplicitQuery ? 'P1' : 'P2',
+    fullText: `${knowledgeBlock}${congestionDirective}`,
+    compactText: compactKnowledgeBlock,
+  };
+}
+
 export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {
   const {
     clubName,
@@ -474,6 +514,18 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       fullText:
         '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
     });
+    if (state.userQuery && state.userQuery.trim().length > 0) {
+      const emptySaveKnowledgeBlock = buildKnowledgeGroundingContextBlock({
+        userQuery: state.userQuery,
+        activeBuild: null,
+        compatibilityLevel: null,
+        maxEntries: 2,
+        maxChars: 900,
+      });
+      if (emptySaveKnowledgeBlock) {
+        blocks.push(emptySaveKnowledgeBlock);
+      }
+    }
     return assemblePriorityBudgetedContext(
       blocks,
       MAX_LIVE_ANALYST_CONTEXT_CHARS,
@@ -804,10 +856,14 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           liveDict,
         ) ?? hydratedFmSave?.lastMatchTactic)
       : hydratedFmSave?.lastMatchTactic);
+  const activePatchLabel = resolveFm27PatchLabel(resolvedCompatibility?.build);
+  const activeFmsaveVersion = resolveFmsaveVersion(
+    resolvedCompatibility?.fmsaveVersion ?? decoded?.meta?.fmsaveVersion,
+  );
   if (lastTactic) {
     const tacLines: string[] = [
       `=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (${lastTactic.tacticName}) ===`,
-      `Formations: IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} | Mentality: ${lastTactic.mentality} | Style: ${lastTactic.styleName} | ${VERIFIED_FM27_PATCH_LABEL} Effectiveness: ${lastTactic.tacticalEffectivenessScore}/100`,
+      `Formations: IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} | Mentality: ${lastTactic.mentality} | Style: ${lastTactic.styleName} | ${activePatchLabel} Effectiveness: ${lastTactic.tacticalEffectivenessScore}/100`,
     ];
     if (lastTactic.opponent) {
       tacLines.push(
@@ -893,7 +949,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           .join(' | ')}`,
       );
     }
-    const auditPrefix = `${VERIFIED_FM27_PATCH_LABEL} Audit: `;
+    const auditPrefix = `${activePatchLabel} Audit: `;
     if (lastTactic.tacticalEffectivenessNotes.length > 0) {
       tacLines.push(
         `${auditPrefix}${lastTactic.tacticalEffectivenessNotes.slice(0, 3).join(' | ')}`,
@@ -1058,8 +1114,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       hydratedFmSave.governance.captaincy.viceCaptainUid != null),
   );
   const scopeLine = hasDecodedCaptaincy
-    ? 'Scope (fmsave 0.18.0): agreed future transfers/loans are not decoded — trust manager notes; captaincy armbands decoded from save.'
-    : 'Scope (fmsave 0.18.0): agreed future transfers/loans & captaincy armbands are not decoded in this save — trust manager notes.';
+    ? `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans are not decoded — trust manager notes; captaincy armbands decoded from save.`
+    : `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans & captaincy armbands are not decoded in this save — trust manager notes.`;
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
     `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed £${cal.divisionMedianWeeklyWage}/wk` : ''})`,
@@ -1944,8 +2000,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     renderToFit: renderSquadProfilesToFit,
   });
 
-  // 9. Live FM27 Knowledge Hub Grounding (R123 / R224 — driven by userQuery + live save signals + active build)
-  const hasExplicitQuery = Boolean(state.userQuery && state.userQuery.trim().length > 0);
+  // 9. Live FM27 Knowledge Hub Grounding (R123 / R224 / R283 — driven by userQuery + live save signals + active build)
   const hasFixtureCongestion = hasUpcomingFixtureCongestion(decoded?.upcomingFixtures);
   const knowledgeSignals = {
     hasTacticalMismatch:
@@ -1966,33 +2021,15 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     ),
     hasFixtureCongestion,
   };
-  const knowledgeBlock = buildLiveKnowledgeGroundingBlock({
+  const knowledgeContextBlock = buildKnowledgeGroundingContextBlock({
     userQuery: state.userQuery,
     signals: knowledgeSignals,
     activeBuild: resolvedCompatibility?.build ?? null,
     compatibilityLevel: resolvedCompatibility?.level ?? null,
-    maxEntries: hasExplicitQuery ? 2 : 1,
-    maxChars: hasExplicitQuery ? 900 : 480,
+    hasFixtureCongestion,
   });
-  if (knowledgeBlock) {
-    const congestionDirective = hasFixtureCongestion
-      ? `\n[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`
-      : '';
-    const compactKnowledgeBlock =
-      buildLiveKnowledgeGroundingBlock({
-        userQuery: state.userQuery,
-        signals: knowledgeSignals,
-        activeBuild: resolvedCompatibility?.build ?? null,
-        compatibilityLevel: resolvedCompatibility?.level ?? null,
-        maxEntries: 1,
-        maxChars: 420,
-      }) ?? undefined;
-    blocks.push({
-      id: 'fm27_knowledge_grounding',
-      tier: hasExplicitQuery ? 'P1' : 'P2',
-      fullText: `${knowledgeBlock}${congestionDirective}`,
-      compactText: compactKnowledgeBlock,
-    });
+  if (knowledgeContextBlock) {
+    blocks.push(knowledgeContextBlock);
   }
 
   // Active Manager Playbook (R140): injects the user's selected template or custom

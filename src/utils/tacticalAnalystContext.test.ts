@@ -2019,3 +2019,72 @@ test('R279: applyAnalystPlayerUpdates preserves existing IP/OOP roles when retir
   assert.equal(updated.rating, 7.3);
   assert.equal(updated.notes, 'Keep current FM27 dual-phase roles intact');
 });
+
+test('R283: empty-save tactical queries inject VERIFIED FM27 KNOWLEDGE BASE while empty queries stay ungrounded', async () => {
+  const { LIVE_ANALYST_SOFT_MAX_CHARS } = await import('./tacticalAnalystContext');
+  const { VERIFIED_FMSAVE_BASELINE } = await import('./fm27SaveCompatibility');
+
+  const groundedEmptyCtx = buildLiveTacticalAnalystContext({
+    clubName: '--',
+    managerName: '--',
+    saveDate: '--',
+    nextFixture: '--',
+    leagueStandingSub: 'Awaiting .fm save import',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+    userQuery: 'How does pressing and Tracking Winger work in FM27?',
+  });
+
+  assert.ok(groundedEmptyCtx.includes('AWAITING .FM SAVE OR EXPORT IMPORT'));
+  assert.ok(
+    groundedEmptyCtx.includes('=== VERIFIED FM27 KNOWLEDGE BASE'),
+    'Empty-save tactical query should include VERIFIED FM27 KNOWLEDGE BASE block',
+  );
+  assert.ok(
+    groundedEmptyCtx.length < LIVE_ANALYST_SOFT_MAX_CHARS,
+    `Empty-save context (${groundedEmptyCtx.length} chars) must stay well below ${LIVE_ANALYST_SOFT_MAX_CHARS}`,
+  );
+  assert.doesNotMatch(groundedEmptyCtx, /\bCA\s*\d+|\bPA\s*\d+/i);
+
+  const blankQueryEmptyCtx = buildLiveTacticalAnalystContext({
+    clubName: '--',
+    managerName: '--',
+    saveDate: '--',
+    nextFixture: '--',
+    leagueStandingSub: 'Awaiting .fm save import',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+    userQuery: '   ',
+  });
+  assert.ok(blankQueryEmptyCtx.includes('AWAITING .FM SAVE OR EXPORT IMPORT'));
+  assert.equal(
+    blankQueryEmptyCtx.includes('VERIFIED FM27 KNOWLEDGE BASE'),
+    false,
+    'Empty userQuery must not inject a KB block when no save is loaded',
+  );
+
+  // Squad loaded without a decoded save falls back to VERIFIED_FMSAVE_BASELINE instead of 0.18.0.
+  const squadWithoutSaveCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: '18/09/2027 vs Knokke (H)',
+    leagueStandingSub: '#4 of 16',
+    wageSpend: '£8,500 / £10,000 p/w',
+    balance: '£200K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    hydratedFmSave: null,
+  });
+  assert.ok(
+    squadWithoutSaveCtx.includes(`Scope (fmsave ${VERIFIED_FMSAVE_BASELINE}):`),
+    `Expected fallback Scope (fmsave ${VERIFIED_FMSAVE_BASELINE}):`,
+  );
+  assert.doesNotMatch(squadWithoutSaveCtx, /Scope \(fmsave 0\.18\.0\):/);
+});
