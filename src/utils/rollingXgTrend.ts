@@ -91,14 +91,22 @@ function describeTrendVerdict(
   };
 }
 
+export interface BuildRollingXgTrendOptions {
+  includeFriendlies?: boolean;
+}
+
 export function buildRollingXgTrend(
   matches: readonly MatchLogEntry[],
   windowSize = 5,
+  options?: BuildRollingXgTrendOptions,
 ): RollingXgTrendModel {
   const safeWindow = Math.max(2, Math.round(windowSize));
-  const competitive = matches.filter((m) => {
-    const bucket = classifyMatchEntryBucket(m, matches);
-    if (bucket !== 'league' && bucket !== 'cup') return false;
+  const includeFriendlies = options?.includeFriendlies ?? false;
+  const eligible = matches.filter((m) => {
+    if (!includeFriendlies) {
+      const bucket = classifyMatchEntryBucket(m, matches);
+      if (bucket !== 'league' && bucket !== 'cup') return false;
+    }
     return (
       typeof m.xGFor === 'number' &&
       Number.isFinite(m.xGFor) &&
@@ -107,10 +115,10 @@ export function buildRollingXgTrend(
     );
   });
 
-  if (competitive.length < MIN_ROLLING_XG_MATCHES) {
+  if (eligible.length < MIN_ROLLING_XG_MATCHES) {
     return {
       windowSize: safeWindow,
-      totalCompetitiveWithXg: competitive.length,
+      totalCompetitiveWithXg: eligible.length,
       hasEnoughData: false,
       minMatchesRequired: MIN_ROLLING_XG_MATCHES,
       points: [],
@@ -119,13 +127,15 @@ export function buildRollingXgTrend(
       defenceDelta: 0,
       netDelta: 0,
       direction: 'steady',
-      verdict: `Play at least ${MIN_ROLLING_XG_MATCHES} competitive matches with decoded xG to plot the rolling ${safeWindow}-match trendline.`,
+      verdict: includeFriendlies
+        ? `Play at least ${MIN_ROLLING_XG_MATCHES} matches with decoded xG in this scope to plot the rolling ${safeWindow}-match trendline.`
+        : `Play at least ${MIN_ROLLING_XG_MATCHES} competitive matches with decoded xG to plot the rolling ${safeWindow}-match trendline.`,
     };
   }
 
-  const points: RollingXgTrendPoint[] = competitive.map((match, idx) => {
+  const points: RollingXgTrendPoint[] = eligible.map((match, idx) => {
     const start = Math.max(0, idx - safeWindow + 1);
-    const slice = competitive.slice(start, idx + 1);
+    const slice = eligible.slice(start, idx + 1);
     const sumFor = slice.reduce((acc, m) => acc + (m.xGFor as number), 0);
     const sumAgainst = slice.reduce((acc, m) => acc + (m.xGAgainst as number), 0);
     const rollingXgFor = round2(sumFor / slice.length);
@@ -164,7 +174,7 @@ export function buildRollingXgTrend(
 
   return {
     windowSize: safeWindow,
-    totalCompetitiveWithXg: competitive.length,
+    totalCompetitiveWithXg: eligible.length,
     hasEnoughData: true,
     minMatchesRequired: MIN_ROLLING_XG_MATCHES,
     points,

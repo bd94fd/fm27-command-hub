@@ -7,7 +7,7 @@
  * xG Pulse strictly to competitive (League + Cup) fixtures.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
@@ -167,8 +167,10 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelec
   );
 };
 
-interface MatchdayXgPulseRibbonProps {
+export interface MatchdayXgPulseRibbonProps {
   matches: readonly MatchLogEntry[];
+  includeFriendlies?: boolean;
+  scopeLabel?: string;
 }
 
 const RESULT_PILL: Record<'W' | 'D' | 'L', string> = {
@@ -177,9 +179,20 @@ const RESULT_PILL: Record<'W' | 'D' | 'L', string> = {
   L: 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40',
 };
 
-export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({ matches }) => {
-  const pulse = useMemo(() => buildMatchdayXgPulse(matches, 10), [matches]);
+export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
+  matches,
+  includeFriendlies = false,
+  scopeLabel,
+}) => {
+  const pulse = useMemo(
+    () => buildMatchdayXgPulse(matches, 10, { includeFriendlies }),
+    [matches, includeFriendlies],
+  );
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedIndex(null);
+  }, [matches, scopeLabel]);
 
   if (pulse.length === 0) return null;
 
@@ -192,11 +205,20 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({ ma
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
-            Matchday xG Pulse
-          </SectionHeading>
+          <div className="flex flex-wrap items-center gap-2">
+            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
+              Matchday xG Pulse
+            </SectionHeading>
+            {scopeLabel && (
+              <span className="rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {scopeLabel}
+              </span>
+            )}
+          </div>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Last {pulse.length} competitive fixtures (League &amp; Cup only) — tap a bar
+            {scopeLabel
+              ? `Last ${pulse.length} fixture${pulse.length === 1 ? '' : 's'} in ${scopeLabel} — tap a bar`
+              : `Last ${pulse.length} competitive fixtures (League & Cup only) — tap a bar`}
           </p>
         </div>
         <span className="type-meta font-mono text-slate-500 dark:text-slate-400">

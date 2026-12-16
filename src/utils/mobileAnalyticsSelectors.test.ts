@@ -344,4 +344,13 @@ test('buildMatchdayXgPulse keeps competitive League/Cup fixtures only and exclud
   assert.equal(pulse[1].dominance, 'even');
   assert.equal(pulse[2].xgDiff, -1.4);
   assert.equal(pulse[2].dominance, 'outplayed');
+
+  const withFriendlies = buildMatchdayXgPulse(matches, 10, { includeFriendlies: true });
+  assert.equal(withFriendlies.length, 4);
+  assert.deepEqual(
+    withFriendlies.map((p) => p.match.id),
+    ['fr1', 'lg1', 'lg2', 'cup1'],
+  );
+  assert.equal(withFriendlies[0].xgDiff, 3.3);
+  assert.equal(withFriendlies[0].dominance, 'dominated');
 });

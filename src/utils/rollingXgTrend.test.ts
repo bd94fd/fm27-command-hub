@@ -102,4 +102,54 @@ describe('rollingXgTrend (R116)', () => {
     assert.match(model.verdict, /Chance creation dipping/);
     assert.match(model.verdict, /rest defence leaking/);
   });
+
+  it('includes friendlies when includeFriendlies is true while keeping formatRollingXgTrendSummary competitive-only (R240)', () => {
+    const friendlies: MatchLogEntry[] = [
+      makeMatch({
+        id: 'f1',
+        opponent: 'Preseason A',
+        competition: 'Friendly',
+        xGFor: 1.5,
+        xGAgainst: 0.7,
+      }),
+      makeMatch({
+        id: 'f2',
+        opponent: 'Preseason B',
+        competition: 'Friendly',
+        xGFor: 2.0,
+        xGAgainst: 0.6,
+      }),
+      makeMatch({
+        id: 'f3',
+        opponent: 'Preseason C',
+        competition: 'Friendly',
+        xGFor: 2.5,
+        xGAgainst: 0.5,
+      }),
+    ];
+
+    // Default remains competitive-only (and Analyst summary stays null)
+    const competitiveOnly = buildRollingXgTrend(friendlies, 5);
+    assert.equal(competitiveOnly.hasEnoughData, false);
+    assert.equal(competitiveOnly.totalCompetitiveWithXg, 0);
+    assert.match(competitiveOnly.verdict, /competitive matches/);
+    assert.equal(formatRollingXgTrendSummary(friendlies, 5), null);
+
+    // Opt-in includeFriendlies plots the friendly trendline
+    const withFriendlies = buildRollingXgTrend(friendlies, 5, { includeFriendlies: true });
+    assert.equal(withFriendlies.hasEnoughData, true);
+    assert.equal(withFriendlies.totalCompetitiveWithXg, 3);
+    assert.equal(withFriendlies.points.length, 3);
+    assert.equal(withFriendlies.latest?.rollingXgFor, 2);
+    assert.equal(withFriendlies.latest?.rollingXgAgainst, 0.6);
+
+    // Insufficient-data verdict omits competitive-only wording when includeFriendlies is true
+    const tooFewFriendlies = buildRollingXgTrend(friendlies.slice(0, 2), 5, {
+      includeFriendlies: true,
+    });
+    assert.equal(tooFewFriendlies.hasEnoughData, false);
+    assert.equal(tooFewFriendlies.totalCompetitiveWithXg, 2);
+    assert.doesNotMatch(tooFewFriendlies.verdict, /competitive/i);
+    assert.match(tooFewFriendlies.verdict, /matches with decoded xG in this scope/);
+  });
 });

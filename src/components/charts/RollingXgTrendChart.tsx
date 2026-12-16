@@ -6,7 +6,7 @@
  * Plots competitive rolling xG For vs xG Against with green/red shaded dominance bands.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import type { MatchLogEntry } from '../../types/fm27';
@@ -16,6 +16,8 @@ export interface RollingXgTrendChartProps {
   matches: readonly MatchLogEntry[];
   windowSize?: number;
   headingLevel?: SectionHeadingLevel;
+  includeFriendlies?: boolean;
+  scopeLabel?: string;
 }
 
 const DIRECTION_BADGE: Record<RollingXgDirection, { label: string; className: string }> = {
@@ -80,9 +82,18 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   matches,
   windowSize = 5,
   headingLevel = 3,
+  includeFriendlies = false,
+  scopeLabel,
 }) => {
-  const model = useMemo(() => buildRollingXgTrend(matches, windowSize), [matches, windowSize]);
+  const model = useMemo(
+    () => buildRollingXgTrend(matches, windowSize, { includeFriendlies }),
+    [matches, windowSize, includeFriendlies],
+  );
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedIndex(null);
+  }, [matches, scopeLabel]);
 
   const activePoint = useMemo(() => {
     if (!model.hasEnoughData || model.points.length === 0) return null;
@@ -174,8 +185,9 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
             )}
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
-            Competitive fixtures only (League + Cup) · green bands = xG control, red = under
-            pressure
+            {scopeLabel
+              ? `${scopeLabel} · green bands = xG control, red = under pressure`
+              : 'Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure'}
           </p>
         </div>
 
@@ -196,7 +208,9 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       {!model.hasEnoughData ? (
         <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-6 text-center space-y-1">
           <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            Waiting for more competitive xG data
+            {scopeLabel
+              ? `Waiting for more xG data in ${scopeLabel}`
+              : 'Waiting for more competitive xG data'}
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {model.verdict}
@@ -212,7 +226,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
             <svg
               viewBox={`0 0 ${width} ${height}`}
               role="img"
-              aria-label={`Rolling ${model.windowSize}-match competitive xG For versus xG Against trendline`}
+              aria-label={
+                scopeLabel
+                  ? `Rolling ${model.windowSize}-match xG For versus xG Against trendline for ${scopeLabel}`
+                  : `Rolling ${model.windowSize}-match competitive xG For versus xG Against trendline`
+              }
               className="w-full h-auto select-none"
             >
               {yTicks.map((tick) => {

@@ -751,8 +751,17 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 />
               }
             >
-              <MatchdayXgPulseRibbon matches={matches} />
-              <RollingXgTrendChart matches={matches} headingLevel={matches.length > 0 ? 3 : 2} />
+              <MatchdayXgPulseRibbon
+                matches={filteredMatches}
+                includeFriendlies={activeCompFilter === 'friendly' || activeCompFilter === 'all'}
+                scopeLabel={activeScopeLabel}
+              />
+              <RollingXgTrendChart
+                matches={filteredMatches}
+                headingLevel={matches.length > 0 ? 3 : 2}
+                includeFriendlies={activeCompFilter === 'friendly' || activeCompFilter === 'all'}
+                scopeLabel={activeScopeLabel}
+              />
               {matches.length >= 2 && (
                 <MatchXgMomentumChart
                   matches={matches}
@@ -762,6 +771,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   onSeasonChange={setSelectedSeason}
                   controlledScope={activeCompFilter}
                   onScopeChange={setCompFilter}
+                  controlledVenue={venueFilter}
+                  controlledFormation={effectiveFormationFilter}
                   hideRankedListToggle
                 />
               )}

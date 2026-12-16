@@ -505,17 +505,26 @@ export interface MatchdayXgPulseItem {
   dominance: MatchdayXgDominance;
 }
 
+export interface BuildMatchdayXgPulseOptions {
+  includeFriendlies?: boolean;
+}
+
 /**
- * Builds a compact diverging Matchday xG Pulse across recent competitive
- * (League + Cup) fixtures only (R89). Friendlies are always excluded.
+ * Builds a compact diverging Matchday xG Pulse across recent fixtures (R89, R240).
+ * Defaults to competitive (League + Cup) fixtures only; pass `{ includeFriendlies: true }`
+ * when rendering Friendlies or All scopes.
  */
 export function buildMatchdayXgPulse(
   matches: readonly MatchLogEntry[],
   limit = 10,
+  options?: BuildMatchdayXgPulseOptions,
 ): MatchdayXgPulseItem[] {
-  const competitive = matches.filter((m) => {
-    const bucket = classifyMatchEntryBucket(m, matches);
-    if (bucket !== 'league' && bucket !== 'cup') return false;
+  const includeFriendlies = options?.includeFriendlies ?? false;
+  const eligible = matches.filter((m) => {
+    if (!includeFriendlies) {
+      const bucket = classifyMatchEntryBucket(m, matches);
+      if (bucket !== 'league' && bucket !== 'cup') return false;
+    }
     return (
       typeof m.xGFor === 'number' &&
       Number.isFinite(m.xGFor) &&
@@ -524,9 +533,9 @@ export function buildMatchdayXgPulse(
     );
   });
 
-  if (competitive.length === 0) return [];
+  if (eligible.length === 0) return [];
 
-  const recent = competitive.slice(-Math.max(1, limit));
+  const recent = eligible.slice(-Math.max(1, limit));
 
   return recent.map((match) => {
     const xGFor = Number((match.xGFor as number).toFixed(2));
