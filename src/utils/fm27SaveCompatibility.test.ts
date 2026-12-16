@@ -6,11 +6,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SaveCompatibilityPanel } from '../components/SaveCompatibilityPanel';
 import {
   compareFm27Builds,
+  deriveVerifiedBaselinesFromMatrix,
   FM27_SAVE_COMPATIBILITY_MATRIX,
   formatSaveCompatibilityForAnalyst,
   isBuildAtOrAfter,
   parseFm27BuildSemver,
+  resolveFm27PatchLabel,
+  resolveFmsaveVersion,
   resolveSaveCompatibility,
+  VERIFIED_FM27_PATCH_BASELINE,
+  VERIFIED_FM27_PATCH_BASELINE_LABEL,
+  VERIFIED_FMSAVE_BASELINE,
 } from './fm27SaveCompatibility';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 import type { PatchCompatibilitySummary } from '../types/fmSave';
@@ -291,4 +297,42 @@ test('R259: matchRow boundary checks exclude 27.1.2+ and 27.10.0, verify 27.2.0/
   assert.equal(dynamic270.rowId, '27.0');
   assert.equal(dynamic270.level, 'untested');
   assert.equal(dynamic270.needsAttention, true);
+});
+
+test('R283: verified patch and fmsave baselines derive dynamically from FM27_SAVE_COMPATIBILITY_MATRIX', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../../config/fmsave-release.json', import.meta.url), 'utf8'),
+  ) as { verifiedFm27Patch: string; fmsaveVersion: string };
+
+  assert.equal(VERIFIED_FM27_PATCH_BASELINE, manifest.verifiedFm27Patch);
+  assert.equal(VERIFIED_FM27_PATCH_BASELINE_LABEL, `Patch ${manifest.verifiedFm27Patch}`);
+  assert.equal(VERIFIED_FMSAVE_BASELINE, manifest.fmsaveVersion);
+
+  // Updating the highest verified entry in the matrix propagates new baselines automatically.
+  const upgraded = deriveVerifiedBaselinesFromMatrix([
+    ...FM27_SAVE_COMPATIBILITY_MATRIX,
+    {
+      id: '27.3',
+      label: 'FM27 27.3.0',
+      buildPrefixes: ['27.3.0'],
+      layoutBase: '27.3',
+      level: 'verified',
+      fieldsChanged: [],
+      note: 'Verified on fmsave 0.19.2.',
+    },
+  ]);
+  assert.deepEqual(upgraded, { patch: '27.3.0', fmsaveVersion: '0.19.2' });
+
+  // Build and decoder resolvers prefer explicit values and fall back to verified baselines.
+  assert.equal(resolveFm27PatchLabel(undefined), VERIFIED_FM27_PATCH_BASELINE_LABEL);
+  assert.equal(resolveFm27PatchLabel(''), VERIFIED_FM27_PATCH_BASELINE_LABEL);
+  assert.equal(resolveFm27PatchLabel('unknown'), VERIFIED_FM27_PATCH_BASELINE_LABEL);
+  assert.equal(resolveFm27PatchLabel('27.1.0'), 'Patch 27.1.0');
+  assert.equal(resolveFm27PatchLabel('27.1.0+2505117'), 'Patch 27.1.0+2505117');
+  assert.equal(resolveFm27PatchLabel('Patch 27.1.1'), 'Patch 27.1.1');
+
+  assert.equal(resolveFmsaveVersion(undefined), VERIFIED_FMSAVE_BASELINE);
+  assert.equal(resolveFmsaveVersion('unknown'), VERIFIED_FMSAVE_BASELINE);
+  assert.equal(resolveFmsaveVersion('0.18.5'), '0.18.5');
+  assert.equal(resolveFmsaveVersion('fmsave 0.18.5'), '0.18.5');
 });

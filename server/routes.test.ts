@@ -2829,4 +2829,127 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.deepEqual(journeyJson.sourceCitations, expectedJourneyCitations);
     assert.deepEqual(journeyJson.briefing?.sourceCitations, expectedJourneyCitations);
   });
+
+  it('R283: threads optional activeBuild and fmsaveVersion into AI route prompts while defaulting to verified baselines', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const captured: Array<{ systemInstruction: string; userText: string }> = [];
+
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (params: {
+            contents:
+              { parts: Array<{ text?: string }> } | Array<{ parts: Array<{ text?: string }> }>;
+            config?: { systemInstruction?: string };
+          }) => {
+            const sys = params.config?.systemInstruction ?? '';
+            const parts = Array.isArray(params.contents)
+              ? params.contents.flatMap((turn) => turn.parts)
+              : params.contents.parts;
+            captured.push({
+              systemInstruction: sys,
+              userText: parts.map((p) => p.text ?? '').join('\n'),
+            });
+
+            if (sys.includes('post-match tactical debrief')) {
+              return {
+                get text() {
+                  return JSON.stringify({
+                    headlineVerdict: 'Solid win.',
+                    xgAndExecutionAudit: '2.1 xG vs 0.4 xG.',
+                    primaryTacticalFlaws: ['None'],
+                    subOptimalRoleCombinations: ['None'],
+                    inGameAdjustmentRecommendations: ['Keep pressing'],
+                    sourceCitations: ['Matches · Match Log'],
+                  });
+                },
+              };
+            }
+            if (sys.includes('Journey Report')) {
+              return {
+                get text() {
+                  return JSON.stringify({
+                    headline: 'Upward trend.',
+                    journeyArc: 'Climbing the table.',
+                    whatImproved: ['xG'],
+                    whatWorsened: ['None'],
+                    thingsToNote: ['Stable squad'],
+                    tacticalEvolution: 'Better rest defence.',
+                    governanceAndPromisesAudit: 'Promises on track.',
+                    priorityNextActions: ['Rotate midfield'],
+                    sourceCitations: ['Hub · Journey'],
+                  });
+                },
+              };
+            }
+            return {
+              get text() {
+                return JSON.stringify({
+                  screenDetected: 'Tactical Chat',
+                  inGameDate: '15/09/2027',
+                  analysisMarkdown: 'Grounded tactical answer.',
+                  immediateClicks: ['Check press'],
+                  sourceCitations: ['Knowledge Base'],
+                  followUpQuestions: ['Next match?'],
+                  isMatchResult: false,
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        message: 'Check pressing',
+        activeBuild: '27.1.0+2505117',
+        fmsaveVersion: '0.18.5',
+      }),
+    });
+    assert.equal(chatRes.status, 200);
+
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        activeBuild: '27.1.0',
+        matchSummary: { opponent: 'Knokke', result: 'W', score: '2 - 0' },
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        activeBuild: '27.1.1',
+        journeySummary: { fromDate: '2026-09-01', toDate: '2026-12-15' },
+      }),
+    });
+    assert.equal(journeyRes.status, 200);
+
+    assert.equal(captured.length, 3);
+    assert.ok(captured[0].systemInstruction.includes('Patch 27.1.0+2505117'));
+    assert.ok(captured[0].systemInstruction.includes('fmsave 0.18.5'));
+
+    assert.ok(captured[1].systemInstruction.includes('Patch 27.1.0'));
+    assert.ok(captured[1].userText.includes('FM27 Patch 27.1.0'));
+
+    assert.ok(captured[2].systemInstruction.includes('Patch 27.1.1'));
+    assert.ok(captured[2].userText.includes('FM27 Patch 27.1.1'));
+  });
 });

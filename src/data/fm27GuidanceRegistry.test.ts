@@ -231,3 +231,65 @@ test('R280: VERIFIED_FM27_PATCH matches config/fmsave-release.json and core serv
   );
   assert.match(chatPromptWithoutPlaybook, /do NOT assume any preset personal playbook/i);
 });
+
+test('R283: prompt builders, routes, schemas, and tactical context derive dynamic baselines with zero stale 27.1.0 or fmsave 0.18.0 literals', async () => {
+  const {
+    VERIFIED_FM27_PATCH_BASELINE,
+    VERIFIED_FM27_PATCH_BASELINE_LABEL,
+    VERIFIED_FMSAVE_BASELINE,
+  } = await import('../utils/fm27SaveCompatibility');
+  const { JOURNEY_REPORT_SCHEMA, TACTICAL_CHAT_SCHEMA } = await import('../../server/schemas');
+
+  assert.equal(VERIFIED_FM27_PATCH_BASELINE, VERIFIED_FM27_PATCH);
+  assert.equal(VERIFIED_FM27_PATCH_BASELINE_LABEL, VERIFIED_FM27_PATCH_LABEL);
+
+  // Zero hardcoded 27.1.0 or fmsave 0.18.0 baseline strings in target modules.
+  const guardedModules = [
+    'server/prompts.ts',
+    'server/routes/fm27Routes.ts',
+    'server/schemas.ts',
+    'src/utils/tacticalAnalystContext.ts',
+  ];
+  for (const relPath of guardedModules) {
+    const src = readFileSync(path.join(process.cwd(), relPath), 'utf8');
+    assert.doesNotMatch(src, /27\.1\.0/, `${relPath} must not hardcode 27.1.0`);
+    assert.doesNotMatch(src, /fmsave\s+0\.18\.0/i, `${relPath} must not hardcode fmsave 0.18.0`);
+  }
+
+  // Default calls emit verified baseline; explicit activeBuild / fmsaveVersion overrides propagate.
+  const defaultChat = buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate' });
+  assert.ok(defaultChat.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
+  assert.ok(defaultChat.includes(`fmsave ${VERIFIED_FMSAVE_BASELINE}`));
+
+  const customChat = buildTacticalChatSystemPrompt({
+    targetClub: 'KVV Zelzate',
+    activeBuild: '27.1.0',
+    fmsaveVersion: '0.18.5',
+  });
+  assert.ok(customChat.includes('Patch 27.1.0'));
+  assert.ok(customChat.includes('fmsave 0.18.5'));
+  assert.doesNotMatch(customChat, new RegExp(VERIFIED_FM27_PATCH_BASELINE.replace(/\./g, '\\.')));
+
+  assert.ok(
+    buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 3, { activeBuild: '27.1.0' }).includes(
+      'Patch 27.1.0',
+    ),
+  );
+  assert.ok(
+    buildMatchDebriefSystemPrompt('KVV Zelzate', { activeBuild: '27.1.0' }).includes(
+      'Patch 27.1.0',
+    ),
+  );
+  assert.ok(
+    buildJourneyReportSystemPrompt('KVV Zelzate', { activeBuild: '27.1.0' }).includes(
+      'Patch 27.1.0',
+    ),
+  );
+
+  // Schemas derive verified patch baseline and exclude retired Google Docs/Sheets export fields.
+  const chatSchemaStr = JSON.stringify(TACTICAL_CHAT_SCHEMA);
+  const journeySchemaStr = JSON.stringify(JOURNEY_REPORT_SCHEMA);
+  assert.ok(chatSchemaStr.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
+  assert.ok(journeySchemaStr.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
+  assert.doesNotMatch(chatSchemaStr, /docEventBulletBlock|sheetRowValues/);
+});
