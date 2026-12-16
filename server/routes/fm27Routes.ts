@@ -29,7 +29,10 @@ import {
   MAX_HISTORY_TOTAL_CHARS,
   MAX_HISTORY_TURN_CHARS,
 } from '../config.ts';
-import { createSecurityGuard } from '../middleware/securityGuard.ts';
+import {
+  createPayloadSecurityGuard,
+  createPreBodySecurityGuard,
+} from '../middleware/securityGuard.ts';
 import { buildClientErrorEvent, buildServerErrorEvent, logServerError } from '../errorReporting.ts';
 import {
   getUsageSummary,
@@ -49,6 +52,8 @@ const AI_KEY_MISSING_RESPONSE = {
 export interface Fm27RoutesOptions {
   geminiService?: GeminiService;
   securityGuard?: express.RequestHandler;
+  preBodySecurityGuard?: express.RequestHandler;
+  payloadSecurityGuard?: express.RequestHandler;
 }
 
 type PromptPart = { text: string } | { inlineData: { mimeType: string; data: string } };
@@ -88,16 +93,23 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
   const standardAiJsonParser = express.json({ limit: '128kb' });
   const clientErrorJsonParser = express.json({ limit: '128kb' });
   const usageJsonParser = express.json({ limit: '32kb' });
-  const guard =
+  const guardOptions = {
+    hubAccessToken: config.hubAccessToken,
+    maxImageBytes: config.maxImageBytes,
+    maxContextChars: config.maxContextChars,
+    maxAggregatePromptChars,
+    rateLimitWindowMs: config.rateLimitWindowMs,
+    rateLimitMaxRequests: config.rateLimitMaxRequests,
+  };
+  const passThroughGuard: express.RequestHandler = (_req, _res, next) => next();
+  const preBodyGuard =
+    options.preBodySecurityGuard ??
+    (options.securityGuard ? passThroughGuard : createPreBodySecurityGuard(guardOptions));
+  const payloadGuard =
+    options.payloadSecurityGuard ??
     options.securityGuard ??
-    createSecurityGuard({
-      hubAccessToken: config.hubAccessToken,
-      maxImageBytes: config.maxImageBytes,
-      maxContextChars: config.maxContextChars,
-      maxAggregatePromptChars,
-      rateLimitWindowMs: config.rateLimitWindowMs,
-      rateLimitMaxRequests: config.rateLimitMaxRequests,
-    });
+    createPayloadSecurityGuard(guardOptions);
+  const usageSummaryGuard = options.preBodySecurityGuard ?? options.securityGuard ?? preBodyGuard;
 
   const rejectIfPromptOverBudget = (
     res: express.Response,
@@ -174,30 +186,36 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     });
   });
 
-  router.post('/fm27/client-error', clientErrorJsonParser, guard, (req, res) => {
-    const report = (req.body as { report?: unknown } | undefined)?.report;
-    if (!report || typeof report !== 'object' || Array.isArray(report)) {
-      return res.status(400).json({ error: 'A structured error report is required.' });
-    }
-    let serialized = '';
-    try {
-      serialized = JSON.stringify(report);
-    } catch {
-      return res.status(400).json({ error: 'The error report could not be read.' });
-    }
-    if (serialized.length > 64_000) {
-      return res.status(413).json({ error: 'The error report is too large.' });
-    }
-    const event = buildClientErrorEvent(report, {
-      requestId: res.locals.requestId as string | undefined,
-      method: req.method,
-      path: req.path,
-    });
-    logServerError(event);
-    return res.status(202).json({ ok: true, requestId: event.requestId });
-  });
+  router.post(
+    '/fm27/client-error',
+    preBodyGuard,
+    clientErrorJsonParser,
+    payloadGuard,
+    (req, res) => {
+      const report = (req.body as { report?: unknown } | undefined)?.report;
+      if (!report || typeof report !== 'object' || Array.isArray(report)) {
+        return res.status(400).json({ error: 'A structured error report is required.' });
+      }
+      let serialized = '';
+      try {
+        serialized = JSON.stringify(report);
+      } catch {
+        return res.status(400).json({ error: 'The error report could not be read.' });
+      }
+      if (serialized.length > 64_000) {
+        return res.status(413).json({ error: 'The error report is too large.' });
+      }
+      const event = buildClientErrorEvent(report, {
+        requestId: res.locals.requestId as string | undefined,
+        method: req.method,
+        path: req.path,
+      });
+      logServerError(event);
+      return res.status(202).json({ ok: true, requestId: event.requestId });
+    },
+  );
 
-  router.post('/fm27/usage', usageJsonParser, guard, (req, res) => {
+  router.post('/fm27/usage', preBodyGuard, usageJsonParser, payloadGuard, (req, res) => {
     const events = (req.body as { events?: unknown } | undefined)?.events;
     if (!Array.isArray(events) || events.length === 0 || events.length > 20) {
       return res.status(400).json({ error: 'Send between 1 and 20 usage events.' });
@@ -225,387 +243,416 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     });
   });
 
-  router.get('/fm27/usage-summary', guard, (_req, res) => {
+  router.get('/fm27/usage-summary', usageSummaryGuard, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(getUsageSummary());
   });
 
-  router.post('/fm27/analyze-screenshot', imageJsonParser, guard, async (req, res) => {
-    try {
-      const { imageBase64, mimeType, notes, nextEventNumber, clubName } = req.body as {
-        imageBase64?: string;
-        mimeType?: string;
-        notes?: string;
-        nextEventNumber?: number;
-        clubName?: string;
-      };
+  router.post(
+    '/fm27/analyze-screenshot',
+    preBodyGuard,
+    imageJsonParser,
+    payloadGuard,
+    async (req, res) => {
+      try {
+        const { imageBase64, mimeType, notes, nextEventNumber, clubName } = req.body as {
+          imageBase64?: string;
+          mimeType?: string;
+          notes?: string;
+          nextEventNumber?: number;
+          clubName?: string;
+        };
 
-      if (!gemini.hasApiKey()) {
-        logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-      }
+        if (!gemini.hasApiKey()) {
+          logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
+          return res.status(500).json(AI_KEY_MISSING_RESPONSE);
+        }
 
-      const eventNum = nextEventNumber || 1;
-      const targetClub = clubName || 'the managed club';
-      const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum);
+        const eventNum = nextEventNumber || 1;
+        const targetClub = clubName || 'the managed club';
+        const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum);
 
-      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
-        [];
+        const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
+          [];
 
-      if (imageBase64 && mimeType) {
+        if (imageBase64 && mimeType) {
+          parts.push({
+            inlineData: {
+              mimeType,
+              data: imageBase64,
+            },
+          });
+        }
+
         parts.push({
-          inlineData: {
-            mimeType,
-            data: imageBase64,
-          },
+          text: `Analyze this FM27 screen / match update for ${targetClub} (Event #${eventNum}). User notes: "${notes || 'Extract match statistics, xG, ratings, and a plain-English tactical audit.'}"`,
         });
-      }
 
-      parts.push({
-        text: `Analyze this FM27 screen / match update for ${targetClub} (Event #${eventNum}). User notes: "${notes || 'Extract match statistics, xG, ratings, and a plain-English tactical audit.'}"`,
-      });
+        if (rejectIfPromptOverBudget(res, { parts })) {
+          return;
+        }
 
-      if (rejectIfPromptOverBudget(res, { parts })) {
-        return;
-      }
-
-      const response = await gemini.generateContent(
-        {
-          contents: { parts },
-          config: {
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: ANALYZE_SCREENSHOT_SCHEMA,
+        const response = await gemini.generateContent(
+          {
+            contents: { parts },
+            config: {
+              systemInstruction: systemPrompt,
+              responseMimeType: 'application/json',
+              responseSchema: ANALYZE_SCREENSHOT_SCHEMA,
+            },
           },
-        },
-        {
-          reasoningMode: 'deep_high',
-          trace: {
-            route: '/api/fm27/analyze-screenshot',
-            traceId: res.locals.requestId as string | undefined,
+          {
+            reasoningMode: 'deep_high',
+            trace: {
+              route: '/api/fm27/analyze-screenshot',
+              traceId: res.locals.requestId as string | undefined,
+            },
           },
-        },
-      );
+        );
 
-      const extracted = extractStructuredJsonObject(response.text ?? '');
-      if (!extracted.ok) {
-        logFailure(req, res, 'The Tactical Analyst returned malformed JSON.', 502);
-        return res.status(502).json({
-          error: 'The Tactical Analyst returned malformed JSON. Please retry.',
+        const extracted = extractStructuredJsonObject(response.text ?? '');
+        if (!extracted.ok) {
+          logFailure(req, res, 'The Tactical Analyst returned malformed JSON.', 502);
+          return res.status(502).json({
+            error: 'The Tactical Analyst returned malformed JSON. Please retry.',
+          });
+        }
+        const payload = extracted.value as Record<string, unknown>;
+        payload.sourceCitations = mergeAnalystCitations(
+          payload.sourceCitations,
+          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+        );
+        attachServerAccuracyWarnings(payload, {
+          route: '/api/fm27/analyze-screenshot',
+          requestId: res.locals.requestId as string | undefined,
         });
+        return res.json(payload);
+      } catch (error: unknown) {
+        return respondFailure(req, res, error);
       }
-      const payload = extracted.value as Record<string, unknown>;
-      payload.sourceCitations = mergeAnalystCitations(
-        payload.sourceCitations,
-        typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
-      );
-      attachServerAccuracyWarnings(payload, {
-        route: '/api/fm27/analyze-screenshot',
-        requestId: res.locals.requestId as string | undefined,
-      });
-      return res.json(payload);
-    } catch (error: unknown) {
-      return respondFailure(req, res, error);
-    }
-  });
+    },
+  );
 
-  router.post('/fm27/tactical-chat', imageJsonParser, guard, async (req, res) => {
-    try {
-      const {
-        message,
-        history,
-        images,
-        importedFileContext,
-        liveAppContext,
-        reasoningMode,
-        persona,
-        nextEventNumber,
-        currentSaveDate,
-        clubName,
-      } = req.body as {
-        message?: string;
-        history?: Array<{ role: 'user' | 'assistant'; text: string }>;
-        images?: Array<{ base64: string; mimeType: string; name?: string }>;
-        importedFileContext?: string;
-        liveAppContext?: string;
-        reasoningMode?: ReasoningMode;
-        persona?: string;
-        nextEventNumber?: number;
-        currentSaveDate?: string;
-        clubName?: string;
-      };
+  router.post(
+    '/fm27/tactical-chat',
+    preBodyGuard,
+    imageJsonParser,
+    payloadGuard,
+    async (req, res) => {
+      try {
+        const {
+          message,
+          history,
+          images,
+          importedFileContext,
+          liveAppContext,
+          reasoningMode,
+          persona,
+          nextEventNumber,
+          currentSaveDate,
+          clubName,
+        } = req.body as {
+          message?: string;
+          history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+          images?: Array<{ base64: string; mimeType: string; name?: string }>;
+          importedFileContext?: string;
+          liveAppContext?: string;
+          reasoningMode?: ReasoningMode;
+          persona?: string;
+          nextEventNumber?: number;
+          currentSaveDate?: string;
+          clubName?: string;
+        };
 
-      if (!gemini.hasApiKey()) {
-        logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-      }
+        if (!gemini.hasApiKey()) {
+          logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
+          return res.status(500).json(AI_KEY_MISSING_RESPONSE);
+        }
 
-      const eventNum = nextEventNumber || 1;
-      const targetClub = clubName && clubName !== '--' ? clubName : 'the manager’s club';
+        const eventNum = nextEventNumber || 1;
+        const targetClub = clubName && clubName !== '--' ? clubName : 'the manager’s club';
 
-      const systemPrompt = buildTacticalChatSystemPrompt({
-        targetClub,
-        persona: normalizePersona(persona),
-        reasoningMode: reasoningMode ?? 'deep_high',
-        liveAppContext,
-      });
-
-      const contents: Array<{
-        role: 'user' | 'model';
-        parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
-      }> = [];
-
-      const normalizedHistory = normalizeTacticalChatHistory(history, 6, {
-        maxTurnChars: MAX_HISTORY_TURN_CHARS,
-        maxTotalChars: MAX_HISTORY_TOTAL_CHARS,
-      });
-      for (const item of normalizedHistory) {
-        contents.push(item);
-      }
-
-      const currentTurnParts: Array<
-        { text: string } | { inlineData: { mimeType: string; data: string } }
-      > = [];
-
-      if (importedFileContext && importedFileContext.trim().length > 0) {
-        currentTurnParts.push({
-          text: `NEWLY ATTACHED / IMPORTED FM27 SAVE OR EXPORT PAYLOAD ON THIS TURN:\n${importedFileContext}`,
+        const systemPrompt = buildTacticalChatSystemPrompt({
+          targetClub,
+          persona: normalizePersona(persona),
+          reasoningMode: reasoningMode ?? 'deep_high',
+          liveAppContext,
         });
-      }
 
-      if (Array.isArray(images)) {
-        for (const img of images) {
-          if (img.base64 && img.mimeType) {
-            currentTurnParts.push({
-              inlineData: {
-                mimeType: img.mimeType,
-                data: img.base64,
-              },
-            });
+        const contents: Array<{
+          role: 'user' | 'model';
+          parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
+        }> = [];
+
+        const normalizedHistory = normalizeTacticalChatHistory(history, 6, {
+          maxTurnChars: MAX_HISTORY_TURN_CHARS,
+          maxTotalChars: MAX_HISTORY_TOTAL_CHARS,
+        });
+        for (const item of normalizedHistory) {
+          contents.push(item);
+        }
+
+        const currentTurnParts: Array<
+          { text: string } | { inlineData: { mimeType: string; data: string } }
+        > = [];
+
+        if (importedFileContext && importedFileContext.trim().length > 0) {
+          currentTurnParts.push({
+            text: `NEWLY ATTACHED / IMPORTED FM27 SAVE OR EXPORT PAYLOAD ON THIS TURN:\n${importedFileContext}`,
+          });
+        }
+
+        if (Array.isArray(images)) {
+          for (const img of images) {
+            if (img.base64 && img.mimeType) {
+              currentTurnParts.push({
+                inlineData: {
+                  mimeType: img.mimeType,
+                  data: img.base64,
+                },
+              });
+            }
           }
         }
-      }
 
-      currentTurnParts.push({
-        text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${currentSaveDate || '--'} | Next Chronicle Event #${eventNum}):\n${
-          message ||
-          'Analyze the attached FM27 save / file(s) / screenshot(s) against Bobby Dean Playbook v2.0, update everything possible, and produce a complete tactical & squad plan from the current in-game date.'
-        }`,
-      });
-
-      contents.push({
-        role: 'user',
-        parts: currentTurnParts,
-      });
-
-      if (rejectIfPromptOverBudget(res, contents, liveAppContext)) {
-        return;
-      }
-
-      const response = await gemini.generateContent(
-        {
-          contents,
-          config: {
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: TACTICAL_CHAT_SCHEMA,
-          },
-        },
-        {
-          reasoningMode: reasoningMode ?? 'deep_high',
-          trace: {
-            route: '/api/fm27/tactical-chat',
-            traceId: res.locals.requestId as string | undefined,
-          },
-        },
-      );
-
-      const extracted = extractStructuredJsonObject(response.text ?? '');
-      if (!extracted.ok) {
-        logFailure(req, res, 'The Tactical Analyst returned malformed JSON.', 502);
-        return res.status(502).json({
-          error: 'The Tactical Analyst returned malformed JSON. Please retry.',
+        currentTurnParts.push({
+          text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${currentSaveDate || '--'} | Next Chronicle Event #${eventNum}):\n${
+            message ||
+            'Analyze the attached FM27 save / file(s) / screenshot(s) against Bobby Dean Playbook v2.0, update everything possible, and produce a complete tactical & squad plan from the current in-game date.'
+          }`,
         });
-      }
-      const payload = extracted.value as Record<string, unknown>;
-      payload.sourceCitations = mergeAnalystCitations(
-        payload.sourceCitations,
-        typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
-      );
-      attachServerAccuracyWarnings(payload, {
-        route: '/api/fm27/tactical-chat',
-        requestId: res.locals.requestId as string | undefined,
-      });
-      return res.json(payload);
-    } catch (error: unknown) {
-      return respondFailure(req, res, error);
-    }
-  });
 
-  router.post('/fm27/match-debrief', standardAiJsonParser, guard, async (req, res) => {
-    try {
-      const { clubName, matchSummary, activeShape, activeTacticSummary } = req.body as {
-        clubName?: string;
-        matchSummary?: Record<string, unknown>;
-        activeShape?: string;
-        activeTacticSummary?: string;
-      };
-
-      if (!gemini.hasApiKey()) {
-        logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-      }
-
-      const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
-      const systemPrompt = buildMatchDebriefSystemPrompt(targetClub);
-      const compactPayload = JSON.stringify(
-        {
-          clubName: targetClub,
-          activeShape: activeShape || '4-3-3 DM Wide',
-          activeTacticRoles: activeTacticSummary || undefined,
-          match: matchSummary || {},
-        },
-        null,
-        2,
-      ).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
-
-      const debriefContents: PromptTurn[] = [
-        {
+        contents.push({
           role: 'user',
-          parts: [
-            {
-              text: `Generate a structured FM27 Patch 27.1.0 Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
+          parts: currentTurnParts,
+        });
+
+        if (rejectIfPromptOverBudget(res, contents, liveAppContext)) {
+          return;
+        }
+
+        const response = await gemini.generateContent(
+          {
+            contents,
+            config: {
+              systemInstruction: systemPrompt,
+              responseMimeType: 'application/json',
+              responseSchema: TACTICAL_CHAT_SCHEMA,
             },
-          ],
-        },
-      ];
-
-      if (rejectIfPromptOverBudget(res, debriefContents)) {
-        return;
-      }
-
-      const response = await gemini.generateContent(
-        {
-          contents: debriefContents,
-          config: {
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: MATCH_DEBRIEF_SCHEMA,
           },
-        },
-        {
-          reasoningMode: 'fast_lite',
-          trace: {
-            route: '/api/fm27/match-debrief',
-            traceId: res.locals.requestId as string | undefined,
-          },
-        },
-      );
-
-      const extracted = extractStructuredJsonObject(response.text ?? '');
-      if (!extracted.ok) {
-        logFailure(req, res, 'The Tactical Analyst returned malformed debrief JSON.', 502);
-        return res.status(502).json({
-          error: 'The Tactical Analyst returned malformed debrief JSON.',
-        });
-      }
-      const payload = extracted.value as Record<string, unknown>;
-      payload.sourceCitations = mergeAnalystCitations(
-        payload.sourceCitations,
-        typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
-      );
-      attachServerAccuracyWarnings(payload, {
-        route: '/api/fm27/match-debrief',
-        requestId: res.locals.requestId as string | undefined,
-      });
-      return res.json(payload);
-    } catch (error: unknown) {
-      return respondFailure(req, res, error);
-    }
-  });
-
-  router.post('/fm27/journey-report', standardAiJsonParser, guard, async (req, res) => {
-    try {
-      const body = req.body as {
-        clubName?: string;
-        journeySummary?: Record<string, unknown>;
-        journeyData?: Record<string, unknown>;
-      };
-      const journeySummary = body.journeySummary ?? body.journeyData;
-      const rawClubName =
-        body.clubName ??
-        (typeof journeySummary?.clubName === 'string' ? journeySummary.clubName : undefined);
-      const clubName =
-        typeof rawClubName === 'string' ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS) : undefined;
-
-      if (!gemini.hasApiKey()) {
-        logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
-        return res.status(500).json(AI_KEY_MISSING_RESPONSE);
-      }
-
-      if (!journeySummary || typeof journeySummary !== 'object') {
-        return res.status(400).json({
-          error: 'journeySummary object is required to generate an AI Journey Briefing.',
-        });
-      }
-
-      const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
-      const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
-      const compactPayload = JSON.stringify(journeySummary).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
-
-      const journeyContents: PromptTurn[] = [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `Generate a structured FM27 Patch 27.1.0 Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
+          {
+            reasoningMode: reasoningMode ?? 'deep_high',
+            trace: {
+              route: '/api/fm27/tactical-chat',
+              traceId: res.locals.requestId as string | undefined,
             },
-          ],
-        },
-      ];
-
-      if (rejectIfPromptOverBudget(res, journeyContents)) {
-        return;
-      }
-
-      const response = await gemini.generateContent(
-        {
-          contents: journeyContents,
-          config: {
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: JOURNEY_REPORT_SCHEMA,
           },
-        },
-        {
-          reasoningMode: 'deep_high',
-          trace: {
-            route: '/api/fm27/journey-report',
-            traceId: res.locals.requestId as string | undefined,
-          },
-        },
-      );
+        );
 
-      const extracted = extractStructuredJsonObject(response.text ?? '');
-      if (!extracted.ok) {
-        logFailure(req, res, 'The Tactical Analyst returned malformed Journey Briefing JSON.', 502);
-        return res.status(502).json({
-          error: 'The Tactical Analyst returned malformed Journey Briefing JSON.',
+        const extracted = extractStructuredJsonObject(response.text ?? '');
+        if (!extracted.ok) {
+          logFailure(req, res, 'The Tactical Analyst returned malformed JSON.', 502);
+          return res.status(502).json({
+            error: 'The Tactical Analyst returned malformed JSON. Please retry.',
+          });
+        }
+        const payload = extracted.value as Record<string, unknown>;
+        payload.sourceCitations = mergeAnalystCitations(
+          payload.sourceCitations,
+          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+        );
+        attachServerAccuracyWarnings(payload, {
+          route: '/api/fm27/tactical-chat',
+          requestId: res.locals.requestId as string | undefined,
         });
+        return res.json(payload);
+      } catch (error: unknown) {
+        return respondFailure(req, res, error);
       }
-      const journeyPayload: Record<string, unknown> = {
-        ...extracted.value,
-        briefing: extracted.value,
-      };
-      attachServerAccuracyWarnings(journeyPayload, {
-        route: '/api/fm27/journey-report',
-        requestId: res.locals.requestId as string | undefined,
-      });
-      return res.json(journeyPayload);
-    } catch (error: unknown) {
-      return respondFailure(req, res, error);
-    }
-  });
+    },
+  );
+
+  router.post(
+    '/fm27/match-debrief',
+    preBodyGuard,
+    standardAiJsonParser,
+    payloadGuard,
+    async (req, res) => {
+      try {
+        const { clubName, matchSummary, activeShape, activeTacticSummary } = req.body as {
+          clubName?: string;
+          matchSummary?: Record<string, unknown>;
+          activeShape?: string;
+          activeTacticSummary?: string;
+        };
+
+        if (!gemini.hasApiKey()) {
+          logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
+          return res.status(500).json(AI_KEY_MISSING_RESPONSE);
+        }
+
+        const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
+        const systemPrompt = buildMatchDebriefSystemPrompt(targetClub);
+        const compactPayload = JSON.stringify(
+          {
+            clubName: targetClub,
+            activeShape: activeShape || '4-3-3 DM Wide',
+            activeTacticRoles: activeTacticSummary || undefined,
+            match: matchSummary || {},
+          },
+          null,
+          2,
+        ).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
+
+        const debriefContents: PromptTurn[] = [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Generate a structured FM27 Patch 27.1.0 Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
+              },
+            ],
+          },
+        ];
+
+        if (rejectIfPromptOverBudget(res, debriefContents)) {
+          return;
+        }
+
+        const response = await gemini.generateContent(
+          {
+            contents: debriefContents,
+            config: {
+              systemInstruction: systemPrompt,
+              responseMimeType: 'application/json',
+              responseSchema: MATCH_DEBRIEF_SCHEMA,
+            },
+          },
+          {
+            reasoningMode: 'fast_lite',
+            trace: {
+              route: '/api/fm27/match-debrief',
+              traceId: res.locals.requestId as string | undefined,
+            },
+          },
+        );
+
+        const extracted = extractStructuredJsonObject(response.text ?? '');
+        if (!extracted.ok) {
+          logFailure(req, res, 'The Tactical Analyst returned malformed debrief JSON.', 502);
+          return res.status(502).json({
+            error: 'The Tactical Analyst returned malformed debrief JSON.',
+          });
+        }
+        const payload = extracted.value as Record<string, unknown>;
+        payload.sourceCitations = mergeAnalystCitations(
+          payload.sourceCitations,
+          typeof payload.analysisMarkdown === 'string' ? payload.analysisMarkdown : null,
+        );
+        attachServerAccuracyWarnings(payload, {
+          route: '/api/fm27/match-debrief',
+          requestId: res.locals.requestId as string | undefined,
+        });
+        return res.json(payload);
+      } catch (error: unknown) {
+        return respondFailure(req, res, error);
+      }
+    },
+  );
+
+  router.post(
+    '/fm27/journey-report',
+    preBodyGuard,
+    standardAiJsonParser,
+    payloadGuard,
+    async (req, res) => {
+      try {
+        const body = req.body as {
+          clubName?: string;
+          journeySummary?: Record<string, unknown>;
+          journeyData?: Record<string, unknown>;
+        };
+        const journeySummary = body.journeySummary ?? body.journeyData;
+        const rawClubName =
+          body.clubName ??
+          (typeof journeySummary?.clubName === 'string' ? journeySummary.clubName : undefined);
+        const clubName =
+          typeof rawClubName === 'string' ? rawClubName.slice(0, MAX_CLUB_NAME_CHARS) : undefined;
+
+        if (!gemini.hasApiKey()) {
+          logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
+          return res.status(500).json(AI_KEY_MISSING_RESPONSE);
+        }
+
+        if (!journeySummary || typeof journeySummary !== 'object') {
+          return res.status(400).json({
+            error: 'journeySummary object is required to generate an AI Journey Briefing.',
+          });
+        }
+
+        const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
+        const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
+        const compactPayload = JSON.stringify(journeySummary).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
+
+        const journeyContents: PromptTurn[] = [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Generate a structured FM27 Patch 27.1.0 Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
+              },
+            ],
+          },
+        ];
+
+        if (rejectIfPromptOverBudget(res, journeyContents)) {
+          return;
+        }
+
+        const response = await gemini.generateContent(
+          {
+            contents: journeyContents,
+            config: {
+              systemInstruction: systemPrompt,
+              responseMimeType: 'application/json',
+              responseSchema: JOURNEY_REPORT_SCHEMA,
+            },
+          },
+          {
+            reasoningMode: 'deep_high',
+            trace: {
+              route: '/api/fm27/journey-report',
+              traceId: res.locals.requestId as string | undefined,
+            },
+          },
+        );
+
+        const extracted = extractStructuredJsonObject(response.text ?? '');
+        if (!extracted.ok) {
+          logFailure(
+            req,
+            res,
+            'The Tactical Analyst returned malformed Journey Briefing JSON.',
+            502,
+          );
+          return res.status(502).json({
+            error: 'The Tactical Analyst returned malformed Journey Briefing JSON.',
+          });
+        }
+        const journeyPayload: Record<string, unknown> = {
+          ...extracted.value,
+          briefing: extracted.value,
+        };
+        attachServerAccuracyWarnings(journeyPayload, {
+          route: '/api/fm27/journey-report',
+          requestId: res.locals.requestId as string | undefined,
+        });
+        return res.json(journeyPayload);
+      } catch (error: unknown) {
+        return respondFailure(req, res, error);
+      }
+    },
+  );
 
   // Router-level JSON formatter for body-parser 413 / 400 errors (covers standalone mounts too)
   router.use(

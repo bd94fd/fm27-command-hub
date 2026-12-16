@@ -42,7 +42,7 @@
     "bug:hunt": "node .agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs",
     "radar:sweep": "node --import tsx .agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs",
     "sanity:check": "node --import tsx scripts/sanity-check.mjs",
-    "eval:analyst": "npx --yes promptfoo@latest eval -c evals/analyst/promptfooconfig.yaml",
+    "eval:analyst": "promptfoo eval -c evals/analyst/promptfooconfig.yaml",
     "device:matrix": "node scripts/device-matrix.mjs",
     "offline:check": "node scripts/offline-check.mjs",
     "device:webkit": "node scripts/webkit-matrix.mjs",
@@ -93,6 +93,7 @@
     "esbuild": "^0.28.2",
     "oxlint": "^1.97.0",
     "prettier": "^3.10.3",
+    "promptfoo": "0.128.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite-bundle-analyzer": "^1.3.9"
