@@ -15,6 +15,7 @@ import {
   resetUsageSignalStateForTests,
   setUsageSignalsEnabled,
   USAGE_PREFERENCE_STORAGE_KEY,
+  USAGE_QUEUE_LIMIT,
   type UsageStorage,
 } from './usageSignals.ts';
 
@@ -157,15 +158,15 @@ describe('telemetry', () => {
 
     assert.deepEqual(result, { sentry: true, posthog: false });
     assert.equal(posthogLoads, 0);
-    assert.deepEqual(sentryCalls, [
-      {
-        dsn: 'https://public@o123.ingest.sentry.io/456',
-        environment: 'production',
-        release: '1.0.0',
-        tracesSampleRate: 0.1,
-        sendDefaultPii: false,
-      },
-    ]);
+    assert.equal(sentryCalls.length, 1);
+    const [sentryOptions] = sentryCalls;
+    assert.equal(sentryOptions.dsn, 'https://public@o123.ingest.sentry.io/456');
+    assert.equal(sentryOptions.environment, 'production');
+    assert.equal(sentryOptions.release, '1.0.0');
+    assert.equal(sentryOptions.tracesSampleRate, 0.1);
+    assert.equal(sentryOptions.sendDefaultPii, false);
+    assert.equal(typeof sentryOptions.beforeSend, 'function');
+    assert.equal(typeof sentryOptions.beforeSendTransaction, 'function');
   });
 
   test('initTelemetry initializes PostHog with cookieless memory-only options and all passive capture disabled', async () => {
@@ -468,6 +469,215 @@ describe('telemetry', () => {
     );
 
     assert.doesNotThrow(() => captureEvent('fm_save_imported', { transport: 'phone' }));
+  });
+
+  test('captureEvent buffers pre-init events and flushes them in FIFO order once PostHog initializes', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    captureEvent('fm_save_imported', { transport: 'phone' });
+    captureEvent('match_logged', { source: 'MANUAL' });
+    captureEvent('campaign_backup_exported');
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_buffer_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.deepEqual(captured, [
+      { event: 'fm_save_imported', properties: { transport: 'phone' } },
+      { event: 'match_logged', properties: { source: 'MANUAL' } },
+      { event: 'campaign_backup_exported', properties: undefined },
+    ]);
+  });
+
+  test('captureEvent evicts oldest pre-init events once the queue exceeds USAGE_QUEUE_LIMIT', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const totalEvents = USAGE_QUEUE_LIMIT + 5;
+
+    for (let i = 1; i <= totalEvents; i += 1) {
+      captureEvent(`early_event_${i}`, { index: i });
+    }
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_cap_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(captured.length, USAGE_QUEUE_LIMIT);
+    assert.deepEqual(captured[0], { event: 'early_event_6', properties: { index: 6 } });
+    assert.deepEqual(captured[USAGE_QUEUE_LIMIT - 1], {
+      event: `early_event_${totalEvents}`,
+      properties: { index: totalEvents },
+    });
+  });
+
+  test('pre-init opt-out clears buffered PostHog events immediately and does not queue while opted out', async () => {
+    const captured: string[] = [];
+
+    captureEvent('early_before_opt_out', { step: 1 });
+    setUsageSignalsEnabled(false);
+    captureEvent('while_opted_out', { step: 2 });
+
+    // Re-enabling later must not resurrect events queued before opting out
+    setUsageSignalsEnabled(true);
+    captureEvent('after_re_opt_in', { step: 3 });
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_optout_clear_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event) => {
+            captured.push(event);
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.deepEqual(captured, ['after_re_opt_in']);
+  });
+
+  test('unconfigured PostHog clears buffered events and stops queuing further pre-init events', async () => {
+    const captured: string[] = [];
+
+    captureEvent('before_unconfigured_client_init');
+    const clientResult = await initClientTelemetry();
+    assert.deepEqual(clientResult, { sentry: false, posthog: false });
+
+    // Further events after PostHog was marked unavailable must not be buffered
+    captureEvent('after_unconfigured_client_init');
+
+    const initResult = await initTelemetry(
+      { posthogKey: 'phc_later_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event) => {
+            captured.push(event);
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(initResult, { sentry: false, posthog: true });
+    assert.deepEqual(captured, []);
+
+    // Also verify initTelemetry without a posthogKey clears and disables pre-init buffering
+    resetTelemetryStateForTests();
+    const capturedAfterSentryOnly: string[] = [];
+    captureEvent('before_sentry_only_init');
+    const sentryOnly = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      { loadSentry: async () => ({ init: () => {} }) },
+    );
+    assert.deepEqual(sentryOnly, { sentry: true, posthog: false });
+    captureEvent('after_sentry_only_init');
+
+    const laterPostHog = await initTelemetry(
+      { posthogKey: 'phc_after_sentry_only' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event) => {
+            capturedAfterSentryOnly.push(event);
+          },
+        }),
+      },
+    );
+    assert.deepEqual(laterPostHog, { sentry: false, posthog: true });
+    assert.deepEqual(capturedAfterSentryOnly, []);
+  });
+
+  test('pre-init flush isolates throwing events and stops immediately if usage signals turn off mid-flush', async () => {
+    const captured: string[] = [];
+
+    captureEvent('first_event');
+    captureEvent('throwing_event');
+    captureEvent('third_event');
+    captureEvent('fourth_event');
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_resilient_flush' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event) => {
+            if (event === 'throwing_event') {
+              throw new Error('flush error');
+            }
+            captured.push(event);
+            if (event === 'third_event') {
+              setUsageSignalsEnabled(false);
+            }
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.deepEqual(captured, ['first_event', 'third_event']);
+  });
+
+  test('Sentry beforeSend and beforeSendTransaction drop events on runtime opt-out and resume on opt-in', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.ok(capturedOptions?.beforeSend);
+    assert.ok(capturedOptions?.beforeSendTransaction);
+
+    const errorEvent = { message: 'Unexpected error' };
+    const txEvent = { transaction: '/hub' };
+
+    // Enabled initially
+    assert.equal(capturedOptions.beforeSend(errorEvent), errorEvent);
+    assert.equal(capturedOptions.beforeSendTransaction(txEvent), txEvent);
+
+    // Toggle OFF at runtime -> drop both errors and transactions immediately
+    setUsageSignalsEnabled(false);
+    assert.equal(capturedOptions.beforeSend(errorEvent), null);
+    assert.equal(capturedOptions.beforeSendTransaction(txEvent), null);
+
+    // Toggle back ON at runtime -> resume sending
+    setUsageSignalsEnabled(true);
+    assert.equal(capturedOptions.beforeSend(errorEvent), errorEvent);
+    assert.equal(capturedOptions.beforeSendTransaction(txEvent), txEvent);
+
+    // Active browser DNT/GPC also drops events at runtime
+    setNavigator({ globalPrivacyControl: true });
+    assert.equal(capturedOptions.beforeSend(errorEvent), null);
+    assert.equal(capturedOptions.beforeSendTransaction(txEvent), null);
+
+    setNavigator({});
+    assert.equal(capturedOptions.beforeSend(errorEvent), errorEvent);
+    assert.equal(capturedOptions.beforeSendTransaction(txEvent), txEvent);
   });
 
   test('telemetry uses dynamic imports (no-external PostHog by default) and main.tsx defers initClientTelemetry after createRoot', () => {

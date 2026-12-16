@@ -9,7 +9,11 @@
  * overhead and zero network calls.
  */
 
-import { isUsageSignalsEnabled, subscribeUsageSignalsPreference } from './usageSignals';
+import {
+  isUsageSignalsEnabled,
+  subscribeUsageSignalsPreference,
+  USAGE_QUEUE_LIMIT,
+} from './usageSignals';
 
 export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 
@@ -27,6 +31,8 @@ export interface SentryInitOptions {
   release?: string;
   sendDefaultPii?: boolean;
   tracesSampleRate?: number;
+  beforeSend?: <T>(event: T) => T | null;
+  beforeSendTransaction?: <T>(event: T) => T | null;
 }
 
 export interface SentryModuleLike {
@@ -66,24 +72,53 @@ export interface TelemetryInitResult {
   posthog: boolean;
 }
 
+interface QueuedTelemetryEvent {
+  event: string;
+  properties?: Record<string, unknown>;
+}
+
 let sentryInitialized = false;
 let sentryInitializing = false;
 let posthogInitialized = false;
 let posthogInitializing = false;
+let posthogUnavailable = false;
 let posthogClient: PostHogClientLike | null = null;
-let pendingSentryInit: {
-  config: TelemetryConfig;
-  loadSentry: () => Promise<SentryModuleLike>;
-} | null = null;
-let pendingPostHogInit: {
-  config: TelemetryConfig;
-  loadPostHog: () => Promise<PostHogClientLike>;
-} | null = null;
+let queuedEvents: QueuedTelemetryEvent[] = [];
+let pendingSentryInit: (() => void) | null = null;
+let pendingPostHogInit: (() => void) | null = null;
 let unsubscribePreferenceListener: (() => void) | null = null;
+
+function clearQueuedEvents(): void {
+  queuedEvents = [];
+}
+
+function filterSentryEventByPrivacy<T>(event: T): T | null {
+  return isUsageSignalsEnabled() ? event : null;
+}
+
+function flushQueuedEvents(): void {
+  if (!posthogInitialized || !posthogClient?.capture || queuedEvents.length === 0) {
+    return;
+  }
+  const pending = queuedEvents;
+  queuedEvents = [];
+  for (const item of pending) {
+    if (!isUsageSignalsEnabled()) {
+      clearQueuedEvents();
+      return;
+    }
+    try {
+      posthogClient.capture(item.event, item.properties);
+    } catch {
+      // A single failing analytics event must not block later events or init.
+    }
+  }
+}
 
 function syncPostHogPrivacyPreference(): void {
   const allowed = isUsageSignalsEnabled();
   if (!allowed) {
+    clearQueuedEvents();
     if (posthogClient) {
       try {
         posthogClient.opt_out_capturing?.();
@@ -95,8 +130,7 @@ function syncPostHogPrivacyPreference(): void {
   }
 
   if (pendingSentryInit) {
-    const { config, loadSentry } = pendingSentryInit;
-    void initSentryIfConfigured(config, loadSentry);
+    pendingSentryInit();
   }
 
   if (posthogInitialized && posthogClient) {
@@ -109,8 +143,7 @@ function syncPostHogPrivacyPreference(): void {
   }
 
   if (pendingPostHogInit) {
-    const { config, loadPostHog } = pendingPostHogInit;
-    void initPostHogIfConfigured(config, loadPostHog);
+    pendingPostHogInit();
   }
 }
 
@@ -122,12 +155,25 @@ function ensurePreferenceSubscription(): void {
 }
 
 /**
- * Capture a product-analytics event. A silent no-op until PostHog has been
- * configured and initialised, and while the user is opted out via the app's
- * privacy toggle or browser DNT/GPC signals.
+ * Capture a product-analytics event. Buffers up to USAGE_QUEUE_LIMIT events in
+ * memory while PostHog initialization is deferred, and drops or clears events
+ * immediately when usage signals are disabled or PostHog is unconfigured.
  */
 export function captureEvent(event: string, properties?: Record<string, unknown>): void {
-  if (!posthogInitialized || !posthogClient?.capture || !isUsageSignalsEnabled()) return;
+  if (!isUsageSignalsEnabled()) return;
+  if (!posthogInitialized) {
+    if (posthogUnavailable) return;
+    ensurePreferenceSubscription();
+    queuedEvents.push({
+      event,
+      properties: properties ? { ...properties } : undefined,
+    });
+    if (queuedEvents.length > USAGE_QUEUE_LIMIT) {
+      queuedEvents.splice(0, queuedEvents.length - USAGE_QUEUE_LIMIT);
+    }
+    return;
+  }
+  if (!posthogClient?.capture) return;
   try {
     posthogClient.capture(event, properties);
   } catch {
@@ -153,14 +199,18 @@ async function initSentryIfConfigured(
   if (!dsn || sentryInitialized || sentryInitializing || !loadSentry) return false;
   ensurePreferenceSubscription();
   if (!isUsageSignalsEnabled()) {
-    pendingSentryInit = { config, loadSentry };
+    pendingSentryInit = () => {
+      void initSentryIfConfigured(config, loadSentry);
+    };
     return false;
   }
   sentryInitializing = true;
   try {
     const sentry = await loadSentry();
     if (!isUsageSignalsEnabled()) {
-      pendingSentryInit = { config, loadSentry };
+      pendingSentryInit = () => {
+        void initSentryIfConfigured(config, loadSentry);
+      };
       return false;
     }
     const environment = normalizeEnvValue(config.sentryEnvironment);
@@ -171,6 +221,8 @@ async function initSentryIfConfigured(
       ...(release ? { release } : {}),
       tracesSampleRate: resolveSentryTracesSampleRate(environment),
       sendDefaultPii: false,
+      beforeSend: filterSentryEventByPrivacy,
+      beforeSendTransaction: filterSentryEventByPrivacy,
     });
     sentryInitialized = true;
     pendingSentryInit = null;
@@ -186,18 +238,30 @@ async function initPostHogIfConfigured(
   config: TelemetryConfig,
   loadPostHog?: () => Promise<PostHogClientLike>,
 ): Promise<boolean> {
+  if (posthogInitialized || posthogInitializing) return false;
   const key = normalizeEnvValue(config.posthogKey);
-  if (!key || posthogInitialized || posthogInitializing || !loadPostHog) return false;
+  if (!key) {
+    posthogUnavailable = true;
+    clearQueuedEvents();
+    return false;
+  }
+  if (!loadPostHog) return false;
   ensurePreferenceSubscription();
   if (!isUsageSignalsEnabled()) {
-    pendingPostHogInit = { config, loadPostHog };
+    clearQueuedEvents();
+    pendingPostHogInit = () => {
+      void initPostHogIfConfigured(config, loadPostHog);
+    };
     return false;
   }
   posthogInitializing = true;
   try {
     const posthog = await loadPostHog();
     if (!isUsageSignalsEnabled()) {
-      pendingPostHogInit = { config, loadPostHog };
+      clearQueuedEvents();
+      pendingPostHogInit = () => {
+        void initPostHogIfConfigured(config, loadPostHog);
+      };
       return false;
     }
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
@@ -220,8 +284,10 @@ async function initPostHogIfConfigured(
     posthogClient = posthog;
     posthogInitialized = true;
     pendingPostHogInit = null;
+    flushQueuedEvents();
     return true;
   } catch {
+    clearQueuedEvents();
     return false;
   } finally {
     posthogInitializing = false;
@@ -249,6 +315,11 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
     hasEnv && import.meta.env.VITE_POSTHOG_KEY
       ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_KEY)
       : undefined;
+
+  if (!posthogKey) {
+    posthogUnavailable = true;
+    clearQueuedEvents();
+  }
 
   if (!sentryDsn && !posthogKey) {
     return { sentry: false, posthog: false };
@@ -290,7 +361,9 @@ export function resetTelemetryStateForTests(): void {
   sentryInitializing = false;
   posthogInitialized = false;
   posthogInitializing = false;
+  posthogUnavailable = false;
   posthogClient = null;
+  clearQueuedEvents();
   pendingSentryInit = null;
   pendingPostHogInit = null;
   unsubscribePreferenceListener?.();
