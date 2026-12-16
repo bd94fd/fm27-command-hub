@@ -152,7 +152,7 @@ export interface ClubDnaEvaluationResult {
   keyAttrChips: string[];
 }
 
-const DNA_STORAGE_KEY = 'fm27_club_dna_weights_v3';
+export const DNA_STORAGE_KEY = 'fm27_club_dna_weights_v3';
 
 export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
   if (typeof window === 'undefined' || !window.localStorage) {

@@ -6,19 +6,24 @@ import {
   recordPreviousSnapshot,
   loadPreviousSnapshot,
   clearPersistedFmState,
-  exportFmStateBackupJson,
-  importFmStateBackupJson,
-  parseFmStateBackupJson,
-  commitFmStateBackup,
   loadTrackedScoutTargets,
   saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
   removeTrackedScoutTarget,
   isScoutTargetTracked,
   CURRENT_SCHEMA_VERSION,
+  FM27_TRACKED_TARGETS_KEY,
   migratePersistedState,
   validateStateSchema,
 } from './fmStorage';
+import {
+  BACKUP_FORMAT_VERSION,
+  commitFmStateBackup,
+  exportFmStateBackupJson,
+  importFmStateBackupJson,
+  parseFmStateBackupJson,
+} from './fmBackup';
+import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores';
 import { PlayerRecord, MatchLogEntry } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
 
@@ -756,5 +761,257 @@ test('commitFmStateBackup reports persisted=true on success and persisted=false 
   } finally {
     mockLocalStorage.setItem = originalSetItem;
     console.warn = originalWarn;
+  }
+});
+
+test('R238: v3 backups bundle all eight companion stores, replace them atomically, preserve legacy v1/v2 support, and protect storage on failure', async () => {
+  mockLocalStorage.clear();
+  assert.equal(BACKUP_FORMAT_VERSION, 3);
+
+  await savePersistedFmState({
+    saveDate: '14/02/2027',
+    nextFixture: 'Leeds United',
+    leagueStandingSub: '#2',
+    wageSpend: '£1.2M',
+    balance: '£18.0M',
+    clubName: 'Bristol City',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+  });
+  saveTrackedScoutTargets([{ uid: 701, name: 'Bristol Target' } as unknown as RecruitmentTarget]);
+  replaceCompanionStores(
+    {
+      chatHistory: {
+        version: 1,
+        clubs: {
+          'club:bristol-city': {
+            clubKey: 'club:bristol-city',
+            updatedAt: '2027-02-14T12:00:00.000Z',
+            turns: [{ id: 't1', role: 'user', userText: 'Bristol tactical check' }],
+          },
+        },
+      },
+      personalPlaybook: {
+        activePlaybookId: 'custom-bristol',
+        customPlaybooks: [
+          {
+            id: 'custom-bristol',
+            name: 'Bristol Press',
+            subtitle: 'Custom',
+            source: 'custom',
+            preferredShape: '4-3-3 DM Wide',
+            playingStyle: 'High press',
+            clubAims: 'Promotion',
+            recruitmentPhilosophy: 'U23',
+            nonNegotiables: ['3-man rest defence'],
+            rules: [],
+            updatedAt: '2027-02-14',
+          },
+        ],
+      },
+      transferPlan: {
+        version: 1,
+        moves: [
+          {
+            id: 'm1',
+            kind: 'sign',
+            playerId: null,
+            playerName: 'Bristol Signing',
+            position: 'MID',
+            age: 22,
+            wagePw: 9000,
+            fee: 1000000,
+            note: null,
+          },
+        ],
+      },
+      contractPlan: {
+        v: 1,
+        clubs: { 'club:bristol-city': { 'player:10': 'renew' } },
+      },
+      shortlistAgentQuotes: {
+        '701': {
+          targetUid: 701,
+          interest: 'interested',
+          dealType: 'permanent',
+          quotedWagePw: 8000,
+          quotedFee: 900000,
+          updatedAt: '2027-02-14',
+        },
+      },
+      clubDnaWeights: {
+        physicalIntensity: 45,
+        technicalSecurity: 25,
+        tacticalDiscipline: 20,
+        aerialDominance: 10,
+      },
+      progressionArchive: [
+        {
+          saveDate: '14/02/2027',
+          clubName: 'Bristol City',
+          capturedAt: '2027-02-14T12:00:00.000Z',
+          players: {},
+        },
+      ],
+      matchdayCompanion: {
+        checkedByFixture: { '14/02/2027::Leeds United': { 'check-1': true } },
+        fixtureOrder: ['14/02/2027::Leeds United'],
+        wakeLockEnabled: true,
+      },
+    },
+    mockLocalStorage,
+  );
+
+  // 1. Export produces v3 JSON containing all 8 companion stores
+  const exportedV3 = await exportFmStateBackupJson();
+  assert.ok(exportedV3);
+  const rawV3 = JSON.parse(exportedV3) as {
+    backupFormatVersion: number;
+    companionStores: Record<string, unknown>;
+  };
+  assert.equal(rawV3.backupFormatVersion, 3);
+  assert.equal(Object.keys(rawV3.companionStores).length, 8);
+
+  // 2. Restore into a completely different active campaign
+  mockLocalStorage.clear();
+  await savePersistedFmState({
+    saveDate: '01/01/2027',
+    nextFixture: 'Old Rival',
+    leagueStandingSub: '#9',
+    wageSpend: '£500K',
+    balance: '£2.0M',
+    clubName: 'Old Club',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+  });
+  saveTrackedScoutTargets([{ uid: 999, name: 'Stale Target' } as unknown as RecruitmentTarget]);
+  replaceCompanionStores(
+    {
+      clubDnaWeights: {
+        physicalIntensity: 10,
+        technicalSecurity: 10,
+        tacticalDiscipline: 40,
+        aerialDominance: 40,
+      },
+    },
+    mockLocalStorage,
+  );
+
+  const parsedV3 = parseFmStateBackupJson(exportedV3);
+  assert.equal(parsedV3.ok, true);
+  if (!parsedV3.ok) return;
+  assert.equal(parsedV3.backup.backupFormatVersion, 3);
+  assert.ok(parsedV3.backup.companionStores);
+
+  // 3. Failed primary write must leave tracked targets and all 8 companion stores untouched
+  const originalSetItem = mockLocalStorage.setItem;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  mockLocalStorage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  try {
+    const failed = await commitFmStateBackup(parsedV3.backup);
+    assert.equal(failed.ok, false);
+    assert.equal(failed.persisted, false);
+    assert.equal(failed.error, 'storage_write_failed');
+    assert.equal(loadTrackedScoutTargets()[0]?.name, 'Stale Target');
+    assert.equal(
+      JSON.parse(mockLocalStorage.getItem('fm27_club_dna_weights_v3')!).physicalIntensity,
+      10,
+    );
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+    console.warn = originalWarn;
+  }
+
+  // 4. Successful v3 commit replaces core state, tracked targets, and all 8 companion stores
+  const committedV3 = await commitFmStateBackup(parsedV3.backup);
+  assert.equal(committedV3.ok, true);
+  assert.equal(committedV3.persisted, true);
+  assert.equal(loadPersistedFmState()?.clubName, 'Bristol City');
+  assert.equal(loadTrackedScoutTargets()[0]?.name, 'Bristol Target');
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    assert.ok(
+      mockLocalStorage.getItem(entry.storageKey) !== null,
+      `Expected companion key ${entry.storageKey} to be restored`,
+    );
+  }
+
+  // 5. Mid-restore companion write failure rolls back tracked targets and all companion keys
+  const snapshotBeforeFail = new Map<string, string | null>();
+  snapshotBeforeFail.set(
+    FM27_TRACKED_TARGETS_KEY,
+    mockLocalStorage.getItem(FM27_TRACKED_TARGETS_KEY),
+  );
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    snapshotBeforeFail.set(entry.storageKey, mockLocalStorage.getItem(entry.storageKey));
+  }
+  const warnBackup = console.warn;
+  console.warn = () => {};
+  mockLocalStorage.setItem = (key: string, val: string) => {
+    if (key === 'fm27_contract_plan_v1') {
+      throw new Error('QuotaExceededError');
+    }
+    return originalSetItem(key, val);
+  };
+  try {
+    const rollbackRes = await commitFmStateBackup({
+      ...parsedV3.backup,
+      trackedScoutTargets: [{ uid: 888, name: 'Should Roll Back' } as unknown as RecruitmentTarget],
+    });
+    assert.equal(rollbackRes.ok, false);
+    assert.equal(rollbackRes.persisted, false);
+    assert.equal(rollbackRes.error, 'storage_write_failed');
+    assert.equal(
+      mockLocalStorage.getItem(FM27_TRACKED_TARGETS_KEY),
+      snapshotBeforeFail.get(FM27_TRACKED_TARGETS_KEY),
+    );
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(
+        mockLocalStorage.getItem(entry.storageKey),
+        snapshotBeforeFail.get(entry.storageKey),
+      );
+    }
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+    console.warn = warnBackup;
+  }
+
+  // 6. Legacy v2 backup parses with companionStores undefined and clears stale companion keys on commit
+  const legacyV2Json = JSON.stringify({
+    version: 1,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    backupFormatVersion: 2,
+    lastSyncedAt: '2027-03-08T12:00:00.000Z',
+    saveDate: '08/03/2027',
+    nextFixture: 'Portsmouth',
+    leagueStandingSub: '#4',
+    wageSpend: '£400K',
+    balance: '£5.0M',
+    clubName: 'AFC Wimbledon',
+    players: [samplePlayer],
+    matches: [],
+    hydratedFmSave: null,
+    trackedScoutTargets: [],
+    saveHistory: [],
+  });
+  const parsedV2 = parseFmStateBackupJson(legacyV2Json);
+  assert.equal(parsedV2.ok, true);
+  if (!parsedV2.ok) return;
+  assert.equal(parsedV2.backup.backupFormatVersion, 2);
+  assert.equal(parsedV2.backup.companionStores, undefined);
+
+  const committedV2 = await commitFmStateBackup(parsedV2.backup);
+  assert.equal(committedV2.ok, true);
+  assert.equal(loadPersistedFmState()?.clubName, 'AFC Wimbledon');
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    assert.equal(
+      mockLocalStorage.getItem(entry.storageKey),
+      null,
+      `Expected legacy restore to clear ${entry.storageKey}`,
+    );
   }
 });

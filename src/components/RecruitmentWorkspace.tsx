@@ -135,6 +135,7 @@ interface RecruitmentWorkspaceProps {
   onRemoveFromShortlist: (shortlistId: string, playerId: string) => void;
   onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
+  snapshotResetNonce?: number;
 }
 
 export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
@@ -174,6 +175,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRemoveFromShortlist,
   onRemovePlayersFromShortlist,
   onSelectPlayer,
+  snapshotResetNonce = 0,
 }) => {
   const { currencySymbol } = useCurrency();
   const [view, setView] = useState<AuditView>(() =>
@@ -193,7 +195,9 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [clubDnaWeights] = useState<ClubDnaPillarWeights>(() => loadPersistedClubDnaWeights());
+  const [clubDnaWeights, setClubDnaWeights] = useState<ClubDnaPillarWeights>(() =>
+    loadPersistedClubDnaWeights(),
+  );
   const [contractHorizonTier, setContractHorizonTier] = useState<
     'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
   >('ALL');
@@ -476,7 +480,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   useEffect(() => {
     setContractDecisions(readContractPlan(planStorage, planClubKey));
-  }, [planStorage, planClubKey]);
+  }, [planStorage, planClubKey, snapshotResetNonce]);
 
   const contractCentre = useMemo(
     () =>
@@ -534,6 +538,10 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
     readShortlistAgentQuotes(),
   );
+  useEffect(() => {
+    setClubDnaWeights(loadPersistedClubDnaWeights());
+    setAgentQuotes(readShortlistAgentQuotes());
+  }, [snapshotResetNonce]);
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
 
   const handleSaveAgentQuote = useCallback((quote: ShortlistAgentQuote) => {

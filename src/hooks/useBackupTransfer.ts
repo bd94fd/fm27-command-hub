@@ -4,16 +4,16 @@
  */
 
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
-import {
+import { loadTrackedScoutTargets } from '../services/fmStorage';
+import type {
+  BackupImportErrorCode,
   buildFmStateBackupJson,
   commitFmStateBackup,
-  exportFmStateBackupJson,
-  loadTrackedScoutTargets,
+  CommitFmStateBackupResult,
+  ParsedFmStateBackup,
   parseFmStateBackupJson,
-  type BackupImportErrorCode,
-  type CommitFmStateBackupResult,
-  type ParsedFmStateBackup,
-} from '../services/fmStorage';
+} from '../services/fmBackup';
+import type { CompanionStoresBackup, CompanionStoresSummary } from '../services/companionStores';
 import { emitFeedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
@@ -44,6 +44,8 @@ export interface BackupComparisonSummary {
   matchCount: number;
   trackedTargetsCount: number;
   saveHistoryCount: number;
+  companionSummary?: CompanionStoresSummary;
+  backupFormatVersion?: number;
 }
 
 export interface PendingBackupRestore {
@@ -59,6 +61,8 @@ export function buildBackupComparisonSummary(input: {
   matchCount: number;
   trackedTargetsCount: number;
   saveHistoryCount: number;
+  companionSummary?: CompanionStoresSummary;
+  backupFormatVersion?: number;
   fallbackClubName?: string;
 }): BackupComparisonSummary {
   const normalizedClub =
@@ -76,6 +80,10 @@ export function buildBackupComparisonSummary(input: {
     matchCount: input.matchCount,
     trackedTargetsCount: input.trackedTargetsCount,
     saveHistoryCount: input.saveHistoryCount,
+    ...(input.companionSummary !== undefined ? { companionSummary: input.companionSummary } : {}),
+    ...(input.backupFormatVersion !== undefined
+      ? { backupFormatVersion: input.backupFormatVersion }
+      : {}),
   };
 }
 
@@ -108,6 +116,7 @@ export interface BackupExportDeps {
   >;
   buildJson?: typeof buildFmStateBackupJson;
   loadTrackedTargets?: typeof loadTrackedScoutTargets;
+  loadCompanionStores?: () => CompanionStoresBackup;
   downloadFile?: (json: string, fileName: string) => unknown;
   notifyFeedback?: typeof emitFeedback;
 }
@@ -118,13 +127,17 @@ export async function runBackupExport(
   deps: BackupExportDeps = {},
 ): Promise<boolean> {
   const {
-    exportStoredJson = exportFmStateBackupJson,
+    exportStoredJson = () =>
+      import('../services/fmBackup').then(({ exportFmStateBackupJson }) =>
+        exportFmStateBackupJson(),
+      ),
     loadSaveHistory = () =>
       import('../services/saveCache')
         .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
         .catch(() => []),
-    buildJson = buildFmStateBackupJson,
+    buildJson,
     loadTrackedTargets = loadTrackedScoutTargets,
+    loadCompanionStores,
     downloadFile = async (json: string, fileName: string) => {
       const { downloadTextFile } = await import('../utils/reportDelivery');
       return downloadTextFile(fileName, json, 'application/json');
@@ -135,10 +148,20 @@ export async function runBackupExport(
   try {
     let json = await exportStoredJson();
     if (!json && hasPersistableContent(current)) {
-      const saveHistory = await loadSaveHistory();
-      json = buildJson(
+      const [saveHistory, fmBackupMod, companionMod] = await Promise.all([
+        loadSaveHistory(),
+        buildJson ? Promise.resolve(null) : import('../services/fmBackup'),
+        loadCompanionStores ? Promise.resolve(null) : import('../services/companionStores'),
+      ]);
+      const build = buildJson ?? fmBackupMod!.buildFmStateBackupJson;
+      const readCompanion = loadCompanionStores ?? companionMod!.readCompanionStoresForBackup;
+      json = build(
         { version: 1, lastSyncedAt: new Date().toISOString(), ...current },
-        { trackedScoutTargets: loadTrackedTargets(), saveHistory },
+        {
+          trackedScoutTargets: loadTrackedTargets(),
+          saveHistory,
+          companionStores: readCompanion(),
+        },
       );
     }
     if (!json) {
@@ -193,7 +216,8 @@ export async function commitBackupWithGuards(
   deps: Pick<BackupImportDeps, 'commitBackup' | 'scheduleResume'> = {},
 ): Promise<CommitFmStateBackupResult> {
   const {
-    commitBackup = commitFmStateBackup,
+    commitBackup = (item) =>
+      import('../services/fmBackup').then(({ commitFmStateBackup }) => commitFmStateBackup(item)),
     scheduleResume = (fn) => {
       globalThis.setTimeout(fn, 0);
     },
@@ -252,8 +276,8 @@ export async function runBackupImportFile(
 ): Promise<void> {
   const {
     createReader = () => new FileReader() as unknown as BackupFileReaderLike,
-    parseJson = parseFmStateBackupJson,
-    commitBackup = commitFmStateBackup,
+    parseJson,
+    commitBackup,
     scheduleResume,
   } = deps;
 
@@ -263,9 +287,11 @@ export async function runBackupImportFile(
     return;
   }
 
+  const parse: typeof parseFmStateBackupJson =
+    parseJson ?? (await import('../services/fmBackup')).parseFmStateBackupJson;
   let parsed: ReturnType<typeof parseFmStateBackupJson>;
   try {
-    parsed = parseJson(readResult.text);
+    parsed = parse(readResult.text);
   } catch (err) {
     console.warn('Failed to parse FM27 backup:', err);
     callbacks.onImportFailed('invalid_json');
@@ -402,10 +428,13 @@ export function useBackupTransfer({
         cancelPendingRestore: cancelRestore,
         resumeAutosave: resume,
         onNeedsConfirmation: async (backup) => {
-          const currentHistoryCount = await import('../services/saveCache')
-            .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
-            .then((points) => points.length)
-            .catch(() => 0);
+          const [currentHistoryCount, companionMod] = await Promise.all([
+            import('../services/saveCache')
+              .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
+              .then((points) => points.length)
+              .catch(() => 0),
+            import('../services/companionStores'),
+          ]);
 
           const currentSummary = buildBackupComparisonSummary({
             clubName:
@@ -417,6 +446,7 @@ export function useBackupTransfer({
             matchCount: current.matches.length,
             trackedTargetsCount: currentTrackedCount,
             saveHistoryCount: currentHistoryCount,
+            companionSummary: companionMod.readCurrentCompanionStoresSummary(),
             fallbackClubName: 'Current Campaign',
           });
 
@@ -428,6 +458,8 @@ export function useBackupTransfer({
             matchCount: backup.state.matches.length,
             trackedTargetsCount: backup.trackedScoutTargets.length,
             saveHistoryCount: backup.saveHistory.length,
+            companionSummary: companionMod.summarizeCompanionStores(backup.companionStores),
+            backupFormatVersion: backup.backupFormatVersion,
             fallbackClubName: 'Incoming Backup',
           });
 
