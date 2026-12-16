@@ -2681,4 +2681,152 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.deepEqual(parsedJourney.departures, richJourneySummary.departures);
     assert.deepEqual(parsedJourney.contractChanges, richJourneySummary.contractChanges);
   });
+
+  it('normalizes and merges sourceCitations across all four AI Analyst routes', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.6-flash' }],
+          }),
+          generateContent: (async (params: { config?: { systemInstruction?: string } }) => {
+            const sys = params.config?.systemInstruction ?? '';
+            if (sys.includes('uploaded FM27 screenshot')) {
+              return {
+                get text() {
+                  return JSON.stringify({
+                    screenDetected: 'Match Summary',
+                    inGameDate: '15/12/2026',
+                    headlineTitle: '2-0 Win [Matches · Match Log]',
+                    outcomeMetric: '2-0 (xG 2.1 - 0.5)',
+                    executiveBullets: ['Strong flank tracking [Knowledge Base]'],
+                    recommendedClicks: ['Keep TW OOP'],
+                    tacticalAuditSummary: 'Clean control [Matches · Last Match Blueprint].',
+                    sourceCitations: ['[Matches · Match Log]', 'Hub · Live Club Snapshot'],
+                  });
+                },
+              };
+            }
+            if (sys.includes('post-match tactical debrief')) {
+              return {
+                get text() {
+                  return JSON.stringify({
+                    headlineVerdict: 'Clinical win [Matches · Match Log].',
+                    xgAndExecutionAudit: 'xG 2.10 vs 0.60',
+                    primaryTacticalFlaws: ['Late wing fatigue [Squad · Roster]'],
+                    subOptimalRoleCombinations: ['Keep Tracking Winger OOP [Knowledge Base]'],
+                    inGameAdjustmentRecommendations: ['Sub wingers at 62m'],
+                    sourceCitations: ['Matches · Match Log', 'Matches · Last Match Blueprint'],
+                  });
+                },
+              };
+            }
+            if (sys.includes('Executive Journey Report') || sys.includes('Journey Report')) {
+              return {
+                get text() {
+                  return JSON.stringify({
+                    headline: 'Climbing to 2nd [Hub · Journey]',
+                    journeyArc: 'Wage discipline improved [Hub · Finances].',
+                    whatImproved: ['xG differential +0.55 [Matches · Match Log]'],
+                    whatWorsened: ['RB depth thin'],
+                    thingsToNote: ['Two youth promotions'],
+                    tacticalEvolution: '4-3-3 DM Wide settled [Knowledge Base].',
+                    governanceAndPromisesAudit: 'Board satisfied.',
+                    priorityNextActions: ['Renew key contracts'],
+                    sourceCitations: ['[Hub · Journey]', 'Squad · Roster'],
+                  });
+                },
+              };
+            }
+            return {
+              get text() {
+                return JSON.stringify({
+                  screenDetected: 'Tactical Chat',
+                  inGameDate: '15/12/2026',
+                  analysisMarkdown: 'Use Tracking Winger OOP [Knowledge Base].',
+                  immediateClicks: ['Set AML to TW OOP [Squad · Tactical War Room]'],
+                  followUpQuestions: ['Check corner takers?'],
+                  isMatchResult: false,
+                  sourceCitations: ['Hub · Live Club Snapshot'],
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const screenshotRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubName: 'KVV Zelzate', notes: '2-0 home win' }),
+    });
+    assert.equal(screenshotRes.status, 200);
+    const screenshotJson = (await screenshotRes.json()) as { sourceCitations?: string[] };
+    assert.deepEqual(screenshotJson.sourceCitations, [
+      'Matches · Match Log',
+      'Hub · Live Club Snapshot',
+      'Matches · Last Match Blueprint',
+      'Knowledge Base',
+    ]);
+
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubName: 'KVV Zelzate', message: 'Check flank roles' }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatJson = (await chatRes.json()) as { sourceCitations?: string[] };
+    assert.deepEqual(chatJson.sourceCitations, [
+      'Hub · Live Club Snapshot',
+      'Knowledge Base',
+      'Squad · Tactical War Room',
+    ]);
+
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        matchSummary: { opponent: 'KVK Ninove', result: 'W', score: '2 - 0' },
+      }),
+    });
+    assert.equal(debriefRes.status, 200);
+    const debriefJson = (await debriefRes.json()) as { sourceCitations?: string[] };
+    assert.deepEqual(debriefJson.sourceCitations, [
+      'Matches · Match Log',
+      'Matches · Last Match Blueprint',
+      'Squad · Roster',
+      'Knowledge Base',
+    ]);
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        journeySummary: { fromDate: '2026-09-01', toDate: '2026-12-15' },
+      }),
+    });
+    assert.equal(journeyRes.status, 200);
+    const journeyJson = (await journeyRes.json()) as {
+      sourceCitations?: string[];
+      briefing?: { sourceCitations?: string[] };
+    };
+    const expectedJourneyCitations = [
+      'Hub · Journey',
+      'Squad · Roster',
+      'Hub · Finances',
+      'Matches · Match Log',
+      'Knowledge Base',
+    ];
+    assert.deepEqual(journeyJson.sourceCitations, expectedJourneyCitations);
+    assert.deepEqual(journeyJson.briefing?.sourceCitations, expectedJourneyCitations);
+  });
 });

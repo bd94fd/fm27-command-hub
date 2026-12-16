@@ -4,11 +4,12 @@
  */
 
 import React, { useEffect, useId, useState } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import { BookOpen, Sparkles, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
+import { normalizeAnalystCitations } from '../utils/analystCitations';
 import {
   formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
@@ -723,6 +724,30 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </ul>
             </div>
           </div>
+
+          {(() => {
+            const debriefCitations = normalizeAnalystCitations(debrief.sourceCitations);
+            if (debriefCitations.length === 0) return null;
+            return (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 type-label text-slate-500 dark:text-slate-400">
+                  <BookOpen
+                    className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  Grounded in
+                </span>
+                {debriefCitations.map((citation) => (
+                  <span
+                    key={citation}
+                    className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 type-meta text-slate-700 dark:text-slate-300"
+                  >
+                    {citation}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

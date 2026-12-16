@@ -11,7 +11,18 @@ import {
 } from './analystCitations';
 import { sanitizePersistedTurn } from '../services/chatStorage';
 import { buildOfflineTacticalBriefing } from './offlineBriefingEngine';
-import { buildTacticalChatSystemPrompt } from '../../server/prompts.ts';
+import {
+  buildAnalyzeScreenshotSystemPrompt,
+  buildJourneyReportSystemPrompt,
+  buildMatchDebriefSystemPrompt,
+  buildTacticalChatSystemPrompt,
+} from '../../server/prompts.ts';
+import {
+  ANALYZE_SCREENSHOT_SCHEMA,
+  JOURNEY_REPORT_SCHEMA,
+  MATCH_DEBRIEF_SCHEMA,
+  TACTICAL_CHAT_SCHEMA,
+} from '../../server/schemas.ts';
 
 test('citation prompt rules list the exact UI sections, forbid inline bracket clutter, and require sourceCitations', () => {
   const rules = buildAnalystCitationPromptRules();
@@ -26,16 +37,32 @@ test('citation prompt rules list the exact UI sections, forbid inline bracket cl
     targetClub: 'KVV Zelzate',
     liveAppContext: '=== LIVE CLUB SNAPSHOT ===',
   });
-  assert.ok(prompt.includes('CITATION & GROUNDING LAW'));
-  assert.ok(prompt.includes('Hub · Finances'));
-  assert.ok(prompt.includes('Squad · Player Detail'));
-  assert.ok(prompt.includes('Knowledge Base'));
+  for (const systemPrompt of [
+    prompt,
+    buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 4),
+    buildMatchDebriefSystemPrompt('KVV Zelzate'),
+    buildJourneyReportSystemPrompt('KVV Zelzate'),
+  ]) {
+    assert.ok(systemPrompt.includes('CITATION & GROUNDING LAW'));
+    assert.ok(systemPrompt.includes('Hub · Finances'));
+    assert.ok(systemPrompt.includes('Squad · Player Detail'));
+    assert.ok(systemPrompt.includes('Knowledge Base'));
+  }
 });
 
-test('chat response schema exposes sourceCitations', () => {
-  const schema = readFileSync(new URL('../../server/schemas.ts', import.meta.url), 'utf8');
-  assert.match(schema, /sourceCitations/);
-  assert.match(schema, /Exact UI card\/section labels/);
+test('all four AI response schemas expose and require sourceCitations', () => {
+  for (const [name, schema] of [
+    ['ANALYZE_SCREENSHOT_SCHEMA', ANALYZE_SCREENSHOT_SCHEMA],
+    ['TACTICAL_CHAT_SCHEMA', TACTICAL_CHAT_SCHEMA],
+    ['MATCH_DEBRIEF_SCHEMA', MATCH_DEBRIEF_SCHEMA],
+    ['JOURNEY_REPORT_SCHEMA', JOURNEY_REPORT_SCHEMA],
+  ] as const) {
+    assert.ok(schema.properties?.sourceCitations, `${name} must define sourceCitations property`);
+    assert.ok(
+      Array.isArray(schema.required) && schema.required.includes('sourceCitations'),
+      `${name} must require sourceCitations`,
+    );
+  }
 });
 
 test('normalizeAnalystCitations removes brackets, duplicates and blanks', () => {
@@ -86,6 +113,27 @@ test('inline citations are extracted, merged, and cleanly stripped from rendered
   assert.equal(stripInlineCitations(null), '');
 });
 
+test('stripInlineCitations preserves leading spaces and tabs while collapsing extra spaces in the line body', () => {
+  const markdown = [
+    '- **Positional Weak Spots:**',
+    '  - **AMR**   needs cover [Squad · Best XI].',
+    '    - Deep note  with   extra spaces [Hub · Finances].',
+    '\t- Tabbed   bullet [Knowledge Base]',
+    '    ',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      '- **Positional Weak Spots:**',
+      '  - **AMR** needs cover.',
+      '    - Deep note with extra spaces.',
+      '\t- Tabbed bullet',
+      '',
+    ].join('\n'),
+  );
+});
+
 test('persisted chat turns keep source citations', () => {
   const turn = sanitizePersistedTurn({
     id: 'assistant-1',
@@ -120,4 +168,14 @@ test('Analyst reply footer renders the grounded-in chips and copy text', () => {
   assert.match(source, /turnCitations\.map/);
   assert.match(source, /sourceCitations: mergeAnalystCitations\(/);
   assert.match(source, /parts\.push\(`Grounded in:/);
+
+  const matchCard = read('MatchLogCard.tsx');
+  const matchArchive = read('MatchLogArchive.tsx');
+  const journeyPanel = read('SaveSnapshotDiffPanel.tsx');
+  assert.match(matchArchive, /mergeAnalystCitations/);
+  assert.match(matchCard, /normalizeAnalystCitations\(debrief\.sourceCitations\)/);
+  assert.match(matchCard, /Grounded in/);
+  assert.match(journeyPanel, /mergeAnalystCitations/);
+  assert.match(journeyPanel, /normalizeAnalystCitations\(\s*aiBriefing\.sourceCitations/);
+  assert.match(journeyPanel, /Grounded in/);
 });
