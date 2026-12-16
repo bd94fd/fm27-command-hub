@@ -388,6 +388,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
       {/* Unified emerald single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
       <MobileSubTabBar
         idPrefix="staff-views"
+        layout="grid3"
         className="order-1 md:order-2"
         ariaLabel="Staff view"
         activeId={activeView}
@@ -422,6 +423,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
           <div className="space-y-2 sm:space-y-3">
             <CompactListToolbar
               accent="emerald"
+              chipLayout="wrap"
               search={search}
               onSearchChange={setSearch}
               searchPlaceholder="Filter staff name or role…"
@@ -539,7 +541,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setMobileStaffLimit(filtered.length)}
-                                className="min-h-[40px] rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                                className="min-h-[40px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                               >
                                 Show all
                               </button>
@@ -564,7 +566,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       onSelectStaff(s);
                     }
                   }}
-                  rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 />
               )}
             </div>

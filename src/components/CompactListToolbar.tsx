@@ -34,6 +34,7 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   chipsAriaLabel?: string;
   extraControl?: React.ReactNode;
   accent?: 'emerald' | 'sky';
+  chipLayout?: 'scroll' | 'wrap';
 }
 
 const ACTIVE_CHIP_CLS: Record<'emerald' | 'sky' | 'amber', string> = {
@@ -59,6 +60,7 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   chipsAriaLabel,
   extraControl,
   accent = 'emerald',
+  chipLayout = 'scroll',
 }: CompactListToolbarProps<K, F>) {
   const ringClass =
     accent === 'sky' ? 'focus-visible:ring-sky-500' : 'focus-visible:ring-emerald-500';
@@ -133,7 +135,11 @@ export function CompactListToolbar<K extends string, F extends string = string>(
         <div
           role="group"
           aria-label={chipsAriaLabel}
-          className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5"
+          className={
+            chipLayout === 'wrap'
+              ? 'flex flex-wrap gap-1.5'
+              : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5'
+          }
         >
           {chips.map((chip) => {
             const isActive = activeChip === chip.id;

@@ -10,7 +10,6 @@ import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
-import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { SectionHeading } from '../ui/SectionHeading';
 
 export interface ClubBaselineStripProps {
@@ -70,33 +69,31 @@ export function ClubBaselineStrip({
         aria-label="Club context"
         data-surface="recessed"
         title="Live save data · FM27 Patch 27.1.0"
-        className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-center justify-between gap-4 text-xs"
+        className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
       >
-        <ScrollableTableRegion
-          label="Club summary details"
-          className="flex items-center gap-3.5 text-slate-600 dark:text-slate-400 overflow-x-auto min-w-0"
-        >
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
             <span
               aria-hidden="true"
               className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 inline-block shrink-0"
             />
-            {ownsPrimaryHeading ? (
-              <SectionHeading
-                level={1}
-                scale="page"
-                className="text-slate-900 dark:text-white truncate"
-              >
+            {ownsPrimaryHeading && (
+              <SectionHeading level={1} scale="page" className="sr-only">
                 {clubTitle}
               </SectionHeading>
-            ) : (
-              <span className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                {clubTitle}
-              </span>
             )}
+            <span
+              aria-hidden={ownsPrimaryHeading ? 'true' : undefined}
+              className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate"
+            >
+              {clubTitle}
+            </span>
           </div>
 
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span
+            aria-hidden="true"
+            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
+          >
             |
           </span>
 
@@ -107,7 +104,10 @@ export function ClubBaselineStrip({
             </strong>
           </div>
 
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span
+            aria-hidden="true"
+            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
+          >
             |
           </span>
 
@@ -118,7 +118,10 @@ export function ClubBaselineStrip({
             </strong>
           </div>
 
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span
+            aria-hidden="true"
+            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
+          >
             |
           </span>
 
@@ -129,7 +132,10 @@ export function ClubBaselineStrip({
             </strong>
           </div>
 
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+          <span
+            aria-hidden="true"
+            className="text-slate-300 dark:text-slate-700 shrink-0 hidden 2xl:inline"
+          >
             |
           </span>
 
@@ -147,7 +153,7 @@ export function ClubBaselineStrip({
               {currencyBadge}
             </span>
           </div>
-        </ScrollableTableRegion>
+        </div>
 
         {onOpenDataAndSave && (
           <button
