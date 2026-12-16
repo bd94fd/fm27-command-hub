@@ -10,7 +10,11 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
-import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import {
+  EMPTY_STATES,
+  PARTIAL_IMPORT_EMPTY_STATES,
+  type ImportCoverage,
+} from '../utils/emptyStateCopy';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
 import { buildMatchMomentumSummary, buildSeasonChronicle } from '../utils/seasonInsights';
@@ -158,6 +162,7 @@ const MATCH_ROW_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
 interface MatchLogArchiveProps {
   matches: MatchLogEntry[];
+  importCoverage?: ImportCoverage;
   liveLeagueRecord?: string | null;
   liveSaveFileName?: string | null;
   clubName?: string;
@@ -175,6 +180,7 @@ export function getFootballSeasonLabel(dateStr: string): string {
 
 export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   matches,
+  importCoverage = 'none',
   liveLeagueRecord,
   liveSaveFileName,
   clubName,
@@ -892,7 +898,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {liveSaveFileName
                   ? `Synced from ${liveSaveFileName} · Separated by season (Jul–Jun) and competition`
-                  : 'No save loaded yet. Import your save to fill in results and scorers.'}
+                  : importCoverage === 'squad_view'
+                    ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
+                    : 'No save loaded yet. Import your save to fill in results and scorers.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
@@ -1098,7 +1106,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           {matches.length === 0 ? (
             <div className="py-6">
               <EmptyStatePanel
-                copy={EMPTY_STATES.matches}
+                copy={
+                  importCoverage === 'squad_view'
+                    ? PARTIAL_IMPORT_EMPTY_STATES.matches
+                    : EMPTY_STATES.matches
+                }
                 onRequestImport={onRequestImport}
                 icon={<Trophy className="h-5 w-5" />}
                 headingLevel={3}

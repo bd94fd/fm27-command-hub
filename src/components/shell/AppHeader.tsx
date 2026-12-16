@@ -26,7 +26,7 @@ import {
   MOBILE_SECTION_DESTINATIONS,
   resolveActiveMobileSectionId,
 } from '../../utils/mobileSwipeNav';
-import { CANONICAL_LABELS, TAB_LABELS } from '../../utils/sectionLabels';
+import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sectionLabels';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 
@@ -291,9 +291,9 @@ export function AppHeader({
               ref={quickFmInputRef}
               id="header-quick-fm-upload"
               name="quickFmSave"
-              aria-label="Import .fm save file"
+              aria-label="Import .fm save or squad view"
               type="file"
-              accept=".fm"
+              accept={FM_IMPORT_ACCEPT}
               onChange={onQuickFmPicked}
               className="hidden"
             />
@@ -308,14 +308,19 @@ export function AppHeader({
               className="hidden"
             />
 
-            {/* Always-visible Sync .fm CTA, 44px on touch and compact on desktop */}
+            {/* Always-visible Import CTA, 44px on touch and compact on desktop */}
             <button
               type="button"
               onClick={onQuickSync}
+              aria-label={
+                backgroundSync
+                  ? 'View active .fm save upload progress'
+                  : 'Import .fm save or squad view'
+              }
               title={
                 backgroundSync
                   ? 'View active .fm save upload progress'
-                  : 'Pick a .fm save file to sync immediately'
+                  : 'Pick a .fm save or exported squad view (.html, .rtf, .csv)'
               }
               className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 backgroundSync
@@ -341,7 +346,7 @@ export function AppHeader({
                     : typeof backgroundSync.progressPct === 'number'
                       ? `${backgroundSync.progressPct}%`
                       : 'Syncing'
-                  : 'Sync .fm'}
+                  : 'Import'}
               </span>
             </button>
 

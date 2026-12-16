@@ -17,7 +17,7 @@ import { useAutoCenterActiveChip, useInnerTabSwipe } from '../hooks/useMobileSwi
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
-import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, CompetitionRegistrationRules } from '../types/fmSave';
@@ -86,6 +86,7 @@ interface TacticalWarRoomProps {
   activeSuspensions?: ActiveSuspensionRecord[];
   competitionRules?: CompetitionRegistrationRules | null;
   hydratedFmSave?: HydratedSaveState | null;
+  importCoverage?: ImportCoverage;
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
   customSlotsByShape?: PersistedCustomSlotsByShape;
@@ -126,6 +127,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   activeSuspensions = EMPTY_SUSPENSIONS,
   competitionRules = null,
   hydratedFmSave = null,
+  importCoverage,
   activeShape: controlledShape,
   customSlots: controlledCustomSlots,
   customSlotsByShape: controlledCustomSlotsByShape,
@@ -812,6 +814,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                   players={scopedPlayers}
                   activeSlots={effectiveSolvedSlots}
                   hydratedFmSave={hydratedFmSave}
+                  importCoverage={importCoverage}
                   activeSuspensions={combinedSuspensions}
                   clubName={clubName}
                   onRequestImport={onRequestImport}

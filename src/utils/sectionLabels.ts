@@ -7,6 +7,19 @@
 
 import { defaultPanelForTab } from './navigationUrl';
 
+export const FM_IMPORT_ACCEPT = '.fm,image/*,.csv,.html,.htm,.rtf,.txt';
+
+export type ImportCoverage = 'none' | 'squad_view' | 'full_save';
+
+export function resolveImportCoverage(options: {
+  hasHydratedFmSave: boolean;
+  playerCount: number;
+}): ImportCoverage {
+  if (options.hasHydratedFmSave) return 'full_save';
+  if (options.playerCount > 0) return 'squad_view';
+  return 'none';
+}
+
 export const CANONICAL_LABELS = {
   hub: 'Hub',
   tactics: 'Tactics',

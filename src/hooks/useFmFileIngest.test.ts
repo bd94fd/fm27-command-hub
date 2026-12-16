@@ -7,6 +7,11 @@ import {
   type FmFileIngestOptions,
 } from './useFmFileIngest.ts';
 import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog.ts';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus.ts';
 
 /**
  * The intake reacts to what the user drops before it decodes anything, so the
@@ -68,7 +73,7 @@ test('a file the app cannot read is named in the message instead of being ignore
 
   assert.equal(
     captured.errors.filter((entry) => entry !== null).at(-1),
-    'Unsupported file "notes.pdf". Drop a .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot image.',
+    'Unsupported file "notes.pdf". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.',
   );
   assert.equal(captured.offline.at(-1), null);
 });
@@ -107,12 +112,24 @@ test('R223: structured view export enriches FM_EXPORT badge and forwards club, d
     }),
   );
 
-  await ingest([csvFile]);
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  try {
+    await ingest([csvFile]);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
 
   assert.equal(captured.errors.filter(Boolean).length, 0);
   assert.equal(attached.length, 1);
   assert.equal(attached[0].kind, 'FM_EXPORT');
   assert.equal(attached[0].badgeLabel, 'squad-view.csv (2 players · 4/47 attrs · wages synced)');
+  assert.equal(feedbackMessages.length, 1);
+  assert.equal(feedbackMessages[0].tone, 'success');
+  assert.match(feedbackMessages[0].text, /2 players/);
+  assert.match(feedbackMessages[0].text, /4\/47 attrs/);
+  assert.match(feedbackMessages[0].text, /wages synced/);
   assert.deepEqual(metaUpdates, [
     {
       clubName: 'KVV Zelzate',
@@ -120,6 +137,50 @@ test('R223: structured view export enriches FM_EXPORT badge and forwards club, d
       weeklyWageTotal: 2200,
     },
   ]);
+});
+
+test('R239: zero-player structured export reports missing columns, emits error toast, and marks attachment chip as warning', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const attached: Array<{ badgeLabel: string; kind: string; isWarning?: boolean }> = [];
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+
+  const invalidCsv = new File(
+    ['Club,Date,Competition\nKVV Zelzate,12/10/2027,League'],
+    'squad-export.csv',
+    { type: 'text/csv' },
+  );
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      setAttachedFmFiles: (updater) => {
+        const next = typeof updater === 'function' ? updater([]) : updater;
+        for (const item of next) {
+          attached.push({
+            badgeLabel: item.badgeLabel,
+            kind: item.kind,
+            isWarning: item.isWarning,
+          });
+        }
+      },
+    }),
+  );
+
+  try {
+    await ingest([invalidCsv]);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+
+  const errorText = captured.errors.filter(Boolean).at(-1) ?? '';
+  assert.match(errorText, /Missing required columns: Player Name/);
+  assert.match(errorText, /Detected headers: Club, Date, Competition/);
+  assert.equal(feedbackMessages.length, 1);
+  assert.equal(feedbackMessages[0].tone, 'error');
+  assert.equal(attached.length, 1);
+  assert.equal(attached[0].isWarning, true);
+  assert.equal(attached[0].badgeLabel, 'squad-export.csv · 0 players imported');
 });
 
 test('an empty drop changes nothing', async () => {

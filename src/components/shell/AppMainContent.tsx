@@ -40,6 +40,7 @@ import type {
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
+import { resolveImportCoverage } from '../../utils/sectionLabels';
 import { MISSING_VALUE, resolveCurrencySymbol } from '../../utils/formatting';
 import type { ClubFinancialInput, ClubLeagueContextInput } from '../../utils/transferAudit';
 
@@ -311,6 +312,11 @@ export function AppMainContent(props: AppMainContentProps) {
     onRemovePlayersFromShortlist,
   } = props;
 
+  const importCoverage = resolveImportCoverage({
+    hasHydratedFmSave: Boolean(hydratedFmSave),
+    playerCount: players.length,
+  });
+
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
   const needsSyncMount =
     activeTab === 'sync' || Boolean(pendingAnalystPrompt) || Boolean(externalFmFile);
@@ -545,6 +551,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 activeSuspensions={hydratedFmSave?.activeSuspensions}
                 competitionRules={hydratedFmSave?.competitionRules ?? null}
                 hydratedFmSave={hydratedFmSave}
+                importCoverage={importCoverage}
                 activeShape={activeShape}
                 customSlots={customSlots}
                 customSlotsByShape={customSlotsByShape}
@@ -668,6 +675,7 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={() => onSelectTab('sync')}
+                importCoverage={importCoverage}
                 staff={staff}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
                 saveDate={saveDate}
@@ -686,6 +694,7 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
+                importCoverage={importCoverage}
                 matches={matches}
                 onUpdateMatch={onUpdateMatch}
                 onDeleteMatch={onDeleteMatch}

@@ -118,3 +118,21 @@ test('R189: AutoSyncWorkspace bounds mobile chat to 100dvh flex column with coll
   assert.match(workspace, /data-mobile-onboarding-banner="true"/);
   assert.match(workspace, /aria-controls="mobile-onboarding-details"/);
 });
+
+test('R239: mobile onboarding banner stacks vertically without truncating copy and header picker unifies .fm and squad views', () => {
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  const bannerMatch = workspace.match(
+    /data-mobile-onboarding-banner="true"[\s\S]*?<\/div>\s*\)\}\s*<div\s+id="mobile-onboarding-details"/,
+  );
+  assert.ok(bannerMatch, 'Expected mobile onboarding banner block in AutoSyncWorkspace.tsx');
+  const bannerSrc = bannerMatch[0];
+  assert.match(bannerSrc, /flex flex-col gap-2/);
+  assert.match(bannerSrc, /flex flex-wrap items-center gap-2/);
+  assert.match(bannerSrc, /min-h-\[44px\]/);
+  assert.doesNotMatch(bannerSrc, /\btruncate\b/);
+  assert.doesNotMatch(bannerSrc, /Ctrl\+P/i);
+
+  const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
+  assert.match(headerSrc, /id="header-quick-fm-upload"[\s\S]{0,200}accept=\{FM_IMPORT_ACCEPT\}/);
+  assert.match(headerSrc, /Import \.fm save or squad view/);
+});

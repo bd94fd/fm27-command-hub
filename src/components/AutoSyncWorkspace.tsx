@@ -26,6 +26,7 @@ import {
   type HubPanel,
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
+import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import { HubOnboardingCard } from './analyst/HubOnboardingCard';
 import { FIRST_TASKS } from '../utils/onboardingCopy';
 import { IconButton } from './IconButton';
@@ -463,11 +464,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     warnBeforeUnload: Boolean(fmDecodeStage),
   });
 
-  const hasLoadedSave = players.length > 0 || Boolean(hydratedFmSave);
+  const hasHydratedFmSave = Boolean(hydratedFmSave);
+  const hasLoadedSave = players.length > 0 || hasHydratedFmSave;
+  const importCoverage = resolveImportCoverage({
+    hasHydratedFmSave,
+    playerCount: players.length,
+  });
 
   // Defer heavy tacticalAnalystContext pre-flight diagnostics off the cold-start paint
   useEffect(() => {
-    if (!hasLoadedSave) {
+    if (!hasLoadedSave || !hasHydratedFmSave) {
       setLivePreFlightValidation(null);
       return;
     }
@@ -523,6 +529,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [
+    hasHydratedFmSave,
     hasLoadedSave,
     isActive,
     isMobileHomeOpen,
@@ -1069,7 +1076,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const hasTimingOrNotes = Object.keys(lastStepTimingsMs).length > 0 || cleanedNotes.length > 0;
   const isFmImportInProgress = Boolean(fmDecodeStage);
   const activePreFlightValidation =
-    hasLoadedSave && !isFmImportInProgress
+    hasLoadedSave && !isFmImportInProgress && hasHydratedFmSave
       ? (preFlightDispatchValidation ?? livePreFlightValidation)
       : null;
 
@@ -1104,6 +1111,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     isImportInProgress: isFmImportInProgress,
     dismissedSignature: dismissedPreFlightSignature,
     currentSignature: preFlightSignature,
+    hasHydratedFmSave,
   });
   const hasPreFlightFailure = Boolean(
     activePreFlightValidation && !activePreFlightValidation.valid,
@@ -1182,26 +1190,26 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           {mobileHubView === 'chat' && (
             <div
               data-mobile-onboarding-banner="true"
-              className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-2.5 py-2 flex items-center justify-between gap-2"
+              className="md:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 space-y-1">
                 <SectionHeading
                   level={ownsPrimaryHeading && isMobileMd ? 1 : 2}
                   scale="page"
-                  className="text-white truncate"
+                  className="text-white"
                 >
                   Import .fm save or view
                 </SectionHeading>
-                <p className="text-xs text-slate-300 truncate">
-                  .fm saves or Ctrl+P views (.html, .rtf, .csv)
+                <p className="text-xs text-slate-300 leading-snug">
+                  .fm saves or exported squad views (.html, .rtf, .csv)
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleWelcomeImportClick}
                   aria-label="Import .fm save or squad view"
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   <span>Import .fm / View</span>
@@ -1214,11 +1222,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   aria-label={
                     mobileOnboardingExpanded ? 'Hide save import guide' : 'Show save import guide'
                   }
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
-                  <span className="hidden min-[360px]:inline">
-                    {mobileOnboardingExpanded ? 'Hide' : 'Guide'}
-                  </span>
+                  <span>{mobileOnboardingExpanded ? 'Hide' : 'Guide'}</span>
                   {mobileOnboardingExpanded ? (
                     <ChevronUp aria-hidden="true" className="w-4 h-4 shrink-0" />
                   ) : (
@@ -1871,6 +1877,33 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     </button>
                   );
                 }
+                if (
+                  attachedFmFiles.some(
+                    (item) =>
+                      item.isWarning ||
+                      (item.kind === 'FM_EXPORT' &&
+                        (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
+                  )
+                ) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOnboardingExpanded(true);
+                        const guideEl = document.getElementById(
+                          'squad-view-export-guide',
+                        ) as HTMLDetailsElement | null;
+                        if (guideEl) {
+                          guideEl.open = true;
+                          guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                      }}
+                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      View export guide
+                    </button>
+                  );
+                }
                 return undefined;
               })()}
               onDismiss={() => {
@@ -1884,21 +1917,39 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
           {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {attachedFmFiles.map((fmFile) => (
-                <div
-                  key={fmFile.id}
-                  className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
-                >
-                  <span>{fmFile.badgeLabel}</span>
-                  <IconButton
-                    aria-label={`Remove ${fmFile.name}`}
-                    onClick={() => handleRemoveFmFile(fmFile.id)}
-                    className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+              {attachedFmFiles.map((fmFile) => {
+                const isWarningChip =
+                  Boolean(fmFile.isWarning) ||
+                  (fmFile.kind === 'FM_EXPORT' &&
+                    (fmFile.parsedExport?.parsedPlayers.length ?? 0) === 0);
+                return (
+                  <div
+                    key={fmFile.id}
+                    data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
+                    className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${
+                      isWarningChip
+                        ? STATUS_TONE_CLASSES.warning.badge
+                        : STATUS_TONE_CLASSES.positive.badge
+                    }`}
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </IconButton>
-                </div>
-              ))}
+                    {isWarningChip && (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{fmFile.badgeLabel}</span>
+                    <IconButton
+                      aria-label={`Remove ${fmFile.name}`}
+                      onClick={() => handleRemoveFmFile(fmFile.id)}
+                      className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
+                        isWarningChip
+                          ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
+                          : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                );
+              })}
               {uploadedImages.map((img, index) => (
                 <div
                   key={index}
@@ -2014,8 +2065,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 Club Finances &amp; Board Governance
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Import a `.fm` save file to inspect wage compliance, runway projections, sponsorship
-                deals, and board objectives.
+                {importCoverage === 'squad_view'
+                  ? 'Your squad view is loaded, but wage compliance, runway projections, sponsorship deals, and board objectives require a full .fm save.'
+                  : 'Import a .fm save file to inspect wage compliance, runway projections, sponsorship deals, and board objectives.'}
               </p>
             </div>
           ) : null}
@@ -2065,8 +2117,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 {CANONICAL_LABELS.diagnostics} &amp; Compatibility
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Import a `.fm` save file to inspect decoded coverage, patch compatibility, and
-                layout health.
+                {importCoverage === 'squad_view'
+                  ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and layout health require a full .fm save.'
+                  : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and layout health.'}
               </p>
             </div>
           )}

@@ -66,6 +66,7 @@ export interface AttachedFmFile {
   parsedExport?: ParsedFmExportResult;
   initialMergeResult?: SquadMergeResult;
   hydratedSave?: HydratedSaveState;
+  isWarning?: boolean;
 }
 
 export interface AnalystDispatchParams {

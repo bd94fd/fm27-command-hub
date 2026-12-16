@@ -200,6 +200,29 @@ test('shouldShowPreFlightWarningBanner suppresses re-import warning while import
     false,
   );
 
+  // R239: squad-view-only state (hasHydratedFmSave: false) suppresses .fm extraction warnings
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: false },
+      isImportInProgress: false,
+      dismissedSignature: null,
+      currentSignature: 'nextOpponent:2027-08-31:25',
+      hasHydratedFmSave: false,
+    }),
+    false,
+  );
+  // Genuinely incomplete hydrated .fm save (hasHydratedFmSave: true) still shows the warning
+  assert.equal(
+    shouldShowPreFlightWarningBanner({
+      validation: { valid: false },
+      isImportInProgress: false,
+      dismissedSignature: null,
+      currentSignature: 'nextOpponent:2027-08-31:25',
+      hasHydratedFmSave: true,
+    }),
+    true,
+  );
+
   // Ensure AutoSyncWorkspace wires fmDecodeStage into activePreFlightValidation & banner guard
   const workspace = fs.readFileSync(
     path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
