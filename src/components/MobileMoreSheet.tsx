@@ -51,6 +51,8 @@ import type { ActiveTab } from '../hooks/useAppNavigation';
 import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
+import { hasPrivacyOptOutSignal } from '../utils/usageSignals';
 
 interface MobileMoreSheetProps {
   isOpen: boolean;
@@ -280,6 +282,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       storageQuotaBytes,
     ],
   );
+
+  const browserPrivacyOptOut = hasPrivacyOptOutSignal();
+  const effectiveUsageSignalsEnabled = !browserPrivacyOptOut && usageSignalsEnabled;
 
   if (!isOpen) return null;
 
@@ -606,6 +611,73 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               </div>
             </button>
 
+            {/* Always-visible Privacy & usage signals row so mobile users never hunt inside collapsed storage details */}
+            <div className="px-3.5 py-2.5 border-t border-slate-800/80 space-y-1.5">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={effectiveUsageSignalsEnabled}
+                aria-describedby="usage-signals-note"
+                disabled={browserPrivacyOptOut}
+                onClick={onToggleUsageSignals}
+                className={`w-full min-h-[44px] flex items-center justify-between gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                  browserPrivacyOptOut ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <span>{PRIVACY_COPY.usageSignalsLabel}</span>
+                      <span
+                        className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-2xs font-semibold border ${
+                          browserPrivacyOptOut
+                            ? 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                            : effectiveUsageSignalsEnabled
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : 'bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        {browserPrivacyOptOut
+                          ? 'Paused (DNT/GPC)'
+                          : effectiveUsageSignalsEnabled
+                            ? 'On'
+                            : 'Off'}
+                      </span>
+                    </span>
+                    <span className="block text-2xs text-slate-400">
+                      {PRIVACY_COPY.usageSignalsSubline}
+                    </span>
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                    effectiveUsageSignalsEnabled
+                      ? 'bg-emerald-500/80 border-emerald-400/70'
+                      : 'bg-slate-700 border-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      effectiveUsageSignalsEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
+              <p id="usage-signals-note" className="type-body text-slate-400 leading-snug">
+                <span className="font-semibold text-slate-200">{PRIVACY_COPY.sentLabel}</span>{' '}
+                {PRIVACY_COPY.sentSummary}{' '}
+                <span className="font-semibold text-slate-200">{PRIVACY_COPY.neverSentLabel}</span>{' '}
+                {PRIVACY_COPY.neverSentSummary}
+              </p>
+              {browserPrivacyOptOut && (
+                <p className="type-body text-amber-200 leading-snug">
+                  {PRIVACY_COPY.browserOptOutActiveNote}
+                </p>
+              )}
+            </div>
+
             {storageDetailsOpen && (
               <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
                 <p className="type-body text-slate-300 leading-snug">{cacheSummary.subline}</p>
@@ -624,50 +696,6 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   </div>
                 </div>
                 <p className="type-body text-slate-400 leading-snug">{cacheSummary.offlineNote}</p>
-
-                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={usageSignalsEnabled}
-                    aria-describedby="usage-signals-note"
-                    onClick={onToggleUsageSignals}
-                    className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <ShieldCheck
-                        aria-hidden="true"
-                        className="w-4 h-4 text-emerald-400 shrink-0"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-white">
-                          Usage signals
-                        </span>
-                        <span className="block text-2xs text-slate-400">
-                          Tab and feature names only
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors ${
-                        usageSignalsEnabled
-                          ? 'bg-emerald-500/80 border-emerald-400/70'
-                          : 'bg-slate-700 border-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                          usageSignalsEnabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </span>
-                  </button>
-                  <p id="usage-signals-note" className="type-body text-slate-400 leading-snug">
-                    Only section and feature names, an app version and a time. Never save files,
-                    club or player names, prompts or a device ID.
-                  </p>
-                </div>
 
                 {onToggleDeveloperDiagnostics && (
                   <div className="pt-2 border-t border-slate-800/80 space-y-1.5">

@@ -745,6 +745,7 @@ export default function App() {
             isExportingBackup={isExporting}
             isImportingBackup={isImporting}
             isClearingMemory={isClearing}
+            usageSignalsEnabled={usageSignalsEnabled}
             quickFmInputRef={quickFmFileInputRef}
             backupInputRef={backupFileInputRef}
             onSelectTab={handleSelectTab}
@@ -752,6 +753,7 @@ export default function App() {
             onOpenMobileSection={handleOpenMobileSection}
             onRevealHeader={revealHeader}
             onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
+            onToggleUsageSignals={handleToggleUsageSignals}
             onQuickSync={handleMobileQuickSyncClick}
             onQuickFmPicked={handleQuickFmFilePicked}
             onImportBackup={handleImportBackup}

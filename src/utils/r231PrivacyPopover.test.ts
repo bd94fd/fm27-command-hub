@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AppHeader } from '../components/shell/AppHeader.tsx';
+import { MobileMoreSheet } from '../components/MobileMoreSheet.tsx';
+import {
+  attachPopoverFocusManagement,
+  type PopoverElementLike,
+  type PopoverKeyEventLike,
+} from '../hooks/usePopoverDialog.ts';
+import { PRIVACY_COPY } from './privacyCopy.ts';
+
+const ROOT = process.cwd();
+const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+
+function renderHeader(hasData: boolean, usageSignalsEnabled = true): string {
+  return renderToStaticMarkup(
+    React.createElement(AppHeader, {
+      clubName: 'Arsenal FC',
+      activeTab: 'sync',
+      mobileHomeOpen: false,
+      hubPanel: 'analyst',
+      squadCount: hasData ? 25 : 0,
+      matchCount: hasData ? 12 : 0,
+      staffCount: hasData ? 10 : 0,
+      hasData,
+      isMenuOpen: false,
+      backgroundSync: null,
+      confirmResetPending: false,
+      usageSignalsEnabled,
+      quickFmInputRef: { current: null },
+      backupInputRef: { current: null },
+      onSelectTab: () => {},
+      onOpenHome: () => {},
+      onOpenMobileSection: () => {},
+      onToggleMenu: () => {},
+      onToggleUsageSignals: () => {},
+      onQuickSync: () => {},
+      onQuickFmPicked: () => {},
+      onImportBackup: () => {},
+      onOpenSearch: () => {},
+      onOpenKnowledgeBase: () => {},
+      onOpenShare: () => {},
+      onExportBackup: () => {},
+      onResetMemory: () => {},
+    }),
+  );
+}
+
+test('R231: desktop AppHeader renders persistent Privacy button in both empty and populated states without importing lazy Shield icon', () => {
+  for (const hasData of [false, true]) {
+    const html = renderHeader(hasData);
+    assert.match(
+      html,
+      /aria-label="Privacy &amp; usage signals"/,
+      `Expected Privacy trigger button when hasData=${String(hasData)}`,
+    );
+    assert.match(html, /aria-haspopup="dialog"/);
+    assert.match(html, />Privacy</);
+  }
+
+  const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
+  assert.doesNotMatch(
+    headerSrc,
+    /\bShield\b/,
+    'AppHeader must use an inline SVG instead of importing lazy-only Shield from lucide-react',
+  );
+  assert.match(headerSrc, /trapFocus:\s*true/);
+  assert.match(headerSrc, /id="desktop-privacy-popover"/);
+  assert.match(headerSrc, /PRIVACY_COPY\.sentSummary/);
+  assert.match(headerSrc, /PRIVACY_COPY\.neverSentSummary/);
+});
+
+test('R231: privacy disclosure copy is centralized and shared across AppHeader, MobileMoreSheet, and CommandPaletteModal', () => {
+  const headerSrc = readSrc('src/components/shell/AppHeader.tsx');
+  const mobileSrc = readSrc('src/components/MobileMoreSheet.tsx');
+  const paletteSrc = readSrc('src/components/CommandPaletteModal.tsx');
+  const docsSrc = readSrc('docs/privacy-usage-signals.md');
+
+  for (const src of [headerSrc, mobileSrc, paletteSrc]) {
+    assert.match(src, /PRIVACY_COPY/);
+    assert.match(src, /hasPrivacyOptOutSignal/);
+  }
+
+  assert.match(docsSrc, /persistence: 'memory'/);
+  assert.match(docsSrc, /person_profiles: 'never'/);
+  assert.match(docsSrc, /disable_session_recording: true/);
+  assert.match(docsSrc, /isUsageSignalsEnabled\(\)/);
+  assert.match(docsSrc, /Privacy\*\* button in the top header/);
+});
+
+test('R231: MobileMoreSheet surfaces Usage signals status and switch visibly even while storage details are collapsed', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(MobileMoreSheet, {
+      isOpen: true,
+      onClose: () => {},
+      activeTab: 'sync',
+      onSelectSecondaryTab: () => {},
+      onOpenMobileSection: () => {},
+      onOpenKnowledgeBase: () => {},
+      clubName: 'Arsenal FC',
+      saveDate: '14/03/2027',
+      playersCount: 25,
+      matchesCount: 12,
+      staffCount: 10,
+      hasLoadedSave: true,
+      hasBackupableData: true,
+      isOnline: true,
+      isRestoredFromMemory: false,
+      isInstalled: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      updateAvailable: false,
+      usageSignalsEnabled: true,
+      onToggleUsageSignals: () => {},
+      onPromptInstall: () => {},
+      onApplyUpdate: () => {},
+      onCheckForUpdate: () => {},
+      onExportBackup: () => {},
+      onOpenShare: () => {},
+      onRequestRestore: () => {},
+      confirmResetPending: false,
+      onResetMemory: () => {},
+    }),
+  );
+
+  assert.match(html, /role="switch"/);
+  assert.match(html, /Usage signals/);
+  assert.match(html, />On</);
+  assert.ok(html.includes(PRIVACY_COPY.sentSummary));
+  assert.ok(html.includes(PRIVACY_COPY.neverSentSummary));
+});
+
+test('R231: attachPopoverFocusManagement traps Tab on desktop popovers when trapFocus is true without locking body scroll', () => {
+  let focused: string | null = null;
+  let closed = false;
+  const keydownListeners: Array<(event: PopoverKeyEventLike) => void> = [];
+
+  const firstButton = {
+    focus: () => {
+      focused = 'first';
+    },
+    getClientRects: () => [{}],
+  };
+  const secondButton = {
+    focus: () => {
+      focused = 'second';
+    },
+    getClientRects: () => [{}],
+  };
+  const trigger: PopoverElementLike = {
+    contains: () => false,
+    focus: () => {
+      focused = 'trigger';
+    },
+    querySelectorAll: <E extends Element = Element>() => [] as unknown as NodeListOf<E>,
+    getClientRects: () => [{}],
+  };
+  const panel: PopoverElementLike = {
+    contains: (node: Node | null) =>
+      node === (firstButton as unknown as Node) || node === (secondButton as unknown as Node),
+    focus: () => {
+      focused = 'panel';
+    },
+    querySelectorAll: <E extends Element = Element>() =>
+      [firstButton, secondButton] as unknown as NodeListOf<E>,
+  };
+
+  const body = { style: { overflow: '' } } as unknown as HTMLElement;
+  const doc = {
+    activeElement: secondButton as unknown as EventTarget,
+    body,
+    contains: () => true,
+    querySelector: () => null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  const win = {
+    addEventListener: (type: 'keydown', listener: (event: PopoverKeyEventLike) => void) => {
+      if (type === 'keydown') keydownListeners.push(listener);
+    },
+    removeEventListener: () => {},
+  };
+
+  const cleanup = attachPopoverFocusManagement({
+    isNarrow: false,
+    trapFocus: true,
+    autoFocus: true,
+    getPanel: () => panel,
+    getTrigger: () => trigger,
+    onClose: () => {
+      closed = true;
+    },
+    win,
+    doc,
+  });
+
+  assert.equal(focused, 'first');
+  assert.equal(body.style.overflow, '', 'Desktop popover with trapFocus must not lock body scroll');
+
+  // Pressing Tab from last focusable element wraps back to first
+  let tabPrevented = false;
+  for (const listener of keydownListeners) {
+    listener({
+      key: 'Tab',
+      shiftKey: false,
+      preventDefault: () => {
+        tabPrevented = true;
+      },
+      stopPropagation: () => {},
+    });
+  }
+  assert.equal(tabPrevented, true);
+  assert.equal(focused, 'first');
+
+  // Pressing Escape closes the popover and cleanup restores focus to trigger
+  let escPrevented = false;
+  for (const listener of keydownListeners) {
+    listener({
+      key: 'Escape',
+      shiftKey: false,
+      preventDefault: () => {
+        escPrevented = true;
+      },
+      stopPropagation: () => {},
+    });
+  }
+  assert.equal(escPrevented, true);
+  assert.equal(closed, true);
+
+  cleanup();
+  assert.equal(focused, 'trigger');
+});

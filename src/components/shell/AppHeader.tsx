@@ -27,6 +27,8 @@ import {
   resolveActiveMobileSectionId,
 } from '../../utils/mobileSwipeNav';
 import { CANONICAL_LABELS, TAB_LABELS } from '../../utils/sectionLabels';
+import { PRIVACY_COPY } from '../../utils/privacyCopy';
+import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 
 interface AppHeaderProps {
   clubName: string;
@@ -44,6 +46,7 @@ interface AppHeaderProps {
   isExportingBackup?: boolean;
   isImportingBackup?: boolean;
   isClearingMemory?: boolean;
+  usageSignalsEnabled?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
@@ -51,6 +54,7 @@ interface AppHeaderProps {
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel | TacticsPanel) => void;
   onRevealHeader?: () => void;
   onToggleMenu: () => void;
+  onToggleUsageSignals?: () => void;
   onQuickSync: () => void;
   onQuickFmPicked: React.ChangeEventHandler<HTMLInputElement>;
   onImportBackup: React.ChangeEventHandler<HTMLInputElement>;
@@ -81,6 +85,7 @@ export function AppHeader({
   isExportingBackup = false,
   isImportingBackup = false,
   isClearingMemory = false,
+  usageSignalsEnabled,
   quickFmInputRef,
   backupInputRef,
   onSelectTab,
@@ -88,6 +93,7 @@ export function AppHeader({
   onOpenMobileSection,
   onRevealHeader,
   onToggleMenu,
+  onToggleUsageSignals,
   onQuickSync,
   onQuickFmPicked,
   onImportBackup,
@@ -104,6 +110,16 @@ export function AppHeader({
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const overflowOpenRef = useRef(overflowOpen);
   overflowOpenRef.current = overflowOpen;
+
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const privacyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const privacyPopoverRef = useRef<HTMLDivElement | null>(null);
+  const privacyOpenRef = useRef(privacyOpen);
+  privacyOpenRef.current = privacyOpen;
+
+  const browserPrivacyOptOut = hasPrivacyOptOutSignal();
+  const effectiveUsageSignalsEnabled =
+    !browserPrivacyOptOut && (usageSignalsEnabled ?? isUsageSignalsEnabled());
 
   useEffect(() => {
     if (!hasData && overflowOpen) {
@@ -133,6 +149,30 @@ export function AppHeader({
       cleanup?.();
     };
   }, [overflowOpen]);
+
+  useEffect(() => {
+    if (!privacyOpen) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+
+    void import('../../hooks/usePopoverDialog').then(({ attachPopoverFocusManagement }) => {
+      if (cancelled) return;
+      cleanup = attachPopoverFocusManagement({
+        isNarrow: false,
+        trapFocus: true,
+        autoFocus: true,
+        getPanel: () => privacyPopoverRef.current,
+        getTrigger: () => privacyTriggerRef.current,
+        onClose: () => setPrivacyOpen(false),
+        shouldRestoreOnCleanup: () => !privacyOpenRef.current,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [privacyOpen]);
 
   const mobileNavItems = MOBILE_PRIMARY_SECTION_ORDER.map((id) => {
     const dest = MOBILE_SECTION_DESTINATIONS[id];
@@ -375,7 +415,10 @@ export function AppHeader({
                 <button
                   ref={overflowTriggerRef}
                   type="button"
-                  onClick={() => setOverflowOpen((prev) => !prev)}
+                  onClick={() => {
+                    setPrivacyOpen(false);
+                    setOverflowOpen((prev) => !prev);
+                  }}
                   aria-label="More actions"
                   title="More actions: Share, Backup, Restore, Reset"
                   aria-haspopup="menu"
@@ -540,6 +583,147 @@ export function AppHeader({
                 )}
               </div>
             )}
+
+            {/* Persistent desktop Privacy button & popover (both empty and populated states) */}
+            <div className="relative hidden desktop-shell:block">
+              <button
+                ref={privacyTriggerRef}
+                type="button"
+                onClick={() => {
+                  setOverflowOpen(false);
+                  setPrivacyOpen((prev) => !prev);
+                }}
+                aria-label={PRIVACY_COPY.title}
+                title={PRIVACY_COPY.title}
+                aria-haspopup="dialog"
+                aria-expanded={privacyOpen}
+                aria-controls={privacyOpen ? 'desktop-privacy-popover' : undefined}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  privacyOpen
+                    ? 'bg-slate-200 dark:bg-slate-800 border-emerald-500/50 text-slate-900 dark:text-white ring-1 ring-emerald-500/20'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Privacy</span>
+              </button>
+
+              {privacyOpen && (
+                <div
+                  ref={privacyPopoverRef}
+                  id="desktop-privacy-popover"
+                  role="dialog"
+                  aria-label={PRIVACY_COPY.title}
+                  tabIndex={-1}
+                  className="absolute right-0 top-full mt-2 w-84 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-black/20 dark:shadow-black/60 p-4 z-50 text-left"
+                >
+                  <div className="flex items-center gap-2 mb-3">
+                    <svg
+                      aria-hidden="true"
+                      className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
+                      {PRIVACY_COPY.title}
+                    </h2>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 py-1">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                        {PRIVACY_COPY.usageSignalsLabel}
+                      </div>
+                      <div className="text-xs text-slate-600 dark:text-slate-400 leading-snug mt-0.5">
+                        {PRIVACY_COPY.usageSignalsSubline}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={effectiveUsageSignalsEnabled}
+                      aria-label={PRIVACY_COPY.usageSignalsLabel}
+                      aria-describedby="desktop-privacy-summary"
+                      disabled={browserPrivacyOptOut || !onToggleUsageSignals}
+                      onClick={() => onToggleUsageSignals?.()}
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                        browserPrivacyOptOut || !onToggleUsageSignals
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'cursor-pointer'
+                      } ${
+                        effectiveUsageSignalsEnabled
+                          ? 'bg-emerald-500'
+                          : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
+                          effectiveUsageSignalsEnabled
+                            ? 'translate-x-5 bg-slate-950'
+                            : 'translate-x-0 bg-white dark:bg-slate-200'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {browserPrivacyOptOut && (
+                    <p
+                      role="status"
+                      className="mt-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200 leading-snug"
+                    >
+                      {PRIVACY_COPY.browserOptOutActiveNote}
+                    </p>
+                  )}
+
+                  <div
+                    role="separator"
+                    className="my-3 border-t border-slate-200 dark:border-slate-800"
+                  />
+
+                  <div
+                    id="desktop-privacy-summary"
+                    className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
+                  >
+                    <p>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {PRIVACY_COPY.sentLabel}
+                      </span>{' '}
+                      {PRIVACY_COPY.sentSummary}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {PRIVACY_COPY.neverSentLabel}
+                      </span>{' '}
+                      {PRIVACY_COPY.neverSentSummary}
+                    </p>
+                  </div>
+
+                  {!browserPrivacyOptOut && (
+                    <p className="mt-3 text-xs leading-snug text-slate-500 dark:text-slate-400">
+                      {PRIVACY_COPY.browserOptOutPassiveNote}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
