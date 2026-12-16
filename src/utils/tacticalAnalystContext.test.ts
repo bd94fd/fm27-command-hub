@@ -1909,3 +1909,91 @@ test('board/executive staff never lead training and partial staff payroll is lab
   );
   assert.ok(!leads?.includes('Elite Chair'), 'board staff must never lead a training unit');
 });
+
+test('R256: computeCompetitiveSummary returns zero for an empty target season and ignores non-finite xG/possession', async () => {
+  const { computeCompetitiveSummary } = await import('./competitiveSummary.ts');
+
+  const priorSeasonMatches: MatchLogEntry[] = [
+    {
+      ...sampleMatches[0],
+      id: 'prev-1',
+      date: '14/03/2027',
+      competition: '1e Nationale VV',
+      result: 'W',
+      xGFor: 2.1,
+      xGAgainst: 0.8,
+      possession: 58,
+    },
+    {
+      ...sampleMatches[0],
+      id: 'prev-2',
+      date: '21/03/2027',
+      competition: '1e Nationale VV',
+      result: 'D',
+      xGFor: 1.4,
+      xGAgainst: 1.2,
+      possession: 50,
+    },
+  ];
+
+  // Explicit new season label with zero fixtures must not fall back to 2026/27
+  const newSeasonByLabel = computeCompetitiveSummary(priorSeasonMatches, '2027/28');
+  assert.equal(newSeasonByLabel.played, 0);
+  assert.equal(newSeasonByLabel.points, 0);
+  assert.equal(newSeasonByLabel.totalXgFor, 0);
+  assert.equal(newSeasonByLabel.totalXgAgainst, 0);
+  assert.equal(newSeasonByLabel.xgDiff, 0);
+  assert.equal(newSeasonByLabel.avgPossession, 0);
+
+  // Save date inside 2027/28 must also return zero played matches
+  const newSeasonByDate = computeCompetitiveSummary(priorSeasonMatches, '15/08/2027');
+  assert.equal(newSeasonByDate.played, 0);
+  assert.equal(newSeasonByDate.points, 0);
+  assert.equal(newSeasonByDate.totalXgFor, 0);
+
+  // 'ALL', '--', and omitted seasonOrSaveDate still aggregate all matches
+  assert.equal(computeCompetitiveSummary(priorSeasonMatches, 'ALL').played, 2);
+  assert.equal(computeCompetitiveSummary(priorSeasonMatches, '--').played, 2);
+  assert.equal(computeCompetitiveSummary(priorSeasonMatches).played, 2);
+
+  // Non-finite xG and possession values are excluded instead of poisoning totals to NaN
+  const withNonFinite: MatchLogEntry[] = [
+    {
+      ...sampleMatches[0],
+      id: 'nf-ok',
+      date: '15/09/2027',
+      competition: '1e Nationale VV',
+      result: 'W',
+      xGFor: 1.75,
+      xGAgainst: 0.65,
+      possession: 56,
+    },
+    {
+      ...sampleMatches[0],
+      id: 'nf-bad-xg',
+      date: '22/09/2027',
+      competition: '1e Nationale VV',
+      result: 'L',
+      xGFor: Number.NaN,
+      xGAgainst: 1.4,
+      possession: Number.NaN,
+    },
+    {
+      ...sampleMatches[0],
+      id: 'nf-inf',
+      date: '29/09/2027',
+      competition: '1e Nationale VV',
+      result: 'D',
+      xGFor: 1.1,
+      xGAgainst: Number.POSITIVE_INFINITY,
+      possession: Number.NEGATIVE_INFINITY,
+    },
+  ];
+  const guarded = computeCompetitiveSummary(withNonFinite, '2027/28');
+  assert.equal(guarded.played, 3);
+  assert.equal(guarded.xgMatchesCount, 1);
+  assert.equal(guarded.totalXgFor, 1.75);
+  assert.equal(guarded.totalXgAgainst, 0.65);
+  assert.equal(guarded.xgDiff, 1.1);
+  assert.equal(guarded.avgPossession, 56);
+});

@@ -4,6 +4,7 @@
  */
 
 import { MatchLogEntry } from '../types/fm27';
+import { parseScoreGoals } from './matchScopeHelpers';
 
 export interface MatchMomentumSummary {
   matchesAnalysed: number;
@@ -33,13 +34,6 @@ export interface SeasonChronicleEntry {
   longestUnbeatenRun: number;
   biggestWin: string | null;
   cupMatches: number;
-}
-
-function parseScore(score: string): [number, number] {
-  const parts = (score || '0 - 0').split('-').map((s) => Number(s.trim()));
-  const gf = Number.isFinite(parts[0]) ? parts[0] : 0;
-  const ga = Number.isFinite(parts[1]) ? parts[1] : 0;
-  return [gf, ga];
 }
 
 function extractSeasonLabel(dateStr: string): string {
@@ -91,7 +85,7 @@ export function buildMatchMomentumSummary(matches: MatchLogEntry[]): MatchMoment
   let matchesWithXg = 0;
 
   for (const m of matches) {
-    const [gf, ga] = parseScore(m.score);
+    const [gf, ga] = parseScoreGoals(m.score);
     goalsFor += gf;
     goalsAgainst += ga;
     if (m.result === 'W') actualPoints += 3;
@@ -185,7 +179,7 @@ export function buildSeasonChronicle(matches: MatchLogEntry[]): SeasonChronicleE
     let cupMatches = 0;
 
     for (const m of list) {
-      const [gf, ga] = parseScore(m.score);
+      const [gf, ga] = parseScoreGoals(m.score);
       goalsFor += gf;
       goalsAgainst += ga;
       if (ga === 0) cleanSheets += 1;

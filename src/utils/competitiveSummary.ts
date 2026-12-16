@@ -4,8 +4,8 @@ import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './mat
 /**
  * Computes aggregate season metrics from competitive match logs.
  * When `seasonOrSaveDate` is provided (either a season label like "2027/28" or
- * a save date like "15/09/2027"), restricts matches to that season if matching
- * dated fixtures exist so prior seasons never bleed into current-season totals.
+ * a save date like "15/09/2027"), restricts matches to that season so prior
+ * seasons never bleed into current-season totals.
  */
 export function computeCompetitiveSummary(
   matches: MatchLogEntry[],
@@ -17,12 +17,7 @@ export function computeCompetitiveSummary(
       ? seasonOrSaveDate.trim()
       : deriveFootballSeasonLabel(seasonOrSaveDate);
     if (targetSeason && targetSeason !== 'Unknown Season') {
-      const seasonFiltered = matches.filter(
-        (m) => deriveFootballSeasonLabel(m.date) === targetSeason,
-      );
-      if (seasonFiltered.length > 0) {
-        scopedMatches = seasonFiltered;
-      }
+      scopedMatches = matches.filter((m) => deriveFootballSeasonLabel(m.date) === targetSeason);
     }
   }
 
@@ -52,13 +47,19 @@ export function computeCompetitiveSummary(
   const points = wins * 3 + draws;
 
   const xgMatches = targetMatches.filter(
-    (m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number',
+    (m) =>
+      typeof m.xGFor === 'number' &&
+      Number.isFinite(m.xGFor) &&
+      typeof m.xGAgainst === 'number' &&
+      Number.isFinite(m.xGAgainst),
   );
   const totalXgFor = Number(xgMatches.reduce((sum, m) => sum + (m.xGFor ?? 0), 0).toFixed(2));
   const totalXgAgainst = Number(
     xgMatches.reduce((sum, m) => sum + (m.xGAgainst ?? 0), 0).toFixed(2),
   );
-  const possMatches = targetMatches.filter((m) => typeof m.possession === 'number');
+  const possMatches = targetMatches.filter(
+    (m) => typeof m.possession === 'number' && Number.isFinite(m.possession),
+  );
   const avgPossession =
     possMatches.length > 0
       ? Math.round(

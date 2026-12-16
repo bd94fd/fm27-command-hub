@@ -185,3 +185,55 @@ test('buildSeasonChronicle treats unreadable scorelines as 0-0 and an empty log 
   assert.equal(entry.biggestWin, null);
   assert.deepEqual(buildSeasonChronicle([]), []);
 });
+
+test('R256: buildMatchMomentumSummary and buildSeasonChronicle parse AET, penalty, and Unicode-dash scorelines accurately', () => {
+  const cupRun = [
+    match({
+      id: 'aet-1',
+      date: '12/10/2026',
+      competition: 'Croky Cup',
+      score: '2-1 AET',
+      result: 'W',
+      xGFor: 1.9,
+      xGAgainst: 1.2,
+    }),
+    match({
+      id: 'pen-1',
+      date: '02/11/2026',
+      competition: 'Croky Cup',
+      score: '2-2 (4-3p)',
+      result: 'D',
+      xGFor: 1.7,
+      xGAgainst: 1.8,
+    }),
+    match({
+      id: 'endash-1',
+      date: '20/11/2026',
+      competition: '1e Nationale',
+      score: '3\u20132',
+      result: 'W',
+      xGFor: 2.1,
+      xGAgainst: 1.5,
+    }),
+  ];
+
+  const momentum = buildMatchMomentumSummary(cupRun);
+  assert.ok(momentum);
+  assert.equal(momentum.goalsFor, 7);
+  assert.equal(momentum.goalsAgainst, 5);
+  assert.equal(momentum.defensiveDelta, Number((4.5 - 5).toFixed(2)));
+
+  const [chronicle] = buildSeasonChronicle(cupRun);
+  assert.equal(chronicle.goalsFor, 7);
+  assert.equal(chronicle.goalsAgainst, 5);
+  assert.equal(chronicle.cleanSheets, 0);
+
+  const unicodeSeparators = buildMatchMomentumSummary([
+    match({ id: 'em', score: '2\u20141', result: 'W' }),
+    match({ id: 'minus', score: '1\u22120', result: 'W' }),
+    match({ id: 'colon', score: '3:2', result: 'W' }),
+  ]);
+  assert.ok(unicodeSeparators);
+  assert.equal(unicodeSeparators.goalsFor, 6);
+  assert.equal(unicodeSeparators.goalsAgainst, 3);
+});
