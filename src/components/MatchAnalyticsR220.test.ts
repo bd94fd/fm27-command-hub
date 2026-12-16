@@ -89,6 +89,27 @@ test('R220: MatchSplitsBreakdown renders Home vs Away and Formation Performance 
   assert.match(html, /Untagged/);
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /min-h-\[44px\] desktop-shell:min-h-\[36px\]/);
+
+  // R251: aligned grid tracks, explicit column headers, semantic surface & heading tokens
+  for (const header of [
+    'Venue',
+    'Formation',
+    'GP',
+    'W-D-L',
+    'GF:GA',
+    'Win %',
+    'PPG',
+    'xG',
+    'xGD',
+  ]) {
+    assert.ok(html.includes(`>${header}<`), `expected column header ${header}`);
+  }
+  assert.match(html, /surface-elevated border rounded-xl overflow-hidden/);
+  assert.match(html, /heading-card/);
+  assert.doesNotMatch(html, /text-micro/);
+  assert.doesNotMatch(html, /flex-wrap/);
+  assert.match(html, /title="4-3-3 DM Wide"/);
+  assert.match(html, /title="Untagged"/);
 });
 
 test('R220: MatchLogCard renders formation badge plus Edit and Delete controls alongside Post-Match Debrief', () => {
