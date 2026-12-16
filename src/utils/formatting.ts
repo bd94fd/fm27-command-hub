@@ -97,7 +97,7 @@ export function formatAnnualMoney(
 }
 
 /**
- * Compact weekly wage formatter (`£10.3K/wk`, `€4.50K/wk`, `£450/wk`).
+ * Compact weekly wage formatter (`£1.36M/wk`, `£10.3K/wk`, `€4.50K/wk`, `£450/wk`).
  * Returns `MISSING_VALUE` when the wage is missing, zero, or invalid.
  */
 export function formatCompactWeeklyWage(
@@ -106,6 +106,9 @@ export function formatCompactWeeklyWage(
 ): string {
   if (typeof wagePw !== 'number' || !Number.isFinite(wagePw) || wagePw <= 0) {
     return MISSING_VALUE;
+  }
+  if (wagePw >= 1_000_000) {
+    return `${currencySymbol}${(wagePw / 1_000_000).toFixed(2)}M/wk`;
   }
   if (wagePw >= 1000) {
     return `${currencySymbol}${(wagePw / 1000).toFixed(wagePw >= 10_000 ? 1 : 2)}K/wk`;
@@ -191,6 +194,27 @@ export function formatMarketValue(
     return MISSING_VALUE;
   }
   return formatClubMoney(value, currencySymbol);
+}
+
+/**
+ * Canonical star rating formatter (`3.5★`, `+0.2★`, `-0.4★`, or `MISSING_VALUE`).
+ * Uses one decimal place and never exposes raw 1-200 CA/PA values.
+ */
+export function formatStarRating(
+  value: number | null | undefined,
+  options: { signed?: boolean } = {},
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return MISSING_VALUE;
+  }
+  const rounded = Math.round(value * 10) / 10;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  if (options.signed) {
+    if (normalized === 0) return '0.0★';
+    const sign = normalized > 0 ? '+' : '-';
+    return `${sign}${Math.abs(normalized).toFixed(1)}★`;
+  }
+  return `${normalized.toFixed(1)}★`;
 }
 
 /** Normalizes any string/numeric value or placeholder token to `MISSING_VALUE`. */

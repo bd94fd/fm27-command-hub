@@ -222,3 +222,44 @@ test('R143: PitchPositionCoverSheet renders Shortlist Fits section with VS Start
   assert.match(html, /Compare Hasan Bulut versus Mbey Epolo/);
   assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
 });
+
+test('R234: findShortlistCoverTargets threads currencySymbol while preserving explicit € for demandedWageEur', () => {
+  const slot = makeSlot(makeStarter());
+  const quotedTarget = makeTarget({
+    uid: 301,
+    name: 'Quoted Striker',
+    currentWagePw: 500,
+  });
+  const demandedEurTarget = makeTarget({
+    uid: 302,
+    name: 'Euro Demand Striker',
+    currentWagePw: 0,
+    demandedWageEur: 1_200,
+  });
+  const quotes: ShortlistAgentQuoteMap = {
+    '301': {
+      targetUid: 301,
+      interest: 'interested',
+      dealType: 'permanent',
+      quotedWagePw: 900,
+      quotedFee: 250_000,
+      updatedAt: '2027-10-09',
+    },
+  };
+
+  const results = findShortlistCoverTargets(
+    [quotedTarget, demandedEurTarget],
+    slot,
+    quotes,
+    3,
+    '$',
+  );
+  const quoted = results.find((r) => r.target.uid === 301);
+  const demanded = results.find((r) => r.target.uid === 302);
+
+  assert.ok(quoted);
+  assert.equal(quoted.wageLabel, '$900/wk (Agent)');
+  assert.equal(quoted.dealLabel, 'Permanent · $250K');
+  assert.ok(demanded);
+  assert.equal(demanded.wageLabel, '€1.20K/wk (Est.)');
+});

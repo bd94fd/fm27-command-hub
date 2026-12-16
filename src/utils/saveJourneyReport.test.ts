@@ -419,10 +419,10 @@ test('the whole journey report output is unchanged by the move', () => {
   const text = Object.entries(cases)
     .map(([name, build]) => `${name}\n${JSON.stringify(build())}`)
     .join('\n');
-  assert.equal(Buffer.byteLength(text, 'utf8'), 69_463);
+  assert.equal(Buffer.byteLength(text, 'utf8'), 69_448);
   assert.equal(
     createHash('sha256').update(text).digest('hex'),
-    'f9cac7c8cdcb59fa8e4e3b519fcfc4b4a3dceab65298a9a89fbc85f9327a9662',
+    'f31b3763983acc6929a689e5d29692406ba8699f0a49b5e19b6efc7286202ceb',
   );
 });
 

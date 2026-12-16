@@ -1,5 +1,6 @@
 import type { MatchLogEntry } from '../types/fm27';
 import type { TeamMatchStat } from '../types/fmSave';
+import { MISSING_VALUE, isPlaceholderValue } from './displayValue';
 import type { DecodedFmSaveMatch, DecodedFmSavePayload } from './fmSaveHydrator';
 
 const isGenericCompetitionLabel = (label?: string | null): boolean =>
@@ -116,7 +117,7 @@ export function buildMatchLog({
         ? tms.shotsOnTarget !== null
           ? `${tms.shots} (${tms.shotsOnTarget})`
           : String(tms.shots)
-        : '—');
+        : MISSING_VALUE);
     const wentToExtraTime = resolveWentToExtraTime(pm);
 
     const decodedComp = (pm.competition || '').trim();
@@ -144,7 +145,7 @@ export function buildMatchLog({
         xGAgainst: existing.xGAgainst ?? enrichedXgAgainst,
         possession: existing.possession ?? enrichedPoss,
         passCompletion: existing.passCompletion ?? enrichedPass,
-        shotsFor: existing.shotsFor !== '—' ? existing.shotsFor : enrichedShots,
+        shotsFor: !isPlaceholderValue(existing.shotsFor) ? existing.shotsFor : enrichedShots,
         source: 'FM_SAVE',
       });
       continue;
@@ -167,12 +168,12 @@ export function buildMatchLog({
       possession: enrichedPoss,
       passCompletion: enrichedPass,
       shotsFor: enrichedShots,
-      shotsAgainst: pm.shotsAgainst || '—',
+      shotsAgainst: pm.shotsAgainst || MISSING_VALUE,
       cccFor: pm.cccFor ?? null,
       cccAgainst: pm.cccAgainst ?? null,
       goalTimeline: 'Result & scoreline decoded directly from .fm save',
       potm: 'Attach Data Hub screenshot for match report',
-      defensiveWatchpoints: pm.distanceKm ? `Team distance: ${pm.distanceKm} km` : '—',
+      defensiveWatchpoints: pm.distanceKm ? `Team distance: ${pm.distanceKm} km` : MISSING_VALUE,
       tacticalAudit: `Verified directly from ${decoded.meta.fileName || decoded.meta.saveName || '.fm save'} (${pm.result} ${safeScore}${wentToExtraTime ? ' AET' : ''}${enrichedXgFor !== null ? `, xG ${enrichedXgFor.toFixed(2)}-${(enrichedXgAgainst ?? 0).toFixed(2)}` : ''}).`,
       source: 'FM_SAVE',
     });

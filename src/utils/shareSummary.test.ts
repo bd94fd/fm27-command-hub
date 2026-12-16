@@ -155,3 +155,42 @@ test('compact tactic summary round-trips within SHARE_TOKEN_MAX_LENGTH and clamp
   assert.equal(clampedDecoded!.tactic!.m?.length, 20);
   assert.equal(clampedDecoded!.tactic!.rd, 100);
 });
+
+test('R234: share summaries preserve currencySymbol across €, $, £ and default legacy v1 tokens to £', () => {
+  for (const symbol of ['€', '$', '£'] as const) {
+    const summary = buildShareSummary({ ...sources, currencySymbol: symbol });
+    assert.equal(summary.currencySymbol, symbol);
+    const token = encodeShareSummary(summary);
+    assert.ok(token);
+    const decoded = decodeShareSummary(token);
+    assert.equal(decoded?.currencySymbol, symbol);
+    assert.deepEqual(decoded, summary);
+  }
+
+  // Legacy v1 payload without currencySymbol must decode cleanly and default to £
+  const legacyPayload = {
+    v: 1,
+    club: 'KVV Zelzate',
+    date: '11/08/2027',
+    squad: 4,
+    staff: 2,
+    wageBillPw: 10_604,
+    balance: -631_197,
+    runway: 'Critical · 0 months',
+    top: [],
+    created: '2026-11-26',
+  };
+  const legacyToken = Buffer.from(JSON.stringify(legacyPayload), 'utf8').toString('base64url');
+  const decodedLegacy = decodeShareSummary(legacyToken);
+  assert.ok(decodedLegacy);
+  assert.equal(decodedLegacy.currencySymbol, '£');
+
+  // Unrecognized currency symbol falls back to £
+  const invalidCurrencyToken = Buffer.from(
+    JSON.stringify({ ...legacyPayload, currencySymbol: '¥' }),
+    'utf8',
+  ).toString('base64url');
+  const decodedInvalid = decodeShareSummary(invalidCurrencyToken);
+  assert.ok(decodedInvalid);
+  assert.equal(decodedInvalid.currencySymbol, '£');
+});

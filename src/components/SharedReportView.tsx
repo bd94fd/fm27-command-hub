@@ -9,7 +9,12 @@
 import React from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
 import type { ShareSummary } from '../utils/shareSummary';
-import { formatClubMoney } from '../utils/clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatClubMoney,
+  formatCompactWeeklyWage,
+} from '../utils/formatting';
 
 interface SharedReportViewProps {
   summary: ShareSummary | null;
@@ -48,19 +53,26 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     );
   }
 
+  const currencySymbol = summary.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
   const stats: Array<{ label: string; value: string }> = [
     { label: 'Squad', value: String(summary.squad) },
     { label: 'Staff', value: String(summary.staff) },
     {
       label: 'Wage bill',
-      value: summary.wageBillPw === null ? '--' : `${formatClubMoney(summary.wageBillPw)}/wk`,
+      value:
+        summary.wageBillPw === null
+          ? MISSING_VALUE
+          : formatCompactWeeklyWage(summary.wageBillPw, currencySymbol),
     },
     {
       label: 'Wage budget',
-      value: summary.wageBudgetPw === null ? '--' : `${formatClubMoney(summary.wageBudgetPw)}/wk`,
+      value:
+        summary.wageBudgetPw === null
+          ? MISSING_VALUE
+          : formatCompactWeeklyWage(summary.wageBudgetPw, currencySymbol),
     },
-    { label: 'Balance', value: formatClubMoney(summary.balance) },
-    { label: 'Runway', value: summary.runway || '--' },
+    { label: 'Balance', value: formatClubMoney(summary.balance, currencySymbol) },
+    { label: 'Runway', value: summary.runway || MISSING_VALUE },
   ];
 
   return (

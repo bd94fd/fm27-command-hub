@@ -7,6 +7,8 @@
  * shared link without loading them.
  */
 
+import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+
 export interface ShareTacticSummary {
   /** Formation shape, e.g. "4-3-3 DM Wide". */
   f: string;
@@ -29,6 +31,7 @@ export interface ShareSummary {
   balance: number | null;
   runway: string;
   top: Array<{ n: string; p: string; r: string }>;
+  currencySymbol?: CurrencySymbol;
   tactic?: ShareTacticSummary;
   created: string;
 }
@@ -62,6 +65,10 @@ function safeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function safeCurrencySymbol(value: unknown): CurrencySymbol | undefined {
+  return value === '£' || value === '€' || value === '$' ? value : undefined;
+}
+
 export interface ShareSummaryTacticSource {
   formation: string;
   presetName?: string;
@@ -79,6 +86,7 @@ export interface ShareSummarySources {
     cash: { balanceAmount: number | null; runwayLabel: string };
   } | null;
   tactic?: ShareSummaryTacticSource | null;
+  currencySymbol?: CurrencySymbol;
   generatedAt?: Date;
 }
 
@@ -104,6 +112,7 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
   const finances = context.finances ?? null;
   const generated = context.generatedAt ?? new Date();
   const tactic = normalizeTacticSource(context.tactic);
+  const currencySymbol = safeCurrencySymbol(context.currencySymbol) ?? DEFAULT_CURRENCY_SYMBOL;
   return {
     v: SHARE_VERSION,
     club: safeText(context.clubName, 60) || 'FM27 save',
@@ -119,6 +128,7 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
       p: safeText(player.position, 6),
       r: player.rating,
     })),
+    currencySymbol,
     ...(tactic ? { tactic } : {}),
     created: generated.toISOString().slice(0, 10),
   };
@@ -202,6 +212,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
       };
     }
   }
+  const currencySymbol = safeCurrencySymbol(raw.currencySymbol) ?? DEFAULT_CURRENCY_SYMBOL;
   return {
     v: SHARE_VERSION,
     club,
@@ -213,6 +224,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
     balance: safeNumber(raw.balance),
     runway: safeText(raw.runway, 40),
     top,
+    currencySymbol,
     ...(tactic ? { tactic } : {}),
     created: safeText(raw.created, 10),
   };

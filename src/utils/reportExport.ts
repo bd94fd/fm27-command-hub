@@ -16,7 +16,12 @@ export {
   encodeShareSummary,
   type ShareSummary,
 } from './shareSummary';
-import { formatClubMoney } from './clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 export type ReportKind = 'squad' | 'staff' | 'matches' | 'finances' | 'contracts' | 'tactics';
@@ -70,6 +75,7 @@ export interface ReportContext {
   matches?: ReadonlyArray<MatchLogEntry>;
   finances?: ClubFinancesPanelData | null;
   tactics?: TacticsReportData | null;
+  currencySymbol?: CurrencySymbol;
   generatedAt?: Date;
 }
 
@@ -487,12 +493,17 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
       Number.isFinite(player.contractExpiryMonths) &&
       player.contractExpiryMonths <= 6,
   ).length;
+  const currencySymbol =
+    context.currencySymbol ??
+    resolveCurrencySymbol(finances?.cash.balanceLabel, finances?.payroll.staffPayrollLabel) ??
+    DEFAULT_CURRENCY_SYMBOL;
   const wageBill = finances?.payroll.wagePayrollWeekly ?? null;
-  const wageBillLabel = wageBill === null ? '--' : `${formatClubMoney(wageBill)}/wk`;
+  const wageBillLabel =
+    wageBill === null ? '--' : `${formatClubMoney(wageBill, currencySymbol)}/wk`;
   const wageBudgetLabel =
     finances?.payroll.wageBudgetWeekly === null || finances?.payroll.wageBudgetWeekly === undefined
       ? '--'
-      : `${formatClubMoney(finances.payroll.wageBudgetWeekly)}/wk`;
+      : `${formatClubMoney(finances.payroll.wageBudgetWeekly, currencySymbol)}/wk`;
 
   let headline: Array<{ label: string; value: string }>;
   if (kind === 'staff') {

@@ -2,7 +2,12 @@ import { PlayerRecord } from '../types/fm27';
 import { clampAttributeValue } from '../types/fmSave';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { normalizePlayerName } from './displayValue';
-import { formatWeeklyWage, MISSING_VALUE } from './squadViewHelpers';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 
 export interface ParsedPlayerDelta {
   name: string;
@@ -604,6 +609,7 @@ ${rawPreviewLines.join('\n')}`;
 export function mergeParsedPlayersIntoSquad(
   currentSquad: PlayerRecord[],
   parsedPlayers: ParsedPlayerDelta[],
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): SquadMergeResult {
   if (parsedPlayers.length === 0) {
     return { updatedSquad: currentSquad, matchedCount: 0, changedPlayers: [] };
@@ -767,7 +773,9 @@ export function mergeParsedPlayersIntoSquad(
       Number.isFinite(delta.wagePw) &&
       delta.wagePw !== player.wagePw
     ) {
-      changes.push(`Wage ${formatWeeklyWage(player.wagePw)}→${formatWeeklyWage(delta.wagePw)}`);
+      changes.push(
+        `Wage ${formatWeeklyWage(player.wagePw, currencySymbol)}→${formatWeeklyWage(delta.wagePw, currencySymbol)}`,
+      );
       next.wagePw = delta.wagePw;
     }
 

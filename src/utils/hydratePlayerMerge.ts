@@ -11,7 +11,12 @@ import {
 import type { DecodedFmSavePlayer, DecodedFmSavePayload } from './fmSaveHydrator';
 import { normalizePlayerName } from './displayValue';
 import { inferFm27Roles } from './fm27RoleMatcher';
-import { formatWeeklyWage, MISSING_VALUE } from './squadViewHelpers';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { formatPlayerMoraleLabel } from './clubGovernanceAndTactics';
 import type { AvailabilityIndex } from './hydrateAvailability';
 
@@ -19,6 +24,7 @@ export interface PlayerMergeInput {
   decoded: DecodedFmSavePayload;
   currentSquad: PlayerRecord[];
   availability: AvailabilityIndex;
+  currencySymbol?: CurrencySymbol;
 }
 
 export interface PlayerMergeResult {
@@ -53,6 +59,7 @@ export function mergeSquadWithSave({
   decoded,
   currentSquad,
   availability,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
 }: PlayerMergeInput): PlayerMergeResult {
   const { bansByUid, isInjured: isPlayerActivelyInjured } = availability;
   const rawCaptainUid = decoded.governance?.captaincy?.captainUid;
@@ -218,11 +225,15 @@ export function mergeSquadWithSave({
     }
     if (dp.onTrial === true) {
       if (existing.wagePw > 0) {
-        changes.push(`Wage ${formatWeeklyWage(existing.wagePw)} → On Trial (£0/wk)`);
+        changes.push(
+          `Wage ${formatWeeklyWage(existing.wagePw, currencySymbol)} → On Trial (${currencySymbol}0/wk)`,
+        );
       }
       next.wagePw = 0;
     } else if (typeof dp.wagePw === 'number' && dp.wagePw > 0 && dp.wagePw !== existing.wagePw) {
-      changes.push(`Wage ${formatWeeklyWage(existing.wagePw)} → ${formatWeeklyWage(dp.wagePw)}`);
+      changes.push(
+        `Wage ${formatWeeklyWage(existing.wagePw, currencySymbol)} → ${formatWeeklyWage(dp.wagePw, currencySymbol)}`,
+      );
       next.wagePw = dp.wagePw;
     }
     if (dp.marketValue !== undefined) {

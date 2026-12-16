@@ -20,7 +20,7 @@ import {
 } from './comparisonPlayerNormalizer';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
-import { formatWeeklyWage } from './squadViewHelpers';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 
 export type HeadToHeadSide = 'left' | 'right' | 'even';
 
@@ -145,11 +145,14 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
   };
 }
 
-function buildProfile(input: PlayerRecord | RecruitmentTarget): HeadToHeadPlayerProfile {
+function buildProfile(
+  input: PlayerRecord | RecruitmentTarget,
+  currencySymbol: CurrencySymbol,
+): HeadToHeadPlayerProfile {
   const position = resolveComparisonPosition(input, '--');
   const age = resolveComparisonAge(input.age);
   const wagePw = resolveComparisonWagePw(input);
-  const wageLabel = wagePw !== null ? formatWeeklyWage(wagePw) : '--';
+  const wageLabel = wagePw !== null ? formatWeeklyWage(wagePw, currencySymbol) : '--';
 
   if (isPlayerRecord(input)) {
     const dual = evaluateDualPhaseRoles(input, 1);
@@ -282,9 +285,10 @@ export function resolveCompareTrayComparable(
 export function buildHeadToHeadComparison(
   leftInput: PlayerRecord | RecruitmentTarget,
   rightInput: PlayerRecord | RecruitmentTarget,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): HeadToHeadComparisonModel {
-  const left = buildProfile(leftInput);
-  const right = buildProfile(rightInput);
+  const left = buildProfile(leftInput, currencySymbol);
+  const right = buildProfile(rightInput, currencySymbol);
   const isLeftSquad = isPlayerRecord(leftInput);
   const isRightSquad = isPlayerRecord(rightInput);
   const mode: HeadToHeadComparisonModel['mode'] =
@@ -336,7 +340,7 @@ export function buildHeadToHeadComparison(
       group: 'Role & Profile',
       leftVal: left.wagePw,
       rightVal: right.wagePw,
-      format: (v) => formatWeeklyWage(v),
+      format: (v) => formatWeeklyWage(v, currencySymbol),
       minDelta: 50,
       lowerIsBetter: true,
     }),
@@ -544,7 +548,7 @@ export function buildHeadToHeadComparison(
       category: 'Wage Efficiency',
       winner: cheaper,
       winnerName: cheaperProfile.name,
-      detail: `${cheaperProfile.name} costs ${formatWeeklyWage(saving)} less per week (${left.wageLabel} vs ${right.wageLabel}).`,
+      detail: `${cheaperProfile.name} costs ${formatWeeklyWage(saving, currencySymbol)} less per week (${left.wageLabel} vs ${right.wageLabel}).`,
     });
   } else if (left.age !== null && right.age !== null && Math.abs(left.age - right.age) >= 2) {
     const younger: HeadToHeadSide = left.age < right.age ? 'left' : 'right';

@@ -14,6 +14,7 @@ import type { HydratedSaveState } from './fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { formatWeeklyAmount } from './moneyFormat';
+import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { countExpiringPlayerContracts } from './contractExpiryHelper';
 import { CANONICAL_LABELS } from './sectionLabels';
@@ -69,6 +70,7 @@ export interface MobileClubHomeSummaryInput {
   matches: MatchLogEntry[];
   staff: StaffRecord[];
   saveDate: string;
+  currencySymbol?: CurrencySymbol;
 }
 
 /** Builds live matchday, action-radar, and form intelligence for Mobile Club Home. */
@@ -78,7 +80,12 @@ export function buildMobileClubHomeSummary({
   matches,
   staff,
   saveDate,
+  currencySymbol: explicitCurrencySymbol,
 }: MobileClubHomeSummaryInput): MobileClubHomeSummary {
+  const currencySymbol =
+    explicitCurrencySymbol ??
+    resolveCurrencySymbol(hydrated?.balanceLabel, hydrated?.wageComplianceLabel) ??
+    DEFAULT_CURRENCY_SYMBOL;
   const nextMatch = buildNextMatchBriefing(hydrated?.decodedPayload);
 
   // Recent competitive form (up to 5 most recent non-friendly matches)
@@ -124,7 +131,7 @@ export function buildMobileClubHomeSummary({
     alerts.push({
       id: 'wage-cap',
       title: 'Over Wage Budget',
-      detail: `${formatWeeklyAmount(overBy)} above cap`,
+      detail: `${formatWeeklyAmount(overBy, currencySymbol)} above cap`,
       tone: 'amber',
       tab: 'sync',
       hubPanel: 'finances',

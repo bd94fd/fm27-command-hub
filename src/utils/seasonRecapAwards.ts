@@ -9,9 +9,13 @@
  */
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
-import { formatClubMoney } from './clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
-import { formatWeeklyWage } from './squadViewHelpers';
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
@@ -29,6 +33,7 @@ export interface SeasonRecapInput {
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   bankBalance?: number | null;
   runwayLabel?: string | null;
+  currencySymbol?: CurrencySymbol;
 }
 
 export interface SeasonAwardCard {
@@ -207,8 +212,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       title: 'Best Wage Value',
       winnerName: bestValue.name,
       position: bestValue.position,
-      statHighlight: `${bestValue.rating.toFixed(2)} avg on ${formatWeeklyWage(bestValue.wagePw)}`,
-      rationale: `Delivering strong output at ${formatWeeklyWage(bestValue.wagePw)} — high return per pound on payroll.`,
+      statHighlight: `${bestValue.rating.toFixed(2)} avg on ${formatWeeklyWage(bestValue.wagePw, input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL)}`,
+      rationale: `Delivering strong output at ${formatWeeklyWage(bestValue.wagePw, input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL)} — high return per pound on payroll.`,
       playerId: bestValue.id,
     });
   }
@@ -237,7 +242,9 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
 
   const financeParts: string[] = [];
   if (typeof input.bankBalance === 'number' && Number.isFinite(input.bankBalance)) {
-    financeParts.push(`Balance ${formatClubMoney(input.bankBalance)}`);
+    financeParts.push(
+      `Balance ${formatClubMoney(input.bankBalance, input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL)}`,
+    );
   }
   if (input.runwayLabel) {
     financeParts.push(input.runwayLabel);
